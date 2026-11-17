@@ -69,6 +69,19 @@ export const useAccountPortabilityStore = create<AccountPortabilityState>((set, 
   rollbackStatus: 'idle',
 
   createExport: async (passphrase) => {
+    // Retry the existing job after a network/polling interruption rather than
+    // discarding its completed collection and creating another archive.
+    const existingJobId = get().exportJobId;
+    if (existingJobId && get().exportStatus === 'error') {
+      set({ exportStatus: 'working', exportError: null });
+      try {
+        await pollExportJob(existingJobId);
+        return;
+      } catch (error) {
+        set({ exportStatus: 'error', exportError: messageFromError(error, 'Export failed') });
+        return;
+      }
+    }
     set({
       exportStatus: 'working',
       exportError: null,
@@ -257,6 +270,7 @@ async function pollExportJob(jobId: string): Promise<void> {
     }
 
     if (data.job.status === 'failed') {
+      useAccountPortabilityStore.setState({ exportJobId: null });
       const error = data.job.errors?.find(Boolean) || 'Export failed while preparing the archive.';
       throw new Error(error);
     }
