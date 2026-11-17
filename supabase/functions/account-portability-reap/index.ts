@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCorsPreflightIfNeeded, getCorsHeaders } from "../_shared/cors.ts";
+import { deleteExportJobChunks, recoverStalledExport } from "../_shared/account-portability/server.ts";
 
 // Cron-only maintenance: fails stalled export/import jobs, removes the
 // per-chunk scratch objects they leave behind, and clears expired archives.
@@ -27,17 +28,21 @@ Deno.serve(async (req) => {
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
   const staleCutoff = new Date(Date.now() - STALE_JOB_MS).toISOString();
   const nowIso = new Date().toISOString();
-  const result = { stalled: 0, chunk_folders_cleared: 0, chunks_deleted: 0, archives_expired: 0 };
+  const result = { stalled: 0, recovered: 0, chunk_folders_cleared: 0, chunks_deleted: 0, archives_expired: 0 };
 
   try {
     const { data: stalled } = await admin
       .from("account_portability_jobs")
-      .select("id,user_id")
+      .select("id,user_id,direction")
       .eq("status", "processing")
       .lt("updated_at", staleCutoff)
       .limit(200);
 
     for (const job of stalled || []) {
+      if (job.direction === "export" && await recoverStalledExport(admin, job.user_id as string, job.id as string)) {
+        result.recovered += 1;
+        continue;
+      }
       await admin
         .from("account_portability_jobs")
         .update({
@@ -58,14 +63,10 @@ Deno.serve(async (req) => {
       .limit(500);
 
     for (const job of finished || []) {
-      const prefix = `${job.user_id}/${job.id}/chunks`;
-      const { data: objects } = await admin.storage.from(BUCKET).list(prefix, { limit: 1000 });
-      if (!objects?.length) continue;
-      const paths = objects.map((item: { name: string }) => `${prefix}/${item.name}`);
-      const { error } = await admin.storage.from(BUCKET).remove(paths);
-      if (error) continue;
+      const removed = await deleteExportJobChunks(admin, job.user_id as string, job.id as string);
+      if (!removed) continue;
       result.chunk_folders_cleared += 1;
-      result.chunks_deleted += paths.length;
+      result.chunks_deleted += removed;
     }
 
     // Expired archives: drop the file and clear the pointer.

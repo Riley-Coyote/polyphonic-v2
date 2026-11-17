@@ -411,8 +411,8 @@ describe('account portability edge safety', () => {
     expect(store).toContain('pollImportJob(data.job_id)');
     expect(server).toContain('ACCOUNT_PORTABILITY_BUNDLE_ASSETS');
     expect(server).toContain('Deno.env.get("ACCOUNT_PORTABILITY_BUNDLE_ASSETS") !== "false"');
-    expect(server).toContain('downloadAssets(admin, assetRefs, warnings)');
-    expect(server).toContain('deferredAssets(assetRefs, warnings)');
+    expect(server).toContain('downloadAssets(admin, uniqueRefs(refs), warnings)');
+    expect(server).toContain('deferredAssets(uniqueRefs(refs), warnings)');
     expect(server).toContain('asset binary deferred');
     expect(server).toContain('MAX_TOTAL_BUNDLED_ASSET_BYTES');
     expect(server).toContain('Storage asset size unknown; not bundled');

@@ -6,7 +6,9 @@ import {
   readJsonBody,
   requireAuth,
   requiredString,
+  recoverStalledExport,
 } from "../_shared/account-portability/server.ts";
+import { EXPORT_STALE_MS } from "../_shared/account-portability/exportRecovery.ts";
 
 // A running export heartbeats at least once per table; if nothing has been
 // written for this long the worker died (usually OOM) and the job is stale.
@@ -35,8 +37,10 @@ Deno.serve(async (req) => {
     if (
       stale.status === "processing"
       && Number.isFinite(updatedAt)
-      && Date.now() - updatedAt > STALE_JOB_MS
+      && Date.now() - updatedAt > (stale.direction === "export" ? EXPORT_STALE_MS : STALE_JOB_MS)
     ) {
+      const recovering = stale.direction === "export" && await recoverStalledExport(admin, user.id, jobId);
+      if (!recovering) {
       const message = "Export stopped responding and was marked failed. Please try again.";
       await admin
         .from("account_portability_jobs")
@@ -52,6 +56,7 @@ Deno.serve(async (req) => {
       }
       (job as Record<string, unknown>).status = "failed";
       (job as Record<string, unknown>).errors = [message];
+      }
     }
 
     const { count } = await admin

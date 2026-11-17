@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
     if (jobError || !insertedJobId) throw new Error(jobError?.message || "Could not create export job");
     jobId = insertedJobId;
 
-    startChunkedAccountExportJob(admin, user.id, passphrase, insertedJobId, expiresAt);
+    await startChunkedAccountExportJob(admin, user.id, passphrase, insertedJobId, expiresAt);
 
     return jsonResponse(req, {
       ok: true,

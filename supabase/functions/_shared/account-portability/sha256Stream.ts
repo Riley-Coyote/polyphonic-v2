@@ -26,6 +26,19 @@ export class Sha256Stream {
   private readonly w = new Uint32Array(64);
   private readonly encoder = new TextEncoder();
 
+  snapshot(): { h: number[]; buffer: number[]; bufferLength: number; totalLength: number } {
+    return { h: [...this.h], buffer: [...this.buffer], bufferLength: this.bufferLength, totalLength: this.totalLength };
+  }
+
+  static restore(state: ReturnType<Sha256Stream["snapshot"]>): Sha256Stream {
+    const hash = new Sha256Stream();
+    hash.h = new Uint32Array(state.h);
+    hash.buffer = new Uint8Array(state.buffer);
+    hash.bufferLength = state.bufferLength;
+    hash.totalLength = state.totalLength;
+    return hash;
+  }
+
   updateText(text: string): void {
     this.update(this.encoder.encode(text));
   }

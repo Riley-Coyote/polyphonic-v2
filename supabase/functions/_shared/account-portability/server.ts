@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders } from "../cors.ts";
 import { Sha256Stream } from "./sha256Stream.ts";
+import { checkedExportHandoff, EXPORT_STALE_MS, openExportRecovery, sealExportRecovery, readArchiveBlock, reconcileUpload, type ArchivePiece, type UploadCheckpoint } from "./exportRecovery.ts";
 import {
   ACCOUNT_EXPORT_FORMAT,
   ACCOUNT_EXPORT_VERSION,
@@ -235,6 +236,7 @@ export interface ExportRunState {
   asset_missing: number;
   asset_bytes: number;
   asset_bundled: number;
+  assembly?: { index: number; pieces: ArchivePiece[]; upload: UploadCheckpoint };
 }
 
 export interface ExportRunPayload {
@@ -242,17 +244,20 @@ export interface ExportRunPayload {
   user_id: string;
   passphrase: string;
   state?: ExportRunState | null;
+  expires_at?: string;
 }
 
 /** Kicks off (or continues) an export chain in a fresh edge invocation. */
-export function startChunkedAccountExportJob(
-  _admin: SupabaseAdmin,
+export async function startChunkedAccountExportJob(
+  admin: SupabaseAdmin,
   userId: string,
   passphrase: string,
   jobId: string,
   expiresAt: string,
-): void {
-  scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state: null }, expiresAt);
+): Promise<void> {
+  const payload = { job_id: jobId, user_id: userId, passphrase, state: null, expires_at: expiresAt };
+  await saveExportRecovery(admin, payload);
+  scheduleExportRun(payload, expiresAt);
 }
 
 function scheduleExportRun(payload: ExportRunPayload, expiresAt?: string): void {
@@ -260,17 +265,16 @@ function scheduleExportRun(payload: ExportRunPayload, expiresAt?: string): void 
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) return;
   const body = JSON.stringify(expiresAt ? { ...payload, expires_at: expiresAt } : payload);
-  const task = fetch(`${supabaseUrl}/functions/v1/account-export-run`, {
+  const task = checkedExportHandoff(() => fetch(`${supabaseUrl}/functions/v1/account-export-run`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${serviceRoleKey}`,
-      apikey: serviceRoleKey,
-      "Content-Type": "application/json",
-    },
+    headers: { Authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey, "Content-Type": "application/json" },
     body,
-  })
-    .then((response) => response.body?.cancel().catch(() => {}))
-    .catch((error) => console.error("could not schedule export slice", error));
+  })).catch(async (error) => {
+    console.error("could not schedule export slice", payload.job_id, error instanceof Error ? error.message : "handoff failed");
+    const admin = createClient<LooseDatabase>(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    await admin.from("account_portability_jobs").update({ errors: ["Export handoff failed; saved progress will be retried."] })
+      .eq("id", payload.job_id).eq("user_id", payload.user_id).eq("status", "processing");
+  });
 
   const runtime = globalThis as typeof globalThis & {
     EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
@@ -289,8 +293,28 @@ export async function runExportSlice(
   expiresAtFallback: string,
 ): Promise<{ status: "continue" | "completed" | "failed"; phase: string }> {
   const { job_id: jobId, user_id: userId, passphrase } = payload;
-  let state = payload.state ?? null;
+  let state: ExportRunState | null = null;
+  let checkpoint: ExportRunPayload | null = null;
+  let leaseStamp = "";
   try {
+    const { data: job, error: jobError } = await admin.from("account_portability_jobs").select("*")
+      .eq("id", jobId).eq("user_id", userId).eq("direction", "export").maybeSingle();
+    if (jobError || !job) throw new Error(jobError?.message || "Export job not found");
+    if (typeof job.updated_at !== "string") throw new Error("Export timestamp missing");
+    if (job.status !== "processing") return { status: job.status === "completed" ? "completed" : "failed", phase: "inactive" };
+    const progress = (job.preview as { progress?: { active?: boolean } } | null)?.progress;
+    if (progress?.active && Date.now() - Date.parse(String(job.updated_at)) < EXPORT_STALE_MS) {
+      return { status: "continue", phase: "busy" };
+    }
+    leaseStamp = new Date().toISOString();
+    const { data: claimed, error: claimError } = await admin.from("account_portability_jobs")
+      .update({ updated_at: leaseStamp, preview: { progress: { active: true } } })
+      .eq("id", jobId).eq("user_id", userId).eq("status", "processing").eq("updated_at", job.updated_at)
+      .select("id").maybeSingle();
+    if (claimError) throw new Error(claimError.message);
+    if (!claimed) return { status: "continue", phase: "busy" };
+    checkpoint = await loadExportRecovery(admin, userId, jobId);
+    state = checkpoint?.state ?? payload.state ?? null;
     if (!state) {
       const context = await createArchiveCryptoContext(passphrase);
       state = {
@@ -315,6 +339,8 @@ export async function runExportSlice(
       };
     }
 
+    // Checkpoint before work, so a killed isolate can be restarted independently.
+    await saveExportRecovery(admin, { job_id: jobId, user_id: userId, passphrase, state });
     const context = await createArchiveDecryptContext(passphrase, state.encryption);
     const started = Date.now();
     const outOfBudget = () => Date.now() - started > EXPORT_SLICE_BUDGET_MS;
@@ -334,6 +360,7 @@ export async function runExportSlice(
           .from(config.name)
           .select("*")
           .eq(config.userColumn, userId)
+          .order(config.idColumn || config.userColumn, { ascending: true })
           .range(state.page_offset, state.page_offset + EXPORT_ROW_PAGE_SIZE - 1);
         if (error) {
           state.warnings.push(`${config.name} could not be exported: ${error.message}`);
@@ -380,7 +407,7 @@ export async function runExportSlice(
         }
 
         if (outOfBudget() || chunksThisSlice >= EXPORT_SLICE_MAX_CHUNKS) {
-          await persistExportState(admin, userId, jobId, state, `tables:${config.name}`);
+          await persistExportState(admin, userId, jobId, passphrase, state, `tables:${config.name}`);
           scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state });
           return { status: "continue", phase: "tables" };
         }
@@ -393,7 +420,7 @@ export async function runExportSlice(
       }
       state.asset_refs = uniqueRefs(state.asset_refs);
       state.phase = "assets";
-      await persistExportState(admin, userId, jobId, state, "assets");
+      await persistExportState(admin, userId, jobId, passphrase, state, "assets");
       scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state });
       return { status: "continue", phase: "assets" };
     }
@@ -418,20 +445,25 @@ export async function runExportSlice(
         processed += 1;
 
         if (outOfBudget() || processed >= EXPORT_SLICE_MAX_ASSETS) {
-          await persistExportState(admin, userId, jobId, state, "assets");
+          await persistExportState(admin, userId, jobId, passphrase, state, "assets");
           scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state });
           return { status: "continue", phase: "assets" };
         }
       }
       state.phase = "assemble";
-      await persistExportState(admin, userId, jobId, state, "assemble");
+      await persistExportState(admin, userId, jobId, passphrase, state, "assemble");
       scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state });
       return { status: "continue", phase: "assemble" };
     }
 
     // Assemble: stream the final archive straight out of the staged files, so
     // memory stays flat and no re-encryption work is needed.
-    const result = await assembleChunkedExport(admin, userId, jobId, state);
+    const result = await assembleChunkedExport(admin, userId, jobId, passphrase, state, outOfBudget);
+    if (!result) {
+      await persistExportState(admin, userId, jobId, passphrase, state, "assemble");
+      scheduleExportRun({ job_id: jobId, user_id: userId, passphrase, state });
+      return { status: "continue", phase: "assemble" };
+    }
     const { error: updateError } = await admin
       .from("account_portability_jobs")
       .update({
@@ -454,28 +486,58 @@ export async function runExportSlice(
     await deleteExportJobChunks(admin, userId, jobId).catch(() => {});
     return { status: "completed", phase: "completed" };
   } catch (error) {
-    console.error("account export slice failed", jobId, error);
-    await admin
-      .from("account_portability_jobs")
-      .update({
-        status: "failed",
-        errors: [error instanceof Error ? error.message : "Unknown export error"],
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", jobId)
-      .eq("user_id", userId);
-    await deleteExportJobChunks(admin, userId, jobId).catch(() => {});
-    return { status: "failed", phase: state?.phase || "unknown" };
+    console.error("account export slice failed", jobId, error instanceof Error ? error.message : "export failed");
+    // Preserve the last committed state and staged files. Status polling or the
+    // existing maintenance job retries after the lease expires.
+    await admin.from("account_portability_jobs").update({
+      errors: [error instanceof Error ? error.message : "Unknown export error"],
+    }).eq("id", jobId).eq("user_id", userId).eq("status", "processing");
+    return { status: "continue", phase: state?.phase || "unknown" };
   }
+}
+
+function recoveryCredential(): string {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!key) throw new Error("Export recovery is not configured");
+  return key;
+}
+
+async function saveExportRecovery(admin: SupabaseAdmin, payload: ExportRunPayload): Promise<void> {
+  const sealed = await sealExportRecovery(payload, recoveryCredential());
+  const { error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET)
+    .upload(`${payload.user_id}/${payload.job_id}/recovery.json`, new Blob([sealed]), { upsert: true, contentType: "application/json" });
+  if (error) throw new Error(`Could not checkpoint export: ${error.message}`);
+}
+
+async function loadExportRecovery(admin: SupabaseAdmin, userId: string, jobId: string): Promise<ExportRunPayload | null> {
+  const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).download(`${userId}/${jobId}/recovery.json`);
+  if (error) {
+    const status = String((error as { statusCode?: unknown }).statusCode);
+    if (status === "404" || status === "400" && error.message === "Object not found") return null;
+    throw new Error(`Could not read export checkpoint: ${error.message}`);
+  }
+  if (!data) return null;
+  return openExportRecovery<ExportRunPayload>(await data.text(), recoveryCredential());
+}
+
+export async function recoverStalledExport(admin: SupabaseAdmin, userId: string, jobId: string): Promise<boolean> {
+  const payload = await loadExportRecovery(admin, userId, jobId);
+  if (!payload || payload.user_id !== userId || payload.job_id !== jobId) return false;
+  if (Date.parse(payload.state?.expires_at || payload.expires_at || "") <= Date.now()) return false;
+  scheduleExportRun(payload);
+  return true;
 }
 
 async function persistExportState(
   admin: SupabaseAdmin,
   userId: string,
   jobId: string,
+  passphrase: string,
   state: ExportRunState,
   stage: string,
+  active = false,
 ): Promise<void> {
+  await saveExportRecovery(admin, { job_id: jobId, user_id: userId, passphrase, state });
   const { error } = await admin
     .from("account_portability_jobs")
     .update({
@@ -483,6 +545,7 @@ async function persistExportState(
       preview: {
         progress: {
           stage,
+          active,
           phase: state.phase,
           tables_done: state.table_index,
           total_tables: PORTABLE_TABLES.length,
@@ -495,7 +558,7 @@ async function persistExportState(
     })
     .eq("id", jobId)
     .eq("user_id", userId);
-  if (error) console.warn("export progress update failed", jobId, error.message);
+  if (error) throw new Error(`Export progress update failed: ${error.message}`);
 }
 
 /** Downloads and base64-encodes a single asset, honouring the archive budgets. */
@@ -543,53 +606,97 @@ async function encodeExportAsset(
 }
 
 async function assembleChunkedExport(
-  admin: SupabaseAdmin,
-  userId: string,
-  jobId: string,
-  state: ExportRunState,
-): Promise<{
-  manifest: ChunkedEncryptedArchive["manifest"];
-  fileName: string;
-  storagePath: string;
-  archiveHash: string;
-}> {
+  admin: SupabaseAdmin, userId: string, jobId: string, passphrase: string,
+  state: ExportRunState, outOfBudget: () => boolean,
+): Promise<{ manifest: ChunkedEncryptedArchive["manifest"]; fileName: string; storagePath: string; archiveHash: string } | null> {
   const fileName = archiveFileName(state.export_id);
   const storagePath = `${userId}/${jobId}/${fileName}`;
   const header = {
-    format: ACCOUNT_EXPORT_FORMAT,
-    version: ACCOUNT_EXPORT_VERSION,
-    mode: "chunked" as const,
-    encryption: state.encryption,
-    export_id: state.export_id,
-    exported_at: state.exported_at,
-    source_user_id: userId,
+    format: ACCOUNT_EXPORT_FORMAT, version: ACCOUNT_EXPORT_VERSION, mode: "chunked" as const,
+    encryption: state.encryption, export_id: state.export_id, exported_at: state.exported_at, source_user_id: userId,
   };
-  const manifest = {
-    app: "polyphonic",
-    tables: state.counts,
-    assets: { total: state.asset_total, missing: state.asset_missing },
-    excluded: [...EXCLUDED_PORTABILITY_TABLES],
-  } as ChunkedEncryptedArchive["manifest"];
-
-  async function* archiveParts(): AsyncGenerator<string> {
-    const headerText = JSON.stringify(header);
-    yield `${headerText.slice(0, -1)},"chunks":[`;
-    for (let i = 0; i < state.chunks.length; i += 1) {
-      const ref = state.chunks[i];
+  const manifest = { app: "polyphonic", tables: state.counts,
+    assets: { total: state.asset_total, missing: state.asset_missing }, excluded: [...EXCLUDED_PORTABILITY_TABLES] } as ChunkedEncryptedArchive["manifest"];
+  const assembly = state.assembly ??= { index: 0, pieces: [], upload: { offset: 0 } };
+  const totalPieces = state.chunks.length + state.asset_files.length + 3;
+  // Each JSON fragment is durable before its cursor advances. Replaying an
+  // interrupted fragment overwrites the same path, preserving archive format.
+  while (assembly.index < totalPieces) {
+    const index = assembly.index;
+    let text: string;
+    if (index === 0) text = `${JSON.stringify(header).slice(0, -1)},"chunks":[`;
+    else if (index <= state.chunks.length) {
+      const ref = state.chunks[index - 1];
       const chunkText = await downloadArchiveChunkText(admin, ref);
-      yield `${i === 0 ? "" : ","}${JSON.stringify({ ...ref, inline_payload: chunkText })}`;
-    }
-    yield `],"assets":[`;
-    for (let i = 0; i < state.asset_files.length; i += 1) {
-      const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).download(state.asset_files[i]);
-      if (error || !data) throw new Error(`Staged asset missing: ${state.asset_files[i]}`);
-      yield `${i === 0 ? "" : ","}${await data.text()}`;
-    }
-    yield `],"warnings":${JSON.stringify(state.warnings)},"manifest":${JSON.stringify(manifest)}}`;
+      text = `${index === 1 ? "" : ","}${JSON.stringify({ ...ref, inline_payload: chunkText })}`;
+    } else if (index === state.chunks.length + 1) text = `],"assets":[`;
+    else if (index < totalPieces - 1) {
+      const assetIndex = index - state.chunks.length - 2;
+      const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).download(state.asset_files[assetIndex]);
+      if (error || !data) throw new Error("Staged export asset missing");
+      text = `${assetIndex === 0 ? "" : ","}${await data.text()}`;
+    } else text = `],"warnings":${JSON.stringify(state.warnings)},"manifest":${JSON.stringify(manifest)}}`;
+    const blob = new Blob([text], { type: "application/json" });
+    const path = `${userId}/${jobId}/assembly/${String(index).padStart(6, "0")}.json`;
+    const { error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).upload(path, blob, { upsert: true });
+    if (error) throw new Error(`Could not stage archive fragment: ${error.message}`);
+    assembly.pieces.push({ path, bytes: blob.size });
+    assembly.index += 1;
+    await persistExportState(admin, userId, jobId, passphrase, state, "assemble:packaging", true);
+    if (outOfBudget()) return null;
   }
-
-  const archiveHash = await uploadStreamedArchive(storagePath, archiveParts());
-  return { manifest, fileName, storagePath, archiveHash };
+  const total = assembly.pieces.reduce((sum, piece) => sum + piece.bytes, 0);
+  const headers = { Authorization: `Bearer ${recoveryCredential()}`, "Tus-Resumable": "1.0.0" };
+  const baseUrl = Deno.env.get("SUPABASE_URL");
+  if (!baseUrl) throw new Error("Export upload is not configured");
+  if (!assembly.upload.url) {
+    const metadata = Object.entries({ bucketName: ACCOUNT_PORTABILITY_BUCKET, objectName: storagePath, contentType: "application/json", cacheControl: "3600" })
+      .map(([key, value]) => `${key} ${bytesToBase64(new TextEncoder().encode(value))}`).join(",");
+    const response = await fetch(`${baseUrl}/storage/v1/upload/resumable`, {
+      method: "POST", headers: { ...headers, "Upload-Length": String(total), "Upload-Metadata": metadata, "x-upsert": "true" },
+    });
+    if (!response.ok) throw new Error(`Could not start archive upload (${response.status})`);
+    const location = response.headers.get("Location");
+    await response.body?.cancel();
+    if (!location) throw new Error("Archive upload location missing");
+    const url = new URL(location, baseUrl);
+    if (url.origin !== new URL(baseUrl).origin) throw new Error("Unexpected archive upload origin");
+    assembly.upload.url = url.href;
+    await persistExportState(admin, userId, jobId, passphrase, state, "assemble:upload", true);
+  }
+  const uploadUrl = assembly.upload.url;
+  if (!uploadUrl) throw new Error("Archive upload location missing");
+  const head = await fetch(uploadUrl, { method: "HEAD", headers });
+  if (head.status === 404 || head.status === 410) {
+    assembly.upload = { offset: 0 };
+    await persistExportState(admin, userId, jobId, passphrase, state, "assemble:upload", true);
+    return null;
+  }
+  if (!head.ok) throw new Error(`Could not check archive upload (${head.status})`);
+  const serverOffset = Number(head.headers.get("Upload-Offset"));
+  await head.body?.cancel();
+  const read = (offset: number) => readArchiveBlock(assembly.pieces, offset, async (path) => {
+    const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).download(path);
+    if (error || !data) throw new Error("Staged archive fragment missing");
+    return data;
+  });
+  const hash = await reconcileUpload(assembly.upload, serverOffset, total, read);
+  while (assembly.upload.offset < total) {
+    const bytes = await read(assembly.upload.offset);
+    const response = await fetch(uploadUrl, { method: "PATCH", headers: {
+      ...headers, "Upload-Offset": String(assembly.upload.offset), "Content-Type": "application/offset+octet-stream",
+    }, body: new Blob([bytes]) });
+    if (!response.ok) throw new Error(`Archive block upload failed (${response.status})`);
+    const nextOffset = Number(response.headers.get("Upload-Offset"));
+    await response.body?.cancel();
+    if (nextOffset !== assembly.upload.offset + bytes.length) throw new Error("Archive upload offset mismatch");
+    hash.update(bytes);
+    assembly.upload.offset = nextOffset;
+    assembly.upload.hash = hash.snapshot();
+    await persistExportState(admin, userId, jobId, passphrase, state, "assemble:upload", true);
+    if (outOfBudget() && nextOffset < total) return null;
+  }
+  return { manifest, fileName, storagePath, archiveHash: hash.hex() };
 }
 
 /** Removes the scratch chunk/asset objects of an export job, keeping the archive. */
@@ -599,7 +706,7 @@ export async function deleteExportJobChunks(
   jobId: string,
 ): Promise<number> {
   let removed = 0;
-  for (const folder of ["chunks", "assets"]) {
+  for (const folder of ["chunks", "assets", "assembly"]) {
     const prefix = `${userId}/${jobId}/${folder}`;
     const { data, error } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).list(prefix, { limit: 1000 });
     if (error || !data?.length) continue;
@@ -607,62 +714,9 @@ export async function deleteExportJobChunks(
     const { error: removeError } = await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).remove(paths);
     if (!removeError) removed += paths.length;
   }
+  await admin.storage.from(ACCOUNT_PORTABILITY_BUCKET).remove([`${userId}/${jobId}/recovery.json`]);
   return removed;
 }
-
-/** Uploads a generated archive to storage as a stream, returning its sha256. */
-async function uploadStreamedArchive(
-  storagePath: string,
-  parts: AsyncGenerator<string>,
-): Promise<string> {
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!supabaseUrl || !serviceRoleKey) throw new Error("Supabase environment is not configured");
-
-  const hasher = new Sha256Stream();
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const next = await parts.next();
-        if (next.done) {
-          controller.close();
-          return;
-        }
-        const bytes = encoder.encode(next.value);
-        hasher.update(bytes);
-        controller.enqueue(bytes);
-      } catch (error) {
-        controller.error(error);
-      }
-    },
-  });
-
-  const endpoint = `${supabaseUrl}/storage/v1/object/${ACCOUNT_PORTABILITY_BUCKET}/${storagePath
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${serviceRoleKey}`,
-      apikey: serviceRoleKey,
-      "Content-Type": "application/json",
-      "x-upsert": "true",
-      "Cache-Control": "3600",
-    },
-    body,
-    // Deno requires an explicit duplex hint for streamed request bodies.
-    ...({ duplex: "half" } as Record<string, unknown>),
-  });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(`Could not upload export archive (${response.status}): ${detail.slice(0, 300)}`);
-  }
-  await response.body?.cancel().catch(() => {});
-  return hasher.hex();
-}
-
 
 export async function decryptArchiveBody(body: JsonRecord): Promise<{ archiveText: string; payload: AccountExportPayload; archiveHash: string }> {
   const archiveText = requiredString(body, "archive_text");
@@ -1687,7 +1741,7 @@ async function applyDeferredColumnUpdates(
   for (const update of updates) {
     const { error } = await admin
       .from(update.table)
-      .update({ [update.column]: update.value })
+      .update({ [update.column]: update.value } as JsonRecord)
       .eq("user_id", targetUserId)
       .eq(update.idColumn, update.targetRowId);
     if (error) throw new Error(`Import failed while restoring ${update.table}.${update.column}: ${error.message}`);
