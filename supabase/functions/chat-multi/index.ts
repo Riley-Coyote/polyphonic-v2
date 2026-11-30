@@ -548,7 +548,29 @@ serve(async (req) => {
         : storedRuntimeMode,
     );
     const classicRuntime = agentId === "luca" && requestedRuntimeMode === "classic";
-    const quietMemoryEnabled = (thread as Record<string, unknown>)?.memory_enabled !== false && memoryEnabledOverride !== false;
+    // Memory switch: when memory lives on the person's Mac, never read or
+    // write cloud memory, and never silently fall back to it.
+    const { data: memoryLocationRow } = await supabase
+      .from("memory_settings")
+      .select("memory_location")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const macMemory = (memoryLocationRow as { memory_location?: string } | null)?.memory_location === "mac";
+    let macMemoryDirective = "";
+    if (macMemory) {
+      backend = { ...backend, allowMemoryWrites: false };
+      const { data: pairing } = await supabase
+        .from("mnemos_mac_pairings")
+        .select("status, last_seen_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const status = (pairing as { status?: string } | null)?.status ?? "not_paired";
+      // The Mac bridge is not wired yet, so memory is unavailable this turn.
+      macMemoryDirective = status === "not_paired"
+        ? "MEMORY: This person keeps their memory in Mnemos on their own Mac, but no Mac is paired yet. You have no memory of past conversations this turn. If memory matters, say plainly that their memory is on their Mac and it isn't paired yet. Do not pretend to remember."
+        : "MEMORY: This person keeps their memory in Mnemos on their own Mac, which is unreachable right now. You have no memory of past conversations this turn. If memory matters, say plainly: their memory is on their Mac, which is offline right now. Do not pretend to remember.";
+    }
+    const quietMemoryEnabled = !macMemory && (thread as Record<string, unknown>)?.memory_enabled !== false && memoryEnabledOverride !== false;
     const storedSelectedModel = typeof (thread as Record<string, unknown>)?.selected_model === "string"
       ? String((thread as Record<string, unknown>).selected_model)
       : "";
@@ -753,8 +775,8 @@ serve(async (req) => {
         includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
         includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
         includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
-        includeEmotionalState: !classicRuntime && backend.billingTier !== "guest",
-        includeBeliefs: !classicRuntime && backend.billingTier !== "guest",
+        includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
+        includeBeliefs: !macMemory && !classicRuntime && backend.billingTier !== "guest",
         continuityBridgeMode: classicRuntime ? "classic" : "agent",
       });
       logContinuityDiagnostics(continuity, "chat-multi.continuity");
@@ -787,7 +809,7 @@ serve(async (req) => {
             clientContext,
           })
       : "";
-    const autonomousMemoryResult: AutonomousMemoryArtifactsResult | null = !classicRuntime &&
+    const autonomousMemoryResult: AutonomousMemoryArtifactsResult | null = !macMemory && !classicRuntime &&
         backend.billingTier !== "guest" &&
         shouldLoadAutonomousMemoryArtifacts(messageWithAttachments)
       ? await loadAutonomousMemoryArtifacts(supabase, {
@@ -870,7 +892,7 @@ serve(async (req) => {
     const onboardingHandoffDirective = onboardingHandoff
       ? "This turn is a hidden onboarding handoff, not a message the user typed. Use it only as context. Begin the visible conversation yourself as Luca: welcome them, reflect the direction they chose in plain language, and ask one or two high-signal questions to start shaping the agent or migration. Do not mention the hidden handoff, do not call Forge yet, and do not create a proposal card until the user has actually participated in the conversation."
       : "";
-    const turnSystemPrompt = [enrichedSystemPrompt, onboardingHandoffDirective, simpleOpeningDirective].filter(Boolean).join("\n\n");
+    const turnSystemPrompt = [enrichedSystemPrompt, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective].filter(Boolean).join("\n\n");
 
     // When the tool planner is enabled, advertise the tools so the model
     // doesn't claim it lacks the capability. Actual invocation happens via

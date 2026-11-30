@@ -14,6 +14,7 @@ import {
   PrimaryButton,
 } from '@/components/settings/FormControls';
 import MnemosStreamShell from './MnemosStreamShell';
+import MemoryLocationSection from './MemoryLocationSection';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 
 type DreamFreq = 'hourly' | '6h' | 'daily' | 'weekly';
@@ -180,6 +181,8 @@ export default function MemorySettingsPanel() {
           onClick={() => navigate('/import')}
         />
       </div>
+
+      <MemoryLocationSection />
 
       <SectionTitle>
         Memory system

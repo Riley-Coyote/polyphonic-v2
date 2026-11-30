@@ -7,6 +7,7 @@ import { ObserverEyeChip } from '@/components/composer/ObserverEyeChip';
 import ModesDropdown from '@/components/composer/ModesDropdown';
 import DictationButton from '@/components/composer/DictationButton';
 import Composer, { ObserverWell } from '@/components/composer/Composer';
+import MacMemoryNotice from '@/components/memory/MacMemoryNotice';
 import EffortControl from '@/components/composer/EffortControl';
 import VoiceModeButton from '@/components/voice/VoiceModeButton';
 import { LiveCallOverlay } from '@/components/voice/LiveCallOverlay';
@@ -3704,6 +3705,7 @@ export default function ChatView() {
 
       {/* Input zone */}
       <div className="input-zone">
+        <MacMemoryNotice />
         <Composer
           value={input}
           onChange={(next) => { setInput(next); handleTextareaInput(); }}

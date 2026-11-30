@@ -3354,6 +3354,7 @@ export type Database = {
           dream_frequency: string
           full_cognition_enabled: boolean
           last_consolidated_at: string | null
+          memory_location: string
           mnemos_enabled: boolean
           softening_dry_run: boolean
           softening_enabled: boolean
@@ -3367,6 +3368,7 @@ export type Database = {
           dream_frequency?: string
           full_cognition_enabled?: boolean
           last_consolidated_at?: string | null
+          memory_location?: string
           mnemos_enabled?: boolean
           softening_dry_run?: boolean
           softening_enabled?: boolean
@@ -3380,6 +3382,7 @@ export type Database = {
           dream_frequency?: string
           full_cognition_enabled?: boolean
           last_consolidated_at?: string | null
+          memory_location?: string
           mnemos_enabled?: boolean
           softening_dry_run?: boolean
           softening_enabled?: boolean
@@ -3456,6 +3459,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      mnemos_connector_tokens: {
+        Row: {
+          access_token: string
+          client_id: string | null
+          created_at: string
+          expires_at: string | null
+          refresh_token: string | null
+          scope: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token: string
+          client_id?: string | null
+          created_at?: string
+          expires_at?: string | null
+          refresh_token?: string | null
+          scope?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string
+          client_id?: string | null
+          created_at?: string
+          expires_at?: string | null
+          refresh_token?: string | null
+          scope?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       mnemos_digests: {
         Row: {
@@ -3607,6 +3643,33 @@ export type Database = {
           tentative_json?: Json
           user_id?: string
           values_json?: Json
+        }
+        Relationships: []
+      }
+      mnemos_mac_pairings: {
+        Row: {
+          device_name: string | null
+          last_seen_at: string | null
+          paired_at: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          device_name?: string | null
+          last_seen_at?: string | null
+          paired_at?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          device_name?: string | null
+          last_seen_at?: string | null
+          paired_at?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }
