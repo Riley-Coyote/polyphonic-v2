@@ -51,12 +51,9 @@ export const useHandleStore = create<HandleState>((set, get) => ({
   checkAvailable: async (handle) => {
     const norm = normalizeHandle(handle);
     if (!isValidHandle(norm)) return false;
-    const { data } = await (supabase as any)
-      .from('handles')
-      .select('handle')
-      .eq('handle', norm)
-      .maybeSingle();
-    return !data;
+    const { data, error } = await (supabase as any).rpc('is_handle_available', { p_handle: norm });
+    if (error) return false;
+    return data === true;
   },
 
   claimUserHandle: async (handle, displayName) => {

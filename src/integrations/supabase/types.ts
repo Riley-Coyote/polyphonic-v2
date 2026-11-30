@@ -5281,6 +5281,7 @@ export type Database = {
         Args: { p_room_id: string; p_user_id?: string }
         Returns: boolean
       }
+      is_handle_available: { Args: { p_handle: string }; Returns: boolean }
       is_handle_owner: { Args: { p_handle: string }; Returns: boolean }
       mark_activity_seen: { Args: never; Returns: undefined }
       match_engrams: {
