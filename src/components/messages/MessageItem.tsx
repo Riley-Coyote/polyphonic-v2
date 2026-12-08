@@ -14,6 +14,7 @@ import ImageCard from '@/components/messages/ImageCard';
 import SearchCitationsCard, { type Citation } from '@/components/messages/SearchCitationsCard';
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
+import { AgentFace } from '@/components/shell/AgentFace';
 import { useFirstMount } from '@/lib/useFirstMount';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
 
@@ -159,8 +160,13 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
             {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
           </div>
         )}
-        <div className={`msg-author${msg.role === 'user' ? ' user' : ''}`}>
-          {msg.role === 'user' ? 'You' : assistantLabel}
+        <div className={`msg-author${msg.role === 'user' ? ' user' : ''}`} style={msg.role !== 'user' ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
+          {msg.role === 'user' ? 'You' : (
+            <>
+              <span>{assistantLabel}</span>
+              <AgentFace id={msg.agent_id || 'luca'} name={assistantLabel} size={15} />
+            </>
+          )}
         </div>
       </div>
 

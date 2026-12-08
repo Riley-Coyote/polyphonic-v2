@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellOff,
   Bot,
   Brain,
   Check,
+  Columns2,
   Copy,
   Link as LinkIcon,
   LogOut,
@@ -27,6 +29,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useGroupRoomStore } from '@/stores/groupRoomStore';
+import { useShellStore } from '@/stores/shellStore';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
 import AttachmentSourceControl from '@/components/attachments/AttachmentSourceControl';
 import { cancelChatAttachment, retryChatAttachment, uploadChatAttachment } from '@/lib/attachmentApi';
@@ -329,6 +332,41 @@ export default function GroupsView() {
   const activeMembers = members.filter((member) => member.state === 'active');
   const activeAgents = roomAgents.filter((agent) => agent.state === 'active');
   const muted = selfMember?.muted === true;
+  const setLip = useShellStore((s) => s.setLip);
+  const splitEnabled = useShellStore((s) => s.split.enabled);
+  const toggleSplit = useShellStore((s) => s.toggleSplit);
+  const [desktopSideOpen, setDesktopSideOpen] = useState(true);
+
+  useEffect(() => {
+    setLip({
+      parent: roomId ? 'Groups' : undefined,
+      title: roomId ? (room?.title || 'Group room') : 'Group rooms',
+      actionsNode: roomId ? (
+        <>
+          <button
+            type="button"
+            className="luca-lip-button"
+            data-active={splitEnabled ? 'true' : undefined}
+            aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
+            title="Split view"
+            onClick={toggleSplit}
+          >
+            <Columns2 />
+          </button>
+          <button
+            type="button"
+            className="luca-lip-button"
+            aria-expanded={desktopSideOpen}
+            aria-label="Toggle room details"
+            title="Room details"
+            onClick={() => setDesktopSideOpen((v) => !v)}
+          >
+            <PanelRightOpen />
+          </button>
+        </>
+      ) : null,
+    });
+  }, [roomId, room?.title, splitEnabled, desktopSideOpen, setLip, toggleSplit]);
 
   return (
     <div className="groups-page">
@@ -399,18 +437,51 @@ export default function GroupsView() {
 
       <section className="groups-room">
         {!roomId && (
-          <div className="groups-room__blank">
-            <MessagesSquare size={28} strokeWidth={1.5} />
-            <h2>Select a room</h2>
+          <div className="groups-room__blank" style={{ gap: 12 }}>
+            <MessagesSquare size={26} strokeWidth={1.5} style={{ color: 'hsl(var(--mn-ink-faint))' }} />
+            <h2 style={{ fontSize: '1.125rem', fontWeight: 550, margin: 0 }}>Group rooms</h2>
+            <p style={{ margin: 0, fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))', maxWidth: '22rem', textAlign: 'center' }}>
+              Pick a room from Groups in the sidebar, or start a new invite-only space for people and agents.
+            </p>
+            <div className="groups-create" style={{ width: '100%', maxWidth: 300, marginTop: 6 }}>
+              <input
+                value={newRoomTitle}
+                onChange={(event) => setNewRoomTitle(event.target.value)}
+                placeholder="New room name…"
+                aria-label="New room name"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void handleCreateRoom();
+                }}
+              />
+              <button
+                type="button"
+                className="groups-icon-button groups-icon-button--primary"
+                onClick={() => void handleCreateRoom()}
+                aria-label="Create room"
+                disabled={creatingRoom}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
           </div>
         )}
 
         {roomId && (
           <>
             <header className="groups-room__header">
-              <div>
-                <div className="groups-kicker">Invite-only</div>
-                <h2>{room?.title || 'Group room'}</h2>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  className="groups-mobile-back"
+                  aria-label="Back to rooms"
+                  onClick={() => navigate('/groups')}
+                >
+                  <ArrowLeft size={15} />
+                </button>
+                <div>
+                  <div className="groups-kicker">Invite-only</div>
+                  <h2>{room?.title || 'Group room'}</h2>
+                </div>
               </div>
               <div className="groups-header-actions">
                 <button
@@ -615,7 +686,11 @@ export default function GroupsView() {
       </section>
 
       {roomId && (
-        <aside className="groups-side" data-open={mobilePanelOpen ? 'true' : undefined}>
+        <aside
+          className="groups-side"
+          data-open={mobilePanelOpen ? 'true' : undefined}
+          style={!desktopSideOpen && !mobilePanelOpen ? { display: 'none' } : undefined}
+        >
           <div className="groups-side__tabs" role="tablist" aria-label="Room panels">
             {(['members', 'agents', 'memory', 'settings'] as RightPanel[]).map((panel) => (
               <button

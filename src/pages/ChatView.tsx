@@ -32,6 +32,11 @@ import CouncilPanel from '@/components/messages/CouncilPanel';
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
+import { Columns2, Eye, PanelRight } from 'lucide-react';
+import { useShellStore } from '@/stores/shellStore';
+import { useThemeStore } from '@/stores/themeStore';
+import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
+import { AgentFace } from '@/components/shell/AgentFace';
 import LandingAmbient from '@/components/chat/LandingAmbient';
 import AgentErroredCard from '@/components/states/AgentErroredCard';
 import ArtifactChip, { StreamingArtifactChip } from '@/components/canvas/ArtifactChip';
@@ -2978,6 +2983,69 @@ export default function ChatView() {
   };
   const activeStreamBody = streamingContent || lingeringStream || '';
   const activeStreamNorm = normalizeStreamComparableContent(activeStreamBody);
+  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
+  const splitEnabled = useShellStore((s) => s.split.enabled);
+  const toggleSplit = useShellStore((s) => s.toggleSplit);
+  const setLip = useShellStore((s) => s.setLip);
+  const activeDrawer = useDrawerStore((s) => s.active);
+  const openDrawer = useDrawerStore((s) => s.open);
+  const closeDrawer = useDrawerStore((s) => s.close);
+
+  useEffect(() => {
+    if (isMobile) return;
+    setLip({
+      title: isEmpty ? currentAgentLabel : (threadTitle || currentAgentLabel),
+      parent: !isEmpty && threadTitle ? currentAgentLabel : undefined,
+      centerNode: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
+          {renderHeaderAgentSelector()}
+          {!isEmpty && threadTitle ? (
+            <>
+              <span className="luca-lip-name__sep" aria-hidden="true">/</span>
+              <span className="luca-lip-name__text">{threadTitle}</span>
+            </>
+          ) : null}
+        </span>
+      ),
+      actionsNode: (
+        <>
+          <button
+            type="button"
+            className="luca-lip-button"
+            data-active={splitEnabled ? 'true' : undefined}
+            aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
+            title={splitEnabled ? 'Close split view' : 'Split view'}
+            onClick={toggleSplit}
+          >
+            <Columns2 />
+          </button>
+          <button
+            type="button"
+            className="luca-lip-button"
+            aria-expanded={activeDrawer === 'observer'}
+            aria-label="Observer notes"
+            title="Observer"
+            onClick={() => (activeDrawer === 'observer' ? closeDrawer() : openDrawer('observer'))}
+          >
+            <Eye />
+          </button>
+          {!isEmpty ? (
+            <button
+              type="button"
+              className="luca-lip-button"
+              aria-expanded={activeDrawer === 'thread-detail'}
+              aria-label="Conversation details"
+              title="Details"
+              onClick={() => (activeDrawer === 'thread-detail' ? closeDrawer() : openDrawer('thread-detail'))}
+            >
+              <PanelRight />
+            </button>
+          ) : null}
+        </>
+      ),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, isEmpty, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   return isEmpty ? (
       /* ═══ LANDING STATE — centered, minimal, alive ═══ */
@@ -2989,6 +3057,7 @@ export default function ChatView() {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
+        <TopoContourCanvas strength={1} />
         <div className="chat-agent-selector-corner">
           {renderHeaderAgentSelector()}
         </div>
@@ -3051,20 +3120,40 @@ export default function ChatView() {
                 {isCustomAgent && <div className="hero-brandmark hero-brandmark--mobile">polyphonic</div>}
               </div>
             </div>
+          ) : emptyCenterpiece === 'eyes' ? (
+            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.6s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+              <AgentFace id={activeAgentId} name={currentAgentLabel} size={72} variant="hero" />
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <h1 style={{
+                  fontSize: '1.625rem',
+                  fontWeight: 600,
+                  letterSpacing: '-0.014em',
+                  color: 'hsl(var(--mn-ink))',
+                  fontFamily: 'var(--font-ui)',
+                  margin: 0,
+                }}>
+                  {currentAgentLabel}
+                </h1>
+                <div style={{ fontSize: '0.875rem', color: 'hsl(var(--mn-ink-muted))' }}>
+                  {isCustomAgent ? 'Custom companion · polyphonic' : 'Here when you are'}
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.8s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
               <ExpressiveField
-                size={440}
+                size={360}
                 state={dictationListening ? 'listening' : isStreaming ? 'thinking' : 'idle'}
                 shape={heroShape}
               />
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
                 <h1 style={{
-                  fontSize: 38,
-                  fontWeight: 280,
+                  fontSize: 32,
+                  fontWeight: 400,
                   letterSpacing: '0.16em',
-                  color: 'var(--text-tertiary)',
-                  fontFamily: 'var(--font-sans)',
+                  textIndent: '0.16em',
+                  color: 'hsl(var(--mn-ink-muted))',
+                  fontFamily: 'var(--font-ui)',
                   textTransform: 'lowercase',
                   margin: 0,
                 }}>

@@ -9,6 +9,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
 import { DesktopShellFrame } from "./components/shell/DesktopShellFrame";
+import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import MobileNavDrawer from "./components/mobile/MobileNavDrawer";
 import CommandPalette from "./components/palette/CommandPalette";
@@ -445,8 +446,8 @@ const App = () => (
                 <Route path="/@:handle" element={<PublicProfileView mode="view" />} />
                 <Route path="/@:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
-                <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ChatView /></AppShell></ProtectedRoute>} />
-                <Route path="/chat/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><ChatView /></AppShell></ProtectedRoute>} />
+                <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><SplitChatWrapper primaryLabel="Luca"><ChatView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/chat/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><SplitChatWrapper primaryLabel="Luca"><ChatView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/memory" element={<ProtectedRoute><AppShell><MemoryView /></AppShell></ProtectedRoute>} />
                 <Route path="/research" element={<ProtectedRoute><AppShell><ResearchView /></AppShell></ProtectedRoute>} />
                 <Route path="/mind" element={<ProtectedRoute><AppShell><MindView /></AppShell></ProtectedRoute>} />
@@ -459,8 +460,8 @@ const App = () => (
                 <Route path="/profile/skills" element={<ProtectedRoute><AppShell><ProfileSkillsView /></AppShell></ProtectedRoute>} />
                 <Route path="/profile/revisions" element={<ProtectedRoute><AppShell><ProfileRevisionsView /></AppShell></ProtectedRoute>} />
                 <Route path="/profile/schedule" element={<ProtectedRoute><AppShell><ProfileScheduleView /></AppShell></ProtectedRoute>} />
-                <Route path="/groups" element={<ProtectedRoute><AppShell><GroupsView /></AppShell></ProtectedRoute>} />
-                <Route path="/groups/:roomId" element={<ProtectedRoute><AppShell><GroupsView /></AppShell></ProtectedRoute>} />
+                <Route path="/groups" element={<ProtectedRoute><AppShell><SplitChatWrapper primaryLabel="Groups"><GroupsView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/groups/:roomId" element={<ProtectedRoute><AppShell><SplitChatWrapper primaryLabel="Group room"><GroupsView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/group" element={<Navigate to="/groups" replace />} />
                 <Route path="/checkpoints" element={<ProtectedRoute><AppShell><CheckpointsView /></AppShell></ProtectedRoute>} />
                 <Route path="/workspace" element={<ProtectedRoute><AppShell><WorkspaceView /></AppShell></ProtectedRoute>} />

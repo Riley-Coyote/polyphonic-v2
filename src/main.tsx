@@ -3,6 +3,7 @@ import App from "./App.tsx";
 import "./index.css";
 import "./styles/shell-tokens.css";
 import "./styles/shell-frame.css";
+import "./styles/shell-chat.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { installGlobalErrorHandlers } from "@/lib/observability";
 import { useThemeStore } from "@/stores/themeStore";
