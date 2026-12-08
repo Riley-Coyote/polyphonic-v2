@@ -7,15 +7,23 @@ import {
   Brain,
   ChevronDown,
   ChevronRight,
+  FlaskConical,
   Folder,
+  FolderCode,
+  HelpCircle,
+  MessageSquareText,
+  MessagesSquare,
+  Moon,
   NotebookPen,
   Plus,
   Search,
   Settings,
   Sparkles,
+  Sun,
   User,
   X,
 } from 'lucide-react';
+import { useThemeStore } from '@/stores/themeStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -67,6 +75,8 @@ function filteredThreads(threads: Thread[], query: string): Thread[] {
 }
 
 export default function MobileNavDrawer() {
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
+  const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
   const open = useMobileShellStore((s) => s.drawerOpen);
   const close = useMobileShellStore((s) => s.closeDrawer);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -350,6 +360,43 @@ export default function MobileNavDrawer() {
             <Plus size={18} strokeWidth={1.8} />
             <span>New chat</span>
           </button>
+
+          {/* Direct mobile shortcuts for previously unreachable surfaces */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0 12px' }}>
+            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/groups')}>
+              <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">Groups</span>
+            </button>
+            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
+              <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">Research</span>
+            </button>
+            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/workspace')}>
+              <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">Files</span>
+            </button>
+            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/link-imessage')}>
+              <span className="luca-rail-face"><MessageSquareText size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">iMessage</span>
+            </button>
+            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/settings/help')}>
+              <span className="luca-rail-face"><HelpCircle size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">Help guide</span>
+            </button>
+            <button
+              type="button"
+              className="luca-rail-row"
+              style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }}
+              onClick={toggleAppearance}
+            >
+              <span className="luca-rail-face">
+                {resolvedDark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />}
+              </span>
+              <span className="luca-rail-label">
+                {resolvedDark ? 'Paper mode' : 'Black mode'}
+              </span>
+            </button>
+          </div>
 
           <div className="mobile-nav-threads">
             {totalRows === 0 && (

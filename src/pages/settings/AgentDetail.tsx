@@ -26,6 +26,8 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { resolveAgentColor } from '@/lib/agentColors';
+import { useShellStore } from '@/stores/shellStore';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 
 const MODELS = [
   { value: 'moonshotai/kimi-k3', label: 'Kimi K3' },
@@ -91,6 +93,29 @@ export default function AgentDetail() {
   }, [isDirty]);
 
   const agent = resolved;
+  const setLip = useShellStore((s) => s.setLip);
+  const setActiveAgent = useAgentScopeStore((s) => s.setActiveAgent);
+
+  useEffect(() => {
+    if (!agent) return;
+    setLip({
+      parent: 'Agents',
+      title: agent.name,
+      actionsNode: (
+        <button
+          type="button"
+          className="luca-lip-pill"
+          data-active="true"
+          onClick={() => {
+            setActiveAgent(agent.id);
+            navigate('/chat');
+          }}
+        >
+          Talk
+        </button>
+      ),
+    });
+  }, [agent, navigate, setActiveAgent, setLip]);
 
   if (!agent) {
     return (

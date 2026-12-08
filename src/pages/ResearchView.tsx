@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Archive, ArrowRight, Clipboard, ExternalLink, MessageSquare, Save, Search } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useShellStore } from '@/stores/shellStore';
 import {
   THE_WELL_API_URL,
   THE_WELL_BENCHMARKS_URL,
@@ -113,10 +114,27 @@ export default function ResearchView() {
   const saveWellTruthCard = useResearchStore((s) => s.saveWellTruthCard);
   const archiveCard = useResearchStore((s) => s.archiveCard);
   const stats = useMemo(() => getWellCatalogStats(), []);
-  const [query, setQuery] = useState(EXAMPLE_QUESTIONS[0]);
+  const [searchParams] = useSearchParams();
+  const initialUrlQuery = searchParams.get('q')?.trim();
+  const researchQuerySeed = useShellStore((s) => s.researchQuerySeed);
+  const clearResearchQuerySeed = useShellStore((s) => s.clearResearchQuerySeed);
+  const [query, setQuery] = useState(initialUrlQuery || EXAMPLE_QUESTIONS[0]);
   const [selectedId, setSelectedId] = useState('turbulent_radiative_layer');
   const [copied, setCopied] = useState<'stream' | 'download' | null>(null);
   const [openingChat, setOpeningChat] = useState(false);
+
+  useEffect(() => {
+    if (!researchQuerySeed) return;
+    const nextQ = researchQuerySeed.query.trim();
+    if (nextQ) {
+      setQuery(nextQ);
+      const hits = rankWellDatasets(nextQ, 1);
+      if (hits[0]) setSelectedId(hits[0].id);
+    } else {
+      setQuery(EXAMPLE_QUESTIONS[0]);
+    }
+    clearResearchQuerySeed();
+  }, [researchQuerySeed, clearResearchQuerySeed]);
 
   const rankedDatasets = useMemo(() => rankWellDatasets(query, 7), [query]);
   const selectedDataset = getDatasetById(selectedId) ?? rankedDatasets[0] ?? THE_WELL_CATALOG[0];
@@ -634,7 +652,7 @@ function SavedEvidencePanel({
   onOpen: (card: ResearchEvidenceCard) => void;
   onArchive: (card: ResearchEvidenceCard) => void;
 }) {
-  const visibleCards = cards.slice(0, 4);
+  const visibleCards = cards.filter((c) => !c.archived);
 
   return (
     <section className="research-saved-panel" aria-label="Saved truth cards">

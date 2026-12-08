@@ -176,6 +176,21 @@ export function ConnectedAppsView({
       <div className="set-body">
         <Section
           number="01"
+          name="iMessage"
+          title="Link iMessage minds"
+          desc="Text “link” to Polyphonic on iMessage to get a one-time code, then connect Anima, Luca, and your forged minds to this web account."
+        >
+          <Link
+            to="/link-imessage"
+            className="luca-place-cta"
+            style={{ marginLeft: 0, textDecoration: 'none' }}
+          >
+            Link an iMessage code
+          </Link>
+        </Section>
+
+        <Section
+          number="02"
           name="Address"
           title="Your companions, anywhere"
           desc={

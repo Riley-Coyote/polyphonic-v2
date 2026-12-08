@@ -67,8 +67,18 @@ export default function CompareBar() {
                 <DiffViewer hunks={f.hunks} />
               ) : (
                 <div className="cp-compare-split">
-                  <DiffViewer hunks={f.hunks} />
-                  <DiffViewer hunks={f.hunks} />
+                  <DiffViewer
+                    hunks={f.hunks.map((h) => ({
+                      ...h,
+                      lines: h.lines.filter((l) => l.kind !== 'add'),
+                    }))}
+                  />
+                  <DiffViewer
+                    hunks={f.hunks.map((h) => ({
+                      ...h,
+                      lines: h.lines.filter((l) => l.kind !== 'del'),
+                    }))}
+                  />
                 </div>
               )}
             </div>

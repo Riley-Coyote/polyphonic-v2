@@ -1,4 +1,7 @@
 import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
 
 /* ======================================================================
    Layout primitives for settings pages.
@@ -30,8 +33,21 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ folio, children, footer }: SettingsPageProps) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const path = location.pathname;
+  const activeSetting = ALL_SETTINGS_ITEMS.find((it) =>
+    (it.match ?? [it.path]).some((p) => path === p || path.startsWith(`${p}/`)),
+  );
+
   return (
     <div className="set-page">
+      <MobileSubTabs
+        ariaLabel="Settings sections"
+        items={ALL_SETTINGS_ITEMS.map((it) => ({ id: it.path, label: it.label }))}
+        activeId={activeSetting?.path ?? '/settings/appearance'}
+        onSelect={(nextPath) => navigate(nextPath)}
+      />
       <Folio left={folio.left} right={folio.right} />
       <div className="set-page-scroll">{children}</div>
       {footer}

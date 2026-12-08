@@ -12,6 +12,7 @@ import { DesktopShellFrame } from "./components/shell/DesktopShellFrame";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import MobileNavDrawer from "./components/mobile/MobileNavDrawer";
+import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
 import CommandPalette from "./components/palette/CommandPalette";
 import ImportProgressBanner from "./components/ImportProgressBanner";
 import { useDrawerStore } from "./stores/drawerStore";
@@ -319,6 +320,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       isMobile={isMobile}
       interfaceMode={interfaceMode}
       mobileHeader={<MobileAppBar />}
+      mobileFooter={<MobileBottomBar />}
       overlays={
         <>
           {isMobile && <MobileNavDrawer />}

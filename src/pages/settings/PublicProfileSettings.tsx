@@ -233,7 +233,7 @@ export default function PublicProfileSettings() {
                 value={<AccountPlanPill label={form.published ? 'published' : 'draft'} />}
               />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '14px 0' }}>
-                <HandlePreview domain="polyphonic.app/u/" handle={myHandle.handle} />
+                <HandlePreview domain="polyphonic.chat/u/" handle={myHandle.handle} />
                 <GhostButton label="Open frame" onClick={() => navigate(publicPath)} />
                 <GhostButton label="Edit canvas" onClick={() => navigate(`${publicPath}/edit`)} />
               </div>

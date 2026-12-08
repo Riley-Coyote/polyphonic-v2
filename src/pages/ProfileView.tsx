@@ -24,7 +24,10 @@ import {
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
-import { useViewTabStore } from '@/stores/viewTabStore';
+import { useViewTabStore, type ProfileTab } from '@/stores/viewTabStore';
+import { useShellStore } from '@/stores/shellStore';
+import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import {
   asProfileRecord,
@@ -179,6 +182,25 @@ export default function ProfileView() {
   const [genError, setGenError] = useState<string | null>(null);
   const activeTab = useViewTabStore((s) => s.profileTab);
   const [chatOpen, setChatOpen] = useState(false);
+  const setProfileTab = useViewTabStore((s) => s.setProfileTab);
+  const setLip = useShellStore((s) => s.setLip);
+
+  useEffect(() => {
+    setLip({
+      parent: 'You',
+      title: activeTab,
+      actionsNode: (
+        <button
+          type="button"
+          className="luca-lip-pill"
+          aria-expanded={chatOpen}
+          onClick={() => setChatOpen((v) => !v)}
+        >
+          {chatOpen ? 'Close chat' : 'Ask about profile'}
+        </button>
+      ),
+    });
+  }, [activeTab, chatOpen, setLip]);
   const navigate = useNavigate();
 
   const starterPrompts = useMemo(() => {
@@ -512,8 +534,24 @@ export default function ProfileView() {
   }
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden">
+    <div className="flex-1 flex min-h-0 overflow-hidden profile-page">
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <MobileSubTabs
+          ariaLabel="Profile sections"
+          items={[
+            ...PROFILE_TABS.map((t) => ({ id: t.id, label: t.label })),
+            { id: '__public', label: 'Public profile' },
+          ]}
+          activeId={activeTab}
+          onSelect={(id) => {
+            if (id === '__public') {
+              navigate('/settings/public-profile');
+              return;
+            }
+            setProfileTab(id as ProfileTab);
+            navigate(`/profile?tab=${id.toLowerCase()}`);
+          }}
+        />
         {/* Header */}
         <div className="shrink-0" style={{ padding: '16px 24px 0', borderBottom: '1px solid var(--border-subtle)' }}>
           <div className="flex items-center justify-between">
@@ -655,7 +693,11 @@ export default function ProfileView() {
         </div>
       </div>
 
-      {chatOpen && <ProfileChatPanel onClose={() => setChatOpen(false)} starterPrompts={starterPrompts} agentId={activeAgentId} />}
+      {chatOpen && (
+        <div className="profile-split-chat flex flex-col min-h-0" data-profile-chat="true">
+          <ProfileChatPanel onClose={() => setChatOpen(false)} starterPrompts={starterPrompts} agentId={activeAgentId} />
+        </div>
+      )}
     </div>
   );
 }

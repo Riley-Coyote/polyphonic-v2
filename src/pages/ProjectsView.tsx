@@ -155,18 +155,34 @@ export default function ProjectsView() {
         padding: isMobile ? '28px 20px 96px' : '44px 32px 80px',
         width: '100%',
       }}>
-        <div className="flex items-start justify-between gap-6" style={{ marginBottom: 32, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
+        <div className="flex items-start justify-between gap-6" style={{ marginBottom: 24, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
           <div>
-            <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: isMobile ? 32 : 36, lineHeight: 1, letterSpacing: 'var(--track-tight)' }}>Projects</h1>
-            <p style={{ margin: '12px 0 0', color: 'var(--text-tertiary)', fontSize: 14, lineHeight: 1.6 }}>
+            <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: isMobile ? 28 : 30, fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.02em' }}>Projects</h1>
+            <p style={{ margin: '10px 0 0', color: 'var(--text-tertiary)', fontSize: 14, lineHeight: 1.55 }}>
               Organize threads into focused workspaces. Project instructions are carried into Luca&apos;s runtime when a thread belongs to the project.
             </p>
           </div>
-          <button type="button" className="btn-primary" onClick={() => setCreating(true)} style={{ flexShrink: 0 }}>
+          <button type="button" className="luca-place-cta" onClick={() => setCreating(true)} style={{ flexShrink: 0, marginLeft: 0 }}>
             <Plus size={15} />
             <span>New project</span>
           </button>
         </div>
+
+        {isMobile && activeProjects.length > 0 && (
+          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 14, marginBottom: 12 }}>
+            {activeProjects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="poly-mobile-subtab"
+                data-active={selected?.id === p.id ? 'true' : undefined}
+                onClick={() => navigate(`/projects/${p.id}`)}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {creating && (
           <section style={panelStyle}>
