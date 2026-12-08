@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import '@/styles/shell-frame.css';
+import '@/styles/shell-chat.css';
+import '@/styles/shell-places.css';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore } from '@/stores/shellStore';
 import { ShellBackdrop } from './ShellBackdrop';
@@ -33,6 +36,7 @@ export function DesktopShellFrame({
   overlays,
 }: DesktopShellFrameProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const railOpen = useSidebarStore((s) => s.visible);
   const toggleRail = useSidebarStore((s) => s.toggle);
   const stepHistory = useShellStore((s) => s.stepHistory);
@@ -48,6 +52,7 @@ export function DesktopShellFrame({
       const inEditable =
         target?.tagName === 'INPUT'
         || target?.tagName === 'TEXTAREA'
+        || target?.tagName === 'SELECT'
         || target?.isContentEditable;
 
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
@@ -60,7 +65,10 @@ export function DesktopShellFrame({
         navigate('/settings/appearance');
         return;
       }
-      if (!inEditable && e.metaKey && e.key === '[') {
+      const isBack =
+        (e.metaKey && !e.altKey && !e.ctrlKey && e.key === '[')
+        || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft');
+      if (!inEditable && isBack) {
         if (historyIndex > 0) {
           e.preventDefault();
           stepHistory(-1);
@@ -68,17 +76,42 @@ export function DesktopShellFrame({
         }
         return;
       }
-      if (!inEditable && e.metaKey && e.key === ']') {
+      const isForward =
+        (e.metaKey && !e.altKey && !e.ctrlKey && e.key === ']')
+        || (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowRight');
+      if (!inEditable && isForward) {
         if (historyIndex >= 0 && historyIndex < historyLen - 1) {
           e.preventDefault();
           stepHistory(1);
           navigate(1);
         }
+        return;
+      }
+      if (
+        e.key === 'Escape'
+        && !e.defaultPrevented
+        && !inEditable
+        && !e.metaKey
+        && !e.ctrlKey
+        && !e.altKey
+        && location.pathname.startsWith('/settings')
+      ) {
+        const hasOverlay =
+          Boolean(target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
+          || Boolean(
+            document.querySelector(
+              '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]',
+            ),
+          );
+        if (!hasOverlay) {
+          e.preventDefault();
+          navigate('/chat');
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleRail, navigate, stepHistory, historyIndex, historyLen]);
+  }, [toggleRail, navigate, location.pathname, stepHistory, historyIndex, historyLen]);
 
   return (
     <div

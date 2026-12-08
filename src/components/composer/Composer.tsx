@@ -1,5 +1,7 @@
-import { forwardRef, type ReactNode, type RefObject } from 'react';
+import { forwardRef, useCallback, useRef, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import { ArrowUp, ChevronDown, Square } from 'lucide-react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useComposerShape } from './useComposerShape';
 
 export interface ComposerProps {
   /** Draft text. The owner keeps the state; this component only renders it. */
@@ -108,6 +110,18 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   // One slot, two glyphs: the stop square replaces the arrow in place rather
   // than appearing beside it, so the hand aims at the same point either way.
   const showStop = streaming && !!onStop;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const bindTextareaRef = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      localTextareaRef.current = node;
+      if (textareaRef) {
+        (textareaRef as MutableRefObject<HTMLTextAreaElement | null>).current = node;
+      }
+    },
+    [textareaRef],
+  );
+  const shape = useComposerShape(isDesktopShell, value, localTextareaRef);
 
   return (
     <div className={`cmp${className ? ` ${className}` : ''}`} ref={ref}>
@@ -120,11 +134,14 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
         data-sending={sending ? 'true' : undefined}
         data-disabled={disabled ? 'true' : undefined}
         data-collapsed={collapsed ? 'true' : undefined}
+        data-has-leading={leading ? 'true' : undefined}
+        data-composer-open={isDesktopShell && shape.open ? 'true' : undefined}
       >
         {leading && <div className="cmp-lead">{leading}</div>}
         <textarea
-          ref={textareaRef}
+          ref={bindTextareaRef}
           className="cmp-input"
+          data-scrolled={isDesktopShell && shape.scrolled ? 'true' : undefined}
           rows={1}
           value={value}
           aria-label={ariaLabel}
@@ -158,7 +175,12 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           {showStop ? (
             <Square size={12} strokeWidth={1.75} fill="currentColor" aria-hidden="true" />
           ) : (
-            <ArrowUp size={16} strokeWidth={1.75} aria-hidden="true" />
+            <ArrowUp
+              size={isDesktopShell ? 18 : 16}
+              strokeWidth={isDesktopShell ? 2 : 1.75}
+              className={isDesktopShell ? 'luca-send-arrow' : undefined}
+              aria-hidden="true"
+            />
           )}
         </button>
       </div>

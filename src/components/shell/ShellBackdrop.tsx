@@ -28,12 +28,13 @@ export function ShellBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="poly-shell-backdrop"
+      className="poly-shell-backdrop gw"
       data-backdrop={backdrop}
     >
       <div className="poly-shell-backdrop__scene" />
       <div className="poly-shell-backdrop__veil" />
       <div className="poly-shell-backdrop__grain" />
+      <div className="poly-shell-backdrop__rim" />
     </div>
   );
 }

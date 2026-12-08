@@ -59,7 +59,7 @@ export function ShellContextRail() {
 
   const scheduleClosePeek = () => {
     if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current);
-    leaveTimer.current = window.setTimeout(() => setPeeking(false), 180);
+    leaveTimer.current = window.setTimeout(() => setPeeking(false), 220);
   };
 
   const cancelClosePeek = () => {

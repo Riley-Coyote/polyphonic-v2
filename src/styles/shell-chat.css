@@ -1,35 +1,203 @@
 /* ==========================================================================
  * POLYPHONIC DESKTOP SHELL — CHAT, COMPOSER, MESSAGES, EMPTY STAGE & GROUPS
- * Brings desktop's Bubble-school user messages, unboxed Inter agent prose,
- * 46px frosted capsule composer with 5-stop blur edge, tactile spring Send,
- * topographic empty stage, and unified Groups (no double sidebar!).
+ * Scoped strictly under `:root[data-luca-shell]` so zero rules leak in Classic.
+ * Canonical beta.14 craft (`conversation-shell.css`, `composer-states.css`,
+ * `message-anatomy.css`, `firstMessageView.css`):
+ *   - 5-layer progressive ScrollEdgeEffectStyle.soft blur + grain-registered dim
+ *   - True 37rem reading measure (~66 ch) + unified 16px typed === sent scale
+ *   - Borderless, shadowless 46px frosted glass composer in both dark & Paper
+ *   - 2-shape multi-line composer grid (useComposerShape) + 1rem top scroll mask
+ *   - Asymmetric 140ms arm / 90ms disarm Send disc + 18px nudged arrow
+ *   - 1:1 Companion dendrite header + bare-at-rest [data-stuck] day dividers
+ *   - 760ms elastic first-send composer drop + asymmetric message arrival
  * ========================================================================== */
 
+:root[data-luca-shell] {
+  --composer-duration-arm: 140ms;
+  --composer-duration-disarm: 90ms;
+  --motion-duration-land: 160ms;
+}
+
 /* ── Dissolve inner Chat header on desktop (now carried by 36px ShellLip) ─ */
-.poly-shell:not([data-mobile="true"]) .chat-header,
-.poly-shell:not([data-mobile="true"]) .chat-agent-selector-corner {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-header,
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-agent-selector-corner {
   display: none !important;
 }
 
-.poly-shell:not([data-mobile="true"]) .chat-view {
-  background: transparent !important;
+/* Ground copy beneath the conversation inside clip-path so backdrop-filter blur
+ * sees the registered card surface & grain rather than transparent empty backdrop
+ * (Nov 2 fix, conversation-shell.css:729-743). */
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-view,
+:root[data-luca-shell] .poly-split-thread {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--mn-card-finish, none), hsl(var(--mn-surface)) !important;
+  background-attachment: fixed !important;
+  background-position: 0 0 !important;
+  background-size: 256px 256px, 100% 100% !important;
 }
 
-/* Soft top scroll fade veil inside conversation card */
-.poly-shell:not([data-mobile="true"]) .chat-view:not(.chat-view--empty)::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 22px;
+/* ── 5-Layer Progressive Top Scroll Edge (conversation-shell.css:859-932) ─ */
+:root[data-luca-shell] [data-luca-top-edge] {
+  --luca-top-edge-depth: 36px;
+}
+
+:root[data-luca-shell] [data-luca-top-edge] > [data-luca-timeline-viewport] {
+  --edge-fade: linear-gradient(
+    to bottom,
+    transparent 0,
+    rgb(0 0 0 / 0.12) calc(var(--luca-top-edge-depth) * 0.15),
+    rgb(0 0 0 / 0.55) calc(var(--luca-top-edge-depth) * 0.4),
+    rgb(0 0 0 / 0.9) calc(var(--luca-top-edge-depth) * 0.7),
+    #000 var(--luca-top-edge-depth)
+  );
+  -webkit-mask-image: var(--edge-fade);
+  mask-image: var(--edge-fade);
+}
+
+:root[data-luca-shell] [data-luca-top-edge] > .luca-top-edge {
+  contain: paint;
+  display: block;
+  height: var(--luca-top-edge-depth);
+  inset: 0 0 auto;
+  overflow: clip;
   pointer-events: none;
-  z-index: 8;
-  background: linear-gradient(to bottom, hsl(var(--mn-surface)) 0%, transparent 100%);
+  position: absolute;
+  z-index: 10;
+  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* ── Topographic Contour Empty Stage & Minimal Eyes Drop ─────────────── */
-.poly-topo-canvas {
+:root[data-luca-shell] .luca-top-edge-blur {
+  --edge-blur: 1px;
+  --edge-in: 0px;
+  --edge-mask: linear-gradient(
+    to top,
+    transparent var(--edge-in),
+    #000 calc(var(--edge-in) + 16px)
+  );
+  -webkit-backdrop-filter: blur(var(--edge-blur));
+  backdrop-filter: blur(var(--edge-blur));
+  inset: 0;
+  -webkit-mask-image: var(--edge-mask);
+  mask-image: var(--edge-mask);
+  position: absolute;
+}
+
+:root[data-luca-shell] .luca-top-edge-blur:nth-child(2) {
+  --edge-blur: 2px;
+  --edge-in: 5px;
+}
+
+:root[data-luca-shell] .luca-top-edge-blur:nth-child(3) {
+  --edge-blur: 4px;
+  --edge-in: 10px;
+}
+
+:root[data-luca-shell] .luca-top-edge-blur:nth-child(4) {
+  --edge-blur: 8px;
+  --edge-in: 15px;
+}
+
+:root[data-luca-shell] .luca-top-edge-blur:nth-child(5) {
+  --edge-blur: 16px;
+  --edge-in: 20px;
+}
+
+/* ── 5-Layer Progressive Bottom Scroll Edge (conversation-shell.css:721-813) ─ */
+:root[data-luca-shell] .luca-scroll-edge {
+  --edge-box-top: 96px;
+  position: absolute;
+  inset: -28px 0 0 0;
+  pointer-events: none;
+  z-index: 0;
+  background: none;
+  contain: paint;
+  overflow: clip;
+  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur,
+:root[data-luca-shell] .luca-scroll-edge-dim {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur {
+  --edge-blur: 1px;
+  --edge-to: -16px;
+  --edge-mask: linear-gradient(
+    to top,
+    #000 calc(var(--edge-box-top) + var(--edge-to)),
+    transparent calc(var(--edge-box-top) + var(--edge-to) + 16px)
+  );
+  -webkit-backdrop-filter: blur(var(--edge-blur));
+  backdrop-filter: blur(var(--edge-blur));
+  -webkit-mask-image: var(--edge-mask);
+  mask-image: var(--edge-mask);
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(2) {
+  --edge-blur: 2px;
+  --edge-to: -22px;
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(3) {
+  --edge-blur: 4px;
+  --edge-to: -28px;
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(4) {
+  --edge-blur: 8px;
+  --edge-to: -34px;
+}
+
+:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(5) {
+  --edge-blur: 16px;
+  --edge-to: -40px;
+}
+
+/* Grain-registered mask dim — never wipes out bead-blasted card grain */
+:root[data-luca-shell] .luca-scroll-edge-dim {
+  --edge-dim: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.96) 0,
+    rgb(0 0 0 / 0.88) 42px,
+    rgb(0 0 0 / 0.56) calc(var(--edge-box-top) - 24px),
+    rgb(0 0 0 / 0.16) calc(var(--edge-box-top) - 4px),
+    transparent calc(var(--edge-box-top) + 22px)
+  );
+  background: var(--mn-card-finish, none), hsl(var(--mn-surface));
+  background-attachment: fixed;
+  background-position: 0 0;
+  background-size: 256px 256px, 100% 100%;
+  -webkit-mask-image: var(--edge-dim);
+  mask-image: var(--edge-dim);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-luca-shell] .luca-top-edge-blur,
+  :root[data-luca-shell] .luca-scroll-edge-blur,
+  :root[data-luca-shell] .luca-scroll-edge-dim {
+    display: none;
+  }
+  :root[data-luca-shell] .luca-scroll-edge {
+    background: linear-gradient(
+      to top,
+      hsl(var(--mn-surface)) calc(100% - 3rem),
+      hsl(var(--mn-surface) / 0)
+    );
+  }
+}
+
+/* ── Empty Stage Canvases (Turing black liquid + Topo contours) ──────── */
+:root[data-luca-shell] .poly-turing-canvas,
+:root[data-luca-shell] .poly-topo-canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -40,30 +208,33 @@
   transition: opacity 420ms var(--motion-ease-arrival);
 }
 
-/* Signature touch: dim the cartographic field quietly when the person writes */
-.chat-view--empty:focus-within .poly-topo-canvas {
+/* Quietly dim the empty-stage field while the person is writing */
+:root[data-luca-shell] .chat-view--empty:focus-within .poly-turing-canvas {
+  opacity: 0.52;
+}
+
+:root[data-luca-shell] .chat-view--empty:focus-within .poly-topo-canvas {
   opacity: 0.58;
 }
 
-.chat-view--empty .chat-empty-center {
+:root[data-luca-shell] .chat-view--empty .chat-empty-center {
   position: relative;
   z-index: 1;
 }
 
-/* Mobile empty stage: optical centering above pinned composer (beats legacy flex-end) */
-.poly-shell[data-mobile="true"] .chat-empty-center {
+:root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-empty-center {
   justify-content: center !important;
   padding-top: 0 !important;
   padding-bottom: 18px !important;
 }
 
-/* Daylight print trim for particle orb canvas (crisp charcoal stipple on Paper) */
-:root:not(.dark) .chat-empty-hero canvas {
+/* Daylight print trim for particle orb canvas on Paper */
+:root[data-luca-shell]:not(.dark) .chat-empty-hero canvas {
   filter: invert(1) hue-rotate(180deg) saturate(0.32) contrast(1.42) brightness(0.84);
 }
 
-/* Minimal desktop-style blinking obsidian ink-drop avatar (top-only light rim) */
-.poly-eyes-drop {
+/* Minimal desktop-style blinking obsidian ink-drop avatar */
+:root[data-luca-shell] .poly-eyes-drop {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -79,7 +250,7 @@
     0 14px 36px rgb(0 0 0 / 0.62);
 }
 
-:root:not(.dark) .poly-eyes-drop {
+:root[data-luca-shell]:not(.dark) .poly-eyes-drop {
   background: radial-gradient(circle at 50% 18%, #1d1f26 0%, #0d0e12 78%);
   border: none;
   box-shadow:
@@ -88,7 +259,7 @@
     0 14px 32px -6px hsl(var(--mn-ink) / 0.26);
 }
 
-.poly-eyes-drop__eye {
+:root[data-luca-shell] .poly-eyes-drop__eye {
   width: 10.5%;
   height: 17.5%;
   border-radius: 999px;
@@ -106,31 +277,108 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .poly-eyes-drop__eye {
-    animation: none;
-  }
+/* ── 1:1 Companion Header (g-luca.webp: centered 44px dendrite + pill) ─ */
+:root[data-luca-shell] .poly-companion-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 2px 0 14px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* ── Desktop Timeline & Bubble-School Messages ───────────────────────── */
-.poly-shell .chat-message-column {
-  max-width: var(--mn-timeline-measure) !important;
+:root[data-luca-shell] .poly-companion-head__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--mn-plate-strong);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 520;
+  letter-spacing: -0.004em;
+  line-height: 1;
+}
+
+/* ── True 37rem Reading Measure & Unified 16px Scale ─────────────────── */
+:root[data-luca-shell] .poly-shell .chat-message-column {
+  max-width: calc(var(--mn-reading-measure, 37rem) + 56px) !important;
   width: 100%;
   margin: 0 auto;
-  padding: 26px 28px 36px !important;
+  padding: 36px 28px 128px !important;
+  box-sizing: border-box;
 }
 
-.poly-shell .msg-row {
+:root[data-luca-shell] .poly-shell .cmp {
+  max-width: var(--mn-reading-measure, 37rem) !important;
+}
+
+:root[data-luca-shell] .poly-shell .msg-row {
   display: flex !important;
   flex-direction: column !important;
-  gap: 6px !important;
-  padding: 14px 0 !important;
+  gap: 5px !important;
+  padding: 12px 0 !important;
   border: none !important;
   background: transparent !important;
 }
 
+/* Asymmetric arrival choreography (message-anatomy.css:296-340):
+ * Own: 160ms LAND (4px); Incoming agent: 180ms ARRIVE (4px); Streaming: 180ms MANAGED (3px). */
+:root[data-luca-shell] .poly-shell .msg-row--user[data-fresh="true"],
+:root[data-luca-shell] .motion-land-own {
+  animation: polyLandOwn var(--motion-duration-land, 160ms) var(--motion-ease-standard) both;
+}
+
+:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user):not(.msg-row--streaming)[data-fresh="true"],
+:root[data-luca-shell] .motion-arrive-agent {
+  animation: polyArriveAgent var(--motion-duration-fast, 180ms) var(--motion-ease-standard) both;
+}
+
+:root[data-luca-shell] .poly-shell .msg-row--streaming,
+:root[data-luca-shell] .motion-enter-managed {
+  animation: polyEnterManaged var(--motion-duration-fast, 180ms) var(--motion-ease-standard) both;
+}
+
+@keyframes polyLandOwn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes polyArriveAgent {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes polyEnterManaged {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Assistant message: unboxed, quiet 13px muted author + 16px Inter prose */
-.poly-shell .msg-row:not(.msg-row--user) .msg-sidehead {
+:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-sidehead {
   display: flex !important;
   flex-direction: row-reverse !important;
   justify-content: flex-end !important;
@@ -141,7 +389,10 @@
   padding: 0 !important;
 }
 
-.poly-shell .msg-row:not(.msg-row--user) .msg-author {
+:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-author {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
   font-family: var(--font-ui) !important;
   font-size: var(--type-author-size) !important;
   font-weight: 500 !important;
@@ -150,41 +401,68 @@
   letter-spacing: -0.004em !important;
 }
 
-.poly-shell .msg-row:not(.msg-row--user) .msg-time {
+/* Inline HarnessLogo runtime mark: 12px monochrome, hover opacity 0 -> 0.65 */
+:root[data-luca-shell] .luca-harness-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: currentColor;
+  vertical-align: middle;
+}
+
+:root[data-luca-shell] .luca-message-runtime {
+  opacity: 0;
+  transition: opacity var(--motion-duration-instant, 120ms) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] :is(.msg-row, .poly-msg-bubble-row):focus-within .luca-message-runtime {
+  opacity: 0.65;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] :is(.msg-row, .poly-msg-bubble-row):hover .luca-message-runtime {
+    opacity: 0.65;
+  }
+}
+
+/* AA-compliant timestamps (--mn-ink-faint >= 5.1:1, lifted from --mn-ink-ghost) */
+:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-time {
   font-family: var(--font-mono-shell) !important;
   font-size: 0.6875rem !important;
-  color: hsl(var(--mn-ink-ghost)) !important;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint)) !important;
   opacity: 0;
   transition: opacity 120ms;
 }
 
-.poly-shell .msg-row:hover .msg-time,
-.poly-shell .msg-row:focus-within .msg-time {
+:root[data-luca-shell] .poly-shell .msg-row:hover .msg-time,
+:root[data-luca-shell] .poly-shell .msg-row:focus-within .msg-time {
   opacity: 1 !important;
 }
 
-.poly-shell .msg-row:not(.msg-row--user) .msg-body {
+:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-body {
   font-family: var(--font-reading) !important;
   font-feature-settings: "cv05" 1;
-  font-size: var(--type-body-size) !important;
-  line-height: 1.62 !important;
+  font-size: 1rem !important;
+  line-height: 1.72 !important;
   letter-spacing: var(--type-body-tracking) !important;
   color: hsl(var(--mn-ink) / 0.94) !important;
-  max-width: 40rem !important;
+  max-width: var(--mn-reading-measure, 37rem) !important;
   background: transparent !important;
   border: none !important;
   padding: 0 !important;
 }
 
-/* User message: Bubble school — right-aligned borderless tinted plate */
-.poly-shell .msg-row--user {
+/* User message: Bubble school — right-aligned borderless tinted plate, 16px, 8px 14px */
+:root[data-luca-shell] .poly-shell .msg-row--user {
   flex-direction: row !important;
   justify-content: flex-end !important;
   align-items: baseline !important;
   gap: 10px !important;
 }
 
-.poly-shell .msg-row--user .msg-sidehead {
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-sidehead {
   display: flex !important;
   align-items: center !important;
   width: auto !important;
@@ -192,7 +470,7 @@
   flex: none !important;
 }
 
-.poly-shell .msg-row--user .msg-author.user {
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-author.user {
   position: absolute !important;
   width: 1px !important;
   height: 1px !important;
@@ -200,289 +478,516 @@
   clip-path: inset(50%) !important;
 }
 
-.poly-shell .msg-row--user .msg-time {
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-time {
   font-family: var(--font-mono-shell) !important;
   font-size: 0.6875rem !important;
-  color: hsl(var(--mn-ink-ghost)) !important;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint)) !important;
   opacity: 0;
   transition: opacity 120ms;
 }
 
-.poly-shell .msg-row--user .msg-body {
-  max-width: min(84%, 31rem) !important;
-  padding: 9px 15px !important;
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-body {
+  max-width: min(100%, calc(var(--mn-reading-measure, 37rem) * 0.84)) !important;
+  padding: 8px 14px !important;
   border-radius: 14px !important;
   background: var(--mn-plate-strong) !important;
   border: none !important;
   box-shadow: none !important;
   font-family: var(--font-reading) !important;
   font-feature-settings: "cv05" 1;
-  font-size: 0.96875rem !important;
-  line-height: 1.54 !important;
+  font-size: 1rem !important;
+  line-height: 1.56 !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
-.poly-shell .msg-row--user .msg-body p:first-child { margin-top: 0; }
-.poly-shell .msg-row--user .msg-body p:last-child { margin-bottom: 0; }
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-body p:first-child { margin-top: 0; }
+:root[data-luca-shell] .poly-shell .msg-row--user .msg-body p:last-child { margin-bottom: 0; }
 
-/* Standalone Bubble components (used in SecondarySplitPane & preview harness) */
-.poly-day-pill-wrap {
-  position: sticky;
-  top: 8px;
-  z-index: 6;
-  display: flex;
-  justify-content: center;
+/* ── Day Divider: BARE TEXT at rest, frosted pill strictly when [data-stuck] ─ */
+:root[data-luca-shell] .poly-day-sentinel {
+  height: 1px;
+  width: 100%;
+  margin-bottom: -1px;
   pointer-events: none;
 }
 
-.poly-day-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 11px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: hsl(var(--mn-ink-muted));
-  background: color-mix(in srgb, var(--mn-plate-strong) 88%, transparent);
-  backdrop-filter: blur(16px) saturate(1.15);
-  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+:root[data-luca-shell] .poly-day-pill-wrap {
+  position: sticky;
+  top: 10px;
+  z-index: 9;
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 8px;
+  pointer-events: none;
 }
 
-.poly-msg-bubble-row {
+:root[data-luca-shell] .poly-day-pill,
+:root[data-luca-shell] .luca-day-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: var(--type-label-size, 0.75rem);
+  font-weight: 500;
+  line-height: 1rem;
+  color: hsl(var(--mn-ink-muted));
+  background-color: transparent;
+  -webkit-backdrop-filter: blur(0px);
+  backdrop-filter: blur(0px);
+  transition:
+    background-color 160ms ease,
+    -webkit-backdrop-filter 160ms ease,
+    backdrop-filter 160ms ease;
+}
+
+:root[data-luca-shell] :is(
+  [data-day-stuck="true"] > .poly-day-pill,
+  .poly-day-pill[data-stuck="true"],
+  [data-day-stuck] > .luca-day-label,
+  .luca-day-label[data-stuck]
+) {
+  background-color: color-mix(in srgb, var(--mn-plate-strong) 94%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  backdrop-filter: blur(20px) saturate(1.15);
+}
+
+/* Floating scroll-to-bottom pill above overlay composer dock */
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill {
+  bottom: 108px !important;
+  background-color: color-mix(in srgb, var(--mn-plate-strong) 94%, transparent) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  backdrop-filter: blur(20px) saturate(1.15);
+  z-index: 15;
+}
+
+/* Standalone Bubble components (SecondarySplitPane) */
+:root[data-luca-shell] .poly-split-scroll {
+  padding-top: 38px;
+  padding-bottom: 88px;
+}
+
+:root[data-luca-shell] .poly-split-column {
+  max-width: var(--mn-reading-measure, 37rem);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+:root[data-luca-shell] .poly-msg-bubble-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
 
-.poly-msg-bubble-row--user {
+:root[data-luca-shell] .poly-msg-bubble-row--user {
   justify-content: flex-end;
 }
 
-.poly-msg-time {
+:root[data-luca-shell] .poly-msg-time {
   font-family: var(--font-mono-shell);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--mn-ink-ghost));
+  color: hsl(var(--mn-ink-faint));
   opacity: 0;
   transition: opacity 120ms;
 }
 
-.poly-msg-bubble-row:hover .poly-msg-time {
+:root[data-luca-shell] .poly-msg-bubble-row:hover .poly-msg-time,
+:root[data-luca-shell] .poly-msg-bubble-row:focus-within .poly-msg-time {
   opacity: 1;
 }
 
-.poly-user-bubble {
-  max-width: min(84%, 31rem);
-  padding: 9px 15px;
+:root[data-luca-shell] .poly-user-bubble {
+  max-width: min(100%, calc(var(--mn-reading-measure, 37rem) * 0.84));
+  padding: 8px 14px;
   border-radius: 14px;
   background: var(--mn-plate-strong);
   color: hsl(var(--mn-ink));
-  font-size: 0.96875rem;
-  line-height: 1.54;
+  font-size: 1rem;
+  line-height: 1.56;
 }
 
-.poly-agent-block {
+:root[data-luca-shell] .poly-agent-block {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
 }
 
-.poly-agent-head {
+:root[data-luca-shell] .poly-agent-head {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.poly-agent-name {
+:root[data-luca-shell] .poly-agent-name {
   font-family: var(--font-ui);
   font-size: 0.8125rem;
   font-weight: 500;
   color: hsl(var(--mn-ink-muted));
 }
 
-.poly-agent-prose {
-  font-size: 0.96875rem;
-  line-height: 1.62;
+:root[data-luca-shell] .poly-agent-prose {
+  font-size: 1rem;
+  line-height: 1.72;
   color: hsl(var(--mn-ink) / 0.94);
-  max-width: 40rem;
+  max-width: var(--mn-reading-measure, 37rem);
 }
 
-.poly-agent-prose p { margin: 0; }
-.poly-agent-prose p + p { margin-top: 0.78em; }
-.poly-agent-prose p:first-child { margin-top: 0; }
-.poly-agent-prose p:last-child { margin-bottom: 0; }
+:root[data-luca-shell] .poly-agent-prose p { margin: 0; }
+:root[data-luca-shell] .poly-agent-prose p + p { margin-top: 0.78em; }
+:root[data-luca-shell] .poly-agent-prose p:first-child { margin-top: 0; }
+:root[data-luca-shell] .poly-agent-prose p:last-child { margin-bottom: 0; }
 
-/* ── Desktop Frosted 46px Capsule Composer & Tactile Send ────────────── */
-.poly-shell .cmp-pill {
+/* ── Borderless Frosted Glass 46px Composer (Oct 27 ruling — dark & Paper) ─ */
+:root[data-luca-shell] .poly-shell .cmp-pill,
+:root[data-luca-shell] .poly-shell .cmp-pill:hover,
+:root[data-luca-shell] .poly-shell .cmp-pill:focus-within {
+  --composer-glass: color-mix(
+    in srgb,
+    hsl(var(--mn-ink)) 2%,
+    hsl(var(--mn-raised))
+  );
   min-height: 46px !important;
   border-radius: 23px !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
-  background: color-mix(in srgb, var(--composer-glass) 80%, transparent) !important;
+  border: 0 solid transparent !important;
+  border-color: transparent !important;
+  background: color-mix(in srgb, var(--composer-glass) 70%, transparent) !important;
+  background-color: color-mix(in srgb, var(--composer-glass) 70%, transparent) !important;
   backdrop-filter: blur(20px) saturate(1.15) !important;
   -webkit-backdrop-filter: blur(20px) saturate(1.15) !important;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.11),
-    0 2px 12px -4px rgb(0 0 0 / 0.32) !important;
-  padding: 5px 5px 5px 7px !important;
-  transition: background-color 140ms var(--motion-ease-standard), border-color 140ms, box-shadow 140ms;
+  box-shadow: none !important;
+  padding: 5px 5px 5px 6px !important;
+  transition: none !important;
+
+  /* 2-shape grid: single-line capsule "add field send" */
+  display: grid !important;
+  align-items: center !important;
+  column-gap: 8px !important;
+  row-gap: 0 !important;
+  grid-template-areas: "add field send" !important;
+  grid-template-columns: 34px minmax(0, 1fr) 34px !important;
 }
 
-/* Cancel legacy -8px negative margin on .cmp-lead so '+' sits cleanly inside 7px padding */
-.poly-shell .cmp-lead {
-  margin-left: 0 !important;
+/* Without leading '+' control (e.g. Observer alcove / connected chat) */
+:root[data-luca-shell] .poly-shell .cmp-pill:not([data-has-leading="true"]) {
+  padding-left: 16px !important;
+  grid-template-areas: "field send" !important;
+  grid-template-columns: minmax(0, 1fr) 34px !important;
 }
 
-.poly-shell .cmp-pill:focus-within {
-  border-color: hsl(var(--mn-ink) / 0.16) !important;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.15),
-    0 4px 18px -4px rgb(0 0 0 / 0.4) !important;
+:root[data-luca-shell] .poly-shell .cmp-lead {
+  grid-area: add;
+  align-self: center;
+  justify-self: center;
+  margin: 0 !important;
 }
 
-:root:not(.dark) .poly-shell .cmp-pill {
-  border-color: transparent !important;
-  background: rgb(255 255 255 / 0.9) !important;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.98),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.085),
-    0 3px 14px -4px hsl(var(--mn-ink) / 0.1) !important;
-}
-
-:root:not(.dark) .poly-shell .cmp-pill:focus-within {
-  border-color: transparent !important;
-  background: rgb(255 255 255 / 0.97) !important;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 1),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.14),
-    0 6px 20px -6px hsl(var(--mn-ink) / 0.14) !important;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .poly-shell .cmp-pill {
-    backdrop-filter: none !important;
-    background: hsl(var(--mn-raised)) !important;
-  }
-}
-
-.poly-shell .cmp-input {
+:root[data-luca-shell] .poly-shell .cmp-input {
+  grid-area: field;
+  align-self: center;
   font-family: var(--font-reading) !important;
   font-feature-settings: "cv05" 1;
   color: hsl(var(--mn-ink)) !important;
-  font-size: 0.96875rem !important;
+  font-size: 1rem !important;
+  line-height: 1.68 !important;
+  padding: 3px 2px !important;
+  min-height: 34px !important;
 }
 
-.poly-shell .cmp-input::placeholder {
+:root[data-luca-shell] .poly-shell .cmp-send {
+  grid-area: send;
+  align-self: center;
+  justify-self: center;
+}
+
+/* Open 2-row multi-line shape: "field field field" / "add . send" */
+:root[data-luca-shell] .poly-shell .cmp-pill[data-composer-open="true"] {
+  align-items: end !important;
+  grid-template-areas:
+    "field field field"
+    "add . send" !important;
+  grid-template-columns: 34px minmax(0, 1fr) 34px !important;
+  row-gap: 4px !important;
+}
+
+:root[data-luca-shell] .poly-shell .cmp-pill[data-composer-open="true"]:not([data-has-leading="true"]) {
+  padding-left: 6px !important;
+  grid-template-areas:
+    "field field"
+    ". send" !important;
+  grid-template-columns: minmax(0, 1fr) 34px !important;
+}
+
+:root[data-luca-shell] .poly-shell .cmp-pill[data-composer-open="true"] .cmp-input {
+  align-self: stretch !important;
+  max-height: min(15rem, 40vh) !important;
+  padding: 7px 11px 0 !important;
+}
+
+/* Top 1rem scroll mask when tall multi-line draft is scrolled past top */
+:root[data-luca-shell] .poly-shell .cmp-pill[data-composer-open="true"] .cmp-input[data-scrolled="true"] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+  mask-image: linear-gradient(to bottom, transparent, #000 1rem);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-luca-shell] .poly-shell .cmp-pill,
+  :root[data-luca-shell] .poly-shell .cmp-pill:focus-within,
+  :root[data-luca-shell] .poly-mini-composer {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: hsl(var(--mn-raised)) !important;
+    background-color: hsl(var(--mn-raised)) !important;
+  }
+}
+
+:root[data-luca-shell] .poly-shell .cmp-input::placeholder {
   color: hsl(var(--mn-ink-faint)) !important;
 }
 
-.poly-shell .cmp-send {
+/* ── Send Disc: 34px round, asymmetric 140ms arm / 90ms disarm, 18px arrow ─ */
+:root[data-luca-shell] .poly-shell .cmp-send {
   width: 34px !important;
   height: 34px !important;
   border-radius: 999px !important;
-  border: none !important;
-  transition:
-    background-color 140ms var(--motion-ease-standard),
-    color 140ms var(--motion-ease-standard),
-    transform var(--motion-duration-press) var(--motion-ease-press),
-    box-shadow 140ms !important;
+  border: 1px solid transparent !important;
 }
 
-.poly-shell .cmp-send:disabled {
+:root[data-luca-shell] .luca-send-arrow {
+  width: 18px;
+  height: 18px;
+  transform: translateY(0.5px);
+}
+
+:root[data-luca-shell] .poly-shell .cmp-send:enabled {
+  transition:
+    background-color var(--composer-duration-arm) var(--motion-ease-standard),
+    color var(--composer-duration-arm) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-arm) var(--motion-ease-standard),
+    border-color var(--motion-duration-instant) var(--motion-ease-standard),
+    transform var(--motion-duration-press) var(--motion-ease-press) !important;
+}
+
+:root[data-luca-shell] .poly-shell .cmp-send:disabled {
   background: hsl(var(--mn-ink) / 0.08) !important;
   color: hsl(var(--mn-ink-ghost)) !important;
-  box-shadow: none !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0),
+    0 1px 2px rgb(0 0 0 / 0),
+    0 3px 8px -2px rgb(0 0 0 / 0) !important;
+  transition:
+    background-color var(--composer-duration-disarm) var(--motion-ease-standard),
+    color var(--composer-duration-disarm) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-disarm) var(--motion-ease-standard),
+    border-color var(--motion-duration-instant) var(--motion-ease-standard),
+    transform var(--motion-duration-press) var(--motion-ease-press) !important;
 }
 
-:root.dark .poly-shell .cmp-send:not(:disabled) {
+:root[data-luca-shell].dark .poly-shell .cmp-send:enabled {
   background: #ffffff !important;
   color: #000000 !important;
   box-shadow:
     inset 0 -1px 0 rgb(0 0 0 / 0.14),
-    0 1px 3px rgb(0 0 0 / 0.35) !important;
+    0 1px 2px rgb(0 0 0 / 0.22),
+    0 3px 8px -2px rgb(0 0 0 / 0.2) !important;
 }
 
-:root:not(.dark) .poly-shell .cmp-send:not(:disabled) {
-  background: #007aff !important;
+:root[data-luca-shell]:not(.dark) .poly-shell .cmp-send:enabled {
+  background: hsl(var(--mn-act)) !important;
   color: #ffffff !important;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
-    0 1px 3px hsl(var(--mn-ink) / 0.18) !important;
+    0 1px 2px rgb(0 0 0 / 0.22),
+    0 3px 8px -2px rgb(0 0 0 / 0.2) !important;
 }
 
-.poly-shell .cmp-send:not(:disabled):active {
+:root[data-luca-shell] .poly-shell .cmp-send:enabled:active {
   transform: scale(1.11, 0.9) !important;
-  transition: transform var(--motion-duration-give) var(--motion-ease-give) !important;
+  transition:
+    background-color var(--composer-duration-arm) var(--motion-ease-standard),
+    color var(--composer-duration-arm) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-arm) var(--motion-ease-standard),
+    border-color var(--motion-duration-instant) var(--motion-ease-standard),
+    transform var(--motion-duration-give) var(--motion-ease-give) !important;
 }
 
-/* Soft bottom scroll veil around active composer (targets real .input-zone too) */
-.poly-shell .input-zone,
-.poly-shell .chat-composer-dock,
-.poly-shell .chat-bottom-bar {
-  position: relative;
-  background: linear-gradient(
-    to top,
-    hsl(var(--mn-surface)) 62%,
-    hsl(var(--mn-surface) / 0.84) 84%,
-    transparent 100%
-  ) !important;
+/* Zero-blue keyboard focus ring override on Send disc */
+:root[data-luca-shell] .poly-shell .cmp-send:focus-visible {
+  outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent) !important;
+  outline-offset: 2px !important;
 }
 
-.poly-composer-veil {
+/* Naked baseline toolbar row beneath pill (composer-states.css:204-238) */
+:root[data-luca-shell] .poly-shell .cmp-bar {
+  color: hsl(var(--mn-ink-muted) / 0.72);
+}
+
+:root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]) {
+  transition:
+    background-color var(--composer-duration-disarm) linear,
+    color var(--composer-duration-disarm) linear;
+}
+
+:root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]):hover {
+  background-color: hsl(var(--mn-ink) / 0.05);
+}
+
+:root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]):active {
+  background-color: hsl(var(--mn-ink) / 0.09);
+  transition-duration: 0s;
+}
+
+/* ── Overlay Bottom Composer Dock + @container Guide FAB clearance ───── */
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .input-zone {
+  position: absolute !important;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  background: transparent !important;
+  border: none !important;
+  overflow: visible;
+  pointer-events: none;
+  container-type: inline-size;
+  padding: 0 20px 12px !important;
+}
+
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .input-zone > :not(.luca-scroll-edge) {
   position: relative;
-  background: linear-gradient(
-    to top,
-    hsl(var(--mn-surface)) 66%,
-    hsl(var(--mn-surface) / 0.88) 86%,
-    transparent 100%
+  z-index: 1;
+  pointer-events: auto;
+}
+
+/* Auto-clear bottom-right Guide launcher ONLY when narrow container would touch Send */
+:root[data-luca-shell]:has(.luca-guide-launcher, .luca-guide-fab)
+  .poly-shell:not([data-mobile="true"])
+  .input-zone
+  .cmp {
+  padding-right: max(
+    0px,
+    calc(
+      var(--luca-quickchat-clear, 66px) -
+      max(20px, (100cqw - var(--mn-reading-measure, 37rem)) / 2)
+    )
   );
+  transition: padding-right 200ms var(--motion-ease-standard);
 }
 
-.poly-composer-veil::before {
-  content: "";
+/* First-send elastic composer drop (760ms cubic-bezier(0.22, 1.06, 0.36, 1)) */
+:root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .input-zone .cmp {
+  animation: polyComposerDrop 760ms cubic-bezier(0.22, 1.06, 0.36, 1) both;
+}
+
+:root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .luca-scroll-edge,
+:root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .luca-top-edge {
+  animation: polyEdgeVeilFadeIn 700ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes polyComposerDrop {
+  from {
+    transform: translateY(var(--drop-from-y, -220px));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes polyEdgeVeilFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Secondary split-pane floating bottom dock with 5-layer progressive blur */
+:root[data-luca-shell] .poly-composer-veil {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 100%;
-  height: 30px;
+  bottom: 0;
+  z-index: 12;
+  background: transparent;
   pointer-events: none;
-  background: linear-gradient(to top, hsl(var(--mn-surface) / 0.92) 0%, transparent 100%);
+  padding: 0 18px 14px;
+  container-type: inline-size;
+}
+
+:root[data-luca-shell] .poly-composer-veil .luca-scroll-edge {
+  --edge-box-top: 72px;
+}
+
+:root[data-luca-shell] .poly-composer-veil__inner {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  max-width: var(--mn-reading-measure, 37rem);
+  width: 100%;
+  margin: 0 auto;
+}
+
+:root[data-luca-shell]:has(.luca-guide-launcher, .luca-guide-fab)
+  .poly-split-pane--secondary
+  .poly-composer-veil__inner {
+  padding-right: max(
+    0px,
+    calc(
+      var(--luca-quickchat-clear, 66px) -
+      max(18px, (100cqw - var(--mn-reading-measure, 37rem)) / 2)
+    )
+  );
 }
 
 /* Retokenize legacy dark-only Modes sheet for Paper light mode */
 :root[data-luca-shell] .modes-sheet {
-  background: hsl(var(--mn-surface)) !important;
-  border-color: hsl(var(--mn-ink) / 0.1) !important;
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, rgb(18 18 22 / 0.26)) !important;
+  backdrop-filter: blur(24px) saturate(1.16);
+  -webkit-backdrop-filter: blur(24px) saturate(1.16);
+  border-color: transparent !important;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
+    0 18px 48px -8px rgb(0 0 0 / 0.48) !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
-/* Mini composer in right split pane — exact 46px / 23px / 34px parity with .cmp-pill */
-.poly-mini-composer {
+:root[data-luca-shell]:not(.dark) .modes-sheet {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 78%, rgb(255 255 255 / 0.22)) !important;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.92),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.09),
+    0 16px 40px -10px hsl(var(--mn-ink) / 0.2) !important;
+}
+
+/* Mini composer in right split pane — borderless, shadowless 46px parity */
+:root[data-luca-shell] .poly-mini-composer {
+  --composer-glass: color-mix(
+    in srgb,
+    hsl(var(--mn-ink)) 2%,
+    hsl(var(--mn-raised))
+  );
   display: flex;
   align-items: center;
   gap: 8px;
   height: 46px;
-  padding: 5px 5px 5px 10px;
+  padding: 5px 5px 5px 16px;
   border-radius: 23px;
-  background: color-mix(in srgb, var(--composer-glass) 80%, transparent);
+  background-color: color-mix(in srgb, var(--composer-glass) 70%, transparent);
   backdrop-filter: blur(20px) saturate(1.15);
   -webkit-backdrop-filter: blur(20px) saturate(1.15);
-  border: 0.5px solid hsl(var(--mn-ink) / 0.085);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.11),
-    0 2px 12px -4px rgb(0 0 0 / 0.32);
+  border: 0 solid transparent;
+  box-shadow: none;
 }
 
-:root:not(.dark) .poly-mini-composer {
-  background: rgb(255 255 255 / 0.9);
-  border-color: transparent;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.98),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.085),
-    0 3px 14px -4px hsl(var(--mn-ink) / 0.1);
-}
-
-.poly-mini-composer input {
+:root[data-luca-shell] .poly-mini-composer input {
   flex: 1 1 0%;
   min-width: 0;
   border: none;
@@ -490,15 +995,16 @@
   color: hsl(var(--mn-ink));
   font-family: var(--font-reading);
   font-feature-settings: "cv05" 1;
-  font-size: 0.9375rem;
+  font-size: 1rem;
+  line-height: 1.68;
   outline: none;
 }
 
-.poly-mini-composer input::placeholder {
+:root[data-luca-shell] .poly-mini-composer input::placeholder {
   color: hsl(var(--mn-ink-faint));
 }
 
-.poly-mini-composer__send {
+:root[data-luca-shell] .poly-mini-composer__send {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -510,24 +1016,47 @@
   color: #000000;
   cursor: pointer;
   flex: none;
+  box-shadow:
+    inset 0 -1px 0 rgb(0 0 0 / 0.14),
+    0 1px 2px rgb(0 0 0 / 0.22),
+    0 3px 8px -2px rgb(0 0 0 / 0.2);
   transition:
-    background-color 140ms var(--motion-ease-standard),
-    color 140ms var(--motion-ease-standard),
+    background-color var(--composer-duration-arm) var(--motion-ease-standard),
+    color var(--composer-duration-arm) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-arm) var(--motion-ease-standard),
     transform var(--motion-duration-press) var(--motion-ease-press);
 }
 
-:root:not(.dark) .poly-mini-composer__send {
-  background: #007aff;
+:root[data-luca-shell]:not(.dark) .poly-mini-composer__send {
+  background: hsl(var(--mn-act));
   color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.22),
+    0 3px 8px -2px rgb(0 0 0 / 0.2);
 }
 
-.poly-mini-composer__send:disabled {
+:root[data-luca-shell] .poly-mini-composer__send:disabled {
   background: hsl(var(--mn-ink) / 0.08);
   color: hsl(var(--mn-ink-ghost));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0),
+    0 1px 2px rgb(0 0 0 / 0),
+    0 3px 8px -2px rgb(0 0 0 / 0);
   cursor: default;
+  transition:
+    background-color var(--composer-duration-disarm) var(--motion-ease-standard),
+    color var(--composer-duration-disarm) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-disarm) var(--motion-ease-standard),
+    transform var(--motion-duration-press) var(--motion-ease-press);
 }
 
-.poly-split-focus-btn {
+:root[data-luca-shell] .poly-mini-composer__send:enabled:active {
+  transform: scale(1.11, 0.9);
+  transition-duration: var(--motion-duration-give);
+}
+
+:root[data-luca-shell] .poly-split-focus-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -535,8 +1064,10 @@
   width: 100%;
   height: 38px;
   border-radius: 999px;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
-  background: hsl(var(--mn-ink) / 0.035);
+  border: none;
+  background: color-mix(in srgb, var(--mn-plate-strong) 84%, transparent);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
   color: hsl(var(--mn-ink-muted));
   font-size: 0.8125rem;
   font-weight: 500;
@@ -544,23 +1075,23 @@
   transition: background-color 120ms, color 120ms;
 }
 
-.poly-split-focus-btn:hover {
-  background: hsl(var(--mn-ink) / 0.065);
+:root[data-luca-shell] .poly-split-focus-btn:hover {
+  background: var(--mn-plate-strong-hover);
   color: hsl(var(--mn-ink));
 }
 
-.poly-split-picker {
+:root[data-luca-shell] .poly-split-picker {
   flex: 1 1 0%;
   overflow-y: auto;
   padding: 28px 24px;
 }
 
-.poly-split-picker__inner {
+:root[data-luca-shell] .poly-split-picker__inner {
   max-width: 24rem;
   margin: 4vh auto 0;
 }
 
-.poly-split-picker__title {
+:root[data-luca-shell] .poly-split-picker__title {
   margin: 0 0 4px;
   font-size: 1.0625rem;
   font-weight: 600;
@@ -568,52 +1099,52 @@
   color: hsl(var(--mn-ink));
 }
 
-.poly-split-picker__sub {
+:root[data-luca-shell] .poly-split-picker__sub {
   margin: 0 0 22px;
   font-size: 0.84375rem;
   color: hsl(var(--mn-ink-muted));
 }
 
-.poly-split-picker__group {
+:root[data-luca-shell] .poly-split-picker__group {
   margin-bottom: 18px;
 }
 
-/* ── Unified Groups: eliminate double sidebar on desktop! ────────────── */
-.poly-shell:not([data-mobile="true"]) .groups-page {
+/* ── Unified Groups: eliminate double sidebar on desktop ─────────────── */
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-page {
   grid-template-columns: minmax(0, 1fr) auto !important;
   display: grid !important;
   height: 100%;
   background: transparent !important;
 }
 
-.poly-shell:not([data-mobile="true"]) .groups-list {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-list {
   display: none !important;
 }
 
-.poly-shell:not([data-mobile="true"]) .groups-room {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-room {
   background: transparent !important;
   border: none !important;
 }
 
-.poly-shell:not([data-mobile="true"]) .groups-room__header {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-room__header {
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08) !important;
   background: transparent !important;
   padding: 12px 24px !important;
 }
 
-.poly-shell:not([data-mobile="true"]) .groups-side {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .groups-side {
   width: 296px;
   background: rgb(0 0 0 / 0.14) !important;
   border-left: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
 }
 
-:root:not(.dark) .poly-shell:not([data-mobile="true"]) .groups-side {
-  background: hsl(var(--mn-recess) / 0.25) !important;
+:root[data-luca-shell]:not(.dark) .poly-shell:not([data-mobile="true"]) .groups-side {
+  background: hsl(var(--mn-recess) / 0.2) !important;
 }
 
 /* Target picker styled quietly inside the 36px top lip */
-.luca-lip-name .chat-target-picker-btn,
-.luca-lip-name button {
+:root[data-luca-shell] .luca-lip-name .chat-target-picker-btn,
+:root[data-luca-shell] .luca-lip-name button {
   height: 26px !important;
   padding: 0 8px !important;
   border: none !important;
@@ -626,69 +1157,107 @@
   box-shadow: none !important;
 }
 
-.luca-lip-name button:hover {
+:root[data-luca-shell] .luca-lip-name button:hover {
   background: var(--luca-frame-plate) !important;
 }
 
-/* Mobile back link inside group room header */
-.groups-mobile-back {
+:root[data-luca-shell] .groups-mobile-back {
   display: none;
 }
 
-/* Calm Bubble-school polish for real Group room transcripts & composer */
-.poly-shell .groups-message {
+/* Bubble-school polish for Group room transcripts & borderless composer */
+:root[data-luca-shell] .poly-shell .groups-message {
   background: transparent !important;
   border: none !important;
   padding: 8px 0 !important;
 }
 
-.poly-shell .groups-message__body {
-  font-size: 0.96875rem !important;
-  line-height: 1.62 !important;
+:root[data-luca-shell] .poly-shell .groups-message__body {
+  font-size: 1rem !important;
+  line-height: 1.72 !important;
   color: hsl(var(--mn-ink) / 0.94) !important;
-  max-width: 40rem;
+  max-width: var(--mn-reading-measure, 37rem);
 }
 
-.poly-shell .groups-message[data-self="true"] .groups-message__body {
+:root[data-luca-shell] .poly-shell .groups-message[data-self="true"] .groups-message__body {
   background: var(--mn-plate-strong) !important;
-  padding: 9px 15px !important;
+  padding: 8px 14px !important;
   border-radius: 14px !important;
-  max-width: min(84%, 31rem);
+  max-width: min(100%, calc(var(--mn-reading-measure, 37rem) * 0.84));
 }
 
-.poly-shell .groups-composer__box {
+:root[data-luca-shell] .poly-shell .groups-composer__box {
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
   border-radius: 23px !important;
-  background: color-mix(in srgb, var(--composer-glass) 82%, transparent) !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
-}
-
-/* Signed-out landing page capsule harmony with redesigned /chat composer */
-.landing-composer .landing-input-shell {
-  border-radius: 26px !important;
-  background: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.11) !important;
+  background: color-mix(in srgb, var(--composer-glass) 70%, transparent) !important;
   backdrop-filter: blur(20px) saturate(1.15);
   -webkit-backdrop-filter: blur(20px) saturate(1.15);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
-    0 8px 32px -8px rgb(0 0 0 / 0.5) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
-.landing-composer .landing-input-shell:focus-within {
-  border-color: hsl(var(--mn-ink) / 0.2) !important;
+/* Signed-out landing page capsule harmony (scoped to desktop shell) */
+:root[data-luca-shell] .landing-composer .landing-input-shell {
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
+  border-radius: 26px !important;
+  background: color-mix(in srgb, var(--composer-glass) 70%, transparent) !important;
+  border: 0 solid transparent !important;
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  box-shadow: none !important;
 }
 
-.landing-composer .input-row {
+:root[data-luca-shell] .landing-composer .input-row {
   padding-inline: 10px 8px;
 }
 
-.landing-composer .input-textarea {
+:root[data-luca-shell] .landing-composer .input-textarea {
   min-height: 48px !important;
   padding-block: 13px !important;
 }
 
+/* ── Reduced Motion (Send disc sinks out of light instead of scaling) ── */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-eyes-drop__eye {
+    animation: none;
+  }
+  :root[data-luca-shell] .poly-turing-canvas,
+  :root[data-luca-shell] .poly-topo-canvas,
+  :root[data-luca-shell] .poly-day-pill,
+  :root[data-luca-shell] .luca-day-label,
+  :root[data-luca-shell] .luca-message-runtime,
+  :root[data-luca-shell] .poly-shell .cmp-send:enabled,
+  :root[data-luca-shell] .poly-shell .cmp-send:disabled,
+  :root[data-luca-shell] .poly-mini-composer__send,
+  :root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]) {
+    transition: none !important;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-send:enabled:active,
+  :root[data-luca-shell] .poly-mini-composer__send:enabled:active {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0),
+      0 1px 2px rgb(0 0 0 / 0),
+      0 3px 8px -2px rgb(0 0 0 / 0) !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  :root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .input-zone .cmp,
+  :root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .luca-scroll-edge,
+  :root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .luca-top-edge {
+    animation: none !important;
+  }
+  :root[data-luca-shell] .poly-shell .msg-row--user[data-fresh="true"],
+  :root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user)[data-fresh="true"],
+  :root[data-luca-shell] .poly-shell .msg-row--streaming,
+  :root[data-luca-shell] .motion-land-own,
+  :root[data-luca-shell] .motion-arrive-agent,
+  :root[data-luca-shell] .motion-enter-managed {
+    animation: none !important;
+  }
+}
+
 @media (max-width: 767px) {
-  .groups-mobile-back {
+  :root[data-luca-shell] .groups-mobile-back {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -701,42 +1270,41 @@
     color: hsl(var(--mn-ink));
     cursor: pointer;
   }
-  .poly-shell .chat-message-column {
+  :root[data-luca-shell] .poly-shell .chat-message-column {
     padding: 14px 16px 24px !important;
   }
-  .poly-shell .msg-row:not(.msg-row--user) .msg-body,
-  .poly-shell .poly-agent-prose,
-  .poly-shell .poly-user-bubble,
-  .poly-shell .msg-row--user .msg-body {
+  :root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-body,
+  :root[data-luca-shell] .poly-shell .poly-agent-prose,
+  :root[data-luca-shell] .poly-shell .poly-user-bubble,
+  :root[data-luca-shell] .poly-shell .msg-row--user .msg-body {
     font-size: 0.9375rem !important;
     line-height: 1.56 !important;
   }
-  /* Keep 16px on actual inputs to avoid iOS Safari auto-zoom */
-  .poly-shell .cmp-input {
+  /* Keep 16px on inputs to avoid iOS Safari auto-zoom */
+  :root[data-luca-shell] .poly-shell .cmp-input {
     font-size: 1rem !important;
   }
-  /* Prevent double safe-area bottom gap above .poly-mobile-tabbar (which already reserves it) */
-  .poly-shell[data-mobile="true"] .input-zone,
-  .poly-shell[data-mobile="true"] .chat-empty-composer {
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .input-zone,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-empty-composer {
     padding-bottom: 10px !important;
   }
 }
 
 /* ── Artifact CanvasPane polish inside the shell ─────────────────────── */
-.poly-shell .canvas-pane {
+:root[data-luca-shell] .poly-shell .canvas-pane {
   border-left: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
   background-color: hsl(var(--mn-surface)) !important;
 }
 
 /* Daylight legibility fixes for rich markdown/code inside chat */
-:root:not(.dark) .poly-shell pre,
-:root:not(.dark) .poly-shell .code-block {
+:root[data-luca-shell]:not(.dark) .poly-shell pre,
+:root[data-luca-shell]:not(.dark) .poly-shell .code-block {
   background: hsl(var(--mn-raised)) !important;
   border: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
-:root:not(.dark) .poly-shell code:not(pre code) {
+:root[data-luca-shell]:not(.dark) .poly-shell code:not(pre code) {
   background: hsl(var(--mn-ink) / 0.06) !important;
   color: hsl(var(--mn-ink)) !important;
 }

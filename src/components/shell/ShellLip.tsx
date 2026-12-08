@@ -1,9 +1,19 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  PanelLeft,
+  X,
+} from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
+import { useThreadStore } from '@/stores/threadStore';
+import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import {
   SHELL_FRAME_EDGE,
   SHELL_FRAME_PLACES_WIDTH,
@@ -72,11 +82,21 @@ export function ShellLip() {
   const historyLen = useShellStore((s) => s.historyEntries.length);
   const stepHistory = useShellStore((s) => s.stepHistory);
   const split = useShellStore((s) => s.split);
+  const openInSecondaryPane = useShellStore((s) => s.openInSecondaryPane);
+  const closeSplit = useShellStore((s) => s.closeSplit);
+  const setSplitFocused = useShellStore((s) => s.setSplitFocused);
+
+  const threads = useThreadStore((s) => s.threads);
+  const rooms = useGroupRoomStore((s) => s.rooms);
 
   const memoryTab = useViewTabStore((s) => s.memoryTab);
   const mnemosMode = useViewTabStore((s) => s.mnemosMode);
   const mindTab = useViewTabStore((s) => s.mindTab);
   const profileTab = useViewTabStore((s) => s.profileTab);
+
+  const historyRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [nameRoom, setNameRoom] = useState(100);
 
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex >= 0 && historyIndex < historyLen - 1;
@@ -89,6 +109,15 @@ export function ShellLip() {
   const cardLeft = SHELL_FRAME_PLACES_WIDTH + (railOpen ? SHELL_FRAME_RAIL_WIDTH : 0);
   const cardRight = SHELL_FRAME_EDGE + (rightCardWidth > 0 ? rightCardWidth + 4 : 0);
 
+  // Publish active card right inset for shared shadow layer and corner FAB @container clearance.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--luca-frame-card-right', `${cardRight}px`);
+    return () => {
+      root.style.removeProperty('--luca-frame-card-right');
+    };
+  }, [cardRight]);
+
   const isSplitRoute =
     split.enabled
     && (location.pathname.startsWith('/chat') || location.pathname.startsWith('/groups'));
@@ -96,14 +125,76 @@ export function ShellLip() {
   const showingSecondaryTitle =
     isSplitRoute && split.focusedPane === 'secondary';
 
-  const focusedSpanStyle = isSplitRoute
-    ? split.focusedPane === 'primary'
-      ? { left: '0%', width: `${(split.ratio * 100).toFixed(2)}%` }
-      : { left: `${(split.ratio * 100).toFixed(2)}%`, width: `${((1 - split.ratio) * 100).toFixed(2)}%` }
-    : undefined;
+  // Measure left (history) and right (actions) slots so centered title always clears both cleanly.
+  useEffect(() => {
+    const measure = () => {
+      const leftWidth = showingSecondaryTitle
+        ? 0
+        : (historyRef.current?.getBoundingClientRect().width ?? 0);
+      const rightWidth = actionsRef.current?.getBoundingClientRect().width ?? 0;
+      const slotWidth = Math.max(leftWidth, rightWidth);
+      const nextRoom = Math.max(100, Math.ceil(slotWidth + 20));
+      setNameRoom((prev) => (prev === nextRoom ? prev : nextRoom));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (historyRef.current) ro.observe(historyRef.current);
+    if (actionsRef.current) ro.observe(actionsRef.current);
+    return () => ro.disconnect();
+  }, [showingSecondaryTitle, lip.presenceNode, lip.actionsNode, split.secondaryKind, split.secondaryId]);
+
+  const handleOpenSecondaryFull = useCallback(() => {
+    if (split.secondaryKind === 'thread' && split.secondaryId) {
+      navigate(`/chat/${split.secondaryId}`);
+      setSplitFocused('primary');
+    } else if (split.secondaryKind === 'group' && split.secondaryId) {
+      navigate(`/groups/${split.secondaryId}`);
+      setSplitFocused('primary');
+    }
+  }, [split.secondaryKind, split.secondaryId, navigate, setSplitFocused]);
+
+  const handleSwapPanes = useCallback(() => {
+    if (!split.secondaryId || split.secondaryKind === 'picker') return;
+    const prevSecKind = split.secondaryKind;
+    const prevSecId = split.secondaryId;
+
+    let nextSecKind: 'picker' | 'thread' | 'group' = 'picker';
+    let nextSecId: string | null = null;
+    let nextSecTitle = 'Choose a conversation';
+
+    if (location.pathname.startsWith('/chat/')) {
+      const id = location.pathname.slice('/chat/'.length).split('/')[0];
+      if (id) {
+        nextSecKind = 'thread';
+        nextSecId = id;
+        nextSecTitle = threads.find((t) => t.id === id)?.title?.trim() || lip.title || 'Conversation';
+      }
+    } else if (location.pathname.startsWith('/groups/')) {
+      const id = location.pathname.slice('/groups/'.length).split('/')[0];
+      if (id) {
+        nextSecKind = 'group';
+        nextSecId = id;
+        nextSecTitle = rooms.find((r) => r.id === id)?.title?.trim() || lip.title || 'Group room';
+      }
+    }
+
+    openInSecondaryPane(nextSecKind, nextSecId, nextSecTitle);
+    setSplitFocused('primary');
+    if (prevSecKind === 'thread') navigate(`/chat/${prevSecId}`);
+    else if (prevSecKind === 'group') navigate(`/groups/${prevSecId}`);
+  }, [split.secondaryId, split.secondaryKind, location.pathname, threads, rooms, lip.title, openInSecondaryPane, setSplitFocused, navigate]);
+
+  const focusedSpanStyle: React.CSSProperties = {
+    ...(isSplitRoute
+      ? split.focusedPane === 'primary'
+        ? { left: '0%', width: `${(split.ratio * 100).toFixed(2)}%` }
+        : { left: `${(split.ratio * 100).toFixed(2)}%`, width: `${((1 - split.ratio) * 100).toFixed(2)}%` }
+      : {}),
+    ['--lip-name-room' as string]: `${nameRoom}px`,
+  };
 
   const titleParent = showingSecondaryTitle
-    ? (split.secondaryKind === 'group' ? 'Group' : 'Split')
+    ? (split.secondaryKind === 'group' ? 'Group' : undefined)
     : (lip.parent ?? (!lip.title && !lip.centerNode ? fallback.parent : undefined));
   const titleText = showingSecondaryTitle
     ? split.secondaryTitle
@@ -112,6 +203,8 @@ export function ShellLip() {
   const toggleShortcut = formatShortcut('⌘\\', 'Ctrl+\\');
   const backShortcut = formatShortcut('⌘[', 'Alt+←');
   const fwdShortcut = formatShortcut('⌘]', 'Alt+→');
+
+  const hasActions = showingSecondaryTitle || Boolean(lip.presenceNode || lip.actionsNode);
 
   return (
     <header
@@ -145,7 +238,7 @@ export function ShellLip() {
           ['--card-right' as string]: `${cardRight}px`,
         }}
       >
-        <div className="luca-lip-history">
+        <div ref={historyRef} className="luca-lip-history">
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -205,10 +298,57 @@ export function ShellLip() {
             )}
           </div>
 
-          {(lip.presenceNode || lip.actionsNode) ? (
-            <div className="luca-lip-actions">
-              {lip.presenceNode}
-              {lip.actionsNode}
+          {hasActions ? (
+            <div ref={actionsRef} className="luca-lip-actions">
+              {showingSecondaryTitle ? (
+                <>
+                  {split.secondaryKind !== 'picker' && split.secondaryId ? (
+                    <>
+                      <button
+                        type="button"
+                        className="luca-lip-button"
+                        title="Swap panes"
+                        aria-label="Swap split panes"
+                        onClick={handleSwapPanes}
+                      >
+                        <ArrowLeftRight />
+                      </button>
+                      <button
+                        type="button"
+                        className="luca-lip-button"
+                        title="Switch conversation"
+                        aria-label="Switch split conversation"
+                        onClick={() => openInSecondaryPane('picker', null, 'Choose a conversation')}
+                      >
+                        <MessageSquare />
+                      </button>
+                      <button
+                        type="button"
+                        className="luca-lip-button"
+                        title="Open as main view"
+                        aria-label="Open as main view"
+                        onClick={handleOpenSecondaryFull}
+                      >
+                        <ArrowUpRight />
+                      </button>
+                    </>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    title="Close split pane"
+                    aria-label="Close split pane"
+                    onClick={closeSplit}
+                  >
+                    <X />
+                  </button>
+                </>
+              ) : (
+                <>
+                  {lip.presenceNode}
+                  {lip.actionsNode}
+                </>
+              )}
             </div>
           ) : null}
         </div>

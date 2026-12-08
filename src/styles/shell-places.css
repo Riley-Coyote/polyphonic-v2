@@ -1,37 +1,35 @@
 /* ==========================================================================
  * POLYPHONIC DESKTOP SHELL — SHARED PLACE PAGES, MEMORY, MIND, JOURNAL,
  * RESEARCH, AGENTS, PROFILE & SETTINGS
- * Replaces heavy boxed dark cards with desktop's calm grouped plate grammar
- * (`--luca-plate-fill`, `12px` radius, `0.5px` inset text-aligned hairlines),
- * full-bleed Mnemos mind graph w/ daylight print trim (WP-87a), and
- * borderless `640px` Settings pages with elevated white-paper segments in light.
+ * Scoped strictly under `:root[data-luca-shell]` so zero rules leak in Classic.
  * ========================================================================== */
 
 /* ── Desktop PlacePage reusable primitives ───────────────────────────── */
-.luca-place-page {
+:root[data-luca-shell] .luca-place-page {
   width: 100%;
   max-width: var(--mn-place-measure);
   margin: 0 auto;
   padding: 28px 28px 48px;
+  container-type: inline-size;
 }
 
-.luca-place-page--wide {
+:root[data-luca-shell] .luca-place-page--wide {
   max-width: var(--mn-mnemos-measure);
 }
 
 /* Tabbed workspaces (e.g. Agents) lock body flush left to header + .luca-tabs axis */
-.luca-place-page--tabbed {
+:root[data-luca-shell] .luca-place-page--tabbed {
   margin: 0;
 }
 
-.luca-place-page-head {
+:root[data-luca-shell] .luca-place-page-head {
   display: flex;
   align-items: center;
   gap: 14px;
   margin-bottom: 24px;
 }
 
-.luca-place-face-tile {
+:root[data-luca-shell] .luca-place-face-tile {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -44,12 +42,12 @@
   color: hsl(var(--mn-ink));
 }
 
-:root:not(.dark) .luca-place-face-tile {
+:root[data-luca-shell]:not(.dark) .luca-place-face-tile {
   background: hsl(var(--mn-ink) / 0.045);
   box-shadow: none;
 }
 
-.luca-place-title {
+:root[data-luca-shell] .luca-place-title {
   margin: 0;
   font-family: var(--font-ui);
   font-size: 1.375rem;
@@ -59,13 +57,13 @@
   color: hsl(var(--mn-ink));
 }
 
-.luca-place-sub {
+:root[data-luca-shell] .luca-place-sub {
   margin: 2px 0 0;
   font-size: 0.8125rem;
   color: hsl(var(--mn-ink-muted));
 }
 
-.luca-place-cta {
+:root[data-luca-shell] .luca-place-cta {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -84,11 +82,11 @@
   transition: opacity 120ms, transform 120ms;
 }
 
-.luca-place-cta:hover {
+:root[data-luca-shell] .luca-place-cta:hover {
   opacity: 0.88;
 }
 
-.luca-place-section-label {
+:root[data-luca-shell] .luca-place-section-label {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -100,15 +98,15 @@
   letter-spacing: -0.002em;
 }
 
-.luca-place-section-label .count {
+:root[data-luca-shell] .luca-place-section-label .count {
   font-family: var(--font-mono-shell);
   font-size: 0.6875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: hsl(var(--mn-ink-ghost));
+  color: hsl(var(--mn-ink-faint));
 }
 
-.luca-place-plate {
+:root[data-luca-shell] .luca-place-plate {
   display: flex;
   flex-direction: column;
   padding: 4px;
@@ -117,11 +115,11 @@
   box-shadow: inset 0 0 0 0.5px var(--luca-plate-edge);
 }
 
-:root:not(.dark) .luca-place-plate {
+:root[data-luca-shell]:not(.dark) .luca-place-plate {
   box-shadow: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.06);
 }
 
-.luca-place-row {
+:root[data-luca-shell] .luca-place-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -137,7 +135,7 @@
   transition: background-color 110ms;
 }
 
-.luca-place-row + .luca-place-row::before {
+:root[data-luca-shell] .luca-place-row + .luca-place-row::before {
   content: "";
   position: absolute;
   top: 0;
@@ -147,23 +145,23 @@
   background: var(--luca-plate-rule);
 }
 
-.luca-place-row:hover {
+:root[data-luca-shell] .luca-place-row:hover {
   background: var(--luca-plate-hover);
 }
 
-.luca-place-row:hover::before,
-.luca-place-row:hover + .luca-place-row::before,
-.luca-place-row[data-active="true"]::before,
-.luca-place-row[data-active="true"] + .luca-place-row::before {
+:root[data-luca-shell] .luca-place-row:hover::before,
+:root[data-luca-shell] .luca-place-row:hover + .luca-place-row::before,
+:root[data-luca-shell] .luca-place-row[data-active="true"]::before,
+:root[data-luca-shell] .luca-place-row[data-active="true"] + .luca-place-row::before {
   opacity: 0;
 }
 
-.luca-place-row[data-active="true"] {
+:root[data-luca-shell] .luca-place-row[data-active="true"] {
   background: var(--luca-plate-hover);
 }
 
 /* Desktop HarnessWorkspace-style underline tab bar */
-.luca-tabs {
+:root[data-luca-shell] .luca-tabs {
   display: flex;
   align-items: center;
   gap: 22px;
@@ -174,11 +172,11 @@
   scrollbar-width: none;
 }
 
-.luca-tabs::-webkit-scrollbar {
+:root[data-luca-shell] .luca-tabs::-webkit-scrollbar {
   display: none;
 }
 
-.luca-tab {
+:root[data-luca-shell] .luca-tab {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -195,16 +193,16 @@
   transition: color 120ms;
 }
 
-.luca-tab:hover {
+:root[data-luca-shell] .luca-tab:hover {
   color: hsl(var(--mn-ink));
 }
 
-.luca-tab[data-active="true"] {
+:root[data-luca-shell] .luca-tab[data-active="true"] {
   color: hsl(var(--mn-ink));
   font-weight: 560;
 }
 
-.luca-tab[data-active="true"]::after {
+:root[data-luca-shell] .luca-tab[data-active="true"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -215,12 +213,12 @@
 }
 
 /* ── Mobile In-Page Horizontal Sub-Tab Strip (<768px) ────────────────── */
-.poly-mobile-subtabs {
+:root[data-luca-shell] .poly-mobile-subtabs {
   display: none;
 }
 
 @media (max-width: 767px) {
-  .poly-mobile-subtabs {
+  :root[data-luca-shell] .poly-mobile-subtabs {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -231,10 +229,10 @@
     background: hsl(var(--mn-surface));
     flex: none;
   }
-  .poly-mobile-subtabs::-webkit-scrollbar {
+  :root[data-luca-shell] .poly-mobile-subtabs::-webkit-scrollbar {
     display: none;
   }
-  .poly-mobile-subtab {
+  :root[data-luca-shell] .poly-mobile-subtab {
     flex: none;
     height: 34px;
     padding: 0 13px;
@@ -248,27 +246,27 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .poly-mobile-subtab[data-active="true"] {
+  :root[data-luca-shell] .poly-mobile-subtab[data-active="true"] {
     background: hsl(var(--mn-ink));
     color: hsl(var(--mn-surface));
   }
 }
 
 /* ── Memory (Mnemos) & Journal Plates + Full-Bleed Mind Graph ────────── */
-.poly-shell:not([data-mobile="true"]) .mn-mode-bar {
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .mn-mode-bar {
   display: none !important;
 }
 
-.poly-shell .s-main,
-.poly-shell .s-stream-inner,
-.poly-shell .m-main {
+:root[data-luca-shell] .poly-shell .s-main,
+:root[data-luca-shell] .poly-shell .s-stream-inner,
+:root[data-luca-shell] .poly-shell .m-main {
   max-width: var(--mn-mnemos-measure) !important;
   margin: 0 auto;
   padding: 28px 32px 56px !important;
 }
 
-.poly-shell .s-hero-title,
-.poly-shell .m-hero-title {
+:root[data-luca-shell] .poly-shell .s-hero-title,
+:root[data-luca-shell] .poly-shell .m-hero-title {
   font-family: var(--font-ui) !important;
   font-style: normal !important;
   font-size: 1.625rem !important;
@@ -277,62 +275,62 @@
   color: hsl(var(--mn-ink)) !important;
 }
 
-.poly-shell .s-panel,
-.poly-shell .m-panel:not(.m-p-streams),
-.poly-shell .m-stream,
-.poly-shell .stream-card,
-.poly-shell .journal-entry-card,
-.poly-shell .j-card,
-.poly-shell .s-stat-strip,
-.poly-shell .s-kpi-band {
+:root[data-luca-shell] .poly-shell .s-panel,
+:root[data-luca-shell] .poly-shell .m-panel:not(.m-p-streams),
+:root[data-luca-shell] .poly-shell .m-stream,
+:root[data-luca-shell] .poly-shell .stream-card,
+:root[data-luca-shell] .poly-shell .journal-entry-card,
+:root[data-luca-shell] .poly-shell .j-card,
+:root[data-luca-shell] .poly-shell .s-stat-strip,
+:root[data-luca-shell] .poly-shell .s-kpi-band {
   background: var(--luca-plate-fill) !important;
   border: 0.5px solid var(--luca-plate-edge) !important;
   border-radius: 12px !important;
   box-shadow: none !important;
 }
 
-.poly-shell .m-panel.m-p-streams {
+:root[data-luca-shell] .poly-shell .m-panel.m-p-streams {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
 }
 
-.poly-shell .m-stream:hover,
-.poly-shell .stream-card:hover,
-.poly-shell .journal-entry-card:hover,
-.poly-shell .j-card:hover {
+:root[data-luca-shell] .poly-shell .m-stream:hover,
+:root[data-luca-shell] .poly-shell .stream-card:hover,
+:root[data-luca-shell] .poly-shell .journal-entry-card:hover,
+:root[data-luca-shell] .poly-shell .j-card:hover {
   background: var(--luca-plate-hover) !important;
   transform: none !important;
 }
 
-.poly-shell .journal-entry-card p,
-.poly-shell .poly-journal-prose {
+:root[data-luca-shell] .poly-shell .journal-entry-card p,
+:root[data-luca-shell] .poly-shell .poly-journal-prose {
   max-width: 64ch;
 }
 
-.poly-shell .s-cand-btn,
-.poly-shell .s-segment-btn,
-.poly-shell .stream-chip {
+:root[data-luca-shell] .poly-shell .s-cand-btn,
+:root[data-luca-shell] .poly-shell .s-segment-btn,
+:root[data-luca-shell] .poly-shell .stream-chip {
   border-radius: 999px !important;
   border: 0.5px solid hsl(var(--mn-ink) / 0.12) !important;
 }
 
-.poly-shell .s-segment-btn.active {
+:root[data-luca-shell] .poly-shell .s-segment-btn.active {
   background: var(--mn-plate-strong) !important;
   color: hsl(var(--mn-ink)) !important;
   border-color: hsl(var(--mn-ink) / 0.14) !important;
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.09);
 }
 
-:root:not(.dark) .poly-shell .s-segment-btn.active {
+:root[data-luca-shell]:not(.dark) .poly-shell .s-segment-btn.active {
   background: hsl(var(--mn-surface)) !important;
   box-shadow:
     0 0.5px 1px hsl(var(--mn-ink) / 0.2),
     0 1px 3px hsl(var(--mn-ink) / 0.1);
 }
 
-/* Full-bleed edge-to-edge Mnemos Mind Graph (honoring WP-87a; native dark/light ink palette) */
-.poly-mind-graph-host {
+/* Full-bleed edge-to-edge Mnemos Mind Graph (WP-87a) */
+:root[data-luca-shell] .poly-mind-graph-host {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -342,37 +340,38 @@
   overflow: hidden;
 }
 
-.poly-mind-graph-host .poly-mind-graph-canvas {
+:root[data-luca-shell] .poly-mind-graph-host .poly-mind-graph-canvas {
   display: block;
   width: 100%;
   height: 100%;
   touch-action: none;
 }
 
-/* Floating detail card over Mind graph: legible in both Black & Paper daylight */
-.poly-mind-float-card {
-  background: color-mix(in srgb, hsl(var(--mn-surface)) 92%, transparent);
-  backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+/* Floating detail card over Mind graph: Dec 7 mostly-smoked glass */
+:root[data-luca-shell] .poly-mind-float-card {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 70%, rgb(18 18 22 / 0.3));
+  backdrop-filter: blur(22px) saturate(1.16);
+  -webkit-backdrop-filter: blur(22px) saturate(1.16);
   border-radius: 12px;
   box-shadow:
-    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.12),
-    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
-    0 10px 30px -8px rgb(0 0 0 / 0.45);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
+    0 12px 34px -8px rgb(0 0 0 / 0.5);
 }
 
-:root:not(.dark) .poly-mind-float-card {
-  background: rgb(255 255 255 / 0.94);
+:root[data-luca-shell]:not(.dark) .poly-mind-float-card {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 78%, rgb(255 255 255 / 0.22));
   box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.92),
     0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
     0 2px 6px hsl(var(--mn-ink) / 0.06),
-    0 14px 36px -10px hsl(var(--mn-ink) / 0.16);
+    0 14px 36px -10px hsl(var(--mn-ink) / 0.18);
 }
 
 /* ── Research (The Deep Well) — Retokenized onto --mn-* for Black & Paper */
-.poly-shell .research-view,
-.poly-shell .research-page,
-.poly-shell .research-shell {
+:root[data-luca-shell] .poly-shell .research-view,
+:root[data-luca-shell] .poly-shell .research-page,
+:root[data-luca-shell] .poly-shell .research-shell {
   --research-ground: transparent;
   --research-surface: var(--luca-plate-fill);
   --research-surface-2: hsl(var(--mn-ink) / 0.036);
@@ -383,43 +382,43 @@
   --research-t-hi: hsl(var(--mn-ink));
   --research-t: hsl(var(--mn-ink) / 0.86);
   --research-t-dim: hsl(var(--mn-ink-muted));
-  --research-t-faint: hsl(var(--mn-ink-ghost));
+  --research-t-faint: hsl(var(--mn-ink-faint));
   background: transparent !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
-:root:not(.dark) .poly-shell .research-view pre,
-:root:not(.dark) .poly-shell .research-view code,
-:root:not(.dark) .poly-shell .research-page pre,
-:root:not(.dark) .poly-shell .research-page code {
+:root[data-luca-shell]:not(.dark) .poly-shell .research-view pre,
+:root[data-luca-shell]:not(.dark) .poly-shell .research-view code,
+:root[data-luca-shell]:not(.dark) .poly-shell .research-page pre,
+:root[data-luca-shell]:not(.dark) .poly-shell .research-page code {
   background: hsl(var(--mn-raised)) !important;
   color: hsl(var(--mn-ink)) !important;
   border-color: hsl(var(--mn-ink) / 0.1) !important;
 }
 
 /* ── Psychological Profile Dossier (Black & Paper tonal plates) ──────── */
-.poly-shell .profile-page,
-.poly-shell .profile-shell {
+:root[data-luca-shell] .poly-shell .profile-page,
+:root[data-luca-shell] .poly-shell .profile-shell {
   background: transparent !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
-.poly-shell .genome-card,
-.poly-shell .p-card,
-.poly-shell .pm-card {
+:root[data-luca-shell] .poly-shell .genome-card,
+:root[data-luca-shell] .poly-shell .p-card,
+:root[data-luca-shell] .poly-shell .pm-card {
   background: var(--luca-plate-fill) !important;
   border: 0.5px solid var(--luca-plate-edge) !important;
   border-radius: 12px !important;
 }
 
-.poly-shell .profile-split-chat {
+:root[data-luca-shell] .poly-shell .profile-split-chat {
   border-left: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
   background-color: hsl(var(--mn-surface)) !important;
 }
 
 @media (max-width: 767px) {
-  .poly-shell .profile-chat-panel-mobile,
-  .poly-shell [data-profile-chat="true"] {
+  :root[data-luca-shell] .poly-shell .profile-chat-panel-mobile,
+  :root[data-luca-shell] .poly-shell [data-profile-chat="true"] {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
@@ -430,37 +429,37 @@
 }
 
 /* ── Settings Borderless 640px Axis & Desktop Daylight Segments ──────── */
-.poly-shell .folio,
-.poly-shell .set-page-folio,
-.poly-shell .r2-folio {
+:root[data-luca-shell] .poly-shell .folio,
+:root[data-luca-shell] .poly-shell .set-page-folio,
+:root[data-luca-shell] .poly-shell .r2-folio {
   display: none !important;
 }
 
-.poly-shell .set-page-inner,
-.poly-shell .settings-scroll-inner,
-.poly-shell .set-head,
-.poly-shell .set-body {
+:root[data-luca-shell] .poly-shell .set-page-inner,
+:root[data-luca-shell] .poly-shell .settings-scroll-inner,
+:root[data-luca-shell] .poly-shell .set-head,
+:root[data-luca-shell] .poly-shell .set-body {
   max-width: var(--mn-place-measure) !important;
   margin-left: auto !important;
   margin-right: auto !important;
   width: 100%;
 }
 
-.poly-shell .set-page-inner,
-.poly-shell .settings-scroll-inner {
+:root[data-luca-shell] .poly-shell .set-page-inner,
+:root[data-luca-shell] .poly-shell .settings-scroll-inner {
   padding: 28px 28px 64px !important;
 }
 
-.poly-shell .set-section,
-.poly-shell .settings-card {
+:root[data-luca-shell] .poly-shell .set-section,
+:root[data-luca-shell] .poly-shell .settings-card {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
   margin-bottom: 28px;
 }
 
-.poly-shell .set-section-head,
-.poly-shell .set-section-title {
+:root[data-luca-shell] .poly-shell .set-section-head,
+:root[data-luca-shell] .poly-shell .set-section-title {
   font-family: var(--font-ui) !important;
   font-size: 0.78125rem !important;
   font-weight: 600 !important;
@@ -470,12 +469,12 @@
   margin-bottom: 10px !important;
 }
 
-.poly-shell .set-section-eye {
+:root[data-luca-shell] .poly-shell .set-section-eye {
   display: none !important;
 }
 
 /* Desktop elevated white-paper segmented control in Paper daylight mode */
-.poly-seg-track {
+:root[data-luca-shell] .poly-seg-track {
   display: inline-grid;
   grid-auto-flow: column;
   grid-auto-columns: auto;
@@ -485,7 +484,7 @@
   background: hsl(var(--mn-ink) / 0.06);
 }
 
-.poly-seg-btn {
+:root[data-luca-shell] .poly-seg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -504,16 +503,16 @@
   transition: background-color 120ms, color 120ms, box-shadow 120ms;
 }
 
-.poly-seg-btn:hover:not([aria-pressed="true"]) {
+:root[data-luca-shell] .poly-seg-btn:hover:not([aria-pressed="true"]) {
   color: hsl(var(--mn-ink));
 }
 
-.poly-seg-btn[aria-pressed="true"] {
+:root[data-luca-shell] .poly-seg-btn[aria-pressed="true"] {
   background: hsl(var(--mn-ink) / 0.14);
   color: hsl(var(--mn-ink));
 }
 
-:root:not(.dark) .poly-seg-btn[aria-pressed="true"] {
+:root[data-luca-shell]:not(.dark) .poly-seg-btn[aria-pressed="true"] {
   background: hsl(var(--mn-surface));
   color: hsl(var(--mn-ink));
   box-shadow:
@@ -521,39 +520,46 @@
     0 1px 3px hsl(var(--mn-ink) / 0.1);
 }
 
-/* Appearance Palette Preview Tiles — crisp 5-up row on desktop (no orphan tile!) */
-.poly-palette-grid {
+/* Appearance Palette Preview Tiles — zero-blue focus discipline (offset 7px) */
+:root[data-luca-shell] .poly-palette-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
-.poly-palette-grid--3 {
+:root[data-luca-shell] .poly-palette-grid--3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   max-width: 396px;
 }
 
 @media (max-width: 640px) {
-  .poly-palette-grid {
+  :root[data-luca-shell] .poly-palette-grid {
     grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
   }
-  .poly-palette-grid--3 {
+  :root[data-luca-shell] .poly-palette-grid--3 {
     max-width: none;
   }
 }
 
-.poly-palette-tile {
+:root[data-luca-shell] .poly-palette-tile {
   display: flex;
   flex-direction: column;
   gap: 7px;
   padding: 0;
   border: none;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
 
-.poly-palette-preview {
+:root[data-luca-shell] .poly-palette-tile:focus-visible,
+:root[data-luca-shell] .poly-backdrop-chip:focus-visible {
+  outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent) !important;
+  outline-offset: 7px !important;
+}
+
+:root[data-luca-shell] .poly-palette-preview {
   position: relative;
   height: 64px;
   border-radius: 10px;
@@ -562,53 +568,54 @@
   transition: transform 140ms var(--motion-ease-standard), box-shadow 140ms;
 }
 
-.poly-palette-tile:hover .poly-palette-preview {
+:root[data-luca-shell] .poly-palette-tile:hover .poly-palette-preview {
   transform: translateY(-1px);
 }
 
-.poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
+:root[data-luca-shell] .poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
   border-color: transparent;
   box-shadow:
     0 0 0 1.5px hsl(var(--mn-surface)),
     0 0 0 2.75px hsl(var(--mn-ink) / 0.8);
 }
 
-.poly-palette-label {
+:root[data-luca-shell] .poly-palette-label {
   font-size: 0.78125rem;
   font-weight: 500;
   color: hsl(var(--mn-ink-muted));
 }
 
-.poly-palette-tile[aria-pressed="true"] .poly-palette-label {
+:root[data-luca-shell] .poly-palette-tile[aria-pressed="true"] .poly-palette-label {
   color: hsl(var(--mn-ink));
   font-weight: 600;
 }
 
 /* Backdrop Glass swatch cards */
-.poly-backdrop-grid {
+:root[data-luca-shell] .poly-backdrop-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
 @media (max-width: 540px) {
-  .poly-backdrop-grid {
+  :root[data-luca-shell] .poly-backdrop-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.poly-backdrop-chip {
+:root[data-luca-shell] .poly-backdrop-chip {
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 0;
   border: none;
+  border-radius: 9px;
   background: transparent;
   cursor: pointer;
   text-align: left;
 }
 
-.poly-backdrop-swatch {
+:root[data-luca-shell] .poly-backdrop-swatch {
   height: 46px;
   border-radius: 9px;
   border: 0.5px solid hsl(var(--mn-ink) / 0.14);
@@ -616,11 +623,11 @@
   transition: box-shadow 140ms, transform 140ms;
 }
 
-.poly-backdrop-chip:hover .poly-backdrop-swatch {
+:root[data-luca-shell] .poly-backdrop-chip:hover .poly-backdrop-swatch {
   transform: translateY(-1px);
 }
 
-.poly-backdrop-chip[aria-pressed="true"] .poly-backdrop-swatch {
+:root[data-luca-shell] .poly-backdrop-chip[aria-pressed="true"] .poly-backdrop-swatch {
   border-color: transparent;
   box-shadow:
     inset 0 0.5px 0 rgb(255 255 255 / 0.28),
@@ -628,8 +635,8 @@
     0 0 0 2.75px hsl(var(--mn-ink) / 0.8);
 }
 
-/* ── Mobile Bottom Companion Bar (inspired by Desktop Screenshot #7) ─── */
-.poly-mobile-tabbar {
+/* ── Mobile Bottom Companion Bar ─────────────────────────────────────── */
+:root[data-luca-shell] .poly-mobile-tabbar {
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -644,7 +651,7 @@
   z-index: 40;
 }
 
-.poly-mobile-tabbar__btn {
+:root[data-luca-shell] .poly-mobile-tabbar__btn {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -665,7 +672,7 @@
   transition: color 120ms;
 }
 
-.poly-mobile-tabbar__btn::before {
+:root[data-luca-shell] .poly-mobile-tabbar__btn::before {
   content: "";
   position: absolute;
   top: 2px;
@@ -677,32 +684,32 @@
   z-index: -1;
 }
 
-.poly-mobile-tabbar__btn[data-active="true"] {
+:root[data-luca-shell] .poly-mobile-tabbar__btn[data-active="true"] {
   color: hsl(var(--mn-ink));
   font-weight: 600;
 }
 
-.poly-mobile-tabbar__btn[data-active="true"]::before {
+:root[data-luca-shell] .poly-mobile-tabbar__btn[data-active="true"]::before {
   background: hsl(var(--mn-ink) / 0.085);
 }
 
-:root:not(.dark) .poly-mobile-tabbar__btn[data-active="true"]::before {
+:root[data-luca-shell]:not(.dark) .poly-mobile-tabbar__btn[data-active="true"]::before {
   background: hsl(var(--mn-ink) / 0.07);
 }
 
 /* Responsive padding tightening */
 @media (max-width: 767px) {
-  .poly-shell .s-main,
-  .poly-shell .m-main,
-  .luca-place-page,
-  .poly-shell .set-page-inner {
+  :root[data-luca-shell] .poly-shell .s-main,
+  :root[data-luca-shell] .poly-shell .m-main,
+  :root[data-luca-shell] .luca-place-page,
+  :root[data-luca-shell] .poly-shell .set-page-inner {
     padding: 18px 16px 36px !important;
   }
 }
 
 /* Daylight catch-all for legacy hardcoded white-alpha backgrounds in index.css */
-:root:not(.dark) .poly-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-:root:not(.dark) .poly-shell textarea,
-:root:not(.dark) .poly-shell select {
+:root[data-luca-shell]:not(.dark) .poly-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-luca-shell]:not(.dark) .poly-shell textarea,
+:root[data-luca-shell]:not(.dark) .poly-shell select {
   color: hsl(var(--mn-ink));
 }
