@@ -1,0 +1,76 @@
+/* Self-hosted Polyphonic Desktop typography (already vendored in public/beta/assets/fonts/).
+ * Matches desktop's Instrument Sans (UI chrome), Inter (reading & chat with cv05 tailed l),
+ * Fragment Mono (rail eyebrows & metadata), JetBrains Mono (code fallback), and Doto. */
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/beta/assets/fonts/instrument-sans.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial'), local('ArialMT');
+  font-style: normal;
+  font-weight: 400 500;
+  size-adjust: 104%;
+  ascent-override: 93.3%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Instrument Sans Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-style: normal;
+  font-weight: 600 700;
+  size-adjust: 98.2%;
+  ascent-override: 98.8%;
+  descent-override: 25.5%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/beta/assets/fonts/inter.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fragment Mono';
+  src: url('/beta/assets/fonts/fragment-mono.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fragment Mono Fallback';
+  src: local('Menlo'), local('Menlo-Regular');
+  font-style: normal;
+  font-weight: 400;
+  size-adjust: 102.65%;
+  ascent-override: 92.55%;
+  descent-override: 24.35%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/beta/assets/fonts/jetbrains-mono.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Doto';
+  src: url('/beta/assets/fonts/doto-var.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}

@@ -16,6 +16,9 @@
     <link rel="apple-touch-icon" href="/favicon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="canonical" href="https://polyphonic.chat/" />
+    <link rel="preload" href="/beta/assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/beta/assets/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/beta/assets/fonts/fragment-mono.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Warm the artifact-canvas runtime CDNs at idle priority so the first
          React artifact opens fast. Tailwind loads inside artifact iframes when
@@ -60,12 +63,14 @@
     -->
     <style>
       html, body { margin: 0; padding: 0; background: #000; }
+      html.light, html.light body { background: #eceae6; }
       body {
         color: rgba(244, 243, 240, 0.93);
-        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+        font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
       }
+      html.light body { color: #15161b; }
       #root { min-height: 100vh; }
 
       .boot-shell {
@@ -77,36 +82,66 @@
         justify-content: center;
         background: #000;
         z-index: 9999;
-        animation: bootFadeIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: bootFadeIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
         pointer-events: none;
       }
+      html.light .boot-shell { background: #eceae6; }
       .boot-mark {
-        font-size: 44px;
-        font-weight: 100;
-        letter-spacing: 0.2em;
-        text-indent: 0.2em;
+        font-size: 38px;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-indent: 0.18em;
         line-height: 1;
-        margin: 0 0 16px 0;
+        margin: 0 0 14px 0;
         opacity: 0.9;
       }
       .boot-tagline {
-        font-family: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+        font-family: 'Fragment Mono', 'SF Mono', Menlo, monospace;
         font-size: 11px;
-        font-weight: 500;
-        letter-spacing: 0.06em;
+        font-weight: 400;
+        letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: rgba(178, 176, 172, 0.5);
+        color: rgba(178, 176, 172, 0.56);
       }
+      html.light .boot-tagline { color: rgba(21, 22, 27, 0.54); }
       @keyframes bootFadeIn {
         from { opacity: 0; transform: translateY(2px); }
         to   { opacity: 1; transform: translateY(0); }
       }
-      /* Smaller wordmark on narrow viewports (popup-sized windows). */
       @media (max-width: 540px) {
-        .boot-mark { font-size: 30px; }
+        .boot-mark { font-size: 28px; }
         .boot-tagline { font-size: 10px; }
       }
     </style>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('polyphonic-theme-cache');
+          var root = document.documentElement;
+          root.setAttribute('data-luca-shell', '');
+          root.setAttribute('data-luca-frame', 'solid');
+          if (!raw) {
+            root.classList.add('dark');
+            return;
+          }
+          var cached = JSON.parse(raw);
+          var isDark = cached.isDark !== false;
+          root.classList.add(isDark ? 'dark' : 'light');
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          if (cached.theme) root.setAttribute('data-luca-theme', cached.theme);
+          if (cached.bg) root.style.backgroundColor = 'hsl(' + cached.bg + ')';
+          if (
+            cached.frame === 'glass' &&
+            !window.matchMedia('(prefers-reduced-transparency: reduce)').matches
+          ) {
+            root.setAttribute('data-luca-frame-glass', 'backdrop');
+            if (cached.backdrop) root.setAttribute('data-luca-backdrop', cached.backdrop);
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <!-- build-marker: 2026-09-21-republish-env-fix -->
   </head>
 

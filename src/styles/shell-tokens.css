@@ -1,0 +1,408 @@
+/* ==========================================================================
+ * POLYPHONIC DESKTOP SHELL — TOKEN & MATERIAL LAYER
+ * Mirrors desktop's `--mn-*` surface/ink/focus ladder in both Black (dark)
+ * and Paper (light), and remaps polyphonic.chat's legacy custom properties
+ * so every existing feature screen speaks one calm, cohesive visual language.
+ * ========================================================================== */
+
+:root {
+  /* Default Vitesse Black bare HSL triplets (overridden live by themeStore) */
+  --mn-floor: 0 0% 0%;
+  --mn-recess: 0 0% 1.6%;
+  --mn-surface: 0 0% 2.4%;
+  --mn-raised: 0 0% 4.7%;
+  --mn-hover: 0 0% 8.2%;
+  --mn-glass: 0 0% 0%;
+  --mn-border: 40 4.1% 14.3%;
+  --mn-border-strong: 40 4% 29.4%;
+  --mn-ink: 44 12% 84%;
+  --mn-ink-muted: 40 5% 63%;
+  --mn-ink-faint: 40 4% 50%;
+  --mn-ink-ghost: 40 3.5% 35%;
+  --mn-focus: 40 4% 50%;
+
+  /* Action blue & quiet unread slate */
+  --mn-act: 210.1 100% 52%;
+  --mn-signal: 214 45% 61%;
+  --mn-control: color-mix(in srgb, hsl(var(--mn-ink-faint)) 50%, hsl(var(--mn-ink-ghost)));
+
+  /* Bead-blasted dark card grain — fixed window origin so cards, veils &
+   * composer edge register seamlessly without double-inking. */
+  --mn-card-finish: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+
+  /* Theme-agnostic alpha-ink plates */
+  --mn-plate: hsl(var(--mn-ink) / 0.035);
+  --mn-plate-hover: hsl(var(--mn-ink) / 0.06);
+  --mn-plate-strong: color-mix(in srgb, hsl(var(--mn-ink)) 8.5%, hsl(var(--mn-surface)));
+  --mn-plate-strong-hover: color-mix(in srgb, hsl(var(--mn-ink)) 11%, hsl(var(--mn-surface)));
+  --mn-lit-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  --mn-card-edge:
+    0 -0.5px 0 rgb(255 255 255 / 0.12),
+    0 0 0 0.5px rgb(255 255 255 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.18),
+    0 8px 24px rgb(0 0 0 / 0.18);
+
+  /* Grouped PlacePage plate grammar */
+  --luca-plate-fill: hsl(var(--mn-ink) / 0.018);
+  --luca-plate-hover: hsl(var(--mn-ink) / 0.032);
+  --luca-plate-edge: hsl(var(--mn-ink) / 0.055);
+  --luca-plate-rule: hsl(var(--mn-ink) / 0.055);
+  --luca-plate-thread: hsl(var(--mn-ink) / 0.14);
+  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 8%, hsl(var(--mn-surface)));
+
+  /* Frame geometry (fixed px — matches desktop spec) */
+  --luca-frame-lip: 36px;
+  --luca-frame-places: 44px;
+  --luca-frame-rail: 220px;
+  --luca-frame-edge: 6px;
+  --luca-frame-gap: 4px;
+  --luca-frame-slide: 460ms cubic-bezier(0.32, 0.72, 0, 1);
+  --luca-card-radius: 10px;
+  --radius: 0.625rem;
+  --mn-reading-measure: 37rem;
+  --mn-timeline-measure: 48rem;
+  --mn-place-measure: 40rem;
+  --mn-mnemos-measure: 65rem;
+
+  /* Desktop typography voices (self-hosted from public/beta/assets/fonts/) */
+  --font-ui: 'Instrument Sans', 'Instrument Sans Fallback', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-reading: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono-shell: 'Fragment Mono', 'Fragment Mono Fallback', 'JetBrains Mono', ui-monospace, monospace;
+  --font-instrument: 'Doto', 'Fragment Mono', ui-monospace, monospace;
+
+  /* Unify legacy font aliases onto the crisp modern desktop stack */
+  --font-sans: var(--font-ui);
+  --font-grotesque: var(--font-ui);
+  --font-serif: var(--font-ui);
+  --font-mono: var(--font-mono-shell);
+
+  /* Type ramp */
+  --type-micro-size: 0.6875rem;
+  --type-label-size: 0.75rem;
+  --type-author-size: 0.8125rem;
+  --type-lip-size: 0.8125rem;
+  --type-ui-size: 0.875rem;
+  --type-body-size: 1rem;
+  --type-body-leading: 1.6;
+  --type-body-tracking: 0em;
+  --type-title-size: 1.25rem;
+  --type-heading-size: 1.75rem;
+  --type-display-size: 2.5rem;
+  --type-eyebrow-tracking: 0.14em;
+  --type-caps-tracking: 0.09em;
+
+  /* Desktop spring motion system */
+  --motion-duration-instant: 120ms;
+  --motion-duration-fast: 180ms;
+  --motion-duration-standard: 240ms;
+  --motion-duration-arrival: 500ms;
+  --motion-duration-drawer: 260ms;
+  --motion-ease-standard: cubic-bezier(0.25, 1, 0.5, 1);
+  --motion-ease-arrival: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-ease-give: cubic-bezier(0.2, 0, 0, 1);
+  --motion-duration-give: 90ms;
+  --motion-duration-press: 640ms;
+  --motion-ease-press: linear(
+    0, 0.037, 0.129, 0.255, 0.396, 0.538, 0.67, 0.787, 0.884, 0.961,
+    1.019, 1.058, 1.082, 1.093, 1.094, 1.089, 1.079, 1.066, 1.053, 1.04,
+    1.027, 1.017, 1.008, 1.002, 0.997, 0.994, 0.992, 0.991, 1
+  );
+  --motion-duration-line: 600ms;
+  --motion-ease-line: linear(
+    0, 0.038, 0.128, 0.243, 0.366, 0.484, 0.592, 0.686, 0.764, 0.828,
+    0.879, 0.918, 0.948, 0.969, 0.984, 0.994, 1.001, 1.005, 1.007, 1.008,
+    1.008, 1.007, 1.006, 1.005, 1.004, 1.003, 1.003, 1.002, 1.001, 1.001, 1
+  );
+
+  /* shadcn semantic mapping */
+  --background: var(--mn-surface);
+  --foreground: var(--mn-ink);
+  --card: var(--mn-surface);
+  --card-foreground: var(--mn-ink);
+  --popover: var(--mn-raised);
+  --popover-foreground: var(--mn-ink);
+  --primary: var(--mn-ink);
+  --primary-foreground: var(--mn-surface);
+  --secondary: var(--mn-raised);
+  --secondary-foreground: var(--mn-ink);
+  --muted: var(--mn-raised);
+  --muted-foreground: var(--mn-ink-muted);
+  --accent: var(--mn-hover);
+  --accent-foreground: var(--mn-ink);
+  --destructive: 0 58% 62%;
+  --destructive-foreground: 0 0% 100%;
+  --input: var(--mn-border-strong);
+  --ring: var(--mn-focus);
+
+  /* ── Remap legacy polyphonic.chat variables onto --mn-* ────────────── */
+  --floor: hsl(var(--mn-floor));
+  --canvas: hsl(var(--mn-surface));
+  --surface-1: hsl(var(--mn-surface));
+  --surface-2: hsl(var(--mn-ink) / 0.035);
+  --surface-3: hsl(var(--mn-raised));
+  --surface-4: hsl(var(--mn-hover));
+  --surface-5: color-mix(in srgb, hsl(var(--mn-ink)) 10%, hsl(var(--mn-raised)));
+  --input-bg: hsl(var(--mn-raised));
+
+  --bg-void: var(--canvas);
+  --bg-deep: var(--floor);
+  --bg-primary: var(--canvas);
+  --bg-elevated: hsl(var(--mn-raised));
+  --bg-surface: var(--canvas);
+  --bg-surface-hover: var(--surface-2);
+  --bg-glass: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
+  --surface-raised: var(--surface-2);
+  --surface-muted: transparent;
+  --surface-shadow: hsl(var(--mn-recess));
+
+  --ink: hsl(var(--mn-ink));
+  --text-primary: hsl(var(--mn-ink) / 0.94);
+  --text-body: hsl(var(--mn-ink) / 0.84);
+  --text-mid: hsl(var(--mn-ink-muted));
+  --text-secondary: hsl(var(--mn-ink-muted));
+  --text-soft: hsl(var(--mn-ink-faint));
+  --text-tertiary: hsl(var(--mn-ink-faint));
+  --text-faint: hsl(var(--mn-ink-faint) / 0.82);
+  --text-ghost: hsl(var(--mn-ink-ghost));
+  --text-whisper: hsl(var(--mn-ink-ghost) / 0.78);
+  --text: var(--text-primary);
+
+  /* Psychological profile dossier scale follows active palette */
+  --genome-ink: hsl(var(--mn-ink));
+  --genome-primary: hsl(var(--mn-ink) / 0.95);
+  --genome-body: hsl(var(--mn-ink) / 0.86);
+  --genome-secondary: hsl(var(--mn-ink-muted));
+  --genome-soft: hsl(var(--mn-ink-faint));
+  --genome-tertiary: hsl(var(--mn-ink-faint) / 0.85);
+  --genome-ghost: hsl(var(--mn-ink-ghost));
+  --genome-whisper: hsl(var(--mn-ink-ghost) / 0.6);
+  --genome-hairline: hsl(var(--mn-ink) / 0.11);
+
+  /* Hairlines & borders */
+  --hairline: hsl(var(--mn-ink) / 0.05);
+  --border-faint: hsl(var(--mn-ink) / 0.06);
+  --border-subtle: hsl(var(--mn-ink) / 0.08);
+  --border: hsl(var(--mn-ink) / 0.1);
+  --border-strong: hsl(var(--mn-ink) / 0.16);
+  --border-focus: hsl(var(--mn-ink) / 0.32);
+  --border-dim: var(--border-faint);
+
+  --overlay-hover: hsl(var(--mn-ink) / 0.04);
+  --overlay-active: hsl(var(--mn-ink) / 0.075);
+  --overlay-selected: hsl(var(--mn-ink) / 0.095);
+
+  --card-bg: transparent;
+  --card-hover: var(--overlay-hover);
+  --metric-fill: hsl(var(--mn-ink) / 0.45);
+  --metric-fill-soft: hsl(var(--mn-ink) / 0.25);
+
+  /* Agent voices (monochrome-first) */
+  --agent-luca: hsl(var(--mn-ink) / 0.78);
+  --agent-vektor: hsl(var(--mn-ink) / 0.78);
+  --agent-anima: hsl(var(--mn-ink) / 0.78);
+  --agent-observer: hsl(var(--mn-ink) / 0.78);
+  --agent-neutral: hsl(var(--mn-ink-muted));
+
+  /* Action blue signal */
+  --accent-soft: #60a5fa;
+  --blue-accent: #60a5fa;
+  --luca-full: #60a5fa;
+  --luca: #60a5fa;
+
+  /* Composer material */
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 3.5%, hsl(var(--mn-raised)));
+  --cmp-ink: hsl(var(--mn-ink) / 0.94);
+  --cmp-fill: color-mix(in srgb, var(--composer-glass) 76%, transparent);
+  --cmp-well-bg: color-mix(in srgb, hsl(var(--mn-ink)) 3%, hsl(var(--mn-surface)));
+  --cmp-radius: 23px;
+
+  /* Radii & measures aligned to desktop shell */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-inset: var(--luca-card-radius);
+  --inset-gap: var(--luca-frame-edge);
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.14), 0 8px 24px rgb(0 0 0 / 0.12);
+  --shadow-inset-highlight: 0 0 0 transparent;
+}
+
+/* ── Daylight ("Paper") material overrides ────────────────────────────── */
+:root:not(.dark) {
+  --mn-act: 211.3 100% 50%;
+  --mn-signal: 214 45% 53%;
+  --mn-card-finish: none;
+
+  --mn-plate: hsl(var(--mn-ink) / 0.036);
+  --mn-plate-hover: hsl(var(--mn-ink) / 0.062);
+  --mn-plate-strong: color-mix(in srgb, hsl(var(--mn-ink)) 5%, hsl(var(--mn-surface)));
+  --mn-plate-strong-hover: color-mix(in srgb, hsl(var(--mn-ink)) 7.5%, hsl(var(--mn-surface)));
+  --mn-lit-edge: 0 1px 1.5px hsl(var(--mn-ink) / 0.045);
+  --mn-contact-shadow: 0 1px 2px hsl(var(--mn-ink) / 0.12);
+  --mn-card-edge:
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.075),
+    0 1px 2px hsl(var(--mn-ink) / 0.05),
+    0 12px 32px -8px hsl(var(--mn-ink) / 0.12);
+
+  --luca-plate-fill: hsl(var(--mn-ink) / 0.022);
+  --luca-plate-hover: hsl(var(--mn-ink) / 0.04);
+  --luca-plate-edge: hsl(var(--mn-ink) / 0.065);
+  --luca-plate-rule: hsl(var(--mn-ink) / 0.065);
+  --luca-plate-thread: hsl(var(--mn-ink) / 0.16);
+  --luca-pane-divider: color-mix(in srgb, hsl(var(--mn-ink)) 9%, hsl(var(--mn-surface)));
+
+  --type-body-tracking: -0.003em;
+
+  --destructive: 0 64% 44%;
+  --accent-soft: #0066cf;
+  --blue-accent: #0066cf;
+  --luca-full: #0066cf;
+  --luca: #0066cf;
+  --sage-overlay-hover: rgba(0, 102, 207, 0.06);
+  --sage-overlay-active: rgba(0, 102, 207, 0.11);
+  --sage-overlay-glow: rgba(0, 102, 207, 0.12);
+  --sage-border-focus: rgba(0, 102, 207, 0.35);
+  --blue-bg: rgba(0, 102, 207, 0.07);
+  --blue-border: rgba(0, 102, 207, 0.2);
+
+  --green-accent: #1c7a45;
+  --green-bg: rgba(28, 122, 69, 0.08);
+  --green-border: rgba(28, 122, 69, 0.22);
+  --amber-accent: #8a6212;
+  --amber-bg: rgba(138, 98, 18, 0.08);
+  --amber-border: rgba(138, 98, 18, 0.22);
+  --red-accent: #b3352f;
+  --red-bg: rgba(179, 53, 47, 0.08);
+  --red-border: rgba(179, 53, 47, 0.22);
+  --rose: #9e4b5c;
+  --rose-accent: #be2d4b;
+  --rose-faint: rgba(158, 75, 92, 0.09);
+
+  --tone-journal: #0066cf;
+  --tone-thought: #3c5d87;
+  --tone-question: #614d94;
+  --tone-wandering: #3f6659;
+  --tone-dream: #7c4b8f;
+  --tone-insight: #8c6919;
+  --tone-reflection: #47627d;
+  --tone-belief: #8c4545;
+  --tone-activity: #5c6361;
+
+  --neutral-rgb: 21, 22, 27;
+  --neutral-bright-rgb: 21, 22, 27;
+  --neutral-accent: #60646f;
+
+  --floor: hsl(var(--mn-recess));
+  --surface-2: hsl(var(--mn-ink) / 0.032);
+  --surface-3: hsl(var(--mn-surface));
+  --surface-4: hsl(var(--mn-raised));
+  --surface-5: hsl(var(--mn-hover));
+  --input-bg: hsl(var(--mn-raised));
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-raised)) 96%, hsl(var(--mn-surface)));
+  --cmp-fill: color-mix(in srgb, var(--composer-glass) 78%, transparent);
+  --cmp-well-bg: hsl(var(--mn-raised));
+
+  --hairline: hsl(var(--mn-ink) / 0.06);
+  --border-faint: hsl(var(--mn-ink) / 0.075);
+  --border-subtle: hsl(var(--mn-ink) / 0.095);
+  --border: hsl(var(--mn-ink) / 0.12);
+  --border-strong: hsl(var(--mn-ink) / 0.2);
+  --border-focus: hsl(var(--mn-ink) / 0.38);
+
+  --shadow-panel:
+    0 1px 2px hsl(var(--mn-ink) / 0.05),
+    0 12px 32px -8px hsl(var(--mn-ink) / 0.12);
+}
+
+/* ── Global font smoothing & typography polish ────────────────────────── */
+html {
+  background-color: var(--floor);
+  font-family: var(--font-ui);
+}
+
+body {
+  background-color: var(--floor);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root:not(.dark) body {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+}
+
+/* Reading prose uses Inter with cv05 (tailed lowercase l) */
+.luca-reading,
+.msg-content,
+.cmp-input,
+.groups-msg__body {
+  font-family: var(--font-reading);
+  font-feature-settings: "cv05" 1;
+  letter-spacing: var(--type-body-tracking);
+}
+
+/* Desktop utility type classes */
+.type-eyebrow {
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: var(--type-eyebrow-tracking);
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+.type-tabular,
+time,
+[data-luca-count] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eliminate legacy italic serif on headings to match desktop's modern voice */
+.r2-h1,
+.stream-title,
+.mn-title,
+.sb-header-title,
+.set-page-title,
+.profile-hero-title,
+.journal-title,
+[class*="serif"] {
+  font-family: var(--font-ui) !important;
+  font-style: normal !important;
+  letter-spacing: -0.02em;
+}
+
+/* Unified -1px inset focus rings (never clipped by overflow-hidden rails) */
+:root[data-luca-shell] button:focus-visible,
+:root[data-luca-shell] a:focus-visible,
+:root[data-luca-shell] [role="tab"]:focus-visible,
+:root[data-luca-shell] [role="menuitem"]:focus-visible {
+  outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent);
+  outline-offset: -1px;
+}
+
+/* Scrollbar refinement matching dark & daylight modes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--mn-ink) / 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--mn-ink) / 0.26);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+  }
+}
