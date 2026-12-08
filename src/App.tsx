@@ -8,11 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
-import Rail from "./components/Rail";
-// The Rail is the single left nav surface — it expands in place to reveal
-// labels + per-section content (no separate Sidebar card). The old
-// NavColumn + standalone Sidebar are removed; restorable at git tag
-// `pre-rail-rewrite` if ever needed.
+import { DesktopShellFrame } from "./components/shell/DesktopShellFrame";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import MobileNavDrawer from "./components/mobile/MobileNavDrawer";
 import CommandPalette from "./components/palette/CommandPalette";
@@ -264,7 +260,9 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const tokenGateStatus = useTokenGateStore((s) => s.status);
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
-  const setSidebarVisible = useSidebarStore((s) => s.setVisible);
+  const _setSidebarVisible = useSidebarStore((s) => s.setVisible);
+  void _setSidebarVisible;
+  void shouldDefaultSidebarVisible;
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -305,9 +303,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [location.pathname]);
 
-  useEffect(() => {
-    setSidebarVisible(shouldDefaultSidebarVisible(interfaceMode));
-  }, [interfaceMode, setSidebarVisible]);
+  // Desktop L-frame keeps the slim 220px context rail open by default until toggled.
 
   // Warm only lightweight primary chunks on idle. Heavy diagnostic surfaces
   // stay hover/on-demand so the first companion/chat session stays fast.
@@ -318,48 +314,31 @@ function AppShell({ children }: { children: React.ReactNode }) {
   useSubagentRealtime();
 
   return (
-    <div
-      className="app-shell h-screen flex overflow-hidden"
-      data-mobile={isMobile ? 'true' : undefined}
-      data-interface-mode={interfaceMode}
-      style={{ background: 'var(--floor)' }}
+    <DesktopShellFrame
+      isMobile={isMobile}
+      interfaceMode={interfaceMode}
+      mobileHeader={<MobileAppBar />}
+      overlays={
+        <>
+          {isMobile && <MobileNavDrawer />}
+          <CommandPalette />
+          <DrawerRouter />
+          <SubAgentOverlay />
+          <UndoToast />
+          <PermissionModal />
+          <LucaGuideOverlay />
+          <AgentCreationShimmer />
+        </>
+      }
     >
-      {isMobile ? <MobileAppBar /> : <Rail />}
-      <div
-        className="app-main flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
-        style={{
-          background: 'var(--canvas)',
-          border: isMobile ? 'none' : '1px solid var(--border-faint)',
-          borderRadius: isMobile ? 0 : 'var(--radius-inset)',
-          boxShadow: isMobile ? 'none' : 'var(--shadow-panel), var(--shadow-inset-highlight)',
-        }}
-      >
-        <ConnectionBanner />
-        <ImportProgressBanner />
-        <Suspense fallback={<PanelRouteFallback />}>
-          {/* No key here on purpose. A key tied to the pathname forced the
-              entire route subtree to unmount/remount on every navigation —
-              replaying routeStageIn (opacity + 5px slide) and the view's own
-              viewFadeIn, which read as a full-page reload. Without it, the
-              stage persists; React swaps only the inner view (different
-              component → mounts with its gentle viewFadeIn; same component
-              with new params, e.g. chat threads or profile sub-pages →
-              reconciles in place, no remount). Stores are stale-while-
-              revalidate, so content never blanks during the swap. */}
-          <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
-            {children}
-          </div>
-        </Suspense>
-      </div>
-      {isMobile && <MobileNavDrawer />}
-      <CommandPalette />
-      <DrawerRouter />
-      <SubAgentOverlay />
-      <UndoToast />
-      <PermissionModal />
-      <LucaGuideOverlay />
-      <AgentCreationShimmer />
-    </div>
+      <ConnectionBanner />
+      <ImportProgressBanner />
+      <Suspense fallback={<PanelRouteFallback />}>
+        <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
+          {children}
+        </div>
+      </Suspense>
+    </DesktopShellFrame>
   );
 }
 
@@ -486,7 +465,9 @@ const App = () => (
                 <Route path="/checkpoints" element={<ProtectedRoute><AppShell><CheckpointsView /></AppShell></ProtectedRoute>} />
                 <Route path="/workspace" element={<ProtectedRoute><AppShell><WorkspaceView /></AppShell></ProtectedRoute>} />
                 <Route path="/canvas/:artifactId" element={<ProtectedRoute><AppShell><CanvasPanel /></AppShell></ProtectedRoute>} />
-                <Route path="/settings" element={<Navigate to="/settings/agents" replace />} />
+                <Route path="/agents" element={<ProtectedRoute><AppShell><AgentsList /></AppShell></ProtectedRoute>} />
+                <Route path="/agents/:id" element={<ProtectedRoute><AppShell><AgentDetail /></AppShell></ProtectedRoute>} />
+                <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
                 <Route path="/settings/agents" element={<ProtectedRoute><AppShell><AgentsList /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/agents/:id" element={<ProtectedRoute><AppShell><AgentDetail /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/general" element={<ProtectedRoute><AppShell><GeneralSettings /></AppShell></ProtectedRoute>} />
