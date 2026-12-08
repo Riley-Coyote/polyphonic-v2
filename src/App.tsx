@@ -93,6 +93,9 @@ const MobileNavHarness = import.meta.env.DEV
 const ConnectorHarness = import.meta.env.DEV
   ? lazy(() => import("./dev/ConnectorHarness"))
   : null;
+const ShellPreviewHarness = import.meta.env.DEV
+  ? lazy(() => import("./dev/ShellPreviewHarness"))
+  : null;
 const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
 const AgentsList = lazy(() => import("./pages/settings/AgentsList"));
 const AgentDetail = lazy(() => import("./pages/settings/AgentDetail"));
@@ -499,6 +502,9 @@ const App = () => (
                 )}
                 {import.meta.env.DEV && ConnectorHarness && (
                   <Route path="/__dev/connector" element={<ConnectorHarness />} />
+                )}
+                {import.meta.env.DEV && ShellPreviewHarness && (
+                  <Route path="/__dev/shell" element={<ShellPreviewHarness />} />
                 )}
                 <Route path="/dashboard" element={<Navigate to="/mind" replace />} />
                 {/* /notebook is the simplified vocabulary for /journal —
