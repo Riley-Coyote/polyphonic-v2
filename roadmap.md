@@ -11,4 +11,4 @@
 - [x] Add the signed-in /link-imessage page and preserve its code through authentication.
 - [x] Run focused validation tests and verify the page and function responses.
 - [x] Deploy imessage-account-link and check its live CORS, authentication, and validation responses.
-- [ ] Publish and verify /link-imessage on polyphonic.chat.
+- [x] Publish and verify /link-imessage on polyphonic.chat.
