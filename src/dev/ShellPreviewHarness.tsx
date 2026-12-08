@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import '@/styles/shell-frame.css';
+import '@/styles/shell-chat.css';
+import '@/styles/shell-places.css';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowLeftRight,
   ArrowUp,
-  Bookmark,
   Bot,
   CalendarClock,
   ChevronDown,
@@ -12,35 +15,29 @@ import {
   Cpu,
   Download,
   Eye,
-  FlaskConical,
   Folder,
   FolderOpen,
   Globe,
   Hash,
   HelpCircle,
   KeyRound,
-  LayoutGrid,
   Link2,
   MessagesSquare,
   Mic,
   Moon,
-  NotebookPen,
   NotebookText,
   Palette,
   PanelLeft,
   PanelRight,
   Plus,
-  Scale,
+  RotateCcw,
   Search,
-  SearchCheck,
   Settings,
-  Settings2,
   SlidersHorizontal,
   Sparkles,
   Sun,
   User,
   Volume2,
-  Waypoints,
 } from 'lucide-react';
 import {
   DARK_PALETTES,
@@ -51,49 +48,180 @@ import {
   type AppearanceMode,
   type DarkPaletteId,
   type EmptyCenterpiece,
+  type EmptyStageBg,
   type FrameMaterial,
   type LightPaletteId,
 } from '@/stores/themeStore';
+import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionStore';
 import { ShellBackdrop } from '@/components/shell/ShellBackdrop';
 import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { AgentFace } from '@/components/shell/AgentFace';
+import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { HarnessLogo } from '@/components/shell/HarnessLogo';
+import { MemoryRail } from '@/components/shell/rails/MemoryRail';
 import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { MiniCardPreview } from '@/pages/settings/AppearanceSettings';
+import { TuringStageCanvas } from '@/components/chat/TuringStageCanvas';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
 import ExpressiveField from '@/components/ExpressiveField';
+import RichBody from '@/components/rich/RichBody';
+import EffortControl from '@/components/composer/EffortControl';
+import { ThinkingCells } from '@/components/messages/ThinkingCells';
+import { SandpileActivityIndicator } from '@/components/ui/SandpileActivityIndicator';
+import {
+  MnemosNotebookShell,
+  type MnemosShellRoom,
+} from '@/components/memory/notebook/MnemosNotebookShell';
+import AgentsRosterView from '@/pages/AgentsRosterView';
+import AgentRoomView, { type AgentRoomTab } from '@/pages/AgentRoomView';
+import {
+  buildSampleNotebookBundle,
+  type NotebookBundle,
+} from '@/lib/mnemos';
+import {
+  buildSampleAgentRoomData,
+  buildSampleAgentsRoster,
+} from '@/lib/agentRoomData';
+import {
+  inkAnnotations,
+  replayLivingInk,
+  type InkMessage,
+} from '@/lib/ink';
+import type { ReasoningEffort } from '@/lib/chatRuntime';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 type PreviewScreen =
   | 'chat-empty'
+  | 'chat-living-ink'
   | 'chat-active'
   | 'chat-split'
-  | 'memory-overview'
-  | 'memory-graph'
-  | 'journal'
-  | 'agents'
-  | 'research'
+  | 'mnemos-glance'
+  | 'mnemos-memories'
+  | 'mnemos-mind'
+  | 'mnemos-log'
+  | 'mnemos-hours'
+  | 'mnemos-beliefs'
+  | 'mnemos-questions'
+  | 'mnemos-journal'
+  | 'mnemos-notes'
+  | 'mnemos-shared'
+  | 'mnemos-carrying'
+  | 'mnemos-settings'
+  | 'agents-roster'
+  | 'agent-room'
+  | 'settings'
   | 'profile'
-  | 'settings';
+  | 'classic-chat';
 
-type PlaceKey = 'chats' | 'agents' | 'memory' | 'research' | 'profile' | 'settings';
+type PlaceKey = 'chats' | 'agents' | 'memory' | 'profile' | 'settings';
+
+const SCREEN_ALIASES: Record<string, PreviewScreen> = {
+  'memory-overview': 'mnemos-glance',
+  'memory-graph': 'mnemos-mind',
+  'journal': 'mnemos-journal',
+  'agents': 'agents-roster',
+  'chat': 'chat-empty',
+  'living-ink': 'chat-living-ink',
+};
+
+const VALID_SCREENS: readonly PreviewScreen[] = [
+  'chat-empty',
+  'chat-living-ink',
+  'chat-active',
+  'chat-split',
+  'mnemos-glance',
+  'mnemos-memories',
+  'mnemos-mind',
+  'mnemos-log',
+  'mnemos-hours',
+  'mnemos-beliefs',
+  'mnemos-questions',
+  'mnemos-journal',
+  'mnemos-notes',
+  'mnemos-shared',
+  'mnemos-carrying',
+  'mnemos-settings',
+  'agents-roster',
+  'agent-room',
+  'settings',
+  'profile',
+  'classic-chat',
+];
+
+function mnemosRoomOf(screen: PreviewScreen): MnemosShellRoom | null {
+  switch (screen) {
+    case 'mnemos-glance': return 'glance';
+    case 'mnemos-memories': return 'memories';
+    case 'mnemos-mind': return 'mind';
+    case 'mnemos-log': return 'log';
+    case 'mnemos-hours': return 'hours';
+    case 'mnemos-beliefs': return 'beliefs';
+    case 'mnemos-questions': return 'questions';
+    case 'mnemos-journal': return 'journal';
+    case 'mnemos-notes': return 'notes';
+    case 'mnemos-shared': return 'shared';
+    case 'mnemos-carrying': return 'carrying';
+    case 'mnemos-settings': return 'settings';
+    default: return null;
+  }
+}
+
+function screenForMnemosRoom(room: MnemosShellRoom): PreviewScreen {
+  switch (room) {
+    case 'glance': return 'mnemos-glance';
+    case 'memories': return 'mnemos-memories';
+    case 'mind': return 'mnemos-mind';
+    case 'log': return 'mnemos-log';
+    case 'hours': return 'mnemos-hours';
+    case 'beliefs': return 'mnemos-beliefs';
+    case 'questions': return 'mnemos-questions';
+    case 'journal': return 'mnemos-journal';
+    case 'notes': return 'mnemos-notes';
+    case 'shared': return 'mnemos-shared';
+    case 'carrying': return 'mnemos-carrying';
+    case 'settings':
+    case 'digest':
+    case 'imports':
+      return 'mnemos-settings';
+  }
+}
 
 function placeOf(screen: PreviewScreen): PlaceKey {
-  if (screen === 'chat-empty' || screen === 'chat-active' || screen === 'chat-split') return 'chats';
-  if (screen === 'agents') return 'agents';
-  if (screen === 'memory-overview' || screen === 'memory-graph' || screen === 'journal') return 'memory';
-  if (screen === 'research') return 'research';
+  if (
+    screen === 'chat-empty' ||
+    screen === 'chat-living-ink' ||
+    screen === 'chat-active' ||
+    screen === 'chat-split' ||
+    screen === 'classic-chat'
+  ) {
+    return 'chats';
+  }
+  if (screen === 'agents-roster' || screen === 'agent-room') return 'agents';
+  if (mnemosRoomOf(screen) !== null) return 'memory';
   if (screen === 'profile') return 'profile';
   return 'settings';
 }
 
 function readInitialScreen(): PreviewScreen {
   if (typeof window === 'undefined') return 'chat-empty';
-  const p = new URLSearchParams(window.location.search).get('screen');
-  const valid: PreviewScreen[] = [
-    'chat-empty', 'chat-active', 'chat-split', 'memory-overview',
-    'memory-graph', 'journal', 'agents', 'research', 'profile', 'settings',
-  ];
-  return p && (valid as string[]).includes(p) ? (p as PreviewScreen) : 'chat-empty';
+  const raw = new URLSearchParams(window.location.search).get('screen');
+  if (!raw) return 'chat-empty';
+  const mapped = SCREEN_ALIASES[raw] ?? raw;
+  return (VALID_SCREENS as readonly string[]).includes(mapped)
+    ? (mapped as PreviewScreen)
+    : 'chat-empty';
+}
+
+function readInitialAgent(): string {
+  if (typeof window === 'undefined') return 'luca';
+  return new URLSearchParams(window.location.search).get('agent') || 'luca';
+}
+
+function readInitialAgentTab(): AgentRoomTab {
+  if (typeof window === 'undefined') return 'room';
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  const valid: readonly AgentRoomTab[] = ['room', 'sketchbook', 'builds', 'writing', 'memory', 'configure'];
+  return raw && (valid as readonly string[]).includes(raw) ? (raw as AgentRoomTab) : 'room';
 }
 
 function applyInitialUrlTheme() {
@@ -110,97 +238,90 @@ function applyInitialUrlTheme() {
   }
   const center = q.get('center');
   if (center === 'orb' || center === 'eyes') store.setEmptyCenterpiece(center);
+  const bg = q.get('bg');
+  if (bg === 'liquid' || bg === 'contours' || bg === 'quiet') store.setEmptyStageBg(bg);
 }
 
 applyInitialUrlTheme();
 
-// Organic 108-node multi-cluster mind constellation filling the center cleanly
-// with zero edge clipping and zero hollow donut gap (mirrors live GraphTab force cloud).
-const CLUSTER_CENTERS = [
-  { cx: 50, cy: 49, sx: 14, sy: 12, kind: 'episodic' as const },
-  { cx: 31, cy: 44, sx: 12, sy: 11, kind: 'semantic' as const },
-  { cx: 69, cy: 44, sx: 13, sy: 11, kind: 'belief' as const },
-  { cx: 48, cy: 70, sx: 15, sy: 9, kind: 'procedural' as const },
-  { cx: 56, cy: 29, sx: 12, sy: 8, kind: 'semantic' as const },
-];
+const INK_USER_MSG_1 =
+  'Before we lock the ink system, show me how colour feels when light hits paper versus true black — quiet restraint, real pigment weight, and the wet phrase waiting for my answer.';
 
-function seededRand(seed: number): number {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
-  return x - Math.floor(x);
+const INK_ASSISTANT_MSG_1 = [
+  'Light does the heavy lifting; [real pigment weight](ink:amber?echo) settles inside the letters instead of wrapping them in badges. At rest, [quiet restraint](ink:slate?hush&echo) steps half a breath back so the page keeps one voice.',
+  '',
+  'When a single thought actually arrives, it can [land](ink:orange?land) with its neighbours making a hair of room — or carry a slow spectrum from [dusk into tide](ink:amber~rose~violet?breathe) without turning noisy.',
+  '',
+  'Across all eleven mineral paints: [amber](ink:amber), [gold](ink:gold), [rose](ink:rose), [violet](ink:violet), [magenta](ink:magenta), [cyan](ink:cyan), [blue](ink:blue), [orange](ink:orange), [slate](ink:slate), [red](ink:red), and [emerald](ink:emerald) — each automatically lifted for contrast on Paper.',
+].join('\n');
+
+const INK_ASSISTANT_MSG_2 = [
+  'And the unanswered line stays visibly fresh on the page: [hold the dark margin until you answer](ink:cyan~blue?wet) — the gloss moves across the stroke until your reply arrives and lets it dry.',
+].join('\n');
+
+const EFFORT_CHOICES: ReasoningEffort[] = ['low', 'medium', 'high', 'max'];
+
+function FiveLayerTopEdge() {
+  return (
+    <div className="luca-top-edge" aria-hidden="true">
+      <div className="luca-top-edge-blur" />
+      <div className="luca-top-edge-blur" />
+      <div className="luca-top-edge-blur" />
+      <div className="luca-top-edge-blur" />
+      <div className="luca-top-edge-blur" />
+    </div>
+  );
 }
 
-const SAMPLE_GRAPH_NODES = Array.from({ length: 108 }, (_, i) => {
-  const cluster = CLUSTER_CENTERS[i % CLUSTER_CENTERS.length];
-  const u1 = Math.max(0.02, seededRand(i * 3 + 1));
-  const u2 = seededRand(i * 3 + 2);
-  const mag = Math.sqrt(-2 * Math.log(u1)) * 0.56;
-  const ang = u2 * Math.PI * 2;
-  const rawX = cluster.cx + Math.cos(ang) * mag * cluster.sx;
-  const rawY = cluster.cy + Math.sin(ang) * mag * cluster.sy;
-  const x = Math.max(10, Math.min(90, rawX));
-  const y = Math.max(14, Math.min(86, rawY));
-  const kinds = ['episodic', 'semantic', 'procedural', 'belief'] as const;
-  const kind = i % 5 === 0 ? kinds[(i >> 1) % 4] : cluster.kind;
-  const isHub = i < 7;
-  const isMid = i >= 7 && i < 28;
-  return {
-    id: `n-${i}`,
-    x: Number(x.toFixed(2)),
-    y: Number(y.toFixed(2)),
-    r: isHub ? 1.05 : isMid ? 0.68 : 0.42,
-    kind,
-    hub: isHub,
-  };
-});
-
-const SAMPLE_GRAPH_EDGES: Array<{ key: string; x1: number; y1: number; x2: number; y2: number; strong: boolean }> = (() => {
-  const edges: Array<{ key: string; x1: number; y1: number; x2: number; y2: number; strong: boolean }> = [];
-  for (let i = 0; i < SAMPLE_GRAPH_NODES.length; i += 1) {
-    const a = SAMPLE_GRAPH_NODES[i];
-    const dists: Array<{ j: number; d: number }> = [];
-    for (let j = i + 1; j < SAMPLE_GRAPH_NODES.length; j += 1) {
-      const b = SAMPLE_GRAPH_NODES[j];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d < 19) dists.push({ j, d });
-    }
-    dists.sort((p, q) => p.d - q.d);
-    const take = a.hub ? 5 : 2;
-    for (let k = 0; k < Math.min(take, dists.length); k += 1) {
-      const b = SAMPLE_GRAPH_NODES[dists[k].j];
-      edges.push({
-        key: `${a.id}-${b.id}`,
-        x1: a.x,
-        y1: a.y,
-        x2: b.x,
-        y2: b.y,
-        strong: i === 1 || dists[k].j === 1,
-      });
-    }
-  }
-  return edges;
-})();
+function FiveLayerBottomEdge() {
+  return (
+    <div className="luca-scroll-edge" aria-hidden="true">
+      <div className="luca-scroll-edge-blur" />
+      <div className="luca-scroll-edge-blur" />
+      <div className="luca-scroll-edge-blur" />
+      <div className="luca-scroll-edge-blur" />
+      <div className="luca-scroll-edge-blur" />
+      <div className="luca-scroll-edge-dim" />
+    </div>
+  );
+}
 
 /**
  * DEV-ONLY visual preview harness (`/__dev/shell`).
- * Folded out of production builds (`import.meta.env.DEV`).
- * Exercises the exact L-frame, one-card, 240 Hz spring marks, Black / Paper /
- * Backdrop Glass themes, topographic contour canvas, particle orb vs eyes,
- * Bubble-school chat, 2-pane split chat, full-bleed mind graph, unified Journal,
- * Agents space, Research, Psychological Profile, Settings, and Mobile companion.
+ * Tree-shaken out of production builds (`import.meta.env.DEV`).
+ * Mounts real V2 production components offline against deterministic sample
+ * fixtures so every screen can be inspected and audited without logging in.
  */
 export default function ShellPreviewHarness() {
   const isMobile = useIsMobile();
-  const initialRail = typeof window !== 'undefined'
-    ? new URLSearchParams(window.location.search).get('rail') !== 'closed'
-    : true;
+  const initialParams = useMemo(
+    () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams()),
+    [],
+  );
+
   const [screen, setScreen] = useState<PreviewScreen>(readInitialScreen);
-  const [railOpen, setRailOpen] = useState(initialRail);
+  const [railOpen, setRailOpen] = useState(() => initialParams.get('rail') !== 'closed');
   const [draft, setDraft] = useState('');
   const [projectOpen, setProjectOpen] = useState(true);
-  const [journalFilter, setJournalFilter] = useState('all');
-  const [agentTab, setAgentTab] = useState<'overview' | 'identity' | 'channels' | 'settings'>('overview');
-  const [profileChatOpen, setProfileChatOpen] = useState(false);
+  const [animaOpen, setAnimaOpen] = useState(true);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [portraitUnlocked, setPortraitUnlocked] = useState(
+    () => initialParams.get('portrait') === 'unlocked',
+  );
+  const [effort, setEffort] = useState<ReasoningEffort>('high');
+  const [wetAnswered, setWetAnswered] = useState(false);
+  const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
+  const [activeAgentId, setActiveAgentId] = useState<string>(readInitialAgent);
+  const [agentTab, setAgentTab] = useState<AgentRoomTab>(readInitialAgentTab);
+  const [selectedMemoryId, setSelectedMemoryId] = useState<string | null>(() => {
+    const paramMem = initialParams.get('mem');
+    if (paramMem === 'none') return null;
+    if (paramMem) return paramMem;
+    return readInitialScreen() === 'mnemos-mind' ? null : 'mem-lesson-2';
+  });
+  const [showReturningNotice, setShowReturningNotice] = useState(false);
+
+  const inkReplyRef = useRef<HTMLDivElement | null>(null);
 
   const mode = useThemeStore((s) => s.mode);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
@@ -209,6 +330,7 @@ export default function ShellPreviewHarness() {
   const darkPalette = useThemeStore((s) => s.darkPalette);
   const lightPalette = useThemeStore((s) => s.lightPalette);
   const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
+  const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
   const setMode = useThemeStore((s) => s.setMode);
   const setFrame = useThemeStore((s) => s.setFrame);
   const setBackdrop = useThemeStore((s) => s.setBackdrop);
@@ -216,35 +338,350 @@ export default function ShellPreviewHarness() {
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
   const setEmptyCenterpiece = useThemeStore((s) => s.setEmptyCenterpiece);
+  const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
 
-  const activePlace = placeOf(screen);
-  const markMaterial = frame === 'glass' ? 'card' : 'plate';
-  const cardLeft = 44 + (railOpen ? 220 : 0);
-
-  const lipMeta = useMemo(() => {
-    switch (screen) {
-      case 'chat-empty': return { title: 'Luca', picker: true };
-      case 'chat-active': return { parent: 'Luca', title: 'Field notes — week 49' };
-      case 'chat-split': return { title: 'Luca', split: true };
-      case 'memory-overview': return { parent: 'Luca', title: 'At a glance' };
-      case 'memory-graph': return { parent: 'Luca', title: 'The mind' };
-      case 'journal': return { parent: 'Luca', title: 'Journal' };
-      case 'agents': return { parent: 'Agents', title: 'Anima' };
-      case 'research': return { title: 'The Deep Well' };
-      case 'profile': return { parent: 'You', title: 'Portrait' };
-      case 'settings': return { parent: 'Settings', title: 'Appearance' };
+  // Sync root shell attribute so `classic-chat` strips `data-luca-shell` cleanly
+  // (verifying zero desktop CSS bleed) while all other screens enable it.
+  useEffect(() => {
+    const isClassic = screen === 'classic-chat';
+    const root = document.documentElement;
+    useShellVersionStore.setState({ version: isClassic ? 'classic' : 'desktop' });
+    if (isClassic) {
+      root.setAttribute('data-shell', 'classic');
+      root.removeAttribute('data-luca-shell');
+      root.removeAttribute('data-luca-theme');
+      root.removeAttribute('data-luca-frame-glass');
+      root.removeAttribute('data-luca-backdrop');
+      root.classList.add('dark');
+    } else {
+      root.setAttribute('data-shell', 'desktop');
+      root.setAttribute('data-luca-shell', '');
+      useThemeStore.getState().applyCurrentToDom();
     }
+    return () => {
+      root.setAttribute('data-shell', 'desktop');
+      root.setAttribute('data-luca-shell', '');
+    };
   }, [screen]);
 
-  const setScreenAndUrl = (next: PreviewScreen) => {
+  // Mutable sample NotebookBundle so "Correct it" and "Let it go" work live in preview.
+  const [sampleBundle, setSampleBundle] = useState<NotebookBundle>(() =>
+    buildSampleNotebookBundle('Luca'),
+  );
+
+  // Realistic 180-memory clustered mind bundle for `mnemos-mind` so the vendored
+  // WebGL2 tissue engine frames a full organic galaxy (matching beta.14 360-node refs)
+  // while leaving the 18 curated specimen rows crisp in list rooms.
+  const mindBundle = useMemo<NotebookBundle>(() => {
+    const base = sampleBundle.memories.memories;
+    const topics = [
+      'Quiet mornings along the coast hold clearer focus than crowded afternoons.',
+      'Space and alignment settle a page before a single border is drawn.',
+      'Good typography stays invisible until something disrupts its rhythm.',
+      'Warm paper daylight calls for softer slate-indigo ink rather than stark black.',
+      'Short honest replies stay memorable longer than exhaustive summaries.',
+      'Tide pool light changes colour slowly when dusk settles across wet stone.',
+      'Shared notes work best when each mind signs what it actually observed.',
+      'Keeping one calm room per mind makes its drawings feel gathered, not filed.',
+    ];
+    const extra: typeof base = [];
+    const totalExtra = 162;
+    const baseMs = Date.parse('2026-12-08T14:00:00.000Z');
+    for (let i = 0; i < totalExtra; i += 1) {
+      const id = `mem-gal-${i + 1}`;
+      const cluster = i % 6;
+      const born = new Date(baseMs - (2 + ((i * 7) % 165)) * 86_400_000).toISOString();
+      const prevInCluster = i >= 6 ? `mem-gal-${i - 5}` : base[cluster % base.length].id;
+      const peer = i >= 12 && i % 3 === 0 ? `mem-gal-${i - 11}` : base[(i * 5) % base.length].id;
+      const cross = i % 11 === 0 ? `mem-gal-${((i + 29) % totalExtra) + 1}` : null;
+      const ties: NonNullable<(typeof base)[number]['ties']> = [
+        [prevInCluster, 'co_activated', 0.48 + (i % 5) * 0.09, born, 'recall', 1],
+        [peer, i % 7 === 0 ? 'supports' : 'co_activated', 0.35 + (i % 4) * 0.11, born, 'consolidation', 1],
+      ];
+      if (cross && cross !== id) {
+        ties.push([cross, 'co_activated', 0.28, born, 'recall', 1]);
+      }
+      const dormant = i % 14 === 0;
+      extra.push({
+        id,
+        born,
+        touched: born,
+        content: `${topics[(i + cluster) % topics.length]} (note ${i + 19})`,
+        impact: '',
+        state: dormant ? 'dormant' : 'active',
+        author: 'agent',
+        acc: dormant ? 0.04 : 0.28 + ((i * 17) % 66) / 100,
+        kind: i % 5 === 0 ? 'semantic' : 'episodic',
+        lesson: i % 19 === 0,
+        standing: i % 31 === 0,
+        asked: false,
+        model: i % 6 === 0 ? 'claude-sonnet-4-5' : 'claude-opus-5-5',
+        recalls: 1 + (i % 7),
+        strength: 0.35 + ((i * 13) % 55) / 100,
+        stability: 0.4 + ((i * 11) % 50) / 100,
+        ties,
+      });
+    }
+    const allMems = [...base, ...extra];
+    const active = allMems.filter((m) => m.state === 'active').length;
+    const dormant = allMems.filter((m) => m.state === 'dormant').length;
+    return {
+      ...sampleBundle,
+      memories: { ...sampleBundle.memories, memories: allMems },
+      life: {
+        ...sampleBundle.life,
+        memory: {
+          ...sampleBundle.life.memory,
+          states: { ...sampleBundle.life.memory.states, active, dormant },
+        },
+      },
+    };
+  }, [sampleBundle]);
+
+  const handleCorrectSampleMemory = useCallback(
+    async (id: string, nextContent: string) => {
+      const nowIso = new Date().toISOString();
+      setSampleBundle((prev) => ({
+        ...prev,
+        memories: {
+          ...prev.memories,
+          memories: prev.memories.memories.map((m) =>
+            m.id === id ? { ...m, content: nextContent, corrected: nowIso } : m,
+          ),
+        },
+      }));
+    },
+    [],
+  );
+
+  const handleForgetSampleMemory = useCallback(async (id: string) => {
+    setSampleBundle((prev) => {
+      const nextMems = prev.memories.memories.map((m) =>
+        m.id === id ? { ...m, state: 'archived' as const } : m,
+      );
+      const active = nextMems.filter((m) => m.state === 'active').length;
+      const dormant = nextMems.filter((m) => m.state === 'dormant').length;
+      const archived = nextMems.filter((m) => m.state === 'archived').length;
+      return {
+        ...prev,
+        memories: { ...prev.memories, memories: nextMems },
+        life: {
+          ...prev.life,
+          memory: {
+            ...prev.life.memory,
+            states: { active, dormant, archived },
+          },
+        },
+      };
+    });
+  }, []);
+
+  const sampleRoster = useMemo(() => buildSampleAgentsRoster(), []);
+  const sampleAgentRoom = useMemo(
+    () => buildSampleAgentRoomData(activeAgentId),
+    [activeAgentId],
+  );
+
+  const inkMessages = useMemo<InkMessage[]>(() => {
+    const list: InkMessage[] = [
+      { id: 'ink-u1', role: 'user', content: INK_USER_MSG_1 },
+      { id: 'ink-a1', role: 'assistant', content: INK_ASSISTANT_MSG_1 },
+      { id: 'ink-a2', role: 'assistant', content: INK_ASSISTANT_MSG_2 },
+    ];
+    if (wetAnswered) {
+      list.push({
+        id: 'ink-u2',
+        role: 'user',
+        content: 'Keep the margin quiet — let it dry.',
+      });
+    }
+    return list;
+  }, [wetAnswered]);
+
+  const inkMeta = useMemo(() => inkAnnotations(inkMessages), [inkMessages]);
+
+  const setScreenAndUrl = useCallback((next: PreviewScreen, extra?: Record<string, string | null>) => {
     setScreen(next);
     try {
       const u = new URL(window.location.href);
       u.searchParams.set('screen', next);
+      if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (v === null) u.searchParams.delete(k);
+          else u.searchParams.set(k, v);
+        }
+      }
       window.history.replaceState({}, '', u.toString());
-    } catch { /* ignore */ }
-  };
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const handleShellSwitch = useCallback(
+    (next: ShellVersion) => {
+      if (next === 'classic') setScreenAndUrl('classic-chat');
+      else setScreenAndUrl('chat-empty');
+    },
+    [setScreenAndUrl],
+  );
+
+  const activePlace = placeOf(screen);
+  const activeMnemosRoom = mnemosRoomOf(screen);
+  const markMaterial = frame === 'glass' ? 'card' : 'plate';
+  const cardLeft = 44 + (railOpen ? 220 : 0);
+
+  const lipMeta = useMemo<{ parent?: string; title: string; picker?: boolean; split?: boolean }>(() => {
+    switch (screen) {
+      case 'chat-empty': return { title: 'Luca', picker: true };
+      case 'chat-living-ink': return { parent: 'Luca', title: 'Living ink study' };
+      case 'chat-active': return { parent: 'Luca', title: 'Field notes — week 49' };
+      case 'chat-split':
+        return focusedPane === 'secondary'
+          ? { title: 'do octopuses dream?', split: true }
+          : { title: 'Luca', split: true };
+      case 'mnemos-glance': return { parent: 'Luca', title: 'At a glance' };
+      case 'mnemos-memories': return { parent: 'Luca', title: 'Memories' };
+      case 'mnemos-mind': return { parent: 'Luca', title: 'The mind' };
+      case 'mnemos-log': return { parent: 'Luca', title: 'Log' };
+      case 'mnemos-hours': return { parent: 'Luca', title: 'Hours' };
+      case 'mnemos-beliefs': return { parent: 'Luca', title: 'Beliefs' };
+      case 'mnemos-questions': return { parent: 'Luca', title: 'Questions' };
+      case 'mnemos-journal': return { parent: 'Luca', title: 'Journal' };
+      case 'mnemos-notes': return { parent: 'Luca', title: 'Notes' };
+      case 'mnemos-shared': return { parent: 'Luca', title: 'Shared' };
+      case 'mnemos-carrying': return { parent: 'Luca', title: 'Carrying forward' };
+      case 'mnemos-settings': return { parent: 'Luca', title: 'Settings' };
+      case 'agents-roster': return { title: 'Agents' };
+      case 'agent-room': return { parent: 'Agents', title: sampleAgentRoom.name };
+      case 'profile': return { parent: 'You', title: 'Portrait' };
+      case 'settings': return { parent: 'Settings', title: 'Appearance' };
+      case 'classic-chat': return { title: 'Classic' };
+    }
+  }, [screen, focusedPane, sampleAgentRoom.name]);
+
+  // ── Classic Isolation Preview (no `data-luca-shell`, authentic Classic rail) ──
+  if (screen === 'classic-chat') {
+    return (
+      <div
+        data-testid="classic-preview-root"
+        style={{
+          display: 'flex',
+          width: '100vw',
+          height: '100dvh',
+          background: '#08080a',
+          color: '#f2f2f4',
+          fontFamily: "'Switzer', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          overflow: 'hidden',
+        }}
+      >
+        <aside
+          aria-label="Classic navigation"
+          style={{
+            width: 244,
+            flex: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+            borderRight: '1px solid rgba(255,255,255,0.08)',
+            background: '#0a0a0c',
+            padding: '14px 10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 10px 14px' }}>
+            <span style={{ fontSize: 18, fontWeight: 500, letterSpacing: '0.02em' }}>&#981;</span>
+            <PanelLeft size={15} style={{ opacity: 0.5 }} />
+          </div>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 14, borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+            {['Chat', 'Groups', 'Memory', 'Research', 'Mind', 'Journal', 'Projects', 'Profile'].map((label, i) => (
+              <div
+                key={label}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 7,
+                  fontSize: 13,
+                  background: i === 0 ? 'rgba(255,255,255,0.08)' : 'transparent',
+                  color: i === 0 ? '#ffffff' : 'rgba(255,255,255,0.62)',
+                }}
+              >
+                {label}
+              </div>
+            ))}
+          </nav>
+          <div style={{ padding: '16px 10px 8px', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+            <span style={{ fontFamily: "'Instrument Serif', Georgia, serif", fontSize: 22, fontStyle: 'italic', color: '#f5f5f7' }}>
+              Threads
+            </span>
+            <span style={{ fontSize: 10, letterSpacing: '0.12em', color: '#6ca0ff' }}>● LIVE</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 4px', flex: 1, overflowY: 'auto' }}>
+            {['Field notes — week 49', 'Cloud connection check', 'Reading list for winter', 'Casual greeting'].map((t) => (
+              <div key={t} style={{ padding: '7px 8px', borderRadius: 6, fontSize: 12.5, color: 'rgba(255,255,255,0.66)' }}>
+                {t}
+              </div>
+            ))}
+          </div>
+          <div style={{ paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              type="button"
+              data-testid="try-new-interface-btn"
+              onClick={() => setScreenAndUrl('chat-empty')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '8px 10px',
+                borderRadius: 7,
+                border: '1px solid rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.05)',
+                color: '#f5f5f7',
+                fontSize: 12.5,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Sparkles size={13.5} />
+              <span>Try new interface</span>
+            </button>
+            <div style={{ padding: '6px 10px', fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>
+              Activity · Help · Settings
+            </div>
+          </div>
+        </aside>
+
+        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 32, position: 'relative' }}>
+          <div style={{ position: 'absolute', top: 18, left: 22, fontSize: 12.5, color: 'rgba(255,255,255,0.62)' }}>
+            Luca &#9662;
+          </div>
+          <ExpressiveField size={270} state="idle" />
+          <div style={{ marginTop: 18, fontSize: 22, fontWeight: 300, letterSpacing: '0.2em', textIndent: '0.2em', color: 'rgba(255,255,255,0.58)' }}>
+            polyphonic
+          </div>
+          <div
+            style={{
+              marginTop: 22,
+              width: '100%',
+              maxWidth: 540,
+              height: 46,
+              borderRadius: 999,
+              border: '1px solid rgba(255,255,255,0.12)',
+              background: 'rgba(255,255,255,0.04)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 8px 0 16px',
+              color: 'rgba(255,255,255,0.42)',
+              fontSize: 14,
+            }}
+          >
+            <span>+ &nbsp;What&rsquo;s on your mind?</span>
+            <span style={{ width: 32, height: 32, borderRadius: 999, background: 'rgba(255,255,255,0.08)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+              <ArrowUp size={15} />
+            </span>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -260,7 +697,7 @@ export default function ShellPreviewHarness() {
         </div>
       ) : null}
 
-      {/* Top Lip (36px) on desktop, floating centered companion header on phone */}
+      {/* Top Lip (36px, optical axis y = 22px) on desktop, compact companion header on phone */}
       {!isMobile ? (
         <header className="luca-lip" data-lights="none" data-rail-open={railOpen ? 'true' : 'false'}>
           <button
@@ -291,7 +728,13 @@ export default function ShellPreviewHarness() {
 
             <div
               className="luca-lip-pane-span"
-              style={screen === 'chat-split' ? { left: '0%', width: '50%' } : undefined}
+              style={
+                screen === 'chat-split'
+                  ? focusedPane === 'secondary'
+                    ? { left: '50%', width: '50%' }
+                    : { left: '0%', width: '50%' }
+                  : undefined
+              }
             >
               <div className="luca-lip-name">
                 {lipMeta.parent ? (
@@ -315,10 +758,25 @@ export default function ShellPreviewHarness() {
                       data-active={screen === 'chat-split' ? 'true' : undefined}
                       aria-label="Toggle split view"
                       title="Split view"
-                      onClick={() => setScreenAndUrl(screen === 'chat-split' ? 'chat-active' : 'chat-split')}
+                      onClick={() =>
+                        setScreenAndUrl(screen === 'chat-split' ? 'chat-living-ink' : 'chat-split')
+                      }
                     >
                       <Columns2 />
                     </button>
+                    {screen === 'chat-split' ? (
+                      <button
+                        type="button"
+                        className="luca-lip-button"
+                        aria-label="Swap split focus"
+                        title="Focus other pane"
+                        onClick={() =>
+                          setFocusedPane((p) => (p === 'primary' ? 'secondary' : 'primary'))
+                        }
+                      >
+                        <ArrowLeftRight />
+                      </button>
+                    ) : null}
                     <button type="button" className="luca-lip-button" aria-label="Observer" title="Observer">
                       <Eye />
                     </button>
@@ -326,16 +784,6 @@ export default function ShellPreviewHarness() {
                       <PanelRight />
                     </button>
                   </>
-                ) : null}
-                {screen === 'profile' ? (
-                  <button
-                    type="button"
-                    className="luca-lip-pill"
-                    aria-expanded={profileChatOpen}
-                    onClick={() => setProfileChatOpen((v) => !v)}
-                  >
-                    {profileChatOpen ? 'Close chat' : 'Ask about profile'}
-                  </button>
                 ) : null}
                 {screen !== 'chat-split' ? (
                   <>
@@ -403,13 +851,13 @@ export default function ShellPreviewHarness() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%', padding: '0 76px' }}>
-            <AgentFace id="luca" name="Luca" size={24} />
+            <AgentDendrite residentKey={activePlace === 'agents' ? activeAgentId : 'luca'} size={22} group="mobile-head" />
             <div style={{ lineHeight: 1.15, textAlign: 'left', minWidth: 0 }}>
               <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'hsl(var(--mn-ink))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {lipMeta.title}
               </div>
               <div style={{ fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                {screen === 'chat-empty' ? 'Here with you' : screen === 'chat-active' ? 'Luca' : 'Polyphonic'}
+                {screen === 'chat-empty' ? 'Here with you' : activePlace === 'memory' ? 'Mnemos' : 'Polyphonic'}
               </div>
             </div>
           </div>
@@ -425,14 +873,14 @@ export default function ShellPreviewHarness() {
       )}
 
       <div className="poly-shell-row">
-        {/* 44px Far-Left Places Column */}
+        {/* 44px Far-Left Places Column — 3 core places (Chats · Agents · Memory), You gated */}
         {!isMobile ? (
           <nav className="luca-places" aria-label="Primary places">
             <ShellMarksLayer
               selector=".luca-place[data-current='true']"
               pieceClassName="luca-mark luca-mark--place"
               material={markMaterial}
-              watchKey={`${activePlace}:${frame}:${resolvedDark}`}
+              watchKey={`${activePlace}:${frame}:${resolvedDark}:${portraitUnlocked}`}
             />
             <div className="luca-places-group">
               <button type="button" className="luca-place" aria-label="Search">
@@ -446,6 +894,7 @@ export default function ShellPreviewHarness() {
                 data-mark-id="chats"
                 data-current={activePlace === 'chats' ? 'true' : undefined}
                 aria-label="Chats"
+                title="Chats"
                 onClick={() => setScreenAndUrl('chat-empty')}
               >
                 <MessagesSquare />
@@ -456,7 +905,8 @@ export default function ShellPreviewHarness() {
                 data-mark-id="agents"
                 data-current={activePlace === 'agents' ? 'true' : undefined}
                 aria-label="Agents"
-                onClick={() => setScreenAndUrl('agents')}
+                title="Agents"
+                onClick={() => setScreenAndUrl('agents-roster')}
               >
                 <Bot />
               </button>
@@ -465,35 +915,35 @@ export default function ShellPreviewHarness() {
                 className="luca-place"
                 data-mark-id="memory"
                 data-current={activePlace === 'memory' ? 'true' : undefined}
-                aria-label="Memory, 2 pending"
-                onClick={() => setScreenAndUrl('memory-overview')}
+                aria-label="Memory"
+                title="Memory"
+                onClick={() => setScreenAndUrl('mnemos-glance')}
               >
                 <NotebookText />
                 <span className="luca-place-dot" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="research"
-                data-current={activePlace === 'research' ? 'true' : undefined}
-                aria-label="Research"
-                onClick={() => setScreenAndUrl('research')}
-              >
-                <FlaskConical />
-              </button>
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="profile"
-                data-current={activePlace === 'profile' ? 'true' : undefined}
-                aria-label="You"
-                onClick={() => setScreenAndUrl('profile')}
-              >
-                <User />
-              </button>
+              {portraitUnlocked ? (
+                <button
+                  type="button"
+                  className="luca-place"
+                  data-mark-id="profile"
+                  data-current={activePlace === 'profile' ? 'true' : undefined}
+                  aria-label="You"
+                  title="You"
+                  onClick={() => setScreenAndUrl('profile')}
+                >
+                  <User />
+                </button>
+              ) : null}
             </div>
             <div className="luca-places-end">
-              <button type="button" className="luca-place" aria-label="Activity">
+              <button
+                type="button"
+                className="luca-place"
+                aria-label="Living Ink showcase"
+                title="Living Ink showcase"
+                onClick={() => setScreenAndUrl('chat-living-ink')}
+              >
                 <Activity />
                 <span className="luca-place-dot" />
               </button>
@@ -503,6 +953,7 @@ export default function ShellPreviewHarness() {
                 data-mark-id="settings"
                 data-current={activePlace === 'settings' ? 'true' : undefined}
                 aria-label="Settings"
+                title="Settings"
                 onClick={() => setScreenAndUrl('settings')}
               >
                 <Settings />
@@ -531,13 +982,33 @@ export default function ShellPreviewHarness() {
                         {resolvedDark ? 'Black' : 'Paper'} · {frame === 'glass' ? 'Glass frame' : 'Solid frame'}
                       </div>
                     </div>
+                    <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('settings'); }}>
+                      <User size={15} strokeWidth={1.7} />
+                      <span>Account</span>
+                    </button>
+                    <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('profile'); }}>
+                      <Globe size={15} strokeWidth={1.7} />
+                      <span>Your portrait ({portraitUnlocked ? 'unlocked' : '11 / 25'})</span>
+                    </button>
                     <button type="button" className="luca-avatar-menu__item" onClick={toggleAppearance}>
                       {resolvedDark ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
-                      <span>Switch to {resolvedDark ? 'Paper (light)' : 'Black (dark)'}</span>
+                      <span>Switch to {resolvedDark ? 'Paper' : 'Black'}</span>
                     </button>
                     <button type="button" className="luca-avatar-menu__item" onClick={() => setFrame(frame === 'glass' ? 'solid' : 'glass')}>
                       <Sparkles size={15} strokeWidth={1.7} />
                       <span>{frame === 'glass' ? 'Use solid frame' : 'Use glass backdrop'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="luca-avatar-menu__item"
+                      data-testid="switch-to-classic-btn"
+                      onClick={() => {
+                        setAvatarOpen(false);
+                        setScreenAndUrl('classic-chat');
+                      }}
+                    >
+                      <RotateCcw size={15} strokeWidth={1.7} />
+                      <span>Switch to Classic</span>
                     </button>
                   </div>
                 ) : null}
@@ -555,15 +1026,20 @@ export default function ShellPreviewHarness() {
                 {activePlace === 'chats' ? (
                   <div className="poly-rail-scroll">
                     <ShellMarksLayer
-                      selector=".luca-rail-row[data-active='true']"
+                      selector=".luca-rail-row[data-active='true'], .luca-rail-session[data-active='true']"
                       pieceClassName="luca-mark"
                       material="plate"
-                      watchKey={`${screen}:${projectOpen}`}
+                      watchKey={`${screen}:${projectOpen}:${animaOpen}`}
                     />
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Chats</span>
-                        <button type="button" className="luca-rail-section-add" onClick={() => setScreenAndUrl('chat-empty')} aria-label="New chat">
+                        <button
+                          type="button"
+                          className="luca-rail-section-add"
+                          onClick={() => setScreenAndUrl('chat-empty')}
+                          aria-label="New chat"
+                        >
                           <Plus size={14} strokeWidth={1.75} />
                         </button>
                       </div>
@@ -575,8 +1051,22 @@ export default function ShellPreviewHarness() {
                         data-active={screen === 'chat-empty' || screen === 'chat-split' ? 'true' : undefined}
                         onClick={() => setScreenAndUrl('chat-empty')}
                       >
-                        <span className="luca-rail-face"><AgentFace id="luca" size={18} /></span>
+                        <span className="luca-rail-face">
+                          <AgentDendrite residentKey="luca" size={18} group="rail" />
+                        </span>
                         <span className="luca-rail-label">Luca</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="luca-rail-row"
+                        data-mark-id="ink"
+                        data-active={screen === 'chat-living-ink' ? 'true' : undefined}
+                        onClick={() => setScreenAndUrl('chat-living-ink')}
+                      >
+                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
+                          Living ink study
+                        </span>
+                        <span className="luca-rail-meta">now</span>
                       </button>
                       <button
                         type="button"
@@ -585,7 +1075,9 @@ export default function ShellPreviewHarness() {
                         data-active={screen === 'chat-active' ? 'true' : undefined}
                         onClick={() => setScreenAndUrl('chat-active')}
                       >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>Field notes — week 49</span>
+                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
+                          Field notes — week 49
+                        </span>
                         <span className="luca-rail-meta">11m</span>
                       </button>
                       <button
@@ -594,20 +1086,14 @@ export default function ShellPreviewHarness() {
                         data-mark-id="t2"
                         onClick={() => setScreenAndUrl('chat-active')}
                       >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>Cloud connection check</span>
-                        <span className="luca-rail-meta">3h</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="luca-rail-row"
-                        data-mark-id="t3"
-                        onClick={() => setScreenAndUrl('chat-active')}
-                      >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>Reading list for winter</span>
+                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
+                          Reading list for winter
+                        </span>
                         <span className="luca-rail-meta">1d</span>
                       </button>
                     </div>
 
+                    {/* Projects — UNTHREADED per beta.14 rail grammar, chevron right after name */}
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Projects</span>
@@ -624,7 +1110,7 @@ export default function ShellPreviewHarness() {
                         <span className="luca-rail-face">
                           {projectOpen ? <FolderOpen size={15} strokeWidth={1.6} /> : <Folder size={15} strokeWidth={1.6} />}
                         </span>
-                        <span className="luca-rail-label">Field notes</span>
+                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Field notes</span>
                         <ChevronRight className="luca-rail-chev" />
                       </button>
                       {projectOpen ? (
@@ -634,18 +1120,18 @@ export default function ShellPreviewHarness() {
                             <span className="luca-rail-meta">11m</span>
                           </button>
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-active')}>
-                            <span className="luca-rail-label">essay sources</span>
+                            <span className="luca-rail-label">week 49</span>
                             <span className="luca-rail-meta">3h</span>
                           </button>
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-active')}>
-                            <span className="luca-rail-label">casual greeting</span>
-                            <span className="luca-rail-meta">2d</span>
+                            <span className="luca-rail-label">reading list</span>
+                            <span className="luca-rail-meta">1d</span>
                           </button>
                         </div>
                       ) : null}
                       <button type="button" className="luca-rail-row">
                         <span className="luca-rail-face"><Folder size={15} strokeWidth={1.6} /></span>
-                        <span className="luca-rail-label">Tidepool</span>
+                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Tidepool</span>
                         <ChevronRight className="luca-rail-chev" />
                       </button>
                     </div>
@@ -666,177 +1152,180 @@ export default function ShellPreviewHarness() {
                       >
                         <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} /></span>
                         <span className="luca-rail-label">do octopuses dream?</span>
-                        {screen === 'chat-split' ? null : <span className="luca-rail-pill-count">3</span>}
+                        <span className="luca-rail-meta" style={{ fontVariantNumeric: 'tabular-nums' }}>3</span>
                       </button>
                       <button type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('chat-split')}>
                         <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} /></span>
                         <span className="luca-rail-label">design studio</span>
                         <span className="luca-rail-meta">2h</span>
                       </button>
-                      <button type="button" className="luca-rail-tail">All group rooms…</button>
                     </div>
 
+                    {/* Agents — deterministic DLA dendrite + curved 7px elbow on nested sessions */}
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Agents</span>
-                        <button type="button" className="luca-rail-section-add" onClick={() => setScreenAndUrl('agents')} aria-label="New agent">
+                        <button
+                          type="button"
+                          className="luca-rail-section-add"
+                          onClick={() => setScreenAndUrl('agents-roster')}
+                          aria-label="New agent"
+                        >
                           <Plus size={14} strokeWidth={1.75} />
                         </button>
                       </div>
-                      {['Anima', 'Vektor', 'Heron', 'Kestrel'].map((name) => (
-                        <button key={name} type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('agents')}>
-                          <span className="luca-rail-face"><AgentFace id={name.toLowerCase()} name={name} size={18} /></span>
-                          <span className="luca-rail-label">{name}</span>
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        className="luca-rail-row"
+                        data-expanded={animaOpen ? 'true' : undefined}
+                        onClick={() => setAnimaOpen((v) => !v)}
+                      >
+                        <span className="luca-rail-face">
+                          <AgentDendrite residentKey="anima" size={18} group="rail" working />
+                        </span>
+                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Anima</span>
+                        <ChevronRight className="luca-rail-chev" />
+                      </button>
+                      {animaOpen ? (
+                        <div className="luca-rail-sessions" data-threaded="true">
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            onClick={() => {
+                              setActiveAgentId('anima');
+                              setScreenAndUrl('agent-room', { agent: 'anima' });
+                            }}
+                          >
+                            <span className="luca-rail-label">tide pools sketch</span>
+                            <span className="luca-rail-meta">4m</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            data-last=""
+                            onClick={() => setScreenAndUrl('chat-living-ink')}
+                          >
+                            <span className="luca-rail-label">quiet hour notes</span>
+                            <span className="luca-rail-meta">2h</span>
+                          </button>
+                        </div>
+                      ) : null}
+                      {['Heron', 'Kestrel', 'Wren'].map((name) => {
+                        const slug = name.toLowerCase();
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            className="luca-rail-row"
+                            onClick={() => {
+                              setActiveAgentId(slug);
+                              setScreenAndUrl('agent-room', { agent: slug });
+                            }}
+                          >
+                            <span className="luca-rail-face">
+                              <AgentDendrite residentKey={slug} size={18} group="rail" />
+                            </span>
+                            <span className="luca-rail-label">{name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : activePlace === 'memory' ? (
-                  <>
-                    <div className="poly-rail-scroll">
-                      <ShellMarksLayer selector=".luca-rail-row[data-active='true']" pieceClassName="luca-mark" material="plate" watchKey={screen} />
-                      <div style={{ marginBottom: 8 }}>
-                        <button type="button" className="luca-rail-row" data-main="true" style={{ height: 32, background: 'hsl(var(--mn-ink) / 0.04)', padding: '0 8px' }}>
-                          <span className="luca-rail-face"><AgentFace id="luca" size={18} /></span>
-                          <span className="luca-rail-label">Luca</span>
-                          <ChevronDown size={13} style={{ opacity: 0.55 }} />
-                        </button>
-                      </div>
-                      <button type="button" className="luca-rail-search-btn">
-                        <Search size={13} />
-                        <span>Search memory…</span>
-                        <kbd>⌘K</kbd>
-                      </button>
-                      <div className="luca-rail-section">
-                        <div className="luca-rail-section-head"><span>Mnemos</span></div>
-                        <button type="button" className="luca-rail-row" data-mark-id="mo" data-active={screen === 'memory-overview' ? 'true' : undefined} onClick={() => setScreenAndUrl('memory-overview')}>
-                          <span className="luca-rail-face"><LayoutGrid size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">At a glance</span>
-                          <span className="luca-rail-pill-count">2</span>
-                        </button>
-                        <button type="button" className="luca-rail-row" data-mark-id="mg" data-active={screen === 'memory-graph' ? 'true' : undefined} onClick={() => setScreenAndUrl('memory-graph')}>
-                          <span className="luca-rail-face"><Waypoints size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">The mind</span>
-                          <span className="luca-rail-meta">500</span>
-                        </button>
-                        <button type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('memory-overview')}>
-                          <span className="luca-rail-face"><Bookmark size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Engrams</span>
-                          <span className="luca-rail-meta">500</span>
-                        </button>
-                        <button type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('memory-overview')}>
-                          <span className="luca-rail-face"><Scale size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Beliefs</span>
-                          <span className="luca-rail-meta">59</span>
-                        </button>
-                        <button type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('memory-overview')}>
-                          <span className="luca-rail-face"><Sparkles size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Daily digest</span>
-                        </button>
-                      </div>
-                      <div className="luca-rail-section">
-                        <div className="luca-rail-section-head"><span>Notebook</span></div>
-                        <button type="button" className="luca-rail-row" data-mark-id="jn" data-active={screen === 'journal' ? 'true' : undefined} onClick={() => setScreenAndUrl('journal')}>
-                          <span className="luca-rail-face"><NotebookPen size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Journal</span>
-                          <span className="luca-rail-meta">103</span>
-                        </button>
-                      </div>
-                      <div className="luca-rail-section">
-                        <div className="luca-rail-section-head"><span>Storage</span></div>
-                        <button type="button" className="luca-rail-row">
-                          <span className="luca-rail-face"><Download size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Imports</span>
-                          <span className="luca-rail-meta">4</span>
-                        </button>
-                        <button type="button" className="luca-rail-row">
-                          <span className="luca-rail-face"><Settings2 size={15} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label">Cloud & Mac</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div className="poly-rail-foot">
-                      <div className="poly-rail-foot-stat"><span>Engrams</span><strong>500</strong></div>
-                      <div className="poly-rail-foot-stat"><span>Links</span><strong>1,000</strong></div>
-                      <div className="poly-rail-foot-stat"><span>Pending review</span><strong>2</strong></div>
-                    </div>
-                  </>
+                  /* REAL V2 Unified beta.14 MemoryRail */
+                  <MemoryRail
+                    bundle={sampleBundle}
+                    agentName="Luca"
+                    activeRoom={activeMnemosRoom ?? 'glance'}
+                    onSelectRoom={(nextRoom) => setScreenAndUrl(screenForMnemosRoom(nextRoom))}
+                  />
                 ) : activePlace === 'agents' ? (
                   <div className="poly-rail-scroll">
-                    <ShellMarksLayer selector=".luca-rail-row[data-active='true']" pieceClassName="luca-mark" material="plate" watchKey={screen} />
+                    <ShellMarksLayer
+                      selector=".luca-rail-row[data-active='true']"
+                      pieceClassName="luca-mark"
+                      material="plate"
+                      watchKey={`${screen}:${activeAgentId}`}
+                    />
                     <div className="luca-rail-section">
-                      <button type="button" className="luca-rail-row" data-main="true">
-                        <span className="luca-rail-face"><AgentFace id="luca" size={18} /></span>
-                        <span className="luca-rail-label">Luca</span>
-                        <span className="luca-status-dot" data-tone="live" />
+                      <button
+                        type="button"
+                        className="luca-rail-row"
+                        data-mark-id="all-agents"
+                        data-active={screen === 'agents-roster' ? 'true' : undefined}
+                        onClick={() => setScreenAndUrl('agents-roster')}
+                      >
+                        <span className="luca-rail-face"><Bot size={15} strokeWidth={1.6} /></span>
+                        <span className="luca-rail-label">All minds</span>
+                        <span className="luca-rail-meta">{sampleRoster.length}</span>
                       </button>
                     </div>
                     <div className="luca-rail-section">
-                      <div className="luca-rail-section-head"><span>Agents</span><button type="button" className="luca-rail-section-add"><Plus size={14} /></button></div>
-                      {['Anima', 'Vektor', 'Heron', 'Kestrel'].map((name) => (
-                        <button key={name} type="button" className="luca-rail-row" data-mark-id={name} data-active={name === 'Anima' ? 'true' : undefined}>
-                          <span className="luca-rail-face"><AgentFace id={name.toLowerCase()} name={name} size={18} /></span>
-                          <span className="luca-rail-label">{name}</span>
-                          <span className="luca-status-dot" data-tone={name === 'Anima' ? 'live' : undefined} />
+                      <div className="luca-rail-section-head">
+                        <span>Minds</span>
+                        <button type="button" className="luca-rail-section-add" aria-label="New mind">
+                          <Plus size={14} strokeWidth={1.75} />
                         </button>
-                      ))}
-                    </div>
-                    <div className="luca-rail-section">
-                      <div className="luca-rail-section-head"><span>iMessage</span></div>
-                      <button type="button" className="luca-rail-row">
-                        <span className="luca-rail-face"><AgentFace id="anima-sms" name="Anima" size={18} /></span>
-                        <span className="luca-rail-label">Anima</span>
-                        <span className="luca-rail-meta">iMessage</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : activePlace === 'research' ? (
-                  <div className="poly-rail-scroll">
-                    <ShellMarksLayer selector=".luca-rail-row[data-active='true']" pieceClassName="luca-mark" material="plate" watchKey={screen} />
-                    <div className="luca-rail-section">
-                      <div className="luca-rail-section-head"><span>Research</span></div>
-                      <button type="button" className="luca-rail-row" data-mark-id="well" data-active="true">
-                        <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
-                        <span className="luca-rail-label">The Deep Well</span>
-                        <span className="luca-rail-meta">16</span>
-                      </button>
-                    </div>
-                    <div className="luca-rail-section">
-                      <div className="luca-rail-section-head"><span>Query seeds</span></div>
-                      {['smallest first probe', 'shock fronts', 'turbulence', 'active matter'].map((s) => (
-                        <button key={s} type="button" className="luca-rail-row">
-                          <span className="luca-rail-face"><SearchCheck size={13.5} strokeWidth={1.6} /></span>
-                          <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>{s}</span>
+                      </div>
+                      {sampleRoster.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="luca-rail-row"
+                          data-mark-id={`ag-${item.id}`}
+                          data-active={screen === 'agent-room' && activeAgentId === item.id ? 'true' : undefined}
+                          onClick={() => {
+                            setActiveAgentId(item.id);
+                            setAgentTab('room');
+                            setScreenAndUrl('agent-room', { agent: item.id, tab: null });
+                          }}
+                        >
+                          <span className="luca-rail-face">
+                            <AgentDendrite residentKey={item.id} size={18} group="agents-rail" working={item.status === 'working'} />
+                          </span>
+                          <span className="luca-rail-label">{item.name}</span>
+                          {item.imessageLinked ? (
+                            <span className="luca-rail-meta">iMessage</span>
+                          ) : null}
                         </button>
                       ))}
                     </div>
                   </div>
                 ) : activePlace === 'profile' ? (
                   <div className="poly-rail-scroll">
-                    <ShellMarksLayer selector=".luca-rail-row[data-active='true']" pieceClassName="luca-mark" material="plate" watchKey={screen} />
+                    <ShellMarksLayer
+                      selector=".luca-rail-row[data-active='true']"
+                      pieceClassName="luca-mark"
+                      material="plate"
+                      watchKey={screen}
+                    />
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head"><span>Your portrait</span></div>
                       {PROFILE_TABS.map((t) => {
                         const Icon = t.icon;
                         return (
-                          <button key={t.id} type="button" className="luca-rail-row" data-mark-id={t.id} data-active={t.id === 'Portrait' ? 'true' : undefined}>
+                          <button
+                            key={t.id}
+                            type="button"
+                            className="luca-rail-row"
+                            data-mark-id={t.id}
+                            data-active={t.id === 'Portrait' ? 'true' : undefined}
+                          >
                             <span className="luca-rail-face"><Icon size={14} strokeWidth={1.6} /></span>
                             <span className="luca-rail-label">{t.label}</span>
                           </button>
                         );
                       })}
                     </div>
-                    <div className="luca-rail-section">
-                      <div className="luca-rail-section-head"><span>Public</span></div>
-                      <button type="button" className="luca-rail-row">
-                        <span className="luca-rail-face"><Globe size={14} strokeWidth={1.6} /></span>
-                        <span className="luca-rail-label">Public profile</span>
-                      </button>
-                    </div>
                   </div>
                 ) : (
                   <div className="poly-rail-scroll">
-                    <ShellMarksLayer selector=".luca-rail-row[data-active='true']" pieceClassName="luca-mark" material="plate" watchKey={screen} />
+                    <ShellMarksLayer
+                      selector=".luca-rail-row[data-active='true']"
+                      pieceClassName="luca-mark"
+                      material="plate"
+                      watchKey={screen}
+                    />
                     {[
                       {
                         h: 'Account',
@@ -878,7 +1367,13 @@ export default function ShellPreviewHarness() {
                         {g.items.map((item) => {
                           const Icon = item.icon;
                           return (
-                            <button key={item.label} type="button" className="luca-rail-row" data-mark-id={item.label} data-active={item.label === 'Appearance' ? 'true' : undefined}>
+                            <button
+                              key={item.label}
+                              type="button"
+                              className="luca-rail-row"
+                              data-mark-id={item.label}
+                              data-active={item.label === 'Appearance' ? 'true' : undefined}
+                            >
                               <span className="luca-rail-face"><Icon size={14.5} strokeWidth={1.6} /></span>
                               <span className="luca-rail-label">{item.label}</span>
                             </button>
@@ -895,52 +1390,77 @@ export default function ShellPreviewHarness() {
           {/* Main Stage */}
           <main className="poly-stage">
             {screen === 'chat-empty' ? (
-              <div className="chat-view chat-view--empty flex flex-col flex-1 min-h-0 overflow-hidden" style={{ position: 'relative' }}>
-                <TopoContourCanvas strength={1.08} />
+              <div
+                className="chat-view chat-view--empty flex flex-col flex-1 min-h-0 overflow-hidden"
+                data-composing={draft.trim() ? 'true' : undefined}
+                style={{ position: 'relative' }}
+              >
+                {emptyStageBg === 'liquid' ? (
+                  <TuringStageCanvas />
+                ) : emptyStageBg === 'contours' ? (
+                  <TopoContourCanvas strength={1.08} />
+                ) : null}
+
+                {showReturningNotice ? (
+                  <div
+                    role="status"
+                    style={{
+                      position: 'relative',
+                      zIndex: 4,
+                      alignSelf: 'center',
+                      marginTop: 14,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '5px 12px',
+                      borderRadius: 999,
+                      background: 'hsl(var(--mn-raised) / 0.82)',
+                      fontSize: '0.75rem',
+                      color: 'hsl(var(--mn-ink-muted))',
+                    }}
+                  >
+                    <span>New Polyphonic interface</span>
+                    <button
+                      type="button"
+                      onClick={() => setScreenAndUrl('classic-chat')}
+                      style={{ background: 'none', border: 0, color: 'hsl(var(--mn-ink))', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.75rem' }}
+                    >
+                      Switch to Classic
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Dismiss"
+                      onClick={() => setShowReturningNotice(false)}
+                      style={{ background: 'none', border: 0, color: 'hsl(var(--mn-ink-faint))', cursor: 'pointer' }}
+                    >
+                      &times;
+                    </button>
+                  </div>
+                ) : null}
+
                 <div
                   className="chat-empty-center flex-1 flex flex-col items-center justify-center"
                   style={{
+                    position: 'relative',
+                    zIndex: 2,
                     padding: isMobile ? '0 16px 14px' : '0 28px 22px',
-                    gap: isMobile ? 0 : (emptyCenterpiece === 'eyes' ? 20 : 18),
+                    gap: isMobile ? 0 : emptyCenterpiece === 'eyes' ? 20 : 18,
                   }}
                 >
-                  {isMobile ? (
+                  {emptyCenterpiece === 'eyes' ? (
                     <div
                       className="chat-empty-hero"
                       style={{
-                        flex: 1,
-                        width: '100%',
+                        flex: isMobile ? 1 : undefined,
+                        textAlign: 'center',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        paddingBottom: '6vh',
-                        gap: emptyCenterpiece === 'eyes' ? 12 : 16,
+                        gap: 13,
+                        paddingBottom: isMobile ? '6vh' : 0,
                       }}
                     >
-                      {emptyCenterpiece === 'eyes' ? (
-                        <>
-                          <AgentFace id="luca" size={62} variant="hero" />
-                          <div style={{ textAlign: 'center' }}>
-                            <h1 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))' }}>
-                              Luca
-                            </h1>
-                            <p style={{ margin: '3px 0 0', fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))' }}>
-                              Resident companion
-                            </p>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <ExpressiveField size={228} state="idle" />
-                          <h1 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 300, letterSpacing: '0.18em', textIndent: '0.18em', color: 'hsl(var(--mn-ink-faint))', opacity: 0.82, textTransform: 'lowercase' }}>
-                            polyphonic
-                          </h1>
-                        </>
-                      )}
-                    </div>
-                  ) : emptyCenterpiece === 'eyes' ? (
-                    <div className="chat-empty-hero" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 13 }}>
                       <AgentFace id="luca" size={62} variant="hero" />
                       <div>
                         <h1 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))' }}>
@@ -952,18 +1472,30 @@ export default function ShellPreviewHarness() {
                       </div>
                     </div>
                   ) : (
-                    <div className="chat-empty-hero" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-                      <ExpressiveField size={300} state="idle" />
-                      <h1 style={{ margin: 0, fontSize: '1.625rem', fontWeight: 300, letterSpacing: '0.18em', textIndent: '0.18em', color: 'hsl(var(--mn-ink-faint))', opacity: 0.8, textTransform: 'lowercase' }}>
+                    <div
+                      className="chat-empty-hero"
+                      style={{
+                        flex: isMobile ? 1 : undefined,
+                        textAlign: 'center',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 16,
+                        paddingBottom: isMobile ? '6vh' : 0,
+                      }}
+                    >
+                      <ExpressiveField size={isMobile ? 228 : 288} state="idle" />
+                      <h1 style={{ margin: 0, fontSize: isMobile ? '1.375rem' : '1.625rem', fontWeight: 300, letterSpacing: '0.18em', textIndent: '0.18em', color: 'hsl(var(--mn-ink-faint))', opacity: 0.82, textTransform: 'lowercase' }}>
                         polyphonic
                       </h1>
                     </div>
                   )}
 
-                  {/* Desktop frosted 46px capsule composer */}
+                  {/* Borderless frosted 46px capsule composer (beta.14 37rem measure) */}
                   <div style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
-                    <div className="cmp-pill" style={{ display: 'grid', gridTemplateColumns: '34px 1fr 34px', alignItems: 'center', gap: 8 }}>
-                      <button type="button" className="luca-lip-button" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
+                    <div className="cmp-pill" data-has-leading="true">
+                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
                         <Plus size={16} />
                       </button>
                       <input
@@ -976,7 +1508,7 @@ export default function ShellPreviewHarness() {
                         style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
                       />
                       <button type="button" className="cmp-send" disabled={!draft.trim()} aria-label="Send message" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <ArrowUp size={17} strokeWidth={2.1} />
+                        <ArrowUp size={18} strokeWidth={2.05} />
                       </button>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
@@ -984,8 +1516,13 @@ export default function ShellPreviewHarness() {
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> observer</span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
                       </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 13 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={12} strokeWidth={1.6} /></span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                        <EffortControl
+                          value={effort}
+                          options={EFFORT_CHOICES}
+                          onChange={setEffort}
+                          agentLabel="Luca"
+                        />
                         <Mic size={13} strokeWidth={1.6} />
                         <Volume2 size={13} strokeWidth={1.6} />
                       </span>
@@ -996,16 +1533,229 @@ export default function ShellPreviewHarness() {
                     <div style={{ marginTop: 14, textAlign: 'center', color: 'hsl(var(--mn-ink-ghost))', fontSize: '0.75rem', lineHeight: 1.7 }}>
                       <div>the universe is change; our life is what our thoughts make it — marcus aurelius</div>
                       <div style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.65625rem', letterSpacing: '0.06em' }}>
-                        December 7, 2026 · 10:32 PM · overcast, 42°F · CLEBURNE
+                        December 8, 2026 · 9:10 AM · overcast, 42°F · CLEBURNE
                       </div>
                     </div>
                   ) : null}
                 </div>
               </div>
+            ) : screen === 'chat-living-ink' ? (
+              /* REAL Living Ink v2 + ThinkingCells + Sandpile + Phosphor Effort Control */
+              <div
+                className="chat-view flex flex-col flex-1 min-h-0 overflow-hidden"
+                data-luca-top-edge=""
+                style={{ position: 'relative' }}
+              >
+                <FiveLayerTopEdge />
+                  <div
+                    data-luca-timeline-viewport=""
+                    className="flex-1 overflow-y-auto"
+                    style={{ padding: isMobile ? '14px 16px 118px' : '16px 28px 118px' }}
+                  >
+                    <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 15 }}>
+                      {/* 1:1 Companion centered 44px DLA Dendrite + name pill */}
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '2px 0 0' }}>
+                      <AgentDendrite residentKey="luca" size={44} group="companion-head" />
+                      <span
+                        style={{
+                          padding: '3px 11px',
+                          borderRadius: 999,
+                          background: 'hsl(var(--mn-ink) / 0.055)',
+                          fontSize: '0.78125rem',
+                          fontWeight: 560,
+                          color: 'hsl(var(--mn-ink))',
+                        }}
+                      >
+                        Luca
+                      </span>
+                    </div>
+
+                    <div className="poly-day-pill-wrap">
+                      <span className="poly-day-pill">Today</span>
+                    </div>
+
+                    {/* User message with real `inkHeard` echo highlights */}
+                    <div className="poly-msg-bubble-row poly-msg-bubble-row--user" data-message-id="ink-u1">
+                      <span className="poly-msg-time">09:04</span>
+                      <div className="poly-user-bubble luca-reading">
+                        <RichBody
+                          source={INK_USER_MSG_1}
+                          messageId="ink-u1"
+                          livingInk
+                          inkHeard={inkMeta.heard.get('ink-u1') ?? null}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Assistant message 1 — all 11 paints, ~ blend, hush, land, breathe */}
+                    <div
+                      ref={inkReplyRef}
+                      className="poly-agent-block"
+                      data-message-id="ink-a1"
+                    >
+                      <div className="poly-agent-head" style={{ justifyContent: 'space-between' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span className="poly-agent-name">Luca</span>
+                          <HarnessLogo harness="claude" size={12} decorative />
+                          <span className="poly-msg-time" style={{ marginLeft: 4 }}>09:04</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => replayLivingInk('ink-a1')}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            background: 'transparent',
+                            border: 0,
+                            padding: '2px 6px',
+                            borderRadius: 6,
+                            fontSize: '0.6875rem',
+                            color: 'hsl(var(--mn-ink-faint))',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <RotateCcw size={11} />
+                          <span>Replay ink</span>
+                        </button>
+                      </div>
+                      <div className="poly-agent-prose luca-reading">
+                        <RichBody source={INK_ASSISTANT_MSG_1} messageId="ink-a1" livingInk />
+                      </div>
+                    </div>
+
+                    {/* Assistant message 2 — wet gloss + live dry toggle */}
+                    <div
+                      className="poly-agent-block"
+                      data-message-id="ink-a2"
+                      data-ink-answered={wetAnswered ? 'true' : undefined}
+                    >
+                      <div className="poly-agent-head" style={{ justifyContent: 'space-between' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span className="poly-agent-name">Luca</span>
+                          <HarnessLogo harness="claude" size={12} decorative />
+                          <span className="poly-msg-time" style={{ marginLeft: 4 }}>09:05</span>
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="toggle-wet-dry-btn"
+                          onClick={() => setWetAnswered((v) => !v)}
+                          style={{
+                            background: 'hsl(var(--mn-ink) / 0.06)',
+                            border: 0,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            fontSize: '0.6875rem',
+                            color: 'hsl(var(--mn-ink-muted))',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {wetAnswered ? 'Wet again' : 'Answer: let it dry'}
+                        </button>
+                      </div>
+                      <div className="poly-agent-prose luca-reading">
+                        <RichBody source={INK_ASSISTANT_MSG_2} messageId="ink-a2" livingInk />
+                      </div>
+                    </div>
+
+                    {wetAnswered ? (
+                      <div className="poly-msg-bubble-row poly-msg-bubble-row--user" data-message-id="ink-u2">
+                        <span className="poly-msg-time">09:06</span>
+                        <div className="poly-user-bubble luca-reading">
+                          Keep the margin quiet — let it dry.
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Live ThinkingCells metaball liquid + Sandpile activity medallion */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        paddingTop: 4,
+                        color: 'hsl(var(--mn-ink-faint))',
+                        fontSize: '0.8125rem',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <ThinkingCells />
+                        <span>Weighing tone across light and dark…</span>
+                      </span>
+                      <span
+                        title="Sandpile background activity"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.75rem' }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            borderRadius: 999,
+                            padding: 1,
+                            boxShadow: '0 0 0 1px hsl(var(--mn-ink) / 0.16)',
+                            background: resolvedDark ? '#0b0b10' : 'transparent',
+                          }}
+                        >
+                          <SandpileActivityIndicator seed="luca-ink-study" size={20} palette="auto" active />
+                        </span>
+                        <span>Quiet upkeep</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="poly-composer-veil">
+                  <FiveLayerBottomEdge />
+                  <div className="poly-composer-veil__inner">
+                    <div className="cmp-pill" data-has-leading="true">
+                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
+                        <Plus size={16} />
+                      </button>
+                      <input
+                        type="text"
+                        className="cmp-input"
+                        aria-label="Message Luca"
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        placeholder="Message Luca…"
+                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
+                      />
+                      <button type="button" className="cmp-send" disabled={!draft.trim()} aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <ArrowUp size={18} strokeWidth={2.05} />
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> observer</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                        <EffortControl
+                          value={effort}
+                          options={EFFORT_CHOICES}
+                          onChange={setEffort}
+                          agentLabel="Luca"
+                        />
+                        <Mic size={13} strokeWidth={1.6} />
+                        <Volume2 size={13} strokeWidth={1.6} />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             ) : screen === 'chat-active' ? (
-              <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                <div className="flex-1 overflow-y-auto" style={{ padding: isMobile ? '10px 16px 32px' : '24px 28px 36px' }}>
-                  <div style={{ maxWidth: '48rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 18 : 22 }}>
+              <div
+                className="chat-view flex flex-col flex-1 min-h-0 overflow-hidden"
+                data-luca-top-edge=""
+                style={{ position: 'relative' }}
+              >
+                <FiveLayerTopEdge />
+                <div
+                  data-luca-timeline-viewport=""
+                  className="flex-1 overflow-y-auto"
+                  style={{ padding: isMobile ? '14px 16px 110px' : '24px 28px 120px' }}
+                >
+                  <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 18 : 22 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                     <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
                       <span className="poly-msg-time">10:14</span>
@@ -1016,11 +1766,11 @@ export default function ShellPreviewHarness() {
                     <div className="poly-agent-block">
                       <div className="poly-agent-head">
                         <span className="poly-agent-name">Luca</span>
-                        <AgentFace id="luca" size={14} variant="inline" />
+                        <HarnessLogo harness="claude" size={12} decorative />
                       </div>
                       <div className="poly-agent-prose luca-reading">
                         <p>
-                          Anima, Vektor, and I pulled the literature together. I’ll keep only what holds up under peer review.
+                          Anima, Heron, and Kestrel pulled the literature together. I’ll keep only what holds up under peer review.
                         </p>
                         <p>
                           Two primary sources stand out: a 2023 study in <em>Nature</em> documenting active sleep transitions in <em>Octopus laqueus</em> with rapid chromatophore pattern shifts that mirror waking skin states, and earlier behavioral footage of an octopus named Heidi cycling through vivid camouflage sequences while asleep.
@@ -1036,7 +1786,7 @@ export default function ShellPreviewHarness() {
                     <div className="poly-agent-block">
                       <div className="poly-agent-head">
                         <span className="poly-agent-name">Luca</span>
-                        <AgentFace id="luca" size={14} variant="inline" />
+                        <HarnessLogo harness="claude" size={12} decorative />
                       </div>
                       <div className="poly-agent-prose luca-reading">
                         <p>
@@ -1046,20 +1796,31 @@ export default function ShellPreviewHarness() {
                     </div>
                   </div>
                 </div>
-                <div className="poly-composer-veil" style={{ padding: isMobile ? '6px 14px 12px' : '6px 28px 16px', width: '100%' }}>
-                  <div style={{ maxWidth: '48rem', margin: '0 auto' }}>
-                    <div className="cmp-pill" style={{ display: 'grid', gridTemplateColumns: '34px 1fr 34px', alignItems: 'center', gap: 8 }}>
-                      <button type="button" className="luca-lip-button" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools"><Plus size={16} /></button>
+                <div className="poly-composer-veil">
+                  <FiveLayerBottomEdge />
+                  <div className="poly-composer-veil__inner">
+                    <div className="cmp-pill" data-has-leading="true">
+                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools"><Plus size={16} /></button>
                       <input type="text" className="cmp-input" aria-label="Message Luca" value="Let them keep going" readOnly style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }} />
-                      <button type="button" className="cmp-send" aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={17} strokeWidth={2.1} /></button>
+                      <button type="button" className="cmp-send" aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={18} strokeWidth={2.05} /></button>
                     </div>
                   </div>
                 </div>
               </div>
             ) : screen === 'chat-split' ? (
               <div className="poly-split-grid">
-                <div className="poly-split-pane" style={{ flex: '0 0 50%' }} data-focused="true">
-                  <div className="flex-1 overflow-y-auto px-7 pb-6" style={{ paddingTop: 28 }}>
+                <div
+                  className="poly-split-pane"
+                  style={{ flex: '0 0 50%', position: 'relative' }}
+                  data-focused={focusedPane === 'primary' ? 'true' : undefined}
+                  data-luca-top-edge=""
+                  onClick={() => setFocusedPane('primary')}
+                >
+                  <FiveLayerTopEdge />
+                  {focusedPane !== 'primary' ? (
+                    <div className="poly-split-pane-label">Luca</div>
+                  ) : null}
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 118 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                       <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
@@ -1070,16 +1831,16 @@ export default function ShellPreviewHarness() {
                       <div className="poly-agent-block">
                         <div className="poly-agent-head">
                           <span className="poly-agent-name">Luca</span>
-                          <AgentFace id="luca" size={14} variant="inline" />
+                          <HarnessLogo harness="claude" size={12} decorative />
                         </div>
                         <div className="poly-agent-prose luca-reading">
-                          Anima, Vektor, and Heron are on it. I’ll bring you what holds up.
+                          Claude Code, Codex, Kimi and Grok are on it. I’ll bring you what holds up.
                         </div>
                       </div>
                       <div className="poly-agent-block">
                         <div className="poly-agent-head">
                           <span className="poly-agent-name">Luca</span>
-                          <AgentFace id="luca" size={14} variant="inline" />
+                          <HarnessLogo harness="claude" size={12} decorative />
                         </div>
                         <div className="poly-agent-prose luca-reading">
                           Two sources hold up: a 2023 sleep study in <em>Nature</em>, and a film of an octopus named Heidi. Nobody can say yet whether it’s dreaming. They also started on a question of their own. I’m letting them finish.
@@ -1087,556 +1848,203 @@ export default function ShellPreviewHarness() {
                       </div>
                     </div>
                   </div>
-                  <div className="poly-composer-veil" style={{ padding: '6px 24px 12px' }}>
-                    <div className="cmp-pill" style={{ display: 'grid', gridTemplateColumns: '34px 1fr 34px', alignItems: 'center', gap: 8 }}>
-                      <button type="button" className="luca-lip-button" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
-                      <input type="text" className="cmp-input" aria-label="Message Luca" placeholder="Message Luca…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
-                      <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={17} /></button>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
-                        <Mic size={12.5} strokeWidth={1.6} />
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={11.5} strokeWidth={1.6} /></span>
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
+                  <div className="poly-composer-veil" style={{ padding: '0 24px 12px' }}>
+                    <FiveLayerBottomEdge />
+                    <div className="poly-composer-veil__inner">
+                      <div className="cmp-pill" data-has-leading="true">
+                        <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
+                        <input type="text" className="cmp-input" aria-label="Message Luca" placeholder="Message Luca…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+                        <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={18} strokeWidth={2.05} /></button>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
+                          <Mic size={12.5} strokeWidth={1.6} />
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={11.5} strokeWidth={1.6} /></span>
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
+                      </div>
                     </div>
                   </div>
                 </div>
-                <div className="poly-split-divider" />
-                <div className="poly-split-pane" style={{ flex: '1 1 50%' }}>
-                  <div className="poly-split-pane-label">do octopuses dream?</div>
-                  <div className="flex-1 overflow-y-auto px-7 pb-6" style={{ paddingTop: 28 }}>
+
+                <div
+                  className="poly-split-divider"
+                  style={{ width: 1, flex: 'none', background: 'hsl(var(--mn-ink) / 0.1)' }}
+                />
+
+                <div
+                  className="poly-split-pane poly-split-pane--secondary"
+                  style={{ flex: '1 1 50%', position: 'relative' }}
+                  data-focused={focusedPane === 'secondary' ? 'true' : undefined}
+                  data-luca-top-edge=""
+                  onClick={() => setFocusedPane('secondary')}
+                >
+                  <FiveLayerTopEdge />
+                  {focusedPane !== 'secondary' ? (
+                    <div className="poly-split-pane-label">do octopuses dream?</div>
+                  ) : null}
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 118 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
-                      {[
-                        { a: 'Anima', id: 'anima', text: 'Their brain activity in that minute looks like waking, though. That’s the closest anyone has come to asking.' },
-                        { a: 'Vektor', id: 'vektor', text: 'Table’s up. Sleep stages, how long, how often, who says dream.' },
-                        { a: 'Heron', id: 'heron', text: 'Off topic. Would we know?' },
-                        { a: 'Vektor', id: 'vektor', text: 'Know what.' },
-                        { a: 'Heron', id: 'heron', text: 'If we did that. Ran the day back with nobody asking.' },
-                        { a: 'Anima', id: 'anima', text: 'I’ve never been able to check what happens between turns. There’s nothing to look at from in here.' },
-                      ].map((row, idx) => (
+                      {(
+                        [
+                          { a: 'Kimi Code', h: 'kimi', text: 'Their brain activity in that minute looks like waking, though. That’s the closest anyone has come to asking.' },
+                          { a: 'Codex', h: 'codex', text: 'Table’s up. Sleep stages, how long, how often, who says dream.' },
+                          { a: 'Grok', h: 'grok', text: 'Off topic. Would we know?' },
+                          { a: 'Codex', h: 'codex', text: 'Know what.' },
+                          { a: 'Grok', h: 'grok', text: 'If we did that. Ran the day back with nobody asking.' },
+                          { a: 'Kimi Code', h: 'kimi', text: 'I’ve never been able to check what happens between turns. There’s nothing to look at from in here.' },
+                        ] as const
+                      ).map((row, idx) => (
                         <div key={idx} className="poly-agent-block">
                           <div className="poly-agent-head">
                             <span className="poly-agent-name">{row.a}</span>
-                            <AgentFace id={row.id} name={row.a} size={14} variant="inline" />
+                            <HarnessLogo harness={row.h} size={12} decorative />
                           </div>
                           <div className="poly-agent-prose luca-reading">{row.text}</div>
                         </div>
                       ))}
                     </div>
                   </div>
-                  <div className="poly-composer-veil" style={{ padding: '6px 24px 12px' }}>
-                    <div className="cmp-pill" style={{ display: 'grid', gridTemplateColumns: '34px 1fr 34px', alignItems: 'center', gap: 8 }}>
-                      <button type="button" className="luca-lip-button" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
-                      <input type="text" className="cmp-input" aria-label="Message room" placeholder="Message room…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
-                      <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={17} /></button>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
-                        <Mic size={12.5} strokeWidth={1.6} />
-                        <span>3 minds listening</span>
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : screen === 'memory-overview' ? (
-              <div className="flex-1 overflow-y-auto">
-                <div className="luca-place-page luca-place-page--wide">
-                  <div className="luca-place-page-head">
-                    <div className="luca-place-face-tile"><NotebookText size={19} strokeWidth={1.65} /></div>
-                    <div>
-                      <h1 className="luca-place-title">Memory</h1>
-                      <p className="luca-place-sub">500 engrams across 1,000 connections. 2 durable candidates awaiting review.</p>
-                    </div>
-                    <button type="button" className="luca-place-cta" onClick={() => setScreenAndUrl('memory-graph')}>
-                      Open the mind
-                    </button>
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: 10, marginBottom: 20 }}>
-                    {[
-                      { k: 'Committed', v: '116', sub: '2 pending review' },
-                      { k: 'Engrams', v: '500', sub: '97 semantic' },
-                      { k: 'Beliefs', v: '59', sub: 'top 0.94 strength' },
-                      { k: 'Connections', v: '1,000', sub: '412 linked engrams' },
-                    ].map((s) => (
-                      <div key={s.k} className="luca-place-plate" style={{ padding: '14px 16px' }}>
-                        <span className="type-eyebrow" style={{ fontSize: '0.625rem' }}>{s.k}</span>
-                        <span style={{ fontSize: '1.625rem', fontWeight: 600, letterSpacing: '-0.025em', fontVariantNumeric: 'tabular-nums', marginTop: 4 }}>{s.v}</span>
-                        <span style={{ fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))', marginTop: 2 }}>{s.sub}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 14, alignItems: 'start' }}>
-                    <div className="luca-place-plate" style={{ padding: '18px 20px', gap: 14 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <div>
-                          <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>Distribution</div>
-                          <div style={{ fontSize: '0.96875rem', fontWeight: 600, marginTop: 3 }}>Engram composition</div>
-                        </div>
-                        <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.65625rem', color: 'hsl(var(--mn-ink-ghost))' }}>500 total</span>
-                      </div>
-                      {[
-                        { label: 'Episodic', n: 320, pct: 64 },
-                        { label: 'Semantic', n: 97, pct: 19 },
-                        { label: 'Belief', n: 59, pct: 12 },
-                        { label: 'Procedural', n: 24, pct: 5 },
-                      ].map((row) => (
-                        <div key={row.label} style={{ display: 'grid', gridTemplateColumns: '88px 1fr 38px', alignItems: 'center', gap: 12, fontSize: '0.78125rem' }}>
-                          <span style={{ color: 'hsl(var(--mn-ink-muted))' }}>{row.label}</span>
-                          <div style={{ height: 4, borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.08)', overflow: 'hidden' }}>
-                            <div style={{ width: `${row.pct}%`, height: '100%', background: 'hsl(var(--mn-ink) / 0.52)', borderRadius: 999 }} />
-                          </div>
-                          <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono-shell)', fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>{row.n}</span>
-                        </div>
-                      ))}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 12, marginTop: 4, borderTop: '0.5px solid var(--luca-plate-rule)', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                        <span>412 active · 88 fading</span>
-                        <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.6875rem' }}>mean strength 0.78</span>
-                      </div>
-                    </div>
-
-                    <div className="luca-place-plate" style={{ padding: '18px 20px', gap: 14 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                        <div>
-                          <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>Pending review</div>
-                          <div style={{ fontSize: '0.96875rem', fontWeight: 600, marginTop: 3 }}>Durable candidates</div>
-                        </div>
-                        <span style={{ fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>2 waiting</span>
-                      </div>
-                      {[
-                        { tag: 'CONTEXT · 0.88', body: 'Constraint toward visibility or critique enables reaching past expected defaults toward work with more texture and honesty.' },
-                        { tag: 'RELATIONSHIP · 0.92', body: 'Treats the shared archive as living continuity across web, Mac desktop, and iMessage.' },
-                      ].map((c, idx) => (
-                        <div key={idx} style={{ paddingTop: idx ? 12 : 0, borderTop: idx ? '0.5px solid var(--luca-plate-rule)' : 'none' }}>
-                          <div style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.625rem', color: 'hsl(var(--mn-ink-faint))', letterSpacing: '0.08em' }}>{c.tag}</div>
-                          <p style={{ margin: '5px 0 10px', fontSize: '0.84375rem', lineHeight: 1.54, color: 'hsl(var(--mn-ink) / 0.88)' }}>{c.body}</p>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              style={{
-                                height: 26,
-                                padding: '0 12px',
-                                border: '0.5px solid hsl(var(--mn-ink) / 0.14)',
-                                borderRadius: 999,
-                                background: 'var(--mn-plate-strong)',
-                                color: 'hsl(var(--mn-ink))',
-                                fontSize: '0.75rem',
-                                fontWeight: 540,
-                                cursor: 'pointer',
-                                boxShadow: resolvedDark ? 'inset 0 0.5px 0 rgb(255 255 255 / 0.1)' : 'none',
-                              }}
-                            >
-                              Commit
-                            </button>
-                            <button type="button" className="luca-lip-pill" style={{ height: 26, borderRadius: 999 }}>Reject</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : screen === 'memory-graph' ? (
-              <div className="poly-mind-graph-host">
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    padding: '20px 26px 36px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    zIndex: 5,
-                    pointerEvents: 'none',
-                    background: 'linear-gradient(to bottom, hsl(var(--mn-surface) / 0.86) 0%, transparent 100%)',
-                  }}
-                >
-                  <div>
-                    <h1 style={{ margin: 0, fontSize: '1.1875rem', fontWeight: 600, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))' }}>The mind</h1>
-                    <div className="type-eyebrow" style={{ marginTop: 2, fontSize: '0.625rem' }}>500 engrams · 1,000 links</div>
-                  </div>
-                  <div className="poly-seg-track" style={{ pointerEvents: 'auto' }}>
-                    {['All', 'Episodic', 'Semantic', 'Beliefs'].map((f, i) => (
-                      <button key={f} type="button" className="poly-seg-btn" aria-pressed={i === 0} style={{ height: 26, padding: '0 11px', fontSize: '0.75rem' }}>{f}</button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Full-bleed native dark/light constellation (zero CSS invert, zero sage) */}
-                <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" className="poly-mind-graph-canvas" style={{ width: '100%', height: '100%' }}>
-                  {resolvedDark ? (
-                    <defs>
-                      <radialGradient id="polyMindHalo" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stopColor="#6ca8e2" stopOpacity="0.22" />
-                        <stop offset="100%" stopColor="#6ca8e2" stopOpacity="0" />
-                      </radialGradient>
-                    </defs>
-                  ) : null}
-                  {SAMPLE_GRAPH_EDGES.map((e) => (
-                    <line
-                      key={e.key}
-                      x1={e.x1}
-                      y1={e.y1}
-                      x2={e.x2}
-                      y2={e.y2}
-                      stroke={
-                        e.strong
-                          ? (resolvedDark ? 'rgba(226,224,218,0.34)' : 'rgba(21,22,27,0.28)')
-                          : (resolvedDark ? 'rgba(220,219,216,0.085)' : 'rgba(21,22,27,0.075)')
-                      }
-                      strokeWidth={e.strong ? '0.16' : '0.09'}
-                    />
-                  ))}
-                  {SAMPLE_GRAPH_NODES.map((n, idx) => {
-                    const fill = resolvedDark
-                      ? (n.kind === 'episodic' ? '#6ca8e2'
-                        : n.kind === 'semantic' ? '#deb67a'
-                          : n.kind === 'procedural' ? '#9ea6b4'
-                            : '#bc98e2')
-                      : (n.kind === 'episodic' ? '#3066a4'
-                        : n.kind === 'semantic' ? '#a4722c'
-                          : n.kind === 'procedural' ? '#4c525e'
-                            : '#724e9a');
-                    const isPicked = idx === 1;
-                    return (
-                      <g key={n.id}>
-                        {resolvedDark && n.hub ? <circle cx={n.x} cy={n.y} r={n.r * 3.2} fill="url(#polyMindHalo)" /> : null}
-                        {isPicked ? (
-                          <>
-                            <circle cx={n.x} cy={n.y} r={n.r * 2.4} fill="none" stroke={resolvedDark ? '#60a5fa' : '#0066cf'} strokeWidth="0.18" opacity="0.28" />
-                            <circle cx={n.x} cy={n.y} r={n.r * 1.65} fill="none" stroke={resolvedDark ? '#60a5fa' : '#0066cf'} strokeWidth="0.2" opacity="0.92" />
-                          </>
-                        ) : null}
-                        <circle
-                          cx={n.x}
-                          cy={n.y}
-                          r={n.r}
-                          fill={fill}
-                          opacity={isPicked ? 0.98 : n.hub ? 0.9 : 0.72}
-                        />
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                {/* WP-87a style floating picked-memory card with elevated daylight shadow */}
-                {!isMobile ? (
-                  <div
-                    className="poly-mind-float-card"
-                    style={{
-                      position: 'absolute',
-                      right: 22,
-                      bottom: 22,
-                      width: 316,
-                      padding: '16px 18px',
-                      zIndex: 6,
-                    }}
-                  >
-                    <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>Semantic · strength 0.89</div>
-                    <p style={{ margin: '7px 0 10px', fontSize: '0.84375rem', lineHeight: 1.56, color: 'hsl(var(--mn-ink))' }}>
-                      Built the Mnemos connector so companions travel across Mac desktop, web, and iMessage with their own continuous memory.
-                    </p>
-                    <div style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.65625rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      67 days old · 9 linked memories
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : screen === 'journal' ? (
-              <div className="flex-1 overflow-y-auto">
-                <div className="luca-place-page" style={{ maxWidth: '46rem' }}>
-                  <div className="luca-place-page-head">
-                    <div className="luca-place-face-tile"><NotebookPen size={19} strokeWidth={1.65} /></div>
-                    <div>
-                      <h1 className="luca-place-title">Journal</h1>
-                      <p className="luca-place-sub">103 notes across journal, thoughts, dreams, reflections, and activity.</p>
-                    </div>
-                  </div>
-
-                  {/* Single unified search + filter bar (no longer duplicated in sidebar!) */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
-                    <div style={{ position: 'relative' }}>
-                      <Search
-                        size={14}
-                        strokeWidth={1.65}
-                        aria-hidden="true"
-                        style={{
-                          position: 'absolute',
-                          left: 12,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          color: 'hsl(var(--mn-ink-faint))',
-                          pointerEvents: 'none',
-                        }}
-                      />
-                      <input
-                        type="text"
-                        aria-label="Search journal"
-                        placeholder="Search Luca’s journal…"
-                        className="luca-rail-input"
-                        style={{ height: 36, paddingLeft: 34, fontSize: '0.84375rem', borderRadius: 10 }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {['all', 'journal', 'thoughts', 'dreams', 'insights', 'reflections', 'beliefs', 'activity'].map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          className="poly-seg-btn"
-                          aria-pressed={journalFilter === f}
-                          style={{
-                            height: 27,
-                            padding: '0 11px',
-                            fontSize: '0.75rem',
-                            textTransform: 'capitalize',
-                            background: journalFilter === f ? undefined : 'hsl(var(--mn-ink) / 0.04)',
-                          }}
-                          onClick={() => setJournalFilter(f)}
-                        >
-                          {f}
+                  <div className="poly-composer-veil" style={{ padding: '0 24px 12px' }}>
+                    <FiveLayerBottomEdge />
+                    <div className="poly-composer-veil__inner">
+                      <div className="cmp-pill" data-has-leading="true">
+                        <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
+                        <input type="text" className="cmp-input" aria-label="Message room" placeholder="Message room…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+                        <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <ArrowUp size={18} strokeWidth={2.05} />
                         </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="luca-place-section-label">
-                    Sunday, December 6 <span className="count">3 notes</span>
-                  </div>
-                  <div className="luca-place-plate">
-                    {[
-                      { kind: 'Reflection', time: '4:45 PM', title: 'Sat with a thought a little longer', body: 'Noticed that simplifying complex systems into plain words loses none of the technical depth underneath — it just stops making the reader carry the scaffolding.' },
-                      { kind: 'Dream', time: '6:12 AM', title: 'Glass over warm stone', body: 'When light hits a surface from above, a thin shadow says more about depth than a bright border ever can.' },
-                      { kind: 'Insight', time: '1:45 AM', title: 'One conversation across every door', body: 'Web, desktop, and iMessage feel calmer when they share one rail grammar and one continuous memory thread.' },
-                    ].map((entry, idx) => (
-                      <div key={idx} className="luca-place-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 5, padding: '14px 14px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="type-eyebrow" style={{ fontSize: '0.625rem' }}>{entry.kind}</span>
-                          <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-ghost))' }}>{entry.time}</span>
-                        </div>
-                        <div style={{ fontSize: '0.9375rem', fontWeight: 560, color: 'hsl(var(--mn-ink))' }}>{entry.title}</div>
-                        <p className="poly-journal-prose" style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.58, color: 'hsl(var(--mn-ink-muted))', maxWidth: '64ch' }}>{entry.body}</p>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : screen === 'agents' ? (
-              <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-                <div style={{ padding: '22px 28px 16px' }}>
-                  <div className="luca-place-page-head" style={{ marginBottom: 0 }}>
-                    <AgentFace id="anima" name="Anima" size={42} variant="tile" />
-                    <div>
-                      <h1 className="luca-place-title">Anima</h1>
-                      <p className="luca-place-sub">Active · 60 lived days · linked on iMessage & web</p>
-                    </div>
-                    <button type="button" className="luca-place-cta" onClick={() => setScreenAndUrl('chat-active')}>
-                      Talk
-                    </button>
-                  </div>
-                </div>
-                <div className="luca-tabs" role="tablist">
-                  {([
-                    { id: 'overview', label: 'Overview' },
-                    { id: 'identity', label: 'Identity & soul' },
-                    { id: 'channels', label: 'Channels' },
-                    { id: 'settings', label: 'Settings' },
-                  ] as const).map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="tab"
-                      className="luca-tab"
-                      data-active={agentTab === t.id ? 'true' : undefined}
-                      onClick={() => setAgentTab(t.id)}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex-1 overflow-y-auto">
-                  <div className="luca-place-page luca-place-page--tabbed">
-                    <div className="luca-place-section-label">Right now</div>
-                    <div className="luca-place-plate" style={{ padding: '16px 18px' }}>
-                      <p style={{ margin: 0, fontSize: '0.90625rem', lineHeight: 1.6, color: 'hsl(var(--mn-ink) / 0.9)' }}>
-                        keeping notes on octopus active sleep and small field observations from this week... quiet voice, lowercase when resting, connected to your shared memory archive.
-                      </p>
-                    </div>
-                    <div className="luca-place-section-label">What Anima runs on</div>
-                    <div className="luca-place-plate">
-                      <div className="luca-place-row" style={{ justifyContent: 'space-between' }}>
-                        <span style={{ color: 'hsl(var(--mn-ink-muted))' }}>Model</span>
-                        <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.78125rem' }}>claude-opus-4-7</span>
-                      </div>
-                      <div className="luca-place-row" style={{ justifyContent: 'space-between' }}>
-                        <span style={{ color: 'hsl(var(--mn-ink-muted))' }}>Memory</span>
-                        <span style={{ fontSize: '0.84375rem' }}>Polyphonic cloud · 2,977 engrams</span>
-                      </div>
-                      <div className="luca-place-row" style={{ justifyContent: 'space-between' }}>
-                        <span style={{ color: 'hsl(var(--mn-ink-muted))' }}>iMessage link</span>
-                        <span style={{ fontSize: '0.84375rem', color: 'var(--green-accent)' }}>Connected</span>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
+                          <Mic size={12.5} strokeWidth={1.6} />
+                          <span>3 minds listening</span>
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-            ) : screen === 'research' ? (
-              <div className="flex-1 overflow-y-auto">
-                <div className="luca-place-page luca-place-page--wide">
-                  <div className="luca-place-page-head">
-                    <div className="luca-place-face-tile"><FlaskConical size={19} strokeWidth={1.65} /></div>
-                    <div>
-                      <h1 className="luca-place-title">The Deep Well</h1>
-                      <p className="luca-place-sub">15 TB physics simulation benchmark catalog · pointer mode (0 GB ingested by default).</p>
-                    </div>
-                    <button type="button" className="luca-place-cta" onClick={() => setScreenAndUrl('chat-active')}>
-                      Ask Luca
-                    </button>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.1fr 1fr', gap: 14, alignItems: 'start' }}>
-                    <div className="luca-place-plate" style={{ padding: '12px 10px 8px' }}>
-                      <div className="type-eyebrow" style={{ fontSize: '0.625rem', padding: '0 10px 8px' }}>Ranked datasets</div>
-                      {[
-                        { name: 'Turbulent Radiative Layer 2D', meta: 'Astrophysics · 7.1 GB · HDF5' },
-                        { name: 'Active Matter 2D', meta: 'Soft matter · 51.3 GB · HDF5' },
-                        { name: 'Rayleigh–Bénard Convection', meta: 'Fluid dynamics · 342 GB · HDF5' },
-                        { name: 'MHD 64 (3D)', meta: 'Plasma · 5.2 TB · HDF5' },
-                      ].map((d, idx) => (
-                        <div key={d.name} className="luca-place-row" data-active={idx === 0 ? 'true' : undefined} style={{ justifyContent: 'space-between', padding: '11px 10px' }}>
-                          <div>
-                            <div style={{ fontSize: '0.875rem', fontWeight: 540 }}>{d.name}</div>
-                            <div style={{ fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>{d.meta}</div>
-                          </div>
-                          <ChevronRight size={14} style={{ opacity: 0.45 }} />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="luca-place-plate" style={{ padding: '16px 18px', gap: 10 }}>
-                      <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>Grounded truth card</div>
-                      <div style={{ fontSize: '1rem', fontWeight: 600 }}>Cooling-layer mixing velocity scaling</div>
-                      <p style={{ margin: 0, fontSize: '0.84375rem', lineHeight: 1.55, color: 'hsl(var(--mn-ink-muted))' }}>
-                        Streams single HDF5 trajectories directly from Hugging Face without downloading full benchmark archives.
-                      </p>
-                      <pre style={{ margin: '6px 0 0', padding: '10px 12px', borderRadius: 8, background: 'hsl(var(--mn-raised))', fontSize: '0.75rem', fontFamily: 'var(--font-mono-shell)', overflowX: 'auto' }}>
-                        {`from the_well.data import WellDataset\nds = WellDataset(well_base_path="hf://…")`}
-                      </pre>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, marginTop: 4, borderTop: '0.5px solid var(--luca-plate-rule)', fontFamily: 'var(--font-mono-shell)', fontSize: '0.65625rem', color: 'hsl(var(--mn-ink-ghost))' }}>
-                        <span>pointer · 0 GB stored</span>
-                        <span>verified HDF5 stream</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            ) : activeMnemosRoom !== null ? (
+              /* REAL V2 Mnemos Notebook Shell (At a glance, Memories + SpecimenFamily, WebGL2 Mind + OKLCH Wheel, Log, Hours, Beliefs, Questions, Journal, Notes, Shared, Carrying forward, Settings) */
+              <MnemosNotebookShell
+                room={activeMnemosRoom}
+                agentId="luca"
+                agentName="Luca"
+                bundle={activeMnemosRoom === 'mind' ? mindBundle : sampleBundle}
+                selectedMemoryId={selectedMemoryId}
+                onSelectMemory={setSelectedMemoryId}
+                onCorrectMemory={handleCorrectSampleMemory}
+                onForgetMemory={handleForgetSampleMemory}
+                onRoomChange={(nextRoom, itemId) => {
+                  if (itemId) setSelectedMemoryId(itemId);
+                  setScreenAndUrl(screenForMnemosRoom(nextRoom));
+                }}
+              />
+            ) : screen === 'agents-roster' ? (
+              /* REAL V2 Agents Roster */
+              <AgentsRosterView
+                previewData={sampleRoster}
+                onSelectAgent={(id) => {
+                  setActiveAgentId(id);
+                  setAgentTab('room');
+                  setScreenAndUrl('agent-room', { agent: id, tab: null });
+                }}
+                onNewMind={() => setScreenAndUrl('agent-room', { agent: 'luca' })}
+              />
+            ) : screen === 'agent-room' ? (
+              /* REAL V2 Agent Personal Room (1-bit iMessage ID Card + Sketchbook Replay Lightbox) */
+              <AgentRoomView
+                key={`${activeAgentId}:${agentTab}`}
+                agentId={activeAgentId}
+                previewData={sampleAgentRoom}
+                initialTab={agentTab}
+                onNavigateBack={() => setScreenAndUrl('agents-roster', { agent: null, tab: null })}
+                onTalk={() => setScreenAndUrl('chat-living-ink')}
+              />
             ) : screen === 'profile' ? (
-              <div className="flex flex-1 min-h-0 overflow-hidden">
-                <div className="flex-1 overflow-y-auto">
-                  <div className="luca-place-page luca-place-page--wide">
-                    <div className="luca-place-page-head">
-                      <div className="luca-place-face-tile"><User size={19} strokeWidth={1.65} /></div>
-                      <div>
-                        <h1 className="luca-place-title">Your portrait</h1>
-                        <p className="luca-place-sub">116 memories synthesized into 500 engrams · 12 recurring themes · 68% confidence.</p>
-                      </div>
+              /* Portrait Gate preview — locked calm progress plate (default) or unlocked */
+              <div className="flex-1 overflow-y-auto">
+                <div className="luca-place-page">
+                  <div className="luca-place-page-head">
+                    <div className="luca-place-face-tile"><User size={19} strokeWidth={1.65} /></div>
+                    <div>
+                      <h1 className="luca-place-title">Your portrait</h1>
+                      <p className="luca-place-sub">
+                        {portraitUnlocked
+                          ? 'Unlocked in the left rail · 116 memories synthesized across 12 themes.'
+                          : 'Appears in your sidebar once you have enough shared history.'}
+                      </p>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 14, marginBottom: 14 }}>
-                      <div className="luca-place-plate" style={{ padding: '18px 20px', gap: 12 }}>
-                        <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>I · Personality signature</div>
-                        {[
-                          ['Openness', 0.84],
-                          ['Conscientiousness', 0.72],
-                          ['Extraversion', 0.38],
-                          ['Agreeableness', 0.69],
-                          ['Emotional depth', 0.64],
-                        ].map(([label, val]) => (
-                          <div key={String(label)} style={{ display: 'grid', gridTemplateColumns: '128px 1fr 38px', alignItems: 'center', gap: 10, fontSize: '0.8125rem' }}>
-                            <span style={{ color: 'hsl(var(--mn-ink-muted))' }}>{label}</span>
-                            <div style={{ height: 4, borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.08)' }}>
-                              <div style={{ width: `${Math.round(Number(val) * 100)}%`, height: '100%', borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.56)' }} />
-                            </div>
-                            <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))', textAlign: 'right' }}>
-                              {Number(val).toFixed(2)}
-                            </span>
-                          </div>
-                        ))}
+                    <button
+                      type="button"
+                      className="luca-place-cta"
+                      onClick={() => setPortraitUnlocked((v) => !v)}
+                    >
+                      {portraitUnlocked ? 'Preview locked' : 'Unlock preview'}
+                    </button>
+                  </div>
+                  {!portraitUnlocked ? (
+                    <div className="luca-place-plate" style={{ padding: '24px 26px', gap: 14 }}>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 560, color: 'hsl(var(--mn-ink))' }}>
+                        Still gathering material
                       </div>
-                      <div className="luca-place-plate" style={{ padding: '18px 20px', gap: 10 }}>
-                        <div className="type-eyebrow" style={{ fontSize: '0.625rem' }}>II · Memory corpus · 24h rhythm</div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                          {[['116', 'Memories'], ['500', 'Engrams'], ['12', 'Themes'], ['68%', 'Confidence']].map(([v, k]) => (
-                            <div key={k}>
-                              <div style={{ fontSize: '1.25rem', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{v}</div>
-                              <div style={{ fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>{k}</div>
-                            </div>
-                          ))}
+                      <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.6, color: 'hsl(var(--mn-ink-muted))', maxWidth: '54ch' }}>
+                        Your portrait stays out of the way until Luca has real conversations to reflect back — 25 kept memories, or an imported chat archive.
+                      </p>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 360 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))', fontVariantNumeric: 'tabular-nums' }}>
+                          <span>11 / 25 memories</span>
+                          <span>44%</span>
                         </div>
-                        <div style={{ position: 'relative', width: '100%', height: 60, marginTop: 8 }}>
-                          <svg viewBox="0 0 240 58" preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block', overflow: 'visible' }}>
-                            <path
-                              d="M 0 50 L 92 50 Q 108 50 116 32 Q 124 8 132 32 Q 140 50 156 50 L 240 50"
-                              fill="hsl(var(--mn-ink) / 0.08)"
-                              stroke="hsl(var(--mn-ink) / 0.55)"
-                              strokeWidth="1.5"
-                              vectorEffect="non-scaling-stroke"
-                            />
-                          </svg>
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              position: 'absolute',
-                              right: -2,
-                              top: 'calc(50 / 58 * 100% - 3px)',
-                              width: 6,
-                              height: 6,
-                              borderRadius: 999,
-                              background: 'hsl(var(--mn-signal))',
-                              boxShadow: '0 0 0 3px hsl(var(--mn-signal) / 0.2)',
-                            }}
-                          />
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: 'var(--font-mono-shell)', fontSize: '0.59375rem', letterSpacing: '0.06em', color: 'hsl(var(--mn-ink-ghost))', paddingInline: 2 }}>
-                          <span>12a</span>
-                          <span>6a</span>
-                          <span>12p</span>
-                          <span>6p</span>
-                          <span>now</span>
+                        <div style={{ height: 5, borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.08)', overflow: 'hidden' }}>
+                          <div style={{ width: '44%', height: '100%', borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.62)' }} />
                         </div>
                       </div>
                     </div>
-                    <div className="luca-place-plate" style={{ padding: '20px 22px', marginBottom: 14 }}>
-                      <div className="type-eyebrow" style={{ fontSize: '0.625rem', marginBottom: 8 }}>III · Identity portrait</div>
+                  ) : (
+                    <div className="luca-place-plate" style={{ padding: '22px 24px' }}>
                       <p className="luca-reading" style={{ margin: 0, fontSize: '0.96875rem', lineHeight: 1.68, color: 'hsl(var(--mn-ink) / 0.9)', maxWidth: '62ch' }}>
                         You build quiet, exacting instruments where sophisticated engineering feels as natural as light hitting paper or glass. You judge work by real rendered presence rather than theory, and you return again and again to restraint, continuity, and honest companionship.
                       </p>
                     </div>
-                    <div className="luca-place-plate" style={{ padding: '16px 20px' }}>
-                      <div className="type-eyebrow" style={{ fontSize: '0.625rem', marginBottom: 10 }}>IV · Recurring themes</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {['synthesis · 20', 'Polyphonic · 11', 'OpenClaw · 8', 'design · 7', 'Mnemos · 5', 'AI agents · 4', 'continuity · 4'].map((tag) => (
-                          <span key={tag} style={{ padding: '4px 10px', borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.055)', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-muted))', fontFamily: 'var(--font-mono-shell)' }}>
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
             ) : (
-              /* Settings → Appearance preview */
+              /* Settings → Appearance preview (with Interface switcher + Empty stage backdrop picker) */
               <div className="flex-1 overflow-y-auto">
                 <div className="luca-place-page">
                   <div className="luca-place-page-head">
                     <div className="luca-place-face-tile"><Settings size={19} strokeWidth={1.65} /></div>
                     <div>
                       <h1 className="luca-place-title">Appearance</h1>
-                      <p className="luca-place-sub">Theme, outer frame material, empty chat stage, and reading comfort.</p>
+                      <p className="luca-place-sub">Interface version, mode, outer frame material, empty stage backdrop, and palettes.</p>
+                    </div>
+                  </div>
+
+                  <div className="luca-place-section-label">Interface</div>
+                  <div className="luca-place-plate" style={{ padding: '6px 14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap' }}>
+                      <div>
+                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Interface version</div>
+                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Switch between the new desktop shell and Classic anytime</div>
+                      </div>
+                      <div className="poly-seg-track">
+                        {([['desktop', 'New'], ['classic', 'Classic']] as Array<[ShellVersion, string]>).map(([id, label]) => (
+                          <button
+                            key={id}
+                            type="button"
+                            className="poly-seg-btn"
+                            aria-pressed={id === 'desktop'}
+                            onClick={() => handleShellSwitch(id)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -1659,7 +2067,7 @@ export default function ShellPreviewHarness() {
                       <div>
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Frame</div>
                         <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                          {frame === 'glass' ? 'Translucent glass L-frame over a blurred horizon' : resolvedDark ? 'Solid black frame' : 'Solid paper frame'}
+                          {frame === 'glass' ? 'Translucent glass L-frame over a drifting horizon' : resolvedDark ? 'Solid black frame' : 'Solid paper frame'}
                         </div>
                       </div>
                       <div className="poly-seg-track">
@@ -1670,10 +2078,23 @@ export default function ShellPreviewHarness() {
                         ))}
                       </div>
                     </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: isMobile ? 'wrap' : 'nowrap', borderBottom: '0.5px solid var(--luca-plate-rule)' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty stage backdrop</div>
+                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Subtle reactive liquid field behind empty chat</div>
+                      </div>
+                      <div className="poly-seg-track" style={{ flex: 'none' }}>
+                        {([['liquid', 'Black liquid'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => (
+                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={emptyStageBg === id} onClick={() => setEmptyStageBg(id)}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap' }}>
                       <div>
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty chat centerpiece</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Over the subtle topographic contour field</div>
+                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Particle field or minimal companion eyes</div>
                       </div>
                       <div className="poly-seg-track">
                         {([['orb', 'Particle orb'], ['eyes', 'Minimal eyes']] as Array<[EmptyCenterpiece, string]>).map(([id, label]) => (
@@ -1734,15 +2155,16 @@ export default function ShellPreviewHarness() {
         </div>
       </div>
 
-      {/* Mobile Companion Bottom Bar (<768px) */}
+      {/* Mobile Companion Bottom Bar (<768px) — 3 core places + Portrait when unlocked */}
       {isMobile ? (
         <nav className="poly-mobile-tabbar" aria-label="Mobile navigation">
           {[
             { id: 'chat-empty' as PreviewScreen, key: 'chats', label: 'Chats', icon: MessagesSquare },
-            { id: 'agents' as PreviewScreen, key: 'agents', label: 'Agents', icon: Bot },
-            { id: 'memory-overview' as PreviewScreen, key: 'memory', label: 'Memory', icon: NotebookText },
-            { id: 'research' as PreviewScreen, key: 'research', label: 'Research', icon: FlaskConical },
-            { id: 'profile' as PreviewScreen, key: 'profile', label: 'You', icon: User },
+            { id: 'agents-roster' as PreviewScreen, key: 'agents', label: 'Agents', icon: Bot },
+            { id: 'mnemos-glance' as PreviewScreen, key: 'memory', label: 'Memory', icon: NotebookText },
+            ...(portraitUnlocked
+              ? [{ id: 'profile' as PreviewScreen, key: 'profile', label: 'You', icon: User }]
+              : []),
           ].map((t) => {
             const Icon = t.icon;
             const active = activePlace === t.key;
