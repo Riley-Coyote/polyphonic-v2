@@ -1,0 +1,726 @@
+/* ==========================================================================
+ * THE MIND — FULL-BLEED WEBGL2 STAGE (WP-50, WP-87a Daylight Ink, WP-87b Wheel)
+ * Strictly scoped under `[data-luca-shell] .poly-mind-stage` so zero rules
+ * ever leak into Classic mode or sibling rooms.
+ * ========================================================================== */
+
+[data-luca-shell] .poly-mind-stage {
+  background-color: hsl(var(--mn-surface));
+  color: hsl(var(--mn-ink));
+  container: poly-mind / inline-size;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  height: 100%;
+  isolation: isolate;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  position: relative;
+  width: 100%;
+}
+
+[data-luca-shell] .poly-mind-stage[data-shown='false'] {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* Full-bleed picture surface underneath the transparent head & floating plate. */
+[data-luca-shell] .poly-mind-stage .poly-mind-body {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  width: 100%;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-canvas-layer {
+  inset: 0;
+  overflow: hidden;
+  position: absolute;
+  z-index: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-host {
+  inset: 0;
+  position: absolute;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-frame {
+  border: 0;
+  display: block;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  width: 100%;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-frame[data-drawn] {
+  opacity: 1;
+}
+
+/* WP-87a "Ink by day": flips darkroom scene into sumi-e ink on Paper and trims
+ * saturation (`--mind-trim` defaults to 0.4 and eases toward 1 as colour rises). */
+[data-luca-shell] .poly-mind-stage .poly-mind-frame[data-ink] {
+  filter: invert(1) hue-rotate(180deg) saturate(var(--mind-trim, 0.4));
+}
+
+/* Re-apply fixed-origin card grain over the iframe so canvas and card fuse into
+ * one seamless surface. */
+[data-luca-shell] .poly-mind-stage .poly-mind-host:has(.poly-mind-frame)::after {
+  background-attachment: fixed;
+  background-image: var(--mn-card-finish, none);
+  background-position: 0 0;
+  background-size: 256px 256px;
+  content: '';
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+/* Seamless 2D fallback layer (replaces WebGL iframe when GPU returns `cannot`). */
+[data-luca-shell] .poly-mind-stage .poly-mind-fallback {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  inset: 0;
+  min-height: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-fallback > * {
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-fallback .poly-mind-graph-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+/* Hide GraphTab's duplicate top-left title so MindStage's transparent head stays
+ * the single header in 2D fallback mode. */
+[data-luca-shell]
+  .poly-mind-stage
+  .poly-mind-fallback
+  .poly-mind-graph-host
+  > div
+  > div:first-child
+  > span:first-child {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-fallback-canvas {
+  display: block;
+  height: 100%;
+  touch-action: none;
+  width: 100%;
+}
+
+/* Quiet centered line (while building first frame, empty mind, or no fallback). */
+[data-luca-shell] .poly-mind-stage .poly-mind-note {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.875rem;
+  left: 50%;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 420px;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 48px);
+  z-index: 1;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-note :is(a, button) {
+  pointer-events: auto;
+}
+
+/* ── Transparent pointer-through header overlay ────────────────────────── */
+[data-luca-shell] .poly-mind-stage .poly-mind-head-axis {
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 28px 32px 0;
+  pointer-events: none;
+  position: relative;
+  width: 100%;
+  z-index: 2;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-body::before,
+[data-luca-shell] .poly-mind-stage .poly-mind-body::after {
+  content: '';
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 2;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-body::before {
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-surface) / 0.88) 0%,
+    hsl(var(--mn-surface) / 0.52) 56%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
+  height: 112px;
+  top: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-body::after {
+  background: linear-gradient(
+    to top,
+    hsl(var(--mn-surface) / 0.86) 0%,
+    hsl(var(--mn-surface) / 0.42) 58%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
+  bottom: 0;
+  height: 76px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  pointer-events: none;
+  position: relative;
+}
+
+[data-luca-shell] .poly-mind-stage[data-has-ink] .poly-mind-head {
+  padding-inline-end: 36px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-head :is(a, button) {
+  pointer-events: auto;
+}
+
+/* Tile anchors against title + first line so wrapped lines grow downward only. */
+[data-luca-shell] .poly-mind-stage .poly-mind-face {
+  align-items: center;
+  align-self: flex-start;
+  background: var(--pane, hsl(var(--mn-ink) / 0.045));
+  border-radius: 10px;
+  box-shadow: var(--pane-lit, inset 0 0.5px 0 rgb(255 255 255 / 0.08));
+  color: hsl(var(--mn-ink));
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  justify-content: center;
+  margin-top: calc((2.86875rem - 40px) / 2);
+  width: 40px;
+}
+
+[data-luca-shell] .poly-mind-stage[data-day] .poly-mind-face {
+  background: hsl(var(--mn-ink) / 0.045);
+  box-shadow: none;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-head-copy {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-title {
+  color: hsl(var(--mn-ink));
+  font-family: var(--mn-display, var(--font-ui));
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-state {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  margin: 3px 0 0;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-head-named {
+  color: hsl(var(--mn-ink));
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Crisp dark-mode text halo (2/4/6px soft halo in card floor colour). */
+[data-luca-shell] .poly-mind-stage :is(.poly-mind-title, .poly-mind-state) {
+  text-shadow:
+    0 0 2px hsl(var(--mn-surface)),
+    0 0 4px hsl(var(--mn-surface)),
+    0 0 6px hsl(var(--mn-surface));
+}
+
+/* Daylight stroke casing: 2px solid floor-colour outline knocked behind fill
+ * (`paint-order: stroke fill`) + soft outer halo, matching printed map labels. */
+[data-luca-shell]
+  .poly-mind-stage[data-day]
+  :is(.poly-mind-title, .poly-mind-state) {
+  -webkit-text-stroke: 2px hsl(var(--mn-surface));
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 4px hsl(var(--mn-surface)),
+    0 0 6px hsl(var(--mn-surface));
+}
+
+/* Quiet underlined inline link (shared across head, picked card, and wheel). */
+[data-luca-shell] .poly-mind-stage .poly-mind-link {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration-color: hsl(var(--mn-ink) / 0.28);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-link:hover {
+  color: hsl(var(--mn-ink));
+  text-decoration-color: hsl(var(--mn-ink) / 0.6);
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-link:focus-visible {
+  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline-offset: 2px;
+}
+
+/* ── Floating opaque picked-memory plate (WP-87a) ────────────────────────
+ * Wide (> 860px): 320px floating plate on the right matching 04-mind-picked-light.png.
+ * Narrow (<= 860px): wide bottom card with 72px drawing left and ordered fallback
+ * (a: above strip -> b: strip fades 160ms -> c: mark drops -> inner scroll w/ 16px masks). */
+[data-luca-shell] .poly-mind-stage .poly-mind-ground {
+  background-attachment: fixed, scroll;
+  background-color: hsl(var(--mn-surface));
+  background-image:
+    var(--mn-card-finish, none),
+    linear-gradient(
+      var(--luca-plate-fill, hsl(var(--mn-ink) / 0.028)),
+      var(--luca-plate-fill, hsl(var(--mn-ink) / 0.028))
+    );
+  background-position: 0 0;
+  background-size:
+    256px 256px,
+    auto;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0.5px 0 var(--luca-plate-edge, hsl(var(--mn-ink) / 0.06)),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.05);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - var(--mind-top, 92px) - var(--mind-bottom, 20px));
+  position: absolute;
+  right: var(--mind-pad-right, 28px);
+  top: var(--mind-top, 92px);
+  width: 320px;
+  z-index: 3;
+}
+
+[data-luca-shell] .poly-mind-stage[data-day] .poly-mind-ground {
+  background-image: linear-gradient(
+    hsl(var(--mn-ink) / 0.026),
+    hsl(var(--mn-ink) / 0.026)
+  );
+  box-shadow:
+    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.055),
+    0 1px 2px hsl(var(--mn-ink) / 0.04);
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-picked {
+  align-content: start;
+  background: none;
+  box-shadow: none;
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-picked:focus {
+  outline: none;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-picked[data-fade-top] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent, #000 16px);
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-picked[data-fade-bottom] {
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 16px);
+  mask-image: linear-gradient(to top, transparent, #000 16px);
+}
+
+[data-luca-shell]
+  .poly-mind-stage
+  .poly-mind-picked[data-fade-top][data-fade-bottom] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 16px,
+    #000 calc(100% - 16px),
+    transparent
+  );
+}
+
+/* Ephemeral offscreen clone measured once to decide narrow panel mode a/b/c. */
+[data-luca-shell] .poly-mind-stage .poly-mind-picked.poly-mind-sizer {
+  left: 0;
+  max-height: none;
+  overflow: visible;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  visibility: hidden;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-drawing {
+  color: hsl(var(--mn-ink));
+  flex: none;
+  height: 112px;
+  justify-self: start;
+  width: 112px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-drawing > canvas {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-words {
+  color: hsl(var(--mn-ink));
+  display: grid;
+  font-family: var(--font-reading);
+  font-size: 0.875rem;
+  gap: 8px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-words > p {
+  margin: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-parts {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  margin: 6px 0 0;
+  text-wrap: balance;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-ways {
+  color: hsl(var(--mn-ink-muted));
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+/* ── Narrow container layout (<= 860px, ordered fallback a -> b -> c) ─── */
+@container poly-mind (max-width: 860px) {
+  [data-luca-shell] .poly-mind-stage .poly-mind-ground {
+    bottom: var(--mind-bottom, 20px);
+    left: var(--mind-left, 28px);
+    max-height: max(
+      96px,
+      min(40%, calc(100% - var(--mind-under, 50%) - var(--mind-bottom, 20px)))
+    );
+    right: var(--mind-right, 28px);
+    top: auto;
+    width: auto;
+  }
+
+  [data-luca-shell]
+    .poly-mind-stage:is([data-panel='b'], [data-panel='c'])
+    .poly-mind-ground {
+    bottom: 20px;
+    max-height: max(
+      96px,
+      min(40%, calc(100% - var(--mind-under, 50%) - 20px))
+    );
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-picked {
+    column-gap: 16px;
+    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    padding: 16px 18px;
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-picked > * {
+    grid-column: 2;
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-picked > .poly-mind-drawing {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    height: 72px;
+    width: 72px;
+  }
+
+  [data-luca-shell]
+    .poly-mind-stage[data-panel='c']
+    .poly-mind-picked:not(.poly-mind-sizer) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-luca-shell]
+    .poly-mind-stage[data-panel='c']
+    .poly-mind-picked:not(.poly-mind-sizer)
+    > * {
+    grid-column: 1;
+  }
+
+  [data-luca-shell]
+    .poly-mind-stage[data-panel='c']
+    .poly-mind-picked:not(.poly-mind-sizer)
+    > .poly-mind-drawing {
+    display: none;
+  }
+}
+
+@container poly-mind (max-width: 560px) {
+  [data-luca-shell] .poly-mind-stage .poly-mind-head-axis {
+    padding: 20px 16px 0;
+  }
+}
+
+/* ── WP-87b OKLCH Ink Well & Borderless Frosted 168px Popover ─────────── */
+[data-luca-shell] .poly-mind-stage .poly-mind-ink-place {
+  pointer-events: auto;
+  position: absolute;
+  right: calc(var(--mind-pad-right, 28px) - 7px);
+  top: calc(var(--mind-name-mid, 41px) - 14px);
+  z-index: 4;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-ink-well {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  display: flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  width: 28px;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-ink-well:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 0;
+}
+
+[data-luca-shell] .poly-mind-stage .poly-mind-ink-well-disc {
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 2px hsl(var(--mn-surface)),
+    0 0 0 2.5px hsl(var(--mn-ink) / 0.18);
+  display: block;
+  height: 14px;
+  transition: transform 140ms var(--motion-ease-standard, ease);
+  width: 14px;
+}
+
+[data-luca-shell]
+  .poly-mind-stage
+  .poly-mind-ink-well:hover
+  .poly-mind-ink-well-disc {
+  transform: scale(1.1);
+}
+
+[data-luca-shell] .poly-mind-ink-popover {
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+  background: color-mix(in srgb, hsl(var(--mn-raised)) 82%, transparent);
+  border: 0;
+  border-radius: 14px;
+  box-shadow:
+    inset 0 0.5px 0 hsl(var(--mn-ink) / 0.12),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
+    0 14px 36px rgb(0 0 0 / 0.42);
+  color: hsl(var(--mn-ink));
+  outline: none;
+  padding: 12px;
+  transform-origin: var(--radix-popover-content-transform-origin, top right);
+  width: auto;
+  z-index: 60;
+}
+
+[data-luca-shell] .poly-mind-ink-popover[data-day] {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.85),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
+    0 12px 32px hsl(var(--mn-ink) / 0.14);
+}
+
+[data-luca-shell] .poly-mind-ink-popover[data-state='open'] {
+  animation: poly-mind-pop-in 160ms var(--motion-ease-standard, ease) both;
+}
+
+[data-luca-shell] .poly-mind-ink-popover[data-state='closed'] {
+  animation: poly-mind-pop-out 110ms ease-in both;
+}
+
+@keyframes poly-mind-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes poly-mind-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-luca-shell] .poly-mind-ink-popover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: hsl(var(--mn-raised));
+  }
+
+  [data-luca-shell] .poly-mind-ink-popover[data-day] {
+    background: hsl(var(--mn-surface));
+  }
+}
+
+[data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-wheel {
+  display: grid;
+  gap: 10px;
+  width: 168px;
+}
+
+[data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-disc {
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.14);
+  cursor: crosshair;
+  height: 168px;
+  outline: none;
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  width: 168px;
+}
+
+[data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-disc-paint {
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+/* 16px knob cased in card surface; tracks pointer 1:1 while held and settles on
+ * the shell's line spring when released (<1% overshoot). */
+[data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-knob {
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 2px hsl(var(--mn-surface)),
+    0 0 0 2.5px hsl(var(--mn-ink) / 0.32),
+    0 1px 3px rgb(0 0 0 / 0.18);
+  height: 16px;
+  left: calc(50% - 8px);
+  pointer-events: none;
+  position: absolute;
+  top: calc(50% - 8px);
+  transition: transform 600ms
+    var(--motion-ease-line, cubic-bezier(0.2, 0.8, 0.2, 1));
+  width: 16px;
+}
+
+[data-luca-shell]
+  .poly-mind-ink-popover
+  .poly-mind-ink-disc[data-held]
+  .poly-mind-ink-knob {
+  transition: none;
+}
+
+[data-luca-shell]
+  .poly-mind-ink-popover
+  .poly-mind-ink-disc:focus-visible
+  .poly-mind-ink-knob {
+  box-shadow:
+    0 0 0 2px hsl(var(--mn-surface)),
+    0 0 0 4px hsl(var(--ring));
+}
+
+[data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-caption {
+  align-items: baseline;
+  color: hsl(var(--mn-ink-muted));
+  display: flex;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  justify-content: space-between;
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* ── Reduced motion ────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-luca-shell] .poly-mind-stage .poly-mind-frame,
+  [data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-knob,
+  [data-luca-shell] .poly-mind-stage .poly-mind-ink-well-disc {
+    transition: none;
+  }
+
+  [data-luca-shell] .poly-mind-ink-popover[data-state='open'],
+  [data-luca-shell] .poly-mind-ink-popover[data-state='closed'] {
+    animation: none;
+  }
+}

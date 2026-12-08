@@ -1,0 +1,2079 @@
+/* ==========================================================================
+ * MNEMOS NOTEBOOK & READING ROOMS — POLYPHONIC BETA.14 + MCP NOTEBOOK
+ *
+ * Strictly scoped under `[data-luca-shell] .poly-mnemos` and
+ * `[data-luca-shell] .poly-mnemos-rail` so zero rules leak into Classic.
+ *
+ * Visual rules:
+ * - Zero divider hairlines; structure comes from 4px rhythm, space, and
+ *   borderless tonal plates (`--pane`).
+ * - `-12px` plate bleed (`--bleed`) keeps text flush with headings above it.
+ * - Zero vertical left-side accent bars (`border-left`).
+ * - Newsreader ONLY on `.t-own` (titles the mind wrote itself); never put the
+ *   substring `serif` in `.t-own` class names (`shell-tokens.css` resets it).
+ * - Silkscreen ONLY on `.poly-mnemos-mark` (10px tracked mark, if shown).
+ * - JetBrains Mono ONLY on instrument readings & machine facts.
+ * ========================================================================== */
+
+[data-luca-shell] .poly-mnemos {
+  --mn-sans: var(--font-reading, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  --mn-display: 'Inter Tight', var(--font-ui, 'Instrument Sans', 'Inter', sans-serif);
+  --mn-own: 'Newsreader', Georgia, serif;
+  --mn-mono: 'JetBrains Mono', var(--font-mono-shell, ui-monospace, Menlo, monospace);
+  --mn-mark-font: 'Silkscreen', ui-monospace, monospace;
+
+  /* Borderless tonal plates */
+  --pane: rgb(255 255 255 / 0.028);
+  --pane-hover: rgb(255 255 255 / 0.052);
+  --pane-selected: rgb(255 255 255 / 0.085);
+  --pane-press: rgb(255 255 255 / 0.11);
+  --pane-nested: rgb(255 255 255 / 0.024);
+  --pane-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.065);
+  --field: rgb(255 255 255 / 0.055);
+  --field-hover: rgb(255 255 255 / 0.08);
+  --btn: rgb(255 255 255 / 0.095);
+  --btn-hover: rgb(255 255 255 / 0.145);
+  --btn-press: rgb(255 255 255 / 0.07);
+  --btn-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.08);
+  --main-bg: #ededed;
+  --main-hover: #ffffff;
+  --main-press: #d4d4d4;
+  --main-ink: #080808;
+  --main-lit: inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --track: rgb(255 255 255 / 0.2);
+
+  /* Inks following active shell palette */
+  --ink-1: hsl(var(--mn-ink));
+  --ink-2: hsl(var(--mn-ink-muted));
+  --ink-3: hsl(var(--mn-ink-faint));
+  --ink-4: hsl(var(--mn-ink-ghost));
+  --signal: #6d93c9;
+  --danger: #d93036;
+
+  /* Herbarium engraving inks (--fig-paper omitted so `paperOf()` resolves opaque floor/card) */
+  --fig-ink: 236, 236, 236;
+  --fig-signal: #6d93c9;
+
+  /* 4px rhythm & geometry */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --r: 12px;
+  --r-m: 10px;
+  --r-s: 8px;
+  --bleed: 12px;
+  --quick: 160ms;
+  --spring: linear(
+    0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%,
+    1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
+    1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%,
+    0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1
+  );
+
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  color: var(--ink-1);
+  font-family: var(--mn-sans);
+  font-feature-settings: "cv05" 1;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+
+[data-luca-shell]:not(.dark) .poly-mnemos {
+  --pane: rgb(0 0 0 / 0.042);
+  --pane-hover: rgb(0 0 0 / 0.062);
+  --pane-selected: rgb(0 0 0 / 0.085);
+  --pane-press: rgb(0 0 0 / 0.11);
+  --pane-nested: rgb(0 0 0 / 0.028);
+  --pane-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.65);
+  --field: rgb(0 0 0 / 0.048);
+  --field-hover: rgb(0 0 0 / 0.072);
+  --btn: rgb(0 0 0 / 0.068);
+  --btn-hover: rgb(0 0 0 / 0.105);
+  --btn-press: rgb(0 0 0 / 0.05);
+  --btn-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.55);
+  --main-bg: #0a0a0a;
+  --main-hover: #262626;
+  --main-press: #000000;
+  --main-ink: #ffffff;
+  --main-lit: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --track: rgb(0 0 0 / 0.18);
+  --signal: #2a62c4;
+  --danger: #d02c32;
+  --fig-ink: 16, 16, 16;
+  --fig-signal: #2a62c4;
+}
+
+/* ── Unified Beta.14 Rail additions ─────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-rail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+[data-luca-shell] .poly-mnemos-rail-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 6px 12px;
+  position: relative;
+  isolation: isolate;
+}
+
+[data-luca-shell] .poly-mnemos-rail-head {
+  margin: 0 0 12px;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 26px 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  position: relative;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind:hover {
+  background: hsl(var(--mn-ink) / 0.05);
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind-name {
+  font-family: var(--font-ui, 'Instrument Sans', sans-serif);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind-state {
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: hsl(var(--mn-ink-faint));
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  text-wrap: pretty;
+  margin-top: 1px;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind-who {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: hsl(var(--mn-ink-faint));
+  opacity: 0.85;
+  white-space: normal;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind-chev {
+  position: absolute;
+  right: 8px;
+  top: 9px;
+  color: hsl(var(--mn-ink-faint));
+  transition: transform 160ms ease;
+}
+
+[data-luca-shell] .poly-mnemos-rail-mind[aria-expanded="true"] .poly-mnemos-rail-mind-chev {
+  transform: rotate(180deg);
+}
+
+[data-luca-shell] .poly-mnemos-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+[data-luca-shell] .poly-mnemos-rail-gap {
+  height: 14px;
+  flex: none;
+}
+
+[data-luca-shell] .poly-mnemos-rail-foot {
+  margin-top: auto;
+  padding: 12px 0 2px;
+}
+
+[data-luca-shell] .poly-mnemos-rail-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--mn-signal));
+  flex: none;
+  margin-right: 4px;
+}
+
+[data-luca-shell] .poly-mnemos-rail-count {
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  padding-left: 8px;
+  flex: none;
+}
+
+/* Tiny optional Silkscreen mark (ONLY place Silkscreen may ever appear) */
+[data-luca-shell] .poly-mnemos-mark {
+  font-family: var(--mn-mark-font);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* ── Main scrolling page shell & axis ───────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+[data-luca-shell] .poly-mnemos-axis {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 32px 64px;
+  container: mnemos-axis / inline-size;
+}
+
+[data-luca-shell] .poly-mnemos-axis--memories {
+  max-width: 1180px;
+}
+
+[data-luca-shell] .poly-mnemos-axis--reading {
+  max-width: 760px;
+}
+
+[data-luca-shell] .poly-mnemos-mind-fill {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Header (matching 01-board-dark.png / 02-board-light.png) */
+[data-luca-shell] .poly-mnemos-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+[data-luca-shell] .poly-mnemos-head-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex: none;
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-head-title {
+  margin: 0;
+  font-family: var(--mn-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-head-sub {
+  margin: 2px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-inline-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--mn-ink) / 0.28);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: color var(--quick) ease, text-decoration-color var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-inline-link:hover {
+  color: var(--ink-1);
+  text-decoration-color: hsl(var(--mn-ink) / 0.6);
+}
+
+/* Mind-authored title voice — Newsreader opsz (NEVER use "serif" in class name) */
+[data-luca-shell] .poly-mnemos .t-own {
+  font-family: var(--mn-own);
+  font-optical-sizing: auto;
+  font-variation-settings: "opsz" 24;
+  font-weight: 450;
+  letter-spacing: -0.012em;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-quiet {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+[data-luca-shell] .poly-mnemos-faint {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-empty {
+  padding: 36px 0;
+  max-width: 48ch;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+[data-luca-shell] .poly-mnemos-note-k {
+  margin: 0 0 24px;
+  max-width: 66ch;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* ── Buttons with --spring wobble ───────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--btn);
+  box-shadow: var(--btn-lit);
+  color: var(--ink-1);
+  font-family: var(--mn-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--quick) ease,
+    color var(--quick) ease,
+    opacity var(--quick) ease,
+    transform 460ms var(--spring);
+}
+
+[data-luca-shell] .poly-mnemos-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+}
+
+[data-luca-shell] .poly-mnemos-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  background: var(--btn-press);
+  transition: background var(--quick) ease, transform 70ms ease-out;
+}
+
+[data-luca-shell] .poly-mnemos-btn--main {
+  background: var(--main-bg);
+  color: var(--main-ink);
+  box-shadow: var(--main-lit);
+}
+
+[data-luca-shell] .poly-mnemos-btn--main:hover:not(:disabled) {
+  background: var(--main-hover);
+}
+
+[data-luca-shell] .poly-mnemos-btn--main:active:not(:disabled) {
+  background: var(--main-press);
+}
+
+[data-luca-shell] .poly-mnemos-btn--danger {
+  background: var(--danger);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+
+[data-luca-shell] .poly-mnemos-btn--danger:hover:not(:disabled) {
+  background: var(--danger);
+  opacity: 0.9;
+}
+
+[data-luca-shell] .poly-mnemos-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+[data-luca-shell] .poly-mnemos-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--btn);
+  box-shadow: var(--btn-lit);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--quick) ease,
+    color var(--quick) ease,
+    transform 460ms var(--spring);
+}
+
+[data-luca-shell] .poly-mnemos-icon-btn:hover:not(:disabled) {
+  background: var(--btn-hover);
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+  transition: transform 70ms ease-out;
+}
+
+[data-luca-shell] .poly-mnemos-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  transform: none;
+}
+
+/* ── Shared borderless plate & grouped list rows ────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-plate {
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  border-radius: var(--r);
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-luca-shell] .poly-mnemos-plate-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  width: calc(100% + 8px);
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-luca-shell] .poly-mnemos-plate-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition: color var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-plate-more {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+  transition: color var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-plate-head:hover .poly-mnemos-plate-title {
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-plate-head:hover .poly-mnemos-plate-more {
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-group-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-group-count {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-group-plate {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  display: grid;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-group-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 14px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  text-align: left;
+  color: var(--ink-1);
+  cursor: pointer;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-group-row:hover {
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-group-row[aria-current="true"] {
+  background: var(--pane-selected);
+}
+
+[data-luca-shell] .poly-mnemos-group-row--static {
+  cursor: default;
+}
+
+[data-luca-shell] .poly-mnemos-group-row--static:hover {
+  background: transparent;
+}
+
+[data-luca-shell] .poly-mnemos-group-row-title {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-1);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+[data-luca-shell] .poly-mnemos-group-row-summary {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-group-row-note {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── At a glance: WP-49 3-row / 4-track borderless bento ────────────────── */
+
+[data-luca-shell] .poly-mnemos-board-wrap {
+  container: mnemos-board / inline-size;
+}
+
+[data-luca-shell] .poly-mnemos-board {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "wait"
+    "hours"
+    "day"
+    "memory"
+    "beliefs"
+    "made"
+    "asks"
+    "journal"
+    "carry";
+}
+
+@container mnemos-board (min-width: 560px) {
+  [data-luca-shell] .poly-mnemos-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "wait wait"
+      "hours day"
+      "memory memory"
+      "beliefs made"
+      "asks journal"
+      "carry carry";
+  }
+}
+
+@container mnemos-board (min-width: 860px) {
+  [data-luca-shell] .poly-mnemos-board {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "wait wait hours day"
+      "memory memory beliefs made"
+      "asks journal carry carry";
+  }
+}
+
+[data-luca-shell] .poly-mnemos-board-wait { grid-area: wait; }
+[data-luca-shell] .poly-mnemos-board-hours { grid-area: hours; }
+[data-luca-shell] .poly-mnemos-board-day { grid-area: day; }
+[data-luca-shell] .poly-mnemos-board-memory { grid-area: memory; }
+[data-luca-shell] .poly-mnemos-board-beliefs { grid-area: beliefs; }
+[data-luca-shell] .poly-mnemos-board-made { grid-area: made; }
+[data-luca-shell] .poly-mnemos-board-asks { grid-area: asks; }
+[data-luca-shell] .poly-mnemos-board-journal { grid-area: journal; }
+[data-luca-shell] .poly-mnemos-board-carry { grid-area: carry; }
+
+[data-luca-shell] .poly-mnemos-wait-q {
+  margin: 2px 0 4px;
+  font-size: 1rem;
+  line-height: 1.48;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-wait-label {
+  font-size: 0.75rem;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-wait-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+[data-luca-shell] .poly-mnemos-wait-input {
+  height: 40px;
+  border-radius: var(--r-m);
+  background: var(--field);
+  border: 0;
+  padding: 0 12px;
+  color: var(--ink-1);
+  font-size: 0.875rem;
+  min-width: 0;
+  outline: none;
+}
+
+[data-luca-shell] .poly-mnemos-wait-input::placeholder {
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-wait-input:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+[data-luca-shell] .poly-mnemos-cut {
+  position: relative;
+  overflow: hidden;
+  line-height: 1.5;
+  max-height: calc(var(--cut-lines, 4) * 1.5em);
+}
+
+[data-luca-shell] .poly-mnemos-cut--fade {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.8em), transparent);
+}
+
+[data-luca-shell] .poly-mnemos-day-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  max-height: 11.5rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+}
+
+[data-luca-shell] .poly-mnemos-day-list--short {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+[data-luca-shell] .poly-mnemos-day-item {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-day-item:hover {
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-day-meta {
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-day-text {
+  font-size: 0.84375rem;
+  line-height: 1.42;
+  color: var(--ink-1);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Memory plate: right-aligned big count matching 01-board-dark.png */
+[data-luca-shell] .poly-mnemos-mem-figure {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-mem-count {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 7px;
+  margin: 0;
+}
+
+[data-luca-shell] .poly-mnemos-mem-count strong {
+  font-family: var(--mn-display);
+  font-size: 2.375rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-mem-count span {
+  font-size: 0.84375rem;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-strip {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+[data-luca-shell] .poly-mnemos-ticks {
+  display: grid;
+  grid-template-columns: repeat(182, minmax(0, 1fr));
+  align-items: center;
+  height: 2.625rem;
+}
+
+[data-luca-shell] .poly-mnemos-ticks > span {
+  width: 2px;
+  border-radius: 1px;
+  justify-self: center;
+  background: hsl(var(--mn-ink) / 0.64);
+}
+
+[data-luca-shell] .poly-mnemos-ticks > span[data-count="0"] {
+  width: 1.5px;
+  height: 1.5px;
+  border-radius: 50%;
+  background: hsl(var(--mn-ink) / 0.16);
+}
+
+[data-luca-shell] .poly-mnemos-months {
+  position: relative;
+  height: 1rem;
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-months > span {
+  position: absolute;
+  top: 0;
+  line-height: 1rem;
+  white-space: nowrap;
+  transform: translateX(-2px);
+}
+
+/* Beliefs sticks slider */
+[data-luca-shell] .poly-mnemos-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 58px;
+  padding: 2px 2px 0;
+  border-radius: 2px;
+  background: linear-gradient(to top, hsl(var(--mn-ink) / 0.14) 1px, transparent 1px);
+  overflow: hidden;
+  outline: none;
+}
+
+[data-luca-shell] .poly-mnemos-bars:focus-visible {
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.45);
+}
+
+[data-luca-shell] .poly-mnemos-bars > span {
+  flex: 0 0 3px;
+  border-radius: 1.5px 1.5px 0 0;
+  background: hsl(var(--mn-ink) / 0.24);
+  cursor: pointer;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-bars > span[data-on="true"] {
+  background: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-belief-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-mnemos-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+[data-luca-shell] .poly-mnemos-step:hover:not(:disabled) {
+  background: var(--pane-hover);
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Made lately square thumbnails */
+[data-luca-shell] .poly-mnemos-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 17.5rem;
+}
+
+[data-luca-shell] .poly-mnemos-thumb {
+  aspect-ratio: 1;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--field);
+  display: grid;
+  place-items: center;
+  cursor: zoom-in;
+  transition: transform 220ms ease, opacity var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-thumb:hover {
+  opacity: 0.94;
+}
+
+[data-luca-shell] .poly-mnemos-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Asks breakdown on board */
+[data-luca-shell] .poly-mnemos-board-asks-list {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0 4px;
+}
+
+[data-luca-shell] .poly-mnemos-board-asks-list > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+}
+
+[data-luca-shell] .poly-mnemos-board-asks-list dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-board-asks-list dt {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
+/* ── 24-hour HoursDial ──────────────────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-dial {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+[data-luca-shell] .poly-mnemos-dial-face {
+  position: relative;
+  width: 12.25rem;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+[data-luca-shell] .poly-mnemos-dial-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+[data-luca-shell] .poly-mnemos-dial-ring {
+  fill: none;
+  stroke: hsl(var(--mn-ink) / 0.2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-luca-shell] .poly-mnemos-dial-tick {
+  stroke: hsl(var(--mn-ink) / 0.28);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-luca-shell] .poly-mnemos-dial-arc {
+  fill: none;
+  stroke: hsl(var(--mn-ink) / 0.42);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+[data-luca-shell] .poly-mnemos-dial-arc[data-last="true"] {
+  stroke: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-dial-now {
+  fill: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-dial-mark {
+  position: absolute;
+  font-size: 0.6875rem;
+  line-height: 1;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-mnemos-dial-mark[data-at="top"] {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+[data-luca-shell] .poly-mnemos-dial-mark[data-at="foot"] {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+[data-luca-shell] .poly-mnemos-dial-mark[data-at="left"] {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+[data-luca-shell] .poly-mnemos-dial-mark[data-at="right"] {
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+[data-luca-shell] .poly-mnemos-dial-middle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  line-height: 1.32;
+  padding: 26px;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-dial-word {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink-1);
+  margin-bottom: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-dial-sub {
+  font-size: 0.6875rem;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-dial-next {
+  font-size: 0.75rem;
+  color: var(--ink-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Split room frames + responsive <720px push detail pane ─────────────── */
+
+[data-luca-shell] .poly-mnemos-split {
+  container: mnemos-room / inline-size;
+}
+
+[data-luca-shell] .poly-mnemos-split-grid {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container mnemos-room (min-width: 721px) {
+  [data-luca-shell] .poly-mnemos-split-grid {
+    grid-template-columns: 340px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  [data-luca-shell] .poly-mnemos-split-grid--memories {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 32px;
+  }
+
+  [data-luca-shell] .poly-mnemos-detail-col {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+  }
+
+  [data-luca-shell] .poly-mnemos-back {
+    display: none;
+  }
+}
+
+@container mnemos-room (min-width: 880px) {
+  [data-luca-shell] .poly-mnemos-split-grid--memories {
+    grid-template-columns: minmax(0, 1fr) 424px;
+    gap: 36px;
+  }
+}
+
+@container mnemos-room (max-width: 720px) {
+  [data-luca-shell] .poly-mnemos-split[data-open="true"] .poly-mnemos-list-col,
+  [data-luca-shell] .poly-mnemos-split:not([data-open="true"]) .poly-mnemos-detail-col {
+    display: none;
+  }
+
+  [data-luca-shell] .poly-mnemos-split[data-open="true"] .poly-mnemos-push {
+    animation: poly-mnemos-push 340ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+  }
+}
+
+@keyframes poly-mnemos-push {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-luca-shell] .poly-mnemos-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 4px 6px;
+  margin: 0 0 14px -6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+[data-luca-shell] .poly-mnemos-back:hover {
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-btn--main:disabled {
+  opacity: 0.38;
+  cursor: default;
+  pointer-events: none;
+}
+
+@container mnemos-room (min-width: 721px) {
+  [data-luca-shell] .poly-mnemos-back {
+    display: none;
+  }
+}
+
+/* ── Memories Room: sticky search/chips fade & -12px bleed rows ─────────── */
+
+[data-luca-shell] .poly-mnemos-tools {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 2px 0 14px;
+  margin-bottom: 4px;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-surface)) 0%,
+    hsl(var(--mn-surface)) 82%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
+}
+
+[data-luca-shell] .poly-mnemos-tools-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+[data-luca-shell] .poly-mnemos-search {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+[data-luca-shell] .poly-mnemos-search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-mnemos-search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 34px 0 33px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--field);
+  color: var(--ink-1);
+  font-family: var(--mn-sans);
+  font-size: 0.875rem;
+  outline: none;
+  transition: background var(--quick) ease, box-shadow var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-search input::placeholder {
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-search input:hover {
+  background: var(--field-hover);
+}
+
+[data-luca-shell] .poly-mnemos-search input:focus {
+  background: var(--field);
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.38);
+}
+
+[data-luca-shell] .poly-mnemos-search-kbd {
+  position: absolute;
+  right: 10px;
+  font-family: var(--mn-mono);
+  font-size: 0.6875rem;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-mnemos-sort-wrap {
+  position: relative;
+  flex: none;
+}
+
+[data-luca-shell] .poly-mnemos-sort {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  padding: 0 28px 0 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--btn);
+  box-shadow: var(--btn-lit);
+  color: var(--ink-1);
+  font-family: var(--mn-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  outline: none;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-sort:hover {
+  background: var(--btn-hover);
+}
+
+[data-luca-shell] .poly-mnemos-sort:focus-visible {
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.45);
+}
+
+[data-luca-shell] .poly-mnemos-sort-chev {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-mnemos-chips {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 10px -8px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-luca-shell] .poly-mnemos-chips::-webkit-scrollbar {
+  display: none;
+}
+
+[data-luca-shell] .poly-mnemos-chip {
+  flex: none;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mn-sans);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--quick) ease, background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-chip:hover {
+  color: var(--ink-1);
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-chip[aria-pressed="true"] {
+  color: var(--ink-1);
+  background: var(--btn);
+  box-shadow: var(--btn-lit);
+  font-weight: 500;
+}
+
+[data-luca-shell] .poly-mnemos-chip-n {
+  margin-left: 5px;
+  font-size: 0.72rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-chips-count {
+  flex: none;
+  margin-left: auto;
+  padding: 0 8px 0 12px;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Open-floor memory rows with -12px plate bleed */
+[data-luca-shell] .poly-mnemos-rows {
+  list-style: none;
+  margin: 0 calc(-1 * var(--bleed));
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-rowb {
+  display: block;
+  width: 100%;
+  padding: 10px var(--bleed) 11px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-rowb:hover {
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-rowb[aria-current="true"] {
+  background: var(--pane-selected);
+}
+
+[data-luca-shell] .poly-mnemos-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-row-meta .tag {
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-row-meta .warm {
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-row-words {
+  margin: 3px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: var(--ink-1);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ── Memory Inspector Pane (sticky 424px right plate) ───────────────────── */
+
+[data-luca-shell] .poly-mnemos-inspector {
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  border-radius: var(--r);
+  padding: 16px 20px 24px;
+  outline: none;
+}
+
+[data-luca-shell] .poly-mnemos-inspector-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+[data-luca-shell] .poly-mnemos-inspector-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+[data-luca-shell] .poly-mnemos-specimen {
+  margin: 4px -4px 16px;
+  display: block;
+  position: relative;
+}
+
+[data-luca-shell] .poly-mnemos-specimen canvas {
+  display: block;
+  width: 100%;
+}
+
+[data-luca-shell] .poly-mnemos-specimen-hint {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-mnemos-words {
+  margin: 0;
+  font-size: 0.96875rem;
+  line-height: 1.58;
+  letter-spacing: -0.008em;
+  color: var(--ink-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 66ch;
+}
+
+[data-luca-shell] .poly-mnemos-changed {
+  margin-top: 18px;
+}
+
+[data-luca-shell] .poly-mnemos-changed-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-changed p {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-about {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+[data-luca-shell] .poly-mnemos-life {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* 5-col JetBrains Mono instrument readings */
+[data-luca-shell] .poly-mnemos-readings {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, auto));
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  font-family: var(--mn-mono);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-readings > span {
+  display: grid;
+  gap: 1px;
+}
+
+[data-luca-shell] .poly-mnemos-readings i {
+  font-family: var(--mn-sans);
+  font-style: normal;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-signed {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Inline edit composer & red Let it go alertdialog */
+[data-luca-shell] .poly-mnemos-editor {
+  margin: 16px calc(-1 * var(--bleed)) 0;
+  padding: 14px var(--bleed);
+  border-radius: var(--r-m);
+  background: var(--pane-nested);
+  display: grid;
+  gap: 10px;
+}
+
+[data-luca-shell] .poly-mnemos-textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--field);
+  color: var(--ink-1);
+  font-family: var(--mn-sans);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  resize: vertical;
+  outline: none;
+}
+
+[data-luca-shell] .poly-mnemos-textarea:focus {
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.42);
+}
+
+[data-luca-shell] .poly-mnemos-editor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-mnemos-editor-hint {
+  margin-right: auto;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-editor-hint--over {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+/* Disclosures (`See it in the mind ›`, `Tied to N ›`, `How to read the figure ›`) */
+[data-luca-shell] .poly-mnemos-alsos {
+  display: grid;
+  gap: 2px;
+  margin: 18px -8px 0;
+}
+
+[data-luca-shell] .poly-mnemos-also-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--mn-sans);
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+  list-style: none;
+  transition: background var(--quick) ease, color var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-also-trigger::-webkit-details-marker {
+  display: none;
+}
+
+[data-luca-shell] .poly-mnemos-also-trigger:hover {
+  background: var(--pane-hover);
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-also-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+[data-luca-shell] .poly-mnemos-also-chev {
+  transition: transform var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-also[open] .poly-mnemos-also-chev {
+  transform: rotate(90deg);
+}
+
+[data-luca-shell] .poly-mnemos-also-body {
+  padding: 4px 4px 10px;
+}
+
+[data-luca-shell] .poly-mnemos-legend {
+  margin: 4px 8px 10px;
+  padding-left: 1.15em;
+  display: grid;
+  gap: 6px;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+/* ── Log Room nested quiet-hour items (tonal indentation, NO border-left) ─ */
+
+[data-luca-shell] .poly-mnemos-log-inside {
+  list-style: none;
+  margin: 4px 8px 6px 20px;
+  padding: 4px;
+  border-radius: var(--r-s);
+  background: var(--pane-nested);
+  display: grid;
+  gap: 2px;
+}
+
+/* ── Beliefs Room confidence bar ────────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-held-bar {
+  position: relative;
+  height: 2px;
+  max-width: 180px;
+  margin: 14px 0 12px;
+  border-radius: 1px;
+  background: hsl(var(--mn-ink) / 0.16);
+  overflow: hidden;
+}
+
+[data-luca-shell] .poly-mnemos-held-bar > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  border-radius: 1px;
+  background: hsl(var(--mn-ink) / 0.72);
+}
+
+[data-luca-shell] .poly-mnemos-section-stack {
+  display: grid;
+  gap: 22px;
+  margin-top: 22px;
+}
+
+/* ── Questions Room 4-col `.kinds` grid ─────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+@container mnemos-axis (max-width: 640px) {
+  [data-luca-shell] .poly-mnemos-kinds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+[data-luca-shell] .poly-mnemos-kindb {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--r-m);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--quick) ease, transform 460ms var(--spring);
+}
+
+[data-luca-shell] .poly-mnemos-kindb:hover {
+  background: var(--pane-hover);
+}
+
+[data-luca-shell] .poly-mnemos-kindb[aria-pressed="true"] {
+  background: var(--pane-selected);
+}
+
+[data-luca-shell] .poly-mnemos-kindb b {
+  display: block;
+  font-family: var(--mn-display);
+  font-size: 1.375rem;
+  font-weight: 550;
+  line-height: 1.2;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-mnemos-kindb span {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-kindb[aria-pressed="true"] span {
+  color: var(--ink-1);
+}
+
+/* ── Journal & Notes open-floor entries (32px gap) ──────────────────────── */
+
+[data-luca-shell] .poly-mnemos-entries {
+  display: grid;
+  gap: 32px;
+}
+
+[data-luca-shell] .poly-mnemos-jentry {
+  padding: 0;
+  border-radius: var(--r-m);
+  transition: background 240ms ease;
+}
+
+[data-luca-shell] .poly-mnemos-jentry[data-highlighted="true"] {
+  background: var(--pane);
+  margin: 0 calc(-1 * var(--bleed));
+  padding: 14px var(--bleed);
+}
+
+[data-luca-shell] .poly-mnemos-jentry .t-own {
+  margin: 4px 0 0;
+  font-size: 1.375rem;
+  line-height: 1.28;
+  max-width: 46ch;
+}
+
+[data-luca-shell] .poly-mnemos-jentry-body {
+  margin: 12px 0 0;
+  max-width: 66ch;
+  font-size: 0.9375rem;
+  line-height: 1.62;
+  color: var(--ink-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-luca-shell] .poly-mnemos-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: color var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-fold:hover {
+  color: var(--ink-1);
+}
+
+/* Notes threads */
+[data-luca-shell] .poly-mnemos-thread + .poly-mnemos-thread {
+  margin-top: 36px;
+}
+
+[data-luca-shell] .poly-mnemos-turn-later {
+  margin: 12px calc(-1 * var(--bleed)) 0;
+  padding: 12px var(--bleed) 14px;
+  border-radius: var(--r-m);
+  background: var(--pane);
+  max-width: calc(66ch + 2 * var(--bleed));
+}
+
+[data-luca-shell] .poly-mnemos-unread-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--signal);
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
+/* ── Hours Room header & web links ──────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-hours-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 28px;
+}
+
+[data-luca-shell] .poly-mnemos-hours-head > p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-hour-part {
+  display: grid;
+  gap: 6px;
+  margin-top: 22px;
+}
+
+[data-luca-shell] .poly-mnemos-web-link {
+  display: inline-block;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ink-1);
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--mn-ink) / 0.28);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+[data-luca-shell] .poly-mnemos-web-link:hover {
+  text-decoration-color: hsl(var(--mn-ink) / 0.65);
+}
+
+/* ── Settings Room borderless tonal groups ──────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-settings {
+  display: grid;
+  gap: 32px;
+  max-width: 640px;
+}
+
+[data-luca-shell] .poly-mnemos-set-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-set-desc {
+  margin: 6px 0 0;
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+[data-luca-shell] .poly-mnemos-set-rows {
+  margin: 14px calc(-1 * var(--bleed)) 0;
+  padding: 4px 0;
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  display: grid;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-mnemos-set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px var(--bleed);
+}
+
+[data-luca-shell] .poly-mnemos-set-k {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-set-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78125rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--track);
+  cursor: pointer;
+  padding: 0;
+  transition: background var(--quick) ease;
+}
+
+[data-luca-shell] .poly-mnemos-switch[aria-checked="true"] {
+  background: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: hsl(var(--mn-surface));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
+  transition: transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+[data-luca-shell] .poly-mnemos-switch[aria-checked="true"] .poly-mnemos-switch-knob {
+  transform: translateX(16px);
+}
+
+[data-luca-shell] .poly-mnemos-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 14px 0 0;
+  padding: 16px var(--bleed);
+  margin-inline: calc(-1 * var(--bleed));
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  font-size: 0.84375rem;
+}
+
+[data-luca-shell] .poly-mnemos-facts dt {
+  color: var(--ink-3);
+}
+
+[data-luca-shell] .poly-mnemos-facts dd {
+  margin: 0;
+  font-family: var(--mn-mono);
+  font-size: 0.8rem;
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Strip inner card borders on mounted legacy MemoryLocationSection */
+[data-luca-shell] .poly-mnemos-location-plate {
+  margin: 14px calc(-1 * var(--bleed)) 0;
+  padding: 16px var(--bleed);
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+}
+
+/* ── Guided monochrome Setup / Empty state ──────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-setup {
+  max-width: 520px;
+  padding: 28px 24px;
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  display: grid;
+  gap: 12px;
+}
+
+[data-luca-shell] .poly-mnemos-setup-title {
+  margin: 0;
+  font-family: var(--mn-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+[data-luca-shell] .poly-mnemos-setup-body {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.58;
+  color: var(--ink-2);
+}
+
+[data-luca-shell] .poly-mnemos-setup-code {
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: var(--r-s);
+  background: var(--field);
+  font-family: var(--mn-mono);
+  font-size: 0.8125rem;
+  color: var(--ink-1);
+}
+
+/* ── In-card picture viewer ─────────────────────────────────────────────── */
+
+[data-luca-shell] .poly-mnemos-picture-frame {
+  display: grid;
+  place-items: center;
+  min-height: 14rem;
+  border-radius: var(--r);
+  background: var(--pane);
+  box-shadow: var(--pane-lit);
+  overflow: hidden;
+  padding: 12px;
+}
+
+[data-luca-shell] .poly-mnemos-picture-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: min(62vh, 38rem);
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+/* ── Small screen padding adjustment ────────────────────────────────────── */
+
+@media (max-width: 720px) {
+  [data-luca-shell] .poly-mnemos-axis {
+    padding: 20px 18px 56px;
+  }
+
+  [data-luca-shell] .poly-mnemos-readings {
+    grid-template-columns: repeat(3, minmax(0, auto));
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-luca-shell] .poly-mnemos *,
+  [data-luca-shell] .poly-mnemos-rail * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  [data-luca-shell] .poly-mnemos-btn:active,
+  [data-luca-shell] .poly-mnemos-icon-btn:active {
+    transform: none !important;
+  }
+}

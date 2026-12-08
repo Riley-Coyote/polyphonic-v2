@@ -1,17 +1,21 @@
 /**
- * JournalView - the primary notebook for an agent's inner life.
- *
- * Mind keeps the diagnostic streams. Journal gives users one readable,
- * chronological feed across journals, thoughts, dreams, insights, beliefs,
- * and selected activity.
+ * JournalView — renders `MnemosNotebookShell` at `room="journal"` in
+ * `'desktop'` shell mode, and preserves the classic notebook/journal view
+ * untouched when `shellVersion === 'classic'`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import {
+  MnemosNotebookShell,
+  type MnemosShellRoom,
+} from '@/components/memory/notebook/MnemosNotebookShell';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import MindStreamShell from '@/components/mind/MindStreamShell';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
@@ -56,15 +60,47 @@ function sourceLabel(source: NotebookItem['source']): string {
   return source.replace(/_/g, ' ');
 }
 
-export default function JournalView() {
+function DesktopJournalView() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const setLip = useShellStore((s) => s.setLip);
+  const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
+  const selectedItemId = searchParams.get('id');
+
+  useEffect(() => {
+    setLip({ title: 'Mnemos' });
+  }, [setLip]);
+
+  const handleRoomChange = useCallback(
+    (nextRoom: MnemosShellRoom, itemId?: string | null) => {
+      const next = new URLSearchParams();
+      next.set('room', nextRoom);
+      if (itemId) next.set('id', itemId);
+      navigate(`/memory?${next.toString()}`);
+    },
+    [navigate],
+  );
+
+  return (
+    <MnemosNotebookShell
+      room="journal"
+      onRoomChange={handleRoomChange}
+      agentId={activeAgentId}
+      agentName={activeAgentName}
+      selectedItemId={selectedItemId}
+    />
+  );
+}
+
+function ClassicJournalView() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedFilter = searchParams.get('view');
-  // Same view, two routes: /notebook (simplified vocabulary) and /journal
-  // (studio vocabulary). The data and component are identical; only the
-  // surface label adapts. This avoids two near-duplicate pages drifting.
   const onNotebookRoute = location.pathname.startsWith('/notebook');
   const surfaceLabel = onNotebookRoute ? 'Notebook' : 'Journal';
   const surfaceEyebrow = onNotebookRoute ? 'NOTEBOOK' : 'JOURNAL';
@@ -82,7 +118,9 @@ export default function JournalView() {
     activityLog,
   } = useCognitiveStore();
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
-  const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
   const filter: NotebookFilter = isNotebookFilter(requestedFilter) ? requestedFilter : 'all';
   const [query, setQuery] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -111,16 +149,20 @@ export default function JournalView() {
     }
   }, [user, activeAgentId, load, loadMindData, subscribe]);
 
-  const notebookItems = useMemo(() => buildNotebookItems({
-    journalEntries,
-    thoughts,
-    dreams,
-    insights,
-    reflections,
-    wanderings,
-    beliefs,
-    activityLog,
-  }), [activityLog, beliefs, dreams, insights, journalEntries, reflections, thoughts, wanderings]);
+  const notebookItems = useMemo(
+    () =>
+      buildNotebookItems({
+        journalEntries,
+        thoughts,
+        dreams,
+        insights,
+        reflections,
+        wanderings,
+        beliefs,
+        activityLog,
+      }),
+    [activityLog, beliefs, dreams, insights, journalEntries, reflections, thoughts, wanderings],
+  );
 
   const visible = useMemo(
     () => filterNotebookItems(notebookItems, filter, query),
@@ -148,7 +190,10 @@ export default function JournalView() {
   }, [selectedItem, selectedItemId]);
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
+    <div
+      className="flex flex-col flex-1 min-h-0 overflow-hidden"
+      style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}
+    >
       <MobileSubTabs
         ariaLabel="Memory sections"
         items={[
@@ -210,7 +255,14 @@ export default function JournalView() {
                     >
                       {date}
                     </span>
-                    <div style={{ flex: 1, height: 1, background: 'var(--border-faint)', opacity: 0.75 }} />
+                    <div
+                      style={{
+                        flex: 1,
+                        height: 1,
+                        background: 'var(--border-faint)',
+                        opacity: 0.75,
+                      }}
+                    />
                     <span
                       style={{
                         fontFamily: 'var(--font-mono)',
@@ -261,22 +313,18 @@ export default function JournalView() {
                                 />
                                 <span
                                   className="journal-card-kind"
-                                  style={{
-                                    color: tone,
-                                  }}
+                                  style={{ color: tone }}
                                 >
                                   {item.label}
                                 </span>
                                 {item.meta && (
-                                  <span className="journal-card-chip">
-                                    {item.meta}
-                                  </span>
+                                  <span className="journal-card-chip">{item.meta}</span>
                                 )}
-                                <span className="journal-card-chip">{sourceLabel(item.source)}</span>
+                                <span className="journal-card-chip">
+                                  {sourceLabel(item.source)}
+                                </span>
                               </span>
-                              <span className="journal-card-title">
-                                {item.title}
-                              </span>
+                              <span className="journal-card-title">{item.title}</span>
                             </span>
 
                             <span className="journal-card-stamp">
@@ -285,16 +333,18 @@ export default function JournalView() {
                             </span>
                           </span>
 
-                          <span className="journal-card-body">
-                            {item.body}
-                          </span>
+                          <span className="journal-card-body">{item.body}</span>
 
                           {item.tags && item.tags.length > 0 && (
                             <span className="s-row-tags" style={{ marginTop: 16 }}>
                               {item.tags
                                 .filter((t) => !['inner-life', 'consolidation'].includes(t))
                                 .slice(0, 7)
-                                .map((tag, index) => <span key={`${tag}:${index}`} className="s-row-tag">{tag}</span>)}
+                                .map((tag, index) => (
+                                  <span key={`${tag}:${index}`} className="s-row-tag">
+                                    {tag}
+                                  </span>
+                                ))}
                             </span>
                           )}
                         </button>
@@ -393,7 +443,11 @@ export default function JournalView() {
               <div className="s-row-tags journal-detail-tags">
                 {selectedItem.tags
                   .filter((t) => !['inner-life', 'consolidation'].includes(t))
-                  .map((tag, index) => <span key={`${tag}:${index}`} className="s-row-tag">{tag}</span>)}
+                  .map((tag, index) => (
+                    <span key={`${tag}:${index}`} className="s-row-tag">
+                      {tag}
+                    </span>
+                  ))}
               </div>
             )}
           </div>
@@ -401,4 +455,10 @@ export default function JournalView() {
       )}
     </div>
   );
+}
+
+export default function JournalView() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  if (shellVersion === 'classic') return <ClassicJournalView />;
+  return <DesktopJournalView />;
 }

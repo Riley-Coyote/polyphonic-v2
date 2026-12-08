@@ -1,28 +1,27 @@
 /**
- * MindView — Round-2 redesign.
- * Each sub-tab uses MindStreamShell for shared chrome (folio, hero, search, ALL/TODAY/SALIENT).
- *
- * Tabs:
- *  Overview      — MindOverview (already Round-2)
- *  Thoughts      — live working stream
- *  Dreams        — overnight consolidations (poetic)
- *  Wanderings    — untethered drifts during idle
- *  Insights      — crystallized patterns
- *  Reflections   — self-reflection engrams
- *  Beliefs       — top beliefs by confidence (own dedicated view, NOT Journal)
- *  Activity      — autonomous action log
- *
- * Journal moved out of Mind into its own top-level rail item (/journal).
+ * MindView — renders `MnemosNotebookShell` at `room="mind"` in `'desktop'`
+ * shell mode, and preserves the classic Round-2 Mind streams view untouched
+ * when `shellVersion === 'classic'`.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useViewTabStore, type MindTab } from '@/stores/viewTabStore';
+import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
-import { useNavigate } from 'react-router-dom';
+import { resolveMnemosRoomFromLocation } from '@/components/shell/rails/MemoryRail';
+import {
+  MnemosNotebookShell,
+  type MnemosShellRoom,
+} from '@/components/memory/notebook/MnemosNotebookShell';
 import MindOverview from '@/components/mind/MindOverview';
-import MindStreamShell, { StreamFilter, applyStreamFilter } from '@/components/mind/MindStreamShell';
+import MindStreamShell, {
+  StreamFilter,
+  applyStreamFilter,
+} from '@/components/mind/MindStreamShell';
 
 function timeAgoLong(date: string): string {
   const diff = Date.now() - new Date(date).getTime();
@@ -35,10 +34,48 @@ function timeAgoLong(date: string): string {
   return `${days}d ago`;
 }
 
-/* ─── Generic stream tab (Thoughts / Dreams / Wanderings / Insights / Reflections) ─── */
+function DesktopMindView() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const setLip = useShellStore((s) => s.setLip);
+  const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
+
+  const room = resolveMnemosRoomFromLocation(location.pathname, location.search);
+  const selectedItemId = searchParams.get('id');
+
+  useEffect(() => {
+    setLip({ title: 'Mnemos' });
+  }, [setLip]);
+
+  const handleRoomChange = useCallback(
+    (nextRoom: MnemosShellRoom, itemId?: string | null) => {
+      const next = new URLSearchParams();
+      next.set('room', nextRoom);
+      if (itemId) next.set('id', itemId);
+      navigate(`/memory?${next.toString()}`);
+    },
+    [navigate],
+  );
+
+  return (
+    <MnemosNotebookShell
+      room={room}
+      onRoomChange={handleRoomChange}
+      agentId={activeAgentId}
+      agentName={activeAgentName}
+      selectedItemId={selectedItemId}
+    />
+  );
+}
+
+/* ─── Classic generic stream tab (Thoughts / Dreams / Wanderings / Insights / Reflections) ─── */
 interface StreamTabConfig {
   num: string;
-  label: string;          // "THOUGHTS STREAM"
+  label: string;
   title: string;
   subtitle: (n: number) => string;
   searchPlaceholder: string;
@@ -47,9 +84,17 @@ interface StreamTabConfig {
   kindLabel: string;
 }
 
-function StreamTab<T extends { id: string; content: string; created_at: string; salience?: number; strength?: number; tags?: string[]; content_integrity_status?: string }>(
-  { items, cfg }: { items: T[]; cfg: StreamTabConfig }
-) {
+function StreamTab<
+  T extends {
+    id: string;
+    content: string;
+    created_at: string;
+    salience?: number;
+    strength?: number;
+    tags?: string[];
+    content_integrity_status?: string;
+  },
+>({ items, cfg }: { items: T[]; cfg: StreamTabConfig }) {
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -62,8 +107,10 @@ function StreamTab<T extends { id: string; content: string; created_at: string; 
       title={cfg.title}
       subtitle={cfg.subtitle(items.length)}
       searchPlaceholder={cfg.searchPlaceholder}
-      filter={filter} onFilterChange={setFilter}
-      query={query} onQueryChange={setQuery}
+      filter={filter}
+      onFilterChange={setFilter}
+      query={query}
+      onQueryChange={setQuery}
     >
       {visible.length === 0 ? (
         <div className="s-empty">{cfg.empty}</div>
@@ -77,16 +124,26 @@ function StreamTab<T extends { id: string; content: string; created_at: string; 
                   <span className="dot" />
                   <span className="kind">{cfg.kindLabel}</span>
                   <span className="time">{timeAgoLong(item.created_at)}</span>
-                  {typeof score === 'number' && <span className="salience">{score.toFixed(2)}</span>}
-                  {item.content_integrity_status === 'suspect' && <span className="integrity-suspect">review</span>}
+                  {typeof score === 'number' && (
+                    <span className="salience">{score.toFixed(2)}</span>
+                  )}
+                  {item.content_integrity_status === 'suspect' && (
+                    <span className="integrity-suspect">review</span>
+                  )}
                 </div>
-                <div className={`s-row-content${cfg.poetic ? ' poetic' : ''}`}>{item.content}</div>
+                <div className={`s-row-content${cfg.poetic ? ' poetic' : ''}`}>
+                  {item.content}
+                </div>
                 {item.tags && item.tags.length > 0 && (
                   <div className="s-row-tags">
                     {item.tags
                       .filter((t) => !['inner-life', 'consolidation'].includes(t))
                       .slice(0, 6)
-                      .map((t) => <span key={t} className="s-row-tag">{t}</span>)}
+                      .map((t) => (
+                        <span key={t} className="s-row-tag">
+                          {t}
+                        </span>
+                      ))}
                   </div>
                 )}
               </article>
@@ -98,10 +155,12 @@ function StreamTab<T extends { id: string; content: string; created_at: string; 
   );
 }
 
-/* ─── Beliefs — own dedicated tab (not Journal) ─── */
+/* ─── Classic Beliefs tab ─── */
 function BeliefsTab() {
   const { beliefs, memoryStats } = useCognitiveStore();
-  const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
 
@@ -110,7 +169,8 @@ function BeliefsTab() {
       if (filter === 'today') {
         const date = b.updated_at || b.created_at;
         if (!date) return false;
-        const start = new Date(); start.setHours(0, 0, 0, 0);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
         return new Date(date) >= start;
       }
       if (filter === 'salient') return b.strength >= 0.6;
@@ -125,8 +185,10 @@ function BeliefsTab() {
       title="Beliefs"
       subtitle={`${memoryStats.beliefs_count || beliefs.length} beliefs. What ${activeAgentName} holds true — ranked by confidence.`}
       searchPlaceholder="Search beliefs…"
-      filter={filter} onFilterChange={setFilter}
-      query={query} onQueryChange={setQuery}
+      filter={filter}
+      onFilterChange={setFilter}
+      query={query}
+      onQueryChange={setQuery}
     >
       {filtered.length === 0 ? (
         <div className="s-empty">No beliefs formed yet.</div>
@@ -140,7 +202,10 @@ function BeliefsTab() {
                 <div className="s-belief-head">
                   <span className="s-belief-domain">{detail}</span>
                   {b.content_integrity_status === 'suspect' && (
-                    <span className="integrity-suspect" title={b.content_integrity_reason || 'Possible legacy truncation'}>
+                    <span
+                      className="integrity-suspect"
+                      title={b.content_integrity_reason || 'Possible legacy truncation'}
+                    >
                       review
                     </span>
                   )}
@@ -149,9 +214,14 @@ function BeliefsTab() {
                 <p className="s-belief-content">{b.text}</p>
                 <div className="s-belief-foot">
                   <div className="s-belief-bar">
-                    <div className="s-belief-bar-fill" style={{ width: `${Math.round(b.strength * 100)}%` }} />
+                    <div
+                      className="s-belief-bar-fill"
+                      style={{ width: `${Math.round(b.strength * 100)}%` }}
+                    />
                   </div>
-                  <span className={`s-belief-revised${timestamp && timeAgoLong(timestamp) === 'now' ? ' fresh' : ''}`}>
+                  <span
+                    className={`s-belief-revised${timestamp && timeAgoLong(timestamp) === 'now' ? ' fresh' : ''}`}
+                  >
                     {timestamp ? `updated · ${timeAgoLong(timestamp)}` : 'current'}
                   </span>
                 </div>
@@ -164,22 +234,29 @@ function BeliefsTab() {
   );
 }
 
-/* ─── Activity — autonomous action log ─── */
+/* ─── Classic Activity tab ─── */
 function ActivityTab() {
   const { activityLog } = useCognitiveStore();
-  const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
   const [filter, setFilter] = useState<StreamFilter>('all');
   const [query, setQuery] = useState('');
 
   const filtered = activityLog
     .filter((ev) => {
       if (filter === 'today') {
-        const start = new Date(); start.setHours(0, 0, 0, 0);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
         return new Date(ev.created_at) >= start;
       }
       return true;
     })
-    .filter((ev) => !query || (ev.title || ev.summary || '').toLowerCase().includes(query.toLowerCase()));
+    .filter(
+      (ev) =>
+        !query ||
+        (ev.title || ev.summary || '').toLowerCase().includes(query.toLowerCase()),
+    );
 
   return (
     <MindStreamShell
@@ -188,8 +265,10 @@ function ActivityTab() {
       title="Activity"
       subtitle={`${activityLog.length} events. Everything ${activeAgentName} did between conversations.`}
       searchPlaceholder="Search activity…"
-      filter={filter} onFilterChange={setFilter}
-      query={query} onQueryChange={setQuery}
+      filter={filter}
+      onFilterChange={setFilter}
+      query={query}
+      onQueryChange={setQuery}
     >
       {filtered.length === 0 ? (
         <div className="s-empty">Quiet. No autonomous activity yet.</div>
@@ -207,7 +286,14 @@ function ActivityTab() {
                   <div className="m-activity-type">
                     {cls}
                     {ev.content_integrity_status === 'suspect' && (
-                      <span className="integrity-suspect" title={ev.content_integrity_reason || 'Possible legacy truncation'}>review</span>
+                      <span
+                        className="integrity-suspect"
+                        title={
+                          ev.content_integrity_reason || 'Possible legacy truncation'
+                        }
+                      >
+                        review
+                      </span>
                     )}
                   </div>
                   <div className="m-activity-summary">
@@ -224,7 +310,9 @@ function ActivityTab() {
   );
 }
 
-function activityClass(t: string): 'thought' | 'dream' | 'insight' | 'reflection' | 'belief' | 'consolidate' {
+function activityClass(
+  t: string,
+): 'thought' | 'dream' | 'insight' | 'reflection' | 'belief' | 'consolidate' {
   if (t.includes('dream')) return 'dream';
   if (t.includes('insight')) return 'insight';
   if (t.includes('reflect')) return 'reflection';
@@ -233,7 +321,6 @@ function activityClass(t: string): 'thought' | 'dream' | 'insight' | 'reflection
   return 'thought';
 }
 
-/* ─── Main ─── */
 const MOBILE_MIND_TABS: Array<{ id: MindTab; label: string }> = [
   { id: 'Overview', label: 'Overview' },
   { id: 'Thoughts', label: 'Thoughts' },
@@ -245,14 +332,25 @@ const MOBILE_MIND_TABS: Array<{ id: MindTab; label: string }> = [
   { id: 'Activity', label: 'Activity' },
 ];
 
-export default function MindView() {
+function ClassicMindView() {
   const navigate = useNavigate();
   const activeTab = useViewTabStore((s) => s.mindTab);
   const setMindTab = useViewTabStore((s) => s.setMindTab);
   const user = useAuthStore((s) => s.user);
-  const { load, loadMindData, subscribe, thoughts, dreams, insights, reflections, wanderings } = useCognitiveStore();
+  const {
+    load,
+    loadMindData,
+    subscribe,
+    thoughts,
+    dreams,
+    insights,
+    reflections,
+    wanderings,
+  } = useCognitiveStore();
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
-  const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
 
   useEffect(() => {
     if (user) {
@@ -264,7 +362,10 @@ export default function MindView() {
   }, [user, activeAgentId, load, loadMindData, subscribe]);
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
+    <div
+      className="flex flex-col flex-1 min-h-0 overflow-hidden"
+      style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}
+    >
       <MobileSubTabs
         ariaLabel="Inner life streams"
         items={MOBILE_MIND_TABS}
@@ -278,44 +379,80 @@ export default function MindView() {
         <div key={activeTab} className="tab-transition-panel">
           {activeTab === 'Overview' && <MindOverview />}
           {activeTab === 'Thoughts' && (
-            <StreamTab items={thoughts} cfg={{
-              num: '01', label: 'THOUGHTS STREAM', title: 'Thoughts', kindLabel: 'thought',
-              subtitle: (n) => `${n} thoughts. Live working stream — reflections, questions, observations as they happen.`,
-              searchPlaceholder: 'Search thoughts…',
-              empty: 'No thoughts yet.',
-            }} />
+            <StreamTab
+              items={thoughts}
+              cfg={{
+                num: '01',
+                label: 'THOUGHTS STREAM',
+                title: 'Thoughts',
+                kindLabel: 'thought',
+                subtitle: (n) =>
+                  `${n} thoughts. Live working stream — reflections, questions, observations as they happen.`,
+                searchPlaceholder: 'Search thoughts…',
+                empty: 'No thoughts yet.',
+              }}
+            />
           )}
           {activeTab === 'Dreams' && (
-            <StreamTab items={dreams} cfg={{
-              num: '02', label: 'DREAMS STREAM', title: 'Dreams', kindLabel: 'dream', poetic: true,
-              subtitle: (n) => `${n} dreams. Memory consolidations that surface overnight.`,
-              searchPlaceholder: 'Search dreams…',
-              empty: 'No dreams yet.',
-            }} />
+            <StreamTab
+              items={dreams}
+              cfg={{
+                num: '02',
+                label: 'DREAMS STREAM',
+                title: 'Dreams',
+                kindLabel: 'dream',
+                poetic: true,
+                subtitle: (n) =>
+                  `${n} dreams. Memory consolidations that surface overnight.`,
+                searchPlaceholder: 'Search dreams…',
+                empty: 'No dreams yet.',
+              }}
+            />
           )}
           {activeTab === 'Wanderings' && (
-            <StreamTab items={wanderings} cfg={{
-              num: '03', label: 'WANDERINGS STREAM', title: 'Wanderings', kindLabel: 'wandering',
-              subtitle: (n) => `${n} wanderings. Untethered drifts during idle.`,
-              searchPlaceholder: 'Search wanderings…',
-              empty: 'No wanderings yet.',
-            }} />
+            <StreamTab
+              items={wanderings}
+              cfg={{
+                num: '03',
+                label: 'WANDERINGS STREAM',
+                title: 'Wanderings',
+                kindLabel: 'wandering',
+                subtitle: (n) =>
+                  `${n} wanderings. Untethered drifts during idle.`,
+                searchPlaceholder: 'Search wanderings…',
+                empty: 'No wanderings yet.',
+              }}
+            />
           )}
           {activeTab === 'Insights' && (
-            <StreamTab items={insights} cfg={{
-              num: '04', label: 'INSIGHTS STREAM', title: 'Insights', kindLabel: 'insight',
-              subtitle: (n) => `${n} insights. Patterns ${activeAgentName} crystallized across conversations.`,
-              searchPlaceholder: 'Search insights…',
-              empty: 'No insights crystallized yet.',
-            }} />
+            <StreamTab
+              items={insights}
+              cfg={{
+                num: '04',
+                label: 'INSIGHTS STREAM',
+                title: 'Insights',
+                kindLabel: 'insight',
+                subtitle: (n) =>
+                  `${n} insights. Patterns ${activeAgentName} crystallized across conversations.`,
+                searchPlaceholder: 'Search insights…',
+                empty: 'No insights crystallized yet.',
+              }}
+            />
           )}
           {activeTab === 'Reflections' && (
-            <StreamTab items={reflections} cfg={{
-              num: '05', label: 'REFLECTIONS STREAM', title: 'Reflections', kindLabel: 'reflection',
-              subtitle: (n) => `${n} reflections. Deeper, persistent ideas about self and relationships.`,
-              searchPlaceholder: 'Search reflections…',
-              empty: 'No reflections yet.',
-            }} />
+            <StreamTab
+              items={reflections}
+              cfg={{
+                num: '05',
+                label: 'REFLECTIONS STREAM',
+                title: 'Reflections',
+                kindLabel: 'reflection',
+                subtitle: (n) =>
+                  `${n} reflections. Deeper, persistent ideas about self and relationships.`,
+                searchPlaceholder: 'Search reflections…',
+                empty: 'No reflections yet.',
+              }}
+            />
           )}
           {activeTab === 'Beliefs' && <BeliefsTab />}
           {activeTab === 'Activity' && <ActivityTab />}
@@ -323,4 +460,10 @@ export default function MindView() {
       </div>
     </div>
   );
+}
+
+export default function MindView() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  if (shellVersion === 'classic') return <ClassicMindView />;
+  return <DesktopMindView />;
 }

@@ -4,6 +4,19 @@ import { supabase } from '@/integrations/supabase/client';
 const ENGRAM_STATES = ['active', 'consolidating', 'dormant', 'archived'] as const;
 const ENGRAM_TYPES = ['episodic', 'semantic', 'procedural', 'belief'] as const;
 
+export const ENGRAM_PAGE_SIZE = 500;
+export const ENGRAM_MAX_ROWS = 5000;
+
+export function isReadableEngram(
+  engram: Pick<Engram, 'state' | 'content_hidden_at' | 'content_integrity_status'>,
+): boolean {
+  return (
+    engram.state !== 'archived' &&
+    !engram.content_hidden_at &&
+    engram.content_integrity_status !== 'rejected'
+  );
+}
+
 type MemoryLoadLayer = 'memories' | 'engrams' | 'connections' | 'beliefs';
 
 export const ENGRAM_UI_SELECT = [
@@ -246,23 +259,41 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
   },
 
   loadEngrams: async (userId, agentId = 'luca') => {
-    const { data, error } = await supabase
-      .from('engrams')
-      .select(ENGRAM_UI_SELECT)
-      .eq('user_id', userId)
-      .eq('agent_id', agentId)
-      .order('created_at', { ascending: false })
-      .limit(500);
-    if (error) {
-      setLoadError('engrams', error);
-      return;
+    const collected: Engram[] = [];
+    const seen = new Set<string>();
+
+    for (let from = 0; from < ENGRAM_MAX_ROWS; from += ENGRAM_PAGE_SIZE) {
+      const to = Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
+      const { data, error } = await supabase
+        .from('engrams')
+        .select(ENGRAM_UI_SELECT)
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+
+      if (error) {
+        setLoadError('engrams', error);
+        return;
+      }
+
+      const batch = (data ?? []) as unknown as Array<Record<string, unknown>>;
+      for (const row of batch) {
+        const engram = normalizeEngramRow(row);
+        if (!engram.id || seen.has(engram.id)) continue;
+        seen.add(engram.id);
+        // Keep active, consolidating (readable), and dormant ("gone quiet") rows;
+        // exclude only archived, hidden, and rejected records.
+        if (isReadableEngram(engram)) {
+          collected.push(engram);
+        }
+      }
+
+      if (batch.length < ENGRAM_PAGE_SIZE) break;
     }
+
     clearLoadError('engrams');
-    set({
-      engrams: ((data ?? []) as unknown as Array<Record<string, unknown>>)
-        .map((row) => normalizeEngramRow(row))
-        .filter((engram) => !engram.content_hidden_at && engram.content_integrity_status !== 'rejected'),
-    });
+    set({ engrams: collected });
   },
 
   loadConnections: async (userId, agentId = 'luca') => {

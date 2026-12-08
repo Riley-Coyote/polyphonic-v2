@@ -1,16 +1,22 @@
 /**
- * MemoryView — Round 2 Mnemos router with Browse / Digest mode.
- *
- * Browse → existing tabs (Memories / Engrams / Beliefs / Graph / Imports / Settings).
- * Digest → DailyDigest, the user-facing daily review of today's engram formations.
+ * MemoryView — renders the beta.14 + MCP Notebook `MnemosNotebookShell` in
+ * `'desktop'` shell mode (`?room=` & `?id=`), and preserves the original
+ * classic Round-2 Memory router untouched when `shellVersion === 'classic'`.
  */
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useMemoryStore } from '@/stores/memoryStore';
 import { useViewTabStore, type MemoryTab } from '@/stores/viewTabStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { resolveMnemosRoomFromLocation } from '@/components/shell/rails/MemoryRail';
+import {
+  MnemosNotebookShell,
+  type MnemosShellRoom,
+} from '@/components/memory/notebook/MnemosNotebookShell';
 import GraphTab from '@/components/memory/GraphTab';
 import EngramsTab from '@/components/memory/EngramsTab';
 import BeliefsTab from '@/components/memory/BeliefsTab';
@@ -19,7 +25,6 @@ import MemorySettingsPanel from '@/components/memory/MemorySettingsPanel';
 import MnemosOverview from '@/components/memory/MnemosOverview';
 import MnemosModeToggle from '@/components/memory/MnemosModeToggle';
 import DailyDigest from '@/components/memory/DailyDigest';
-import { useAgentScopeStore } from '@/stores/agentScopeStore';
 
 const MOBILE_MEMORY_TABS: Array<{ id: string; label: string }> = [
   { id: 'Memories', label: 'At a glance' },
@@ -32,7 +37,49 @@ const MOBILE_MEMORY_TABS: Array<{ id: string; label: string }> = [
   { id: 'Settings', label: 'Cloud & Mac' },
 ];
 
-export default function MemoryView() {
+function DesktopMemoryView() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const setLip = useShellStore((s) => s.setLip);
+  const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca',
+  );
+
+  const room = resolveMnemosRoomFromLocation(location.pathname, location.search);
+  const selectedItemId = searchParams.get('id');
+
+  useEffect(() => {
+    setLip({
+      title: 'Mnemos',
+    });
+  }, [setLip]);
+
+  const handleRoomChange = useCallback(
+    (nextRoom: MnemosShellRoom, itemId?: string | null) => {
+      const next = new URLSearchParams();
+      next.set('room', nextRoom);
+      if (itemId) next.set('id', itemId);
+      navigate(`/memory?${next.toString()}`, {
+        replace: nextRoom === room,
+      });
+    },
+    [navigate, room],
+  );
+
+  return (
+    <MnemosNotebookShell
+      room={room}
+      onRoomChange={handleRoomChange}
+      agentId={activeAgentId}
+      agentName={activeAgentName}
+      selectedItemId={selectedItemId}
+    />
+  );
+}
+
+function ClassicMemoryView() {
   const navigate = useNavigate();
   const activeTab = useViewTabStore((s) => s.memoryTab);
   const setMemoryTab = useViewTabStore((s) => s.setMemoryTab);
@@ -121,14 +168,17 @@ export default function MemoryView() {
         }}
       />
 
-      {/* Legacy mode bar hidden on desktop (now carried inside ShellLip) */}
       <div className="mn-mode-bar">
         <MnemosModeToggle />
       </div>
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <div
-          className={isFullBleedGraph ? 'flex-1 min-h-0 overflow-hidden flex flex-col' : 'flex-1 overflow-y-auto'}
+          className={
+            isFullBleedGraph
+              ? 'flex-1 min-h-0 overflow-hidden flex flex-col'
+              : 'flex-1 overflow-y-auto'
+          }
           style={{ padding: isFullBleedGraph ? 0 : undefined }}
         >
           {loadErrorEntries.length > 0 && (
@@ -145,12 +195,17 @@ export default function MemoryView() {
                 lineHeight: 1.5,
               }}
             >
-              Memory layer load issue: {loadErrorEntries.map(([layer]) => layer).join(', ')}.
+              Memory layer load issue:{' '}
+              {loadErrorEntries.map(([layer]) => layer).join(', ')}.
             </div>
           )}
           <div
             key={`${mode}:${activeTab}`}
-            className={isFullBleedGraph ? 'tab-transition-panel flex-1 min-h-0 flex flex-col' : 'tab-transition-panel'}
+            className={
+              isFullBleedGraph
+                ? 'tab-transition-panel flex-1 min-h-0 flex flex-col'
+                : 'tab-transition-panel'
+            }
           >
             {mode === 'digest' ? (
               <DailyDigest />
@@ -169,4 +224,10 @@ export default function MemoryView() {
       </div>
     </div>
   );
+}
+
+export default function MemoryView() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  if (shellVersion === 'classic') return <ClassicMemoryView />;
+  return <DesktopMemoryView />;
 }

@@ -6,9 +6,11 @@ import JournalView from '@/pages/JournalView';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 describe('JournalView entry detail', () => {
   beforeEach(() => {
+    useShellVersionStore.setState({ version: 'classic' });
     useAuthStore.setState({
       user: { id: 'user-1' } as unknown as User,
       session: null,
@@ -70,5 +72,21 @@ describe('JournalView entry detail', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(card).toHaveFocus();
+  });
+
+  it('renders journal entries directly inside the Mnemos notebook in desktop mode', () => {
+    useShellVersionStore.setState({ version: 'desktop' });
+    render(
+      <MemoryRouter initialEntries={['/notebook']}>
+        <JournalView />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('mnemos-notebook-shell')).toBeInTheDocument();
+    expect(screen.getByTestId('mnemos-journal')).toBeInTheDocument();
+    expect(
+      screen.getByText(/verylongunbrokenjournalwordthatmustwrapinstead_ofoverflowing/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/mood, in its words: reflective/i)).toBeInTheDocument();
   });
 });
