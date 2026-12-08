@@ -178,3 +178,6 @@ project_id = "kknchdnrujzheulqzowv"
 
 [functions.imessage-mind-sync]
     verify_jwt = false
+
+[functions.imessage-account-link]
+    verify_jwt = false

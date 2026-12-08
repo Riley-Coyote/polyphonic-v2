@@ -4,3 +4,11 @@
 - [x] Check handoffs and preserve retryable progress; recover stalled exports without deleting collected history.
 - [x] Run regression tests and a signed-in export/download verification; deploy only the affected functions.
 - [x] Sweep account transfer, status, maintenance, and independent JSON downloads; reuse interrupted export jobs on retry.
+
+# iMessage account linking
+
+- [x] Add the two-mode account-link function without changing existing tables, policies, triggers, or chat functions.
+- [x] Add the signed-in /link-imessage page and preserve its code through authentication.
+- [x] Run focused validation tests and verify the page and function responses.
+- [x] Deploy imessage-account-link and check its live CORS, authentication, and validation responses.
+- [ ] Publish and verify /link-imessage on polyphonic.chat.

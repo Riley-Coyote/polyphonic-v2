@@ -55,6 +55,7 @@ const TermsPage = lazy(() => import("./pages/TermsPage"));
 const TrustPage = lazy(() => import("./pages/TrustPage"));
 const ConnectPage = lazy(() => import("./pages/ConnectPage"));
 const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
+const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
 const CreditsPage = lazy(() => import("./pages/CreditsPage"));
 const ChatView = lazy(() => import("./pages/ChatView"));
 const ThreadDetailDrawer = lazy(() => import("./components/drawers/ThreadDetailDrawer"));
@@ -137,6 +138,7 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/reset-password'
     || location.pathname.startsWith('/oauth/')
     || location.pathname === '/connect'
+    || location.pathname === '/link-imessage'
     || location.pathname === '/privacy'
     || location.pathname === '/terms'
     || location.pathname.startsWith('/u/')
@@ -455,6 +457,7 @@ const App = () => (
                 <Route path="/trust" element={<TrustPage />} />
                 <Route path="/connect" element={<ConnectPage />} />
                 <Route path="/oauth/consent" element={<ProtectedRoute skipTokenGate><OAuthConsentPage /></ProtectedRoute>} />
+                <Route path="/link-imessage" element={<ProtectedRoute skipTokenGate><LinkIMessagePage /></ProtectedRoute>} />
                 <Route path="/credits" element={<CreditsPage />} />
                 {/* Public profile (no app shell, no auth required) */}
                 <Route path="/u/:handle" element={<PublicProfileView mode="view" />} />
