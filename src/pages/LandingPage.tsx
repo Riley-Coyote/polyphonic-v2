@@ -276,8 +276,12 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
           <ArrowDownToLine size={14} strokeWidth={1.65} aria-hidden="true" />
           <span>Get the Mac beta</span>
         </a>
-        <span className="landing-chrome-mark" aria-hidden="true">
-          <PolyphonicMark size={17} strokeWidth={6} />
+        <span
+          className="landing-chrome-mark"
+          aria-hidden="true"
+          style={{ border: 'none', background: 'transparent', opacity: 0.68, width: 22 }}
+        >
+          <PolyphonicMark size={15} strokeWidth={6} />
         </span>
         {rightActionLabel && (
           <button
@@ -287,26 +291,20 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
             style={{
               fontFamily: 'var(--font-sans)',
               fontSize: 13,
-              fontWeight: 400,
-              letterSpacing: 'var(--track-body)',
-              color: 'var(--text-body)',
-              padding: '8px 16px',
-              background: 'transparent',
-              border: '1px solid var(--border-subtle)',
+              fontWeight: 550,
+              letterSpacing: '-0.004em',
+              color: 'hsl(var(--mn-surface))',
+              padding: '7px 16px',
+              background: 'hsl(var(--mn-ink))',
+              border: 'none',
               borderRadius: 'var(--radius-pill)',
               cursor: 'pointer',
             }}
             onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor =
-                'var(--border)';
-              (e.currentTarget as HTMLButtonElement).style.color =
-                'var(--text-primary)';
+              (e.currentTarget as HTMLButtonElement).style.opacity = '0.88';
             }}
             onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.borderColor =
-                'var(--border-subtle)';
-              (e.currentTarget as HTMLButtonElement).style.color =
-                'var(--text-body)';
+              (e.currentTarget as HTMLButtonElement).style.opacity = '1';
             }}
           >
             {rightActionLabel}
@@ -475,7 +473,7 @@ function LandingComposer({
             {error}
           </div>
         )}
-        <div className="input-row">
+        <div className="input-row" style={{ alignItems: 'center' }}>
           <textarea
             ref={taRef}
             className="input-textarea"
@@ -493,6 +491,32 @@ function LandingComposer({
             spellCheck={false}
             disabled={submitting}
           />
+          {!focused && !text.trim() && (
+            <button
+              type="button"
+              aria-label="Focus message input"
+              onClick={() => taRef.current?.focus()}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 999,
+                border: 'none',
+                background: 'hsl(var(--mn-ink) / 0.08)',
+                color: 'hsl(var(--mn-ink-ghost))',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flex: 'none',
+                marginRight: 2,
+                cursor: 'pointer',
+              }}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 12.5V3.5" />
+                <path d="M4.2 7.2L8 3.4l3.8 3.8" />
+              </svg>
+            </button>
+          )}
         </div>
         <div className="input-footer">
           <div className="agent-pills">

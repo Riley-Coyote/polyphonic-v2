@@ -33,6 +33,7 @@ export function DesktopShellFrame({
   overlays,
 }: DesktopShellFrameProps) {
   const navigate = useNavigate();
+  const railOpen = useSidebarStore((s) => s.visible);
   const toggleRail = useSidebarStore((s) => s.toggle);
   const stepHistory = useShellStore((s) => s.stepHistory);
   const historyIndex = useShellStore((s) => s.historyIndex);
@@ -83,6 +84,7 @@ export function DesktopShellFrame({
     <div
       className="poly-shell app-shell"
       data-desktop-shell="true"
+      data-rail-open={railOpen ? 'true' : 'false'}
       data-mobile={isMobile ? 'true' : undefined}
       data-interface-mode={interfaceMode}
     >

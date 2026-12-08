@@ -78,11 +78,27 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
         <>
           <div
             role="separator"
+            tabIndex={0}
             aria-orientation="vertical"
             aria-label="Resize split panes"
+            aria-valuemin={25}
+            aria-valuemax={75}
+            aria-valuenow={Math.round(split.ratio * 100)}
             className="poly-split-divider"
             data-dragging={dragging ? 'true' : undefined}
             onPointerDown={startDrag}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setSplitRatio(split.ratio - 0.04);
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setSplitRatio(split.ratio + 0.04);
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                setSplitRatio(0.5);
+              }
+            }}
           />
           <SecondarySplitPane />
         </>

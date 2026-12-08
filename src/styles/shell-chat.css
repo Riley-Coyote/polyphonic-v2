@@ -36,6 +36,13 @@
   height: 100%;
   pointer-events: none;
   z-index: 0;
+  opacity: 1;
+  transition: opacity 420ms var(--motion-ease-arrival);
+}
+
+/* Signature touch: dim the cartographic field quietly when the person writes */
+.chat-view--empty:focus-within .poly-topo-canvas {
+  opacity: 0.58;
 }
 
 .chat-view--empty .chat-empty-center {
@@ -43,37 +50,47 @@
   z-index: 1;
 }
 
-/* Daylight print trim for particle orb canvas (turns gold/ivory stipple into crisp ink on Paper) */
-:root:not(.dark) .chat-empty-hero canvas {
-  filter: invert(1) hue-rotate(180deg) saturate(0.45) contrast(1.15);
+/* Mobile empty stage: optical centering above pinned composer (beats legacy flex-end) */
+.poly-shell[data-mobile="true"] .chat-empty-center {
+  justify-content: center !important;
+  padding-top: 0 !important;
+  padding-bottom: 18px !important;
 }
 
-/* Minimal desktop-style blinking ink-drop avatar (optional alternative to orb) */
+/* Daylight print trim for particle orb canvas (crisp charcoal stipple on Paper) */
+:root:not(.dark) .chat-empty-hero canvas {
+  filter: invert(1) hue-rotate(180deg) saturate(0.32) contrast(1.42) brightness(0.84);
+}
+
+/* Minimal desktop-style blinking obsidian ink-drop avatar (top-only light rim) */
 .poly-eyes-drop {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 16%;
+  gap: 21%;
+  padding-top: 4%;
   border-radius: 999px;
-  background: #0d0d0f;
-  border: 0.5px solid rgb(255 255 255 / 0.1);
+  background: radial-gradient(circle at 50% 18%, #101116 0%, #020203 72%);
+  border: none;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 12px 32px rgb(0 0 0 / 0.45);
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.05),
+    0 14px 36px rgb(0 0 0 / 0.62);
 }
 
 :root:not(.dark) .poly-eyes-drop {
-  background: #15161b;
-  border-color: transparent;
+  background: radial-gradient(circle at 50% 18%, #1d1f26 0%, #0d0e12 78%);
+  border: none;
   box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
     0 2px 6px hsl(var(--mn-ink) / 0.16),
-    0 14px 32px -6px hsl(var(--mn-ink) / 0.24);
+    0 14px 32px -6px hsl(var(--mn-ink) / 0.26);
 }
 
 .poly-eyes-drop__eye {
-  width: 11%;
-  height: 21%;
+  width: 10.5%;
+  height: 17.5%;
   border-radius: 999px;
   background: #f5f3ee;
   transform-origin: center;
@@ -153,7 +170,7 @@
   line-height: 1.62 !important;
   letter-spacing: var(--type-body-tracking) !important;
   color: hsl(var(--mn-ink) / 0.94) !important;
-  max-width: 100% !important;
+  max-width: 40rem !important;
   background: transparent !important;
   border: none !important;
   padding: 0 !important;
@@ -288,8 +305,11 @@
   font-size: 0.96875rem;
   line-height: 1.62;
   color: hsl(var(--mn-ink) / 0.94);
+  max-width: 40rem;
 }
 
+.poly-agent-prose p { margin: 0; }
+.poly-agent-prose p + p { margin-top: 0.78em; }
 .poly-agent-prose p:first-child { margin-top: 0; }
 .poly-agent-prose p:last-child { margin-bottom: 0; }
 
@@ -297,27 +317,45 @@
 .poly-shell .cmp-pill {
   min-height: 46px !important;
   border-radius: 23px !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.08) !important;
-  background: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
+  background: color-mix(in srgb, var(--composer-glass) 80%, transparent) !important;
   backdrop-filter: blur(20px) saturate(1.15) !important;
   -webkit-backdrop-filter: blur(20px) saturate(1.15) !important;
-  box-shadow: none !important;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.11),
+    0 2px 12px -4px rgb(0 0 0 / 0.32) !important;
   padding: 5px 5px 5px 7px !important;
-  transition: background-color 140ms var(--motion-ease-standard), border-color 140ms;
+  transition: background-color 140ms var(--motion-ease-standard), border-color 140ms, box-shadow 140ms;
+}
+
+/* Cancel legacy -8px negative margin on .cmp-lead so '+' sits cleanly inside 7px padding */
+.poly-shell .cmp-lead {
+  margin-left: 0 !important;
 }
 
 .poly-shell .cmp-pill:focus-within {
-  border-color: hsl(var(--mn-ink) / 0.13) !important;
-  box-shadow: none !important;
+  border-color: hsl(var(--mn-ink) / 0.16) !important;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.15),
+    0 4px 18px -4px rgb(0 0 0 / 0.4) !important;
 }
 
-:root:not(.dark) .poly-shell .cmp-pill,
+:root:not(.dark) .poly-shell .cmp-pill {
+  border-color: transparent !important;
+  background: rgb(255 255 255 / 0.9) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.98),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.085),
+    0 3px 14px -4px hsl(var(--mn-ink) / 0.1) !important;
+}
+
 :root:not(.dark) .poly-shell .cmp-pill:focus-within {
   border-color: transparent !important;
-  background: color-mix(in srgb, var(--composer-glass) 84%, transparent) !important;
+  background: rgb(255 255 255 / 0.97) !important;
   box-shadow:
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.07),
-    0 2px 10px -2px hsl(var(--mn-ink) / 0.07) !important;
+    inset 0 1px 0 rgb(255 255 255 / 1),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.14),
+    0 6px 20px -6px hsl(var(--mn-ink) / 0.14) !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -377,28 +415,71 @@
   transition: transform var(--motion-duration-give) var(--motion-ease-give) !important;
 }
 
-/* Soft bottom scroll dim around active composer */
+/* Soft bottom scroll veil around active composer (targets real .input-zone too) */
+.poly-shell .input-zone,
 .poly-shell .chat-composer-dock,
 .poly-shell .chat-bottom-bar {
+  position: relative;
   background: linear-gradient(
     to top,
-    hsl(var(--mn-surface)) 58%,
-    hsl(var(--mn-surface) / 0.72) 82%,
+    hsl(var(--mn-surface)) 62%,
+    hsl(var(--mn-surface) / 0.84) 84%,
     transparent 100%
   ) !important;
 }
 
-/* Mini composer in right split pane */
+.poly-composer-veil {
+  position: relative;
+  background: linear-gradient(
+    to top,
+    hsl(var(--mn-surface)) 66%,
+    hsl(var(--mn-surface) / 0.88) 86%,
+    transparent 100%
+  );
+}
+
+.poly-composer-veil::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 30px;
+  pointer-events: none;
+  background: linear-gradient(to top, hsl(var(--mn-surface) / 0.92) 0%, transparent 100%);
+}
+
+/* Retokenize legacy dark-only Modes sheet for Paper light mode */
+:root[data-luca-shell] .modes-sheet {
+  background: hsl(var(--mn-surface)) !important;
+  border-color: hsl(var(--mn-ink) / 0.1) !important;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+/* Mini composer in right split pane — exact 46px / 23px / 34px parity with .cmp-pill */
 .poly-mini-composer {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 44px;
-  padding: 5px 5px 5px 15px;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--composer-glass) 82%, transparent);
-  backdrop-filter: blur(18px);
-  border: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  height: 46px;
+  padding: 5px 5px 5px 10px;
+  border-radius: 23px;
+  background: color-mix(in srgb, var(--composer-glass) 80%, transparent);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.085);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.11),
+    0 2px 12px -4px rgb(0 0 0 / 0.32);
+}
+
+:root:not(.dark) .poly-mini-composer {
+  background: rgb(255 255 255 / 0.9);
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.98),
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.085),
+    0 3px 14px -4px hsl(var(--mn-ink) / 0.1);
 }
 
 .poly-mini-composer input {
@@ -408,7 +489,8 @@
   background: transparent;
   color: hsl(var(--mn-ink));
   font-family: var(--font-reading);
-  font-size: 0.90625rem;
+  font-feature-settings: "cv05" 1;
+  font-size: 0.9375rem;
   outline: none;
 }
 
@@ -420,15 +502,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border: none;
   border-radius: 999px;
   background: #ffffff;
   color: #000000;
   cursor: pointer;
   flex: none;
-  transition: background-color 140ms, color 140ms;
+  transition:
+    background-color 140ms var(--motion-ease-standard),
+    color 140ms var(--motion-ease-standard),
+    transform var(--motion-duration-press) var(--motion-ease-press);
 }
 
 :root:not(.dark) .poly-mini-composer__send {
@@ -550,6 +635,58 @@
   display: none;
 }
 
+/* Calm Bubble-school polish for real Group room transcripts & composer */
+.poly-shell .groups-message {
+  background: transparent !important;
+  border: none !important;
+  padding: 8px 0 !important;
+}
+
+.poly-shell .groups-message__body {
+  font-size: 0.96875rem !important;
+  line-height: 1.62 !important;
+  color: hsl(var(--mn-ink) / 0.94) !important;
+  max-width: 40rem;
+}
+
+.poly-shell .groups-message[data-self="true"] .groups-message__body {
+  background: var(--mn-plate-strong) !important;
+  padding: 9px 15px !important;
+  border-radius: 14px !important;
+  max-width: min(84%, 31rem);
+}
+
+.poly-shell .groups-composer__box {
+  border-radius: 23px !important;
+  background: color-mix(in srgb, var(--composer-glass) 82%, transparent) !important;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
+}
+
+/* Signed-out landing page capsule harmony with redesigned /chat composer */
+.landing-composer .landing-input-shell {
+  border-radius: 26px !important;
+  background: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.11) !important;
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
+    0 8px 32px -8px rgb(0 0 0 / 0.5) !important;
+}
+
+.landing-composer .landing-input-shell:focus-within {
+  border-color: hsl(var(--mn-ink) / 0.2) !important;
+}
+
+.landing-composer .input-row {
+  padding-inline: 10px 8px;
+}
+
+.landing-composer .input-textarea {
+  min-height: 48px !important;
+  padding-block: 13px !important;
+}
+
 @media (max-width: 767px) {
   .groups-mobile-back {
     display: inline-flex;
@@ -566,6 +703,22 @@
   }
   .poly-shell .chat-message-column {
     padding: 14px 16px 24px !important;
+  }
+  .poly-shell .msg-row:not(.msg-row--user) .msg-body,
+  .poly-shell .poly-agent-prose,
+  .poly-shell .poly-user-bubble,
+  .poly-shell .msg-row--user .msg-body {
+    font-size: 0.9375rem !important;
+    line-height: 1.56 !important;
+  }
+  /* Keep 16px on actual inputs to avoid iOS Safari auto-zoom */
+  .poly-shell .cmp-input {
+    font-size: 1rem !important;
+  }
+  /* Prevent double safe-area bottom gap above .poly-mobile-tabbar (which already reserves it) */
+  .poly-shell[data-mobile="true"] .input-zone,
+  .poly-shell[data-mobile="true"] .chat-empty-composer {
+    padding-bottom: 10px !important;
   }
 }
 

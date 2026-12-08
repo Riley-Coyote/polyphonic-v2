@@ -19,6 +19,11 @@
   max-width: var(--mn-mnemos-measure);
 }
 
+/* Tabbed workspaces (e.g. Agents) lock body flush left to header + .luca-tabs axis */
+.luca-place-page--tabbed {
+  margin: 0;
+}
+
 .luca-place-page-head {
   display: flex;
   align-items: center;
@@ -147,8 +152,14 @@
 }
 
 .luca-place-row:hover::before,
-.luca-place-row:hover + .luca-place-row::before {
+.luca-place-row:hover + .luca-place-row::before,
+.luca-place-row[data-active="true"]::before,
+.luca-place-row[data-active="true"] + .luca-place-row::before {
   opacity: 0;
+}
+
+.luca-place-row[data-active="true"] {
+  background: var(--luca-plate-hover);
 }
 
 /* Desktop HarnessWorkspace-style underline tab bar */
@@ -225,11 +236,11 @@
   }
   .poly-mobile-subtab {
     flex: none;
-    height: 29px;
-    padding: 0 12px;
+    height: 34px;
+    padding: 0 13px;
     border: none;
     border-radius: 999px;
-    background: hsl(var(--mn-ink) / 0.045);
+    background: hsl(var(--mn-ink) / 0.048);
     color: hsl(var(--mn-ink-muted));
     font-family: var(--font-ui);
     font-size: 0.78125rem;
@@ -249,6 +260,7 @@
 }
 
 .poly-shell .s-main,
+.poly-shell .s-stream-inner,
 .poly-shell .m-main {
   max-width: var(--mn-mnemos-measure) !important;
   margin: 0 auto;
@@ -266,10 +278,12 @@
 }
 
 .poly-shell .s-panel,
-.poly-shell .m-panel,
+.poly-shell .m-panel:not(.m-p-streams),
 .poly-shell .m-stream,
 .poly-shell .stream-card,
+.poly-shell .journal-entry-card,
 .poly-shell .j-card,
+.poly-shell .s-stat-strip,
 .poly-shell .s-kpi-band {
   background: var(--luca-plate-fill) !important;
   border: 0.5px solid var(--luca-plate-edge) !important;
@@ -277,19 +291,47 @@
   box-shadow: none !important;
 }
 
+.poly-shell .m-panel.m-p-streams {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 .poly-shell .m-stream:hover,
 .poly-shell .stream-card:hover,
+.poly-shell .journal-entry-card:hover,
 .poly-shell .j-card:hover {
   background: var(--luca-plate-hover) !important;
+  transform: none !important;
+}
+
+.poly-shell .journal-entry-card p,
+.poly-shell .poly-journal-prose {
+  max-width: 64ch;
 }
 
 .poly-shell .s-cand-btn,
+.poly-shell .s-segment-btn,
 .poly-shell .stream-chip {
   border-radius: 999px !important;
   border: 0.5px solid hsl(var(--mn-ink) / 0.12) !important;
 }
 
-/* Full-bleed edge-to-edge Mnemos Mind Graph (honoring WP-87a) */
+.poly-shell .s-segment-btn.active {
+  background: var(--mn-plate-strong) !important;
+  color: hsl(var(--mn-ink)) !important;
+  border-color: hsl(var(--mn-ink) / 0.14) !important;
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.09);
+}
+
+:root:not(.dark) .poly-shell .s-segment-btn.active {
+  background: hsl(var(--mn-surface)) !important;
+  box-shadow:
+    0 0.5px 1px hsl(var(--mn-ink) / 0.2),
+    0 1px 3px hsl(var(--mn-ink) / 0.1);
+}
+
+/* Full-bleed edge-to-edge Mnemos Mind Graph (honoring WP-87a; native dark/light ink palette) */
 .poly-mind-graph-host {
   position: relative;
   display: flex;
@@ -307,29 +349,47 @@
   touch-action: none;
 }
 
-/* Daylight print trim on graph canvas (WP-87a): turns dark luminous constellation
- * into crisp editorial ink on Paper with zero warm washout */
-:root:not(.dark) .poly-mind-graph-canvas {
-  filter: invert(1) hue-rotate(180deg) saturate(0.48) contrast(1.1);
+/* Floating detail card over Mind graph: legible in both Black & Paper daylight */
+.poly-mind-float-card {
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.12),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 10px 30px -8px rgb(0 0 0 / 0.45);
+}
+
+:root:not(.dark) .poly-mind-float-card {
+  background: rgb(255 255 255 / 0.94);
+  box-shadow:
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
+    0 2px 6px hsl(var(--mn-ink) / 0.06),
+    0 14px 36px -10px hsl(var(--mn-ink) / 0.16);
 }
 
 /* ── Research (The Deep Well) — Retokenized onto --mn-* for Black & Paper */
+.poly-shell .research-view,
 .poly-shell .research-page,
 .poly-shell .research-shell {
-  --research-bg: transparent;
+  --research-ground: transparent;
   --research-surface: var(--luca-plate-fill);
-  --research-surface-2: hsl(var(--mn-ink) / 0.035);
-  --research-border: var(--luca-plate-edge);
-  --research-border-strong: hsl(var(--mn-ink) / 0.16);
-  --research-ink: hsl(var(--mn-ink));
-  --research-text: hsl(var(--mn-ink) / 0.88);
-  --research-muted: hsl(var(--mn-ink-muted));
-  --research-faint: hsl(var(--mn-ink-faint));
-  --research-ghost: hsl(var(--mn-ink-ghost));
+  --research-surface-2: hsl(var(--mn-ink) / 0.036);
+  --research-inset: hsl(var(--mn-raised));
+  --research-line: hsl(var(--mn-ink) / 0.08);
+  --research-line-2: hsl(var(--mn-ink) / 0.14);
+  --research-line-3: hsl(var(--mn-ink) / 0.22);
+  --research-t-hi: hsl(var(--mn-ink));
+  --research-t: hsl(var(--mn-ink) / 0.86);
+  --research-t-dim: hsl(var(--mn-ink-muted));
+  --research-t-faint: hsl(var(--mn-ink-ghost));
   background: transparent !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
+:root:not(.dark) .poly-shell .research-view pre,
+:root:not(.dark) .poly-shell .research-view code,
 :root:not(.dark) .poly-shell .research-page pre,
 :root:not(.dark) .poly-shell .research-page code {
   background: hsl(var(--mn-raised)) !important;
@@ -370,15 +430,24 @@
 }
 
 /* ── Settings Borderless 640px Axis & Desktop Daylight Segments ──────── */
+.poly-shell .folio,
 .poly-shell .set-page-folio,
 .poly-shell .r2-folio {
   display: none !important;
 }
 
 .poly-shell .set-page-inner,
-.poly-shell .settings-scroll-inner {
+.poly-shell .settings-scroll-inner,
+.poly-shell .set-head,
+.poly-shell .set-body {
   max-width: var(--mn-place-measure) !important;
-  margin: 0 auto;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  width: 100%;
+}
+
+.poly-shell .set-page-inner,
+.poly-shell .settings-scroll-inner {
   padding: 28px 28px 64px !important;
 }
 
@@ -390,7 +459,8 @@
   margin-bottom: 28px;
 }
 
-.poly-shell .set-section-head {
+.poly-shell .set-section-head,
+.poly-shell .set-section-title {
   font-family: var(--font-ui) !important;
   font-size: 0.78125rem !important;
   font-weight: 600 !important;
@@ -400,11 +470,15 @@
   margin-bottom: 10px !important;
 }
 
+.poly-shell .set-section-eye {
+  display: none !important;
+}
+
 /* Desktop elevated white-paper segmented control in Paper daylight mode */
 .poly-seg-track {
   display: inline-grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: auto;
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
@@ -417,7 +491,7 @@
   justify-content: center;
   gap: 6px;
   height: 28px;
-  padding: 0 14px;
+  padding: 0 13px;
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -447,11 +521,25 @@
     0 1px 3px hsl(var(--mn-ink) / 0.1);
 }
 
-/* Appearance Palette Preview Tiles */
+/* Appearance Palette Preview Tiles — crisp 5-up row on desktop (no orphan tile!) */
 .poly-palette-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
+}
+
+.poly-palette-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 396px;
+}
+
+@media (max-width: 640px) {
+  .poly-palette-grid {
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  }
+  .poly-palette-grid--3 {
+    max-width: none;
+  }
 }
 
 .poly-palette-tile {
@@ -467,10 +555,10 @@
 
 .poly-palette-preview {
   position: relative;
-  height: 66px;
+  height: 64px;
   border-radius: 10px;
   overflow: hidden;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.13);
   transition: transform 140ms var(--motion-ease-standard), box-shadow 140ms;
 }
 
@@ -479,9 +567,10 @@
 }
 
 .poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
+  border-color: transparent;
   box-shadow:
-    0 0 0 2px hsl(var(--mn-surface)),
-    0 0 0 3.5px hsl(var(--mn-ink));
+    0 0 0 1.5px hsl(var(--mn-surface)),
+    0 0 0 2.75px hsl(var(--mn-ink) / 0.8);
 }
 
 .poly-palette-label {
@@ -499,7 +588,7 @@
 .poly-backdrop-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
 @media (max-width: 540px) {
@@ -511,7 +600,7 @@
 .poly-backdrop-chip {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   padding: 0;
   border: none;
   background: transparent;
@@ -520,16 +609,23 @@
 }
 
 .poly-backdrop-swatch {
-  height: 44px;
+  height: 46px;
   border-radius: 9px;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.16);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.22);
   transition: box-shadow 140ms, transform 140ms;
 }
 
+.poly-backdrop-chip:hover .poly-backdrop-swatch {
+  transform: translateY(-1px);
+}
+
 .poly-backdrop-chip[aria-pressed="true"] .poly-backdrop-swatch {
+  border-color: transparent;
   box-shadow:
-    0 0 0 2px hsl(var(--mn-surface)),
-    0 0 0 3.5px hsl(var(--mn-ink));
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    0 0 0 1.5px hsl(var(--mn-surface)),
+    0 0 0 2.75px hsl(var(--mn-ink) / 0.8);
 }
 
 /* ── Mobile Bottom Companion Bar (inspired by Desktop Screenshot #7) ─── */
@@ -538,12 +634,13 @@
   align-items: center;
   justify-content: space-around;
   flex: none;
-  height: calc(54px + env(safe-area-inset-bottom, 0px));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  height: calc(56px + max(6px, env(safe-area-inset-bottom, 0px)));
+  padding-top: 4px;
+  padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
   background: color-mix(in srgb, hsl(var(--mn-surface)) 88%, transparent);
-  backdrop-filter: blur(20px) saturate(1.15);
-  -webkit-backdrop-filter: blur(20px) saturate(1.15);
-  border-top: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  backdrop-filter: blur(22px) saturate(1.18);
+  -webkit-backdrop-filter: blur(22px) saturate(1.18);
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.075);
   z-index: 40;
 }
 
@@ -553,9 +650,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 56px;
-  height: 44px;
+  gap: 2px;
+  min-width: 58px;
+  height: 46px;
   padding: 0 8px;
   border: none;
   background: transparent;
@@ -568,9 +665,29 @@
   transition: color 120ms;
 }
 
+.poly-mobile-tabbar__btn::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  width: 46px;
+  height: 27px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 140ms var(--motion-ease-standard);
+  z-index: -1;
+}
+
 .poly-mobile-tabbar__btn[data-active="true"] {
   color: hsl(var(--mn-ink));
   font-weight: 600;
+}
+
+.poly-mobile-tabbar__btn[data-active="true"]::before {
+  background: hsl(var(--mn-ink) / 0.085);
+}
+
+:root:not(.dark) .poly-mobile-tabbar__btn[data-active="true"]::before {
+  background: hsl(var(--mn-ink) / 0.07);
 }
 
 /* Responsive padding tightening */

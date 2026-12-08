@@ -1,12 +1,12 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bot, FlaskConical, MessagesSquare, NotebookText, User } from 'lucide-react';
+import { Bot, FlaskConical, MessagesSquare, NotebookText, User, type LucideIcon } from 'lucide-react';
 import { resolveShellPlace, type ShellPlaceId } from '@/stores/shellStore';
 
 const MOBILE_TABS: Array<{
   id: ShellPlaceId;
   label: string;
   path: string;
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  icon: LucideIcon;
 }> = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot },

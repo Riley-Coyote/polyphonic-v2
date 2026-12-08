@@ -3083,13 +3083,17 @@ export default function ChatView() {
                 animation: 'viewFadeIn 0.8s var(--ease-out) both',
               }}
             >
-              {/* Sphere optically centered in the upper open area */}
+              {/* Centerpiece optically centered in the upper open area */}
               <div style={{ position: 'absolute', top: '44%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-                <ExpressiveField
-                  size={mobileFieldSize}
-                  state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
-                  shape={heroShape}
-                />
+                {emptyCenterpiece === 'eyes' ? (
+                  <AgentFace id={activeAgentId} name={currentAgentLabel} size={62} variant="hero" />
+                ) : (
+                  <ExpressiveField
+                    size={mobileFieldSize}
+                    state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
+                    shape={heroShape}
+                  />
+                )}
               </div>
               {/* Wordmark optically balanced between sphere and composer.
                   For an adopted agent: its name leads, "polyphonic" rests
@@ -3121,38 +3125,39 @@ export default function ChatView() {
               </div>
             </div>
           ) : emptyCenterpiece === 'eyes' ? (
-            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.6s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-              <AgentFace id={activeAgentId} name={currentAgentLabel} size={72} variant="hero" />
+            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.6s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 13 }}>
+              <AgentFace id={activeAgentId} name={currentAgentLabel} size={62} variant="hero" />
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <h1 style={{
-                  fontSize: '1.625rem',
+                  fontSize: '1.375rem',
                   fontWeight: 600,
-                  letterSpacing: '-0.014em',
+                  letterSpacing: '-0.015em',
                   color: 'hsl(var(--mn-ink))',
                   fontFamily: 'var(--font-ui)',
                   margin: 0,
                 }}>
                   {currentAgentLabel}
                 </h1>
-                <div style={{ fontSize: '0.875rem', color: 'hsl(var(--mn-ink-muted))' }}>
+                <div style={{ fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))' }}>
                   {isCustomAgent ? 'Custom companion · polyphonic' : 'Here when you are'}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.8s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.8s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
               <ExpressiveField
-                size={360}
+                size={310}
                 state={dictationListening ? 'listening' : isStreaming ? 'thinking' : 'idle'}
                 shape={heroShape}
               />
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
                 <h1 style={{
-                  fontSize: 32,
-                  fontWeight: 400,
-                  letterSpacing: '0.16em',
-                  textIndent: '0.16em',
-                  color: 'hsl(var(--mn-ink-muted))',
+                  fontSize: '1.625rem',
+                  fontWeight: 300,
+                  letterSpacing: '0.18em',
+                  textIndent: '0.18em',
+                  color: 'hsl(var(--mn-ink-faint))',
+                  opacity: 0.8,
                   fontFamily: 'var(--font-ui)',
                   textTransform: 'lowercase',
                   margin: 0,
@@ -3376,7 +3381,7 @@ export default function ChatView() {
 
           {displayFirstTurnHandoff && messages.length === 0 && (
             <FreshMsgRow
-              className="msg-row first-turn-handoff-row"
+              className="msg-row msg-row--user first-turn-handoff-row"
               style={{ animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
             >
               <div className="msg-sidehead">
@@ -3748,7 +3753,7 @@ export default function ChatView() {
                 <StreamingText
                   content={streamingContent || lingeringStream || ''}
                   isStreaming={isStreaming}
-                  style={{ fontSize: '14.5px', lineHeight: 1.65, color: 'var(--text-body)' }}
+                  style={{ fontSize: 'var(--type-body-size, 1rem)', lineHeight: 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
                   onSettled={() => {
                     // Mark typewriter settled — the lingering effect above
                     // clears lingeringStream once a canonical assistant

@@ -559,10 +559,10 @@ export default function ProfileView() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setChatOpen((v) => !v)}
-                className="text-[10px] px-3 py-1.5 rounded"
+                className="md:hidden text-[10px] px-3 py-1.5 rounded"
                 style={{
-                  background: chatOpen ? 'var(--bg-surface)' : 'rgba(244, 240, 232, 0.04)',
-                  border: `1px solid ${chatOpen ? 'var(--border)' : 'rgba(244, 243, 240, 0.12)'}`,
+                  background: chatOpen ? 'var(--bg-surface)' : 'hsl(var(--mn-ink) / 0.04)',
+                  border: `1px solid ${chatOpen ? 'var(--border)' : 'hsl(var(--mn-ink) / 0.12)'}`,
                   color: chatOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
@@ -791,7 +791,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
                 showLabels={true}
               />
               <div style={{
-                fontSize: 9, color: 'rgba(244, 243, 240, 0.32)',
+                fontSize: 9, color: 'hsl(var(--mn-ink) / 0.32)',
                 fontFamily: 'var(--font-mono)', letterSpacing: '0.18em',
                 textTransform: 'uppercase', textAlign: 'center',
                 maxWidth: 320, lineHeight: 1.7,
@@ -804,7 +804,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
             </div>
             <div style={{ paddingTop: 12 }}>
               <div style={{
-                fontSize: 9, color: 'rgba(244, 243, 240, 0.5)',
+                fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)',
                 fontFamily: 'var(--font-mono)', letterSpacing: '0.18em',
                 textTransform: 'uppercase', marginBottom: 18,
               }}>
@@ -820,7 +820,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
                 </p>
               ) : (
                 <p style={{
-                  fontSize: 12, color: 'rgba(244, 243, 240, 0.4)',
+                  fontSize: 12, color: 'hsl(var(--mn-ink) / 0.4)',
                   fontStyle: 'italic', fontFamily: 'var(--font-sans)',
                 }}>
                   Identity portrait pending — generate to render the narrative.
@@ -833,18 +833,18 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
             <div style={{
               display: 'flex', flexWrap: 'wrap', alignItems: 'baseline',
               gap: 28, padding: '14px 0',
-              borderTop: '1px solid rgba(244, 243, 240, 0.10)',
-              borderBottom: '1px solid rgba(244, 243, 240, 0.10)',
+              borderTop: '1px solid hsl(var(--mn-ink) / 0.10)',
+              borderBottom: '1px solid hsl(var(--mn-ink) / 0.10)',
             }}>
               {signatureItems.map((it, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                   <span style={{
-                    fontSize: 9, color: 'rgba(244, 243, 240, 0.32)',
+                    fontSize: 9, color: 'hsl(var(--mn-ink) / 0.32)',
                     fontFamily: 'var(--font-mono)', letterSpacing: '0.14em',
                     textTransform: 'uppercase',
                   }}>{it.label}</span>
                   <span style={{
-                    fontSize: 11, color: 'rgba(244, 243, 240, 0.85)',
+                    fontSize: 11, color: 'hsl(var(--mn-ink) / 0.85)',
                     fontFamily: 'var(--font-mono)', letterSpacing: '0.04em',
                   }}>{it.value}</span>
                 </div>
@@ -886,7 +886,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
       }}>
         <div>
           <div style={{
-            fontSize: 9, color: 'rgba(244, 243, 240, 0.45)',
+            fontSize: 9, color: 'hsl(var(--mn-ink) / 0.45)',
             fontFamily: 'var(--font-mono)', letterSpacing: '0.16em',
             textTransform: 'uppercase', marginBottom: 18,
           }}>
@@ -900,7 +900,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
         </div>
         <div>
           <div style={{
-            fontSize: 9, color: 'rgba(244, 243, 240, 0.45)',
+            fontSize: 9, color: 'hsl(var(--mn-ink) / 0.45)',
             fontFamily: 'var(--font-mono)', letterSpacing: '0.16em',
             textTransform: 'uppercase', marginBottom: 18,
           }}>
@@ -927,7 +927,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
         lede="When memories arrived, and the threads they form. Hairline height encodes confidence; color encodes the kind of thinking captured. Threads are recurring story-lines the analysis identified — hover or click a lane to focus."
       />
       <div style={{
-        fontSize: 9, color: 'rgba(244, 243, 240, 0.45)',
+        fontSize: 9, color: 'hsl(var(--mn-ink) / 0.45)',
         fontFamily: 'var(--font-mono)', letterSpacing: '0.16em',
         textTransform: 'uppercase', marginBottom: 12, paddingTop: 4,
       }}>
@@ -939,7 +939,7 @@ function PortraitTab({ profile, memoryStats }: { profile: Profile; memoryStats: 
         <EmptyState note="Awaiting memory arrival history" height={120} />
       )}
       <div style={{
-        fontSize: 9, color: 'rgba(244, 243, 240, 0.45)',
+        fontSize: 9, color: 'hsl(var(--mn-ink) / 0.45)',
         fontFamily: 'var(--font-mono)', letterSpacing: '0.16em',
         textTransform: 'uppercase', marginTop: 28, marginBottom: 12,
       }}>
@@ -1223,12 +1223,12 @@ function EmotionsTab({ data, emotionalSeries, memoryStats }: { data: any; emotio
               ) : (
                 <EmptyState note="No current state recorded" height={220} />
               )}
-              <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.32)', fontFamily: 'var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', textAlign: 'center' }}>
+              <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.32)', fontFamily: 'var(--font-mono)', letterSpacing: '0.18em', textTransform: 'uppercase', textAlign: 'center' }}>
                 Affective signature · now
               </div>
             </div>
             <div>
-              <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.45)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 14 }}>
+              <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.45)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 14 }}>
                 Last {Math.min(HISTORY_DAYS, emotionalSeries?.history.length ?? 0)} entries
               </div>
               <TimelineHeatmap rows={heatmapRows} days={HISTORY_DAYS} height={180} tone="affective" />
@@ -1278,7 +1278,7 @@ function EmotionsTab({ data, emotionalSeries, memoryStats }: { data: any; emotio
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, paddingTop: 4 }}>
             {data?.triggers?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Triggers · {data.triggers.length}
                 </div>
                 <ConstellationCloud items={data.triggers} accent="cool" />
@@ -1286,7 +1286,7 @@ function EmotionsTab({ data, emotionalSeries, memoryStats }: { data: any; emotio
             )}
             {data?.coping_mechanisms?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Coping mechanisms · {data.coping_mechanisms.length}
                 </div>
                 <ConstellationCloud items={data.coping_mechanisms} accent="warm" />
@@ -1511,7 +1511,7 @@ function CognitionTab({ data, memoryStats, engramSummary }: {
             <div style={{
               display: 'grid',
               gridTemplateColumns: '90px repeat(24, 1fr)',
-              fontSize: 9, color: 'rgba(244, 243, 240, 0.32)',
+              fontSize: 9, color: 'hsl(var(--mn-ink) / 0.32)',
               fontFamily: 'var(--font-mono)', letterSpacing: '0.06em',
               marginTop: 4, paddingRight: 12,
             }}>
@@ -1547,7 +1547,7 @@ function CognitionTab({ data, memoryStats, engramSummary }: {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, paddingTop: 4 }}>
             {data.biases?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Cognitive biases · {data.biases.length}
                 </div>
                 <ConstellationCloud items={data.biases} accent="cool" />
@@ -1555,7 +1555,7 @@ function CognitionTab({ data, memoryStats, engramSummary }: {
             )}
             {data.defense_mechanisms?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Defense mechanisms · {data.defense_mechanisms.length}
                 </div>
                 <ConstellationCloud items={data.defense_mechanisms} accent="warm" />
@@ -1682,7 +1682,7 @@ function ShadowTab({ data, memoryStats, valuesData }: {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 40, paddingTop: 4 }}>
             {data.avoidance_patterns?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Avoidance · {data.avoidance_patterns.length}
                 </div>
                 <ConstellationCloud items={data.avoidance_patterns} weighted={false} accent="cool" />
@@ -1690,7 +1690,7 @@ function ShadowTab({ data, memoryStats, valuesData }: {
             )}
             {data.compensatory_behaviors?.length > 0 && (
               <div>
-                <div style={{ fontSize: 9, color: 'rgba(244, 243, 240, 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
+                <div style={{ fontSize: 9, color: 'hsl(var(--mn-ink) / 0.5)', fontFamily: 'var(--font-mono)', letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 12 }}>
                   Compensatory · {data.compensatory_behaviors.length}
                 </div>
                 <ConstellationCloud items={data.compensatory_behaviors} weighted={false} accent="warm" />
@@ -1710,7 +1710,7 @@ function ShadowTab({ data, memoryStats, valuesData }: {
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 4 }}>
             {data.unasked_questions.map((q: string, i: number) => (
-              <p key={i} style={{ fontSize: 15, color: 'var(--text-primary)', fontFamily: 'var(--font-sans)', fontStyle: 'italic', lineHeight: 1.75, margin: 0, paddingLeft: 16, borderLeft: '1px solid rgba(244, 243, 240, 0.22)' }}>
+              <p key={i} style={{ fontSize: 15, color: 'var(--text-primary)', fontFamily: 'var(--font-sans)', fontStyle: 'italic', lineHeight: 1.75, margin: 0, paddingLeft: 16, borderLeft: '1px solid hsl(var(--mn-ink) / 0.22)' }}>
                 "{q}"
               </p>
             ))}

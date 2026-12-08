@@ -18,7 +18,7 @@ export function TraitBar({ label, value, max = 1, showValue = true }: { label: s
         <div style={{
           position: 'absolute', left: 0, top: 0, bottom: 0,
           width: `${pct}%`,
-          background: 'rgba(244, 243, 240, 0.55)',
+          background: 'hsl(var(--mn-ink) / 0.55)',
           borderRadius: 2,
         }} />
       </div>
@@ -47,7 +47,7 @@ export function MagnitudeRow({ label, value, max }: { label: string; value: numb
         <div style={{
           position: 'absolute', left: 0, top: 0, bottom: 0,
           width: `${pct}%`,
-          background: 'rgba(244, 243, 240, 0.45)',
+          background: 'hsl(var(--mn-ink) / 0.45)',
           borderRadius: 2,
         }} />
       </div>
@@ -232,13 +232,13 @@ export function DivergenceRow({
         <div style={{ display: 'grid', gridTemplateColumns: '40px 1fr', gap: 8, alignItems: 'center' }}>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-whisper)', letterSpacing: 'var(--track-meta)', textTransform: 'uppercase' }}>stated</span>
           <div style={{ position: 'relative', height: 3, background: 'var(--hairline)', borderRadius: 2 }}>
-            <div style={{ position: 'absolute', inset: 0, width: `${sPct}%`, background: 'rgba(244, 243, 240, 0.55)', borderRadius: 2 }} />
+            <div style={{ position: 'absolute', inset: 0, width: `${sPct}%`, background: 'hsl(var(--mn-ink) / 0.55)', borderRadius: 2 }} />
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '40px 1fr', gap: 8, alignItems: 'center' }}>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 8, color: 'var(--text-whisper)', letterSpacing: 'var(--track-meta)', textTransform: 'uppercase' }}>revealed</span>
           <div style={{ position: 'relative', height: 3, background: 'var(--hairline)', borderRadius: 2 }}>
-            <div style={{ position: 'absolute', inset: 0, width: `${rPct}%`, background: 'rgba(244, 243, 240, 0.32)', borderRadius: 2, borderTop: '1px dashed rgba(244, 243, 240, 0.5)' }} />
+            <div style={{ position: 'absolute', inset: 0, width: `${rPct}%`, background: 'hsl(var(--mn-ink) / 0.32)', borderRadius: 2, borderTop: '1px dashed hsl(var(--mn-ink) / 0.5)' }} />
           </div>
         </div>
       </div>

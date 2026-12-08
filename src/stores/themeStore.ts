@@ -158,14 +158,14 @@ export const LIGHT_PALETTES: Record<LightPaletteId, PaletteDefinition> = {
     note: 'Soft daylight sheet on stone recess',
     isDark: false,
     vars: {
-      '--mn-floor': '30 18.2% 95.7%',
-      '--mn-recess': '40 13.6% 91.4%',
-      '--mn-surface': '40 42.9% 98.6%',
-      '--mn-raised': '36 17.2% 94.3%',
-      '--mn-hover': '45 11.1% 92.9%',
-      '--mn-glass': '45 12.5% 93.7%',
-      '--mn-border': '48 11.6% 91.6%',
-      '--mn-border-strong': '36 12.5% 84.3%',
+      '--mn-floor': '36 8% 95.2%',
+      '--mn-recess': '36 7% 91%',
+      '--mn-surface': '40 28% 98.8%',
+      '--mn-raised': '36 9% 94.5%',
+      '--mn-hover': '36 8% 92.6%',
+      '--mn-glass': '36 8% 93.8%',
+      '--mn-border': '36 8% 90.8%',
+      '--mn-border-strong': '36 8% 83.5%',
       '--mn-ink': '230 12.5% 9.4%',
       '--mn-ink-muted': '223.6 8.3% 26.1%',
       '--mn-ink-faint': '224 7.3% 40.6%',
@@ -240,22 +240,26 @@ export const GLASS_BACKDROPS: Array<{
   {
     id: 'dusk',
     label: 'Dusk',
-    swatch: 'linear-gradient(155deg, #2d2629 0%, #7d5b54 45%, #d6b6a5 72%, #2b262a 100%)',
+    swatch:
+      'radial-gradient(ellipse 95% 65% at 72% 24%, rgba(238, 198, 174, 0.92), transparent 68%), radial-gradient(ellipse 80% 60% at 20% 22%, rgba(208, 176, 162, 0.72), transparent 66%), linear-gradient(180deg, #b69488 0%, #7c5952 46%, #312427 100%)',
   },
   {
     id: 'ocean',
     label: 'Horizon',
-    swatch: 'linear-gradient(160deg, #1b2430 0%, #445a71 48%, #a6b9c7 76%, #18202a 100%)',
+    swatch:
+      'radial-gradient(ellipse 92% 64% at 68% 22%, rgba(190, 212, 232, 0.9), transparent 68%), radial-gradient(ellipse 75% 58% at 18% 30%, rgba(130, 160, 186, 0.75), transparent 65%), linear-gradient(180deg, #91a9bf 0%, #4e6982 48%, #182330 100%)',
   },
   {
     id: 'orbital',
     label: 'Orbital',
-    swatch: 'linear-gradient(165deg, #070a10 0%, #15253c 55%, #5b82ad 82%, #0a0d14 100%)',
+    swatch:
+      'radial-gradient(ellipse 95% 62% at 38% 18%, rgba(102, 152, 208, 0.88), transparent 66%), radial-gradient(ellipse 75% 55% at 84% 72%, rgba(188, 168, 146, 0.45), transparent 65%), linear-gradient(180deg, #1b3150 0%, #101e33 52%, #080d16 100%)',
   },
   {
     id: 'mist',
     label: 'Silver Mist',
-    swatch: 'linear-gradient(150deg, #1e2024 0%, #585c63 48%, #c7c9cd 78%, #202226 100%)',
+    swatch:
+      'radial-gradient(ellipse 90% 62% at 32% 20%, rgba(226, 228, 234, 0.88), transparent 66%), radial-gradient(ellipse 80% 56% at 78% 72%, rgba(110, 116, 126, 0.72), transparent 68%), linear-gradient(180deg, #b5b9c2 0%, #656a74 50%, #1d1f24 100%)',
   },
 ];
 

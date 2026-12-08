@@ -57,7 +57,7 @@ const DEPTH_OPTIONS: Array<{ value: InterfaceMode; label: string; hint: string }
   },
 ];
 
-function MiniCardPreview({
+export function MiniCardPreview({
   frame,
   card,
   ink,
@@ -240,7 +240,7 @@ export default function AppearanceSettings() {
               <div className="poly-seg-track" role="group" aria-label="Outer frame material">
                 {([
                   { id: 'solid', label: resolvedDark ? 'Black' : 'Paper' },
-                  { id: 'glass', label: 'Backdrop Glass' },
+                  { id: 'glass', label: 'Glass' },
                 ] as Array<{ id: FrameMaterial; label: string }>).map((opt) => (
                   <button
                     key={opt.id}
@@ -283,7 +283,10 @@ export default function AppearanceSettings() {
             <div className="set-row-desc" style={{ marginBottom: 10 }}>
               {mode === 'system' ? 'Paired dark & light palettes' : resolvedDark ? 'Dark palette' : 'Light palette'}
             </div>
-            <div className="poly-palette-grid" data-testid="settings-theme">
+            <div
+              className={`poly-palette-grid${mode !== 'system' && !resolvedDark ? ' poly-palette-grid--3' : ''}`}
+              data-testid="settings-theme"
+            >
               {mode === 'system'
                 ? PAIRED_THEMES.map((pair) => {
                     const d = DARK_PALETTES[pair.dark].preview;

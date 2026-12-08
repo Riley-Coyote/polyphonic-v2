@@ -76,8 +76,12 @@ export function ResearchRail() {
             type="button"
             className="luca-rail-row"
             data-mark-id="well-home"
-            data-active={path === '/research' && !activeQ ? 'true' : undefined}
-            onClick={() => runSeed('')}
+            data-active={path === '/research' && !activeQ && !selectedCardId ? 'true' : undefined}
+            aria-current={path === '/research' && !activeQ && !selectedCardId ? 'page' : undefined}
+            onClick={() => {
+              setSelectedCardId(null);
+              runSeed('');
+            }}
           >
             <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
             <span className="luca-rail-label">The Deep Well</span>

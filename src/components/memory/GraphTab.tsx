@@ -32,21 +32,28 @@ type GraphIntensity = 'restrained' | 'dramatic';
 const GRAPH_INTENSITY: GraphIntensity = 'dramatic';
 const DRAMATIC = GRAPH_INTENSITY === 'dramatic';
 
-// Engram-type hues. RESTRAINED set (revert anchor):
-//   episodic [126,162,198] · semantic [201,173,130] · procedural [142,176,160] · belief [178,150,200]
-const TYPE_TINTS: Record<string, [number, number, number]> = DRAMATIC
+// Engram-type hues — native dark & daylight Paper palettes (zero sage/green;
+// no CSS invert() filter needed, so warm ochre never turns muddy brown on Paper).
+const TYPE_TINTS_DARK: Record<string, [number, number, number]> = DRAMATIC
   ? {
-      episodic:   [104, 168, 228],
-      semantic:   [222, 180, 116],
-      procedural: [120, 206, 168],
-      belief:     [196, 150, 236],
+      episodic:   [108, 168, 226],
+      semantic:   [222, 182, 122],
+      procedural: [158, 166, 180],
+      belief:     [188, 152, 226],
     }
   : {
       episodic:   [126, 162, 198],
       semantic:   [201, 173, 130],
-      procedural: [142, 176, 160],
+      procedural: [152, 158, 170],
       belief:     [178, 150, 200],
     };
+
+const TYPE_TINTS_LIGHT: Record<string, [number, number, number]> = {
+  episodic:   [48, 102, 164],
+  semantic:   [164, 114, 44],
+  procedural: [76, 82, 94],
+  belief:     [114, 78, 154],
+};
 
 const CANVAS_BG          = 'rgba(0, 0, 0, 0)';
 const NODE_FILL_DIM      = 'rgba(220, 219, 216, 0.085)';
@@ -471,6 +478,14 @@ export default function GraphTab() {
       const bgMul = prevBg + (targetBg - prevBg) * (prefersReducedMotion ? 1 : 0.12);
       bgMulRef.current = bgMul;
 
+      const isDark = document.documentElement.classList.contains('dark');
+      const palette = isDark ? TYPE_TINTS_DARK : TYPE_TINTS_LIGHT;
+      const edgeBase = isDark ? EDGE_BASE : 'rgba(21, 22, 27,';
+      const edgeHi = isDark ? EDGE_HIGHLIGHT : 'rgba(21, 22, 27, 0.52)';
+      const hoverStroke = isDark ? NODE_STROKE_HOVER : 'rgba(21, 22, 27, 0.92)';
+      const selectRing = isDark ? SELECT_RING : 'rgba(0, 102, 207, 0.92)';
+      const selectHalo = isDark ? SELECT_HALO : 'rgba(0, 102, 207, 0.18)';
+
       ctx.lineCap = 'round';
 
       // Edges
@@ -487,12 +502,13 @@ export default function GraphTab() {
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         if (isFocused) {
-          ctx.strokeStyle = EDGE_HIGHLIGHT;
+          ctx.strokeStyle = edgeHi;
           ctx.lineWidth = (0.9 / cam.zoom) * fadeIn;
         } else {
-          const baseAlpha = (DRAMATIC ? 0.10 + Math.min(0.30, e.weight * 0.22) : 0.05 + Math.min(0.18, e.weight * 0.13)) * fadeIn * bgMul;
-          ctx.strokeStyle = `${EDGE_BASE} ${baseAlpha.toFixed(3)})`;
-          ctx.lineWidth = (DRAMATIC ? 0.8 : 0.5) / cam.zoom;
+          const mul = isDark ? 1 : 0.72;
+          const baseAlpha = (DRAMATIC ? 0.08 + Math.min(0.22, e.weight * 0.18) : 0.05 + Math.min(0.16, e.weight * 0.12)) * mul * fadeIn * bgMul;
+          ctx.strokeStyle = `${edgeBase} ${baseAlpha.toFixed(3)})`;
+          ctx.lineWidth = (DRAMATIC ? 0.7 : 0.5) / cam.zoom;
         }
         ctx.stroke();
       }
@@ -501,7 +517,7 @@ export default function GraphTab() {
       const nodes = Array.from(nodesRef.current.values());
       for (const node of nodes) {
         const r = node.radius / cam.zoom;
-        const tint = TYPE_TINTS[node.engram.engram_type] ?? [220, 219, 216];
+        const tint = palette[node.engram.engram_type] ?? (isDark ? [204, 204, 208] : [76, 82, 94]);
         const isHovered = hoveredId === node.id;
         const isSelected = selectedId === node.id;
         const isNeighbor = focusNeighbors?.has(node.id);
@@ -513,7 +529,7 @@ export default function GraphTab() {
 
         // Glow halo — always rendered. Lit nodes bloom larger/brighter; the
         // rest follow the soft bg multiplier so the field stays alive.
-        if (DRAMATIC) {
+        if (DRAMATIC && isDark) {
           const glowR = r * (isHovered || isSelected ? 4.2 : isNeighbor ? 3.2 : 2.8);
           const baseGa = isHovered || isSelected ? 0.38 : isNeighbor ? 0.28 : 0.17;
           const ga = baseGa * fadeIn * (isLit ? 1 : bgMul);
@@ -543,9 +559,9 @@ export default function GraphTab() {
         ctx.beginPath();
         ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
         if (isHovered) {
-          ctx.strokeStyle = NODE_STROKE_HOVER;
+          ctx.strokeStyle = hoverStroke;
         } else {
-          const ringAlpha = (DRAMATIC ? 0.78 : 0.55) * fadeIn * (isLit ? 1 : bgMul);
+          const ringAlpha = (DRAMATIC ? (isDark ? 0.78 : 0.86) : 0.55) * fadeIn * (isLit ? 1 : bgMul);
           ctx.strokeStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${ringAlpha.toFixed(3)})`;
         }
         ctx.lineWidth = (DRAMATIC ? 1.2 : 1) / cam.zoom;
@@ -555,12 +571,12 @@ export default function GraphTab() {
         if (isSelected) {
           ctx.beginPath();
           ctx.arc(node.x, node.y, r + 3, 0, Math.PI * 2);
-          ctx.strokeStyle = SELECT_RING;
+          ctx.strokeStyle = selectRing;
           ctx.lineWidth = 1.2 / cam.zoom;
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(node.x, node.y, r + 8, 0, Math.PI * 2);
-          ctx.strokeStyle = SELECT_HALO;
+          ctx.strokeStyle = selectHalo;
           ctx.lineWidth = 1 / cam.zoom;
           ctx.stroke();
         }
@@ -785,51 +801,35 @@ export default function GraphTab() {
               )}
             </span>
           </span>
-          <div style={{ pointerEvents: 'auto', display: 'flex', gap: 4 }}>
-            {filterOptions.map((opt) => {
-              const active = filterRef.current === opt.key;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => setFilterType(opt.key)}
-                  style={{
-                    fontFamily: 'var(--font-mono)', fontSize: 10,
-                    color: active ? 'var(--ink)' : 'var(--text-soft)',
-                    letterSpacing: 'var(--track-folio)',
-                    textTransform: 'uppercase',
-                    padding: '6px 12px',
-                    border: '1px solid var(--hairline)',
-                    borderRadius: 999,
-                    background: active ? 'var(--surface-2, rgba(255,255,255,0.04))' : 'transparent',
-                    cursor: 'pointer',
-                    transition: 'color 200ms var(--ease-out, ease-out), background 200ms var(--ease-out, ease-out)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => setDemoMode((v) => !v)}
-              title="Toggle synthetic preview data (not saved)"
-              style={{
-                fontFamily: 'var(--font-mono)', fontSize: 10,
-                color: demoMode ? 'var(--ink)' : 'var(--text-soft)',
-                letterSpacing: 'var(--track-folio)',
-                textTransform: 'uppercase',
-                padding: '6px 12px',
-                marginLeft: 8,
-                border: '1px solid var(--hairline)',
-                borderRadius: 999,
-                background: demoMode ? 'var(--surface-2, rgba(255,255,255,0.04))' : 'transparent',
-                cursor: 'pointer',
-                transition: 'color 200ms var(--ease-out, ease-out), background 200ms var(--ease-out, ease-out)',
-              }}
-            >
-              {demoMode ? 'Demo · On' : 'Demo'}
-            </button>
+          <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="poly-seg-track" role="group" aria-label="Filter engram types">
+              {filterOptions.map((opt) => {
+                const active = filterRef.current === opt.key;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    className="poly-seg-btn"
+                    aria-pressed={active}
+                    onClick={() => setFilterType(opt.key)}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                className="poly-seg-btn"
+                aria-pressed={demoMode}
+                onClick={() => setDemoMode((v) => !v)}
+                title="Toggle synthetic preview data (not saved)"
+                style={{ background: 'hsl(var(--mn-ink) / 0.06)' }}
+              >
+                {demoMode ? 'Demo · On' : 'Demo'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -866,11 +866,12 @@ export default function GraphTab() {
               top: Math.min(cursorPos.y + 14, (containerRef.current?.clientHeight ?? 9999) - 140),
               maxWidth: 280,
               padding: '10px 12px',
-              background: 'var(--surface-3)',
-              border: '1px solid var(--hairline)',
-              borderRadius: 6,
+              background: 'hsl(var(--mn-surface) / 0.94)',
+              backdropFilter: 'blur(16px)',
+              border: '0.5px solid hsl(var(--mn-ink) / 0.1)',
+              borderRadius: 10,
               pointerEvents: 'none',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.55)',
+              boxShadow: 'var(--shadow-panel)',
               zIndex: 10,
               animation: prefersReducedMotion ? 'none' : 'graphTooltipIn 140ms var(--ease-out, ease-out) both',
             }}
@@ -883,7 +884,7 @@ export default function GraphTab() {
             }}>
               <span style={{
                 display: 'inline-block', width: 6, height: 6, borderRadius: '50%',
-                background: `rgb(${TYPE_TINTS[hoveredEngram.engram_type]?.join(',') ?? '220,219,216'})`,
+                background: `rgb(${(document.documentElement.classList.contains('dark') ? TYPE_TINTS_DARK : TYPE_TINTS_LIGHT)[hoveredEngram.engram_type]?.join(',') ?? '152,158,170'})`,
               }} />
               <span style={{ color: 'var(--text-soft)' }}>{hoveredEngram.engram_type}</span>
               <span>·</span>

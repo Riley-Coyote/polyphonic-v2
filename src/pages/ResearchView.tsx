@@ -113,6 +113,7 @@ export default function ResearchView() {
   const loadCards = useResearchStore((s) => s.loadCards);
   const saveWellTruthCard = useResearchStore((s) => s.saveWellTruthCard);
   const archiveCard = useResearchStore((s) => s.archiveCard);
+  const selectedCardId = useResearchStore((s) => s.selectedCardId);
   const stats = useMemo(() => getWellCatalogStats(), []);
   const [searchParams] = useSearchParams();
   const initialUrlQuery = searchParams.get('q')?.trim();
@@ -135,6 +136,14 @@ export default function ResearchView() {
     }
     clearResearchQuerySeed();
   }, [researchQuerySeed, clearResearchQuerySeed]);
+
+  useEffect(() => {
+    if (!selectedCardId || cards.length === 0) return;
+    const match = cards.find((c) => c.id === selectedCardId && !c.archived);
+    if (!match) return;
+    if (match.question) setQuery(match.question);
+    if (match.dataset_id) setSelectedId(match.dataset_id);
+  }, [selectedCardId, cards]);
 
   const rankedDatasets = useMemo(() => rankWellDatasets(query, 7), [query]);
   const selectedDataset = getDatasetById(selectedId) ?? rankedDatasets[0] ?? THE_WELL_CATALOG[0];
@@ -661,7 +670,7 @@ function SavedEvidencePanel({
           <div className="research-eyebrow">Saved evidence</div>
           <h2>Truth cards</h2>
         </div>
-        <span>{cards.length}</span>
+        <span>{visibleCards.length}</span>
       </div>
       <div className="research-saved-list">
         {loading && <p className="research-empty-text">Loading cards...</p>}

@@ -274,43 +274,59 @@ export function ChatsRail() {
           const isActive = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
           const label = t.title?.trim() || 'New conversation';
           return (
-            <button
+            <div
               key={t.id}
-              type="button"
               className="luca-rail-row"
               data-mark-id={`thread-${t.id}`}
               data-active={isActive ? 'true' : undefined}
-              onClick={() => navigate(`/chat/${t.id}`)}
+              style={{ padding: 0 }}
             >
-              {t.pinned ? (
-                <span className="luca-rail-face" style={{ width: 14, marginRight: 7 }}>
-                  <Pin size={11} strokeWidth={1.7} />
+              <button
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => navigate(`/chat/${t.id}`)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flex: '1 1 0%',
+                  minWidth: 0,
+                  height: '100%',
+                  padding: '0 6px 0 9px',
+                  border: 'none',
+                  background: 'transparent',
+                  color: 'inherit',
+                  font: 'inherit',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                }}
+              >
+                {t.pinned ? (
+                  <span className="luca-rail-face" style={{ width: 14, marginRight: 7 }}>
+                    <Pin size={11} strokeWidth={1.7} />
+                  </span>
+                ) : t.starred ? (
+                  <span className="luca-rail-face" style={{ width: 14, marginRight: 7 }}>
+                    <Star size={11} strokeWidth={1.7} />
+                  </span>
+                ) : null}
+                <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
+                  {label}
                 </span>
-              ) : t.starred ? (
-                <span className="luca-rail-face" style={{ width: 14, marginRight: 7 }}>
-                  <Star size={11} strokeWidth={1.7} />
+                <span className="luca-rail-meta luca-rail-hide-on-hover">
+                  {formatCompactAgo(t.updated_at)}
                 </span>
-              ) : null}
-              <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
-                {label}
-              </span>
-              <span className="luca-rail-meta luca-rail-hide-on-hover">
-                {formatCompactAgo(t.updated_at)}
-              </span>
-              <span
-                role="button"
-                tabIndex={-1}
+              </button>
+              <button
+                type="button"
                 className="luca-rail-row-action"
                 title="Open in split pane"
                 aria-label={`Open ${label} in split pane`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openInSecondaryPane('thread', t.id, label);
-                }}
+                style={{ marginRight: 6 }}
+                onClick={() => openInSecondaryPane('thread', t.id, label)}
               >
                 <Columns2 size={12} strokeWidth={1.7} />
-              </span>
-            </button>
+              </button>
+            </div>
           );
         })}
 
@@ -355,36 +371,25 @@ export function ChatsRail() {
             const isBriefActive = activeProjectId === project.id;
             return (
               <div key={project.id}>
-                <button
-                  type="button"
-                  className="luca-rail-row"
-                  data-mark-id={`project-${project.id}`}
-                  data-active={isBriefActive ? 'true' : undefined}
-                  data-expanded={isExpanded ? 'true' : undefined}
-                  onClick={() => {
-                    if (pThreads.length > 0) toggleProject(project.id);
-                    else navigate(`/projects/${project.id}`);
-                  }}
-                  onDoubleClick={() => navigate(`/projects/${project.id}`)}
-                >
-                  <span className="luca-rail-face">
-                    {isExpanded ? <FolderOpen size={15} strokeWidth={1.6} /> : <Folder size={15} strokeWidth={1.6} />}
-                  </span>
-                  <span className="luca-rail-label">{project.name}</span>
-                  <span
-                    role="button"
-                    tabIndex={-1}
-                    className="luca-rail-row-action"
-                    title="Project brief"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/projects/${project.id}`);
+                  <button
+                    type="button"
+                    className="luca-rail-row"
+                    data-mark-id={`project-${project.id}`}
+                    data-active={isBriefActive ? 'true' : undefined}
+                    data-expanded={isExpanded ? 'true' : undefined}
+                    aria-expanded={pThreads.length > 0 ? isExpanded : undefined}
+                    onClick={() => {
+                      if (pThreads.length > 0) toggleProject(project.id);
+                      else navigate(`/projects/${project.id}`);
                     }}
+                    onDoubleClick={() => navigate(`/projects/${project.id}`)}
                   >
-                    <Plus size={12} strokeWidth={1.8} />
-                  </span>
-                  <ChevronRight className="luca-rail-chev luca-rail-hide-on-hover" />
-                </button>
+                    <span className="luca-rail-face">
+                      {isExpanded ? <FolderOpen size={15} strokeWidth={1.6} /> : <Folder size={15} strokeWidth={1.6} />}
+                    </span>
+                    <span className="luca-rail-label">{project.name}</span>
+                    <ChevronRight className="luca-rail-chev luca-rail-hide-on-hover" />
+                  </button>
 
                 {isExpanded && pThreads.length > 0 ? (
                   <div className="luca-rail-children">
@@ -468,39 +473,55 @@ export function ChatsRail() {
             const unread = user?.id ? roomUnreadCount(room.id, user.id) : 0;
             const title = room.title?.trim() || 'Untitled room';
             return (
-              <button
+              <div
                 key={room.id}
-                type="button"
                 className="luca-rail-row"
                 data-mark-id={`group-${room.id}`}
                 data-active={active ? 'true' : undefined}
-                onClick={() => navigate(`/groups/${room.id}`)}
+                style={{ padding: 0 }}
               >
-                <span className="luca-rail-face">
-                  <Hash size={14.5} strokeWidth={1.65} />
-                </span>
-                <span className="luca-rail-label">{title}</span>
-                {unread > 0 ? (
-                  <span className="luca-rail-pill-count luca-rail-hide-on-hover">{unread}</span>
-                ) : (
-                  <span className="luca-rail-meta luca-rail-hide-on-hover">
-                    {formatCompactAgo(room.updated_at)}
+                <button
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => navigate(`/groups/${room.id}`)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    flex: '1 1 0%',
+                    minWidth: 0,
+                    height: '100%',
+                    padding: '0 6px 0 9px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'inherit',
+                    font: 'inherit',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span className="luca-rail-face">
+                    <Hash size={14.5} strokeWidth={1.65} />
                   </span>
-                )}
-                <span
-                  role="button"
-                  tabIndex={-1}
+                  <span className="luca-rail-label">{title}</span>
+                  {unread > 0 ? (
+                    <span className="luca-rail-pill-count luca-rail-hide-on-hover">{unread}</span>
+                  ) : (
+                    <span className="luca-rail-meta luca-rail-hide-on-hover">
+                      {formatCompactAgo(room.updated_at)}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   className="luca-rail-row-action"
                   title="Open room in split pane"
                   aria-label={`Open ${title} in split pane`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openInSecondaryPane('group', room.id, title);
-                  }}
+                  style={{ marginRight: 6 }}
+                  onClick={() => openInSecondaryPane('group', room.id, title)}
                 >
                   <Columns2 size={12} strokeWidth={1.7} />
-                </span>
-              </button>
+                </button>
+              </div>
             );
           })
         )}

@@ -10,6 +10,7 @@ import {
   Sparkles,
   TrendingUp,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { useViewTabStore, type ProfileTab } from '@/stores/viewTabStore';
 import { ShellMarksLayer } from '../ShellMarks';
@@ -17,7 +18,7 @@ import { ShellMarksLayer } from '../ShellMarks';
 export const PROFILE_TABS: Array<{
   id: ProfileTab;
   label: string;
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  icon: LucideIcon;
 }> = [
   { id: 'Portrait', label: 'Portrait', icon: Sparkles },
   { id: 'Personality', label: 'Personality', icon: Fingerprint },

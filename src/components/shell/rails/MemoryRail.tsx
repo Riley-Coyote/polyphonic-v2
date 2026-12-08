@@ -15,6 +15,7 @@ import {
   Sparkles,
   Sun,
   Waypoints,
+  type LucideIcon,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
@@ -28,7 +29,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { AgentFace } from '../AgentFace';
 import { ShellMarksLayer } from '../ShellMarks';
 
-const MIND_STREAMS: Array<{ id: MindTab; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }> }> = [
+const MIND_STREAMS: Array<{ id: MindTab; label: string; icon: LucideIcon }> = [
   { id: 'Overview', label: 'Overview', icon: Brain },
   { id: 'Thoughts', label: 'Thoughts', icon: Sparkles },
   { id: 'Dreams', label: 'Dreams', icon: MoonStar },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUp, ArrowUpRight, Hash, MessageSquare, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Hash, MessageSquare, Plus, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -89,12 +89,18 @@ export function SecondarySplitPane() {
   const groupMsgs: SimpleMessage[] =
     split.secondaryKind === 'group' && split.secondaryId
       ? (messagesByRoom[split.secondaryId] ?? []).map((m) => {
-          const isSelf = m.sender_type === 'user' && m.sender_user_id === user?.id;
+          const isSelf = m.role === 'user' && m.sender_user_id === user?.id;
+          const metaLabel =
+            typeof m.metadata?.sender_label === 'string'
+              ? m.metadata.sender_label
+              : typeof m.metadata?.sender_name === 'string'
+                ? m.metadata.sender_name
+                : null;
           return {
             id: m.id,
             role: isSelf ? 'user' : 'assistant',
-            author: m.sender_label || (m.sender_type === 'agent' ? (m.sender_agent_id || 'Agent') : 'Member'),
-            agentId: m.sender_agent_id || m.sender_label || 'member',
+            author: metaLabel || (m.role === 'assistant' ? (m.sender_agent_id || 'Agent') : 'Member'),
+            agentId: m.sender_agent_id || metaLabel || 'member',
             content: m.content,
             createdAt: m.created_at,
           };
@@ -223,7 +229,7 @@ export function SecondarySplitPane() {
         </div>
       ) : (
         <>
-          <div className="flex-1 overflow-y-auto px-5 pb-6 pt-2">
+          <div className="flex-1 overflow-y-auto px-5 pb-6" style={{ paddingTop: 28 }}>
             <div style={{ maxWidth: '42rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div className="poly-day-pill-wrap">
                 <span className="poly-day-pill">Today</span>
@@ -248,7 +254,7 @@ export function SecondarySplitPane() {
                       <div className="poly-agent-block">
                         <div className="poly-agent-head">
                           <span className="poly-agent-name">{m.author}</span>
-                          <AgentFace id={m.agentId || m.author} name={m.author} size={15} />
+                          <AgentFace id={m.agentId || m.author} name={m.author} size={14} variant="inline" />
                         </div>
                         <div className="poly-agent-prose luca-reading">
                           <RichBody source={m.content} suppressArtifactFences />
@@ -261,11 +267,26 @@ export function SecondarySplitPane() {
             </div>
           </div>
 
-          <div style={{ padding: '8px 18px 14px', maxWidth: '42rem', width: '100%', margin: '0 auto' }}>
+          <div className="poly-composer-veil" style={{ padding: '8px 18px 16px', maxWidth: '42rem', width: '100%', margin: '0 auto' }}>
             {split.secondaryKind === 'group' ? (
               <div className="poly-mini-composer">
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'hsl(var(--mn-ink-faint))',
+                    flex: 'none',
+                  }}
+                >
+                  <Plus size={15} strokeWidth={1.7} />
+                </span>
                 <input
                   type="text"
+                  aria-label={`Message ${split.secondaryTitle}`}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder={`Message ${split.secondaryTitle}…`}

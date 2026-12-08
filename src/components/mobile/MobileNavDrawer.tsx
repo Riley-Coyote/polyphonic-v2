@@ -363,30 +363,30 @@ export default function MobileNavDrawer() {
 
           {/* Direct mobile shortcuts for previously unreachable surfaces */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0 12px' }}>
-            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/groups')}>
+            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/groups')}>
               <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Groups</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
+            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
               <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Research</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/workspace')}>
+            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/workspace')}>
               <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Files</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/link-imessage')}>
+            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/link-imessage')}>
               <span className="luca-rail-face"><MessageSquareText size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">iMessage</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/settings/help')}>
+            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/settings/help')}>
               <span className="luca-rail-face"><HelpCircle size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Help guide</span>
             </button>
             <button
               type="button"
               className="luca-rail-row"
-              style={{ height: 34, background: 'hsl(var(--mn-ink) / 0.04)' }}
+              style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }}
               onClick={toggleAppearance}
             >
               <span className="luca-rail-face">

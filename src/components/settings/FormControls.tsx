@@ -102,8 +102,8 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) 
       style={{
         width: 36,
         height: 18,
-        background: on ? 'var(--surface-3)' : 'transparent',
-        border: `1px solid ${on ? 'var(--border-strong)' : 'var(--border)'}`,
+        background: on ? 'hsl(var(--mn-ink) / 0.16)' : 'hsl(var(--mn-ink) / 0.04)',
+        border: `1px solid ${on ? 'hsl(var(--mn-ink) / 0.34)' : 'var(--border)'}`,
         borderRadius: 999,
         transition: 'all var(--dur-fast) var(--ease-out)',
       }}

@@ -84,8 +84,13 @@ export function useShellTabSync() {
     }
   }, [location.pathname, location.search, recordRoute, setMemoryTab, setMnemosMode, setMindTab, setProfileTab]);
 
-  // Clear stale route-level lip overrides when navigating to a different top route family.
+  // Clear stale route-level lip overrides only when they belong to a previous route.
+  // Because React flushes child effects before parent effects, checking `ownerPath`
+  // prevents wiping a newly mounted route's `setLip(...)` override.
   useEffect(() => {
-    clearLip();
+    const currentOwner = useShellStore.getState().lip.ownerPath;
+    if (currentOwner && currentOwner !== location.pathname) {
+      clearLip();
+    }
   }, [location.pathname, clearLip]);
 }

@@ -6,8 +6,9 @@
  * and selected activity.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
+import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
@@ -58,6 +59,7 @@ function sourceLabel(source: NotebookItem['source']): string {
 export default function JournalView() {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedFilter = searchParams.get('view');
   // Same view, two routes: /notebook (simplified vocabulary) and /journal
@@ -147,6 +149,23 @@ export default function JournalView() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
+      <MobileSubTabs
+        ariaLabel="Memory sections"
+        items={[
+          { id: 'overview', label: 'At a glance' },
+          { id: 'graph', label: 'The mind' },
+          { id: 'engrams', label: 'Engrams' },
+          { id: 'beliefs', label: 'Beliefs' },
+          { id: 'journal', label: 'Journal' },
+          { id: 'digest', label: 'Digest' },
+        ]}
+        activeId="journal"
+        onSelect={(id) => {
+          if (id === 'journal') return;
+          if (id === 'digest') navigate('/memory?mode=digest');
+          else navigate(`/memory?tab=${id}`);
+        }}
+      />
       <div className="flex-1 overflow-y-auto" style={{ padding: 0 }}>
         <MindStreamShell
           num="08"

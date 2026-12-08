@@ -39,6 +39,15 @@ export function ShellContextRail() {
   const peeking = useShellStore((s) => s.railPeeking);
   const setPeeking = useShellStore((s) => s.setRailPeeking);
   const leaveTimer = useRef<number | null>(null);
+  const asideRef = useRef<HTMLElement>(null);
+  const hidden = !open && !peeking;
+
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    if (hidden) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }, [hidden]);
 
   useEffect(() => {
     if (open && peeking) setPeeking(false);
@@ -74,11 +83,12 @@ export function ShellContextRail() {
       ) : null}
 
       <aside
+        ref={asideRef}
         className="poly-rail-slot"
         data-open={open ? 'true' : 'false'}
         data-peek={!open && peeking ? 'true' : undefined}
         aria-label="Section sidebar"
-        aria-hidden={!open && !peeking ? true : undefined}
+        aria-hidden={hidden ? true : undefined}
         onPointerEnter={cancelClosePeek}
         onPointerLeave={() => {
           if (!open && peeking) scheduleClosePeek();

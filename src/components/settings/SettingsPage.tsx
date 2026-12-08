@@ -40,14 +40,18 @@ export function SettingsPage({ folio, children, footer }: SettingsPageProps) {
     (it.match ?? [it.path]).some((p) => path === p || path.startsWith(`${p}/`)),
   );
 
+  const isAgentRoute = path.startsWith('/agents') || path.startsWith('/settings/agents/');
+
   return (
     <div className="set-page">
-      <MobileSubTabs
-        ariaLabel="Settings sections"
-        items={ALL_SETTINGS_ITEMS.map((it) => ({ id: it.path, label: it.label }))}
-        activeId={activeSetting?.path ?? '/settings/appearance'}
-        onSelect={(nextPath) => navigate(nextPath)}
-      />
+      {!isAgentRoute && (
+        <MobileSubTabs
+          ariaLabel="Settings sections"
+          items={ALL_SETTINGS_ITEMS.map((it) => ({ id: it.path, label: it.label }))}
+          activeId={activeSetting?.path ?? '/settings/appearance'}
+          onSelect={(nextPath) => navigate(nextPath)}
+        />
+      )}
       <Folio left={folio.left} right={folio.right} />
       <div className="set-page-scroll">{children}</div>
       {footer}

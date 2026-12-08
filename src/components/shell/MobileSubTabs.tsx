@@ -25,6 +25,7 @@ export function MobileSubTabs({ items, activeId, onSelect, ariaLabel }: MobileSu
           type="button"
           className="poly-mobile-subtab"
           data-active={activeId === item.id ? 'true' : undefined}
+          aria-current={activeId === item.id ? 'page' : undefined}
           onClick={() => onSelect(item.id)}
         >
           {item.label}

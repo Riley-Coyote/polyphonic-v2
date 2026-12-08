@@ -31,9 +31,11 @@ export function TopoContourCanvas({ strength = 1 }: TopoContourCanvasProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reduceMotion =
-      typeof window !== 'undefined'
-      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const mq =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reduceMotion = Boolean(mq?.matches);
 
     let width = 0;
     let height = 0;
@@ -54,22 +56,28 @@ export function TopoContourCanvas({ strength = 1 }: TopoContourCanvasProps) {
       canvas.style.height = `${height}px`;
     };
 
-    const levels = [-0.72, -0.48, -0.24, 0, 0.24, 0.48, 0.72];
+    // 15 finely etched concentric levels (-0.84..+0.84, step 0.12) echoing
+    // Polyphonic Desktop's delicate engraved cartographic field; every 4th is
+    // a slightly firmer index contour for authentic topographic depth.
+    const levels: number[] = [];
+    for (let i = -7; i <= 7; i += 1) {
+      levels.push(Number((i * 0.12).toFixed(2)));
+    }
 
     const draw = (timeSec: number) => {
       if (stopped || width < 2 || height < 2) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      // Coarse marching-squares grid gives clean, fluid organic contours cheaply
-      const step = width > 900 ? 22 : 18;
+      // Fine marching-squares lattice avoids coarse polygonal artifacts
+      const step = width > 900 ? 12 : 10;
       const cols = Math.ceil(width / step) + 1;
       const rows = Math.ceil(height / step) + 1;
       const grid = new Float32Array(cols * rows);
 
-      const scale = 0.0046;
+      const scale = width > 900 ? 0.0086 : 0.0096;
       const cx = width * 0.5;
-      const cy = height * 0.46;
+      const cy = height * 0.45;
 
       for (let r = 0; r < rows; r += 1) {
         const py = r * step;
@@ -82,108 +90,135 @@ export function TopoContourCanvas({ strength = 1 }: TopoContourCanvasProps) {
         }
       }
 
-      const baseAlpha = (resolvedDark ? 0.068 : 0.062) * strength;
-      ctx.lineWidth = 0.9;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = resolvedDark
-        ? `rgba(235, 232, 224, ${baseAlpha.toFixed(4)})`
-        : `rgba(21, 22, 27, ${baseAlpha.toFixed(4)})`;
+      const traceLevels = (indexPass: boolean) => {
+        ctx.beginPath();
+        for (let li = 0; li < levels.length; li += 1) {
+          const isIndex = (li % 4) === 3;
+          if (isIndex !== indexPass) continue;
+          const iso = levels[li];
+          for (let r = 0; r < rows - 1; r += 1) {
+            const y0 = r * step;
+            const y1 = y0 + step;
+            const ro0 = r * cols;
+            const ro1 = ro0 + cols;
+            for (let c = 0; c < cols - 1; c += 1) {
+              const v0 = grid[ro0 + c];
+              const v1 = grid[ro0 + c + 1];
+              const v2 = grid[ro1 + c + 1];
+              const v3 = grid[ro1 + c];
 
-      ctx.beginPath();
-      for (let li = 0; li < levels.length; li += 1) {
-        const iso = levels[li];
-        for (let r = 0; r < rows - 1; r += 1) {
-          const y0 = r * step;
-          const y1 = y0 + step;
-          const ro0 = r * cols;
-          const ro1 = ro0 + cols;
-          for (let c = 0; c < cols - 1; c += 1) {
-            const v0 = grid[ro0 + c];
-            const v1 = grid[ro0 + c + 1];
-            const v2 = grid[ro1 + c + 1];
-            const v3 = grid[ro1 + c];
+              const idx =
+                (v0 >= iso ? 8 : 0)
+                | (v1 >= iso ? 4 : 0)
+                | (v2 >= iso ? 2 : 0)
+                | (v3 >= iso ? 1 : 0);
 
-            const idx =
-              (v0 >= iso ? 8 : 0)
-              | (v1 >= iso ? 4 : 0)
-              | (v2 >= iso ? 2 : 0)
-              | (v3 >= iso ? 1 : 0);
+              if (idx === 0 || idx === 15) continue;
 
-            if (idx === 0 || idx === 15) continue;
+              const x0 = c * step;
+              const x1 = x0 + step;
 
-            const x0 = c * step;
-            const x1 = x0 + step;
+              const lerp = (a: number, b: number) => {
+                const denom = b - a;
+                return Math.abs(denom) < 1e-6 ? 0.5 : (iso - a) / denom;
+              };
 
-            const lerp = (a: number, b: number) => {
-              const denom = b - a;
-              return Math.abs(denom) < 1e-6 ? 0.5 : (iso - a) / denom;
-            };
+              const tx = x0 + lerp(v0, v1) * step;
+              const ry = y0 + lerp(v1, v2) * step;
+              const bx = x0 + lerp(v3, v2) * step;
+              const ly = y0 + lerp(v0, v3) * step;
 
-            const tx = x0 + lerp(v0, v1) * step;
-            const ry = y0 + lerp(v1, v2) * step;
-            const bx = x0 + lerp(v3, v2) * step;
-            const ly = y0 + lerp(v0, v3) * step;
+              const seg = (ax: number, ay: number, ex: number, ey: number) => {
+                ctx.moveTo(ax, ay);
+                ctx.lineTo(ex, ey);
+              };
 
-            const seg = (ax: number, ay: number, ex: number, ey: number) => {
-              ctx.moveTo(ax, ay);
-              ctx.lineTo(ex, ey);
-            };
-
-            switch (idx) {
-              case 1:
-              case 14:
-                seg(x0, ly, bx, y1);
-                break;
-              case 2:
-              case 13:
-                seg(bx, y1, x1, ry);
-                break;
-              case 3:
-              case 12:
-                seg(x0, ly, x1, ry);
-                break;
-              case 4:
-              case 11:
-                seg(tx, y0, x1, ry);
-                break;
-              case 5:
-                seg(x0, ly, tx, y0);
-                seg(bx, y1, x1, ry);
-                break;
-              case 6:
-              case 9:
-                seg(tx, y0, bx, y1);
-                break;
-              case 7:
-              case 8:
-                seg(x0, ly, tx, y0);
-                break;
-              case 10:
-                seg(tx, y0, x1, ry);
-                seg(x0, ly, bx, y1);
-                break;
-              default:
-                break;
+              switch (idx) {
+                case 1:
+                case 14:
+                  seg(x0, ly, bx, y1);
+                  break;
+                case 2:
+                case 13:
+                  seg(bx, y1, x1, ry);
+                  break;
+                case 3:
+                case 12:
+                  seg(x0, ly, x1, ry);
+                  break;
+                case 4:
+                case 11:
+                  seg(tx, y0, x1, ry);
+                  break;
+                case 5:
+                  seg(x0, ly, tx, y0);
+                  seg(bx, y1, x1, ry);
+                  break;
+                case 6:
+                case 9:
+                  seg(tx, y0, bx, y1);
+                  break;
+                case 7:
+                case 8:
+                  seg(x0, ly, tx, y0);
+                  break;
+                case 10:
+                  seg(tx, y0, x1, ry);
+                  seg(x0, ly, bx, y1);
+                  break;
+                default:
+                  break;
+              }
             }
           }
         }
-      }
-      ctx.stroke();
+        ctx.stroke();
+      };
 
-      // Gentle radial clear around centerpiece & edges so lines stay atmospheric
+      const minorAlpha = (resolvedDark ? 0.044 : 0.042) * strength;
+      const indexAlpha = (resolvedDark ? 0.068 : 0.064) * strength;
+      const rgb = resolvedDark ? '235, 232, 224' : '21, 22, 27';
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 0.65;
+      ctx.strokeStyle = `rgba(${rgb}, ${minorAlpha.toFixed(4)})`;
+      traceLevels(false);
+
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = `rgba(${rgb}, ${indexAlpha.toFixed(4)})`;
+      traceLevels(true);
+
+      // Gentle radial clear behind centerpiece + soft outer perimeter vignette
+      // so lines breathe cleanly around the orb/eyes and never clip harshly at edges.
       ctx.globalCompositeOperation = 'destination-out';
       const innerClear = ctx.createRadialGradient(
         cx,
         cy,
-        Math.min(width, height) * 0.06,
+        Math.min(width, height) * 0.08,
         cx,
         cy,
-        Math.min(width, height) * 0.34,
+        Math.min(width, height) * 0.36,
       );
-      innerClear.addColorStop(0, 'rgba(0,0,0,0.88)');
-      innerClear.addColorStop(0.55, 'rgba(0,0,0,0.35)');
+      innerClear.addColorStop(0, 'rgba(0,0,0,0.92)');
+      innerClear.addColorStop(0.58, 'rgba(0,0,0,0.42)');
       innerClear.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = innerClear;
+      ctx.fillRect(0, 0, width, height);
+
+      const outerR = Math.hypot(width * 0.52, height * 0.52);
+      const outerFade = ctx.createRadialGradient(
+        cx,
+        height * 0.5,
+        outerR * 0.56,
+        cx,
+        height * 0.5,
+        outerR * 1.02,
+      );
+      outerFade.addColorStop(0, 'rgba(0,0,0,0)');
+      outerFade.addColorStop(0.75, 'rgba(0,0,0,0.48)');
+      outerFade.addColorStop(1, 'rgba(0,0,0,0.94)');
+      ctx.fillStyle = outerFade;
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = 'source-over';
     };
@@ -195,31 +230,40 @@ export function TopoContourCanvas({ strength = 1 }: TopoContourCanvasProps) {
     });
     if (canvas.parentElement) ro.observe(canvas.parentElement);
 
-    if (reduceMotion) {
-      draw(0);
-      return () => {
-        stopped = true;
-        ro.disconnect();
-      };
-    }
-
     const start = performance.now();
     let lastDraw = 0;
     const loop = (now: number) => {
-      if (stopped) return;
-      // Quiet 20fps ambient drift saves GPU/battery while staying silky slow.
-      if (now - lastDraw >= 48) {
+      if (stopped || reduceMotion) return;
+      // Quiet ~18fps ambient drift keeps contours silky slow with minimal GPU load.
+      if (now - lastDraw >= 55) {
         lastDraw = now;
         draw((now - start) / 1000);
       }
       rafId = requestAnimationFrame(loop);
     };
-    rafId = requestAnimationFrame(loop);
+
+    const onMotionChange = () => {
+      reduceMotion = Boolean(mq?.matches);
+      cancelAnimationFrame(rafId);
+      if (reduceMotion) {
+        draw(0);
+      } else {
+        rafId = requestAnimationFrame(loop);
+      }
+    };
+    mq?.addEventListener?.('change', onMotionChange);
+
+    if (reduceMotion) {
+      draw(0);
+    } else {
+      rafId = requestAnimationFrame(loop);
+    }
 
     return () => {
       stopped = true;
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      mq?.removeEventListener?.('change', onMotionChange);
     };
   }, [resolvedDark, strength]);
 

@@ -137,7 +137,7 @@ export default function MnemosOverview() {
     <MnemosStreamShell
       num="01"
       streamLabel="DIGEST"
-      title="Substrate"
+      title="Memory"
       subtitle={`${stats.engrams} engrams across ${stats.connections} connections. ${stats.candidates} durable candidate${stats.candidates === 1 ? '' : 's'} pending review.`}
       hideToolbar
     >
@@ -290,8 +290,17 @@ export default function MnemosOverview() {
         {recentEngrams.map((e) => (
           <div
             key={e.id}
+            role="button"
+            tabIndex={0}
             className="s-row s-engram"
             onClick={() => { setSelectedEngram(e); openDrawer('memory-detail', { engramId: e.id }); }}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                setSelectedEngram(e);
+                openDrawer('memory-detail', { engramId: e.id });
+              }
+            }}
           >
             <div className="s-row-meta">
               <span className="dot" />

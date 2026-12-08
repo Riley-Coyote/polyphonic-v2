@@ -17,6 +17,8 @@
   width: 100vw;
   height: 100vh;
   height: 100dvh;
+  padding: 0 !important;
+  gap: 0 !important;
   overflow: hidden;
   background-color: hsl(var(--mn-floor));
   isolation: isolate;
@@ -49,44 +51,67 @@
 
 .poly-shell-backdrop[data-backdrop="dusk"] .poly-shell-backdrop__scene {
   background:
-    radial-gradient(ellipse 90% 55% at 72% 18%, rgba(235, 192, 168, 0.85), transparent 65%),
-    radial-gradient(ellipse 70% 50% at 18% 12%, rgba(206, 178, 166, 0.7), transparent 60%),
-    radial-gradient(ellipse 100% 45% at 50% 62%, rgba(128, 86, 78, 0.92), transparent 72%),
-    linear-gradient(180deg, #b89e95 0%, #7d5b54 36%, #3f3033 70%, #1c171a 100%);
+    radial-gradient(ellipse 95% 58% at 72% 10%, rgba(244, 204, 180, 0.96), transparent 64%),
+    radial-gradient(ellipse 78% 55% at 14% 12%, rgba(222, 188, 174, 0.88), transparent 60%),
+    radial-gradient(ellipse 65% 55% at 6% 52%, rgba(176, 128, 114, 0.86), transparent 64%),
+    radial-gradient(ellipse 100% 48% at 52% 68%, rgba(128, 86, 78, 0.92), transparent 72%),
+    linear-gradient(180deg, #cbb0a4 0%, #926c62 34%, #4f3a3c 68%, #221b1e 100%);
 }
 
 .poly-shell-backdrop[data-backdrop="ocean"] .poly-shell-backdrop__scene {
   background:
-    radial-gradient(ellipse 85% 50% at 65% 15%, rgba(186, 206, 224, 0.85), transparent 65%),
-    radial-gradient(ellipse 75% 45% at 15% 24%, rgba(132, 160, 184, 0.72), transparent 62%),
-    radial-gradient(ellipse 100% 50% at 50% 74%, rgba(44, 64, 84, 0.94), transparent 74%),
-    linear-gradient(180deg, #9db2c4 0%, #587189 38%, #263546 72%, #111821 100%);
+    radial-gradient(ellipse 90% 54% at 66% 10%, rgba(196, 218, 236, 0.94), transparent 64%),
+    radial-gradient(ellipse 75% 52% at 12% 20%, rgba(146, 178, 204, 0.86), transparent 62%),
+    radial-gradient(ellipse 55% 55% at 4% 64%, rgba(74, 108, 138, 0.82), transparent 64%),
+    linear-gradient(180deg, #a6bdd0 0%, #5e7a94 38%, #2a3c50 72%, #131c26 100%);
 }
 
 .poly-shell-backdrop[data-backdrop="orbital"] .poly-shell-backdrop__scene {
   background:
-    radial-gradient(ellipse 95% 42% at 50% 96%, rgba(130, 178, 224, 0.72), transparent 60%),
-    radial-gradient(ellipse 65% 45% at 86% 24%, rgba(196, 176, 152, 0.36), transparent 62%),
-    radial-gradient(ellipse 70% 55% at 14% 72%, rgba(48, 84, 130, 0.52), transparent 68%),
-    linear-gradient(180deg, #06090f 0%, #0c1422 52%, #182b44 82%, #0a1019 100%);
+    radial-gradient(ellipse 92% 48% at 38% 10%, rgba(114, 166, 224, 0.86), transparent 62%),
+    radial-gradient(ellipse 68% 48% at 86% 14%, rgba(212, 188, 162, 0.56), transparent 62%),
+    radial-gradient(ellipse 62% 56% at 8% 54%, rgba(72, 124, 184, 0.84), transparent 64%),
+    radial-gradient(ellipse 95% 42% at 52% 96%, rgba(132, 182, 230, 0.78), transparent 60%),
+    linear-gradient(180deg, #1b314e 0%, #102036 46%, #18304d 80%, #0b1320 100%);
 }
 
 .poly-shell-backdrop[data-backdrop="mist"] .poly-shell-backdrop__scene {
   background:
-    radial-gradient(ellipse 80% 55% at 30% 15%, rgba(220, 222, 228, 0.78), transparent 65%),
-    radial-gradient(ellipse 85% 50% at 78% 72%, rgba(102, 108, 118, 0.72), transparent 68%),
-    linear-gradient(180deg, #b8bcc4 0%, #6d727c 44%, #31343a 76%, #181a1e 100%);
+    radial-gradient(ellipse 85% 55% at 28% 12%, rgba(232, 234, 240, 0.9), transparent 64%),
+    radial-gradient(ellipse 70% 52% at 8% 58%, rgba(154, 160, 170, 0.76), transparent 64%),
+    radial-gradient(ellipse 85% 50% at 78% 72%, rgba(116, 122, 132, 0.78), transparent 68%),
+    linear-gradient(180deg, #c2c6ce 0%, #757b86 44%, #363a42 76%, #1b1d22 100%);
 }
 
 .poly-shell-backdrop__veil {
   position: absolute;
   inset: 0;
-  background: rgb(0 0 0 / 0.56);
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.24) 0%,
+    rgb(0 0 0 / 0.34) 55%,
+    rgb(0 0 0 / 0.48) 100%
+  );
   transition: background-color 240ms var(--motion-ease-standard);
 }
 
 :root:not(.dark) .poly-shell-backdrop__veil {
-  background: hsl(var(--mn-floor) / 0.44);
+  background: linear-gradient(
+    180deg,
+    hsl(var(--mn-floor) / 0.36) 0%,
+    hsl(var(--mn-floor) / 0.46) 100%
+  );
+}
+
+/* Optical frosted film grain over glass backdrop (eliminates 2x Retina gradient banding) */
+.poly-shell-backdrop__grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+  opacity: 0.036;
+  mix-blend-mode: overlay;
+  pointer-events: none;
 }
 
 /* Frame ink tokens */
@@ -159,8 +184,13 @@
 
 .luca-lip-button:disabled {
   color: var(--luca-frame-faint);
-  opacity: 0.42;
+  opacity: 0.44;
   cursor: default;
+}
+
+:root[data-luca-frame-glass="backdrop"].dark .luca-lip-button:disabled {
+  color: rgb(255 253 248 / 0.88);
+  opacity: 0.54;
 }
 
 .luca-lip-button[aria-expanded="true"],
@@ -175,23 +205,26 @@
   box-shadow: none;
 }
 
-:root[data-luca-frame-glass="backdrop"] .luca-lip-button[aria-expanded="true"],
-:root[data-luca-frame-glass="backdrop"] .luca-lip-button[data-active="true"] {
-  background-color: hsl(var(--mn-surface));
-  background-image: var(--mn-card-finish, none);
-  background-size: 256px 256px;
+:root[data-luca-frame-glass="backdrop"].dark .luca-lip-button[aria-expanded="true"],
+:root[data-luca-frame-glass="backdrop"].dark .luca-lip-button[data-active="true"] {
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(12px) saturate(1.18);
+  -webkit-backdrop-filter: blur(12px) saturate(1.18);
   box-shadow:
-    0 -0.5px 0 rgb(255 255 255 / 0.14),
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 4px 12px rgb(0 0 0 / 0.22);
-  color: hsl(var(--mn-ink));
+    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
+    0 1px 2px rgb(0 0 0 / 0.18);
+  color: rgb(255 254 252 / 0.98);
 }
 
 :root[data-luca-frame-glass="backdrop"]:not(.dark) .luca-lip-button[aria-expanded="true"],
 :root[data-luca-frame-glass="backdrop"]:not(.dark) .luca-lip-button[data-active="true"] {
+  background: rgb(255 255 255 / 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    0 1px 2px hsl(var(--mn-ink) / 0.1),
-    0 4px 12px -2px hsl(var(--mn-ink) / 0.14);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.9),
+    0 1px 2px hsl(var(--mn-ink) / 0.1);
+  color: hsl(var(--mn-ink));
 }
 
 /* Browser rule (no macOS traffic lights): toggle sits centered on 22px places axis */
@@ -242,6 +275,16 @@
   align-items: center;
   gap: 2px;
   pointer-events: auto;
+}
+
+.luca-lip-pane-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  transition: left 200ms var(--motion-ease-standard), width 200ms var(--motion-ease-standard);
 }
 
 .luca-lip-name {
@@ -387,18 +430,47 @@
   z-index: 1;
 }
 
-/* Dark subtle structural contour on solid pure-black palettes so card reads gently */
+/* Dark subtle directional light from above (never a flat uniform wireframe) */
 :root.dark .poly-one-card {
   box-shadow:
-    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.075),
+    0 -0.5px 0 rgb(255 255 255 / 0.11),
+    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.055),
     0 1px 2px rgb(0 0 0 / 0.28),
     0 10px 28px rgb(0 0 0 / 0.24);
 }
 
+:root.dark .poly-one-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  z-index: 60;
+  background: linear-gradient(
+    90deg,
+    transparent 6%,
+    rgb(255 255 255 / 0.14) 50%,
+    transparent 94%
+  );
+}
+
 :root[data-luca-frame-glass="backdrop"].dark .poly-one-card {
   box-shadow:
+    0 -0.5px 0 rgb(255 255 255 / 0.22),
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
     0 1px 2px rgb(0 0 0 / 0.32),
     0 18px 44px rgb(0 0 0 / 0.36);
+}
+
+:root[data-luca-frame-glass="backdrop"].dark .poly-one-card::after {
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    rgb(255 255 255 / 0.24) 50%,
+    transparent 96%
+  );
 }
 
 /* Daylight: zero outlines, shadow carried by shared .poly-shell-shadows layer */
@@ -477,8 +549,8 @@
   position: absolute;
   top: 4px;
   right: 4px;
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 999px;
   background: hsl(var(--mn-signal));
   pointer-events: none;
@@ -486,19 +558,15 @@
 
 .luca-place-badge {
   position: absolute;
-  top: -2px;
-  right: -3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3.5px;
+  top: 4px;
+  right: 4px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 999px;
-  background: hsl(var(--mn-ink));
-  color: hsl(var(--mn-floor));
-  font-size: 0.625rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 14px;
-  text-align: center;
+  background: hsl(var(--mn-signal));
+  font-size: 0;
+  color: transparent;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -744,8 +812,28 @@
 }
 
 .luca-rail-row[data-main="true"] {
-  font-weight: 580;
+  font-weight: 490;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.luca-rail-row[data-main="true"][data-active="true"] {
+  font-weight: 560;
   color: hsl(var(--mn-ink));
+}
+
+/* Secondary open split-pane indicator (quiet edge dot instead of competing plate) */
+.luca-rail-row[data-secondary="true"]:not([data-active="true"]) {
+  color: hsl(var(--mn-ink) / 0.86);
+}
+
+.luca-rail-row[data-secondary="true"]:not([data-active="true"])::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  margin-left: 6px;
+  flex: none;
+  background: hsl(var(--mn-ink-faint) / 0.72);
 }
 
 .luca-rail-face {
@@ -975,10 +1063,10 @@
   color: hsl(var(--mn-ink-muted));
 }
 
-/* Status indicator dots inside rail rows */
+/* Status indicator dots inside rail rows (quiet 5px — never neon) */
 .luca-status-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 999px;
   flex: none;
   background: hsl(var(--mn-ink-ghost));
@@ -1109,18 +1197,22 @@
 }
 
 .poly-split-pane-label {
-  position: sticky;
-  top: 0;
+  position: absolute;
+  top: 7px;
+  left: 0;
+  right: 0;
   z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 28px;
+  height: 20px;
   padding: 0 36px;
-  font-size: 0.75rem;
+  font-size: 0.6875rem;
   font-weight: 500;
+  letter-spacing: -0.004em;
   color: hsl(var(--mn-ink-faint));
+  pointer-events: auto;
   background: linear-gradient(to bottom, hsl(var(--mn-surface)) 55%, transparent);
 }
 
@@ -1254,7 +1346,8 @@
 }
 
 /* ── Legacy Drawer / Overlay Reskin for Detached Right Card Feel ─────── */
-.app-shell[data-desktop-shell="true"] .drawer-panel,
+/* Note: Drawer portals to document.body, so scope via :root[data-luca-shell] */
+:root[data-luca-shell] .drawer,
 .poly-shell .drawer-panel {
   top: var(--luca-frame-lip) !important;
   bottom: var(--luca-frame-edge) !important;
@@ -1267,6 +1360,7 @@
   box-shadow: var(--mn-card-edge) !important;
 }
 
+:root[data-luca-shell]:not(.dark) .drawer,
 :root:not(.dark) .poly-shell .drawer-panel {
   border-color: hsl(var(--mn-ink) / 0.08) !important;
   box-shadow:
@@ -1281,6 +1375,7 @@
 }
 
 /* Subtle bottom-right Guide P launcher matching desktop's Quick Chat geometry */
+:root[data-luca-shell] .luca-guide-launcher,
 .luca-guide-fab {
   width: 44px !important;
   height: 44px !important;
@@ -1293,6 +1388,7 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.24) !important;
 }
 
+:root[data-luca-shell]:not(.dark) .luca-guide-launcher,
 :root:not(.dark) .luca-guide-fab {
   background: hsl(var(--mn-surface)) !important;
   border-color: hsl(var(--mn-ink) / 0.1) !important;
@@ -1310,6 +1406,10 @@
     border-radius: 0;
     box-shadow: none;
   }
+  .poly-shell[data-mobile="true"] .poly-one-card::after {
+    display: none;
+  }
+  :root[data-luca-shell] .drawer,
   .poly-shell[data-mobile="true"] .drawer-panel {
     top: 0 !important;
     right: 0 !important;
@@ -1317,5 +1417,13 @@
     border-radius: 0 !important;
     width: 100vw !important;
     max-width: 100vw !important;
+  }
+  /* Keep Guide FAB clear of the 54px mobile companion bottom tab bar */
+  :root[data-luca-shell] .luca-guide-launcher,
+  .luca-guide-fab {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 14px !important;
+    width: 40px !important;
+    height: 40px !important;
   }
 }

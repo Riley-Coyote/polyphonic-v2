@@ -205,17 +205,32 @@
   --agent-observer: hsl(var(--mn-ink) / 0.78);
   --agent-neutral: hsl(var(--mn-ink-muted));
 
-  /* Action blue signal */
+  /* Action blue signal & restrained desaturated status green (no neon #4ade80) */
   --accent-soft: #60a5fa;
   --blue-accent: #60a5fa;
   --luca-full: #60a5fa;
   --luca: #60a5fa;
+  --green-accent: hsl(145 28% 54%);
+  --green-bg: hsl(145 28% 54% / 0.1);
+  --green-border: hsl(145 28% 54% / 0.24);
 
-  /* Composer material */
+  /* Complete Composer material token remapping (dark & light adaptive) */
   --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 3.5%, hsl(var(--mn-raised)));
   --cmp-ink: hsl(var(--mn-ink) / 0.94);
-  --cmp-fill: color-mix(in srgb, var(--composer-glass) 76%, transparent);
+  --cmp-ink-muted: hsl(var(--mn-ink-muted));
+  --cmp-ink-faint: hsl(var(--mn-ink-faint));
+  --cmp-ink-ghost: hsl(var(--mn-ink-ghost));
+  --cmp-fill: color-mix(in srgb, var(--composer-glass) 78%, transparent);
+  --cmp-fill-focus: color-mix(in srgb, var(--composer-glass) 90%, transparent);
+  --cmp-hairline: hsl(var(--mn-ink) / 0.08);
+  --cmp-hairline-strong: hsl(var(--mn-ink) / 0.15);
+  --cmp-plate-hover: hsl(var(--mn-ink) / 0.06);
+  --cmp-plate-active: hsl(var(--mn-ink) / 0.1);
+  --cmp-send-rest: hsl(var(--mn-ink) / 0.08);
+  --cmp-focus-border: hsl(var(--mn-ink) / 0.16);
+  --cmp-lit-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.11);
   --cmp-well-bg: color-mix(in srgb, hsl(var(--mn-ink)) 3%, hsl(var(--mn-surface)));
+  --cmp-well-lip: hsl(var(--mn-ink) / 0.07);
   --cmp-radius: 23px;
 
   /* Radii & measures aligned to desktop shell */
@@ -300,9 +315,12 @@
   --surface-4: hsl(var(--mn-raised));
   --surface-5: hsl(var(--mn-hover));
   --input-bg: hsl(var(--mn-raised));
-  --composer-glass: color-mix(in srgb, hsl(var(--mn-raised)) 96%, hsl(var(--mn-surface)));
-  --cmp-fill: color-mix(in srgb, var(--composer-glass) 78%, transparent);
+  --composer-glass: rgb(255 255 255 / 0.9);
+  --cmp-fill: rgb(255 255 255 / 0.88);
+  --cmp-fill-focus: rgb(255 255 255 / 0.96);
+  --cmp-lit-edge: inset 0 1px 0 rgb(255 255 255 / 0.95);
   --cmp-well-bg: hsl(var(--mn-raised));
+  --cmp-well-lip: hsl(var(--mn-ink) / 0.08);
 
   --hairline: hsl(var(--mn-ink) / 0.06);
   --border-faint: hsl(var(--mn-ink) / 0.075);
@@ -330,6 +348,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+:root:not(.dark),
+:root:not(.dark) body,
+:root:not(.dark) #root {
+  color-scheme: light !important;
+}
+
 :root:not(.dark) body {
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
@@ -339,7 +363,8 @@ body {
 .luca-reading,
 .msg-content,
 .cmp-input,
-.groups-msg__body {
+.groups-msg__body,
+.groups-message__body {
   font-family: var(--font-reading);
   font-feature-settings: "cv05" 1;
   letter-spacing: var(--type-body-tracking);
@@ -368,8 +393,12 @@ time,
 .mn-title,
 .sb-header-title,
 .set-page-title,
+.set-head-title,
 .profile-hero-title,
 .journal-title,
+.m-stream-name,
+.research-masthead h1,
+.luca-guide-mark,
 [class*="serif"] {
   font-family: var(--font-ui) !important;
   font-style: normal !important;
@@ -380,12 +409,26 @@ time,
 :root[data-luca-shell] button:focus-visible,
 :root[data-luca-shell] a:focus-visible,
 :root[data-luca-shell] [role="tab"]:focus-visible,
-:root[data-luca-shell] [role="menuitem"]:focus-visible {
+:root[data-luca-shell] [role="menuitem"]:focus-visible,
+:root[data-luca-shell] [role="switch"]:focus-visible,
+:root[data-luca-shell] [role="radio"]:focus-visible,
+:root[data-luca-shell] [role="option"]:focus-visible,
+:root[data-luca-shell] [role="separator"]:focus-visible {
   outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent);
   outline-offset: -1px;
 }
 
-/* Scrollbar refinement matching dark & daylight modes */
+:root[data-luca-shell] .cmp-send:focus-visible,
+:root[data-luca-shell] .poly-palette-tile:focus-visible,
+:root[data-luca-shell] .poly-backdrop-chip:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* Scrollbar refinement matching dark & daylight modes (overrides legacy white-alpha in index.css) */
+:root[data-luca-shell] * {
+  scrollbar-color: hsl(var(--mn-ink) / 0.16) transparent;
+}
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -394,15 +437,32 @@ time,
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-ink) / 0.16);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--mn-ink) / 0.26);
+  background: hsl(var(--mn-ink) / 0.28);
+}
+
+/* Replace legacy neon green rhythm endpoint dot with calm signal ink */
+.poly-shell .mp-now {
+  background: hsl(var(--mn-signal)) !important;
+  box-shadow: 0 0 0 3px hsl(var(--mn-signal) / 0.2) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
+  }
+  .route-transition-stage,
+  .tab-transition-panel,
+  .poly-shell .cmp-send,
+  .poly-palette-preview,
+  .poly-backdrop-swatch,
+  .poly-shell-backdrop__scene,
+  .poly-shell-backdrop__veil,
+  .poly-topo-canvas {
+    animation: none !important;
+    transition: none !important;
   }
 }

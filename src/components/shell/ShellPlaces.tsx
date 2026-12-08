@@ -146,9 +146,7 @@ export function ShellPlaces() {
                 >
                   <Icon />
                   {badge > 0 ? (
-                    <span className="luca-place-badge" aria-hidden="true">
-                      {badge > 99 ? '99+' : badge}
-                    </span>
+                    <span className="luca-place-dot" aria-hidden="true" />
                   ) : null}
                 </button>
               </TooltipTrigger>
@@ -275,12 +273,13 @@ export function ShellPlaces() {
             </div>
             <div className="luca-avatar-menu__seg" role="group" aria-label="Interface depth">
               {(['companion', 'guided', 'studio'] as InterfaceMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  data-active={interfaceMode === m ? 'true' : undefined}
-                  onClick={() => setInterfaceMode(m)}
-                >
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={interfaceMode === m}
+                    data-active={interfaceMode === m ? 'true' : undefined}
+                    onClick={() => setInterfaceMode(m)}
+                  >
                   {INTERFACE_MODE_LABELS[m]}
                 </button>
               ))}

@@ -70,13 +70,13 @@ export default function CompareBar() {
                   <DiffViewer
                     hunks={f.hunks.map((h) => ({
                       ...h,
-                      lines: h.lines.filter((l) => l.kind !== 'add'),
+                      lines: h.lines.filter((l) => l.type !== 'add'),
                     }))}
                   />
                   <DiffViewer
                     hunks={f.hunks.map((h) => ({
                       ...h,
-                      lines: h.lines.filter((l) => l.kind !== 'del'),
+                      lines: h.lines.filter((l) => l.type !== 'del'),
                     }))}
                   />
                 </div>

@@ -489,6 +489,7 @@ export default function GroupsView() {
                   className="groups-chip-button"
                   onClick={() => {
                     setRightPanel('members');
+                    setDesktopSideOpen(true);
                     setMobilePanelOpen(true);
                   }}
                 >
@@ -499,6 +500,7 @@ export default function GroupsView() {
                   className="groups-chip-button"
                   onClick={() => {
                     setRightPanel('agents');
+                    setDesktopSideOpen(true);
                     setMobilePanelOpen(true);
                   }}
                 >
@@ -507,8 +509,12 @@ export default function GroupsView() {
                 <button
                   type="button"
                   className="groups-icon-button"
-                  onClick={() => setMobilePanelOpen((open) => !open)}
-                  aria-label="Open room panel"
+                  onClick={() => {
+                    const next = !(desktopSideOpen || mobilePanelOpen);
+                    setDesktopSideOpen(next);
+                    setMobilePanelOpen(next);
+                  }}
+                  aria-label="Toggle room panel"
                 >
                   <PanelRightOpen size={15} />
                 </button>
@@ -696,13 +702,23 @@ export default function GroupsView() {
               <button
                 key={panel}
                 type="button"
+                role="tab"
+                aria-selected={rightPanel === panel}
                 data-active={rightPanel === panel ? 'true' : undefined}
                 onClick={() => setRightPanel(panel)}
               >
                 {panel}
               </button>
             ))}
-            <button type="button" className="groups-side__close" onClick={() => setMobilePanelOpen(false)} aria-label="Close panel">
+            <button
+              type="button"
+              className="groups-side__close"
+              onClick={() => {
+                setDesktopSideOpen(false);
+                setMobilePanelOpen(false);
+              }}
+              aria-label="Close panel"
+            >
               <X size={14} />
             </button>
           </div>

@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   User,
+  type LucideIcon,
 } from 'lucide-react';
 import { prefetchCoreSettingsRoutes, prefetchRoute } from '@/lib/routePrefetch';
 import { ShellMarksLayer } from '../ShellMarks';
@@ -24,7 +25,7 @@ interface SettingItem {
   label: string;
   path: string;
   match?: string[];
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+  icon: LucideIcon;
 }
 
 const GROUPS: Array<{ heading: string; items: SettingItem[] }> = [

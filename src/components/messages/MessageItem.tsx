@@ -164,7 +164,7 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
           {msg.role === 'user' ? 'You' : (
             <>
               <span>{assistantLabel}</span>
-              <AgentFace id={msg.agent_id || 'luca'} name={assistantLabel} size={15} />
+              <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
             </>
           )}
         </div>

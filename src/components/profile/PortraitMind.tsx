@@ -279,7 +279,7 @@ export default function PortraitMind({ profile, memoryStats, engramSummary }: Pr
                     <div style={{
                       position: 'absolute', left: 0, top: 0, bottom: 0,
                       width: `${row.pct * 100}%`,
-                      background: 'rgba(244, 243, 240, 0.55)',
+                      background: 'hsl(var(--mn-ink) / 0.55)',
                       borderRadius: 2,
                     }} />
                   </div>

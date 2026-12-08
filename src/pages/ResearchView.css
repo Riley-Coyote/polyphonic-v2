@@ -1,15 +1,15 @@
 .research-view {
-  --research-ground: var(--canvas);
-  --research-surface: var(--canvas);
-  --research-surface-2: var(--canvas);
-  --research-inset: var(--canvas);
-  --research-line: rgba(236, 236, 236, 0.075);
-  --research-line-2: rgba(236, 236, 236, 0.13);
-  --research-line-3: rgba(236, 236, 236, 0.2);
-  --research-t-faint: #565656;
-  --research-t-dim: #8a8a8a;
-  --research-t: #c9c9c9;
-  --research-t-hi: #f5f5f5;
+  --research-ground: transparent;
+  --research-surface: hsl(var(--mn-ink) / 0.018);
+  --research-surface-2: hsl(var(--mn-ink) / 0.036);
+  --research-inset: hsl(var(--mn-raised));
+  --research-line: hsl(var(--mn-ink) / 0.08);
+  --research-line-2: hsl(var(--mn-ink) / 0.14);
+  --research-line-3: hsl(var(--mn-ink) / 0.22);
+  --research-t-faint: hsl(var(--mn-ink-ghost));
+  --research-t-dim: hsl(var(--mn-ink-muted));
+  --research-t: hsl(var(--mn-ink) / 0.86);
+  --research-t-hi: hsl(var(--mn-ink));
   --research-r-sm: 6px;
   --research-r: 10px;
   --research-r-lg: 14px;
@@ -59,8 +59,8 @@
 }
 
 .research-view :focus-visible {
-  outline: 2px solid rgba(245, 245, 245, 0.55);
-  outline-offset: 3px;
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.55);
+  outline-offset: 2px;
   border-radius: 6px;
 }
 
@@ -110,13 +110,13 @@
 
 .research-masthead h1 {
   margin: 24px 0 0;
-  color: var(--ink);
-  font-family: var(--font-serif);
-  font-size: 34px;
-  font-weight: 400;
-  font-style: italic;
-  letter-spacing: 0;
-  line-height: 1.08;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: 32px;
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: -0.022em;
+  line-height: 1.1;
 }
 
 .research-masthead p {
@@ -371,12 +371,12 @@
 }
 
 .research-match-row:hover {
-  background: rgba(236, 236, 236, 0.025);
+  background: hsl(var(--mn-ink) / 0.028);
 }
 
 .research-match-row[data-selected="true"] {
   border: 1px solid var(--research-line-3);
-  background: rgba(236, 236, 236, 0.03);
+  background: hsl(var(--mn-ink) / 0.04);
 }
 
 .research-match-row[data-selected="true"] + .research-match-row {
@@ -665,7 +665,7 @@
 }
 
 .research-button--primary:hover {
-  background: #fff;
+  background: hsl(var(--mn-ink) / 0.88);
 }
 
 .research-truth-card__grounding {
@@ -830,7 +830,7 @@
 .research-spine__step[data-terminal="true"]::after {
   border-color: var(--research-t-hi);
   background: var(--research-t-hi);
-  box-shadow: 0 0 0 4px rgba(245, 245, 245, 0.06);
+  box-shadow: 0 0 0 4px hsl(var(--mn-ink) / 0.08);
 }
 
 .research-spine__number {
@@ -953,7 +953,7 @@
 
 .research-saved-row__main:hover {
   border-color: var(--research-line-2);
-  background: rgba(236, 236, 236, 0.025);
+  background: hsl(var(--mn-ink) / 0.028);
 }
 
 .research-saved-row__title {

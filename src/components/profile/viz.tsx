@@ -42,11 +42,11 @@ import { useMemo, useState, type ReactNode } from 'react';
  * ──────────────────────────────────────────────────────────────────────────
  */
 
-const INK = 'rgba(244, 243, 240, 0.92)';
-const INK_SOFT = 'rgba(244, 243, 240, 0.6)';
-const INK_GHOST = 'rgba(244, 243, 240, 0.32)';
-const INK_HAIR = 'rgba(244, 243, 240, 0.10)';
-const INK_FAINT = 'rgba(244, 243, 240, 0.06)';
+const INK = 'hsl(var(--mn-ink) / 0.92)';
+const INK_SOFT = 'hsl(var(--mn-ink) / 0.6)';
+const INK_GHOST = 'hsl(var(--mn-ink) / 0.32)';
+const INK_HAIR = 'hsl(var(--mn-ink) / 0.10)';
+const INK_FAINT = 'hsl(var(--mn-ink) / 0.06)';
 
 /* ────────────────────────────────────────────────────────────
    COLOR SYSTEM — warm accent palette
@@ -162,13 +162,13 @@ export function Sigil({ bigFive, byType, size = 320, showLabels = false }: {
       {/* Reference rings — subtle but visible */}
       {[0.25, 0.5, 0.75, 1].map(s => (
         <circle key={s} cx={cx} cy={cy} r={innerRadius + (outerRadius - innerRadius) * s}
-          fill="none" stroke="rgba(244, 243, 240, 0.08)" strokeWidth={1.5}
+          fill="none" stroke="hsl(var(--mn-ink) / 0.08)" strokeWidth={1.5}
           strokeDasharray={s < 1 ? '2 6' : undefined} />
       ))}
       {/* Spokes */}
       {traits.map(t => (
         <line key={`spoke-${t.key}`} x1={cx} y1={cy} x2={t.spokeX} y2={t.spokeY}
-          stroke="rgba(244, 243, 240, 0.06)" strokeWidth={1} />
+          stroke="hsl(var(--mn-ink) / 0.06)" strokeWidth={1} />
       ))}
       {/* Polygon — gradient fill with solid stroke */}
       <path d={polygon} fill="url(#sigil-fill)" stroke="rgba(228, 178, 98, 0.8)" strokeWidth={2.5} strokeLinejoin="round" filter="url(#sigil-glow)" />
@@ -178,7 +178,7 @@ export function Sigil({ bigFive, byType, size = 320, showLabels = false }: {
         const isSubmissive = i === submissiveIdx && t.score <= 30;
         const fill = isDominant ? 'rgba(228, 178, 98, 1)'
                    : isSubmissive ? 'rgba(135, 165, 200, 1)'
-                   : 'rgba(244, 243, 240, 0.9)';
+                   : 'hsl(var(--mn-ink) / 0.9)';
         return (
           <g key={`v-${t.key}`}>
             {isDominant && (
@@ -197,7 +197,7 @@ export function Sigil({ bigFive, byType, size = 320, showLabels = false }: {
         return (
           <text key={`l-${t.key}`} x={t.labelX} y={t.labelY}
             fontSize={11} fontFamily="var(--font-mono)" fontWeight={isDominant ? 600 : 400}
-            fill={isDominant ? 'rgba(228, 178, 98, 1)' : 'rgba(244, 243, 240, 0.65)'}
+            fill={isDominant ? 'rgba(228, 178, 98, 1)' : 'hsl(var(--mn-ink) / 0.65)'}
             textAnchor="middle" dominantBaseline="middle"
             style={{ letterSpacing: '0.12em' }}>{t.initial}</text>
         );
@@ -209,7 +209,7 @@ export function Sigil({ bigFive, byType, size = 320, showLabels = false }: {
           stroke={tk.color} strokeWidth={3} strokeLinecap="round" />
       ))}
       {/* Center mark */}
-      <circle cx={cx} cy={cy} r={5} fill="none" stroke="rgba(244, 243, 240, 0.15)" strokeWidth={1} />
+      <circle cx={cx} cy={cy} r={5} fill="none" stroke="hsl(var(--mn-ink) / 0.15)" strokeWidth={1} />
       <circle cx={cx} cy={cy} r={2.5} fill="rgba(228, 178, 98, 0.6)" />
     </svg>
   );
@@ -284,7 +284,7 @@ export function TraitTrace({ label, value, max = 100, evidence }: {
           <line key={t} x1={t * w} y1={h - 4} x2={t * w} y2={h - 1} stroke={INK_HAIR} strokeWidth={1} />
         ))}
         {/* Bell curve — filled area */}
-        <path d={bell + ` L${w},${h - 4} L0,${h - 4} Z`} fill="rgba(244, 243, 240, 0.04)" stroke="none" />
+        <path d={bell + ` L${w},${h - 4} L0,${h - 4} Z`} fill="hsl(var(--mn-ink) / 0.04)" stroke="none" />
         <path d={bell} stroke={INK_GHOST} strokeWidth={1.5} fill="none" />
         {/* Baseline */}
         <line x1={0} y1={h - 4} x2={w} y2={h - 4} stroke={INK_HAIR} strokeWidth={1} />
@@ -509,7 +509,7 @@ export function PhaseDiagram({ xLabel, yLabel, xValue, yValue, regions, point, s
       {/* Regions */}
       {regions?.map((r, i) => (
         <g key={i}>
-          <rect x={px(r.x)} y={py(r.y + r.h)} width={(r.w / 100) * inner} height={(r.h / 100) * inner} fill="rgba(244, 240, 232, 0.035)" stroke={INK_HAIR} strokeWidth={0.75} />
+          <rect x={px(r.x)} y={py(r.y + r.h)} width={(r.w / 100) * inner} height={(r.h / 100) * inner} fill="hsl(var(--mn-ink) / 0.035)" stroke={INK_HAIR} strokeWidth={0.75} />
           <text x={px(r.x + r.w / 2)} y={py(r.y + r.h / 2)} fontSize={9} fill={INK_GHOST} textAnchor="middle" dominantBaseline="middle" fontFamily="var(--font-mono)" style={{ letterSpacing: '0.05em' }}>
             {r.label}
           </text>
@@ -549,8 +549,8 @@ export function MagnitudeBars({ data, height = 80, colorByLabel = false }: {
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height, padding: '4px 0', borderBottom: `1px solid ${INK_HAIR}` }}>
         {data.map((d, i) => {
           const palette = colorByLabel ? MEMORY_TYPE_COLOR[d.label.toLowerCase()] : undefined;
-          const baseColor = palette?.hue ?? 'rgba(244, 240, 232, 0.85)';
-          const dimColor = palette?.dim ?? 'rgba(244, 240, 232, 0.18)';
+          const baseColor = palette?.hue ?? 'hsl(var(--mn-ink) / 0.85)';
+          const dimColor = palette?.dim ?? 'hsl(var(--mn-ink) / 0.18)';
           const isOther = hover !== null && hover !== i;
           return (
             <div key={i}
@@ -563,7 +563,7 @@ export function MagnitudeBars({ data, height = 80, colorByLabel = false }: {
               onMouseEnter={() => setHover(i)}
             >
               <span style={{
-                fontSize: 12, color: isOther ? 'rgba(244, 243, 240, 0.18)' : INK_SOFT,
+                fontSize: 12, color: isOther ? 'hsl(var(--mn-ink) / 0.18)' : INK_SOFT,
                 fontFamily: 'var(--font-mono)', marginBottom: 4,
                 transition: 'color 200ms ease',
               }}>
@@ -589,7 +589,7 @@ export function MagnitudeBars({ data, height = 80, colorByLabel = false }: {
           return (
             <div key={i} style={{
               flex: 1, textAlign: 'center', fontSize: 11,
-              color: isOther ? 'rgba(244, 243, 240, 0.22)' : labelHue,
+              color: isOther ? 'hsl(var(--mn-ink) / 0.22)' : labelHue,
               fontFamily: 'var(--font-mono)', letterSpacing: '0.06em',
               textTransform: 'uppercase',
               transition: 'color 200ms ease',
@@ -695,7 +695,7 @@ export function SectionEyebrow({
           </span>
         )}
         <span style={{
-          fontSize: 13, color: 'rgba(244, 243, 240, 0.75)', fontFamily: 'var(--font-mono)',
+          fontSize: 13, color: 'hsl(var(--mn-ink) / 0.75)', fontFamily: 'var(--font-mono)',
           letterSpacing: '0.14em', textTransform: 'uppercase', fontWeight: 500,
         }}>
           {label}
@@ -713,7 +713,7 @@ export function SectionEyebrow({
         <p style={{
           margin: 0, paddingLeft: index !== undefined ? 46 : 0,
           fontSize: 15, fontStyle: 'italic',
-          color: 'rgba(244, 243, 240, 0.6)', fontFamily: 'var(--font-sans)',
+          color: 'hsl(var(--mn-ink) / 0.6)', fontFamily: 'var(--font-sans)',
           lineHeight: 1.55, maxWidth: 680,
         }}>
           {lede}
@@ -735,18 +735,18 @@ export function TabColophon({ name, page, of = 9, kicker = 'polyphonic · psych.
   return (
     <div style={{
       marginTop: 48, paddingTop: 20,
-      borderTop: `1px solid rgba(244, 243, 240, 0.08)`,
+      borderTop: `1px solid hsl(var(--mn-ink) / 0.08)`,
       display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
     }}>
       <span style={{
-        fontSize: 10, color: 'rgba(244, 243, 240, 0.45)',
+        fontSize: 10, color: 'hsl(var(--mn-ink) / 0.45)',
         fontFamily: 'var(--font-mono)', letterSpacing: '0.14em',
         textTransform: 'uppercase',
       }}>
         {name} · {pp} / {tt}
       </span>
       <span style={{
-        fontSize: 10, color: 'rgba(244, 243, 240, 0.35)',
+        fontSize: 10, color: 'hsl(var(--mn-ink) / 0.35)',
         fontFamily: 'var(--font-mono)', letterSpacing: '0.1em',
       }}>
         {kicker}
@@ -763,9 +763,9 @@ export function SectionDivider({ ornament = '·∗·' }: { ornament?: string }) 
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 16,
-      padding: '28px 0 8px', color: 'rgba(244, 243, 240, 0.3)',
+      padding: '28px 0 8px', color: 'hsl(var(--mn-ink) / 0.3)',
     }}>
-      <div style={{ flex: 1, height: 1, background: 'rgba(244, 243, 240, 0.08)' }} />
+      <div style={{ flex: 1, height: 1, background: 'hsl(var(--mn-ink) / 0.08)' }} />
       <span style={{
         fontSize: 12, fontFamily: 'var(--font-mono)',
         letterSpacing: '0.35em',
@@ -1349,7 +1349,7 @@ export function DivergenceBar({ items }: {
               {/* Stated — upper bar (cream — what the profile claims) */}
               <line
                 x1={trackX} y1={barH / 2 - 4} x2={statedX} y2={barH / 2 - 4}
-                stroke="rgba(244, 243, 240, 0.75)" strokeWidth={2.5} strokeLinecap="round"
+                stroke="hsl(var(--mn-ink) / 0.75)" strokeWidth={2.5} strokeLinecap="round"
               />
               <text
                 x={Math.min(statedX + 6, W - 4)} y={barH / 2 - 4}
@@ -1857,7 +1857,7 @@ export function ThreadArcs({ threads, laneHeight = 32 }: {
               <text
                 x={labelW - 4} y={yMid}
                 fontSize={10} fontFamily="var(--font-mono)"
-                fill={isOther ? 'rgba(244, 243, 240, 0.18)' : INK_GHOST}
+                fill={isOther ? 'hsl(var(--mn-ink) / 0.18)' : INK_GHOST}
                 textAnchor="end" dominantBaseline="middle"
                 style={{ letterSpacing: '0.06em', transition: 'fill 200ms ease' }}
               >
@@ -2077,7 +2077,7 @@ export function ValenceTrajectory({ events, height = 180 }: {
         <line x1={padL} y1={midY} x2={W - padR} y2={midY} stroke={INK_HAIR} strokeWidth={1} />
 
         {/* Range envelope — light band showing min/max spread */}
-        <path d={rangePath} fill="rgba(244, 243, 240, 0.04)" stroke="none" />
+        <path d={rangePath} fill="hsl(var(--mn-ink) / 0.04)" stroke="none" />
 
         {/* Positive area fill — sage gradient fading toward zero */}
         <path d={posAreaPath} fill="url(#vt-pos-grad)" stroke="none" />
@@ -2166,7 +2166,7 @@ export function ValenceTrajectory({ events, height = 180 }: {
           positive · {chart.posCount}
         </span>
         <span style={{ color: INK_GHOST, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 12, height: 4, background: 'rgba(244, 243, 240, 0.35)', borderRadius: 2, display: 'inline-block' }} />
+          <span style={{ width: 12, height: 4, background: 'hsl(var(--mn-ink) / 0.35)', borderRadius: 2, display: 'inline-block' }} />
           neutral · {chart.total - chart.posCount - chart.negCount}
         </span>
         <span style={{ color: 'rgba(135, 165, 200, 0.85)', display: 'flex', alignItems: 'center', gap: 6 }}>

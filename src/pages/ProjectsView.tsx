@@ -168,9 +168,9 @@ export default function ProjectsView() {
           </button>
         </div>
 
-        {isMobile && activeProjects.length > 0 && (
+        {isMobile && projects.length > 0 && (
           <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 14, marginBottom: 12 }}>
-            {activeProjects.map((p) => (
+            {projects.map((p) => (
               <button
                 key={p.id}
                 type="button"

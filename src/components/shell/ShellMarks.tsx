@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { MarkEngine, type MarkGroup, type Rect } from './marks';
 
 function relativeRect(target: Element, container: Element): Rect {
@@ -38,7 +38,7 @@ export function ShellMarksLayer({
   const engineRef = useRef<MarkEngine | null>(null);
   const groupRef = useRef<MarkGroup | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const layer = layerRef.current;
     if (!layer) return;
     const engine = new MarkEngine(layer);

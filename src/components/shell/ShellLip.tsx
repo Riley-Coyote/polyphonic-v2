@@ -89,10 +89,18 @@ export function ShellLip() {
   const cardLeft = SHELL_FRAME_PLACES_WIDTH + (railOpen ? SHELL_FRAME_RAIL_WIDTH : 0);
   const cardRight = SHELL_FRAME_EDGE + (rightCardWidth > 0 ? rightCardWidth + 4 : 0);
 
-  const showingSecondaryTitle =
+  const isSplitRoute =
     split.enabled
-    && split.focusedPane === 'secondary'
     && (location.pathname.startsWith('/chat') || location.pathname.startsWith('/groups'));
+
+  const showingSecondaryTitle =
+    isSplitRoute && split.focusedPane === 'secondary';
+
+  const focusedSpanStyle = isSplitRoute
+    ? split.focusedPane === 'primary'
+      ? { left: '0%', width: `${(split.ratio * 100).toFixed(2)}%` }
+      : { left: `${(split.ratio * 100).toFixed(2)}%`, width: `${((1 - split.ratio) * 100).toFixed(2)}%` }
+    : undefined;
 
   const titleParent = showingSecondaryTitle
     ? (split.secondaryKind === 'group' ? 'Group' : 'Split')
@@ -177,28 +185,33 @@ export function ShellLip() {
           </Tooltip>
         </div>
 
-        <div className="luca-lip-name">
-          {!showingSecondaryTitle && lip.centerNode ? (
-            lip.centerNode
-          ) : (
-            <>
-              {titleParent ? (
-                <>
-                  <span className="luca-lip-name__parent">{titleParent}</span>
-                  <span className="luca-lip-name__sep" aria-hidden="true">/</span>
-                </>
-              ) : null}
-              <span className="luca-lip-name__text">{titleText}</span>
-            </>
-          )}
-        </div>
-
-        {(lip.presenceNode || lip.actionsNode) ? (
-          <div className="luca-lip-actions">
-            {lip.presenceNode}
-            {lip.actionsNode}
+        <div
+          className="luca-lip-pane-span"
+          style={focusedSpanStyle}
+        >
+          <div className="luca-lip-name">
+            {!showingSecondaryTitle && lip.centerNode ? (
+              lip.centerNode
+            ) : (
+              <>
+                {titleParent ? (
+                  <>
+                    <span className="luca-lip-name__parent">{titleParent}</span>
+                    <span className="luca-lip-name__sep" aria-hidden="true">/</span>
+                  </>
+                ) : null}
+                <span className="luca-lip-name__text">{titleText}</span>
+              </>
+            )}
           </div>
-        ) : null}
+
+          {(lip.presenceNode || lip.actionsNode) ? (
+            <div className="luca-lip-actions">
+              {lip.presenceNode}
+              {lip.actionsNode}
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   );

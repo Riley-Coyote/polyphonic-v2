@@ -32,6 +32,8 @@ export interface LipOverride {
   actionsNode?: ReactNode;
   /** Secondary actions / presence glyph left of actionsNode. */
   presenceNode?: ReactNode;
+  /** Route pathname that set this override; prevents stale parent clears wiping child mounts. */
+  ownerPath?: string;
 }
 
 interface ShellState {
@@ -144,7 +146,13 @@ export const useShellStore = create<ShellState>((set) => ({
   historyEntries: [],
   historyIndex: -1,
 
-  setLip: (lip) => set({ lip }),
+  setLip: (lip) =>
+    set({
+      lip: {
+        ...lip,
+        ownerPath: lip.ownerPath ?? (typeof window !== 'undefined' ? window.location.pathname : undefined),
+      },
+    }),
   clearLip: () => set({ lip: {} }),
   setRightCardWidth: (rightCardWidth) =>
     set((s) => (s.rightCardWidth === rightCardWidth ? s : { rightCardWidth })),
