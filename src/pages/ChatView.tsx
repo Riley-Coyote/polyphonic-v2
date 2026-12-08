@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useFirstMount } from '@/lib/useFirstMount';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useThreadStore } from '@/stores/threadStore';
@@ -34,9 +34,13 @@ import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
 import { Columns2, Eye, PanelRight } from 'lucide-react';
 import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
+import { TuringStageCanvas } from '@/components/chat/TuringStageCanvas';
 import { AgentFace } from '@/components/shell/AgentFace';
+import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import LandingAmbient from '@/components/chat/LandingAmbient';
 import AgentErroredCard from '@/components/states/AgentErroredCard';
 import ArtifactChip, { StreamingArtifactChip } from '@/components/canvas/ArtifactChip';
@@ -98,105 +102,23 @@ import {
   retryChatAttachment,
   uploadChatAttachment,
 } from '@/lib/attachmentApi';
-import { getStreamRevealAdvance, STREAM_SNAPSHOT_INTERVAL_MS } from '@/lib/chatPerformance';
+import { STREAM_SNAPSHOT_INTERVAL_MS } from '@/lib/chatPerformance';
 import { connectedChatRequest, isConnectedChat, readConnectedChatStream, requiresOpenRouterKey } from '@/lib/connectedChat';
+import {
+  DEFAULT_STREAMING_TEXT_EFFECT,
+  inkAnnotations,
+  inkMayHold,
+  openInkLinkStart,
+  plainExpressionTail,
+  plainExpressionText,
+  useStreamingWordEffect,
+} from '@/lib/ink';
 
-/* ─── Smooth, rate-limited typewriter hook ───
- * Decouples reveal speed from network chunk delivery. Maintains a steady
- * cadence (~60 chars/sec) that ramps up gracefully if the buffer falls behind.
- */
-/* ─── Smooth, rate-limited typewriter hook ───
- * Decouples reveal speed from network chunk delivery. Maintains a steady
- * cadence that ramps gracefully when the buffer falls behind, capped so
- * bursts don't dump. Skips setState when nothing advances so React doesn't
- * re-render the streaming bubble idly.
- */
-function useSmoothTypewriter(target: string, active = true) {
-  const [displayed, setDisplayed] = useState(active ? '' : target);
-  const displayedRef = useRef(displayed);
-  const targetRef = useRef(target);
-  const lastTickRef = useRef<number>(0);
-  const rafRef = useRef<number>(0);
-  const prevTargetRef = useRef('');
-  // Exponential moving average of the gap, so cadence eases instead of
-  // stair-stepping when bursts of tokens land.
-  const gapEmaRef = useRef(0);
-
-  useEffect(() => { targetRef.current = target; }, [target]);
-
-  useEffect(() => {
-    if (!active) {
-      displayedRef.current = target;
-      setDisplayed(target);
-      return;
-    }
-
-    // Detect a brand-new message (target no longer extends prior target):
-    // reset the buffer and EMA so cadence doesn't start mid-curve.
-    if (!target.startsWith(prevTargetRef.current) || prevTargetRef.current === '') {
-      if (!target.startsWith(prevTargetRef.current)) {
-        displayedRef.current = '';
-        setDisplayed('');
-        gapEmaRef.current = 0;
-        lastTickRef.current = 0;
-      }
-    }
-    prevTargetRef.current = target;
-
-    const tick = (now: number) => {
-      if (!lastTickRef.current) lastTickRef.current = now;
-      const elapsed = Math.min(now - lastTickRef.current, 64); // clamp huge frames
-      lastTickRef.current = now;
-
-      const tgt = targetRef.current;
-      const curLen = displayedRef.current.length;
-      const gap = tgt.length - curLen;
-
-      if (gap > 0) {
-        // Smoothed gap with EMA so cadence rises and falls gracefully.
-        // Tighter factor (0.92/0.08) absorbs token bursts over ~12 frames
-        // instead of ~5, eliminating the visible accel/decel that made the
-        // reveal feel token-by-token.
-        gapEmaRef.current = gapEmaRef.current * 0.92 + gap * 0.08;
-        const smoothedGap = gapEmaRef.current;
-
-        const advance = getStreamRevealAdvance(elapsed, smoothedGap);
-        const nextLen = Math.min(tgt.length, curLen + advance);
-        if (nextLen !== curLen) {
-          const next = tgt.slice(0, nextLen);
-          displayedRef.current = next;
-          setDisplayed(next);
-        }
-        rafRef.current = requestAnimationFrame(tick);
-      } else {
-        // Caught up — go idle. We re-arm via the effect when target grows.
-        lastTickRef.current = 0;
-        rafRef.current = 0;
-      }
-    };
-
-    // Only start the loop if there's actually work to do; otherwise the
-    // next target change re-runs this effect and starts it then.
-    if (displayedRef.current.length < target.length) {
-      rafRef.current = requestAnimationFrame(tick);
-    } else {
-      displayedRef.current = target;
-      setDisplayed(target);
-    }
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      lastTickRef.current = 0;
-    };
-  }, [active, target]);
-
-  return displayed;
-}
-
-
-/* ─── Smooth streaming text component ───
- * Holds the cursor through the typewriter catch-up phase, then fades it out
- * and signals onSettled so the parent can swap to the persisted message
- * without any visible flash.
+/* ─── Smooth word-clock streaming text component ───
+ * Withholds incomplete `[words](ink:...` / `[words](color:...` tails via
+ * `openInkLinkStart()` so raw syntax never flashes mid-stream, and drives
+ * per-word arrival with `useStreamingWordEffect` (`bloom` default — zero blur
+ * reflow, sticky spans after settle, `hold` pauses kept under Reduce Motion).
  */
 function StreamingText({
   content,
@@ -211,55 +133,52 @@ function StreamingText({
   style?: React.CSSProperties;
   onSettled?: () => void;
 }) {
-  const displayed = useSmoothTypewriter(content, true);
-  const settled = !isStreaming && displayed.length === content.length && content.length > 0;
-  const [cursorFading, setCursorFading] = useState(false);
+  const richBodyRef = useRef<HTMLDivElement | null>(null);
   const settledFiredRef = useRef(false);
 
-  // When settled, fade cursor then notify parent
+  // While streaming, hold back any unfinished `[words](ink:...` or `(color:...`
+  // phrase (including nested `hsl(...)` parens) until its closing `)` arrives.
+  const visibleContent = useMemo(() => {
+    if (!isStreaming) return content;
+    const openAt = openInkLinkStart(content);
+    return openAt === -1 ? content : content.slice(0, openAt);
+  }, [content, isStreaming]);
+
+  const holds = useMemo(() => inkMayHold(visibleContent), [visibleContent]);
+  const { wordSpans, effectAttribute } = useStreamingWordEffect(richBodyRef, {
+    active: isStreaming,
+    effect: DEFAULT_STREAMING_TEXT_EFFECT,
+    holds,
+  });
+
+  const finished = !isStreaming && content.length > 0 && effectAttribute === undefined;
+
+  // Notify parent once the word clock (and any `hold` / `linger` / settle grace)
+  // completes so the parent can swap seamlessly to the persisted row.
   useEffect(() => {
-    if (!settled) {
-      setCursorFading(false);
+    if (!finished) {
       settledFiredRef.current = false;
-      return;
+      return undefined;
     }
-    setCursorFading(true);
-    const t = setTimeout(() => {
+    const t = window.setTimeout(() => {
       if (!settledFiredRef.current) {
         settledFiredRef.current = true;
         onSettled?.();
       }
-    }, 240);
-    return () => clearTimeout(t);
-  }, [settled, onSettled]);
-
-  // Throttle markdown reparse: re-render the tree only when the displayed
-  // text grew by ≥8 chars, crossed a markdown boundary (newline / fence /
-  // list marker), or finished settling. Cuts reparse cost dramatically on
-  // long replies and keeps the typewriter at 60fps.
-  const lastTreeLenRef = useRef(0);
-  const treeSourceLen = useMemo(() => {
-    const prev = lastTreeLenRef.current;
-    const cur = displayed.length;
-    if (cur === 0) { lastTreeLenRef.current = 0; return 0; }
-    if (settled || !isStreaming) { lastTreeLenRef.current = cur; return cur; }
-    // 4-char threshold (was 8) keeps the markdown tree fresher during
-    // quiet stretches between bursts — feels more continuous.
-    if (cur - prev >= 4) { lastTreeLenRef.current = cur; return cur; }
-    const tail = displayed.slice(prev);
-    if (/[\n`*_>#-]/.test(tail)) { lastTreeLenRef.current = cur; return cur; }
-    return prev;
-  }, [displayed, settled, isStreaming]);
-
-  const tree = useMemo(
-    () => <RichBody source={displayed.slice(0, treeSourceLen)} streaming suppressArtifactFences />,
-    [displayed, treeSourceLen]
-  );
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [finished, onSettled]);
 
   return (
     <div className={className} style={style}>
-      {tree}
-      <span className={`streaming-cursor-inline${cursorFading ? ' fading' : ''}`} />
+      <RichBody
+        source={visibleContent}
+        streaming={isStreaming}
+        contentRef={richBodyRef}
+        streamWordSpans={wordSpans}
+        streamEffectAttribute={effectAttribute}
+        suppressArtifactFences
+      />
     </div>
   );
 }
@@ -487,6 +406,81 @@ function ContextStrip() {
       <SubAgentRow parentAgent="luca" threadId={currentThreadId} />
       <AgentDialogueChip />
     </div>
+  );
+}
+
+function formatChatDayKey(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatChatDayLabel(iso?: string | null): string {
+  if (!iso) return 'Today';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Today';
+  const now = new Date();
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth()
+    && a.getDate() === b.getDate();
+  if (sameDay(date, now)) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(date, yesterday)) return 'Yesterday';
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+/**
+ * Day divider: bare text at rest in the reading flow, gathering frosted glass
+ * pill over 160ms strictly when `[data-stuck="true"]` at the top scroll edge.
+ */
+function StickyDayDivider({
+  label,
+  scrollRootRef,
+}: {
+  label: string;
+  scrollRootRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+
+  useEffect(() => {
+    const root = scrollRootRef.current;
+    const sentinel = sentinelRef.current;
+    if (!root || !sentinel || typeof IntersectionObserver === 'undefined') {
+      setStuck(false);
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const rootTop = entry.rootBounds?.top ?? 0;
+        setStuck(!entry.isIntersecting && entry.boundingClientRect.top < rootTop + 16);
+      },
+      { root, threshold: 0 },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [scrollRootRef, label]);
+
+  return (
+    <>
+      <div ref={sentinelRef} className="poly-day-sentinel" aria-hidden="true" />
+      <div className="poly-day-pill-wrap" data-day-stuck={stuck ? 'true' : undefined}>
+        <span className="poly-day-pill" data-stuck={stuck ? 'true' : undefined}>
+          {label}
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -1146,8 +1140,8 @@ export default function ChatView() {
     const ageMs = Date.now() - new Date(last.created_at).getTime();
     if (ageMs > 30_000) { lastSpokenIdRef.current = last.id; return; }
     lastSpokenIdRef.current = last.id;
-    // Strip markdown fences / inline formatting for cleaner speech.
-    const spoken = last.content
+    // Strip Living Ink first (handles nested `hsl(...)` parens), then markdown fences/formatting.
+    const spoken = plainExpressionText(last.content)
       .replace(/```[\s\S]*?```/g, ' code block omitted ')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/[*_#>~]/g, '')
@@ -1479,7 +1473,8 @@ export default function ChatView() {
         const visibleRecentJournal = recentJournal?.filter((entry) => !entry.content_hidden_at && entry.content_integrity_status !== 'rejected') ?? [];
         if (visibleRecentJournal.length > 0) {
           const entry = visibleRecentJournal[0];
-          const snippet = entry.content.slice(0, 150) + (entry.content.length > 150 ? '...' : '');
+          const plainEntry = plainExpressionText(entry.content);
+          const snippet = plainEntry.slice(0, 150) + (plainEntry.length > 150 ? '...' : '');
           const isDream = entry.mood === 'dreaming';
           setWelcomeBack({
             type: isDream ? 'thought' : 'journal',
@@ -1502,7 +1497,7 @@ export default function ChatView() {
 
         const visibleRecentThought = recentThought?.filter((thought) => !thought.content_hidden_at && thought.content_integrity_status !== 'rejected') ?? [];
         if (visibleRecentThought.length > 0) {
-          const thought = visibleRecentThought[0].content;
+          const thought = plainExpressionText(visibleRecentThought[0].content);
           setWelcomeBack({ type: 'thought', content: thought.slice(0, 150) + (thought.length > 150 ? '…' : '') });
           setDynamicPlaceholder(`${currentAgentLabel} has been thinking...`);
           return;
@@ -2880,15 +2875,29 @@ export default function ChatView() {
       // recognition session starts fresh.
       if (dictationListening) stopDictation();
       if (alcoveOpen) sendGuardianMessage();
-      else sendMessage();
+      else {
+        if (
+          isEmpty
+          && isDesktopShell
+          && !isMobile
+          && !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+        ) {
+          const rect = emptyComposerWrapRef.current?.querySelector('.cmp')?.getBoundingClientRect();
+          if (rect) pendingDropFromBottomRef.current = rect.bottom;
+        }
+        sendMessage();
+      }
     }
     if (e.key === 'Escape' && alcoveOpen) setAlcoveOpen(false);
     if (e.key === 'Escape' && dictationListening) stopDictation();
   };
 
   const threadTitle = useMemo(() => {
-    return useThreadStore.getState().threads.find(t => t.id === currentThreadId)?.title;
+    const raw = useThreadStore.getState().threads.find(t => t.id === currentThreadId)?.title;
+    return raw ? plainExpressionTail(plainExpressionText(raw)) : raw;
   }, [currentThreadId, messages]);
+
+  const threadInk = useMemo(() => inkAnnotations(messages), [messages]);
 
   // Drag-and-drop overlay. File drops queue into the same pending attachment
   // path as the paperclip control.
@@ -2969,11 +2978,50 @@ export default function ChatView() {
         : 'Send message';
   const composerCollapsed =
     isMobile && !focused && !input.trim() && pendingAttachments.length === 0 && !attachmentMenuOpen;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
+  const emptyStageBg = useThemeStore((s) => s.emptyStageBg ?? 'liquid');
+  const emptyComposerWrapRef = useRef<HTMLDivElement>(null);
+  const dockedInputZoneRef = useRef<HTMLDivElement>(null);
+  const pendingDropFromBottomRef = useRef<number | null>(null);
+  const [firstSendDropping, setFirstSendDropping] = useState(false);
+  const [dropFromY, setDropFromY] = useState(0);
+
+  const captureFirstSendDropOrigin = () => {
+    if (!isEmpty || !isDesktopShell || isMobile) return;
+    if (
+      typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const rect = emptyComposerWrapRef.current?.querySelector('.cmp')?.getBoundingClientRect();
+    if (rect) pendingDropFromBottomRef.current = rect.bottom;
+  };
+
+  useLayoutEffect(() => {
+    if (isEmpty) return undefined;
+    const fromBottom = pendingDropFromBottomRef.current;
+    if (fromBottom === null || !isDesktopShell || isMobile) {
+      pendingDropFromBottomRef.current = null;
+      return undefined;
+    }
+    pendingDropFromBottomRef.current = null;
+    const dockedRect = dockedInputZoneRef.current?.querySelector('.cmp')?.getBoundingClientRect();
+    const delta = dockedRect ? Math.round(fromBottom - dockedRect.bottom) : -220;
+    if (delta >= -24) return undefined;
+    setDropFromY(delta);
+    setFirstSendDropping(true);
+    const timer = window.setTimeout(() => setFirstSendDropping(false), 780);
+    return () => window.clearTimeout(timer);
+  }, [isEmpty, isDesktopShell, isMobile]);
+
   const handleComposerSend = () => {
     if (dictationListening) stopDictation();
     if (alcoveOpen) {
       void sendGuardianMessage();
     } else {
+      captureFirstSendDropOrigin();
       void sendMessage();
     }
   };
@@ -2983,7 +3031,6 @@ export default function ChatView() {
   };
   const activeStreamBody = streamingContent || lingeringStream || '';
   const activeStreamNorm = normalizeStreamComparableContent(activeStreamBody);
-  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
   const setLip = useShellStore((s) => s.setLip);
@@ -2992,7 +3039,7 @@ export default function ChatView() {
   const closeDrawer = useDrawerStore((s) => s.close);
 
   useEffect(() => {
-    if (isMobile) return;
+    if (isMobile || !isDesktopShell) return;
     setLip({
       title: isEmpty ? currentAgentLabel : (threadTitle || currentAgentLabel),
       parent: !isEmpty && threadTitle ? currentAgentLabel : undefined,
@@ -3045,7 +3092,10 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isEmpty, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+
+  const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
+  const showDesktopThreadChrome = isDesktopShell && !isMobile;
 
   return isEmpty ? (
       /* ═══ LANDING STATE — centered, minimal, alive ═══ */
@@ -3057,7 +3107,13 @@ export default function ChatView() {
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
-        <TopoContourCanvas strength={1} />
+        {isDesktopShell ? (
+          emptyStageBg === 'liquid' ? (
+            <TuringStageCanvas />
+          ) : emptyStageBg === 'contours' ? (
+            <TopoContourCanvas strength={1} />
+          ) : null
+        ) : null}
         <div className="chat-agent-selector-corner">
           {renderHeaderAgentSelector()}
         </div>
@@ -3172,7 +3228,7 @@ export default function ChatView() {
           {/* Composer — sits with the hero as one welcome group. The
               composer owns its own measure (--thread-measure), so this
               wrapper only carries the entrance and the stretch. */}
-          <div className="chat-empty-composer" style={{ animation: 'viewFadeIn 0.6s var(--ease-out) 0.2s both', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+          <div ref={emptyComposerWrapRef} className="chat-empty-composer" style={{ animation: 'viewFadeIn 0.6s var(--ease-out) 0.2s both', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
             <Composer
               value={input}
               onChange={(next) => { setInput(next); handleTextareaInput(); }}
@@ -3241,6 +3297,7 @@ export default function ChatView() {
                       onChange={(next) => { if (next !== 'max') setThinkingEffort(next); }}
                       disabled={reasoningEffortFixed}
                       disabledTitle={`${getChatModelLabel(selectedChatModel)} currently requires ${getReasoningEffortLabel(effectiveThinkingEffort)} reasoning`}
+                      agentLabel={currentResponderLabel}
                     />
                   )}
                   <DictationButton
@@ -3318,12 +3375,23 @@ export default function ChatView() {
       style={{ animation: (skipMountFade || landingThreadEnter) ? undefined : 'viewFadeIn var(--dur-normal) var(--ease-out) both', position: 'relative', ['--canvas-w' as any]: `${canvasWidth}px` }}
       data-canvas-open={canvasIsOpen ? 'true' : undefined}
       data-canvas-fullscreen={canvasFullscreen ? 'true' : undefined}
+      data-luca-top-edge={showDesktopThreadChrome ? '' : undefined}
+      data-first-send-dropping={firstSendDropping ? 'true' : undefined}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
       <CanvasPane />
+      {showDesktopThreadChrome ? (
+        <div className="luca-top-edge" aria-hidden="true">
+          <span className="luca-top-edge-blur" />
+          <span className="luca-top-edge-blur" />
+          <span className="luca-top-edge-blur" />
+          <span className="luca-top-edge-blur" />
+          <span className="luca-top-edge-blur" />
+        </div>
+      ) : null}
       {/* Header — participant dot + title + subtle meta */}
       <div className="chat-header flex items-center flex-shrink-0">
         <div className="chat-header-left">
@@ -3352,12 +3420,25 @@ export default function ChatView() {
       <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto chat-scroll-area"
+        data-luca-timeline-viewport={showDesktopThreadChrome ? '' : undefined}
         style={{
           opacity: alcoveOpen ? 0.35 : 1,
           transition: 'opacity 400ms var(--ease-out)',
         }}
       >
         <div className="chat-message-column">
+
+          {/* 1:1 Companion header (beta.14 g-luca.webp): centered 44px circular dendrite + compact name pill */}
+          {showDesktopThreadChrome && !hasOlderMessages ? (
+            <div className="poly-companion-head" data-testid="companion-header">
+              <AgentDendrite
+                residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
+                size={44}
+                working={isStreaming}
+              />
+              <span className="poly-companion-head__pill">{currentAgentLabel}</span>
+            </div>
+          ) : null}
 
           {hasOlderMessages && (
             <div className="chat-history-loader">
@@ -3380,10 +3461,17 @@ export default function ChatView() {
           <ContextStrip />
 
           {displayFirstTurnHandoff && messages.length === 0 && (
-            <FreshMsgRow
-              className="msg-row msg-row--user first-turn-handoff-row"
-              style={{ animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
-            >
+            <>
+              {showDesktopThreadChrome ? (
+                <StickyDayDivider
+                  label={formatChatDayLabel(displayFirstTurnHandoff.startedAt)}
+                  scrollRootRef={scrollRef}
+                />
+              ) : null}
+              <FreshMsgRow
+                className="msg-row msg-row--user first-turn-handoff-row"
+                style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
+              >
               <div className="msg-sidehead">
                 {showTimestamps && (
                   <div className="msg-time">
@@ -3405,6 +3493,7 @@ export default function ChatView() {
                 </div>
               </div>
             </FreshMsgRow>
+            </>
           )}
 
 
@@ -3649,13 +3738,25 @@ export default function ChatView() {
             // subscribes to its own row in the store. The parent's per-token
             // streamingContent updates do not re-render existing items.
             const next = messages[i + 1];
+            const prevDayKey = i > 0 ? formatChatDayKey(messages[i - 1]?.created_at) : null;
+            const curDayKey = formatChatDayKey(msg.created_at);
+            const showDayDivider = showDesktopThreadChrome && Boolean(curDayKey) && curDayKey !== prevDayKey;
             return (
-              <MessageItem
-                key={msg.id}
-                messageId={msg.id}
-                nextCreatedAt={next ? next.created_at : null}
-                isLast={i === messages.length - 1}
-              />
+              <React.Fragment key={msg.id}>
+                {showDayDivider ? (
+                  <StickyDayDivider
+                    label={formatChatDayLabel(msg.created_at)}
+                    scrollRootRef={scrollRef}
+                  />
+                ) : null}
+                <MessageItem
+                  messageId={msg.id}
+                  nextCreatedAt={next ? next.created_at : null}
+                  isLast={i === messages.length - 1}
+                  inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
+                  inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
+                />
+              </React.Fragment>
             );
           })}
 
@@ -3681,12 +3782,24 @@ export default function ChatView() {
 
           {/* Streaming message — stays mounted until typewriter settles, even after isStreaming flips */}
           {(isStreaming || lingeringStream) && (
-            <div className="msg-row" style={{ animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}>
+            <div
+              className="msg-row msg-row--streaming"
+              style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
+            >
               <div className="msg-sidehead">
                 <div className="msg-time">
                   {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
                 </div>
-                <div className="msg-author">{currentResponderLabel}</div>
+                <div className="msg-author">
+                  <span>{currentResponderLabel}</span>
+                  {isDesktopShell && harnessHasLogo(activeStreamingHarness) ? (
+                    <HarnessLogo
+                      harness={activeStreamingHarness}
+                      size={12}
+                      className="luca-message-runtime"
+                    />
+                  ) : null}
+                </div>
               </div>
 
               <div className="msg-body">
@@ -3753,7 +3866,7 @@ export default function ChatView() {
                 <StreamingText
                   content={streamingContent || lingeringStream || ''}
                   isStreaming={isStreaming}
-                  style={{ fontSize: 'var(--type-body-size, 1rem)', lineHeight: 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
+                  style={{ fontSize: 'var(--type-body-size, 1rem)', lineHeight: isDesktopShell ? 1.72 : 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
                   onSettled={() => {
                     // Mark typewriter settled — the lingering effect above
                     // clears lingeringStream once a canonical assistant
@@ -3798,7 +3911,21 @@ export default function ChatView() {
       )}
 
       {/* Input zone */}
-      <div className="input-zone">
+      <div
+        ref={dockedInputZoneRef}
+        className="input-zone"
+        style={firstSendDropping ? ({ ['--drop-from-y' as string]: `${dropFromY}px` } as React.CSSProperties) : undefined}
+      >
+        {showDesktopThreadChrome ? (
+          <div className="luca-scroll-edge" aria-hidden="true">
+            <span className="luca-scroll-edge-blur" />
+            <span className="luca-scroll-edge-blur" />
+            <span className="luca-scroll-edge-blur" />
+            <span className="luca-scroll-edge-blur" />
+            <span className="luca-scroll-edge-blur" />
+            <span className="luca-scroll-edge-dim" />
+          </div>
+        ) : null}
         <MacMemoryNotice />
         <Composer
           value={input}
@@ -3868,6 +3995,7 @@ export default function ChatView() {
                   onChange={(next) => { if (next !== 'max') setThinkingEffort(next); }}
                   disabled={reasoningEffortFixed}
                   disabledTitle={`${getChatModelLabel(selectedChatModel)} currently requires ${getReasoningEffortLabel(effectiveThinkingEffort)} reasoning`}
+                  agentLabel={currentResponderLabel}
                 />
               )}
               <DictationButton

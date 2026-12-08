@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Activity } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Check, Copy, RotateCcw } from 'lucide-react';
 import { useThreadStore } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useArtifactStore } from '@/stores/artifactStore';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import RichBody from '@/components/rich/RichBody';
 import CouncilPanel from '@/components/messages/CouncilPanel';
 import MessageAttachment from '@/components/attachments/MessageAttachment';
@@ -15,8 +16,16 @@ import SearchCitationsCard, { type Citation } from '@/components/messages/Search
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
 import { AgentFace } from '@/components/shell/AgentFace';
+import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import { useFirstMount } from '@/lib/useFirstMount';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
+import {
+  canReplayLivingInk,
+  inkHeardEqual,
+  plainExpressionText,
+  replayLivingInk,
+  type InkHeard,
+} from '@/lib/ink';
 
 /* ─── Multi-model thinking helpers (kept here so MessageItem stays self-contained) ─── */
 function isMultiModelThinking(thinkingContent: string): boolean {
@@ -94,6 +103,10 @@ interface Props {
   /** Whether this is the last message in the thread (for orphan-artifact
    *  attachment fallback). */
   isLast: boolean;
+  /** Phrases echoed by assistant replies answering this user message. */
+  inkHeard?: readonly InkHeard[] | null;
+  /** True for messages before the user's latest turn (wet ink has dried). */
+  inkAnswered?: boolean;
 }
 
 /**
@@ -107,7 +120,7 @@ interface Props {
  * Special branches (permission_request, agent_error, subagent_report) stay
  * in the parent — they're rare and don't need memoization.
  */
-function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
+function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Props) {
   const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
   const showThinking = useSettingsStore((s) => s.show_thinking);
   const showTimestamps = useSettingsStore((s) => s.show_timestamps);
@@ -116,12 +129,60 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
   const currentThread = useThreadStore((s) =>
     s.currentThreadId ? s.threads.find((t) => t.id === s.currentThreadId) : null,
   );
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const openDrawer = useDrawerStore((s) => s.open);
   const threadArtifacts = useArtifactStore(
     (s) => (currentThreadId ? s.byThread[currentThreadId] ?? EMPTY_ARTIFACTS : EMPTY_ARTIFACTS),
   );
 
   const isFirstMount = useFirstMount();
+  const [copied, setCopied] = useState(false);
+  const [replayable, setReplayable] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const msgContent = msg?.content ?? '';
+  const msgRole = msg?.role;
+  const mayHaveInk =
+    msgRole === 'assistant' &&
+    (msgContent.includes('(ink:') || msgContent.includes('(color:'));
+
+  // Child <RichBody> attaches Living Ink before this parent effect fires, so
+  // `canReplayLivingInk(messageId)` reflects mounted pigment/gesture nodes.
+  useEffect(() => {
+    if (!mayHaveInk) {
+      setReplayable(false);
+      return undefined;
+    }
+    const sync = () => setReplayable(canReplayLivingInk(messageId));
+    sync();
+    const queries = [
+      '(prefers-reduced-motion: reduce)',
+      '(forced-colors: active)',
+    ].flatMap((q) => {
+      const mql = globalThis.matchMedia?.(q);
+      return mql ? [mql] : [];
+    });
+    for (const mql of queries) mql.addEventListener('change', sync);
+    return () => {
+      for (const mql of queries) mql.removeEventListener('change', sync);
+    };
+  }, [mayHaveInk, messageId, msgContent]);
+
+  const handleCopy = useCallback(() => {
+    const plain = plainExpressionText(msgContent);
+    void navigator.clipboard?.writeText(plain).then(() => {
+      setCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1600);
+    }).catch(() => {});
+  }, [msgContent]);
 
   const agentNameById = useMemo(
     () => new Map(agents.map((a) => [a.id, a.name])),
@@ -138,6 +199,11 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
     : msg.agent === 'guardian'
       ? 'Observer'
       : getAgentDisplayName(msg.agent, agentNameById);
+  const assistantHarness = harnessIdFromRuntimeId(
+    (msg.model as string | null) || currentThread?.selected_model || msg.agent || assistantLabel,
+  );
+  const showHarnessLogo =
+    isDesktopShell && msg.role === 'assistant' && harnessHasLogo(assistantHarness);
 
   const attachedArtifacts = threadArtifacts.filter((artifact) => {
     if (artifact.source_message_id === msg.id) return true;
@@ -152,6 +218,8 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
   return (
     <div
       className={`msg-row${msg.role === 'user' ? ' msg-row--user' : ''}`}
+      data-message-id={msg.id}
+      data-ink-answered={inkAnswered ? '' : undefined}
       data-fresh={isFirstMount ? 'true' : undefined}
     >
       <div className="msg-sidehead">
@@ -164,6 +232,13 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
           {msg.role === 'user' ? 'You' : (
             <>
               <span>{assistantLabel}</span>
+              {showHarnessLogo ? (
+                <HarnessLogo
+                  harness={assistantHarness}
+                  size={12}
+                  className="luca-message-runtime"
+                />
+              ) : null}
               <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
             </>
           )}
@@ -175,7 +250,12 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
           <ThinkingBlockComplete content={msg.thinking_content} />
         )}
 
-        <RichBody source={msg.content} suppressArtifactFences />
+        <RichBody
+          source={msg.content}
+          messageId={msg.id}
+          inkHeard={msg.role === 'user' ? inkHeard : undefined}
+          suppressArtifactFences
+        />
 
         {(() => {
           const md = (msg as any).metadata;
@@ -242,6 +322,32 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
             <button
               type="button"
               className="msg-trace-button"
+              onClick={handleCopy}
+              title={copied ? 'Copied plain text' : 'Copy message'}
+              aria-label={copied ? 'Copied message' : 'Copy message'}
+            >
+              {copied ? (
+                <Check size={12} strokeWidth={1.7} aria-hidden="true" />
+              ) : (
+                <Copy size={12} strokeWidth={1.7} aria-hidden="true" />
+              )}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+            {replayable ? (
+              <button
+                type="button"
+                className="msg-trace-button"
+                onClick={() => replayLivingInk(msg.id)}
+                title="Replay ink"
+                aria-label="Replay living ink for this response"
+              >
+                <RotateCcw size={12} strokeWidth={1.7} aria-hidden="true" />
+                <span>Replay ink</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="msg-trace-button"
               onClick={() => openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id })}
               title="Open Continuity Trace"
               aria-label="Open Continuity Trace for this response"
@@ -256,6 +362,13 @@ function MessageItemImpl({ messageId, nextCreatedAt, isLast }: Props) {
   );
 }
 
-// Bare memo() — props are all primitives so default shallow compare is correct.
-const MessageItem = React.memo(MessageItemImpl);
+const MessageItem = React.memo(
+  MessageItemImpl,
+  (prev, next) =>
+    prev.messageId === next.messageId &&
+    prev.nextCreatedAt === next.nextCreatedAt &&
+    prev.isLast === next.isLast &&
+    prev.inkAnswered === next.inkAnswered &&
+    inkHeardEqual(prev.inkHeard ?? undefined, next.inkHeard ?? undefined),
+);
 export default MessageItem;
