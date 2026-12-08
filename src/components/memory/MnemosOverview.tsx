@@ -96,7 +96,11 @@ export default function MnemosOverview() {
       .slice(0, 5);
   }, [engrams]);
 
-  const topCandidates = useMemo(() => candidates.slice(0, 4), [candidates]);
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
+  const topCandidates = useMemo(
+    () => (showAllCandidates ? candidates : candidates.slice(0, 4)),
+    [candidates, showAllCandidates],
+  );
 
   const runConsolidation = async () => {
     if (!user || consolidating) return;
@@ -204,13 +208,23 @@ export default function MnemosOverview() {
               >
                 {consolidating ? 'running…' : 'consolidate →'}
               </button>
-              <button
-                type="button"
-                onClick={() => setMemoryTab('Memories')}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', color: 'var(--text-soft)' }}
-              >
-                {stats.candidates > 4 ? `+${stats.candidates - 4} more →` : 'review →'}
-              </button>
+              {stats.candidates > 4 ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCandidates((v) => !v)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', color: 'var(--text-soft)' }}
+                >
+                  {showAllCandidates ? 'show fewer' : `+${stats.candidates - 4} more →`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setMemoryTab('Engrams')}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', color: 'var(--text-soft)' }}
+                >
+                  all engrams →
+                </button>
+              )}
             </span>
           </div>
           <div className="s-panel-title">Durable candidates</div>

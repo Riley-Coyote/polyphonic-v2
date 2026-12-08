@@ -1,0 +1,591 @@
+/* ==========================================================================
+ * POLYPHONIC DESKTOP SHELL — SHARED PLACE PAGES, MEMORY, MIND, JOURNAL,
+ * RESEARCH, AGENTS, PROFILE & SETTINGS
+ * Replaces heavy boxed dark cards with desktop's calm grouped plate grammar
+ * (`--luca-plate-fill`, `12px` radius, `0.5px` inset text-aligned hairlines),
+ * full-bleed Mnemos mind graph w/ daylight print trim (WP-87a), and
+ * borderless `640px` Settings pages with elevated white-paper segments in light.
+ * ========================================================================== */
+
+/* ── Desktop PlacePage reusable primitives ───────────────────────────── */
+.luca-place-page {
+  width: 100%;
+  max-width: var(--mn-place-measure);
+  margin: 0 auto;
+  padding: 28px 28px 48px;
+}
+
+.luca-place-page--wide {
+  max-width: var(--mn-mnemos-measure);
+}
+
+.luca-place-page-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.luca-place-face-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: hsl(var(--mn-ink) / 0.045);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+:root:not(.dark) .luca-place-face-tile {
+  background: hsl(var(--mn-ink) / 0.045);
+  box-shadow: none;
+}
+
+.luca-place-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: hsl(var(--mn-ink));
+}
+
+.luca-place-sub {
+  margin: 2px 0 0;
+  font-size: 0.8125rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.luca-place-cta {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 8px;
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 120ms, transform 120ms;
+}
+
+.luca-place-cta:hover {
+  opacity: 0.88;
+}
+
+.luca-place-section-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 26px 0 8px;
+  font-family: var(--font-ui);
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: hsl(var(--mn-ink-muted));
+  letter-spacing: -0.002em;
+}
+
+.luca-place-section-label .count {
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+.luca-place-plate {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--luca-plate-fill);
+  box-shadow: inset 0 0 0 0.5px var(--luca-plate-edge);
+}
+
+:root:not(.dark) .luca-place-plate {
+  box-shadow: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.06);
+}
+
+.luca-place-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: hsl(var(--mn-ink));
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms;
+}
+
+.luca-place-row + .luca-place-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 0.5px;
+  background: var(--luca-plate-rule);
+}
+
+.luca-place-row:hover {
+  background: var(--luca-plate-hover);
+}
+
+.luca-place-row:hover::before,
+.luca-place-row:hover + .luca-place-row::before {
+  opacity: 0;
+}
+
+/* Desktop HarnessWorkspace-style underline tab bar */
+.luca-tabs {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 42px;
+  padding: 0 28px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.luca-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.luca-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: 0.84375rem;
+  font-weight: 480;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms;
+}
+
+.luca-tab:hover {
+  color: hsl(var(--mn-ink));
+}
+
+.luca-tab[data-active="true"] {
+  color: hsl(var(--mn-ink));
+  font-weight: 560;
+}
+
+.luca-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: hsl(var(--mn-ink));
+}
+
+/* ── Mobile In-Page Horizontal Sub-Tab Strip (<768px) ────────────────── */
+.poly-mobile-subtabs {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .poly-mobile-subtabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
+    background: hsl(var(--mn-surface));
+    flex: none;
+  }
+  .poly-mobile-subtabs::-webkit-scrollbar {
+    display: none;
+  }
+  .poly-mobile-subtab {
+    flex: none;
+    height: 29px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    background: hsl(var(--mn-ink) / 0.045);
+    color: hsl(var(--mn-ink-muted));
+    font-family: var(--font-ui);
+    font-size: 0.78125rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .poly-mobile-subtab[data-active="true"] {
+    background: hsl(var(--mn-ink));
+    color: hsl(var(--mn-surface));
+  }
+}
+
+/* ── Memory (Mnemos) & Journal Plates + Full-Bleed Mind Graph ────────── */
+.poly-shell:not([data-mobile="true"]) .mn-mode-bar {
+  display: none !important;
+}
+
+.poly-shell .s-main,
+.poly-shell .m-main {
+  max-width: var(--mn-mnemos-measure) !important;
+  margin: 0 auto;
+  padding: 28px 32px 56px !important;
+}
+
+.poly-shell .s-hero-title,
+.poly-shell .m-hero-title {
+  font-family: var(--font-ui) !important;
+  font-style: normal !important;
+  font-size: 1.625rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.022em !important;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+.poly-shell .s-panel,
+.poly-shell .m-panel,
+.poly-shell .m-stream,
+.poly-shell .stream-card,
+.poly-shell .j-card,
+.poly-shell .s-kpi-band {
+  background: var(--luca-plate-fill) !important;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+.poly-shell .m-stream:hover,
+.poly-shell .stream-card:hover,
+.poly-shell .j-card:hover {
+  background: var(--luca-plate-hover) !important;
+}
+
+.poly-shell .s-cand-btn,
+.poly-shell .stream-chip {
+  border-radius: 999px !important;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12) !important;
+}
+
+/* Full-bleed edge-to-edge Mnemos Mind Graph (honoring WP-87a) */
+.poly-mind-graph-host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.poly-mind-graph-host .poly-mind-graph-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Daylight print trim on graph canvas (WP-87a): turns dark luminous constellation
+ * into crisp editorial ink on Paper with zero warm washout */
+:root:not(.dark) .poly-mind-graph-canvas {
+  filter: invert(1) hue-rotate(180deg) saturate(0.48) contrast(1.1);
+}
+
+/* ── Research (The Deep Well) — Retokenized onto --mn-* for Black & Paper */
+.poly-shell .research-page,
+.poly-shell .research-shell {
+  --research-bg: transparent;
+  --research-surface: var(--luca-plate-fill);
+  --research-surface-2: hsl(var(--mn-ink) / 0.035);
+  --research-border: var(--luca-plate-edge);
+  --research-border-strong: hsl(var(--mn-ink) / 0.16);
+  --research-ink: hsl(var(--mn-ink));
+  --research-text: hsl(var(--mn-ink) / 0.88);
+  --research-muted: hsl(var(--mn-ink-muted));
+  --research-faint: hsl(var(--mn-ink-faint));
+  --research-ghost: hsl(var(--mn-ink-ghost));
+  background: transparent !important;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+:root:not(.dark) .poly-shell .research-page pre,
+:root:not(.dark) .poly-shell .research-page code {
+  background: hsl(var(--mn-raised)) !important;
+  color: hsl(var(--mn-ink)) !important;
+  border-color: hsl(var(--mn-ink) / 0.1) !important;
+}
+
+/* ── Psychological Profile Dossier (Black & Paper tonal plates) ──────── */
+.poly-shell .profile-page,
+.poly-shell .profile-shell {
+  background: transparent !important;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+.poly-shell .genome-card,
+.poly-shell .p-card,
+.poly-shell .pm-card {
+  background: var(--luca-plate-fill) !important;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  border-radius: 12px !important;
+}
+
+.poly-shell .profile-split-chat {
+  border-left: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
+  background-color: hsl(var(--mn-surface)) !important;
+}
+
+@media (max-width: 767px) {
+  .poly-shell .profile-chat-panel-mobile,
+  .poly-shell [data-profile-chat="true"] {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    z-index: 95 !important;
+    background: hsl(var(--mn-surface)) !important;
+  }
+}
+
+/* ── Settings Borderless 640px Axis & Desktop Daylight Segments ──────── */
+.poly-shell .set-page-folio,
+.poly-shell .r2-folio {
+  display: none !important;
+}
+
+.poly-shell .set-page-inner,
+.poly-shell .settings-scroll-inner {
+  max-width: var(--mn-place-measure) !important;
+  margin: 0 auto;
+  padding: 28px 28px 64px !important;
+}
+
+.poly-shell .set-section,
+.poly-shell .settings-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  margin-bottom: 28px;
+}
+
+.poly-shell .set-section-head {
+  font-family: var(--font-ui) !important;
+  font-size: 0.78125rem !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: -0.002em !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+  margin-bottom: 10px !important;
+}
+
+/* Desktop elevated white-paper segmented control in Paper daylight mode */
+.poly-seg-track {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.06);
+}
+
+.poly-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms, color 120ms, box-shadow 120ms;
+}
+
+.poly-seg-btn:hover:not([aria-pressed="true"]) {
+  color: hsl(var(--mn-ink));
+}
+
+.poly-seg-btn[aria-pressed="true"] {
+  background: hsl(var(--mn-ink) / 0.14);
+  color: hsl(var(--mn-ink));
+}
+
+:root:not(.dark) .poly-seg-btn[aria-pressed="true"] {
+  background: hsl(var(--mn-surface));
+  color: hsl(var(--mn-ink));
+  box-shadow:
+    0 0.5px 1px hsl(var(--mn-ink) / 0.22),
+    0 1px 3px hsl(var(--mn-ink) / 0.1);
+}
+
+/* Appearance Palette Preview Tiles */
+.poly-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
+}
+
+.poly-palette-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.poly-palette-preview {
+  position: relative;
+  height: 66px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  transition: transform 140ms var(--motion-ease-standard), box-shadow 140ms;
+}
+
+.poly-palette-tile:hover .poly-palette-preview {
+  transform: translateY(-1px);
+}
+
+.poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
+  box-shadow:
+    0 0 0 2px hsl(var(--mn-surface)),
+    0 0 0 3.5px hsl(var(--mn-ink));
+}
+
+.poly-palette-label {
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.poly-palette-tile[aria-pressed="true"] .poly-palette-label {
+  color: hsl(var(--mn-ink));
+  font-weight: 600;
+}
+
+/* Backdrop Glass swatch cards */
+.poly-backdrop-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .poly-backdrop-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.poly-backdrop-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.poly-backdrop-swatch {
+  height: 44px;
+  border-radius: 9px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.16);
+  transition: box-shadow 140ms, transform 140ms;
+}
+
+.poly-backdrop-chip[aria-pressed="true"] .poly-backdrop-swatch {
+  box-shadow:
+    0 0 0 2px hsl(var(--mn-surface)),
+    0 0 0 3.5px hsl(var(--mn-ink));
+}
+
+/* ── Mobile Bottom Companion Bar (inspired by Desktop Screenshot #7) ─── */
+.poly-mobile-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  flex: none;
+  height: calc(54px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 88%, transparent);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  z-index: 40;
+}
+
+.poly-mobile-tabbar__btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 56px;
+  height: 44px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: color 120ms;
+}
+
+.poly-mobile-tabbar__btn[data-active="true"] {
+  color: hsl(var(--mn-ink));
+  font-weight: 600;
+}
+
+/* Responsive padding tightening */
+@media (max-width: 767px) {
+  .poly-shell .s-main,
+  .poly-shell .m-main,
+  .luca-place-page,
+  .poly-shell .set-page-inner {
+    padding: 18px 16px 36px !important;
+  }
+}
+
+/* Daylight catch-all for legacy hardcoded white-alpha backgrounds in index.css */
+:root:not(.dark) .poly-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root:not(.dark) .poly-shell textarea,
+:root:not(.dark) .poly-shell select {
+  color: hsl(var(--mn-ink));
+}

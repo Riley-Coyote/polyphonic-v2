@@ -732,78 +732,58 @@ export default function GraphTab() {
   ];
 
   return (
-    <div className="s-stream" style={{ height: '100%' }}>
-      {/* Folio strip */}
-      <div className="r2-folio">
-        <div className="r2-folio-left">
-          <span><span className="agent-dot" /> mnemos</span>
-          <span>session 001</span>
-        </div>
-        <div className="r2-folio-right">
-          <span>claude-sonnet-4.5</span>
-          <span>{fmtClock()}</span>
-        </div>
-      </div>
-
-      {/* Hero */}
-      <div style={{ padding: '0 36px', maxWidth: 1280, margin: '0 auto', width: '100%' }}>
-        <div className="s-hero" style={{ paddingBottom: 18 }}>
-          <div className="s-hero-eye">
-            <span className="num"># 02</span>
-            <span>·</span>
-            <span className="v">Living Memory Substrate</span>
-            <span>·</span>
-            <span className="stream">{stats.nodes} active</span>
-          </div>
-          <h1 className="s-hero-title">Mnemos</h1>
-        </div>
-      </div>
-
-      {/* Canvas surface */}
+    <div className="poly-mind-graph-host">
+      {/* Full-bleed edge-to-edge canvas stage (honoring desktop WP-87a) */}
       <div
         ref={containerRef}
         style={{
           flex: 1, position: 'relative', minHeight: 0,
           width: '100%',
-          maxWidth: 'calc(1280px - 72px)',
-          margin: '0 auto',
-          padding: '0 36px 24px',
-          boxSizing: 'border-box',
-          borderTop: '1px solid var(--hairline)',
+          height: '100%',
           overflow: 'hidden',
           alignSelf: 'stretch',
         }}
       >
 
-        {/* Eyebrow + filter pills */}
+        {/* Floating title & filter pills over the visualization */}
         <div
           style={{
             position: 'absolute', top: 0, left: 0, right: 0,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '14px 4px',
+            flexWrap: 'wrap', gap: 10,
+            padding: '16px 22px',
             zIndex: 5, pointerEvents: 'none',
           }}
         >
           <span
             style={{
-              fontFamily: 'var(--font-mono)', fontSize: 10,
-              color: 'var(--text-whisper)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
-              display: 'inline-flex', alignItems: 'center', gap: 8,
+              display: 'inline-flex', flexDirection: 'column', gap: 2,
             }}
           >
-            Mnemos Graph
-            {!hasSettled && (
-              <span
-                aria-hidden
-                style={{
-                  display: 'inline-block', width: 5, height: 5, borderRadius: '50%',
-                  background: 'var(--text-soft)',
-                  animation: prefersReducedMotion ? 'none' : 'graphPulse 1.6s ease-in-out infinite',
-                }}
-              />
-            )}
+            <span style={{ fontSize: '1.125rem', fontWeight: 600, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))' }}>
+              The mind
+            </span>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)', fontSize: 10,
+                color: 'var(--text-soft)',
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                display: 'inline-flex', alignItems: 'center', gap: 7,
+              }}
+            >
+              {stats.nodes} engrams · {stats.edges} links
+              {!hasSettled && (
+                <span
+                  aria-hidden
+                  style={{
+                    display: 'inline-block', width: 5, height: 5, borderRadius: '50%',
+                    background: 'var(--text-soft)',
+                    animation: prefersReducedMotion ? 'none' : 'graphPulse 1.6s ease-in-out infinite',
+                  }}
+                />
+              )}
+            </span>
           </span>
           <div style={{ pointerEvents: 'auto', display: 'flex', gap: 4 }}>
             {filterOptions.map((opt) => {
@@ -860,6 +840,7 @@ export default function GraphTab() {
         ) : (
           <canvas
             ref={canvasRef}
+            className="poly-mind-graph-canvas"
             style={{
               width: '100%', height: '100%',
               cursor: dragRef.current.mode === 'pan' ? 'grabbing' : hoveredNode ? 'pointer' : 'grab',

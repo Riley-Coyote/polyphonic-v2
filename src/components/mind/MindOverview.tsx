@@ -39,18 +39,23 @@ function fmtClock(d = new Date()): string {
   return d.toTimeString().slice(0, 8);
 }
 
-// Deterministic mock 24h sparkline (96 buckets) — replace once we
-// have a per-bucket activity rollup.
-const MOCK_PULSE: number[] = (() => {
-  const out: number[] = [];
-  for (let i = 0; i < 96; i++) {
-    const t = i / 95;
-    const wave = 0.5 + 0.32 * Math.sin(t * Math.PI * 2.4 + 0.6) + 0.18 * Math.sin(t * Math.PI * 7.2);
-    const noise = ((Math.sin(i * 12.9898) * 43758.5453) % 1) * 0.12;
-    out.push(Math.max(0.05, Math.min(0.95, wave + noise - 0.06)));
+/** Build a real 24h bucketed activity pulse from live stream & log timestamps. */
+function buildLivePulse(timestamps: Array<string | null | undefined>, bucketCount = 48): number[] {
+  const now = Date.now();
+  const windowMs = 24 * 60 * 60 * 1000;
+  const counts = new Array<number>(bucketCount).fill(0);
+  for (const iso of timestamps) {
+    if (!iso) continue;
+    const ts = new Date(iso).getTime();
+    if (Number.isNaN(ts)) continue;
+    const age = now - ts;
+    if (age < 0 || age > windowMs) continue;
+    const idx = Math.min(bucketCount - 1, Math.floor(((windowMs - age) / windowMs) * bucketCount));
+    counts[idx] += 1;
   }
-  return out;
-})();
+  const peak = Math.max(1, ...counts);
+  return counts.map((c) => (c === 0 ? 0.04 : Math.max(0.14, c / peak)));
+}
 
 interface StreamDef {
   name: string;
@@ -67,13 +72,41 @@ const STREAMS: StreamDef[] = [
   { name: 'Reflections', countKey: 'reflections', emptyPreview: 'No reflections yet. Deeper thoughts about your work together will form here.', footLabel: 'introspective' },
 ];
 
-// MOCK domain assignment until beliefs table grows a domain column.
-const MOCK_DOMAINS = ['Working style', 'Aesthetic', 'Communication', 'Process', 'Trust', 'Taste'];
+function beliefTierLabel(strength: number): string {
+  if (strength >= 0.85) return 'Conviction';
+  if (strength >= 0.65) return 'Held';
+  if (strength >= 0.45) return 'Working';
+  return 'Tentative';
+}
 
 export default function MindOverview() {
   const setMindTab = useViewTabStore((s) => s.setMindTab);
   const { modulators, beliefs, memoryStats, activityLog, thoughts, dreams, insights, reflections, wanderings } = useCognitiveStore();
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
+
+  const livePulse = buildLivePulse([
+    ...thoughts.map((t) => t.created_at),
+    ...dreams.map((t) => t.created_at),
+    ...wanderings.map((t) => t.created_at),
+    ...insights.map((t) => t.created_at),
+    ...reflections.map((t) => t.created_at),
+    ...activityLog.map((t) => t.created_at),
+  ]);
+  const last24hEvents = [
+    ...thoughts,
+    ...dreams,
+    ...wanderings,
+    ...insights,
+    ...reflections,
+    ...activityLog,
+  ].filter((item) => {
+    const ts = item?.created_at ? new Date(item.created_at).getTime() : NaN;
+    return !Number.isNaN(ts) && Date.now() - ts <= 24 * 60 * 60 * 1000;
+  }).length;
+  const lastActivityTs = activityLog[0]?.created_at ?? dreams[0]?.created_at ?? null;
+  const avgConfidence = beliefs.length > 0
+    ? (beliefs.reduce((sum, b) => sum + (b.strength ?? 0), 0) / beliefs.length).toFixed(2)
+    : '—';
 
   const counts = {
     thoughts: thoughts.length,
@@ -196,9 +229,11 @@ export default function MindOverview() {
                 <div className="m-pulse-label">Connections</div>
               </div>
             </div>
-            <div className="m-pulse-eye">Activity over 24h · 96 quarter-hour buckets{/* MOCK series */}</div>
+            <div className="m-pulse-eye">
+              Activity over 24h · {last24hEvents > 0 ? `${last24hEvents} recorded` : 'quiet window'}
+            </div>
             <div className="m-pulse-svg-wrap">
-              <MemoryPulseChart values={MOCK_PULSE} />
+              <MemoryPulseChart values={livePulse} />
             </div>
             <div className="m-pulse-foot">
               <span>Density · <span className="v">
@@ -206,8 +241,8 @@ export default function MindOverview() {
                   ? (memoryStats.connections / memoryStats.active).toFixed(1)
                   : '0.0'} conn/engram
               </span></span>
-              <span>Avg salience · <span className="v">0.51{/* MOCK */}</span></span>
-              <span>Last consolidation · <span className="v">3h ago{/* MOCK */}</span></span>
+              <span>Mean confidence · <span className="v">{avgConfidence}</span></span>
+              <span>Latest activity · <span className="v">{lastActivityTs ? timeAgo(lastActivityTs) : 'none yet'}</span></span>
             </div>
           </div>
         </div>
@@ -224,7 +259,7 @@ export default function MindOverview() {
                 <button key={s.name} type="button" className="m-stream" onClick={() => setMindTab(mindTabName)}>
                   <div className="m-stream-head">
                     <span className="m-stream-name">{s.name}</span>
-                    <span className="m-stream-count">{counts[s.countKey]}<span className="total">today</span></span>
+                    <span className="m-stream-count">{counts[s.countKey]}<span className="total">total</span></span>
                   </div>
                   <div className="m-stream-time">{lastLabel}</div>
                   <p className="m-stream-preview">{preview}</p>
@@ -242,7 +277,7 @@ export default function MindOverview() {
         <div className="m-panel m-p-beliefs">
           <div className="m-panel-head">
             <div className="m-panel-eye"><span className="num">iii</span> Beliefs · top by confidence</div>
-            <div className="m-panel-aside"><span className="v">{memoryStats.beliefs_count}</span> total · 1 revised today{/* MOCK */}</div>
+            <div className="m-panel-aside"><span className="v">{memoryStats.beliefs_count}</span> total</div>
           </div>
           {topBeliefs.length === 0 && (
             <div style={{ padding: '24px 0', fontSize: 12, color: 'var(--text-ghost)' }}>
@@ -252,8 +287,7 @@ export default function MindOverview() {
           {topBeliefs.map((b, i) => (
             <div key={i} className="m-belief-row">
               <div className="m-belief-row-head">
-                {/* MOCK domain */}
-                <span className="m-belief-domain">{MOCK_DOMAINS[i % MOCK_DOMAINS.length]}</span>
+                <span className="m-belief-domain">{beliefTierLabel(b.strength)}</span>
                 <span className="m-belief-conf">{b.strength.toFixed(2)}</span>
               </div>
               <p className="m-belief-content">{b.text}</p>
@@ -261,9 +295,8 @@ export default function MindOverview() {
                 <div className="m-belief-bar">
                   <div className="m-belief-bar-fill" style={{ width: `${Math.round(b.strength * 100)}%` }} />
                 </div>
-                {/* MOCK revised metadata */}
-                <span className={`m-belief-revised${i === 1 ? ' fresh' : ''}`}>
-                  {i === 1 ? 'revised · today' : `stable · ${[8, 0, 3, 6][i] || 4} weeks`}
+                <span className="m-belief-revised">
+                  {Math.round(b.strength * 100)}% strength
                 </span>
               </div>
             </div>
@@ -274,7 +307,7 @@ export default function MindOverview() {
         <div className="m-panel m-p-activity">
           <div className="m-panel-head">
             <div className="m-panel-eye"><span className="num">iv</span> Recent activity</div>
-            <div className="m-panel-aside">last 12h{/* MOCK window */}</div>
+            <div className="m-panel-aside">{recentActivity.length > 0 ? `${recentActivity.length} latest` : 'quiet'}</div>
           </div>
           <div className="m-activity-list">
             {recentActivity.length === 0 && (

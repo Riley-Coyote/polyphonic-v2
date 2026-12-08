@@ -18,7 +18,9 @@ import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
-import { useViewTabStore } from '@/stores/viewTabStore';
+import { useViewTabStore, type MindTab } from '@/stores/viewTabStore';
+import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { useNavigate } from 'react-router-dom';
 import MindOverview from '@/components/mind/MindOverview';
 import MindStreamShell, { StreamFilter, applyStreamFilter } from '@/components/mind/MindStreamShell';
 
@@ -232,8 +234,21 @@ function activityClass(t: string): 'thought' | 'dream' | 'insight' | 'reflection
 }
 
 /* ─── Main ─── */
+const MOBILE_MIND_TABS: Array<{ id: MindTab; label: string }> = [
+  { id: 'Overview', label: 'Overview' },
+  { id: 'Thoughts', label: 'Thoughts' },
+  { id: 'Dreams', label: 'Dreams' },
+  { id: 'Wanderings', label: 'Wanderings' },
+  { id: 'Insights', label: 'Insights' },
+  { id: 'Reflections', label: 'Reflections' },
+  { id: 'Beliefs', label: 'Beliefs' },
+  { id: 'Activity', label: 'Activity' },
+];
+
 export default function MindView() {
+  const navigate = useNavigate();
   const activeTab = useViewTabStore((s) => s.mindTab);
+  const setMindTab = useViewTabStore((s) => s.setMindTab);
   const user = useAuthStore((s) => s.user);
   const { load, loadMindData, subscribe, thoughts, dreams, insights, reflections, wanderings } = useCognitiveStore();
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
@@ -250,6 +265,15 @@ export default function MindView() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden" style={{ animation: 'viewFadeIn var(--dur-normal) var(--ease-out) both' }}>
+      <MobileSubTabs
+        ariaLabel="Inner life streams"
+        items={MOBILE_MIND_TABS}
+        activeId={activeTab}
+        onSelect={(id) => {
+          setMindTab(id as MindTab);
+          navigate(`/mind?tab=${id.toLowerCase()}`);
+        }}
+      />
       <div className="flex-1 overflow-y-auto" style={{ padding: 0 }}>
         <div key={activeTab} className="tab-transition-panel">
           {activeTab === 'Overview' && <MindOverview />}
