@@ -1,32 +1,44 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bot, FlaskConical, MessagesSquare, NotebookText, User, type LucideIcon } from 'lucide-react';
+import { Bot, MessagesSquare, NotebookText, User, type LucideIcon } from 'lucide-react';
 import { resolveShellPlace, type ShellPlaceId } from '@/stores/shellStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 
-const MOBILE_TABS: Array<{
+interface MobileTabDef {
   id: ShellPlaceId;
   label: string;
   path: string;
   icon: LucideIcon;
-}> = [
+}
+
+const BASE_MOBILE_TABS: MobileTabDef[] = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot },
   { id: 'memory', label: 'Memory', path: '/memory', icon: NotebookText },
-  { id: 'research', label: 'Research', path: '/research', icon: FlaskConical },
-  { id: 'profile', label: 'You', path: '/profile', icon: User },
 ];
+
+const PROFILE_MOBILE_TAB: MobileTabDef = {
+  id: 'profile',
+  label: 'You',
+  path: '/profile',
+  icon: User,
+};
 
 /**
  * Compact translucent phone companion tab bar echoing Polyphonic's mobile
- * layout (Screenshot #7). Gives 1-tap reach to every top-level place on phones.
+ * layout. Gives 1-tap reach to every visible top-level place on phones.
  */
 export function MobileBottomBar() {
   const location = useLocation();
   const navigate = useNavigate();
   const active = resolveShellPlace(location.pathname);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
+  const tabs = portraitUnlocked
+    ? [...BASE_MOBILE_TABS, PROFILE_MOBILE_TAB]
+    : BASE_MOBILE_TABS;
 
   return (
     <nav className="poly-mobile-tabbar" aria-label="Primary mobile navigation">
-      {MOBILE_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const Icon = tab.icon;
         const isCurrent = active === tab.id;
         return (

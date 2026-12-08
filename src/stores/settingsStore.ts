@@ -99,6 +99,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const { useInterfaceModeStore } = await import('@/stores/interfaceModeStore');
         useInterfaceModeStore.getState().hydrateFromServer(data.interface_mode as InterfaceMode);
       }
+      if (data.onboarding_preferences) {
+        const { useShellVersionStore } = await import('@/stores/shellVersionStore');
+        useShellVersionStore.getState().hydrateFromServer(data.onboarding_preferences);
+      }
     } else {
       set({ loaded: true });
     }

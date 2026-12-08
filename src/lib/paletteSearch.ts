@@ -1,6 +1,8 @@
 import type { PaletteResult, Scope } from '@/stores/paletteStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useMemoryStore } from '@/stores/memoryStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 type MatchRange = [number, number];
 
@@ -48,9 +50,17 @@ const SETTINGS_STATIC: { id: string; title: string; subtitle: string; path: stri
   { id: 'settings-memory', title: 'Memory', subtitle: 'Memory browse and digest', path: '/memory' },
   { id: 'settings-import', title: 'Import', subtitle: 'Import conversation data', path: '/import' },
   { id: 'settings-projects', title: 'Projects', subtitle: 'Thread workspaces and instructions', path: '/projects' },
-  { id: 'settings-profile', title: 'Profile', subtitle: 'Your account', path: '/profile' },
+  { id: 'settings-profile', title: 'Profile', subtitle: 'Your account', path: '/settings/account' },
+  { id: 'settings-public-profile', title: 'Public profile', subtitle: 'Shareable profile page', path: '/settings/public-profile' },
   { id: 'settings-help', title: 'Guide', subtitle: 'How Polyphonic works', path: '/settings/help' },
 ];
+
+const PORTRAIT_SETTING = {
+  id: 'settings-portrait',
+  title: 'Your portrait',
+  subtitle: 'Psychological profile',
+  path: '/profile',
+};
 
 export function buildResults(
   query: string,
@@ -102,7 +112,13 @@ export function buildResults(
 
   // Settings
   if (scope === 'all' || scope === 'settings') {
-    SETTINGS_STATIC.forEach((s, idx) => {
+    const showPortrait =
+      useShellVersionStore.getState().version === 'classic'
+      || usePortraitGateStore.getState().unlocked;
+    const settingsEntries = showPortrait
+      ? [...SETTINGS_STATIC, PORTRAIT_SETTING]
+      : SETTINGS_STATIC;
+    settingsEntries.forEach((s, idx) => {
       const score = scoreResult(s.title, query, Math.max(0, 20 - idx));
       if (score < 0 && query) return;
       out.push({

@@ -5,7 +5,7 @@
  * so every existing feature screen speaks one calm, cohesive visual language.
  * ========================================================================== */
 
-:root {
+:root[data-luca-shell] {
   /* Default Vitesse Black bare HSL triplets (overridden live by themeStore) */
   --mn-floor: 0 0% 0%;
   --mn-recess: 0 0% 1.6%;
@@ -206,10 +206,10 @@
   --agent-neutral: hsl(var(--mn-ink-muted));
 
   /* Action blue signal & restrained desaturated status green (no neon #4ade80) */
-  --accent-soft: #60a5fa;
-  --blue-accent: #60a5fa;
-  --luca-full: #60a5fa;
-  --luca: #60a5fa;
+  --accent-soft: hsl(var(--mn-act));
+  --blue-accent: hsl(var(--mn-act));
+  --luca-full: hsl(var(--mn-act));
+  --luca: hsl(var(--mn-act));
   --green-accent: hsl(145 28% 54%);
   --green-bg: hsl(145 28% 54% / 0.1);
   --green-border: hsl(145 28% 54% / 0.24);
@@ -245,7 +245,7 @@
 }
 
 /* ── Daylight ("Paper") material overrides ────────────────────────────── */
-:root:not(.dark) {
+:root[data-luca-shell]:not(.dark) {
   --mn-act: 211.3 100% 50%;
   --mn-signal: 214 45% 53%;
   --mn-card-finish: none;
@@ -271,10 +271,10 @@
   --type-body-tracking: -0.003em;
 
   --destructive: 0 64% 44%;
-  --accent-soft: #0066cf;
-  --blue-accent: #0066cf;
-  --luca-full: #0066cf;
-  --luca: #0066cf;
+  --accent-soft: hsl(var(--mn-act));
+  --blue-accent: hsl(var(--mn-act));
+  --luca-full: hsl(var(--mn-act));
+  --luca: hsl(var(--mn-act));
   --sage-overlay-hover: rgba(0, 102, 207, 0.06);
   --sage-overlay-active: rgba(0, 102, 207, 0.11);
   --sage-overlay-glow: rgba(0, 102, 207, 0.12);
@@ -334,13 +334,91 @@
     0 12px 32px -8px hsl(var(--mn-ink) / 0.12);
 }
 
-/* ── Global font smoothing & typography polish ────────────────────────── */
-html {
+/* ── Classic shell bare-HSL compatibility map ──────────────────────────────
+ * Shared views (ProfileView, ResearchView, GraphTab, viz, mindViz, PortraitMind,
+ * LandingPage, ChatView, GroupsView, FormControls, MobileNavDrawer,
+ * SecondarySplitPane) consume `hsl(var(--mn-*))`. Map them onto canonical dark
+ * Luca Terminal tones (#08080a floor, #0e0e11 surface, #151519 raised, #1b1b20
+ * hover, warm off-white ink) without loading or leaking desktop shell rules. */
+:root[data-shell="classic"] {
+  --mn-floor: 240 11% 3.5%;
+  --mn-recess: 240 10% 4.8%;
+  --mn-surface: 240 10% 6.1%;
+  --mn-raised: 240 9% 9%;
+  --mn-hover: 240 8% 11.6%;
+  --mn-glass: 240 11% 3.5%;
+  --mn-border: 240 6% 15%;
+  --mn-border-strong: 240 5% 24%;
+  --mn-ink: 40 12% 92%;
+  --mn-ink-muted: 40 5% 66%;
+  --mn-ink-faint: 40 4% 52%;
+  --mn-ink-ghost: 40 3.5% 38%;
+  --mn-focus: 40 5% 58%;
+  --mn-act: 213 94% 68%;
+  --mn-signal: 214 45% 61%;
+  --mn-control: color-mix(in srgb, hsl(var(--mn-ink-faint)) 50%, hsl(var(--mn-ink-ghost)));
+  --mn-card-finish: none;
+  --mn-plate: hsl(var(--mn-ink) / 0.03);
+  --mn-plate-hover: hsl(var(--mn-ink) / 0.055);
+  --mn-plate-strong: #17171a;
+  --mn-plate-strong-hover: #1b1b21;
+  --mn-lit-edge: inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  --mn-card-edge: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --mn-reading-measure: 36rem;
+  --mn-timeline-measure: 48rem;
+  --mn-place-measure: 40rem;
+  --mn-mnemos-measure: 65rem;
+}
+
+/* Native segmented control styling inside Classic Settings › Appearance
+ * (since desktop shell-places.css is lazy-loaded only in Desktop mode). */
+:root[data-shell="classic"] .poly-seg-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--input-bg, #121216);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.06));
+}
+
+:root[data-shell="classic"] .poly-seg-btn {
+  appearance: none;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary, rgba(178, 176, 172, 0.56));
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 450;
+  padding: 6px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+:root[data-shell="classic"] .poly-seg-btn:hover:not([aria-pressed="true"]) {
+  color: var(--text-primary, rgba(244, 243, 240, 0.9));
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root[data-shell="classic"] .poly-seg-btn[aria-pressed="true"] {
+  background: var(--surface-3, #17171a);
+  color: var(--ink, rgba(244, 243, 240, 0.93));
+  font-weight: 500;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* ── Global font smoothing & typography polish (Desktop shell only) ───── */
+html[data-luca-shell] {
   background-color: var(--floor);
   font-family: var(--font-ui);
 }
 
-body {
+:root[data-luca-shell] body {
   background-color: var(--floor);
   color: hsl(var(--mn-ink));
   font-family: var(--font-ui);
@@ -348,30 +426,30 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-:root:not(.dark),
-:root:not(.dark) body,
-:root:not(.dark) #root {
+:root[data-luca-shell]:not(.dark),
+:root[data-luca-shell]:not(.dark) body,
+:root[data-luca-shell]:not(.dark) #root {
   color-scheme: light !important;
 }
 
-:root:not(.dark) body {
+:root[data-luca-shell]:not(.dark) body {
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
 }
 
 /* Reading prose uses Inter with cv05 (tailed lowercase l) */
-.luca-reading,
-.msg-content,
-.cmp-input,
-.groups-msg__body,
-.groups-message__body {
+:root[data-luca-shell] .luca-reading,
+:root[data-luca-shell] .msg-content,
+:root[data-luca-shell] .cmp-input,
+:root[data-luca-shell] .groups-msg__body,
+:root[data-luca-shell] .groups-message__body {
   font-family: var(--font-reading);
   font-feature-settings: "cv05" 1;
   letter-spacing: var(--type-body-tracking);
 }
 
 /* Desktop utility type classes */
-.type-eyebrow {
+:root[data-luca-shell] .type-eyebrow {
   font-family: var(--font-mono-shell);
   font-size: 0.6875rem;
   font-weight: 500;
@@ -381,31 +459,32 @@ body {
   color: hsl(var(--mn-ink-faint));
 }
 
-.type-tabular,
-time,
-[data-luca-count] {
+:root[data-luca-shell] .type-tabular,
+:root[data-luca-shell] time,
+:root[data-luca-shell] [data-luca-count] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Eliminate legacy italic serif on headings to match desktop's modern voice */
-.r2-h1,
-.stream-title,
-.mn-title,
-.sb-header-title,
-.set-page-title,
-.set-head-title,
-.profile-hero-title,
-.journal-title,
-.m-stream-name,
-.research-masthead h1,
-.luca-guide-mark,
-[class*="serif"] {
+/* Eliminate legacy italic serif on headings to match desktop's modern voice.
+ * Strictly excludes `.t-own` so Mnemos's Newsreader mind-written titles stay intact. */
+:root[data-luca-shell] .r2-h1:not(.t-own),
+:root[data-luca-shell] .stream-title:not(.t-own),
+:root[data-luca-shell] .mn-title:not(.t-own),
+:root[data-luca-shell] .sb-header-title:not(.t-own),
+:root[data-luca-shell] .set-page-title:not(.t-own),
+:root[data-luca-shell] .set-head-title:not(.t-own),
+:root[data-luca-shell] .profile-hero-title:not(.t-own),
+:root[data-luca-shell] .journal-title:not(.t-own),
+:root[data-luca-shell] .m-stream-name:not(.t-own),
+:root[data-luca-shell] .research-masthead h1:not(.t-own),
+:root[data-luca-shell] .luca-guide-mark:not(.t-own),
+:root[data-luca-shell] [class*="serif"]:not(.t-own) {
   font-family: var(--font-ui) !important;
   font-style: normal !important;
   letter-spacing: -0.02em;
 }
 
-/* Unified -1px inset focus rings (never clipped by overflow-hidden rails) */
+/* Unified -1px inset focus rings (never clipped by overflow-hidden rails) — zero-blue focus */
 :root[data-luca-shell] button:focus-visible,
 :root[data-luca-shell] a:focus-visible,
 :root[data-luca-shell] [role="tab"]:focus-visible,
@@ -414,54 +493,132 @@ time,
 :root[data-luca-shell] [role="radio"]:focus-visible,
 :root[data-luca-shell] [role="option"]:focus-visible,
 :root[data-luca-shell] [role="separator"]:focus-visible {
-  outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent);
+  outline: 1px solid hsl(var(--mn-ink) / 0.55);
   outline-offset: -1px;
 }
 
 :root[data-luca-shell] .cmp-send:focus-visible,
-:root[data-luca-shell] .poly-palette-tile:focus-visible,
 :root[data-luca-shell] .poly-backdrop-chip:focus-visible {
-  outline: 1.5px solid hsl(var(--mn-act));
+  outline: 1px solid hsl(var(--mn-ink) / 0.55);
   outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-palette-tile:focus-visible {
+  outline: 1px solid hsl(var(--mn-ink) / 0.55);
+  outline-offset: 7px;
 }
 
 /* Scrollbar refinement matching dark & daylight modes (overrides legacy white-alpha in index.css) */
 :root[data-luca-shell] * {
   scrollbar-color: hsl(var(--mn-ink) / 0.16) transparent;
 }
-::-webkit-scrollbar {
+:root[data-luca-shell] ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
-::-webkit-scrollbar-track {
+:root[data-luca-shell] ::-webkit-scrollbar-track {
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
+:root[data-luca-shell] ::-webkit-scrollbar-thumb {
   background: hsl(var(--mn-ink) / 0.16);
   border-radius: 999px;
 }
-::-webkit-scrollbar-thumb:hover {
+:root[data-luca-shell] ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--mn-ink) / 0.28);
 }
 
 /* Replace legacy neon green rhythm endpoint dot with calm signal ink */
-.poly-shell .mp-now {
+:root[data-luca-shell] .poly-shell .mp-now {
   background: hsl(var(--mn-signal)) !important;
   box-shadow: 0 0 0 3px hsl(var(--mn-signal) / 0.2) !important;
 }
 
+/* Quiet dismissible returning-user notice for switching to Classic */
+:root[data-luca-shell] .poly-shell-notice {
+  position: fixed;
+  right: 68px;
+  bottom: 16px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, hsl(var(--mn-raised)) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  line-height: 1;
+  box-shadow: var(--mn-card-edge);
+}
+
+:root[data-luca-shell] .poly-shell-notice__sep {
+  color: hsl(var(--mn-ink-ghost));
+}
+
+:root[data-luca-shell] .poly-shell-notice__action {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: hsl(var(--mn-ink));
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-shell-notice__action:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-shell-notice__dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  padding: 0;
+}
+
+:root[data-luca-shell] .poly-shell-notice__dismiss:hover {
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+@media (max-width: 767px) {
+  :root[data-luca-shell] .poly-shell-notice {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    white-space: nowrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  :root[data-luca-shell] *,
+  :root[data-luca-shell] *::before,
+  :root[data-luca-shell] *::after {
     scroll-behavior: auto !important;
   }
-  .route-transition-stage,
-  .tab-transition-panel,
-  .poly-shell .cmp-send,
-  .poly-palette-preview,
-  .poly-backdrop-swatch,
-  .poly-shell-backdrop__scene,
-  .poly-shell-backdrop__veil,
-  .poly-topo-canvas {
+  :root[data-luca-shell] .route-transition-stage,
+  :root[data-luca-shell] .tab-transition-panel,
+  :root[data-luca-shell] .poly-shell .cmp-send,
+  :root[data-luca-shell] .poly-palette-preview,
+  :root[data-luca-shell] .poly-backdrop-swatch,
+  :root[data-luca-shell] .poly-shell-backdrop__scene,
+  :root[data-luca-shell] .poly-shell-backdrop__veil,
+  :root[data-luca-shell] .poly-topo-canvas {
     animation: none !important;
     transition: none !important;
   }

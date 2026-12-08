@@ -2,6 +2,8 @@ import { Monitor, Moon, Sun } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
+import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import {
   DARK_PALETTES,
   GLASS_BACKDROPS,
@@ -11,6 +13,7 @@ import {
   type AppearanceMode,
   type DarkPaletteId,
   type EmptyCenterpiece,
+  type EmptyStageBg,
   type FrameMaterial,
   type LightPaletteId,
 } from '@/stores/themeStore';
@@ -39,23 +42,51 @@ const DENSITY_OPTIONS = [
   },
 ];
 
-const DEPTH_OPTIONS: Array<{ value: InterfaceMode; label: string; hint: string }> = [
-  {
-    value: 'companion',
-    label: 'Companion',
-    hint: 'Chat-first. Keeps the sidebar tucked away until you open it and simplifies Luca’s guidance.',
-  },
-  {
-    value: 'guided',
-    label: 'Guided',
-    hint: 'Recommended. Five calm places (Chats, Agents, Memory, Research, You) with deeper tools revealed when helpful.',
-  },
-  {
-    value: 'studio',
-    label: 'Studio',
-    hint: 'Full workbench depth with every Memory, Inner Life, Research, Profile, and system section open upfront.',
-  },
-];
+function getDepthOptions(
+  shellVersion: ShellVersion,
+  portraitUnlocked: boolean,
+): Array<{ value: InterfaceMode; label: string; hint: string }> {
+  if (shellVersion === 'classic') {
+    return [
+      {
+        value: 'companion',
+        label: 'Companion',
+        hint: 'Chat-first. Keeps the sidebar tucked away until you open it and simplifies Luca’s guidance.',
+      },
+      {
+        value: 'guided',
+        label: 'Guided',
+        hint: 'Recommended. Balanced sidebar with deeper diagnostic views revealed when helpful.',
+      },
+      {
+        value: 'studio',
+        label: 'Studio',
+        hint: 'Full workbench depth with every Memory, Inner Life, Research, Profile, and system section open upfront.',
+      },
+    ];
+  }
+  return [
+    {
+      value: 'companion',
+      label: 'Companion',
+      hint: 'Chat-first. Keeps the sidebar tucked away until you open it and simplifies Luca’s guidance.',
+    },
+    {
+      value: 'guided',
+      label: 'Guided',
+      hint: portraitUnlocked
+        ? 'Recommended. Calm places (Chats, Agents, Memory, You) with deeper tools revealed when helpful.'
+        : 'Recommended. Three calm places (Chats, Agents, Memory) with deeper tools revealed when helpful.',
+    },
+    {
+      value: 'studio',
+      label: 'Studio',
+      hint: portraitUnlocked
+        ? 'Full workbench depth with every Memory, Inner Life, Portrait, and system section open upfront.'
+        : 'Full workbench depth with every Memory, Inner Life, and system section open upfront.',
+    },
+  ];
+}
 
 export function MiniCardPreview({
   frame,
@@ -130,6 +161,9 @@ export default function AppearanceSettings() {
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const setInterfaceMode = useInterfaceModeStore((s) => s.setMode);
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const setShellVersion = useShellVersionStore((s) => s.setVersion);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
 
   const mode = useThemeStore((s) => s.mode);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
@@ -138,6 +172,7 @@ export default function AppearanceSettings() {
   const frame = useThemeStore((s) => s.frame);
   const backdrop = useThemeStore((s) => s.backdrop);
   const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
+  const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
 
   const setMode = useThemeStore((s) => s.setMode);
   const setDarkPalette = useThemeStore((s) => s.setDarkPalette);
@@ -146,13 +181,22 @@ export default function AppearanceSettings() {
   const setFrame = useThemeStore((s) => s.setFrame);
   const setBackdrop = useThemeStore((s) => s.setBackdrop);
   const setEmptyCenterpiece = useThemeStore((s) => s.setEmptyCenterpiece);
+  const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
 
   const time = useClock();
+  const depthOptions = getDepthOptions(shellVersion, portraitUnlocked);
+  const isDesktopShell = shellVersion === 'desktop';
 
   const handleDepthChange = (nextMode: InterfaceMode) => {
     void setInterfaceMode(nextMode);
     if (nextMode === 'companion') setSidebarVisible(false);
     else setSidebarVisible(true);
+  };
+
+  let sectionCounter = 0;
+  const nextSectionNum = () => {
+    sectionCounter += 1;
+    return String(sectionCounter).padStart(2, '0');
   };
 
   return (
@@ -166,7 +210,7 @@ export default function AppearanceSettings() {
         ),
         right: (
           <>
-            <span>{resolvedDark ? 'black' : 'paper'}</span>
+            <span>{isDesktopShell ? (resolvedDark ? 'black' : 'paper') : 'classic'}</span>
             <span>{time}</span>
           </>
         ),
@@ -177,17 +221,59 @@ export default function AppearanceSettings() {
           Appearance
         </h1>
         <p className="set-head-sub">
-          Theme, outer frame material, empty chat stage, and reading comfort.
+          {isDesktopShell
+            ? 'Interface version, theme, outer frame material, empty chat stage, and reading comfort.'
+            : 'Interface version, depth, density, and reading comfort.'}
         </p>
       </div>
 
       <div className="set-body">
         <Section
-          number="01"
-          name="Theme"
-          title="Mode & frame"
-          desc="Switch smoothly between dark Black and daylight Paper, or follow your computer’s setting."
+          number={nextSectionNum()}
+          name="Interface"
+          title="Interface version"
+          desc="Switch anytime between the new desktop-style workspace and Classic Polyphonic. Your threads, agents, and memories stay identical."
         >
+          <div className="set-row">
+            <div className="set-row-copy">
+              <div className="set-row-label">Interface</div>
+              <div className="set-row-desc">
+                {isDesktopShell
+                  ? 'New L-frame desktop shell with Black & Paper palettes, optional glass backdrop, and streamlined places.'
+                  : 'Classic dark terminal shell with the expandable left rail and every legacy sidebar section.'}
+              </div>
+            </div>
+            <div className="set-row-control">
+              <div className="poly-seg-track" role="group" aria-label="Interface version">
+                {([
+                  { id: 'desktop', label: 'New (Desktop shell)' },
+                  { id: 'classic', label: 'Classic' },
+                ] as Array<{ id: ShellVersion; label: string }>).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="poly-seg-btn"
+                    aria-pressed={shellVersion === opt.id}
+                    data-testid={`appearance-shell-${opt.id}`}
+                    onClick={() => {
+                      void setShellVersion(opt.id);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Section>
+
+        {isDesktopShell ? (
+          <Section
+            number={nextSectionNum()}
+            name="Theme"
+            title="Mode & frame"
+            desc="Switch smoothly between dark Black and daylight Paper, or follow your computer’s setting."
+          >
           <div className="set-row">
             <div className="set-row-copy">
               <div className="set-row-label">Mode</div>
@@ -335,59 +421,99 @@ export default function AppearanceSettings() {
                     ))}
             </div>
           </div>
-        </Section>
+          </Section>
+        ) : null}
 
-        <Section
-          number="02"
-          name="Stage"
-          title="Empty chat centerpiece"
-          desc="Choose what rests over the contour field when you start a fresh conversation."
-        >
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Presence style</div>
-              <div className="set-row-desc">
-                {emptyCenterpiece === 'orb'
-                  ? 'Web’s signature stippled particle sphere over subtle contour lines.'
-                  : 'Desktop’s minimal blinking eyes drop over subtle contour lines.'}
+        {isDesktopShell ? (
+          <Section
+            number={nextSectionNum()}
+            name="Stage"
+            title="Empty chat stage"
+            desc="Choose the backdrop and presence that greet you when starting a fresh conversation."
+          >
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Empty stage backdrop</div>
+                <div className="set-row-desc">
+                  {emptyStageBg === 'liquid'
+                    ? 'Overhead-lit black liquid reaction-diffusion surface.'
+                    : emptyStageBg === 'contours'
+                      ? 'Subtle engraved topographic contour lines.'
+                      : 'Plain quiet card floor with no ambient surface.'}
+                </div>
+              </div>
+              <div className="set-row-control">
+                <div className="poly-seg-track" role="group" aria-label="Empty stage backdrop">
+                  {([
+                    { id: 'liquid', label: 'Liquid' },
+                    { id: 'contours', label: 'Contours' },
+                    { id: 'quiet', label: 'Quiet' },
+                  ] as Array<{ id: EmptyStageBg; label: string }>).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className="poly-seg-btn"
+                      aria-pressed={emptyStageBg === opt.id}
+                      data-testid={`appearance-stage-bg-${opt.id}`}
+                      onClick={() => setEmptyStageBg(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-            <div className="set-row-control">
-              <div className="poly-seg-track" role="group" aria-label="Empty chat centerpiece">
-                {([
-                  { id: 'orb', label: 'Particle orb' },
-                  { id: 'eyes', label: 'Minimal eyes' },
-                ] as Array<{ id: EmptyCenterpiece; label: string }>).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className="poly-seg-btn"
-                    aria-pressed={emptyCenterpiece === opt.id}
-                    onClick={() => setEmptyCenterpiece(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Presence style</div>
+                <div className="set-row-desc">
+                  {emptyCenterpiece === 'orb'
+                    ? 'Web’s signature stippled particle sphere.'
+                    : 'Desktop’s minimal blinking eyes drop.'}
+                </div>
+              </div>
+              <div className="set-row-control">
+                <div className="poly-seg-track" role="group" aria-label="Empty chat centerpiece">
+                  {([
+                    { id: 'orb', label: 'Particle orb' },
+                    { id: 'eyes', label: 'Minimal eyes' },
+                  ] as Array<{ id: EmptyCenterpiece; label: string }>).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className="poly-seg-btn"
+                      aria-pressed={emptyCenterpiece === opt.id}
+                      onClick={() => setEmptyCenterpiece(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        </Section>
+          </Section>
+        ) : null}
 
         <Section
-          number="03"
+          number={nextSectionNum()}
           name="Depth"
           title="Interface depth"
-          desc="Choose how much of Polyphonic stays open upfront. All five places remain reachable anytime."
+          desc={
+            isDesktopShell
+              ? 'Choose how much of Polyphonic stays open upfront. Your core places remain reachable anytime.'
+              : 'Choose how much of Polyphonic stays open upfront.'
+          }
         >
           <RadioGroup
-            options={DEPTH_OPTIONS}
+            options={depthOptions}
             value={interfaceMode}
             onChange={(v) => handleDepthChange(v as InterfaceMode)}
           />
         </Section>
 
         <Section
-          number="04"
+          number={nextSectionNum()}
           name="Layout"
           title="Interface density"
           desc="How tightly content packs into each surface."
@@ -400,7 +526,7 @@ export default function AppearanceSettings() {
         </Section>
 
         <Section
-          number="05"
+          number={nextSectionNum()}
           name="Typography"
           title="Font size"
           desc="Base size for message and reading text. Code blocks scale proportionally."
@@ -424,7 +550,7 @@ export default function AppearanceSettings() {
         </Section>
 
         <Section
-          number="06"
+          number={nextSectionNum()}
           name="Display"
           title="Conversation details"
           desc="Preferences saved across sessions."

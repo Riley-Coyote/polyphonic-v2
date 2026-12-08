@@ -70,6 +70,8 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
     || pathname.startsWith('/group')
     || pathname.startsWith('/projects')
     || pathname.startsWith('/canvas')
+    || pathname.startsWith('/workspace')
+    || pathname.startsWith('/checkpoints')
   ) {
     return 'chats';
   }
@@ -91,17 +93,10 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
   ) {
     return 'memory';
   }
-  if (
-    pathname.startsWith('/research')
-    || pathname.startsWith('/workspace')
-    || pathname.startsWith('/checkpoints')
-  ) {
+  if (pathname.startsWith('/research')) {
     return 'research';
   }
-  if (
-    pathname === '/profile'
-    || pathname === '/settings/public-profile'
-  ) {
+  if (pathname === '/profile') {
     return 'profile';
   }
   if (

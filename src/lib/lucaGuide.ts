@@ -1,5 +1,14 @@
 import type { DrawerKey } from '@/stores/drawerStore';
 import { isInterfaceMode, type InterfaceMode } from '@/lib/interfaceMode';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+
+function isPortraitGuideTargetVisible(): boolean {
+  return (
+    useShellVersionStore.getState().version === 'classic'
+    || usePortraitGateStore.getState().unlocked
+  );
+}
 
 export type LucaGuideActionType = 'navigate' | 'highlight' | 'scroll_to' | 'open_drawer' | 'set_interface_mode';
 
@@ -231,9 +240,20 @@ export function routeInfo(path: string): Pick<LucaGuideContext, 'pageTitle' | 'r
   };
 }
 
+export function getGuideNavTargets(): LucaGuideTarget[] {
+  if (isPortraitGuideTargetVisible()) return GUIDE_NAV_TARGETS;
+  return GUIDE_NAV_TARGETS.filter((target) => target.id !== '/profile');
+}
+
 export function targetsForPath(path: string): LucaGuideTarget[] {
-  const pageTargets = path.startsWith('/settings/help') ? HELP_TARGETS : [];
-  return [...GLOBAL_HIGHLIGHT_TARGETS, ...pageTargets];
+  const showPortrait = isPortraitGuideTargetVisible();
+  const globalTargets = showPortrait
+    ? GLOBAL_HIGHLIGHT_TARGETS
+    : GLOBAL_HIGHLIGHT_TARGETS.filter((t) => t.id !== 'rail-profile');
+  const pageTargets = path.startsWith('/settings/help')
+    ? (showPortrait ? HELP_TARGETS : HELP_TARGETS.filter((t) => t.id !== 'help-profile-section'))
+    : [];
+  return [...globalTargets, ...pageTargets];
 }
 
 const ALLOWED_NAV_PATHS = new Set(GUIDE_NAV_TARGETS.map((target) => target.id));
@@ -246,8 +266,10 @@ export function sanitizeGuideAction(action: LucaGuideAction): LucaGuideAction | 
   if (!action || typeof action.type !== 'string' || typeof action.target !== 'string') return null;
   const target = action.target.trim();
   if (!target) return null;
+  const showPortrait = isPortraitGuideTargetVisible();
   if (action.type === 'navigate') {
     if (!ALLOWED_NAV_PATHS.has(target)) return null;
+    if (target === '/profile' && !showPortrait) return null;
     return { ...action, target };
   }
   if (action.type === 'open_drawer') {
@@ -259,6 +281,9 @@ export function sanitizeGuideAction(action: LucaGuideAction): LucaGuideAction | 
     return { ...action, target };
   }
   if (action.type === 'highlight' || action.type === 'scroll_to') {
+    if ((target === 'rail-profile' || target === 'help-profile-section') && !showPortrait) {
+      return null;
+    }
     return { ...action, target };
   }
   return null;

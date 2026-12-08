@@ -3,8 +3,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bot,
-  FlaskConical,
+  Globe,
   HelpCircle,
+  History,
   LogOut,
   MessageSquareText,
   MessagesSquare,
@@ -14,7 +15,9 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Upload,
   User,
+  UserCog,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,6 +29,8 @@ import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { formatShortcut, resolveShellPlace, type ShellPlaceId } from '@/stores/shellStore';
 import { prefetchRoute } from '@/lib/routePrefetch';
 import { INTERFACE_MODE_LABELS, type InterfaceMode } from '@/lib/interfaceMode';
@@ -44,9 +49,15 @@ const PRIMARY_PLACES: PlaceDef[] = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare, guideId: 'rail-chat' },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot, guideId: 'rail-agents' },
   { id: 'memory', label: 'Memory', path: '/memory', icon: NotebookText, guideId: 'rail-memory' },
-  { id: 'research', label: 'Research', path: '/research', icon: FlaskConical, guideId: 'rail-research' },
-  { id: 'profile', label: 'You', path: '/profile', icon: User, guideId: 'rail-profile' },
 ];
+
+const PROFILE_PLACE: PlaceDef = {
+  id: 'profile',
+  label: 'You',
+  path: '/profile',
+  icon: User,
+  guideId: 'rail-profile',
+};
 
 export function ShellPlaces() {
   const location = useLocation();
@@ -71,6 +82,12 @@ export function ShellPlaces() {
   const setInterfaceMode = useInterfaceModeStore((s) => s.setMode);
   const railOpen = useSidebarStore((s) => s.visible);
   const setRailOpen = useSidebarStore((s) => s.setVisible);
+  const setShellVersion = useShellVersionStore((s) => s.setVersion);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
+
+  const visiblePlaces = portraitUnlocked
+    ? [...PRIMARY_PLACES, PROFILE_PLACE]
+    : PRIMARY_PLACES;
 
   const activePlace = resolveShellPlace(location.pathname);
   const activityOpen = activeDrawer === 'notifications' || activeDrawer === 'activity-timeline';
@@ -101,7 +118,7 @@ export function ShellPlaces() {
         selector=".luca-place[data-current='true']"
         pieceClassName="luca-mark luca-mark--place"
         material={markMaterial}
-        watchKey={`${activePlace}:${frame}:${resolvedDark}`}
+        watchKey={`${activePlace}:${frame}:${resolvedDark}:${portraitUnlocked}`}
       />
 
       {/* Top: global Search */}
@@ -122,9 +139,9 @@ export function ShellPlaces() {
         </Tooltip>
       </div>
 
-      {/* Center: 5 primary places */}
+      {/* Center: core primary places (You unlocks once portrait data threshold is met) */}
       <div className="luca-places-group">
-        {PRIMARY_PLACES.map((place) => {
+        {visiblePlaces.map((place) => {
           const Icon = place.icon;
           const current = activePlace === place.id;
           const badge = place.id === 'memory' && candidateCount > 0 ? candidateCount : 0;
@@ -292,12 +309,50 @@ export function ShellPlaces() {
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
-                navigate('/profile');
+                navigate('/settings/account');
               }}
             >
-              <User size={15} strokeWidth={1.7} />
-              <span>Your portrait</span>
+              <UserCog size={15} strokeWidth={1.7} />
+              <span>Account</span>
             </button>
+
+            <button
+              type="button"
+              className="luca-avatar-menu__item"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate('/settings/public-profile');
+              }}
+            >
+              <Globe size={15} strokeWidth={1.7} />
+              <span>Public profile</span>
+            </button>
+
+            <button
+              type="button"
+              className="luca-avatar-menu__item"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate('/import');
+              }}
+            >
+              <Upload size={15} strokeWidth={1.7} />
+              <span>Import memories</span>
+            </button>
+
+            {portraitUnlocked ? (
+              <button
+                type="button"
+                className="luca-avatar-menu__item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  navigate('/profile');
+                }}
+              >
+                <User size={15} strokeWidth={1.7} />
+                <span>Your portrait</span>
+              </button>
+            ) : null}
 
             <button
               type="button"
@@ -321,6 +376,19 @@ export function ShellPlaces() {
             >
               <HelpCircle size={15} strokeWidth={1.7} />
               <span>Guide & help</span>
+            </button>
+
+            <button
+              type="button"
+              className="luca-avatar-menu__item"
+              data-testid="shell-switch-classic"
+              onClick={() => {
+                setMenuOpen(false);
+                void setShellVersion('classic');
+              }}
+            >
+              <History size={15} strokeWidth={1.7} />
+              <span>Switch to Classic</span>
             </button>
 
             {user ? (

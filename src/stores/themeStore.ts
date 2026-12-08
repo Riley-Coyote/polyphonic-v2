@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 export type AppearanceMode = 'system' | 'dark' | 'light';
 export type DarkPaletteId = 'vitesse-black' | 'void' | 'ash' | 'graphite' | 'slate';
@@ -7,6 +8,7 @@ export type PaletteId = DarkPaletteId | LightPaletteId;
 export type FrameMaterial = 'solid' | 'glass';
 export type GlassBackdropId = 'dusk' | 'ocean' | 'orbital' | 'mist';
 export type EmptyCenterpiece = 'orb' | 'eyes';
+export type EmptyStageBg = 'liquid' | 'contours' | 'quiet';
 
 export interface PaletteDefinition {
   id: PaletteId;
@@ -265,6 +267,11 @@ export const GLASS_BACKDROPS: Array<{
 
 const STORAGE_KEY = 'polyphonic:theme-v2';
 const FOUC_CACHE_KEY = 'polyphonic-theme-cache';
+const EMPTY_STAGE_BG_KEY = 'polyphonic:emptyStageBg';
+
+function isEmptyStageBg(value: unknown): value is EmptyStageBg {
+  return value === 'liquid' || value === 'contours' || value === 'quiet';
+}
 
 interface PersistedTheme {
   mode: AppearanceMode;
@@ -273,6 +280,7 @@ interface PersistedTheme {
   frame: FrameMaterial;
   backdrop: GlassBackdropId;
   emptyCenterpiece: EmptyCenterpiece;
+  emptyStageBg: EmptyStageBg;
 }
 
 const DEFAULT_THEME: PersistedTheme = {
@@ -282,12 +290,18 @@ const DEFAULT_THEME: PersistedTheme = {
   frame: 'solid',
   backdrop: 'dusk',
   emptyCenterpiece: 'orb',
+  emptyStageBg: 'liquid',
 };
 
 function readPersisted(): PersistedTheme {
   try {
+    const dedicatedBg = localStorage.getItem(EMPTY_STAGE_BG_KEY);
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_THEME;
+    if (!raw) {
+      return isEmptyStageBg(dedicatedBg)
+        ? { ...DEFAULT_THEME, emptyStageBg: dedicatedBg }
+        : DEFAULT_THEME;
+    }
     const parsed = JSON.parse(raw) as Partial<PersistedTheme>;
     return {
       mode: parsed.mode === 'system' || parsed.mode === 'dark' || parsed.mode === 'light'
@@ -308,6 +322,11 @@ function readPersisted(): PersistedTheme {
       emptyCenterpiece: parsed.emptyCenterpiece === 'eyes' || parsed.emptyCenterpiece === 'orb'
         ? parsed.emptyCenterpiece
         : DEFAULT_THEME.emptyCenterpiece,
+      emptyStageBg: isEmptyStageBg(dedicatedBg)
+        ? dedicatedBg
+        : isEmptyStageBg(parsed.emptyStageBg)
+          ? parsed.emptyStageBg
+          : DEFAULT_THEME.emptyStageBg,
     };
   } catch {
     return DEFAULT_THEME;
@@ -317,6 +336,7 @@ function readPersisted(): PersistedTheme {
 function writePersisted(next: PersistedTheme, activePalette: PaletteDefinition) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(EMPTY_STAGE_BG_KEY, next.emptyStageBg);
     localStorage.setItem(
       FOUC_CACHE_KEY,
       JSON.stringify({
@@ -324,6 +344,7 @@ function writePersisted(next: PersistedTheme, activePalette: PaletteDefinition) 
         theme: activePalette.id,
         frame: next.frame,
         backdrop: next.backdrop,
+        emptyStageBg: next.emptyStageBg,
         bg: activePalette.isDark
           ? activePalette.vars['--mn-floor']
           : activePalette.vars['--mn-recess'],
@@ -331,6 +352,19 @@ function writePersisted(next: PersistedTheme, activePalette: PaletteDefinition) 
     );
   } catch {
     // Storage unavailable in hardened browser contexts.
+  }
+}
+
+function clearInlineMnProperties(root: HTMLElement, palette: PaletteDefinition) {
+  const toRemove = new Set<string>(Object.keys(palette.vars));
+  for (let i = 0; i < root.style.length; i += 1) {
+    const name = root.style.item(i);
+    if (name && name.startsWith('--mn-')) {
+      toRemove.add(name);
+    }
+  }
+  for (const prop of toRemove) {
+    root.style.removeProperty(prop);
   }
 }
 
@@ -361,9 +395,31 @@ export function applyThemeToDom(state: PersistedTheme): PaletteDefinition {
   if (typeof document === 'undefined') return palette;
 
   const root = document.documentElement;
+  const shellVersion = useShellVersionStore.getState().version;
+  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
+
+  if (shellVersion === 'classic') {
+    root.removeAttribute('data-luca-shell');
+    root.removeAttribute('data-luca-frame');
+    root.removeAttribute('data-luca-frame-glass');
+    root.removeAttribute('data-luca-backdrop');
+    root.removeAttribute('data-luca-theme');
+    clearInlineMnProperties(root, palette);
+    root.setAttribute('data-shell', 'classic');
+    root.classList.add('dark');
+    root.classList.remove('light');
+    root.style.colorScheme = 'dark';
+    root.style.backgroundColor = '#08080a';
+    if (metaTheme) metaTheme.content = '#08080a';
+    writePersisted(state, palette);
+    return palette;
+  }
+
+  root.setAttribute('data-shell', 'desktop');
   root.classList.toggle('dark', palette.isDark);
   root.classList.toggle('light', !palette.isDark);
   root.style.colorScheme = palette.isDark ? 'dark' : 'light';
+  root.style.removeProperty('background-color');
   root.setAttribute('data-luca-shell', '');
   root.setAttribute('data-luca-frame', 'solid');
   root.setAttribute('data-luca-theme', palette.id);
@@ -383,7 +439,6 @@ export function applyThemeToDom(state: PersistedTheme): PaletteDefinition {
 
   // Keep mobile status bar / browser chrome aligned with the frame floor.
   const floorHex = palette.preview.frame;
-  const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
   if (metaTheme) metaTheme.content = floorHex;
 
   writePersisted(state, palette);
@@ -400,6 +455,8 @@ interface ThemeStoreState extends PersistedTheme {
   setFrame: (frame: FrameMaterial) => void;
   setBackdrop: (backdrop: GlassBackdropId) => void;
   setEmptyCenterpiece: (kind: EmptyCenterpiece) => void;
+  setEmptyStageBg: (bg: EmptyStageBg) => void;
+  applyCurrentToDom: () => void;
   toggleAppearance: () => void;
   init: () => () => void;
 }
@@ -417,6 +474,7 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => {
       frame: patch.frame ?? cur.frame,
       backdrop: patch.backdrop ?? cur.backdrop,
       emptyCenterpiece: patch.emptyCenterpiece ?? cur.emptyCenterpiece,
+      emptyStageBg: patch.emptyStageBg ?? cur.emptyStageBg,
     };
     const palette = applyThemeToDom(next);
     set({
@@ -437,6 +495,11 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => {
     setFrame: (frame) => commit({ frame }),
     setBackdrop: (backdrop) => commit({ backdrop }),
     setEmptyCenterpiece: (emptyCenterpiece) => commit({ emptyCenterpiece }),
+    setEmptyStageBg: (emptyStageBg) => commit({ emptyStageBg }),
+    applyCurrentToDom: () => {
+      const palette = applyThemeToDom(get());
+      set({ resolvedDark: palette.isDark, activePaletteId: palette.id });
+    },
     toggleAppearance: () => {
       const cur = get();
       commit({ mode: cur.resolvedDark ? 'light' : 'dark' });

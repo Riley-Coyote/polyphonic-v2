@@ -89,7 +89,6 @@ export function prefetchCoreSettingsRoutes() {
 const lightPrimaryNavPaths = [
   '/chat',
   '/groups',
-  '/research',
   '/journal',
   '/settings/agents',
 ];

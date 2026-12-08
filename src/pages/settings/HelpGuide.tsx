@@ -19,6 +19,8 @@ import {
   AgentDot,
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 const QUICK_START = [
   {
@@ -142,6 +144,12 @@ function GuideLink({
 
 export default function HelpGuide() {
   const time = useClock();
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
+  const showPortrait = shellVersion === 'classic' || portraitUnlocked;
+  const visibleFeatures = showPortrait
+    ? FEATURE_MAP
+    : FEATURE_MAP.filter((item) => item.href !== '/profile');
 
   return (
     <SettingsPage
@@ -243,7 +251,7 @@ export default function HelpGuide() {
           desc="The app is easiest to understand as a small set of reader, work, and diagnostic surfaces."
         >
           <div className="guide-feature-grid">
-            {FEATURE_MAP.map(({ icon: Icon, title, href, desc }) => (
+            {visibleFeatures.map(({ icon: Icon, title, href, desc }) => (
               <GuideLink key={title} href={href}>
                 <span className="guide-feature-icon"><Icon size={17} strokeWidth={1.65} /></span>
                 <span className="guide-feature-copy">
@@ -299,7 +307,9 @@ export default function HelpGuide() {
             </p>
           </div>
           <div className="guide-action-row">
-            <GuideLink href="/profile">Open Profile</GuideLink>
+            {showPortrait ? (
+              <GuideLink href="/profile">Open Profile</GuideLink>
+            ) : null}
             <GuideLink href="/import">Import conversations</GuideLink>
             <GuideLink href="/settings/portability">Import & export</GuideLink>
           </div>

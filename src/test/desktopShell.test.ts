@@ -49,11 +49,11 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     expect(resolveShellPlace('/import')).toBe('memory');
 
     expect(resolveShellPlace('/research')).toBe('research');
-    expect(resolveShellPlace('/workspace')).toBe('research');
-    expect(resolveShellPlace('/checkpoints')).toBe('research');
+    expect(resolveShellPlace('/workspace')).toBe('chats');
+    expect(resolveShellPlace('/checkpoints')).toBe('chats');
 
     expect(resolveShellPlace('/profile')).toBe('profile');
-    expect(resolveShellPlace('/settings/public-profile')).toBe('profile');
+    expect(resolveShellPlace('/settings/public-profile')).toBe('settings');
 
     expect(resolveShellPlace('/settings/appearance')).toBe('settings');
     expect(resolveShellPlace('/settings/models')).toBe('settings');

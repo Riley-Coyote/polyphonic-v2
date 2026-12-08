@@ -2,12 +2,13 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import "./styles/shell-tokens.css";
-import "./styles/shell-frame.css";
-import "./styles/shell-chat.css";
-import "./styles/shell-places.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { installGlobalErrorHandlers } from "@/lib/observability";
+import { useShellVersionStore } from "@/stores/shellVersionStore";
 import { useThemeStore } from "@/stores/themeStore";
+
+// Resolve Classic vs. Desktop shell before applying cached palette tokens.
+useShellVersionStore.getState().init();
 
 // Apply cached/persisted Black or Paper palette synchronously before mount.
 useThemeStore.getState().init();

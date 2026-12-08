@@ -26,6 +26,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useViewTabStore, type ProfileTab } from '@/stores/viewTabStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
@@ -202,6 +204,11 @@ export default function ProfileView() {
     });
   }, [activeTab, chatOpen, setLip]);
   const navigate = useNavigate();
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
+  const gateMemoryCount = usePortraitGateStore((s) => s.memoryCount);
+  const gateTarget = usePortraitGateStore((s) => s.target);
+  const markPortraitUnlocked = usePortraitGateStore((s) => s.markUnlocked);
 
   const starterPrompts = useMemo(() => {
     const prompts: string[] = [];
@@ -326,7 +333,11 @@ export default function ProfileView() {
     ]);
 
     if (profileRes.status === 'fulfilled' && profileRes.value.data) {
-      setProfile(profileRes.value.data as any);
+      const loadedProfile = profileRes.value.data as any;
+      setProfile(loadedProfile);
+      if (loadedProfile.updated_at != null) {
+        markPortraitUnlocked();
+      }
     }
 
     if (memoriesRes.status === 'fulfilled' && memoriesRes.value.data) {
@@ -479,6 +490,120 @@ export default function ProfileView() {
   }
 
   if (!profile) {
+    const isDesktopLocked = shellVersion === 'desktop' && !portraitUnlocked;
+    if (isDesktopLocked) {
+      const observedCount = Math.max(gateMemoryCount, memoryStats?.total ?? 0);
+      const clampedPct = Math.min(100, Math.round((observedCount / gateTarget) * 100));
+      return (
+        <div className="flex-1 flex items-center justify-center px-6 py-12">
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              padding: '28px 26px',
+              borderRadius: 12,
+              background: 'hsl(var(--mn-ink) / 0.025)',
+              border: '1px solid hsl(var(--mn-ink) / 0.08)',
+            }}
+            data-testid="portrait-gate-plate"
+          >
+            <div
+              className="type-eyebrow"
+              style={{
+                fontSize: '0.6875rem',
+                letterSpacing: '0.14em',
+                textTransform: 'uppercase',
+                color: 'hsl(var(--mn-ink-faint))',
+                marginBottom: 10,
+              }}
+            >
+              Your portrait
+            </div>
+            <h1
+              style={{
+                fontSize: '1.125rem',
+                fontWeight: 550,
+                letterSpacing: '-0.015em',
+                color: 'hsl(var(--mn-ink))',
+                margin: '0 0 8px',
+              }}
+            >
+              Waiting for enough real evidence
+            </h1>
+            <p
+              style={{
+                fontSize: '0.84rem',
+                lineHeight: 1.6,
+                color: 'hsl(var(--mn-ink-muted))',
+                margin: '0 0 20px',
+              }}
+            >
+              Your psychological portrait opens once you have {gateTarget} saved memories
+              or complete a conversation import. Until then, keep talking or bring past chats in.
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                fontSize: '0.78rem',
+                fontVariantNumeric: 'tabular-nums',
+                color: 'hsl(var(--mn-ink-muted))',
+                marginBottom: 8,
+              }}
+            >
+              <span style={{ color: 'hsl(var(--mn-ink))', fontWeight: 500 }}>
+                {observedCount} / {gateTarget} memories
+              </span>
+              <span>{clampedPct}%</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Portrait unlock progress"
+              aria-valuemin={0}
+              aria-valuemax={gateTarget}
+              aria-valuenow={Math.min(observedCount, gateTarget)}
+              style={{
+                width: '100%',
+                height: 6,
+                borderRadius: 999,
+                overflow: 'hidden',
+                background: 'hsl(var(--mn-ink) / 0.08)',
+                marginBottom: 22,
+              }}
+            >
+              <div
+                style={{
+                  width: `${clampedPct}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: 'hsl(var(--mn-ink) / 0.72)',
+                  transition: 'width 240ms cubic-bezier(0.25, 1, 0.5, 1)',
+                }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/import')}
+              style={{
+                width: '100%',
+                height: 36,
+                borderRadius: 8,
+                border: '1px solid hsl(var(--mn-ink) / 0.16)',
+                background: 'hsl(var(--mn-ink))',
+                color: 'hsl(var(--mn-surface))',
+                fontSize: '0.8125rem',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              Import conversations
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     const hasMemories = (memoryStats?.total ?? 0) >= 3;
     return (
       <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--text-tertiary)' }}>

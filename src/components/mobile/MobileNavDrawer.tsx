@@ -24,6 +24,8 @@ import {
   X,
 } from 'lucide-react';
 import { useThemeStore } from '@/stores/themeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -77,6 +79,10 @@ function filteredThreads(threads: Thread[], query: string): Thread[] {
 export default function MobileNavDrawer() {
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
+  const showClassicResearch = shellVersion === 'classic';
+  const showPortraitFooter = shellVersion === 'classic' || portraitUnlocked;
   const open = useMobileShellStore((s) => s.drawerOpen);
   const close = useMobileShellStore((s) => s.closeDrawer);
   const drawerRef = useRef<HTMLElement | null>(null);
@@ -367,10 +373,12 @@ export default function MobileNavDrawer() {
               <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Groups</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
-              <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
-              <span className="luca-rail-label">Research</span>
-            </button>
+            {showClassicResearch && (
+              <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
+                <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
+                <span className="luca-rail-label">Research</span>
+              </button>
+            )}
             <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/workspace')}>
               <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Files</span>
@@ -477,17 +485,22 @@ export default function MobileNavDrawer() {
         {/* The footer is pinned: with two hundred conversations above it, an
             account row that scrolls is an account row you cannot reach. */}
         <div className="mobile-nav-footer">
-          <div className="mobile-nav-footer-account">
-            <button
-              type="button"
-              className="mobile-nav-footer-identity"
-              data-active={isActiveRoute(location.pathname, '/profile') ? 'true' : undefined}
-              onClick={() => go('/profile')}
-              aria-current={isActiveRoute(location.pathname, '/profile') ? 'page' : undefined}
-            >
-              <User size={18} strokeWidth={1.7} aria-hidden="true" />
-              <span className="mobile-nav-footer-email">{user?.email || 'Account'}</span>
-            </button>
+          <div
+            className="mobile-nav-footer-account"
+            style={!showPortraitFooter ? { gridTemplateRows: '1fr', alignItems: 'center' } : undefined}
+          >
+            {showPortraitFooter && (
+              <button
+                type="button"
+                className="mobile-nav-footer-identity"
+                data-active={isActiveRoute(location.pathname, '/profile') ? 'true' : undefined}
+                onClick={() => go('/profile')}
+                aria-current={isActiveRoute(location.pathname, '/profile') ? 'page' : undefined}
+              >
+                <User size={18} strokeWidth={1.7} aria-hidden="true" />
+                <span className="mobile-nav-footer-email">{user?.email || 'Account'}</span>
+              </button>
+            )}
             <button type="button" className="mobile-nav-footer-signout" onClick={handleSignOut}>
               Sign out
             </button>

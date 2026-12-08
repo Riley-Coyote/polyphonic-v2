@@ -14,12 +14,14 @@ import {
   Cog,
   HelpCircle,
   PanelLeft,
+  Sparkles,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import {
   getRailSurfaces,
   resolveActiveRailSurfaceId,
@@ -57,6 +59,7 @@ const ICON_FOR_SURFACE: Record<RailSurfaceIcon, React.ReactNode> = {
 const RAIL_COLLAPSED = 52;
 
 function resolveSectionContent(path: string): React.ComponentType {
+  if (path.startsWith('/agents')) return SidebarSettings;
   if (path.startsWith('/memory')) return SidebarMemory;
   if (path.startsWith('/research')) return SidebarResearch;
   if (path.startsWith('/mind')) return SidebarMind;
@@ -100,6 +103,7 @@ export default function Rail() {
   const activeDrawer = useDrawerStore((s) => s.active);
   const pendingCount = useNotificationStore(selectPendingInitiationsCount);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
+  const setShellVersion = useShellVersionStore((s) => s.setVersion);
   const studioMode = shouldShowStudioNavigation(interfaceMode);
   const surfaces = getRailSurfaces(interfaceMode);
   const activeSurfaceId = resolveActiveRailSurfaceId(interfaceMode, location.pathname);
@@ -273,6 +277,15 @@ export default function Rail() {
           active={settingsActive}
           onClick={() => goTo('/settings/agents')}
           prime={() => prefetchRoute('/settings/agents')}
+        />
+        <RailNavRow
+          icon={<Sparkles size={15} strokeWidth={1.6} />}
+          label="Try new interface"
+          expanded={expanded}
+          active={false}
+          onClick={() => {
+            void setShellVersion('desktop');
+          }}
         />
       </div>
     </div>

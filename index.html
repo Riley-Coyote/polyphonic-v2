@@ -64,6 +64,7 @@
     <style>
       html, body { margin: 0; padding: 0; background: #000; }
       html.light, html.light body { background: #eceae6; }
+      html[data-shell="classic"], html[data-shell="classic"] body, html[data-shell="classic"] .boot-shell { background: #08080a; }
       body {
         color: rgba(244, 243, 240, 0.93);
         font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
@@ -116,10 +117,29 @@
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('polyphonic-theme-cache');
           var root = document.documentElement;
+          var uiMatch = /[?&]ui=(classic|new)(?:&|$)/.exec(location.search);
+          var sessVer = null;
+          var localVer = null;
+          try { sessVer = sessionStorage.getItem('polyphonic:shellVersion'); } catch (e) {}
+          try { localVer = localStorage.getItem('polyphonic:shellVersion'); } catch (e) {}
+          var shellVer = uiMatch
+            ? (uiMatch[1] === 'classic' ? 'classic' : 'desktop')
+            : (sessVer === 'classic' || sessVer === 'desktop'
+                ? sessVer
+                : (localVer === 'classic' ? 'classic' : 'desktop'));
+          if (shellVer === 'classic') {
+            root.setAttribute('data-shell', 'classic');
+            root.classList.add('dark');
+            root.classList.remove('light');
+            root.style.colorScheme = 'dark';
+            root.style.backgroundColor = '#08080a';
+            return;
+          }
+          root.setAttribute('data-shell', 'desktop');
           root.setAttribute('data-luca-shell', '');
           root.setAttribute('data-luca-frame', 'solid');
+          var raw = localStorage.getItem('polyphonic-theme-cache');
           if (!raw) {
             root.classList.add('dark');
             return;
