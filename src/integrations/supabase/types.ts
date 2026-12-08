@@ -3149,6 +3149,70 @@ export type Database = {
         }
         Relationships: []
       }
+      imessage_minds: {
+        Row: {
+          agent_id: string
+          backup_sha256: string | null
+          backup_size_bytes: number | null
+          created_at: string
+          display_name: string
+          encrypted: boolean
+          glyph_seed: string
+          last_backup_at: string | null
+          memory_count: number | null
+          mnemos_schema_version: number | null
+          mnemos_version: string | null
+          person_id: string | null
+          person_name: string | null
+          phone_sha256: string
+          storage_bucket: string
+          storage_object_path: string | null
+          supabase_user_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          backup_sha256?: string | null
+          backup_size_bytes?: number | null
+          created_at?: string
+          display_name?: string
+          encrypted?: boolean
+          glyph_seed: string
+          last_backup_at?: string | null
+          memory_count?: number | null
+          mnemos_schema_version?: number | null
+          mnemos_version?: string | null
+          person_id?: string | null
+          person_name?: string | null
+          phone_sha256: string
+          storage_bucket?: string
+          storage_object_path?: string | null
+          supabase_user_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string
+          backup_sha256?: string | null
+          backup_size_bytes?: number | null
+          created_at?: string
+          display_name?: string
+          encrypted?: boolean
+          glyph_seed?: string
+          last_backup_at?: string | null
+          memory_count?: number | null
+          mnemos_schema_version?: number | null
+          mnemos_version?: string | null
+          person_id?: string | null
+          person_name?: string | null
+          phone_sha256?: string
+          storage_bucket?: string
+          storage_object_path?: string | null
+          supabase_user_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       journal_entries: {
         Row: {
           agent_id: string

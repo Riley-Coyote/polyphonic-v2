@@ -175,3 +175,6 @@ project_id = "kknchdnrujzheulqzowv"
     verify_jwt = false
   [functions.handle-email-events]
     verify_jwt = false
+
+[functions.imessage-mind-sync]
+    verify_jwt = false
