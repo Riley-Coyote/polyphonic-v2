@@ -1,0 +1,597 @@
+/* ==========================================================================
+ * POLYPHONIC 1-BIT IDENTITY CARD (`AgentIdentityCard`)
+ * Physical 4:5 archival plate with pointer-driven ±6° tilt, spring settle,
+ * mostly-silver holographic foil with narrow (~8–12%) moving spectrum band
+ * (Riley Dec 7 "Wren in six crafts" hard law), and 3D flip to Lookbook-style
+ * provenance back.
+ * ========================================================================== */
+
+[data-luca-shell] .poly-idcard {
+  --idcard-max-width: 320px;
+  --idcard-radius: 10px;
+  --tilt-rx: 0deg;
+  --tilt-ry: 0deg;
+  --holo-pos: 50%;
+  --holo-angle: 118deg;
+  --holo-opacity: 0;
+  --holo-gx: 50%;
+  --holo-gy: 22%;
+  --idcard-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+
+  width: 100%;
+  max-width: var(--idcard-max-width);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  user-select: none;
+}
+
+/* Perspective stage hosting the 4:5 physical card + optional corner expand */
+[data-luca-shell] .poly-idcard__stage-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  perspective: 1100px;
+}
+
+[data-luca-shell] .poly-idcard__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  transform-style: preserve-3d;
+  border-radius: var(--idcard-radius);
+  transform: rotateX(var(--tilt-rx)) rotateY(var(--tilt-ry));
+  transition: transform 520ms var(--idcard-ease-settle);
+  will-change: transform;
+  outline: none;
+}
+
+[data-luca-shell] .poly-idcard__stage[data-tilting="true"] {
+  transition: transform 65ms linear;
+}
+
+[data-luca-shell] .poly-idcard__stage:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-act));
+  outline-offset: 3px;
+}
+
+/* Inner flip rotor separated from tilt so front/back tilt axes stay natural */
+[data-luca-shell] .poly-idcard__rotor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  border-radius: var(--idcard-radius);
+  transition: transform 640ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  /* Black (dark shell) drop shadow calibration */
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.08) inset,
+    0 0 0 0.5px rgb(255 255 255 / 0.14),
+    0 2px 6px rgb(0 0 0 / 0.52),
+    0 16px 38px -12px rgb(0 0 0 / 0.72),
+    0 28px 60px -20px rgb(0 0 0 / 0.65);
+}
+
+:root:not(.dark)[data-luca-shell] .poly-idcard__rotor {
+  /* Paper (light shell) drop shadow calibration */
+  box-shadow:
+    0 0 0 0.5px rgb(16 17 20 / 0.22),
+    0 1px 2px rgb(16 17 20 / 0.14),
+    0 10px 26px -10px rgb(16 17 20 / 0.26),
+    0 24px 48px -18px rgb(16 17 20 / 0.18);
+}
+
+[data-luca-shell] .poly-idcard__stage[data-flipped="true"] .poly-idcard__rotor {
+  transform: rotateY(180deg);
+}
+
+[data-luca-shell] .poly-idcard__face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--idcard-radius);
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0);
+}
+
+/* ── Front Face: 600×750 1-Bit Monochrome Plate ──────────────────────── */
+[data-luca-shell] .poly-idcard__face--front {
+  background-color: #08090b;
+}
+
+[data-luca-shell] .poly-idcard__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: #08090b;
+}
+
+[data-luca-shell] .poly-idcard__canvas--pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+/* Top edge light catch (subtle real-metal chamfer) */
+[data-luca-shell] .poly-idcard__rim {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--idcard-radius);
+  pointer-events: none;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.22),
+    inset 0 -0.5px 0 rgb(0 0 0 / 0.45),
+    inset 0 0 0 0.5px rgb(236 235 232 / 0.08);
+  z-index: 4;
+}
+
+/* Plain silver brushed metallic base sheen (always restrained, neutral metal) */
+[data-luca-shell] .poly-idcard__silver {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  mix-blend-mode: soft-light;
+  opacity: calc(0.14 + var(--holo-opacity) * 0.28);
+  transition: opacity 340ms var(--idcard-ease-settle);
+  background:
+    radial-gradient(
+      95% 75% at var(--holo-gx) var(--holo-gy),
+      rgb(245 247 250 / 0.55) 0%,
+      rgb(210 214 220 / 0.16) 42%,
+      transparent 74%
+    ),
+    repeating-linear-gradient(
+      var(--holo-angle),
+      rgb(255 255 255 / 0.03) 0px,
+      rgb(255 255 255 / 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+
+/* Narrow moving spectrum caustic (~9% wide inside mostly plain silver metal).
+ * Never a full-card rainbow gradient. */
+[data-luca-shell] .poly-idcard__holo {
+  position: absolute;
+  inset: -4%;
+  pointer-events: none;
+  z-index: 3;
+  mix-blend-mode: screen;
+  opacity: calc(var(--holo-opacity) * 0.44);
+  transition: opacity 320ms var(--idcard-ease-settle);
+  background-image: linear-gradient(
+    var(--holo-angle),
+    transparent 0%,
+    transparent 35%,
+    rgb(220 224 230 / 0.05) 39%,
+    rgb(232 235 240 / 0.16) 44%,
+    rgb(238 192 146 / 0.24) 46.2%,
+    rgb(180 226 202 / 0.24) 48.2%,
+    rgb(248 250 252 / 0.38) 50%,
+    rgb(176 212 242 / 0.24) 51.8%,
+    rgb(206 186 238 / 0.22) 53.8%,
+    rgb(232 235 240 / 0.15) 56%,
+    rgb(220 224 230 / 0.05) 61%,
+    transparent 65%,
+    transparent 100%
+  );
+  background-size: 250% 250%;
+  background-position: var(--holo-pos) var(--holo-pos);
+}
+
+[data-luca-shell] .poly-idcard__stage[data-tilting="true"] .poly-idcard__silver,
+[data-luca-shell] .poly-idcard__stage[data-tilting="true"] .poly-idcard__holo {
+  transition: opacity 110ms linear;
+}
+
+/* ── Back Face: Lookbook-Style Provenance Plate (Warm Archival Paper) ── */
+[data-luca-shell] .poly-idcard__face--back {
+  transform: rotateY(180deg);
+  background-color: #f2f2ef;
+  color: #141519;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 18px 14px;
+  font-family: var(--font-ui);
+  box-shadow: inset 0 0 0 0.5px rgb(20 21 25 / 0.14);
+}
+
+/* Corner registration crop marks on the provenance back (no colored left rails) */
+[data-luca-shell] .poly-idcard__crop {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  border-color: rgb(20 21 25 / 0.34);
+  border-style: solid;
+  border-width: 0;
+}
+
+[data-luca-shell] .poly-idcard__crop--tl {
+  top: 8px;
+  left: 8px;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+[data-luca-shell] .poly-idcard__crop--tr {
+  top: 8px;
+  right: 8px;
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+[data-luca-shell] .poly-idcard__crop--bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+[data-luca-shell] .poly-idcard__crop--br {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 1px;
+  border-right-width: 1px;
+}
+
+[data-luca-shell] .poly-idcard__back-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 0.5px solid rgb(20 21 25 / 0.16);
+}
+
+[data-luca-shell] .poly-idcard__back-eyebrow {
+  font-family: var(--font-mono-shell);
+  font-size: 0.59375rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: rgb(20 21 25 / 0.54);
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-idcard__back-id {
+  font-family: var(--font-mono-shell);
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  color: #141519;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-idcard__back-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0 12px;
+  border-bottom: 0.5px solid rgb(20 21 25 / 0.16);
+}
+
+[data-luca-shell] .poly-idcard__seal-tile {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 6px;
+  background-color: #08090b;
+  color: #ecebe8;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+
+[data-luca-shell] .poly-idcard__seal-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+[data-luca-shell] .poly-idcard__back-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+[data-luca-shell] .poly-idcard__back-name {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  color: #141519;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-idcard__back-handle {
+  margin: 3px 0 0;
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  color: rgb(20 21 25 / 0.58);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Specimen register rows (hairlines, not boxes) */
+[data-luca-shell] .poly-idcard__register {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+[data-luca-shell] .poly-idcard__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 0.5px solid rgb(20 21 25 / 0.11);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+
+[data-luca-shell] .poly-idcard__row:last-child {
+  border-bottom: none;
+}
+
+[data-luca-shell] .poly-idcard__dt {
+  font-family: var(--font-mono-shell);
+  font-size: 0.6125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(20 21 25 / 0.52);
+  flex: none;
+}
+
+[data-luca-shell] .poly-idcard__dd {
+  margin: 0;
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  color: #141519;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-luca-shell] .poly-idcard__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: rgb(20 21 25 / 0.3);
+  flex: none;
+}
+
+[data-luca-shell] .poly-idcard__dot--linked {
+  background-color: #1c7a45;
+}
+
+[data-luca-shell] .poly-idcard__back-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 0.5px solid rgb(20 21 25 / 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono-shell);
+  font-size: 0.5875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(20 21 25 / 0.48);
+}
+
+/* Optional subtle silver glint on paper back */
+[data-luca-shell] .poly-idcard__back-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(var(--holo-opacity) * 0.22);
+  transition: opacity 320ms var(--idcard-ease-settle);
+  background: linear-gradient(
+    var(--holo-angle),
+    transparent 38%,
+    rgb(255 255 255 / 0.72) 50%,
+    transparent 62%
+  );
+  background-size: 240% 240%;
+  background-position: var(--holo-pos) var(--holo-pos);
+}
+
+/* Optional expand-to-lightbox sibling button (never nested inside flip button) */
+[data-luca-shell] .poly-idcard__expand {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0.5px solid rgb(236 235 232 / 0.22);
+  background: rgb(10 11 14 / 0.68);
+  color: #ecebe8;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition:
+    opacity 160ms var(--idcard-ease-settle),
+    transform 160ms var(--idcard-ease-settle),
+    background-color 140ms ease;
+}
+
+[data-luca-shell] .poly-idcard__stage-wrap:hover .poly-idcard__expand,
+[data-luca-shell] .poly-idcard__stage-wrap:focus-within .poly-idcard__expand,
+[data-luca-shell] .poly-idcard__expand:focus-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+[data-luca-shell] .poly-idcard__expand:hover {
+  background: rgb(18 20 24 / 0.9);
+}
+
+@media (hover: none) {
+  [data-luca-shell] .poly-idcard__expand {
+    opacity: 0.86;
+    transform: none;
+  }
+}
+
+/* Subtle hint caption under card */
+[data-luca-shell] .poly-idcard__hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  font-family: var(--font-mono-shell);
+  font-size: 0.65625rem;
+  letter-spacing: 0.04em;
+  color: hsl(var(--mn-ink-faint));
+  font-variant-numeric: tabular-nums;
+}
+
+[data-luca-shell] .poly-idcard__flip-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+  font: inherit;
+  color: hsl(var(--mn-ink-muted));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-idcard__flip-link:hover {
+  color: hsl(var(--mn-ink));
+}
+
+/* ── Action Pills Row ────────────────────────────────────────────────── */
+[data-luca-shell] .poly-idcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-luca-shell] .poly-idcard__pill {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-ink) / 0.035);
+  color: hsl(var(--mn-ink) / 0.88);
+  font-family: var(--font-ui);
+  font-size: 0.71875rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 90ms ease;
+}
+
+[data-luca-shell] .poly-idcard__pill:hover {
+  background: hsl(var(--mn-ink) / 0.075);
+  border-color: hsl(var(--mn-ink) / 0.24);
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-idcard__pill:active {
+  transform: scale(0.97);
+}
+
+[data-luca-shell] .poly-idcard__pill[data-copied="true"] {
+  border-color: hsl(var(--mn-signal) / 0.45);
+  color: hsl(var(--mn-ink));
+}
+
+:root:not(.dark)[data-luca-shell] .poly-idcard__pill {
+  background: rgb(255 255 255 / 0.78);
+  border-color: hsl(var(--mn-ink) / 0.14);
+  box-shadow: 0 1px 1.5px rgb(0 0 0 / 0.04);
+}
+
+:root:not(.dark)[data-luca-shell] .poly-idcard__pill:hover {
+  background: #ffffff;
+  border-color: hsl(var(--mn-ink) / 0.24);
+}
+
+/* ── Reduced Motion: Flat Card Cross-Fade Fallback ───────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-luca-shell] .poly-idcard__stage,
+  [data-luca-shell] .poly-idcard__stage[data-tilting="true"] {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  [data-luca-shell] .poly-idcard__rotor,
+  [data-luca-shell] .poly-idcard__stage[data-flipped="true"] .poly-idcard__rotor {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  [data-luca-shell] .poly-idcard__face--back {
+    transform: none !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-luca-shell] .poly-idcard__stage[data-flipped="true"] .poly-idcard__face--front {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-luca-shell] .poly-idcard__stage[data-flipped="true"] .poly-idcard__face--back {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  [data-luca-shell] .poly-idcard__holo,
+  [data-luca-shell] .poly-idcard__back-sheen {
+    display: none;
+  }
+
+  [data-luca-shell] .poly-idcard__silver {
+    opacity: 0.1;
+    transition: none !important;
+  }
+
+  [data-luca-shell] .poly-idcard__pill:active {
+    transform: none;
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "name": "agent-sketchbook-engine",
+  "license": "All rights reserved — Riley-Coyote/agent-sketchbook. Explicitly approved by Riley for vendored replay use on polyphonic.chat (2026-12-08). Bundled fonts are SIL OFL 1.1.",
+  "source": "polyphonic-imessage/public/sketchbook/engine",
+  "upstreamCommit": "47c3e678df75506d0cd991f591de604c2ca3f248",
+  "vendoredAt": "2026-12-08",
+  "securityNote": "Static unbundled ES modules. Viewing strictly validates stored ops via validate.js and NEVER executes page JS source code.",
+  "files": [
+    {
+      "path": "mark-engine.js",
+      "bytes": 60476,
+      "sha256": "3862c4b7b6c9ce8e1405167447b82bf475d22248affb3ef29e3697630fd69e9a"
+    },
+    {
+      "path": "material-engine.js",
+      "bytes": 16158,
+      "sha256": "93f14fee2a4958ab72f6c62ca944edc45f7679095aa2bb5f9812bc608feef36b"
+    },
+    {
+      "path": "validate.js",
+      "bytes": 21270,
+      "sha256": "e98b4ace9db29f3433309d18da6f83ac65e133b08a75ab13b996b9d011d8a633"
+    },
+    {
+      "path": "page-program.js",
+      "bytes": 6004,
+      "sha256": "70c1f0415b5e8aff4620da47aa9226f9dc7890dec9e2a06949399bd5f54df3ad"
+    },
+    {
+      "path": "pages/lib.js",
+      "bytes": 12904,
+      "sha256": "31c2389e6848b5591eff1428377848417695a8f91e060a2bcfd78cfb19708f6e"
+    },
+    {
+      "path": "fonts/inter.woff",
+      "bytes": 128436,
+      "sha256": "c0fa3021d11ee93ad5b4ca9d919bd8edd4b740b1fa4748392daab33bec59f164",
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "path": "fonts/jetbrains-mono-nl.woff",
+      "bytes": 53204,
+      "sha256": "bb82ce629311d27ffefa841c21f5cd1bacbeea91d142ee9d934659cc55acdea4",
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "path": "fonts/cormorant-garamond.woff",
+      "bytes": 46712,
+      "sha256": "77095874828ef44784a81429b80d0c4aeec8b86a9335d16fca2ed7619b79088c",
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "path": "fonts/cormorant-garamond-italic.woff",
+      "bytes": 47756,
+      "sha256": "5237f37ede66ae21f79caa4621bf41beca141cb9e4edc611ad0626270a0986e6",
+      "license": "SIL OFL 1.1"
+    },
+    {
+      "path": "fonts/OFL-CormorantGaramond.txt",
+      "bytes": 4387,
+      "sha256": "60700d351cac4650c51f3f9db318d2a420f8b45052dba2715eb5fec41f0f6956"
+    },
+    {
+      "path": "fonts/OFL-Inter.txt",
+      "bytes": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "fonts/OFL-JetBrainsMono.txt",
+      "bytes": 4398,
+      "sha256": "102a0db84dc6b456966d59a520c4c223721b65d1094c080420fb56fbf4dce273"
+    }
+  ]
+}

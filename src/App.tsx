@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -6,9 +7,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useShellVersionStore } from "@/stores/shellVersionStore";
+import { usePortraitGateStore } from "@/stores/portraitGateStore";
+import { useThreadStore } from "@/stores/threadStore";
 import { isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
-import { DesktopShellFrame } from "./components/shell/DesktopShellFrame";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import MobileNavDrawer from "./components/mobile/MobileNavDrawer";
@@ -20,8 +23,6 @@ import { useNotificationStore } from "./stores/notificationStore";
 import { useAgentScopeStore } from "./stores/agentScopeStore";
 import { useTokenGateStore } from "./stores/tokenGateStore";
 import { useInterfaceModeStore } from "./stores/interfaceModeStore";
-import { useSidebarStore } from "./stores/sidebarStore";
-import { shouldDefaultSidebarVisible } from "./lib/interfaceMode";
 import { prefetchCoreSettingsRoutes, prefetchPrimaryNavRoutes } from "./lib/routePrefetch";
 import { isAnonymousUser } from "./lib/accessTier";
 import { readLandingChatTransitionFlag } from "./lib/guestChat";
@@ -42,6 +43,13 @@ import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
 import { useIsMobile } from "./hooks/use-mobile";
 
 const queryClient = new QueryClient();
+
+const DesktopShellFrame = lazy(() =>
+  import("./components/shell/DesktopShellFrame").then((m) => ({ default: m.DesktopShellFrame })),
+);
+const ClassicShellFrame = lazy(() =>
+  import("./components/shell/ClassicShellFrame").then((m) => ({ default: m.ClassicShellFrame })),
+);
 
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -99,6 +107,8 @@ const ShellPreviewHarness = import.meta.env.DEV
 const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
 const AgentsList = lazy(() => import("./pages/settings/AgentsList"));
 const AgentDetail = lazy(() => import("./pages/settings/AgentDetail"));
+const AgentsRosterView = lazy(() => import("./pages/AgentsRosterView"));
+const AgentRoomView = lazy(() => import("./pages/AgentRoomView"));
 const SettingsPlaceholder = lazy(() => import("./pages/settings/SettingsPlaceholder"));
 const GeneralSettings = lazy(() => import("./pages/settings/GeneralSettings"));
 const ModelsSettings = lazy(() => import("./pages/settings/ModelsSettings"));
@@ -255,19 +265,62 @@ function PanelRouteFallback() {
   );
 }
 
+function ShellSplitWrapper({
+  primaryLabel,
+  children,
+}: {
+  primaryLabel?: string;
+  children: React.ReactNode;
+}) {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  if (shellVersion === 'classic') return <>{children}</>;
+  return <SplitChatWrapper primaryLabel={primaryLabel}>{children}</SplitChatWrapper>;
+}
+
+function SettingsIndexRedirect() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  return (
+    <Navigate
+      to={shellVersion === 'classic' ? '/settings/agents' : '/settings/appearance'}
+      replace
+    />
+  );
+}
+
+function AgentsRosterRoute() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  return shellVersion === 'desktop' ? <AgentsRosterView /> : <AgentsList />;
+}
+
+function AgentRoomRoute() {
+  const shellVersion = useShellVersionStore((s) => s.version);
+  if (shellVersion !== 'desktop') return <AgentDetail />;
+  return (
+    <ShellSplitWrapper primaryLabel="Agent room">
+      <AgentRoomView />
+    </ShellSplitWrapper>
+  );
+}
+
 function AppShell({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const loadSettings = useSettingsStore((s) => s.loadSettings);
+  const settingsLoaded = useSettingsStore((s) => s.loaded);
+  const onboardingCompletedAt = useSettingsStore((s) => s.onboarding_completed_at);
   const loadNotifications = useNotificationStore((s) => s.load);
   const subscribeNotifications = useNotificationStore((s) => s.subscribe);
   const loadAgentScopes = useAgentScopeStore((s) => s.load);
   const tokenGateStatus = useTokenGateStore((s) => s.status);
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
-  const _setSidebarVisible = useSidebarStore((s) => s.setVisible);
-  void _setSidebarVisible;
-  void shouldDefaultSidebarVisible;
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const setShellVersion = useShellVersionStore((s) => s.setVersion);
+  const noticeDismissed = useShellVersionStore((s) => s.noticeDismissed);
+  const dismissNotice = useShellVersionStore((s) => s.dismissNotice);
+  const checkPortraitGate = usePortraitGateStore((s) => s.check);
+  const resetPortraitGate = usePortraitGateStore((s) => s.reset);
+  const threadCount = useThreadStore((s) => s.threads.length);
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -290,6 +343,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, loadSettings, loadAgentScopes]);
 
   useEffect(() => {
+    if (!user) {
+      resetPortraitGate();
+      return;
+    }
+    void checkPortraitGate(user.id);
+  }, [user?.id, checkPortraitGate, resetPortraitGate]);
+
+  useEffect(() => {
     if (user && tokenGateStatus === 'unknown') {
       void hydrateTokenGate();
     }
@@ -308,8 +369,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [location.pathname]);
 
-  // Desktop L-frame keeps the slim 220px context rail open by default until toggled.
-
   // Warm only lightweight primary chunks on idle. Heavy diagnostic surfaces
   // stay hover/on-demand so the first companion/chat session stays fast.
   useEffect(() => {
@@ -318,25 +377,55 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
   useSubagentRealtime();
 
-  return (
-    <DesktopShellFrame
-      isMobile={isMobile}
-      interfaceMode={interfaceMode}
-      mobileHeader={<MobileAppBar />}
-      mobileFooter={<MobileBottomBar />}
-      overlays={
-        <>
-          {isMobile && <MobileNavDrawer />}
-          <CommandPalette />
-          <DrawerRouter />
-          <SubAgentOverlay />
-          <UndoToast />
-          <PermissionModal />
-          <LucaGuideOverlay />
-          <AgentCreationShimmer />
-        </>
-      }
-    >
+  const isReturningUser =
+    Boolean(user?.created_at)
+    && ((settingsLoaded && Boolean(onboardingCompletedAt)) || threadCount > 0);
+  const showClassicNotice =
+    shellVersion === 'desktop' && !noticeDismissed && isReturningUser;
+
+  const overlays = (
+    <>
+      {isMobile && <MobileNavDrawer />}
+      <CommandPalette />
+      <DrawerRouter />
+      <SubAgentOverlay />
+      <UndoToast />
+      <PermissionModal />
+      <LucaGuideOverlay />
+      <AgentCreationShimmer />
+      {showClassicNotice ? (
+        <div
+          className="poly-shell-notice"
+          role="status"
+          aria-live="polite"
+          data-testid="shell-version-notice"
+        >
+          <span>New Polyphonic</span>
+          <span className="poly-shell-notice__sep" aria-hidden="true">·</span>
+          <button
+            type="button"
+            className="poly-shell-notice__action"
+            onClick={() => {
+              void setShellVersion('classic');
+            }}
+          >
+            Switch to Classic
+          </button>
+          <button
+            type="button"
+            className="poly-shell-notice__dismiss"
+            aria-label="Dismiss notice"
+            onClick={dismissNotice}
+          >
+            <X size={12} strokeWidth={1.8} />
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+
+  const stage = (
+    <>
       <ConnectionBanner />
       <ImportProgressBanner />
       <Suspense fallback={<PanelRouteFallback />}>
@@ -344,7 +433,36 @@ function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </Suspense>
-    </DesktopShellFrame>
+    </>
+  );
+
+  if (shellVersion === 'classic') {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <ClassicShellFrame
+          isMobile={isMobile}
+          interfaceMode={interfaceMode}
+          mobileHeader={<MobileAppBar />}
+          overlays={overlays}
+        >
+          {stage}
+        </ClassicShellFrame>
+      </Suspense>
+    );
+  }
+
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <DesktopShellFrame
+        isMobile={isMobile}
+        interfaceMode={interfaceMode}
+        mobileHeader={<MobileAppBar />}
+        mobileFooter={<MobileBottomBar />}
+        overlays={overlays}
+      >
+        {stage}
+      </DesktopShellFrame>
+    </Suspense>
   );
 }
 
@@ -451,8 +569,8 @@ const App = () => (
                 <Route path="/@:handle" element={<PublicProfileView mode="view" />} />
                 <Route path="/@:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
-                <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><SplitChatWrapper primaryLabel="Luca"><ChatView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
-                <Route path="/chat/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><SplitChatWrapper primaryLabel="Luca"><ChatView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/chat/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/memory" element={<ProtectedRoute><AppShell><MemoryView /></AppShell></ProtectedRoute>} />
                 <Route path="/research" element={<ProtectedRoute><AppShell><ResearchView /></AppShell></ProtectedRoute>} />
                 <Route path="/mind" element={<ProtectedRoute><AppShell><MindView /></AppShell></ProtectedRoute>} />
@@ -465,15 +583,15 @@ const App = () => (
                 <Route path="/profile/skills" element={<ProtectedRoute><AppShell><ProfileSkillsView /></AppShell></ProtectedRoute>} />
                 <Route path="/profile/revisions" element={<ProtectedRoute><AppShell><ProfileRevisionsView /></AppShell></ProtectedRoute>} />
                 <Route path="/profile/schedule" element={<ProtectedRoute><AppShell><ProfileScheduleView /></AppShell></ProtectedRoute>} />
-                <Route path="/groups" element={<ProtectedRoute><AppShell><SplitChatWrapper primaryLabel="Groups"><GroupsView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
-                <Route path="/groups/:roomId" element={<ProtectedRoute><AppShell><SplitChatWrapper primaryLabel="Group room"><GroupsView /></SplitChatWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/groups" element={<ProtectedRoute><AppShell><ShellSplitWrapper primaryLabel="Groups"><GroupsView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
+                <Route path="/groups/:roomId" element={<ProtectedRoute><AppShell><ShellSplitWrapper primaryLabel="Group room"><GroupsView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/group" element={<Navigate to="/groups" replace />} />
                 <Route path="/checkpoints" element={<ProtectedRoute><AppShell><CheckpointsView /></AppShell></ProtectedRoute>} />
                 <Route path="/workspace" element={<ProtectedRoute><AppShell><WorkspaceView /></AppShell></ProtectedRoute>} />
                 <Route path="/canvas/:artifactId" element={<ProtectedRoute><AppShell><CanvasPanel /></AppShell></ProtectedRoute>} />
-                <Route path="/agents" element={<ProtectedRoute><AppShell><AgentsList /></AppShell></ProtectedRoute>} />
-                <Route path="/agents/:id" element={<ProtectedRoute><AppShell><AgentDetail /></AppShell></ProtectedRoute>} />
-                <Route path="/settings" element={<Navigate to="/settings/appearance" replace />} />
+                <Route path="/agents" element={<ProtectedRoute><AppShell><AgentsRosterRoute /></AppShell></ProtectedRoute>} />
+                <Route path="/agents/:id" element={<ProtectedRoute><AppShell><AgentRoomRoute /></AppShell></ProtectedRoute>} />
+                <Route path="/settings" element={<SettingsIndexRedirect />} />
                 <Route path="/settings/agents" element={<ProtectedRoute><AppShell><AgentsList /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/agents/:id" element={<ProtectedRoute><AppShell><AgentDetail /></AppShell></ProtectedRoute>} />
                 <Route path="/settings/general" element={<ProtectedRoute><AppShell><GeneralSettings /></AppShell></ProtectedRoute>} />

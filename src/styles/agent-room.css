@@ -1,0 +1,1725 @@
+/* ==========================================================================
+ * AGENT PERSONAL ROOMS & MINDS ROSTER GALLERY (`AgentRoomView`, `AgentsRosterView`)
+ *
+ * Canonical beta.14 calm editorial surface blended with the 1-bit iMessage
+ * identity plate (`AgentIdentityCard`) and Sketchbook replay lightbox.
+ *
+ * Strict scoping:
+ *   - Every rule is anchored under `[data-luca-shell] .poly-agent-room` or
+ *     `[data-luca-shell] .poly-agents-roster` so Classic shell is untouched.
+ *   - Zero hardcoded dark rgba values on Paper (uses `--mn-*` tokens).
+ *   - Zero left-side colored accent borders (hairlines only).
+ *   - Zero "serif" substring in class names (protects `SketchbookCormorant`
+ *     plate titles from legacy heading overrides).
+ * ========================================================================== */
+
+/* ── Shared Scroll Canvas ────────────────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room,
+[data-luca-shell] .poly-agents-roster {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-reading);
+  -webkit-font-smoothing: antialiased;
+}
+
+[data-luca-shell] .poly-agent-room__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 36px 80px;
+}
+
+[data-luca-shell] .poly-agents-roster__inner {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 36px 36px 80px;
+}
+
+/* ── Quiet Focus Rings (matches desktop monochrome focus language) ───────── */
+[data-luca-shell] .poly-agent-room :focus-visible,
+[data-luca-shell] .poly-agents-roster :focus-visible {
+  outline: 1.5px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
+}
+
+/* ── Room Masthead (matches beta.14 `mac-agent.jpg` + `01-their-page-top`) ─ */
+[data-luca-shell] .poly-agent-room__masthead {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+[data-luca-shell] .poly-agent-room__avatar {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+[data-luca-shell] .poly-agent-room__avatar-glyph {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #08090b;
+  color: #ecebe8;
+  border: 1px solid hsl(var(--mn-ink) / 0.16);
+  display: grid;
+  place-items: center;
+  padding: 17px;
+  box-sizing: border-box;
+}
+
+[data-luca-shell] .poly-agent-room__head-meta {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-luca-shell] .poly-agent-room__name {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: clamp(1.75rem, 2.4vw, 2.125rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.028em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-reading);
+  font-size: 0.84375rem;
+  line-height: 1.38;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--mn-ink-faint) / 0.72);
+  flex: none;
+}
+
+[data-luca-shell] .poly-agent-room__status-dot[data-state="working"] {
+  background: hsl(var(--mn-ink));
+  box-shadow: 0 0 0 3px hsl(var(--mn-ink) / 0.14);
+}
+
+[data-luca-shell] .poly-agent-room__status-dot[data-state="errored"] {
+  background: hsl(var(--destructive));
+}
+
+[data-luca-shell] .poly-agent-room__submeta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-reading);
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__sep {
+  opacity: 0.5;
+  user-select: none;
+}
+
+[data-luca-shell] .poly-agent-room__head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Buttons: quiet hairline secondary & solid primary ink pill */
+[data-luca-shell] .poly-agent-room__btn,
+[data-luca-shell] .poly-agents-roster__btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-ink) / 0.025);
+  color: hsl(var(--mn-ink) / 0.9);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.006em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 90ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__btn:hover,
+[data-luca-shell] .poly-agents-roster__btn:hover {
+  background: hsl(var(--mn-ink) / 0.065);
+  border-color: hsl(var(--mn-ink) / 0.24);
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__btn:active,
+[data-luca-shell] .poly-agents-roster__btn:active {
+  transform: scale(0.975);
+}
+
+[data-luca-shell] .poly-agent-room__btn[data-active="true"] {
+  background: hsl(var(--mn-ink) / 0.09);
+  border-color: hsl(var(--mn-ink) / 0.26);
+  color: hsl(var(--mn-ink));
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__btn,
+:root:not(.dark)[data-luca-shell] .poly-agents-roster__btn {
+  background: hsl(var(--mn-surface));
+  border-color: hsl(var(--mn-ink) / 0.14);
+  box-shadow: 0 1px 1.5px hsl(var(--mn-ink) / 0.045);
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__btn:hover,
+:root:not(.dark)[data-luca-shell] .poly-agents-roster__btn:hover {
+  background: hsl(var(--mn-raised));
+  border-color: hsl(var(--mn-ink) / 0.24);
+}
+
+[data-luca-shell] .poly-agent-room__btn--primary,
+[data-luca-shell] .poly-agents-roster__btn--primary {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  padding: 0 16px;
+}
+
+[data-luca-shell] .poly-agent-room__btn--primary:hover,
+[data-luca-shell] .poly-agents-roster__btn--primary:hover {
+  background: hsl(var(--mn-ink) / 0.88);
+  border-color: hsl(var(--mn-ink) / 0.88);
+  color: hsl(var(--mn-surface));
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__btn--primary,
+:root:not(.dark)[data-luca-shell] .poly-agents-roster__btn--primary {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  box-shadow: 0 1px 2px hsl(var(--mn-ink) / 0.16);
+}
+
+[data-luca-shell] .poly-agent-room__btn--sm {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font-size: 0.75rem;
+}
+
+[data-luca-shell] .poly-agent-room__btn--ghost,
+:root:not(.dark)[data-luca-shell] .poly-agent-room__btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  box-shadow: none;
+}
+
+[data-luca-shell] .poly-agent-room__btn--ghost:hover,
+:root:not(.dark)[data-luca-shell] .poly-agent-room__btn--ghost:hover {
+  border-color: transparent;
+  background: hsl(var(--mn-ink) / 0.05);
+  color: hsl(var(--mn-ink));
+}
+
+@media (max-width: 767px) {
+  [data-luca-shell] .poly-agent-room__btn--split {
+    display: none;
+  }
+
+  [data-luca-shell] .poly-agent-room__tabs {
+    padding-right: 28px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
+  }
+}
+
+/* ── Sub-Tabs (hairline baseline, instant client switch) ─────────────────── */
+[data-luca-shell] .poly-agent-room__tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 24px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.095);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-luca-shell] .poly-agent-room__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+[data-luca-shell] .poly-agent-room__tab {
+  appearance: none;
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 10px 1px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 130ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__tab:hover {
+  color: hsl(var(--mn-ink) / 0.82);
+}
+
+[data-luca-shell] .poly-agent-room__tab[aria-selected="true"] {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__tab[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__tab-count {
+  font-family: var(--font-mono-shell);
+  font-size: 0.65625rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+[data-luca-shell] .poly-agent-room__tab[aria-selected="true"] .poly-agent-room__tab-count {
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Front-Page 2-Column Editorial Spread ────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) 320px;
+  gap: 36px;
+  align-items: start;
+  margin-top: 28px;
+}
+
+[data-luca-shell] .poly-agent-room__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+[data-luca-shell] .poly-agent-room__side {
+  min-width: 0;
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* ── Inline `<NAME> IS ASKING` Box (matches `mac-agent.jpg`, uniform hairline) */
+[data-luca-shell] .poly-agent-room__asking {
+  border: 0.5px solid hsl(var(--mn-ink) / 0.13);
+  border-radius: 12px;
+  padding: 16px 18px 15px;
+  background: hsl(var(--mn-ink) / 0.018);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__asking {
+  background: hsl(var(--mn-ink) / 0.02);
+  border-color: hsl(var(--mn-ink) / 0.12);
+}
+
+[data-luca-shell] .poly-agent-room__asking-eyebrow {
+  font-family: var(--font-mono-shell);
+  font-size: 0.65625rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__asking-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+[data-luca-shell] .poly-agent-room__asking-icon {
+  flex: none;
+  margin-top: 2px;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__asking-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-agent-room__asking-q {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.45;
+  color: hsl(var(--mn-ink) / 0.95);
+}
+
+[data-luca-shell] .poly-agent-room__asking-ctx {
+  margin: 3px 0 0;
+  font-size: 0.78125rem;
+  line-height: 1.4;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__asking-time {
+  flex: none;
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__asking-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-left: 26px;
+}
+
+/* ── Bio & EXPLORING ─────────────────────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-luca-shell] .poly-agent-room__bio {
+  margin: 0;
+  max-width: 58ch;
+  font-family: var(--font-reading);
+  font-size: 1rem;
+  line-height: 1.56;
+  letter-spacing: var(--type-body-tracking, 0em);
+  color: hsl(var(--mn-ink) / 0.9);
+}
+
+[data-luca-shell] .poly-agent-room__exploring {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.84375rem;
+  line-height: 1.48;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__exploring-label {
+  font-family: var(--font-mono-shell);
+  font-size: 0.65625rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+  flex: none;
+}
+
+/* ── Section Headers & Inline Switches ───────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+[data-luca-shell] .poly-agent-room__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+[data-luca-shell] .poly-agent-room__section-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: -0.016em;
+  line-height: 1.25;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__see-all {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--font-reading);
+  font-size: 0.8125rem;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__see-all:hover {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-luca-shell] .poly-agent-room__switch-btn {
+  appearance: none;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: 0.78125rem;
+  font-weight: 450;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__switch-btn:hover {
+  color: hsl(var(--mn-ink) / 0.85);
+}
+
+[data-luca-shell] .poly-agent-room__switch-btn[aria-pressed="true"] {
+  border-color: hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-ink) / 0.04);
+  color: hsl(var(--mn-ink));
+  font-weight: 500;
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__switch-btn[aria-pressed="true"] {
+  background: hsl(var(--mn-surface));
+  border-color: hsl(var(--mn-ink) / 0.14);
+  box-shadow: 0 1px 1.5px hsl(var(--mn-ink) / 0.04);
+}
+
+[data-luca-shell] .poly-agent-room__switch-count {
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+/* ── `Made by <Name>` 4-Up Wall & 3-Up Full Gallery ──────────────────────── */
+[data-luca-shell] .poly-agent-room__wall {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+[data-luca-shell] .poly-agent-room__wall--full {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+[data-luca-shell] .poly-agent-room__work {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-agent-room__work-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  background: hsl(var(--mn-ink) / 0.032);
+  display: grid;
+  place-items: center;
+  transition:
+    border-color 150ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__work:hover .poly-agent-room__work-frame {
+  border-color: hsl(var(--mn-ink) / 0.24);
+  transform: translateY(-1px);
+}
+
+[data-luca-shell] .poly-agent-room__work-frame--dark {
+  background: #0b0c10;
+  border-color: hsl(var(--mn-ink) / 0.14);
+}
+
+[data-luca-shell] .poly-agent-room__work-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+[data-luca-shell] .poly-agent-room__work-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+[data-luca-shell] .poly-agent-room__work-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+[data-luca-shell] .poly-agent-room__work-doc {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__work-kind-tag {
+  position: absolute;
+  bottom: 6px;
+  right: 7px;
+  font-family: var(--font-mono-shell);
+  font-size: 0.5625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: hsl(var(--mn-surface) / 0.78);
+  color: hsl(var(--mn-ink-muted));
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12);
+  backdrop-filter: blur(6px);
+}
+
+[data-luca-shell] .poly-agent-room__work-frame--dark .poly-agent-room__work-kind-tag {
+  background: rgb(10 11 14 / 0.72);
+  color: #d8dadf;
+  border-color: rgb(255 255 255 / 0.14);
+}
+
+[data-luca-shell] .poly-agent-room__work-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-agent-room__work-title {
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.008em;
+  color: hsl(var(--mn-ink) / 0.94);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Cormorant Garamond ONLY on Sketchbook gallery plate titles (no "serif" in class name!) */
+[data-luca-shell] .poly-agent-room__plate-title {
+  font-family: 'SketchbookCormorant', 'Newsreader', Georgia, serif;
+  font-size: 1.1875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.005em;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-agent-room__plate-note {
+  margin: 4px 0 0;
+  font-family: 'SketchbookCormorant', 'Newsreader', Georgia, serif;
+  font-style: italic;
+  font-size: 0.96875rem;
+  line-height: 1.42;
+  color: hsl(var(--mn-ink-muted));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+[data-luca-shell] .poly-agent-room__work-meta {
+  font-family: var(--font-reading);
+  font-size: 0.71875rem;
+  line-height: 1.3;
+  color: hsl(var(--mn-ink-faint));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Notebook Entries (clean hairlines, click to expand) ─────────────────── */
+[data-luca-shell] .poly-agent-room__list {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-luca-shell] .poly-agent-room__entry {
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08);
+  padding: 14px 0;
+}
+
+[data-luca-shell] .poly-agent-room__entry:first-child {
+  border-top: none;
+  padding-top: 4px;
+}
+
+[data-luca-shell] .poly-agent-room__entry-btn {
+  appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-luca-shell] .poly-agent-room__entry-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+[data-luca-shell] .poly-agent-room__entry-title {
+  font-family: var(--font-ui);
+  font-size: 0.90625rem;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.008em;
+  color: hsl(var(--mn-ink) / 0.95);
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__entry-btn:hover .poly-agent-room__entry-title {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__entry-date {
+  flex: none;
+  font-family: var(--font-reading);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__entry-body {
+  margin: 0;
+  max-width: 62ch;
+  font-family: var(--font-reading);
+  font-size: 0.84375rem;
+  line-height: 1.58;
+  color: hsl(var(--mn-ink-muted));
+  white-space: pre-wrap;
+}
+
+[data-luca-shell] .poly-agent-room__entry-body--clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+}
+
+[data-luca-shell] .poly-agent-room__entry-tag {
+  font-family: var(--font-mono-shell);
+  font-size: 0.625rem;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: hsl(var(--mn-ink-ghost));
+  margin-left: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__inline-cta {
+  appearance: none;
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  padding: 6px 2px 2px;
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-reading);
+  font-size: 0.8125rem;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__inline-cta:hover {
+  color: hsl(var(--mn-ink));
+}
+
+/* ── `Days` Continuity Timeline (matches `02-their-page-lower-1440-night`) ─ */
+[data-luca-shell] .poly-agent-room__handoff {
+  border: 0.5px solid hsl(var(--mn-ink) / 0.11);
+  border-radius: 10px;
+  background: hsl(var(--mn-ink) / 0.016);
+  overflow: hidden;
+}
+
+[data-luca-shell] .poly-agent-room__handoff-trigger {
+  appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__handoff-trigger:hover {
+  background: hsl(var(--mn-ink) / 0.03);
+}
+
+[data-luca-shell] .poly-agent-room__handoff-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink) / 0.94);
+}
+
+[data-luca-shell] .poly-agent-room__handoff-sub {
+  margin: 2px 0 0;
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__handoff-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.78125rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__handoff-body {
+  padding: 0 16px 14px;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.07);
+  padding-top: 12px;
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.58;
+  color: hsl(var(--mn-ink-muted));
+  max-width: 62ch;
+}
+
+[data-luca-shell] .poly-agent-room__day-group {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+[data-luca-shell] .poly-agent-room__day-heading {
+  margin: 0 0 6px;
+  font-family: var(--font-mono-shell);
+  font-size: 0.625rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__day-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 0;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
+}
+
+[data-luca-shell] .poly-agent-room__day-row:last-child {
+  border-bottom: none;
+}
+
+[data-luca-shell] .poly-agent-room__day-row--link {
+  appearance: none;
+  width: 100%;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-luca-shell] .poly-agent-room__day-row--link:hover .poly-agent-room__day-label {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__day-icon {
+  flex: none;
+  margin-top: 2px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__day-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-agent-room__day-label {
+  font-size: 0.84375rem;
+  line-height: 1.4;
+  color: hsl(var(--mn-ink) / 0.88);
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__day-origin {
+  font-size: 0.71875rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__day-time {
+  flex: none;
+  font-family: var(--font-mono-shell);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+  margin-top: 1px;
+}
+
+/* ── Right Sticky Column: Turning Over & Presence Register ───────────────── */
+[data-luca-shell] .poly-agent-room__side-block {
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-luca-shell] .poly-agent-room__side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__side-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__side-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-reading);
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 120ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__side-link:hover {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__belief-list {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-luca-shell] .poly-agent-room__belief-row {
+  padding: 9px 0;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-luca-shell] .poly-agent-room__belief-row:first-child {
+  padding-top: 0;
+}
+
+[data-luca-shell] .poly-agent-room__belief-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+[data-luca-shell] .poly-agent-room__belief-text {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.48;
+  color: hsl(var(--mn-ink) / 0.84);
+}
+
+[data-luca-shell] .poly-agent-room__belief-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-luca-shell] .poly-agent-room__belief-domain {
+  font-family: var(--font-mono-shell);
+  font-size: 0.6125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+/* Quiet 10-cell horizontal belief / turning-over meter (R16) */
+[data-luca-shell] .poly-agent-room__meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+[data-luca-shell] .poly-agent-room__meter-cell {
+  width: 6px;
+  height: 4px;
+  border-radius: 1px;
+  background: hsl(var(--mn-ink) / 0.11);
+}
+
+[data-luca-shell] .poly-agent-room__meter-cell[data-lit="true"] {
+  background: hsl(var(--mn-ink) / 0.64);
+}
+
+/* Presence & channels register */
+[data-luca-shell] .poly-agent-room__register {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-luca-shell] .poly-agent-room__reg-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
+  font-size: 0.78125rem;
+}
+
+[data-luca-shell] .poly-agent-room__reg-row:last-child {
+  border-bottom: none;
+}
+
+[data-luca-shell] .poly-agent-room__reg-dt {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.75rem;
+}
+
+[data-luca-shell] .poly-agent-room__reg-dd {
+  margin: 0;
+  font-family: var(--font-mono-shell);
+  font-size: 0.71875rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink) / 0.88);
+  text-align: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-luca-shell] .poly-agent-room__linked-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green-accent, hsl(145 28% 54%));
+  flex: none;
+}
+
+[data-luca-shell] .poly-agent-room__post-excerpt {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  background: hsl(var(--mn-ink) / 0.018);
+  font-size: 0.78125rem;
+  line-height: 1.48;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__privacy-note {
+  margin: 2px 0 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+/* ── Honest Quiet Empty States ───────────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__empty,
+[data-luca-shell] .poly-agents-roster__empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.075);
+  font-size: 0.84375rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__empty-text {
+  margin: 0;
+}
+
+/* ── Full Tab Pages (Sketchbook, Builds, Writing, Memory, Configure) ─────── */
+[data-luca-shell] .poly-agent-room__tab-page {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+[data-luca-shell] .poly-agent-room__tab-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+[data-luca-shell] .poly-agent-room__tab-heading {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__tab-sub {
+  margin: 4px 0 0;
+  font-size: 0.84375rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__memory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+[data-luca-shell] .poly-agent-room__stat-strip {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 28px;
+  padding: 14px 0 18px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.09);
+}
+
+[data-luca-shell] .poly-agent-room__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-luca-shell] .poly-agent-room__stat-value {
+  font-family: var(--font-ui);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__stat-label {
+  font-family: var(--font-mono-shell);
+  font-size: 0.625rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__configure-wrap {
+  margin-top: 16px;
+}
+
+[data-luca-shell] .poly-agent-room__configure-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.11);
+  border-radius: 10px;
+  background: hsl(var(--mn-ink) / 0.018);
+  font-size: 0.84375rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Studio Chat Slot Inside SketchbookLightbox ──────────────────────────── */
+[data-luca-shell] .poly-agent-room__studio-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  height: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-reading);
+}
+
+[data-luca-shell] .poly-agent-room__studio-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  opacity: 0.84;
+}
+
+[data-luca-shell] .poly-agent-room__studio-form {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__studio-input {
+  width: 100%;
+  min-height: 74px;
+  resize: vertical;
+  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: inherit;
+  padding: 9px 11px;
+  font-family: var(--font-reading);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+[data-luca-shell] .poly-agent-room__studio-chat .poly-agent-room__btn--primary {
+  background: var(--sb-glass-active-bg, hsl(var(--mn-ink)));
+  border-color: var(--sb-glass-active-bg, hsl(var(--mn-ink)));
+  color: var(--sb-glass-active-ink, hsl(var(--mn-surface)));
+}
+
+/* ── Narrow-Screen ID Card Modal & Offline Build Preview Modal ───────────── */
+[data-luca-shell] .poly-agent-room.poly-agent-room--modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  background: rgb(6 7 10 / 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room.poly-agent-room--modal {
+  background: rgb(20 21 25 / 0.42);
+}
+
+[data-luca-shell] .poly-agent-room__modal-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 368px;
+  padding: 18px 20px 20px;
+  border-radius: 14px;
+  background: hsl(var(--mn-surface));
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  box-shadow: 0 24px 64px -16px rgb(0 0 0 / 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+[data-luca-shell] .poly-agent-room__modal-sheet--wide {
+  max-width: 640px;
+  align-items: stretch;
+}
+
+[data-luca-shell] .poly-agent-room__modal-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-luca-shell] .poly-agent-room__modal-title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__modal-close {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+[data-luca-shell] .poly-agent-room__modal-close:hover {
+  background: hsl(var(--mn-ink) / 0.07);
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__code-preview {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  background: hsl(var(--mn-ink) / 0.025);
+  font-family: var(--font-mono-shell);
+  font-size: 0.78125rem;
+  line-height: 1.58;
+  color: hsl(var(--mn-ink) / 0.9);
+  overflow-x: auto;
+  max-height: 55vh;
+  white-space: pre-wrap;
+}
+
+/* ── Loading & Missing Room States ───────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0;
+}
+
+[data-luca-shell] .poly-agent-room__skel-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: hsl(var(--mn-ink) / 0.06);
+  width: 48%;
+}
+
+/* ── Responsive Narrow-Screen Collapse (< 960px) ─────────────────────────── */
+[data-luca-shell] .poly-agent-room__mobile-card-bar {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  [data-luca-shell] .poly-agent-room__wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  [data-luca-shell] .poly-agent-room__inner,
+  [data-luca-shell] .poly-agents-roster__inner {
+    padding: 24px 20px 64px;
+  }
+
+  [data-luca-shell] .poly-agent-room__spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  [data-luca-shell] .poly-agent-room__side {
+    position: static;
+  }
+
+  [data-luca-shell] .poly-agent-room__head-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  [data-luca-shell] .poly-agent-room__mobile-card-bar {
+    display: inline-flex;
+  }
+
+  [data-luca-shell] .poly-agent-room__memory-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 780px) {
+  [data-luca-shell] .poly-agent-room__wall--full {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+
+@media (max-width: 520px) {
+  [data-luca-shell] .poly-agent-room__wall--full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+ * ROSTER GALLERY (`AgentsRosterView` at `/agents`)
+ * Calm 4:5 archival identity cards with crisp 1-bit 7x7 glyph plate
+ * ========================================================================== */
+
+[data-luca-shell] .poly-agents-roster__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.09);
+}
+
+[data-luca-shell] .poly-agents-roster__title {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: clamp(1.625rem, 2.2vw, 2rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.026em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agents-roster__subtitle {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agents-roster__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-luca-shell] .poly-agents-roster__filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 18px;
+}
+
+[data-luca-shell] .poly-agents-roster__filter-btn {
+  appearance: none;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 0.5px solid transparent;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: 0.78125rem;
+  font-weight: 450;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-luca-shell] .poly-agents-roster__filter-btn:hover {
+  color: hsl(var(--mn-ink) / 0.85);
+}
+
+[data-luca-shell] .poly-agents-roster__filter-btn[aria-pressed="true"] {
+  border-color: hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-ink) / 0.04);
+  color: hsl(var(--mn-ink));
+  font-weight: 500;
+}
+
+[data-luca-shell] .poly-agents-roster__grid {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+[data-luca-shell] .poly-agents-roster__card {
+  appearance: none;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12);
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.018);
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  aspect-ratio: 4 / 5;
+  transition:
+    border-color 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agents-roster__card {
+  background: hsl(var(--mn-surface));
+  border-color: hsl(var(--mn-ink) / 0.12);
+  box-shadow: 0 1px 2px hsl(var(--mn-ink) / 0.04);
+}
+
+[data-luca-shell] .poly-agents-roster__card:hover {
+  border-color: hsl(var(--mn-ink) / 0.28);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px -18px rgb(0 0 0 / 0.55);
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agents-roster__card:hover {
+  box-shadow: 0 12px 28px -16px hsl(var(--mn-ink) / 0.18);
+}
+
+/* Monochrome 1-bit 7×7 seal plate inside the 4:5 roster card */
+[data-luca-shell] .poly-agents-roster__plate {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 0;
+  border-radius: 8px;
+  background: #08090b;
+  color: #ecebe8;
+  border: 0.5px solid rgb(236 235 232 / 0.14);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgb(236 235 232 / 0.08) 0%, transparent 62%);
+}
+
+[data-luca-shell] .poly-agents-roster__plate-ring {
+  position: absolute;
+  width: 68%;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 0.5px dashed rgb(236 235 232 / 0.18);
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-agents-roster__plate-ring--outer {
+  width: 82%;
+  border-style: solid;
+  border-color: rgb(236 235 232 / 0.07);
+}
+
+[data-luca-shell] .poly-agents-roster__glyph {
+  position: relative;
+  z-index: 1;
+  width: 42%;
+  max-width: 88px;
+  aspect-ratio: 1 / 1;
+  display: block;
+  filter: drop-shadow(0 0 10px rgb(8 9 11 / 0.95));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-luca-shell] .poly-agents-roster__card:hover .poly-agents-roster__glyph {
+  transform: scale(1.03);
+}
+
+[data-luca-shell] .poly-agents-roster__plate-top {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  right: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono-shell);
+  font-size: 0.5625rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgb(236 235 232 / 0.52);
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-agents-roster__imsg-tag {
+  padding: 1.5px 5px;
+  border-radius: 3px;
+  background: rgb(236 235 232 / 0.12);
+  color: #ecebe8;
+  font-size: 0.53125rem;
+  letter-spacing: 0.08em;
+}
+
+[data-luca-shell] .poly-agents-roster__plate-foot {
+  position: absolute;
+  bottom: 7px;
+  left: 9px;
+  right: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono-shell);
+  font-size: 0.5625rem;
+  letter-spacing: 0.07em;
+  color: rgb(236 235 232 / 0.44);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+[data-luca-shell] .poly-agents-roster__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 3px 2px;
+}
+
+[data-luca-shell] .poly-agents-roster__card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agents-roster__name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-agents-roster__name {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: -0.014em;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-agents-roster__state {
+  flex: none;
+  font-family: var(--font-mono-shell);
+  font-size: 0.65625rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agents-roster__state[data-state="working"] {
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agents-roster__role {
+  margin: 0;
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-luca-shell] .poly-agents-roster__counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.075);
+  font-family: var(--font-mono-shell);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Reduced Motion ──────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-luca-shell] .poly-agent-room__btn,
+  [data-luca-shell] .poly-agents-roster__btn,
+  [data-luca-shell] .poly-agent-room__work-frame,
+  [data-luca-shell] .poly-agents-roster__card,
+  [data-luca-shell] .poly-agents-roster__glyph {
+    transition: none !important;
+    transform: none !important;
+  }
+}
