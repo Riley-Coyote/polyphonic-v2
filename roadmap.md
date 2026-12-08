@@ -12,3 +12,9 @@
 - [x] Run focused validation tests and verify the page and function responses.
 - [x] Deploy imessage-account-link and check its live CORS, authentication, and validation responses.
 - [x] Publish and verify /link-imessage on polyphonic.chat.
+
+# iMessage Polyphonic bridge
+
+- [x] Add the isolated five-action bridge with shared-secret authentication and strictly scoped memory access.
+- [x] Test validation, ranking, capture/correction rules, and optional-layer failures.
+- [x] Deploy only imessage-polyphonic-bridge and verify live authentication/method responses.
