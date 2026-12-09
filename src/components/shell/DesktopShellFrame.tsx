@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
@@ -37,13 +37,68 @@ export function DesktopShellFrame({
 }: DesktopShellFrameProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const railOpen = useSidebarStore((s) => s.visible);
+  const setRailVisible = useSidebarStore((s) => s.setVisible);
   const toggleRail = useSidebarStore((s) => s.toggle);
+  const splitEnabled = useShellStore((s) => s.split.enabled);
   const stepHistory = useShellStore((s) => s.stepHistory);
   const historyIndex = useShellStore((s) => s.historyIndex);
   const historyLen = useShellStore((s) => s.historyEntries.length);
+  const prevSplitRef = useRef(splitEnabled);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useShellTabSync();
+
+  // Auto-collapse the 220px context rail when entering desktop split view so
+  // both conversation panes keep full reading measure (matching Mac beta.14).
+  useEffect(() => {
+    const wasSplit = prevSplitRef.current;
+    prevSplitRef.current = splitEnabled;
+    if (!isMobile && !wasSplit && splitEnabled) {
+      setRailVisible(false);
+    }
+  }, [isMobile, splitEnabled, setRailVisible]);
+
+  // Track iOS Safari visualViewport while the software keyboard is open so the
+  // composer stays docked directly above the keys without stacking the tab bar.
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el) return;
+    if (!isMobile || typeof window === 'undefined' || !window.visualViewport) {
+      el.style.removeProperty('--poly-vvh');
+      el.style.removeProperty('--poly-vv-top');
+      setKeyboardOpen(false);
+      return;
+    }
+    const vv = window.visualViewport;
+    let baseline = Math.max(window.innerHeight, vv.height);
+    const sync = () => {
+      const nextHeight = Math.round(vv.height);
+      const nextTop = Math.max(0, Math.round(vv.offsetTop));
+      if (window.innerHeight > baseline) baseline = window.innerHeight;
+      const open = baseline - vv.height > 120;
+      if (!open && nextHeight > 0) baseline = Math.max(window.innerHeight, nextHeight);
+      el.style.setProperty('--poly-vvh', `${nextHeight}px`);
+      el.style.setProperty('--poly-vv-top', `${nextTop}px`);
+      setKeyboardOpen(open);
+    };
+    const onOrientation = () => {
+      baseline = window.innerHeight;
+      sync();
+    };
+    sync();
+    vv.addEventListener('resize', sync, { passive: true });
+    vv.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('orientationchange', onOrientation, { passive: true });
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+      window.removeEventListener('orientationchange', onOrientation);
+      el.style.removeProperty('--poly-vvh');
+      el.style.removeProperty('--poly-vv-top');
+    };
+  }, [isMobile]);
 
   // Global shell shortcuts matching desktop (adapted cleanly for browser)
   useEffect(() => {
@@ -115,10 +170,12 @@ export function DesktopShellFrame({
 
   return (
     <div
+      ref={shellRef}
       className="poly-shell app-shell"
       data-desktop-shell="true"
       data-rail-open={railOpen ? 'true' : 'false'}
       data-mobile={isMobile ? 'true' : undefined}
+      data-keyboard-open={isMobile && keyboardOpen ? 'true' : undefined}
       data-interface-mode={interfaceMode}
     >
       {!isMobile ? <ShellBackdrop /> : null}

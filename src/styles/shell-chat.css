@@ -1437,9 +1437,43 @@
   :root[data-luca-shell] .poly-shell .cmp-input {
     font-size: 1rem !important;
   }
-  :root[data-luca-shell] .poly-shell[data-mobile="true"] .input-zone,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-view {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    background: hsl(var(--mn-surface)) !important;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-header,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-agent-selector-mobile {
+    display: none !important;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-view:not(.chat-view--empty) .input-zone {
+    position: absolute !important;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 12;
+    background: transparent !important;
+    border: none !important;
+    overflow: visible;
+    pointer-events: none;
+    padding: 0 12px 6px !important;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-view:not(.chat-view--empty) .input-zone > :not(.luca-scroll-edge) {
+    position: relative;
+    z-index: 1;
+    pointer-events: auto;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-view:not(.chat-view--empty) .input-zone .luca-scroll-edge {
+    --edge-box-top: 90px;
+    inset: -44px 0 0 0;
+  }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-empty-composer {
-    padding-bottom: 10px !important;
+    padding-bottom: 6px !important;
   }
 }
 

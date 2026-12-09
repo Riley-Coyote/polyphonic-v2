@@ -3091,7 +3091,7 @@ export default function ChatView() {
   }, [isMobile, isDesktopShell, isEmpty, hasOlderMessages, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
-  const showDesktopThreadChrome = isDesktopShell && !isMobile;
+  const showDesktopThreadChrome = isDesktopShell;
 
   return isEmpty ? (
       /* ═══ LANDING STATE — centered, minimal, alive ═══ */

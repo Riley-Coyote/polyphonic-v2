@@ -1119,7 +1119,7 @@
   [data-luca-shell] .poly-mnemos-detail-col {
     position: sticky;
     top: 12px;
-    max-height: calc(100vh - 76px);
+    max-height: calc(100dvh - 76px);
     overflow-y: auto;
     padding-bottom: 32px;
     scrollbar-width: none;

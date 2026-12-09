@@ -605,7 +605,7 @@ html[data-luca-shell] {
     left: 50%;
     right: auto;
     transform: translateX(-50%);
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
     white-space: nowrap;
   }
 }

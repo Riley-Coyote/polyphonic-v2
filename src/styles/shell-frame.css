@@ -1740,6 +1740,19 @@
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell[data-mobile="true"] {
     background: hsl(var(--mn-surface));
+    height: var(--poly-vvh, 100dvh);
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] {
+    position: fixed;
+    top: var(--poly-vv-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--poly-vvh, 100dvh);
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .poly-mobile-tabbar,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-launcher,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-fab {
+    display: none !important;
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-shell-row {
     padding: 0;
