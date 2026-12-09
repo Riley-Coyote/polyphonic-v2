@@ -8,7 +8,7 @@ export type PaletteId = DarkPaletteId | LightPaletteId;
 export type FrameMaterial = 'solid' | 'glass';
 export type GlassBackdropId = 'dusk' | 'ocean' | 'orbital' | 'mist';
 export type EmptyCenterpiece = 'orb' | 'eyes';
-export type EmptyStageBg = 'liquid' | 'contours' | 'quiet';
+export type EmptyStageBg = 'horizon' | 'liquid' | 'contours' | 'quiet';
 
 export interface PaletteDefinition {
   id: PaletteId;
@@ -44,24 +44,24 @@ export const DARK_PALETTES: Record<DarkPaletteId, PaletteDefinition> = {
   'vitesse-black': {
     id: 'vitesse-black',
     label: 'Black',
-    note: 'True black frame with lifted quiet surface',
+    note: 'True black frame with lifted obsidian surface and crisp neutral ink',
     isDark: true,
     vars: {
       '--mn-floor': '0 0% 0%',
-      '--mn-recess': '0 0% 1.6%',
-      '--mn-surface': '0 0% 2.4%',
-      '--mn-raised': '0 0% 4.7%',
-      '--mn-hover': '0 0% 8.2%',
+      '--mn-recess': '220 12% 1.6%',
+      '--mn-surface': '220 9% 2.6%',
+      '--mn-raised': '220 7% 5.3%',
+      '--mn-hover': '220 6% 8.8%',
       '--mn-glass': '0 0% 0%',
-      '--mn-border': '40 4.1% 14.3%',
-      '--mn-border-strong': '40 4% 29.4%',
-      '--mn-ink': '44 12% 84%',
-      '--mn-ink-muted': '40 5% 63%',
-      '--mn-ink-faint': '40 4% 50%',
-      '--mn-ink-ghost': '40 3.5% 35%',
-      '--mn-focus': '40 4% 50%',
+      '--mn-border': '220 5.5% 14.5%',
+      '--mn-border-strong': '220 5% 23%',
+      '--mn-ink': '220 10% 95.3%',
+      '--mn-ink-muted': '220 4% 70.5%',
+      '--mn-ink-faint': '220 3% 54.5%',
+      '--mn-ink-ghost': '220 2.5% 38.5%',
+      '--mn-focus': '220 3% 54.5%',
     },
-    preview: { frame: '#000000', card: '#060606', ink: '#dbd7ca', muted: '#9c9990' },
+    preview: { frame: '#000000', card: '#060708', ink: '#f1f2f5', muted: '#b1b4b9' },
   },
   void: {
     id: 'void',
@@ -70,18 +70,18 @@ export const DARK_PALETTES: Record<DarkPaletteId, PaletteDefinition> = {
     isDark: true,
     vars: {
       '--mn-floor': '0 0% 0%',
-      '--mn-recess': '240 12% 1%',
-      '--mn-surface': '240 9% 2.2%',
-      '--mn-raised': '240 7% 3.5%',
-      '--mn-hover': '240 5% 6.5%',
+      '--mn-recess': '240 20% 1%',
+      '--mn-surface': '240 9.1% 2.2%',
+      '--mn-raised': '240 6.7% 2.9%',
+      '--mn-hover': '240 4.8% 4.1%',
       '--mn-glass': '0 0% 0%',
-      '--mn-border': '220 5.6% 10.5%',
-      '--mn-border-strong': '220 4% 17%',
-      '--mn-ink': '210 11% 93%',
-      '--mn-ink-muted': '210 2.5% 71%',
-      '--mn-ink-faint': '200 1.5% 53%',
-      '--mn-ink-ghost': '210 1.5% 39%',
-      '--mn-focus': '200 1.5% 53%',
+      '--mn-border': '220 5.7% 10.4%',
+      '--mn-border-strong': '220 3.8% 15.5%',
+      '--mn-ink': '210 11.1% 92.9%',
+      '--mn-ink-muted': '210 2.7% 71.4%',
+      '--mn-ink-faint': '200 1.2% 52.7%',
+      '--mn-ink-ghost': '210 1% 38.8%',
+      '--mn-focus': '200 1.2% 52.7%',
     },
     preview: { frame: '#000000', card: '#050506', ink: '#ebedef', muted: '#b4b6b8' },
   },
@@ -96,16 +96,16 @@ export const DARK_PALETTES: Record<DarkPaletteId, PaletteDefinition> = {
       '--mn-surface': '0 0% 9%',
       '--mn-raised': '0 0% 12.5%',
       '--mn-hover': '0 0% 15.7%',
-      '--mn-glass': '0 0% 6%',
+      '--mn-glass': '0 0% 3.5%',
       '--mn-border': '0 0% 16.9%',
       '--mn-border-strong': '0 0% 22%',
-      '--mn-ink': '45 14% 95%',
-      '--mn-ink-muted': '45 4% 76%',
-      '--mn-ink-faint': '50 3.5% 58%',
-      '--mn-ink-ghost': '0 1% 44%',
-      '--mn-focus': '50 3.5% 58%',
+      '--mn-ink': '0 0% 95%',
+      '--mn-ink-muted': '0 0% 75%',
+      '--mn-ink-faint': '0 0% 57.6%',
+      '--mn-ink-ghost': '0 0% 43.5%',
+      '--mn-focus': '0 0% 57.6%',
     },
-    preview: { frame: '#0e0e0e', card: '#171717', ink: '#f4f3f0', muted: '#c4c3bf' },
+    preview: { frame: '#0e0e0e', card: '#171717', ink: '#f2f2f2', muted: '#bfbfbf' },
   },
   graphite: {
     id: 'graphite',
@@ -113,16 +113,16 @@ export const DARK_PALETTES: Record<DarkPaletteId, PaletteDefinition> = {
     note: 'Balanced deep slate for long sessions',
     isDark: true,
     vars: {
-      '--mn-floor': '240 7.7% 5.1%',
-      '--mn-recess': '240 6% 4.1%',
+      '--mn-floor': '240 7.1% 5.5%',
+      '--mn-recess': '240 4.8% 4.1%',
       '--mn-surface': '240 5.9% 6.7%',
-      '--mn-raised': '240 4.8% 8.6%',
-      '--mn-hover': '240 5.9% 10.6%',
-      '--mn-glass': '240 7% 5%',
-      '--mn-border': '240 2.9% 14.5%',
+      '--mn-raised': '240 4.6% 8.6%',
+      '--mn-hover': '240 5.9% 10%',
+      '--mn-glass': '240 8.3% 4.7%',
+      '--mn-border': '240 2.7% 14.5%',
       '--mn-border-strong': '240 2.9% 20.6%',
-      '--mn-ink': '240 14% 92.7%',
-      '--mn-ink-muted': '240 2.7% 62.5%',
+      '--mn-ink': '240 13.5% 92.7%',
+      '--mn-ink-muted': '240 2.6% 62.5%',
       '--mn-ink-faint': '240 2.2% 55.1%',
       '--mn-ink-ghost': '240 2.6% 37.5%',
       '--mn-focus': '240 2.2% 55.1%',
@@ -140,7 +140,7 @@ export const DARK_PALETTES: Record<DarkPaletteId, PaletteDefinition> = {
       '--mn-surface': '210 3.6% 11%',
       '--mn-raised': '210 2.1% 18.4%',
       '--mn-hover': '210 1.8% 22%',
-      '--mn-glass': '210 5% 6%',
+      '--mn-glass': '210 10% 3.9%',
       '--mn-border': '216 5.6% 17.5%',
       '--mn-border-strong': '216 4.5% 21.8%',
       '--mn-ink': '0 0% 94.9%',
@@ -160,14 +160,14 @@ export const LIGHT_PALETTES: Record<LightPaletteId, PaletteDefinition> = {
     note: 'Soft daylight sheet on stone recess',
     isDark: false,
     vars: {
-      '--mn-floor': '36 8% 95.2%',
-      '--mn-recess': '36 7% 91%',
-      '--mn-surface': '40 28% 98.8%',
-      '--mn-raised': '36 9% 94.5%',
-      '--mn-hover': '36 8% 92.6%',
-      '--mn-glass': '36 8% 93.8%',
-      '--mn-border': '36 8% 90.8%',
-      '--mn-border-strong': '36 8% 83.5%',
+      '--mn-floor': '30 18.2% 95.7%',
+      '--mn-recess': '40 13.6% 91.4%',
+      '--mn-surface': '40 33.3% 98.2%',
+      '--mn-raised': '36 17.2% 94.3%',
+      '--mn-hover': '45 10.5% 92.5%',
+      '--mn-glass': '45 12.5% 93.7%',
+      '--mn-border': '48 11.1% 91.2%',
+      '--mn-border-strong': '36 12.5% 84.3%',
       '--mn-ink': '230 12.5% 9.4%',
       '--mn-ink-muted': '223.6 8.3% 26.1%',
       '--mn-ink-faint': '224 7.3% 40.6%',
@@ -201,24 +201,24 @@ export const LIGHT_PALETTES: Record<LightPaletteId, PaletteDefinition> = {
   'warm-paper': {
     id: 'warm-paper',
     label: 'Studio Paper',
-    note: 'Slightly deeper contrast on cool linen',
+    note: 'Slightly deeper contrast on neutral stone linen',
     isDark: false,
     vars: {
-      '--mn-floor': '38 14% 94%',
-      '--mn-recess': '38 12% 89.2%',
-      '--mn-surface': '40 28% 97.6%',
-      '--mn-raised': '38 14% 92.8%',
-      '--mn-hover': '38 11% 90.8%',
-      '--mn-glass': '38 12% 92%',
-      '--mn-border': '38 10% 87.5%',
-      '--mn-border-strong': '36 10% 79%',
+      '--mn-floor': '36 6% 94.2%',
+      '--mn-recess': '36 6% 89.6%',
+      '--mn-surface': '38 14% 98.2%',
+      '--mn-raised': '36 6% 93%',
+      '--mn-hover': '36 5% 91%',
+      '--mn-glass': '36 6% 92.2%',
+      '--mn-border': '36 6% 87.8%',
+      '--mn-border-strong': '36 6% 79.5%',
       '--mn-ink': '225 14% 10%',
       '--mn-ink-muted': '222 9% 25%',
       '--mn-ink-faint': '220 7% 39%',
       '--mn-ink-ghost': '220 5% 52%',
       '--mn-focus': '220 7% 39%',
     },
-    preview: { frame: '#e6e3dd', card: '#faf9f6', ink: '#16181d', muted: '#3a3e46' },
+    preview: { frame: '#e5e3df', card: '#fbfaf9', ink: '#16181d', muted: '#3a3e46' },
   },
 };
 
@@ -240,10 +240,10 @@ export const GLASS_BACKDROPS: Array<{
   swatch: string;
 }> = [
   {
-    id: 'dusk',
-    label: 'Dusk',
+    id: 'orbital',
+    label: 'Orbital',
     swatch:
-      'radial-gradient(ellipse 95% 65% at 72% 24%, rgba(238, 198, 174, 0.92), transparent 68%), radial-gradient(ellipse 80% 60% at 20% 22%, rgba(208, 176, 162, 0.72), transparent 66%), linear-gradient(180deg, #b69488 0%, #7c5952 46%, #312427 100%)',
+      'radial-gradient(ellipse 95% 62% at 38% 18%, rgba(108, 158, 218, 0.88), transparent 66%), radial-gradient(ellipse 75% 55% at 82% 76%, rgba(146, 178, 218, 0.36), transparent 65%), linear-gradient(180deg, #162844 0%, #0e1a2e 52%, #070b14 100%)',
   },
   {
     id: 'ocean',
@@ -252,25 +252,33 @@ export const GLASS_BACKDROPS: Array<{
       'radial-gradient(ellipse 92% 64% at 68% 22%, rgba(190, 212, 232, 0.9), transparent 68%), radial-gradient(ellipse 75% 58% at 18% 30%, rgba(130, 160, 186, 0.75), transparent 65%), linear-gradient(180deg, #91a9bf 0%, #4e6982 48%, #182330 100%)',
   },
   {
-    id: 'orbital',
-    label: 'Orbital',
-    swatch:
-      'radial-gradient(ellipse 95% 62% at 38% 18%, rgba(102, 152, 208, 0.88), transparent 66%), radial-gradient(ellipse 75% 55% at 84% 72%, rgba(188, 168, 146, 0.45), transparent 65%), linear-gradient(180deg, #1b3150 0%, #101e33 52%, #080d16 100%)',
-  },
-  {
     id: 'mist',
     label: 'Silver Mist',
     swatch:
       'radial-gradient(ellipse 90% 62% at 32% 20%, rgba(226, 228, 234, 0.88), transparent 66%), radial-gradient(ellipse 80% 56% at 78% 72%, rgba(110, 116, 126, 0.72), transparent 68%), linear-gradient(180deg, #b5b9c2 0%, #656a74 50%, #1d1f24 100%)',
   },
+  {
+    id: 'dusk',
+    label: 'Twilight',
+    swatch:
+      'radial-gradient(ellipse 74% 52% at 72% 84%, rgba(138, 126, 206, 0.56), transparent 68%), radial-gradient(ellipse 60% 46% at 22% 28%, rgba(76, 118, 196, 0.62), transparent 66%), linear-gradient(180deg, #0d1528 0%, #192342 48%, #2d294a 80%, #17162a 100%)',
+  },
 ];
 
-const STORAGE_KEY = 'polyphonic:theme-v2';
-const FOUC_CACHE_KEY = 'polyphonic-theme-cache';
-const EMPTY_STAGE_BG_KEY = 'polyphonic:emptyStageBg';
+export const THEME_STORAGE_KEY = 'polyphonic:theme-v2';
+export const LEGACY_THEME_STORAGE_KEY = 'polyphonic-desktop-theme-v1';
+export const THEME_FOUC_CACHE_KEY = 'polyphonic-theme-cache';
+export const EMPTY_STAGE_BG_KEY = 'polyphonic:emptyStageBg';
+export const THEME_SCHEMA_VERSION = 3;
 
 function isEmptyStageBg(value: unknown): value is EmptyStageBg {
-  return value === 'liquid' || value === 'contours' || value === 'quiet';
+  return value === 'horizon' || value === 'liquid' || value === 'contours' || value === 'quiet';
+}
+
+function normalizePersistedStageBg(value: unknown): EmptyStageBg | null {
+  if (!isEmptyStageBg(value)) return null;
+  // Migrate yesterday's Turing 'liquid' default to the new Optical Horizon stage.
+  return value === 'liquid' ? 'horizon' : value;
 }
 
 interface PersistedTheme {
@@ -281,6 +289,7 @@ interface PersistedTheme {
   backdrop: GlassBackdropId;
   emptyCenterpiece: EmptyCenterpiece;
   emptyStageBg: EmptyStageBg;
+  schemaVersion?: number;
 }
 
 const DEFAULT_THEME: PersistedTheme = {
@@ -288,21 +297,35 @@ const DEFAULT_THEME: PersistedTheme = {
   darkPalette: 'vitesse-black',
   lightPalette: 'paper',
   frame: 'solid',
-  backdrop: 'dusk',
-  emptyCenterpiece: 'orb',
-  emptyStageBg: 'liquid',
+  backdrop: 'orbital',
+  emptyCenterpiece: 'eyes',
+  emptyStageBg: 'horizon',
+  schemaVersion: THEME_SCHEMA_VERSION,
 };
 
-function readPersisted(): PersistedTheme {
+export function readPersistedTheme(): PersistedTheme {
   try {
-    const dedicatedBg = localStorage.getItem(EMPTY_STAGE_BG_KEY);
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const dedicatedBg = normalizePersistedStageBg(localStorage.getItem(EMPTY_STAGE_BG_KEY));
+    const raw =
+      localStorage.getItem(THEME_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
     if (!raw) {
-      return isEmptyStageBg(dedicatedBg)
+      return dedicatedBg
         ? { ...DEFAULT_THEME, emptyStageBg: dedicatedBg }
         : DEFAULT_THEME;
     }
     const parsed = JSON.parse(raw) as Partial<PersistedTheme>;
+    const parsedBg = normalizePersistedStageBg(parsed.emptyStageBg);
+    const isCurrentSchema = parsed.schemaVersion === THEME_SCHEMA_VERSION;
+    const rawBackdrop =
+      parsed.backdrop && GLASS_BACKDROPS.some((b) => b.id === parsed.backdrop)
+        ? parsed.backdrop
+        : DEFAULT_THEME.backdrop;
+    // Migrate unversioned pre-v3 persisted default 'dusk' (brown backdrop) to 'orbital',
+    // while preserving explicit user selections once saved under v3.
+    const migratedBackdrop =
+      !isCurrentSchema && rawBackdrop === 'dusk' ? 'orbital' : rawBackdrop;
+
     return {
       mode: parsed.mode === 'system' || parsed.mode === 'dark' || parsed.mode === 'light'
         ? parsed.mode
@@ -316,17 +339,11 @@ function readPersisted(): PersistedTheme {
       frame: parsed.frame === 'glass' || parsed.frame === 'solid'
         ? parsed.frame
         : DEFAULT_THEME.frame,
-      backdrop: parsed.backdrop && GLASS_BACKDROPS.some((b) => b.id === parsed.backdrop)
-        ? parsed.backdrop
-        : DEFAULT_THEME.backdrop,
-      emptyCenterpiece: parsed.emptyCenterpiece === 'eyes' || parsed.emptyCenterpiece === 'orb'
-        ? parsed.emptyCenterpiece
-        : DEFAULT_THEME.emptyCenterpiece,
-      emptyStageBg: isEmptyStageBg(dedicatedBg)
-        ? dedicatedBg
-        : isEmptyStageBg(parsed.emptyStageBg)
-          ? parsed.emptyStageBg
-          : DEFAULT_THEME.emptyStageBg,
+      backdrop: migratedBackdrop,
+      // Particle sphere is retired in Desktop Shell; always resolve to companion presence.
+      emptyCenterpiece: 'eyes',
+      emptyStageBg: dedicatedBg ?? parsedBg ?? DEFAULT_THEME.emptyStageBg,
+      schemaVersion: THEME_SCHEMA_VERSION,
     };
   } catch {
     return DEFAULT_THEME;
@@ -335,11 +352,13 @@ function readPersisted(): PersistedTheme {
 
 function writePersisted(next: PersistedTheme, activePalette: PaletteDefinition) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const payload: PersistedTheme = { ...next, schemaVersion: THEME_SCHEMA_VERSION };
+    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(payload));
     localStorage.setItem(EMPTY_STAGE_BG_KEY, next.emptyStageBg);
     localStorage.setItem(
-      FOUC_CACHE_KEY,
+      THEME_FOUC_CACHE_KEY,
       JSON.stringify({
+        version: THEME_SCHEMA_VERSION,
         isDark: activePalette.isDark,
         theme: activePalette.id,
         frame: next.frame,
@@ -461,7 +480,7 @@ interface ThemeStoreState extends PersistedTheme {
   init: () => () => void;
 }
 
-const initial = readPersisted();
+const initial = readPersistedTheme();
 const initialPalette = resolveActivePalette(initial);
 
 export const useThemeStore = create<ThemeStoreState>((set, get) => {

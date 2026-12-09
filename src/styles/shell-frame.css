@@ -21,6 +21,7 @@
   padding: 0 !important;
   gap: 0 !important;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: hsl(var(--mn-floor));
   isolation: isolate;
 }
@@ -74,11 +75,10 @@
 
 :root[data-luca-shell] .poly-shell-backdrop[data-backdrop="dusk"] .poly-shell-backdrop__scene {
   background:
-    radial-gradient(ellipse 95% 58% at 72% 10%, rgba(244, 204, 180, 0.96), transparent 64%),
-    radial-gradient(ellipse 78% 55% at 14% 12%, rgba(222, 188, 174, 0.88), transparent 60%),
-    radial-gradient(ellipse 65% 55% at 6% 52%, rgba(176, 128, 114, 0.86), transparent 64%),
-    radial-gradient(ellipse 100% 48% at 52% 68%, rgba(128, 86, 78, 0.92), transparent 72%),
-    linear-gradient(180deg, #cbb0a4 0%, #926c62 34%, #4f3a3c 68%, #221b1e 100%);
+    radial-gradient(ellipse 88% 50% at 30% 10%, rgba(76, 118, 196, 0.72), transparent 64%),
+    radial-gradient(ellipse 72% 48% at 80% 18%, rgba(98, 104, 178, 0.56), transparent 62%),
+    radial-gradient(ellipse 96% 44% at 52% 90%, rgba(138, 126, 206, 0.54), transparent 64%),
+    linear-gradient(180deg, #0d1528 0%, #192342 48%, #2d294a 80%, #17162a 100%);
 }
 
 :root[data-luca-shell] .poly-shell-backdrop[data-backdrop="ocean"] .poly-shell-backdrop__scene {
@@ -92,7 +92,7 @@
 :root[data-luca-shell] .poly-shell-backdrop[data-backdrop="orbital"] .poly-shell-backdrop__scene {
   background:
     radial-gradient(ellipse 92% 48% at 38% 10%, rgba(114, 166, 224, 0.86), transparent 62%),
-    radial-gradient(ellipse 68% 48% at 86% 14%, rgba(212, 188, 162, 0.56), transparent 62%),
+    radial-gradient(ellipse 68% 48% at 86% 14%, rgba(146, 178, 218, 0.42), transparent 62%),
     radial-gradient(ellipse 62% 56% at 8% 54%, rgba(72, 124, 184, 0.84), transparent 64%),
     radial-gradient(ellipse 95% 42% at 52% 96%, rgba(132, 182, 230, 0.78), transparent 60%),
     linear-gradient(180deg, #1b314e 0%, #102036 46%, #18304d 80%, #0b1320 100%);
@@ -165,9 +165,9 @@
 }
 
 :root[data-luca-shell][data-luca-frame-glass="backdrop"].dark {
-  --luca-frame-ink: rgb(250 248 243 / 0.96);
-  --luca-frame-muted: rgb(250 248 243 / 0.76);
-  --luca-frame-faint: rgb(250 248 243 / 0.56);
+  --luca-frame-ink: rgb(245 246 248 / 0.96);
+  --luca-frame-muted: rgb(245 246 248 / 0.76);
+  --luca-frame-faint: rgb(245 246 248 / 0.56);
   --luca-frame-plate: rgb(255 255 255 / 0.1);
 }
 
@@ -603,7 +603,7 @@
 
 :root[data-luca-shell][data-luca-frame-glass="backdrop"].dark .luca-shell-avatar {
   background: rgb(255 255 255 / 0.18);
-  color: rgb(250 248 243 / 0.96);
+  color: rgb(245 246 248 / 0.96);
 }
 
 :root[data-luca-shell] .luca-shell-avatar:hover {
@@ -722,7 +722,10 @@
     14px 0 36px -10px hsl(var(--mn-ink) / 0.2);
 }
 
-/* Calibrated rail tone wash: 0.2 dark / 0.15 Paper (down from 0.28) */
+/* Desktop beta.14 WP-34 Rail Tone (desktop/src/app/shell/shell-rail.css:497-516):
+ * One quiet step toward the floor inside the one-card: by night black at 20%
+ * over the card (rgb 7 against the page's 9), by day Paper's recess at 15%.
+ * Cleared while peeking so the peeking rail paints as a single card of its own. */
 :root[data-luca-shell] .poly-rail-inner {
   position: relative;
   display: flex;
@@ -734,6 +737,10 @@
 
 :root[data-luca-shell]:not(.dark) .poly-rail-inner {
   background: hsl(var(--mn-recess) / 0.15);
+}
+
+:root[data-luca-shell] .poly-rail-slot[data-peek="true"] .poly-rail-inner {
+  background: transparent;
 }
 
 /* Crisp 0.5px inset hairline separating the rail from main content */
@@ -912,10 +919,10 @@
   color: hsl(var(--mn-ink-muted));
 }
 
-/* Approved circular glass well around 18px AgentDendrite marks (20px total) */
+/* Approved circular glass well around 18px AgentDendrite marks (20px total, cool optical neutral) */
 :root[data-luca-shell] .luca-agent-dendrite:not(.luca-agent-dendrite--original) {
-  background: #121114;
-  border: 1px solid rgba(236, 232, 224, 0.08);
+  background: #0d0e11;
+  border: 1px solid hsl(var(--mn-ink) / 0.09);
   border-radius: 50%;
   box-sizing: border-box;
   display: grid;
@@ -1719,7 +1726,7 @@
     0 10px 26px -6px hsl(var(--mn-ink) / 0.16) !important;
 }
 
-/* Mobile shell collapses the desktop L-frame chrome */
+/* Mobile shell collapses the desktop L-frame chrome & enforces Apple iOS 44pt HIG */
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-shell-row {
     padding: 0;
@@ -1740,11 +1747,84 @@
     width: 100vw !important;
     max-width: 100vw !important;
   }
+  /* Preserve full 44×44pt Apple HIG touch target on mobile */
   :root[data-luca-shell] .luca-guide-launcher,
   :root[data-luca-shell] .luca-guide-fab {
     bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
     right: 14px !important;
-    width: 40px !important;
-    height: 40px !important;
+    width: 44px !important;
+    height: 44px !important;
+  }
+  /* iOS Safari HIG: >=16px (1rem) on touch text inputs prevents viewport auto-zoom */
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] textarea {
+    font-size: 1rem;
+  }
+
+  /* Retokenize MobileAppBar & MobileNavDrawer for Black & Paper parity + 44pt touch targets */
+  :root[data-luca-shell] .mobile-app-bar {
+    display: flex;
+    background: hsl(var(--mn-surface));
+    color: hsl(var(--mn-ink));
+    border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
+  }
+  :root[data-luca-shell] .mobile-bar-button {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    color: hsl(var(--mn-ink-muted));
+  }
+  :root[data-luca-shell] .mobile-bar-button:hover,
+  :root[data-luca-shell] .mobile-bar-button:focus-visible {
+    color: hsl(var(--mn-ink));
+    background: hsl(var(--mn-ink) / 0.06);
+  }
+  :root[data-luca-shell] .mobile-bar-button:active {
+    background: hsl(var(--mn-ink) / 0.1);
+  }
+  :root[data-luca-shell] .mobile-bar-dot {
+    background: hsl(var(--mn-signal));
+    box-shadow: 0 0 0 3px hsl(var(--mn-surface));
+  }
+  :root[data-luca-shell] .mobile-bar-title-main {
+    font-family: var(--font-ui);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .mobile-bar-title-sub,
+  :root[data-luca-shell] .mobile-bar-agent-surface {
+    color: hsl(var(--mn-ink-faint));
+  }
+  :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header {
+    min-height: 44px;
+    background: hsl(var(--mn-ink) / 0.05);
+    border-color: hsl(var(--mn-ink) / 0.085);
+    color: hsl(var(--mn-ink));
+    font-family: var(--font-ui);
+  }
+  :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header:hover,
+  :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header.open {
+    background: hsl(var(--mn-ink) / 0.085);
+    border-color: hsl(var(--mn-ink) / 0.14);
+  }
+  :root[data-luca-shell] .poly-mobile-head-btn {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 999px !important;
+  }
+  :root[data-luca-shell] .mobile-nav-backdrop {
+    display: block;
+    background: rgb(0 0 0 / 0.54);
+  }
+  :root[data-luca-shell]:not(.dark) .mobile-nav-backdrop {
+    background: hsl(var(--mn-ink) / 0.16);
+  }
+  :root[data-luca-shell] .mobile-nav-drawer {
+    display: flex;
+    background: hsl(var(--mn-surface));
+    border-right: 0.5px solid hsl(var(--mn-ink) / 0.08);
+    box-shadow: 24px 0 72px rgb(0 0 0 / 0.52);
+  }
+  :root[data-luca-shell]:not(.dark) .mobile-nav-drawer {
+    box-shadow: 20px 0 56px -12px hsl(var(--mn-ink) / 0.22);
   }
 }

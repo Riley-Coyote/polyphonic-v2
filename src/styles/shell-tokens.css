@@ -6,20 +6,20 @@
  * ========================================================================== */
 
 :root[data-luca-shell] {
-  /* Default Vitesse Black bare HSL triplets (overridden live by themeStore) */
+  /* Default Black bare HSL triplets (overridden live by themeStore) — zero brown cast */
   --mn-floor: 0 0% 0%;
-  --mn-recess: 0 0% 1.6%;
-  --mn-surface: 0 0% 2.4%;
-  --mn-raised: 0 0% 4.7%;
-  --mn-hover: 0 0% 8.2%;
+  --mn-recess: 220 12% 1.6%;
+  --mn-surface: 220 9% 2.6%;
+  --mn-raised: 220 7% 5.3%;
+  --mn-hover: 220 6% 8.8%;
   --mn-glass: 0 0% 0%;
-  --mn-border: 40 4.1% 14.3%;
-  --mn-border-strong: 40 4% 29.4%;
-  --mn-ink: 44 12% 84%;
-  --mn-ink-muted: 40 5% 63%;
-  --mn-ink-faint: 40 4% 50%;
-  --mn-ink-ghost: 40 3.5% 35%;
-  --mn-focus: 40 4% 50%;
+  --mn-border: 220 5.5% 14.5%;
+  --mn-border-strong: 220 5% 23%;
+  --mn-ink: 220 10% 95.3%;
+  --mn-ink-muted: 220 4% 70.5%;
+  --mn-ink-faint: 220 3% 54.5%;
+  --mn-ink-ghost: 220 2.5% 38.5%;
+  --mn-focus: 220 3% 54.5%;
 
   /* Action blue & quiet unread slate */
   --mn-act: 210.1 100% 52%;
@@ -214,14 +214,19 @@
   --green-bg: hsl(145 28% 54% / 0.1);
   --green-border: hsl(145 28% 54% / 0.24);
 
-  /* Complete Composer material token remapping (dark & light adaptive) */
-  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 3.5%, hsl(var(--mn-raised)));
+  /* Clean dark-mode neutral RGB overrides (prevents legacy warm 220,219,216 leak from index.css) */
+  --neutral-rgb: 226, 228, 233;
+  --neutral-bright-rgb: 242, 243, 246;
+  --neutral-accent: #8a8d94;
+
+  /* Complete Composer material token remapping (dark & light adaptive, matching composer-states.css:351) */
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
   --cmp-ink: hsl(var(--mn-ink) / 0.94);
   --cmp-ink-muted: hsl(var(--mn-ink-muted));
   --cmp-ink-faint: hsl(var(--mn-ink-faint));
   --cmp-ink-ghost: hsl(var(--mn-ink-ghost));
-  --cmp-fill: color-mix(in srgb, var(--composer-glass) 78%, transparent);
-  --cmp-fill-focus: color-mix(in srgb, var(--composer-glass) 90%, transparent);
+  --cmp-fill: color-mix(in srgb, var(--composer-glass) 70%, transparent);
+  --cmp-fill-focus: color-mix(in srgb, var(--composer-glass) 76%, transparent);
   --cmp-hairline: hsl(var(--mn-ink) / 0.08);
   --cmp-hairline-strong: hsl(var(--mn-ink) / 0.15);
   --cmp-plate-hover: hsl(var(--mn-ink) / 0.06);
@@ -315,10 +320,10 @@
   --surface-4: hsl(var(--mn-raised));
   --surface-5: hsl(var(--mn-hover));
   --input-bg: hsl(var(--mn-raised));
-  --composer-glass: rgb(255 255 255 / 0.9);
-  --cmp-fill: rgb(255 255 255 / 0.88);
-  --cmp-fill-focus: rgb(255 255 255 / 0.96);
-  --cmp-lit-edge: inset 0 1px 0 rgb(255 255 255 / 0.95);
+  --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
+  --cmp-fill: color-mix(in srgb, var(--composer-glass) 76%, transparent);
+  --cmp-fill-focus: color-mix(in srgb, var(--composer-glass) 88%, transparent);
+  --cmp-lit-edge: none;
   --cmp-well-bg: hsl(var(--mn-raised));
   --cmp-well-lip: hsl(var(--mn-ink) / 0.08);
 
@@ -605,6 +610,39 @@ html[data-luca-shell] {
   }
 }
 
+/* Native macOS / iOS chrome discipline: zero tap-flash, non-selectable UI chrome,
+ * strictly selectable reading prose & form fields (conversation-shell.css:363-380). */
+:root[data-luca-shell] .poly-shell {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-luca-shell] .poly-shell :is(
+  button,
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  .poly-seg-track,
+  .poly-rail-inner,
+  .poly-mobile-tabbar
+) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-luca-shell] .poly-shell :is(
+  .msg-content,
+  .luca-reading,
+  .poly-agent-prose,
+  .poly-user-bubble,
+  pre,
+  code,
+  input,
+  textarea
+) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-luca-shell] *,
   :root[data-luca-shell] *::before,
@@ -618,6 +656,7 @@ html[data-luca-shell] {
   :root[data-luca-shell] .poly-backdrop-swatch,
   :root[data-luca-shell] .poly-shell-backdrop__scene,
   :root[data-luca-shell] .poly-shell-backdrop__veil,
+  :root[data-luca-shell] .poly-horizon-canvas,
   :root[data-luca-shell] .poly-topo-canvas {
     animation: none !important;
     transition: none !important;

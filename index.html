@@ -66,7 +66,7 @@
       html.light, html.light body { background: #eceae6; }
       html[data-shell="classic"], html[data-shell="classic"] body, html[data-shell="classic"] .boot-shell { background: #08080a; }
       body {
-        color: rgba(244, 243, 240, 0.93);
+        color: rgba(243, 244, 246, 0.94);
         font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -102,7 +102,7 @@
         font-weight: 400;
         letter-spacing: 0.08em;
         text-transform: uppercase;
-        color: rgba(178, 176, 172, 0.56);
+        color: rgba(166, 170, 178, 0.58);
       }
       html.light .boot-tagline { color: rgba(21, 22, 27, 0.54); }
       @keyframes bootFadeIn {
@@ -145,6 +145,11 @@
             return;
           }
           var cached = JSON.parse(raw);
+          if (!cached || cached.version !== 3) {
+            localStorage.removeItem('polyphonic-theme-cache');
+            root.classList.add('dark');
+            return;
+          }
           var isDark = cached.isDark !== false;
           root.classList.add(isDark ? 'dark' : 'light');
           root.style.colorScheme = isDark ? 'dark' : 'light';

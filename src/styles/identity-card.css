@@ -279,7 +279,7 @@
   flex: none;
   border-radius: 6px;
   background-color: #08090b;
-  color: #ecebe8;
+  color: #eef0f4;
   display: grid;
   place-items: center;
   padding: 8px;
@@ -420,9 +420,9 @@
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  border: 0.5px solid rgb(236 235 232 / 0.22);
+  border: 0.5px solid rgb(238 240 244 / 0.22);
   background: rgb(10 11 14 / 0.68);
-  color: #ecebe8;
+  color: #eef0f4;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   display: inline-flex;

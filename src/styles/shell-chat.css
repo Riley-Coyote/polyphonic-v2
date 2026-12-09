@@ -195,7 +195,8 @@
   }
 }
 
-/* ── Empty Stage Canvases (Turing black liquid + Topo contours) ──────── */
+/* ── Empty Stage Canvases (Optical Horizon caustics + Topo contours) ─── */
+:root[data-luca-shell] .poly-horizon-canvas,
 :root[data-luca-shell] .poly-turing-canvas,
 :root[data-luca-shell] .poly-topo-canvas {
   position: absolute;
@@ -209,6 +210,10 @@
 }
 
 /* Quietly dim the empty-stage field while the person is writing */
+:root[data-luca-shell] .chat-view--empty:focus-within .poly-horizon-canvas {
+  opacity: 0.74;
+}
+
 :root[data-luca-shell] .chat-view--empty:focus-within .poly-turing-canvas {
   opacity: 0.52;
 }
@@ -228,42 +233,48 @@
   padding-bottom: 18px !important;
 }
 
-/* Daylight print trim for particle orb canvas on Paper */
-:root[data-luca-shell]:not(.dark) .chat-empty-hero canvas {
+/* Daylight print trim ONLY for legacy ExpressiveField canvases, never Luca's obsidian eyes */
+:root[data-luca-shell]:not(.dark) .chat-empty-hero canvas:not(.poly-eyes-drop__canvas) {
   filter: invert(1) hue-rotate(180deg) saturate(0.32) contrast(1.42) brightness(0.84);
 }
 
-/* Minimal desktop-style blinking obsidian ink-drop avatar */
+/* Desktop FirstMessageEyes pure matte obsidian ink-drop avatar (firstMessageView.css:80) */
 :root[data-luca-shell] .poly-eyes-drop {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 21%;
-  padding-top: 4%;
+  padding-top: 2%;
   border-radius: 999px;
-  background: radial-gradient(circle at 50% 18%, #101116 0%, #020203 72%);
+  background: radial-gradient(circle at 50% 24%, #0b0d12 0%, #020304 78%);
   border: none;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.2),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.05),
-    0 14px 36px rgb(0 0 0 / 0.62);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.09),
+    0 12px 32px -8px rgb(0 0 0 / 0.62);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-eyes-drop {
-  background: radial-gradient(circle at 50% 18%, #1d1f26 0%, #0d0e12 78%);
+  background: radial-gradient(circle at 50% 24%, #171920 0%, #090a0e 82%);
   border: none;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.22),
-    0 2px 6px hsl(var(--mn-ink) / 0.16),
-    0 14px 32px -6px hsl(var(--mn-ink) / 0.26);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
+    0 2px 5px hsl(var(--mn-ink) / 0.14),
+    0 12px 28px -6px hsl(var(--mn-ink) / 0.22);
+}
+
+:root[data-luca-shell] .poly-eyes-drop__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 :root[data-luca-shell] .poly-eyes-drop__eye {
   width: 10.5%;
   height: 17.5%;
   border-radius: 999px;
-  background: #f5f3ee;
+  background: rgb(238 242 248);
   transform-origin: center;
   animation: polyEyeBlink 5.4s ease-in-out infinite;
 }
@@ -673,6 +684,25 @@
   row-gap: 0 !important;
   grid-template-areas: "add field send" !important;
   grid-template-columns: 34px minmax(0, 1fr) 34px !important;
+}
+
+/* Empty-stage 46px capsule keeps desktop's exact borderless, shadowless frosted
+ * material (composer-states.css:337-360, Oct 27 ruling: zero outline in any state)
+ * so first-send glides into the bottom dock with zero border/shadow snap. */
+:root[data-luca-shell] .poly-shell .chat-view--empty .cmp-pill,
+:root[data-luca-shell] .poly-shell .chat-view--empty .cmp-pill:hover,
+:root[data-luca-shell] .poly-shell .chat-view--empty .cmp-pill:focus-within {
+  background: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
+  background-color: color-mix(in srgb, var(--composer-glass) 78%, transparent) !important;
+  box-shadow: none !important;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .chat-view--empty .cmp-pill,
+:root[data-luca-shell]:not(.dark) .poly-shell .chat-view--empty .cmp-pill:hover,
+:root[data-luca-shell]:not(.dark) .poly-shell .chat-view--empty .cmp-pill:focus-within {
+  background: color-mix(in srgb, var(--composer-glass) 76%, transparent) !important;
+  background-color: color-mix(in srgb, var(--composer-glass) 76%, transparent) !important;
+  box-shadow: none !important;
 }
 
 /* Without leading '+' control (e.g. Observer alcove / connected chat) */
@@ -1221,6 +1251,7 @@
   :root[data-luca-shell] .poly-eyes-drop__eye {
     animation: none;
   }
+  :root[data-luca-shell] .poly-horizon-canvas,
   :root[data-luca-shell] .poly-turing-canvas,
   :root[data-luca-shell] .poly-topo-canvas,
   :root[data-luca-shell] .poly-day-pill,
@@ -1261,14 +1292,33 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     margin-right: 6px;
-    border-radius: 8px;
+    border-radius: 10px;
     border: none;
     background: hsl(var(--mn-ink) / 0.06);
     color: hsl(var(--mn-ink));
     cursor: pointer;
+  }
+  /* Apple iOS HIG 44×44pt hit-boxes on compact visual controls inside mobile composer */
+  :root[data-luca-shell] .poly-shell .cmp-lead,
+  :root[data-luca-shell] .poly-shell .cmp-send,
+  :root[data-luca-shell] .poly-shell .cmp-bar button {
+    position: relative;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-lead::after,
+  :root[data-luca-shell] .poly-shell .cmp-send::after,
+  :root[data-luca-shell] .poly-shell .cmp-bar button::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
   }
   :root[data-luca-shell] .poly-shell .chat-message-column {
     padding: 14px 16px 24px !important;

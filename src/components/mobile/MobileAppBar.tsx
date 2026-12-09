@@ -12,6 +12,7 @@ import { useMobileShellStore } from '@/stores/mobileShellStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { shouldShowStudioNavigation } from '@/lib/interfaceMode';
 import { isConnectedChat } from '@/lib/connectedChat';
 
@@ -99,8 +100,14 @@ export default function MobileAppBar() {
   const activeChatTarget: ChatTarget = classicChatActive
     ? { kind: 'model', id: selectedChatModel }
     : { kind: 'agent', id: runtimeAgentId };
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const isEmptyNewChat = isChatSurface && !routeThreadId && messages.length === 0;
   const title = threadMetadataPending ? 'Loading conversation…' : isChatSurface ? (classicChatActive ? getChatModelLabel(selectedChatModel) : activeAgentName) : meta.title;
-  const subtitle = connectedChatActive ? `${selectedChatModel} · connected account` : isChatSurface ? (threadTitle || 'new chat') : meta.subtitle;
+  const subtitle = connectedChatActive
+    ? `${selectedChatModel} · connected account`
+    : isChatSurface
+      ? (isDesktopShell && isEmptyNewChat ? '' : (threadTitle || 'new chat'))
+      : meta.subtitle;
   const showAgentPicker = !!user && !targetLocked && isAgentScopedSurface(location.pathname);
 
   const handleAgentChange = useCallback(async (id: string) => {
@@ -221,7 +228,9 @@ export default function MobileAppBar() {
         ) : (
           <div className="mobile-bar-title-main">{title}</div>
         )}
-        <div className="mobile-bar-title-sub" style={connectedChatActive ? { display: 'block', marginTop: 3 } : undefined}>{subtitle}</div>
+        {subtitle ? (
+          <div className="mobile-bar-title-sub" style={connectedChatActive ? { display: 'block', marginTop: 3 } : undefined}>{subtitle}</div>
+        ) : null}
       </div>
 
       <button

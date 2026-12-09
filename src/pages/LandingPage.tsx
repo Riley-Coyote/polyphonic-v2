@@ -14,6 +14,10 @@ import { ensureGuideSession } from '@/lib/guestChat';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import { useSidebarStore } from '@/stores/sidebarStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useThemeStore } from '@/stores/themeStore';
+import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
+import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
@@ -60,6 +64,9 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const sendGuideMessage = useLucaGuideStore((s) => s.send);
+  const shellVersion = useShellVersionStore((s) => s.version);
+  const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
+  const isDesktopShell = shellVersion === 'desktop';
 
   const [mode, setMode] = useState<Mode>(initialMode);
   const [transitioning, setTransitioning] = useState(false);
@@ -159,11 +166,22 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   return (
     <div
       className={`landing-shell relative h-screen w-screen overflow-hidden${composerLaunching ? ' landing-shell--handoff' : ''}`}
-      style={{ background: 'var(--floor)' }}
+      style={{
+        background: isDesktopShell ? 'hsl(var(--mn-surface))' : 'var(--floor)',
+        height: '100dvh',
+      }}
       data-landing-mode={mode}
       data-field-state={fieldState}
     >
-      <LandingParticleField ref={fieldRef} state={fieldState} cardRef={cardElRef} />
+      {isDesktopShell ? (
+        emptyStageBg === 'horizon' || emptyStageBg === 'liquid' ? (
+          <HorizonStageCanvas />
+        ) : emptyStageBg === 'contours' ? (
+          <TopoContourCanvas strength={1} />
+        ) : null
+      ) : (
+        <LandingParticleField ref={fieldRef} state={fieldState} cardRef={cardElRef} />
+      )}
 
       <Chrome mode={mode} goTo={goTo} />
 

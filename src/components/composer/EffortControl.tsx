@@ -271,7 +271,7 @@ export default function EffortControl({
             className="thinking-effort"
             data-theme={isDark ? 'inverse' : 'paper'}
             style={
-              { '--ink': isDark ? '#f5f3ef' : '#282624' } as React.CSSProperties
+              { '--ink': isDark ? '#f3f4f6' : '#15161b' } as React.CSSProperties
             }
           >
             <div

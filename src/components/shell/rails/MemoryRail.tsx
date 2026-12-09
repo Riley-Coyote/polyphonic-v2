@@ -247,7 +247,9 @@ export function MemoryRail({
                 data-testid="memory-rail-mind-switcher"
               >
                 <span className="poly-mnemos-rail-mind-name">{displayName}</span>
-                <span className="poly-mnemos-rail-mind-state">{stateLine}</span>
+                <span className="poly-mnemos-rail-mind-state">
+                  {stateLine.replace(/(\d+)\s+(min|h|d)\s+ago\b/g, '$1\u00A0$2\u00A0ago')}
+                </span>
                 <ChevronDown
                   size={14}
                   className="poly-mnemos-rail-mind-chev"

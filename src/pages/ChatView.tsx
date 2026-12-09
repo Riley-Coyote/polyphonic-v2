@@ -37,7 +37,7 @@ import { useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
-import { TuringStageCanvas } from '@/components/chat/TuringStageCanvas';
+import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
 import { AgentFace } from '@/components/shell/AgentFace';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
@@ -2979,8 +2979,7 @@ export default function ChatView() {
   const composerCollapsed =
     isMobile && !focused && !input.trim() && pendingAttachments.length === 0 && !attachmentMenuOpen;
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
-  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
-  const emptyStageBg = useThemeStore((s) => s.emptyStageBg ?? 'liquid');
+  const emptyStageBg = useThemeStore((s) => s.emptyStageBg ?? 'horizon');
   const emptyComposerWrapRef = useRef<HTMLDivElement>(null);
   const dockedInputZoneRef = useRef<HTMLDivElement>(null);
   const pendingDropFromBottomRef = useRef<number | null>(null);
@@ -3108,8 +3107,8 @@ export default function ChatView() {
         onDrop={handleDrop}
       >
         {isDesktopShell ? (
-          emptyStageBg === 'liquid' ? (
-            <TuringStageCanvas />
+          emptyStageBg === 'horizon' || emptyStageBg === 'liquid' ? (
+            <HorizonStageCanvas />
           ) : emptyStageBg === 'contours' ? (
             <TopoContourCanvas strength={1} />
           ) : null
@@ -3120,16 +3119,66 @@ export default function ChatView() {
         <div
           className="chat-empty-center flex-1 flex flex-col items-center"
           style={{
-            // Mobile: sphere centered in the full open area, wordmark
-            // centered in the lower half (between sphere center and
-            // composer top). Desktop: keep tightened group layout.
-            justifyContent: isMobile ? 'flex-end' : 'center',
-            paddingTop: isMobile ? 0 : '5vh',
-            paddingBottom: isMobile ? 34 : '5vh',
-            gap: isMobile ? 0 : 22,
+            justifyContent: !isDesktopShell && isMobile ? 'flex-end' : 'center',
+            paddingTop: isMobile ? 0 : isDesktopShell ? '2vh' : '5vh',
+            paddingBottom: isMobile ? (isDesktopShell ? 18 : 34) : isDesktopShell ? '7vh' : '5vh',
+            paddingInline: isDesktopShell ? (isMobile ? 16 : 28) : undefined,
+            gap: !isDesktopShell && isMobile ? 0 : isDesktopShell ? 24 : 22,
           }}
         >
-          {isMobile ? (
+          {isDesktopShell ? (
+            <div
+              className="chat-empty-hero"
+              style={{
+                flex: isMobile ? 1 : undefined,
+                textAlign: 'center',
+                animation: 'viewFadeIn 0.55s var(--ease-out) both',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 14,
+                paddingBottom: isMobile ? '4vh' : 0,
+              }}
+            >
+              <AgentFace
+                id={classicChatActive ? selectedChatModel : activeAgentId}
+                name={currentResponderLabel}
+                size={isMobile ? 64 : 72}
+                variant="hero"
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <h1
+                  style={{
+                    fontSize: isMobile ? '1.4375rem' : '1.625rem',
+                    fontWeight: 600,
+                    letterSpacing: '-0.012em',
+                    lineHeight: isMobile ? '1.875rem' : '2rem',
+                    color: 'hsl(var(--mn-ink))',
+                    fontFamily: 'var(--font-ui)',
+                    margin: 0,
+                  }}
+                >
+                  {currentResponderLabel}
+                </h1>
+                <div
+                  style={{
+                    fontSize: '0.875rem',
+                    lineHeight: '1.25rem',
+                    letterSpacing: '0',
+                    fontFamily: 'var(--font-ui)',
+                    color: 'hsl(var(--mn-ink-muted))',
+                  }}
+                >
+                  {classicChatActive
+                    ? 'Direct model conversation'
+                    : isCustomAgent
+                      ? 'Custom companion · Polyphonic'
+                      : 'Here when you are'}
+                </div>
+              </div>
+            </div>
+          ) : isMobile ? (
             <div
               className="chat-empty-hero"
               style={{
@@ -3141,15 +3190,11 @@ export default function ChatView() {
             >
               {/* Centerpiece optically centered in the upper open area */}
               <div style={{ position: 'absolute', top: '44%', left: '50%', transform: 'translate(-50%, -50%)' }}>
-                {emptyCenterpiece === 'eyes' ? (
-                  <AgentFace id={activeAgentId} name={currentAgentLabel} size={62} variant="hero" />
-                ) : (
-                  <ExpressiveField
-                    size={mobileFieldSize}
-                    state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
-                    shape={heroShape}
-                  />
-                )}
+                <ExpressiveField
+                  size={mobileFieldSize}
+                  state={(dictationListening || focused) ? 'listening' : isStreaming ? 'thinking' : 'idle'}
+                  shape={heroShape}
+                />
               </div>
               {/* Wordmark optically balanced between sphere and composer.
                   For an adopted agent: its name leads, "polyphonic" rests
@@ -3178,25 +3223,6 @@ export default function ChatView() {
                   {heroLabel}
                 </h1>
                 {isCustomAgent && <div className="hero-brandmark hero-brandmark--mobile">polyphonic</div>}
-              </div>
-            </div>
-          ) : emptyCenterpiece === 'eyes' ? (
-            <div className="chat-empty-hero" style={{ textAlign: 'center', animation: 'viewFadeIn 0.6s var(--ease-out) both', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 13 }}>
-              <AgentFace id={activeAgentId} name={currentAgentLabel} size={62} variant="hero" />
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <h1 style={{
-                  fontSize: '1.375rem',
-                  fontWeight: 600,
-                  letterSpacing: '-0.015em',
-                  color: 'hsl(var(--mn-ink))',
-                  fontFamily: 'var(--font-ui)',
-                  margin: 0,
-                }}>
-                  {currentAgentLabel}
-                </h1>
-                <div style={{ fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))' }}>
-                  {isCustomAgent ? 'Custom companion · polyphonic' : 'Here when you are'}
-                </div>
               </div>
             </div>
           ) : (
@@ -3357,10 +3383,9 @@ export default function ChatView() {
             </Composer>
           </div>
 
-          {/* Quiet landing footer — a daily wisdom quote (with its author) on
-              one line, above the local date/time/weather readout. Desktop only:
-              mobile keeps the landing chat-first, with nothing below the composer. */}
-          {!isMobile && (
+          {/* Quiet landing footer — retained only in Classic shell mode.
+              Desktop shell matches desktop FirstMessageView's calm single-focus stage. */}
+          {!isDesktopShell && !isMobile && (
             <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center', maxWidth: 720, width: '100%' }}>
               <LandingAmbient agentId={activeAgentId} />
             </div>

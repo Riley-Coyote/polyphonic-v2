@@ -12,7 +12,6 @@ import {
   useThemeStore,
   type AppearanceMode,
   type DarkPaletteId,
-  type EmptyCenterpiece,
   type EmptyStageBg,
   type FrameMaterial,
   type LightPaletteId,
@@ -171,7 +170,6 @@ export default function AppearanceSettings() {
   const lightPalette = useThemeStore((s) => s.lightPalette);
   const frame = useThemeStore((s) => s.frame);
   const backdrop = useThemeStore((s) => s.backdrop);
-  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
 
   const setMode = useThemeStore((s) => s.setMode);
@@ -180,8 +178,8 @@ export default function AppearanceSettings() {
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
   const setFrame = useThemeStore((s) => s.setFrame);
   const setBackdrop = useThemeStore((s) => s.setBackdrop);
-  const setEmptyCenterpiece = useThemeStore((s) => s.setEmptyCenterpiece);
   const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
+  const effectiveStageBg: EmptyStageBg = emptyStageBg === 'liquid' ? 'horizon' : emptyStageBg;
 
   const time = useClock();
   const depthOptions = getDepthOptions(shellVersion, portraitUnlocked);
@@ -429,15 +427,15 @@ export default function AppearanceSettings() {
             number={nextSectionNum()}
             name="Stage"
             title="Empty chat stage"
-            desc="Choose the backdrop and presence that greet you when starting a fresh conversation."
+            desc="Choose the ambient surface that greets you when starting a fresh conversation."
           >
             <div className="set-row">
               <div className="set-row-copy">
                 <div className="set-row-label">Empty stage backdrop</div>
                 <div className="set-row-desc">
-                  {emptyStageBg === 'liquid'
-                    ? 'Overhead-lit black liquid reaction-diffusion surface.'
-                    : emptyStageBg === 'contours'
+                  {effectiveStageBg === 'horizon'
+                    ? 'Smoked-crystal optical horizon with subtle pointer parallax.'
+                    : effectiveStageBg === 'contours'
                       ? 'Subtle engraved topographic contour lines.'
                       : 'Plain quiet card floor with no ambient surface.'}
                 </div>
@@ -445,7 +443,7 @@ export default function AppearanceSettings() {
               <div className="set-row-control">
                 <div className="poly-seg-track" role="group" aria-label="Empty stage backdrop">
                   {([
-                    { id: 'liquid', label: 'Liquid' },
+                    { id: 'horizon', label: 'Horizon' },
                     { id: 'contours', label: 'Contours' },
                     { id: 'quiet', label: 'Quiet' },
                   ] as Array<{ id: EmptyStageBg; label: string }>).map((opt) => (
@@ -453,38 +451,9 @@ export default function AppearanceSettings() {
                       key={opt.id}
                       type="button"
                       className="poly-seg-btn"
-                      aria-pressed={emptyStageBg === opt.id}
+                      aria-pressed={effectiveStageBg === opt.id}
                       data-testid={`appearance-stage-bg-${opt.id}`}
                       onClick={() => setEmptyStageBg(opt.id)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="set-row">
-              <div className="set-row-copy">
-                <div className="set-row-label">Presence style</div>
-                <div className="set-row-desc">
-                  {emptyCenterpiece === 'orb'
-                    ? 'Web’s signature stippled particle sphere.'
-                    : 'Desktop’s minimal blinking eyes drop.'}
-                </div>
-              </div>
-              <div className="set-row-control">
-                <div className="poly-seg-track" role="group" aria-label="Empty chat centerpiece">
-                  {([
-                    { id: 'orb', label: 'Particle orb' },
-                    { id: 'eyes', label: 'Minimal eyes' },
-                  ] as Array<{ id: EmptyCenterpiece; label: string }>).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className="poly-seg-btn"
-                      aria-pressed={emptyCenterpiece === opt.id}
-                      onClick={() => setEmptyCenterpiece(opt.id)}
                     >
                       {opt.label}
                     </button>

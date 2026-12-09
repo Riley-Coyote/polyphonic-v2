@@ -1,11 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { resolveShellPlace, useShellStore } from '@/stores/shellStore';
 import {
   DARK_PALETTES,
+  GLASS_BACKDROPS,
+  LEGACY_THEME_STORAGE_KEY,
   LIGHT_PALETTES,
+  THEME_STORAGE_KEY,
+  readPersistedTheme,
   resolveActivePalette,
   useThemeStore,
 } from '@/stores/themeStore';
+import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
+import { AgentFace } from '@/components/shell/AgentFace';
+
+function bareHslToRgb(triplet: string): [number, number, number] {
+  const m = /^\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*$/.exec(triplet);
+  if (!m) throw new Error(`Invalid bare HSL triplet: "${triplet}"`);
+  const h = ((Number(m[1]) % 360) + 360) % 360;
+  const s = Number(m[2]) / 100;
+  const l = Number(m[3]) / 100;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m0 = l - c / 2;
+  let r1 = 0;
+  let g1 = 0;
+  let b1 = 0;
+  if (h < 60) [r1, g1, b1] = [c, x, 0];
+  else if (h < 120) [r1, g1, b1] = [x, c, 0];
+  else if (h < 180) [r1, g1, b1] = [0, c, x];
+  else if (h < 240) [r1, g1, b1] = [0, x, c];
+  else if (h < 300) [r1, g1, b1] = [x, 0, c];
+  else [r1, g1, b1] = [c, 0, x];
+  return [
+    Math.round((r1 + m0) * 255),
+    Math.round((g1 + m0) * 255),
+    Math.round((b1 + m0) * 255),
+  ];
+}
 
 describe('Desktop L-frame shell navigation & theme store', () => {
   beforeEach(() => {
@@ -120,5 +155,146 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     expect(useThemeStore.getState().frame).toBe('glass');
     useThemeStore.getState().setFrame('solid');
     useThemeStore.getState().setMode('dark');
+  });
+
+  it('eliminates brownish warm casts (R - B <= 0) across all dark neutral palettes and tokens', () => {
+    for (const palette of Object.values(DARK_PALETTES)) {
+      for (const [token, triplet] of Object.entries(palette.vars)) {
+        const [r, , b] = bareHslToRgb(triplet);
+        expect(
+          r - b,
+          `${palette.id} ${token} (${triplet} -> rgb(${r}, *, ${b})) must not lean brown/warm`,
+        ).toBeLessThanOrEqual(0);
+      }
+    }
+
+    const tokensCss = readFileSync(join(process.cwd(), 'src/styles/shell-tokens.css'), 'utf8');
+    const desktopRootBlock = tokensCss.slice(
+      tokensCss.indexOf(':root[data-luca-shell]'),
+      tokensCss.indexOf(':root[data-luca-shell]:not(.dark)'),
+    );
+    expect(desktopRootBlock).not.toMatch(/--mn-(?:ink|border|surface|raised|hover)[^;]*\b4[0-9]\s+/);
+    expect(GLASS_BACKDROPS[0]?.id).toBe('orbital');
+  });
+
+  it('defaults empty stage to Horizon + companion eyes and migrates legacy persisted orb/liquid', () => {
+    localStorage.clear();
+    const fresh = readPersistedTheme();
+    expect(fresh.emptyStageBg).toBe('horizon');
+    expect(fresh.emptyCenterpiece).toBe('eyes');
+    expect(fresh.backdrop).toBe('orbital');
+
+    // Unversioned pre-v3 THEME_STORAGE_KEY migrates dusk -> orbital, orb -> eyes, liquid -> horizon
+    localStorage.setItem(
+      THEME_STORAGE_KEY,
+      JSON.stringify({
+        mode: 'dark',
+        darkPalette: 'vitesse-black',
+        lightPalette: 'paper',
+        frame: 'solid',
+        backdrop: 'dusk',
+        emptyCenterpiece: 'orb',
+        emptyStageBg: 'liquid',
+      }),
+    );
+    localStorage.setItem('polyphonic:emptyStageBg', 'liquid');
+    const migrated = readPersistedTheme();
+    expect(migrated.emptyCenterpiece).toBe('eyes');
+    expect(migrated.emptyStageBg).toBe('horizon');
+    expect(migrated.backdrop).toBe('orbital');
+
+    // Explicit v3 dusk selection is preserved when user deliberately chose Twilight
+    localStorage.removeItem('polyphonic:emptyStageBg');
+    localStorage.setItem(
+      THEME_STORAGE_KEY,
+      JSON.stringify({
+        mode: 'dark',
+        darkPalette: 'vitesse-black',
+        lightPalette: 'paper',
+        frame: 'glass',
+        backdrop: 'dusk',
+        emptyCenterpiece: 'eyes',
+        emptyStageBg: 'horizon',
+        schemaVersion: 3,
+      }),
+    );
+    expect(readPersistedTheme().backdrop).toBe('dusk');
+
+    // Legacy v1 storage key also migrates cleanly when v2 key is absent
+    localStorage.removeItem(THEME_STORAGE_KEY);
+    localStorage.setItem(
+      LEGACY_THEME_STORAGE_KEY,
+      JSON.stringify({
+        mode: 'dark',
+        darkPalette: 'vitesse-black',
+        lightPalette: 'paper',
+        frame: 'solid',
+        backdrop: 'dusk',
+        emptyCenterpiece: 'orb',
+        emptyStageBg: 'liquid',
+      }),
+    );
+    const fromLegacy = readPersistedTheme();
+    expect(fromLegacy.emptyCenterpiece).toBe('eyes');
+    expect(fromLegacy.emptyStageBg).toBe('horizon');
+    expect(fromLegacy.backdrop).toBe('orbital');
+
+    // Explicit contours / quiet preferences are preserved intact.
+    localStorage.setItem('polyphonic:emptyStageBg', 'contours');
+    expect(readPersistedTheme().emptyStageBg).toBe('contours');
+    localStorage.setItem('polyphonic:emptyStageBg', 'quiet');
+    expect(readPersistedTheme().emptyStageBg).toBe('quiet');
+
+    // Malformed JSON falls back safely without throwing.
+    localStorage.removeItem('polyphonic:emptyStageBg');
+    localStorage.setItem(THEME_STORAGE_KEY, '{corrupt-json');
+    expect(readPersistedTheme().emptyStageBg).toBe('horizon');
+  });
+
+  it('retires ExpressiveField particle orb from Desktop Shell while preserving Classic mode', () => {
+    const appearance = readFileSync(
+      join(process.cwd(), 'src/pages/settings/AppearanceSettings.tsx'),
+      'utf8',
+    );
+    expect(appearance).not.toContain('Particle orb');
+    expect(appearance).not.toContain('Presence style');
+    expect(appearance).toContain("{ id: 'horizon', label: 'Horizon' }");
+
+    const chatView = readFileSync(join(process.cwd(), 'src/pages/ChatView.tsx'), 'utf8');
+    expect(chatView).toContain('<HorizonStageCanvas />');
+    expect(chatView).not.toContain('<TuringStageCanvas');
+
+    // Verify optical horizon plate asset exists and stays compact (< 40 KB).
+    const plate = readFileSync(
+      join(process.cwd(), 'public/beta/assets/stage/optical-horizon-caustic.jpg'),
+    );
+    expect(plate.byteLength).toBeGreaterThan(4000);
+    expect(plate.byteLength).toBeLessThan(40_000);
+  });
+
+  it('mounts and unmounts HorizonStageCanvas and hero AgentFace safely in jsdom', () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+
+    act(() => {
+      root.render(
+        React.createElement(
+          'div',
+          null,
+          React.createElement(HorizonStageCanvas, { strength: 1 }),
+          React.createElement(AgentFace, { id: 'luca', name: 'Luca', size: 66, variant: 'hero' }),
+          React.createElement(AgentFace, { id: 'anima', name: 'Anima', size: 66, variant: 'hero' }),
+        ),
+      );
+    });
+
+    expect(host.querySelector('canvas.poly-horizon-canvas')).not.toBeNull();
+    expect(host.querySelectorAll('.poly-eyes-drop').length).toBe(2);
+
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
   });
 });

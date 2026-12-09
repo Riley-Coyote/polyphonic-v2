@@ -47,7 +47,6 @@ import {
   useThemeStore,
   type AppearanceMode,
   type DarkPaletteId,
-  type EmptyCenterpiece,
   type EmptyStageBg,
   type FrameMaterial,
   type LightPaletteId,
@@ -61,7 +60,7 @@ import { HarnessLogo } from '@/components/shell/HarnessLogo';
 import { MemoryRail } from '@/components/shell/rails/MemoryRail';
 import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { MiniCardPreview } from '@/pages/settings/AppearanceSettings';
-import { TuringStageCanvas } from '@/components/chat/TuringStageCanvas';
+import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
 import ExpressiveField from '@/components/ExpressiveField';
 import RichBody from '@/components/rich/RichBody';
@@ -236,10 +235,10 @@ function applyInitialUrlTheme() {
   if (backdrop === 'dusk' || backdrop === 'ocean' || backdrop === 'orbital' || backdrop === 'mist') {
     store.setBackdrop(backdrop);
   }
-  const center = q.get('center');
-  if (center === 'orb' || center === 'eyes') store.setEmptyCenterpiece(center);
   const bg = q.get('bg');
-  if (bg === 'liquid' || bg === 'contours' || bg === 'quiet') store.setEmptyStageBg(bg);
+  if (bg === 'horizon' || bg === 'liquid' || bg === 'contours' || bg === 'quiet') {
+    store.setEmptyStageBg(bg);
+  }
 }
 
 applyInitialUrlTheme();
@@ -329,7 +328,6 @@ export default function ShellPreviewHarness() {
   const backdrop = useThemeStore((s) => s.backdrop);
   const darkPalette = useThemeStore((s) => s.darkPalette);
   const lightPalette = useThemeStore((s) => s.lightPalette);
-  const emptyCenterpiece = useThemeStore((s) => s.emptyCenterpiece);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
   const setMode = useThemeStore((s) => s.setMode);
   const setFrame = useThemeStore((s) => s.setFrame);
@@ -337,29 +335,19 @@ export default function ShellPreviewHarness() {
   const setDarkPalette = useThemeStore((s) => s.setDarkPalette);
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
-  const setEmptyCenterpiece = useThemeStore((s) => s.setEmptyCenterpiece);
   const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
+  const effectiveStageBg: EmptyStageBg = emptyStageBg === 'liquid' ? 'horizon' : emptyStageBg;
 
-  // Sync root shell attribute so `classic-chat` strips `data-luca-shell` cleanly
-  // (verifying zero desktop CSS bleed) while all other screens enable it.
+  // Sync root shell attribute so `classic-chat` strips `data-luca-shell` and inline `--mn-*`
+  // vars cleanly (verifying zero desktop CSS bleed) while all other screens enable it.
   useEffect(() => {
     const isClassic = screen === 'classic-chat';
     const root = document.documentElement;
     useShellVersionStore.setState({ version: isClassic ? 'classic' : 'desktop' });
-    if (isClassic) {
-      root.setAttribute('data-shell', 'classic');
-      root.removeAttribute('data-luca-shell');
-      root.removeAttribute('data-luca-theme');
-      root.removeAttribute('data-luca-frame-glass');
-      root.removeAttribute('data-luca-backdrop');
-      root.classList.add('dark');
-    } else {
-      root.setAttribute('data-shell', 'desktop');
-      root.setAttribute('data-luca-shell', '');
-      useThemeStore.getState().applyCurrentToDom();
-    }
+    useThemeStore.getState().applyCurrentToDom();
     return () => {
+      useShellVersionStore.setState({ version: 'desktop' });
       root.setAttribute('data-shell', 'desktop');
       root.setAttribute('data-luca-shell', '');
     };
@@ -840,32 +828,56 @@ export default function ShellPreviewHarness() {
         <header
           style={{
             position: 'relative',
-            height: 54,
+            minHeight: 'calc(52px + env(safe-area-inset-top, 0px))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: '0 14px',
+            padding: 'env(safe-area-inset-top, 0px) 10px 0',
             background: 'hsl(var(--mn-surface))',
+            borderBottom: screen === 'chat-empty' ? '0.5px solid transparent' : '0.5px solid hsl(var(--mn-ink) / 0.065)',
             flex: 'none',
             zIndex: 12,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%', padding: '0 76px' }}>
-            <AgentDendrite residentKey={activePlace === 'agents' ? activeAgentId : 'luca'} size={22} group="mobile-head" />
-            <div style={{ lineHeight: 1.15, textAlign: 'left', minWidth: 0 }}>
-              <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'hsl(var(--mn-ink))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {lipMeta.title}
-              </div>
-              <div style={{ fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                {screen === 'chat-empty' ? 'Here with you' : activePlace === 'memory' ? 'Mnemos' : 'Polyphonic'}
+          <div style={{ position: 'absolute', left: 6, bottom: 4, display: 'inline-flex' }}>
+            <button
+              type="button"
+              className="luca-lip-button poly-mobile-head-btn"
+              aria-label="Open navigation menu"
+              onClick={() => setRailOpen((v) => !v)}
+            >
+              <PanelLeft />
+            </button>
+          </div>
+          {screen === 'chat-empty' ? (
+            <div
+              style={{
+                fontSize: '0.8125rem',
+                fontWeight: 520,
+                letterSpacing: '0.01em',
+                color: 'hsl(var(--mn-ink-muted))',
+              }}
+            >
+              Polyphonic
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%', padding: '0 88px' }}>
+              <AgentDendrite residentKey={activePlace === 'agents' ? activeAgentId : 'luca'} size={20} group="mobile-head" />
+              <div style={{ lineHeight: 1.15, textAlign: 'left', minWidth: 0 }}>
+                <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'hsl(var(--mn-ink))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {lipMeta.title}
+                </div>
+                <div style={{ fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                  {activePlace === 'memory' ? 'Mnemos' : 'Polyphonic'}
+                </div>
               </div>
             </div>
-          </div>
-          <div style={{ position: 'absolute', right: 12, display: 'inline-flex', gap: 2 }}>
-            <button type="button" className="luca-lip-button" aria-label="Toggle theme" onClick={toggleAppearance}>
+          )}
+          <div style={{ position: 'absolute', right: 6, bottom: 4, display: 'inline-flex', gap: 0 }}>
+            <button type="button" className="luca-lip-button poly-mobile-head-btn" aria-label="Toggle theme" onClick={toggleAppearance}>
               {resolvedDark ? <Sun /> : <Moon />}
             </button>
-            <button type="button" className="luca-lip-button" aria-label="Settings" onClick={() => setScreenAndUrl('settings')}>
+            <button type="button" className="luca-lip-button poly-mobile-head-btn" aria-label="Settings" onClick={() => setScreenAndUrl('settings')}>
               <Settings />
             </button>
           </div>
@@ -1395,9 +1407,9 @@ export default function ShellPreviewHarness() {
                 data-composing={draft.trim() ? 'true' : undefined}
                 style={{ position: 'relative' }}
               >
-                {emptyStageBg === 'liquid' ? (
-                  <TuringStageCanvas />
-                ) : emptyStageBg === 'contours' ? (
+                {effectiveStageBg === 'horizon' ? (
+                  <HorizonStageCanvas />
+                ) : effectiveStageBg === 'contours' ? (
                   <TopoContourCanvas strength={1.08} />
                 ) : null}
 
@@ -1443,56 +1455,49 @@ export default function ShellPreviewHarness() {
                   style={{
                     position: 'relative',
                     zIndex: 2,
-                    padding: isMobile ? '0 16px 14px' : '0 28px 22px',
-                    gap: isMobile ? 0 : emptyCenterpiece === 'eyes' ? 20 : 18,
+                    padding: isMobile ? '0 16px 14px' : '2vh 28px 7vh',
+                    gap: isMobile ? 0 : 24,
                   }}
                 >
-                  {emptyCenterpiece === 'eyes' ? (
-                    <div
-                      className="chat-empty-hero"
-                      style={{
-                        flex: isMobile ? 1 : undefined,
-                        textAlign: 'center',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 13,
-                        paddingBottom: isMobile ? '6vh' : 0,
-                      }}
-                    >
-                      <AgentFace id="luca" size={62} variant="hero" />
-                      <div>
-                        <h1 style={{ margin: 0, fontSize: '1.375rem', fontWeight: 600, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))' }}>
-                          Luca
-                        </h1>
-                        <p style={{ margin: '4px 0 0', fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))' }}>
-                          Resident companion
-                        </p>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="chat-empty-hero"
-                      style={{
-                        flex: isMobile ? 1 : undefined,
-                        textAlign: 'center',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 16,
-                        paddingBottom: isMobile ? '6vh' : 0,
-                      }}
-                    >
-                      <ExpressiveField size={isMobile ? 228 : 288} state="idle" />
-                      <h1 style={{ margin: 0, fontSize: isMobile ? '1.375rem' : '1.625rem', fontWeight: 300, letterSpacing: '0.18em', textIndent: '0.18em', color: 'hsl(var(--mn-ink-faint))', opacity: 0.82, textTransform: 'lowercase' }}>
-                        polyphonic
+                  <div
+                    className="chat-empty-hero"
+                    style={{
+                      flex: isMobile ? 1 : undefined,
+                      textAlign: 'center',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 14,
+                      paddingBottom: isMobile ? '4vh' : 0,
+                    }}
+                  >
+                    <AgentFace
+                      id={activeAgentId}
+                      name={activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name}
+                      size={isMobile ? 64 : 72}
+                      variant="hero"
+                    />
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                      <h1
+                        style={{
+                          margin: 0,
+                          fontSize: isMobile ? '1.4375rem' : '1.625rem',
+                          fontWeight: 600,
+                          letterSpacing: '-0.012em',
+                          lineHeight: isMobile ? '1.875rem' : '2rem',
+                          color: 'hsl(var(--mn-ink))',
+                        }}
+                      >
+                        {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name}
                       </h1>
+                      <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: '1.25rem', letterSpacing: '0', color: 'hsl(var(--mn-ink-muted))' }}>
+                        {activeAgentId === 'luca' ? 'Here when you are' : 'Custom companion · Polyphonic'}
+                      </p>
                     </div>
-                  )}
+                  </div>
 
-                  {/* Borderless frosted 46px capsule composer (beta.14 37rem measure) */}
+                  {/* Frosted 46px capsule composer (beta.14 37rem measure) */}
                   <div style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
@@ -1528,15 +1533,6 @@ export default function ShellPreviewHarness() {
                       </span>
                     </div>
                   </div>
-
-                  {!isMobile ? (
-                    <div style={{ marginTop: 14, textAlign: 'center', color: 'hsl(var(--mn-ink-ghost))', fontSize: '0.75rem', lineHeight: 1.7 }}>
-                      <div>the universe is change; our life is what our thoughts make it — marcus aurelius</div>
-                      <div style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.65625rem', letterSpacing: '0.06em' }}>
-                        December 8, 2026 · 9:10 AM · overcast, 42°F · CLEBURNE
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               </div>
             ) : screen === 'chat-living-ink' ? (
@@ -2078,27 +2074,14 @@ export default function ShellPreviewHarness() {
                         ))}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: isMobile ? 'wrap' : 'nowrap', borderBottom: '0.5px solid var(--luca-plate-rule)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty stage backdrop</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Subtle reactive liquid field behind empty chat</div>
+                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Smoked-crystal optical horizon behind empty chat</div>
                       </div>
                       <div className="poly-seg-track" style={{ flex: 'none' }}>
-                        {([['liquid', 'Black liquid'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => (
-                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={emptyStageBg === id} onClick={() => setEmptyStageBg(id)}>
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap' }}>
-                      <div>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty chat centerpiece</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Particle field or minimal companion eyes</div>
-                      </div>
-                      <div className="poly-seg-track">
-                        {([['orb', 'Particle orb'], ['eyes', 'Minimal eyes']] as Array<[EmptyCenterpiece, string]>).map(([id, label]) => (
-                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={emptyCenterpiece === id} onClick={() => setEmptyCenterpiece(id)}>
+                        {([['horizon', 'Horizon'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => (
+                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={effectiveStageBg === id} onClick={() => setEmptyStageBg(id)}>
                             {label}
                           </button>
                         ))}

@@ -68,7 +68,7 @@
   height: 72px;
   border-radius: 50%;
   background: #08090b;
-  color: #ecebe8;
+  color: #f3f4f6;
   border: 1px solid hsl(var(--mn-ink) / 0.16);
   display: grid;
   place-items: center;
@@ -1565,13 +1565,13 @@
   min-height: 0;
   border-radius: 8px;
   background: #08090b;
-  color: #ecebe8;
-  border: 0.5px solid rgb(236 235 232 / 0.14);
+  color: #eef0f4;
+  border: 0.5px solid rgb(238 240 244 / 0.14);
   display: grid;
   place-items: center;
   overflow: hidden;
   background-image:
-    radial-gradient(circle at 50% 50%, rgb(236 235 232 / 0.08) 0%, transparent 62%);
+    radial-gradient(circle at 50% 50%, rgb(238 240 244 / 0.08) 0%, transparent 62%);
 }
 
 [data-luca-shell] .poly-agents-roster__plate-ring {
@@ -1579,14 +1579,14 @@
   width: 68%;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
-  border: 0.5px dashed rgb(236 235 232 / 0.18);
+  border: 0.5px dashed rgb(238 240 244 / 0.18);
   pointer-events: none;
 }
 
 [data-luca-shell] .poly-agents-roster__plate-ring--outer {
   width: 82%;
   border-style: solid;
-  border-color: rgb(236 235 232 / 0.07);
+  border-color: rgb(238 240 244 / 0.07);
 }
 
 [data-luca-shell] .poly-agents-roster__glyph {
@@ -1617,15 +1617,15 @@
   font-size: 0.5625rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: rgb(236 235 232 / 0.52);
+  color: rgb(238 240 244 / 0.52);
   pointer-events: none;
 }
 
 [data-luca-shell] .poly-agents-roster__imsg-tag {
   padding: 1.5px 5px;
   border-radius: 3px;
-  background: rgb(236 235 232 / 0.12);
-  color: #ecebe8;
+  background: rgb(238 240 244 / 0.12);
+  color: #eef0f4;
   font-size: 0.53125rem;
   letter-spacing: 0.08em;
 }
@@ -1641,7 +1641,7 @@
   font-family: var(--font-mono-shell);
   font-size: 0.5625rem;
   letter-spacing: 0.07em;
-  color: rgb(236 235 232 / 0.44);
+  color: rgb(238 240 244 / 0.44);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
