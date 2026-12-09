@@ -22,19 +22,19 @@
   --mn-mono: 'JetBrains Mono', var(--font-mono-shell, ui-monospace, Menlo, monospace);
   --mn-mark-font: 'Silkscreen', ui-monospace, monospace;
 
-  /* Borderless tonal plates */
-  --pane: rgb(255 255 255 / 0.028);
-  --pane-hover: rgb(255 255 255 / 0.052);
-  --pane-selected: rgb(255 255 255 / 0.085);
-  --pane-press: rgb(255 255 255 / 0.11);
-  --pane-nested: rgb(255 255 255 / 0.024);
-  --pane-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.065);
-  --field: rgb(255 255 255 / 0.055);
-  --field-hover: rgb(255 255 255 / 0.08);
-  --btn: rgb(255 255 255 / 0.095);
-  --btn-hover: rgb(255 255 255 / 0.145);
-  --btn-press: rgb(255 255 255 / 0.07);
-  --btn-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.08);
+  /* Borderless flat matte tonal plates (matching 01-board-dark.png) */
+  --pane: rgb(255 255 255 / 0.025);
+  --pane-hover: rgb(255 255 255 / 0.048);
+  --pane-selected: rgb(255 255 255 / 0.078);
+  --pane-press: rgb(255 255 255 / 0.105);
+  --pane-nested: rgb(255 255 255 / 0.022);
+  --pane-lit: none;
+  --field: rgb(255 255 255 / 0.048);
+  --field-hover: rgb(255 255 255 / 0.072);
+  --btn: rgb(255 255 255 / 0.075);
+  --btn-hover: rgb(255 255 255 / 0.125);
+  --btn-press: rgb(255 255 255 / 0.06);
+  --btn-lit: none;
   --main-bg: #ededed;
   --main-hover: #ffffff;
   --main-press: #d4d4d4;
@@ -91,9 +91,9 @@
   --pane-hover: rgb(0 0 0 / 0.062);
   --pane-selected: rgb(0 0 0 / 0.085);
   --pane-press: rgb(0 0 0 / 0.11);
-  --pane-nested: rgb(0 0 0 / 0.028);
-  --pane-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.65);
-  --field: rgb(0 0 0 / 0.048);
+  --pane-nested: rgb(0 0 0 / 0.025);
+  --pane-lit: none;
+  --field: rgb(0 0 0 / 0.045);
   --field-hover: rgb(0 0 0 / 0.072);
   --btn: rgb(0 0 0 / 0.068);
   --btn-hover: rgb(0 0 0 / 0.105);
@@ -254,7 +254,7 @@
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 32px 64px;
+  padding: 20px 32px 56px;
   container: mnemos-axis / inline-size;
 }
 
@@ -280,7 +280,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 [data-luca-shell] .poly-mnemos-head-tile {
@@ -397,15 +397,17 @@
     background var(--quick) ease,
     color var(--quick) ease,
     opacity var(--quick) ease,
-    transform 460ms var(--spring);
+    transform 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-[data-luca-shell] .poly-mnemos-btn:hover:not(:disabled) {
-  background: var(--btn-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-btn:hover:not(:disabled) {
+    background: var(--btn-hover);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.975);
   background: var(--btn-press);
   transition: background var(--quick) ease, transform 70ms ease-out;
 }
@@ -413,11 +415,17 @@
 [data-luca-shell] .poly-mnemos-btn--main {
   background: var(--main-bg);
   color: var(--main-ink);
-  box-shadow: var(--main-lit);
+  box-shadow: none;
 }
 
-[data-luca-shell] .poly-mnemos-btn--main:hover:not(:disabled) {
-  background: var(--main-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-btn--main:hover:not(:disabled) {
+    background: var(--main-hover);
+  }
+  [data-luca-shell] .poly-mnemos-btn--danger:hover:not(:disabled) {
+    background: var(--danger);
+    opacity: 0.9;
+  }
 }
 
 [data-luca-shell] .poly-mnemos-btn--main:active:not(:disabled) {
@@ -427,16 +435,11 @@
 [data-luca-shell] .poly-mnemos-btn--danger {
   background: var(--danger);
   color: #ffffff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
-}
-
-[data-luca-shell] .poly-mnemos-btn--danger:hover:not(:disabled) {
-  background: var(--danger);
-  opacity: 0.9;
+  box-shadow: none;
 }
 
 [data-luca-shell] .poly-mnemos-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.28;
   cursor: default;
   transform: none;
 }
@@ -450,19 +453,21 @@
   padding: 0;
   border: 0;
   border-radius: 6px;
-  background: var(--btn);
-  box-shadow: var(--btn-lit);
-  color: var(--ink-2);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-3);
   cursor: pointer;
   transition:
     background var(--quick) ease,
     color var(--quick) ease,
-    transform 460ms var(--spring);
+    transform 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-[data-luca-shell] .poly-mnemos-icon-btn:hover:not(:disabled) {
-  background: var(--btn-hover);
-  color: var(--ink-1);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-icon-btn:hover:not(:disabled) {
+    background: var(--pane-hover);
+    color: var(--ink-1);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-icon-btn:active:not(:disabled) {
@@ -480,11 +485,11 @@
 
 [data-luca-shell] .poly-mnemos-plate {
   background: var(--pane);
-  box-shadow: var(--pane-lit);
+  box-shadow: none;
   border-radius: var(--r);
-  padding: 16px 18px 18px;
+  padding: 14px 16px 15px;
   display: grid;
-  gap: 10px;
+  gap: 8px;
   align-content: start;
   min-width: 0;
   overflow: hidden;
@@ -769,10 +774,10 @@
   font-size: 0.84375rem;
   line-height: 1.42;
   color: var(--ink-1);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  max-height: calc(1.42em * 3);
   overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
 }
 
 /* Memory plate: right-aligned big count matching 01-board-dark.png */
@@ -1116,6 +1121,14 @@
     top: 12px;
     max-height: calc(100vh - 76px);
     overflow-y: auto;
+    padding-bottom: 32px;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent 100%);
+  }
+
+  [data-luca-shell] .poly-mnemos-detail-col::-webkit-scrollbar {
+    display: none;
   }
 
   [data-luca-shell] .poly-mnemos-back {
@@ -1137,7 +1150,7 @@
   }
 
   [data-luca-shell] .poly-mnemos-split[data-open="true"] .poly-mnemos-push {
-    animation: poly-mnemos-push 340ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
+    animation: poly-mnemos-push 220ms cubic-bezier(0.2, 0.85, 0.25, 1) both;
   }
 }
 
@@ -1265,21 +1278,24 @@
   appearance: none;
   -webkit-appearance: none;
   height: 36px;
-  padding: 0 28px 0 12px;
+  padding: 0 24px 0 10px;
   border: 0;
   border-radius: var(--r-s);
-  background: var(--btn);
-  box-shadow: var(--btn-lit);
-  color: var(--ink-1);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
   font-family: var(--mn-sans);
   font-size: 0.8125rem;
   cursor: pointer;
   outline: none;
-  transition: background var(--quick) ease;
+  transition: background var(--quick) ease, color var(--quick) ease;
 }
 
-[data-luca-shell] .poly-mnemos-sort:hover {
-  background: var(--btn-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-sort:hover {
+    background: var(--pane-hover);
+    color: var(--ink-1);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-sort:focus-visible {
@@ -1323,15 +1339,17 @@
   transition: color var(--quick) ease, background var(--quick) ease;
 }
 
-[data-luca-shell] .poly-mnemos-chip:hover {
-  color: var(--ink-1);
-  background: var(--pane-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-chip:hover {
+    color: var(--ink-1);
+    background: var(--pane-hover);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-chip[aria-pressed="true"] {
   color: var(--ink-1);
-  background: var(--btn);
-  box-shadow: var(--btn-lit);
+  background: var(--pane-selected);
+  box-shadow: none;
   font-weight: 500;
 }
 
@@ -1372,8 +1390,10 @@
   transition: background var(--quick) ease;
 }
 
-[data-luca-shell] .poly-mnemos-rowb:hover {
-  background: var(--pane-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-rowb:hover {
+    background: var(--pane-hover);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-rowb[aria-current="true"] {
@@ -1409,13 +1429,13 @@
   overflow: hidden;
 }
 
-/* ── Memory Inspector Pane (sticky 424px right plate) ───────────────────── */
+/* ── Memory Inspector Pane (unboxed open-canvas reading matching 06-memory-full-detail) */
 
 [data-luca-shell] .poly-mnemos-inspector {
-  background: var(--pane);
-  box-shadow: var(--pane-lit);
-  border-radius: var(--r);
-  padding: 16px 20px 24px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 4px 4px 24px;
   outline: none;
 }
 
@@ -1435,7 +1455,7 @@
 }
 
 [data-luca-shell] .poly-mnemos-specimen {
-  margin: 4px -4px 16px;
+  margin: 0 -4px 12px;
   display: block;
   position: relative;
 }
@@ -1717,14 +1737,16 @@
   border: 0;
   border-radius: var(--r-m);
   background: var(--pane);
-  box-shadow: var(--pane-lit);
+  box-shadow: none;
   text-align: left;
   cursor: pointer;
-  transition: background var(--quick) ease, transform 460ms var(--spring);
+  transition: background var(--quick) ease, transform 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-[data-luca-shell] .poly-mnemos-kindb:hover {
-  background: var(--pane-hover);
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-kindb:hover {
+    background: var(--pane-hover);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-kindb[aria-pressed="true"] {

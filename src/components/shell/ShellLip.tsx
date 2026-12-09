@@ -29,17 +29,9 @@ function fallbackTitleForRoute(
   if (pathname.startsWith('/chat')) return { title: 'Luca' };
   if (pathname.startsWith('/groups')) return { parent: 'Groups', title: 'Rooms' };
   if (pathname.startsWith('/projects')) return { title: 'Projects' };
-  if (pathname.startsWith('/memory')) {
-    if (tabs.mnemosMode === 'digest') return { parent: 'Memory', title: 'Daily digest' };
-    const label = tabs.memoryTab === 'Graph' ? 'The mind' : tabs.memoryTab === 'Memories' ? 'At a glance' : tabs.memoryTab;
-    return { parent: 'Memory', title: label };
+  if (pathname.startsWith('/memory') || pathname.startsWith('/notebook') || pathname.startsWith('/journal') || pathname.startsWith('/mind') || pathname.startsWith('/import')) {
+    return { title: 'Mnemos' };
   }
-  if (pathname.startsWith('/notebook')) return { parent: 'Memory', title: 'Notebook' };
-  if (pathname.startsWith('/journal')) return { parent: 'Memory', title: 'Journal' };
-  if (pathname.startsWith('/mind')) {
-    return { parent: 'Mind', title: tabs.mindTab };
-  }
-  if (pathname.startsWith('/import')) return { parent: 'Memory', title: 'Imports' };
   if (pathname.startsWith('/research')) return { title: 'The Deep Well' };
   if (pathname.startsWith('/workspace')) return { parent: 'Research', title: 'Workspace files' };
   if (pathname.startsWith('/checkpoints')) return { parent: 'Research', title: 'Checkpoints' };
@@ -50,14 +42,7 @@ function fallbackTitleForRoute(
   if (pathname.startsWith('/agents') || pathname.startsWith('/settings/agents')) {
     return { title: 'Agents' };
   }
-  if (pathname.startsWith('/settings/general')) return { parent: 'Settings', title: 'General' };
-  if (pathname.startsWith('/settings/models')) return { parent: 'Settings', title: 'Models & keys' };
-  if (pathname.startsWith('/settings/appearance')) return { parent: 'Settings', title: 'Appearance' };
-  if (pathname.startsWith('/settings/connected-apps')) return { parent: 'Settings', title: 'Connected apps' };
-  if (pathname.startsWith('/settings/voice')) return { parent: 'Settings', title: 'Voice' };
-  if (pathname.startsWith('/settings/local-runtime')) return { parent: 'Settings', title: 'Local runtime' };
-  if (pathname.startsWith('/settings/portability')) return { parent: 'Settings', title: 'Portability' };
-  if (pathname.startsWith('/settings/account')) return { parent: 'Settings', title: 'Account' };
+  if (pathname.startsWith('/settings/')) return { title: 'Settings' };
   if (pathname.startsWith('/settings/skills') || pathname.startsWith('/profile/skills')) {
     return { parent: 'Settings', title: 'Skills & self-model' };
   }

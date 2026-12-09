@@ -102,13 +102,17 @@ export default function MobileAppBar() {
     : { kind: 'agent', id: runtimeAgentId };
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isEmptyNewChat = isChatSurface && !routeThreadId && messages.length === 0;
+  const isAgentRoomDetail = location.pathname.startsWith('/agents/') && location.pathname.length > '/agents/'.length;
+  const suppressTitleInDesktopShell = isDesktopShell && (isEmptyNewChat || isAgentRoomDetail);
   const title = threadMetadataPending ? 'Loading conversation…' : isChatSurface ? (classicChatActive ? getChatModelLabel(selectedChatModel) : activeAgentName) : meta.title;
   const subtitle = connectedChatActive
     ? `${selectedChatModel} · connected account`
-    : isChatSurface
-      ? (isDesktopShell && isEmptyNewChat ? '' : (threadTitle || 'new chat'))
-      : meta.subtitle;
-  const showAgentPicker = !!user && !targetLocked && isAgentScopedSurface(location.pathname);
+    : isDesktopShell
+      ? ''
+      : isChatSurface
+        ? (threadTitle || 'new chat')
+        : meta.subtitle;
+  const showAgentPicker = !suppressTitleInDesktopShell && !!user && !targetLocked && isAgentScopedSurface(location.pathname);
 
   const handleAgentChange = useCallback(async (id: string) => {
     if (targetLocked) return;
@@ -211,7 +215,7 @@ export default function MobileAppBar() {
       </button>
 
       <div className="mobile-bar-title" aria-live="polite">
-        {showAgentPicker ? (
+        {suppressTitleInDesktopShell ? null : showAgentPicker ? (
           <div className="mobile-bar-agent-stack">
             <div className="mobile-bar-agent-picker">
               <ChatTargetPicker

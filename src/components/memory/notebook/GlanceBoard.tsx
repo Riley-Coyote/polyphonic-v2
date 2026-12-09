@@ -201,39 +201,15 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
           {topWaiting ? (
             <>
               <p className="poly-mnemos-wait-q">{topWaiting.last.text}</p>
-              <span className="poly-mnemos-wait-label">
-                Your answer, in your own words
-              </span>
-              <div className="poly-mnemos-wait-row">
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  aria-label="Note replies are read-only on the web"
-                  className="poly-mnemos-wait-input"
-                  placeholder="Notes are read-only in cloud web view"
-                />
-                <button
-                  type="button"
-                  disabled
-                  className="poly-mnemos-btn poly-mnemos-btn--main"
-                  style={{ height: 40, paddingInline: 16 }}
-                >
-                  Send
-                </button>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 14px', marginTop: 2 }}>
+              <div style={{ marginTop: 4 }}>
                 <button
                   type="button"
                   className="poly-mnemos-inline-link"
-                  style={{ fontSize: '0.8125rem', color: 'var(--ink-1)' }}
+                  style={{ fontSize: '0.8125rem', color: 'var(--ink-2)' }}
                   onClick={() => onGoTo('notes', topWaiting.id)}
                 >
                   Open the thread
                 </button>
-                <span className="poly-mnemos-faint">
-                  Two-way note replies run through local Mnemos on your Mac.
-                </span>
               </div>
             </>
           ) : recentAgentNotes.length > 0 ? (
@@ -639,12 +615,13 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
           {latestJournal && latestJournalTitle ? (
             <>
               <p
-                className="t-own"
                 style={{
                   margin: 0,
-                  fontSize: '1.0625rem',
-                  lineHeight: 1.32,
+                  fontSize: '0.9375rem',
+                  lineHeight: 1.38,
                   fontWeight: 500,
+                  letterSpacing: '-0.008em',
+                  color: 'var(--ink-1)',
                 }}
               >
                 {latestJournalTitle.title}

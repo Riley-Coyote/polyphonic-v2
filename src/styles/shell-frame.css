@@ -55,22 +55,8 @@
   position: absolute;
   inset: -44px;
   filter: blur(28px) saturate(1.18);
-  transform: scale(1.08) translate3d(0, 0, 0);
-  transition: opacity 420ms var(--motion-ease-arrival);
-  animation: polyBackdropDrift 30s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-@keyframes polyBackdropDrift {
-  0% {
-    transform: scale(1.08) translate3d(-1.1%, -0.8%, 0);
-  }
-  50% {
-    transform: scale(1.11) translate3d(1.2%, 0.6%, 0);
-  }
-  100% {
-    transform: scale(1.08) translate3d(-0.6%, 1.1%, 0);
-  }
+  transform: scale(1.08);
+  transition: opacity 280ms var(--motion-ease-arrival);
 }
 
 :root[data-luca-shell] .poly-shell-backdrop[data-backdrop="dusk"] .poly-shell-backdrop__scene {
@@ -212,9 +198,16 @@
   stroke-width: 1.7;
 }
 
-:root[data-luca-shell] .luca-lip-button:hover:not(:disabled) {
-  background: var(--luca-frame-plate);
-  color: var(--luca-frame-ink);
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-lip-button:hover:not(:disabled) {
+    background: var(--luca-frame-plate);
+    color: var(--luca-frame-ink);
+  }
+}
+
+:root[data-luca-shell] .luca-lip-button:active:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.11);
+  transform: scale(0.95);
 }
 
 :root[data-luca-shell] .luca-lip-button:disabled {
@@ -240,23 +233,14 @@
   box-shadow: none;
 }
 
-/* Solid opaque card-piece active lip buttons in Backdrop Glass (f2-glass-night-details-open.png) */
+/* Quiet borderless active lip buttons in Backdrop Glass (matches monochrome beta.14 lip) */
 :root[data-luca-shell][data-luca-frame-glass="backdrop"] .luca-lip .luca-lip-button[aria-expanded="true"],
 :root[data-luca-shell][data-luca-frame-glass="backdrop"] .luca-lip .luca-lip-button[data-active="true"],
 :root[data-luca-shell][data-luca-frame-glass="backdrop"] .luca-lip .luca-lip-pill[aria-expanded="true"],
 :root[data-luca-shell][data-luca-frame-glass="backdrop"] .luca-lip .luca-lip-pill[data-active="true"] {
-  background-color: hsl(var(--mn-surface));
-  background-image: var(--mn-card-finish, none);
-  background-attachment: fixed;
-  background-position: 0 0;
-  background-size: 256px 256px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow:
-    0 -0.5px 0 rgb(255 255 255 / 0.12),
-    0 0 0 0.5px rgb(255 255 255 / 0.06),
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 6px 16px rgb(0 0 0 / 0.22);
+  background-color: rgb(255 255 255 / 0.11);
+  background-image: none;
+  box-shadow: none;
   color: var(--luca-frame-ink, hsl(var(--mn-ink)));
 }
 
@@ -264,11 +248,9 @@
 :root[data-luca-shell][data-luca-frame-glass="backdrop"]:not(.dark) .luca-lip .luca-lip-button[data-active="true"],
 :root[data-luca-shell][data-luca-frame-glass="backdrop"]:not(.dark) .luca-lip .luca-lip-pill[aria-expanded="true"],
 :root[data-luca-shell][data-luca-frame-glass="backdrop"]:not(.dark) .luca-lip .luca-lip-pill[data-active="true"] {
-  background-color: hsl(var(--mn-surface));
+  background-color: hsl(var(--mn-ink) / 0.085);
   background-image: none;
-  box-shadow:
-    0 1px 2px hsl(var(--mn-ink) / 0.1),
-    0 4px 12px -2px hsl(var(--mn-ink) / 0.12);
+  box-shadow: none;
   color: hsl(var(--mn-ink));
 }
 
@@ -400,9 +382,11 @@
   transition: color 120ms, background-color 120ms, box-shadow 120ms;
 }
 
-:root[data-luca-shell] .luca-lip-pill:hover {
-  background: var(--luca-frame-plate);
-  color: var(--luca-frame-ink);
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-lip-pill:hover {
+    background: var(--luca-frame-plate);
+    color: var(--luca-frame-ink);
+  }
 }
 
 :root[data-luca-shell] .luca-lip-pill[aria-expanded="true"],
@@ -871,9 +855,11 @@
   padding-right: 0;
 }
 
-:root[data-luca-shell] .luca-rail-row:hover:not([data-active="true"]) {
-  background: hsl(var(--mn-ink) / 0.06);
-  color: hsl(var(--mn-ink));
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-row:hover:not([data-active="true"]) {
+    background: hsl(var(--mn-ink) / 0.06);
+    color: hsl(var(--mn-ink));
+  }
 }
 
 :root[data-luca-shell] .luca-rail-row[data-active="true"] {
@@ -911,18 +897,27 @@
   color: hsl(var(--mn-ink-faint));
 }
 
-:root[data-luca-shell] .luca-rail-row:is(:hover, [data-active="true"]) .luca-rail-face {
+:root[data-luca-shell] .luca-rail-row[data-active="true"] .luca-rail-face {
   color: hsl(var(--mn-ink));
 }
 
-:root[data-luca-shell] .luca-rail-row:is(:hover, [data-active="true"]) .luca-rail-face[data-face="icon"] {
+:root[data-luca-shell] .luca-rail-row[data-active="true"] .luca-rail-face[data-face="icon"] {
   color: hsl(var(--mn-ink-muted));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-row:hover .luca-rail-face {
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .luca-rail-row:hover .luca-rail-face[data-face="icon"] {
+    color: hsl(var(--mn-ink-muted));
+  }
 }
 
 /* Approved circular glass well around 18px AgentDendrite marks (20px total, cool optical neutral) */
 :root[data-luca-shell] .luca-agent-dendrite:not(.luca-agent-dendrite--original) {
   background: #0d0e11;
-  border: 1px solid hsl(var(--mn-ink) / 0.09);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.09);
   border-radius: 50%;
   box-sizing: border-box;
   display: grid;
@@ -1030,8 +1025,10 @@
   transform: rotate(90deg);
 }
 
-:root[data-luca-shell] .luca-rail-chevron:hover {
-  color: hsl(var(--mn-ink));
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-chevron:hover {
+    color: hsl(var(--mn-ink));
+  }
 }
 
 /* Single trailing slot: signal (dot / tabular count / time) OR round 22px action.
@@ -1085,23 +1082,34 @@
   top: 4px;
 }
 
-:root[data-luca-shell] .luca-rail-row:is(:hover, :has(:focus-visible)) .luca-rail-row-add,
-:root[data-luca-shell] .luca-rail-row:is(:hover, :has(:focus-visible)) .luca-rail-row-action,
+:root[data-luca-shell] .luca-rail-row:has(:focus-visible) .luca-rail-row-add,
+:root[data-luca-shell] .luca-rail-row:has(:focus-visible) .luca-rail-row-action,
 :root[data-luca-shell] .luca-rail-row-add:focus-visible,
 :root[data-luca-shell] .luca-rail-row-action:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
 
-:root[data-luca-shell] .luca-rail-row-add:hover,
-:root[data-luca-shell] .luca-rail-row-action:hover {
-  background: hsl(var(--mn-ink) / 0.08);
-  color: hsl(var(--mn-ink));
+:root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):has(:focus-visible) .luca-rail-signal,
+:root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):has(:focus-visible) .luca-rail-hide-on-hover {
+  visibility: hidden;
 }
 
-:root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):is(:hover, :has(:focus-visible)) .luca-rail-signal,
-:root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):is(:hover, :has(:focus-visible)) .luca-rail-hide-on-hover {
-  visibility: hidden;
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-row:hover .luca-rail-row-add,
+  :root[data-luca-shell] .luca-rail-row:hover .luca-rail-row-action {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  :root[data-luca-shell] .luca-rail-row-add:hover,
+  :root[data-luca-shell] .luca-rail-row-action:hover {
+    background: hsl(var(--mn-ink) / 0.08);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):hover .luca-rail-signal,
+  :root[data-luca-shell] .luca-rail-row:has(.luca-rail-row-add, .luca-rail-row-action):hover .luca-rail-hide-on-hover {
+    visibility: hidden;
+  }
 }
 
 /* ── Threaded agent sessions with curved 7px elbow (shell-rail.css:324-388) ─ */
@@ -1118,7 +1126,7 @@
 
 :root[data-luca-shell] .luca-rail-sessions .luca-rail-session:not(.luca-rail-session-more)::before,
 :root[data-luca-shell] .luca-rail-children[data-threaded="true"] .luca-rail-session:not(.luca-rail-session-more)::before {
-  border-left: 1px solid var(--rail-thread);
+  border-left: 0.5px solid var(--rail-thread);
   bottom: 0;
   content: "";
   left: -11px;
@@ -1136,7 +1144,7 @@
 :root[data-luca-shell] .luca-rail-sessions .luca-rail-session:last-child::before,
 :root[data-luca-shell] .luca-rail-children[data-threaded="true"] .luca-rail-session[data-last]::before,
 :root[data-luca-shell] .luca-rail-children[data-threaded="true"] .luca-rail-session:last-child::before {
-  border-bottom: 1px solid var(--rail-thread);
+  border-bottom: 0.5px solid var(--rail-thread);
   border-bottom-left-radius: 7px;
   bottom: calc(50% - 0.5px);
   width: 13px;
@@ -1187,8 +1195,10 @@
   padding-left: 8px;
 }
 
-:root[data-luca-shell] .luca-rail-session:hover {
-  color: hsl(var(--mn-ink-muted));
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-session:hover {
+    color: hsl(var(--mn-ink-muted));
+  }
 }
 
 :root[data-luca-shell] .luca-rail-session[data-active="true"],
@@ -1435,21 +1445,21 @@
 /* Unfocused pane bare title label (matching beta.14 g-room.webp) */
 :root[data-luca-shell] .poly-split-pane-label {
   position: absolute;
-  top: 0;
+  top: 8px;
   left: 0;
   right: 0;
   z-index: 14;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
+  height: 20px;
   padding: 0 36px;
   font-family: var(--font-ui);
-  font-size: 0.75rem;
+  font-size: 0.71875rem;
   font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 24px;
-  color: hsl(var(--mn-ink-muted));
+  letter-spacing: 0.005em;
+  line-height: 20px;
+  color: hsl(var(--mn-ink-faint));
   background: transparent;
   pointer-events: auto;
 }
@@ -1728,6 +1738,9 @@
 
 /* Mobile shell collapses the desktop L-frame chrome & enforces Apple iOS 44pt HIG */
 @media (max-width: 767px) {
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] {
+    background: hsl(var(--mn-surface));
+  }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-shell-row {
     padding: 0;
   }
@@ -1750,7 +1763,7 @@
   /* Preserve full 44×44pt Apple HIG touch target on mobile */
   :root[data-luca-shell] .luca-guide-launcher,
   :root[data-luca-shell] .luca-guide-fab {
-    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
     right: 14px !important;
     width: 44px !important;
     height: 44px !important;
@@ -1761,12 +1774,14 @@
     font-size: 1rem;
   }
 
-  /* Retokenize MobileAppBar & MobileNavDrawer for Black & Paper parity + 44pt touch targets */
+  /* Retokenize MobileAppBar & MobileNavDrawer for seamless iOS edge parity + 44pt targets */
   :root[data-luca-shell] .mobile-app-bar {
     display: flex;
-    background: hsl(var(--mn-surface));
+    background: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
+    backdrop-filter: blur(20px) saturate(1.16);
+    -webkit-backdrop-filter: blur(20px) saturate(1.16);
     color: hsl(var(--mn-ink));
-    border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
+    border-bottom: none;
   }
   :root[data-luca-shell] .mobile-bar-button {
     width: 44px;
@@ -1774,13 +1789,13 @@
     flex: 0 0 44px;
     color: hsl(var(--mn-ink-muted));
   }
-  :root[data-luca-shell] .mobile-bar-button:hover,
   :root[data-luca-shell] .mobile-bar-button:focus-visible {
     color: hsl(var(--mn-ink));
     background: hsl(var(--mn-ink) / 0.06);
   }
   :root[data-luca-shell] .mobile-bar-button:active {
     background: hsl(var(--mn-ink) / 0.1);
+    transform: scale(0.95);
   }
   :root[data-luca-shell] .mobile-bar-dot {
     background: hsl(var(--mn-signal));
@@ -1801,10 +1816,9 @@
     color: hsl(var(--mn-ink));
     font-family: var(--font-ui);
   }
-  :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header:hover,
   :root[data-luca-shell] .mobile-bar-agent-picker .agent-picker-trigger--header.open {
     background: hsl(var(--mn-ink) / 0.085);
-    border-color: hsl(var(--mn-ink) / 0.14);
+    border-color: transparent;
   }
   :root[data-luca-shell] .poly-mobile-head-btn {
     width: 44px !important;

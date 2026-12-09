@@ -63,14 +63,10 @@ function RosterCard({
       aria-label={`Open ${item.name}'s room (${statusText}, ID:${item.fingerprint})`}
     >
       <div className="poly-agents-roster__plate" aria-hidden="true">
-        <span className="poly-agents-roster__plate-ring poly-agents-roster__plate-ring--outer" />
         <span className="poly-agents-roster__plate-ring" />
 
         <div className="poly-agents-roster__plate-top">
           <span>{item.roleBadge}</span>
-          {item.imessageLinked ? (
-            <span className="poly-agents-roster__imsg-tag">iMessage</span>
-          ) : null}
         </div>
 
         <svg
@@ -188,7 +184,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
     && (tokenGateStatus === 'unknown' || tokenGateStatus === 'checking');
   const canCreateAgent = customAgentCount < 1 || hasAdditionalAgentAccess;
   const newMindLabel =
-    customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New mind';
+    customAgentCount >= 1 && !hasAdditionalAgentAccess ? 'Unlock more' : 'New agent';
 
   const handleNewMind = useCallback(() => {
     if (onNewMind) {
@@ -301,18 +297,18 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
     [onSelectAgent, navigate],
   );
 
-  const showFilterBar = linkedCount > 0 && webOnlyCount > 0;
+  const showFilterBar = items.length > 6 && linkedCount > 0 && webOnlyCount > 0;
 
   return (
     <div className="poly-agents-roster" data-testid="agents-roster-view">
       <div className="poly-agents-roster__inner">
         <header className="poly-agents-roster__head">
           <div>
-            <h1 className="poly-agents-roster__title">Minds</h1>
+            <h1 className="poly-agents-roster__title">Agents</h1>
             <p className="poly-agents-roster__subtitle">
               {items.length > 0
-                ? `${items.length} ${items.length === 1 ? 'mind' : 'minds'} · private rooms and identity plates`
-                : 'Your resident and custom minds, each with their own room.'}
+                ? `${items.length} ${items.length === 1 ? 'agent' : 'agents'} · private rooms and identity plates`
+                : 'Your resident and custom agents, each with their own room.'}
             </p>
           </div>
 

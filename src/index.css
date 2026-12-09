@@ -3418,22 +3418,21 @@ html {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 0 14px;
+  gap: 7px;
+  padding: 0 11px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.072);
-  background: rgba(255, 255, 255, 0.018);
-  color: var(--text-body);
+  border: none;
+  background: transparent;
+  color: rgba(242, 243, 245, 0.66);
   font-family: var(--font-sans);
   font-size: 12.5px;
-  font-weight: 410;
+  font-weight: 430;
   line-height: 1;
   letter-spacing: var(--track-body);
   cursor: pointer;
   transition:
-    border-color 220ms var(--ease-premium),
-    color 220ms var(--ease-premium),
-    background 220ms var(--ease-premium);
+    color 160ms var(--ease-premium),
+    background 160ms var(--ease-premium);
 }
 
 a.luca-download-trigger {
@@ -3441,15 +3440,13 @@ a.luca-download-trigger {
 }
 
 .luca-download-trigger:hover {
-  border-color: rgba(255, 255, 255, 0.13);
-  background: rgba(255, 255, 255, 0.034);
-  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(242, 243, 245, 0.96);
 }
 
 .luca-download-trigger:focus-visible {
-  outline: none;
-  border-color: rgba(244, 243, 240, 0.24);
-  box-shadow: 0 0 0 3px rgba(244, 243, 240, 0.055);
+  outline: 1px solid rgba(242, 243, 245, 0.45);
+  outline-offset: 2px;
 }
 
 .luca-download-backdrop {
@@ -3659,12 +3656,16 @@ a.luca-download-trigger {
   animation: landingHandoffContentOut 980ms var(--ease-premium) both;
 }
 
-.landing-composer .landing-input-shell {
-  background: color-mix(in srgb, var(--surface-1) 88%, var(--surface-2) 12%);
-  transition:
-    border-color var(--dur-normal) var(--ease-out),
-    box-shadow var(--dur-normal) var(--ease-out),
-    min-height var(--dur-normal) var(--ease-premium);
+.landing-composer .landing-input-shell,
+.landing-composer .landing-input-shell:hover,
+.landing-composer .landing-input-shell.focused {
+  border: none;
+  border-radius: 26px;
+  background: rgba(20, 21, 24, 0.68);
+  backdrop-filter: blur(22px) saturate(1.15);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  box-shadow: none;
+  transition: min-height var(--dur-normal) var(--ease-premium);
 }
 
 .landing-composer .landing-input-shell::before {

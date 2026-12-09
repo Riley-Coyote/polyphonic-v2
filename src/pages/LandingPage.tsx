@@ -255,34 +255,38 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
       className="absolute top-0 left-0 right-0 flex items-center justify-between px-6 md:px-10 py-5"
       style={{ zIndex: 3 }}
     >
-      <button
-        type="button"
-        onClick={() => goTo('idle')}
-        aria-label="Polyphonic"
-        style={{
-          background: 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '4px 0',
-          fontFamily:
-            "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
-          fontSize: 12,
-          fontWeight: 200,
-          letterSpacing: '0.22em',
-          color: 'var(--text-body)',
-          transition: 'color 220ms cubic-bezier(0.22,1,0.36,1)',
-        }}
-        onMouseEnter={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.color =
-            'var(--text-primary)';
-        }}
-        onMouseLeave={(e) => {
-          (e.currentTarget as HTMLButtonElement).style.color =
-            'var(--text-body)';
-        }}
-      >
-        POLYPHONIC
-      </button>
+      {mode === 'idle' ? (
+        <span aria-hidden="true" />
+      ) : (
+        <button
+          type="button"
+          onClick={() => goTo('idle')}
+          aria-label="Polyphonic"
+          style={{
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            padding: '4px 0',
+            fontFamily:
+              "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
+            fontSize: 12,
+            fontWeight: 200,
+            letterSpacing: '0.22em',
+            color: 'var(--text-body)',
+            transition: 'color 220ms cubic-bezier(0.22,1,0.36,1)',
+          }}
+          onMouseEnter={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.color =
+              'var(--text-primary)';
+          }}
+          onMouseLeave={(e) => {
+            (e.currentTarget as HTMLButtonElement).style.color =
+              'var(--text-body)';
+          }}
+        >
+          POLYPHONIC
+        </button>
+      )}
 
       <div className="landing-chrome-actions">
         {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
@@ -294,18 +298,11 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
           <ArrowDownToLine size={14} strokeWidth={1.65} aria-hidden="true" />
           <span>Get the Mac beta</span>
         </a>
-        <span
-          className="landing-chrome-mark"
-          aria-hidden="true"
-          style={{ border: 'none', background: 'transparent', opacity: 0.68, width: 22 }}
-        >
-          <PolyphonicMark size={15} strokeWidth={6} />
-        </span>
         {rightActionLabel && (
           <button
             type="button"
             onClick={onRight}
-            className="transition-all landing-auth-action"
+            className="transition-[opacity,background-color] duration-150 landing-auth-action"
             style={{
               fontFamily: 'var(--font-sans)',
               fontSize: 13,

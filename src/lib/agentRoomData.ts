@@ -1629,7 +1629,7 @@ const SAMPLE_ROSTER_PRESETS: Array<{
   {
     id: 'luca',
     name: 'Luca',
-    role: 'Resident companion',
+    role: 'Resident',
     roleBadge: 'RESIDENT',
     model: 'anthropic/claude-opus-4-7',
     status: 'working',
@@ -1644,7 +1644,7 @@ const SAMPLE_ROSTER_PRESETS: Array<{
   {
     id: 'anima',
     name: 'Anima',
-    role: 'iMessage companion',
+    role: 'Companion',
     roleBadge: 'COMPANION',
     model: 'anthropic/claude-opus-4.6',
     status: 'resting',

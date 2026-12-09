@@ -107,7 +107,7 @@ export function ago(ms: number): string {
   if (m < 60) return `${m} min ago`;
   const h = ms / HOUR_MS;
   if (h < 24)
-    return `${h < 10 ? h.toFixed(1).replace(/\.0$/, '') : Math.round(h)} h ago`;
+    return `${h < 10 ? h.toFixed(1).replace(/\.0$/, '') : Math.round(h)}h ago`;
   const d = Math.round(h / 24);
   return d === 1 ? 'a day ago' : `${d} days ago`;
 }

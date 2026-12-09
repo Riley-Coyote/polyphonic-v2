@@ -287,18 +287,6 @@ export function MnemosNotebookShell({
                   {plural(reachCount, 'memory', 'memories')} it can reach
                   {newestLabel ? ` · ${newestLabel}` : ''}
                   {life.identity.onlyReadIn ? ` · read-only` : ''}
-                  {room === 'memories' && reachCount > 0 ? (
-                    <>
-                      {' · '}
-                      <button
-                        type="button"
-                        className="poly-mnemos-inline-link"
-                        onClick={() => handleGoTo('mind', selectedMemoryId)}
-                      >
-                        {displayName} remembers with this
-                      </button>
-                    </>
-                  ) : null}
                 </p>
               </div>
             </header>

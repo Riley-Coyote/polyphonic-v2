@@ -299,7 +299,12 @@ export default function ShellPreviewHarness() {
   );
 
   const [screen, setScreen] = useState<PreviewScreen>(readInitialScreen);
-  const [railOpen, setRailOpen] = useState(() => initialParams.get('rail') !== 'closed');
+  const [railOpen, setRailOpen] = useState(() => {
+    const param = initialParams.get('rail');
+    if (param === 'closed') return false;
+    if (param === 'open') return true;
+    return readInitialScreen() !== 'chat-split';
+  });
   const [draft, setDraft] = useState('');
   const [projectOpen, setProjectOpen] = useState(true);
   const [animaOpen, setAnimaOpen] = useState(true);
@@ -491,6 +496,7 @@ export default function ShellPreviewHarness() {
 
   const setScreenAndUrl = useCallback((next: PreviewScreen, extra?: Record<string, string | null>) => {
     setScreen(next);
+    if (next === 'chat-split') setRailOpen(false);
     try {
       const u = new URL(window.location.href);
       u.searchParams.set('screen', next);
@@ -519,31 +525,32 @@ export default function ShellPreviewHarness() {
   const markMaterial = frame === 'glass' ? 'card' : 'plate';
   const cardLeft = 44 + (railOpen ? 220 : 0);
 
-  const lipMeta = useMemo<{ parent?: string; title: string; picker?: boolean; split?: boolean }>(() => {
+  const lipMeta = useMemo<{ parent?: string; title: string; mobileTitle?: string; picker?: boolean; split?: boolean }>(() => {
     switch (screen) {
       case 'chat-empty': return { title: 'Luca', picker: true };
-      case 'chat-living-ink': return { parent: 'Luca', title: 'Living ink study' };
-      case 'chat-active': return { parent: 'Luca', title: 'Field notes — week 49' };
+      case 'chat-living-ink': return { title: '', mobileTitle: 'Living ink study' };
+      case 'chat-active': return { title: 'Field notes — week 49' };
       case 'chat-split':
         return focusedPane === 'secondary'
           ? { title: 'do octopuses dream?', split: true }
           : { title: 'Luca', split: true };
-      case 'mnemos-glance': return { parent: 'Luca', title: 'At a glance' };
-      case 'mnemos-memories': return { parent: 'Luca', title: 'Memories' };
-      case 'mnemos-mind': return { parent: 'Luca', title: 'The mind' };
-      case 'mnemos-log': return { parent: 'Luca', title: 'Log' };
-      case 'mnemos-hours': return { parent: 'Luca', title: 'Hours' };
-      case 'mnemos-beliefs': return { parent: 'Luca', title: 'Beliefs' };
-      case 'mnemos-questions': return { parent: 'Luca', title: 'Questions' };
-      case 'mnemos-journal': return { parent: 'Luca', title: 'Journal' };
-      case 'mnemos-notes': return { parent: 'Luca', title: 'Notes' };
-      case 'mnemos-shared': return { parent: 'Luca', title: 'Shared' };
-      case 'mnemos-carrying': return { parent: 'Luca', title: 'Carrying forward' };
-      case 'mnemos-settings': return { parent: 'Luca', title: 'Settings' };
+      case 'mnemos-glance':
+      case 'mnemos-memories':
+      case 'mnemos-mind':
+      case 'mnemos-log':
+      case 'mnemos-hours':
+      case 'mnemos-beliefs':
+      case 'mnemos-questions':
+      case 'mnemos-journal':
+      case 'mnemos-notes':
+      case 'mnemos-shared':
+      case 'mnemos-carrying':
+      case 'mnemos-settings':
+        return { title: 'Mnemos' };
       case 'agents-roster': return { title: 'Agents' };
-      case 'agent-room': return { parent: 'Agents', title: sampleAgentRoom.name };
-      case 'profile': return { parent: 'You', title: 'Portrait' };
-      case 'settings': return { parent: 'Settings', title: 'Appearance' };
+      case 'agent-room': return { title: sampleAgentRoom.name };
+      case 'profile': return { title: 'Portrait' };
+      case 'settings': return { title: 'Settings' };
       case 'classic-chat': return { title: 'Classic' };
     }
   }, [screen, focusedPane, sampleAgentRoom.name]);
@@ -731,115 +738,57 @@ export default function ShellPreviewHarness() {
                     <span className="luca-lip-name__sep">/</span>
                   </>
                 ) : null}
-                <span className="luca-lip-name__text">{lipMeta.title}</span>
+                {lipMeta.title ? <span className="luca-lip-name__text">{lipMeta.title}</span> : null}
                 {lipMeta.picker ? (
-                  <ChevronDown size={13} style={{ marginLeft: 4, opacity: 0.65 }} />
+                  <ChevronDown size={13} className="luca-lip-picker-chev" style={{ marginLeft: 4, opacity: 0.65 }} />
                 ) : null}
               </div>
 
-              <div className="luca-lip-actions">
-                {activePlace === 'chats' ? (
-                  <>
-                    <button
-                      type="button"
-                      className="luca-lip-button"
-                      data-active={screen === 'chat-split' ? 'true' : undefined}
-                      aria-label="Toggle split view"
-                      title="Split view"
-                      onClick={() =>
-                        setScreenAndUrl(screen === 'chat-split' ? 'chat-living-ink' : 'chat-split')
-                      }
-                    >
-                      <Columns2 />
-                    </button>
-                    {screen === 'chat-split' ? (
-                      <button
-                        type="button"
-                        className="luca-lip-button"
-                        aria-label="Swap split focus"
-                        title="Focus other pane"
-                        onClick={() =>
-                          setFocusedPane((p) => (p === 'primary' ? 'secondary' : 'primary'))
-                        }
-                      >
-                        <ArrowLeftRight />
-                      </button>
-                    ) : null}
-                    <button type="button" className="luca-lip-button" aria-label="Observer" title="Observer">
-                      <Eye />
-                    </button>
+              {activePlace === 'chats' ? (
+                <div className="luca-lip-actions">
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    data-active={screen === 'chat-split' ? 'true' : undefined}
+                    aria-label="Toggle split view"
+                    title="Split view"
+                    onClick={() =>
+                      setScreenAndUrl(screen === 'chat-split' ? 'chat-living-ink' : 'chat-split')
+                    }
+                  >
+                    <Columns2 />
+                  </button>
+                  <button type="button" className="luca-lip-button" aria-label="Observer" title="Observer">
+                    <Eye />
+                  </button>
+                  {screen !== 'chat-empty' ? (
                     <button type="button" className="luca-lip-button" aria-label="Details" title="Details">
                       <PanelRight />
                     </button>
-                  </>
-                ) : null}
-                {screen !== 'chat-split' ? (
-                  <>
-                    <button
-                      type="button"
-                      className="luca-lip-button"
-                      aria-label={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
-                      title={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
-                      onClick={toggleAppearance}
-                    >
-                      {resolvedDark ? <Sun /> : <Moon />}
-                    </button>
-                    <button
-                      type="button"
-                      className="luca-lip-button"
-                      data-active={frame === 'glass' ? 'true' : undefined}
-                      aria-label="Toggle Glass frame"
-                      title="Toggle Glass frame"
-                      onClick={() => setFrame(frame === 'glass' ? 'solid' : 'glass')}
-                    >
-                      <Sparkles />
-                    </button>
-                  </>
-                ) : null}
-              </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-
-            {screen === 'chat-split' ? (
-              <div className="luca-lip-actions">
-                <button
-                  type="button"
-                  className="luca-lip-button"
-                  aria-label={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
-                  title={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
-                  onClick={toggleAppearance}
-                >
-                  {resolvedDark ? <Sun /> : <Moon />}
-                </button>
-                <button
-                  type="button"
-                  className="luca-lip-button"
-                  data-active={frame === 'glass' ? 'true' : undefined}
-                  aria-label="Toggle Glass frame"
-                  title="Toggle Glass frame"
-                  onClick={() => setFrame(frame === 'glass' ? 'solid' : 'glass')}
-                >
-                  <Sparkles />
-                </button>
-              </div>
-            ) : null}
           </div>
         </header>
       ) : (
         <header
           style={{
             position: 'relative',
-            minHeight: 'calc(52px + env(safe-area-inset-top, 0px))',
+            minHeight: 'calc(48px + env(safe-area-inset-top, 0px))',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: 'env(safe-area-inset-top, 0px) 10px 0',
-            background: 'hsl(var(--mn-surface))',
-            borderBottom: screen === 'chat-empty' ? '0.5px solid transparent' : '0.5px solid hsl(var(--mn-ink) / 0.065)',
+            background: 'color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent)',
+            backdropFilter: 'blur(20px) saturate(1.16)',
+            WebkitBackdropFilter: 'blur(20px) saturate(1.16)',
+            borderBottom: 'none',
             flex: 'none',
             zIndex: 12,
           }}
         >
-          <div style={{ position: 'absolute', left: 6, bottom: 4, display: 'inline-flex' }}>
+          <div style={{ position: 'absolute', left: 6, bottom: 2, display: 'inline-flex' }}>
             <button
               type="button"
               className="luca-lip-button poly-mobile-head-btn"
@@ -849,34 +798,24 @@ export default function ShellPreviewHarness() {
               <PanelLeft />
             </button>
           </div>
-          {screen === 'chat-empty' ? (
+          {screen === 'chat-empty' || screen === 'agent-room' ? null : (
             <div
               style={{
-                fontSize: '0.8125rem',
-                fontWeight: 520,
-                letterSpacing: '0.01em',
-                color: 'hsl(var(--mn-ink-muted))',
+                maxWidth: '100%',
+                padding: '0 64px',
+                fontSize: '0.875rem',
+                fontWeight: 560,
+                letterSpacing: '-0.006em',
+                color: 'hsl(var(--mn-ink))',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
-              Polyphonic
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: '100%', padding: '0 88px' }}>
-              <AgentDendrite residentKey={activePlace === 'agents' ? activeAgentId : 'luca'} size={20} group="mobile-head" />
-              <div style={{ lineHeight: 1.15, textAlign: 'left', minWidth: 0 }}>
-                <div style={{ fontSize: '0.875rem', fontWeight: 600, color: 'hsl(var(--mn-ink))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {lipMeta.title}
-                </div>
-                <div style={{ fontSize: '0.6875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                  {activePlace === 'memory' ? 'Mnemos' : 'Polyphonic'}
-                </div>
-              </div>
+              {lipMeta.mobileTitle ?? lipMeta.title}
             </div>
           )}
-          <div style={{ position: 'absolute', right: 6, bottom: 4, display: 'inline-flex', gap: 0 }}>
-            <button type="button" className="luca-lip-button poly-mobile-head-btn" aria-label="Toggle theme" onClick={toggleAppearance}>
-              {resolvedDark ? <Sun /> : <Moon />}
-            </button>
+          <div style={{ position: 'absolute', right: 6, bottom: 2, display: 'inline-flex' }}>
             <button type="button" className="luca-lip-button poly-mobile-head-btn" aria-label="Settings" onClick={() => setScreenAndUrl('settings')}>
               <Settings />
             </button>
@@ -1128,7 +1067,7 @@ export default function ShellPreviewHarness() {
                       {projectOpen ? (
                         <div className="luca-rail-children">
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-split')}>
-                            <span className="luca-rail-label">do octopuses dream?</span>
+                            <span className="luca-rail-label">coastal ink notes</span>
                             <span className="luca-rail-meta">11m</span>
                           </button>
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-active')}>
@@ -1268,14 +1207,14 @@ export default function ShellPreviewHarness() {
                         onClick={() => setScreenAndUrl('agents-roster')}
                       >
                         <span className="luca-rail-face"><Bot size={15} strokeWidth={1.6} /></span>
-                        <span className="luca-rail-label">All minds</span>
+                        <span className="luca-rail-label">All agents</span>
                         <span className="luca-rail-meta">{sampleRoster.length}</span>
                       </button>
                     </div>
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
-                        <span>Minds</span>
-                        <button type="button" className="luca-rail-section-add" aria-label="New mind">
+                        <span>Agents</span>
+                        <button type="button" className="luca-rail-section-add" aria-label="New agent">
                           <Plus size={14} strokeWidth={1.75} />
                         </button>
                       </div>
@@ -1498,7 +1437,7 @@ export default function ShellPreviewHarness() {
                   </div>
 
                   {/* Frosted 46px capsule composer (beta.14 37rem measure) */}
-                  <div style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
+                  <div className="poly-composer-wrap" style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
                         <Plus size={16} />
@@ -1516,9 +1455,9 @@ export default function ShellPreviewHarness() {
                         <ArrowUp size={18} strokeWidth={2.05} />
                       </button>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> observer</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> Observer</span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -1546,7 +1485,7 @@ export default function ShellPreviewHarness() {
                   <div
                     data-luca-timeline-viewport=""
                     className="flex-1 overflow-y-auto"
-                    style={{ padding: isMobile ? '14px 16px 118px' : '16px 28px 118px' }}
+                    style={{ padding: isMobile ? '28px 16px 120px' : '32px 28px 124px' }}
                   >
                     <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 15 }}>
                       {/* 1:1 Companion centered 44px DLA Dendrite + name pill */}
@@ -1597,6 +1536,7 @@ export default function ShellPreviewHarness() {
                         </span>
                         <button
                           type="button"
+                          className="poly-ink-hover-action"
                           onClick={() => replayLivingInk('ink-a1')}
                           style={{
                             display: 'inline-flex',
@@ -1634,15 +1574,16 @@ export default function ShellPreviewHarness() {
                         </span>
                         <button
                           type="button"
+                          className="poly-ink-hover-action"
                           data-testid="toggle-wet-dry-btn"
                           onClick={() => setWetAnswered((v) => !v)}
                           style={{
-                            background: 'hsl(var(--mn-ink) / 0.06)',
+                            background: 'transparent',
                             border: 0,
-                            padding: '3px 9px',
-                            borderRadius: 999,
+                            padding: '2px 6px',
+                            borderRadius: 6,
                             fontSize: '0.6875rem',
-                            color: 'hsl(var(--mn-ink-muted))',
+                            color: 'hsl(var(--mn-ink-faint))',
                             cursor: 'pointer',
                           }}
                         >
@@ -1687,9 +1628,8 @@ export default function ShellPreviewHarness() {
                           style={{
                             display: 'inline-flex',
                             borderRadius: 999,
-                            padding: 1,
-                            boxShadow: '0 0 0 1px hsl(var(--mn-ink) / 0.16)',
-                            background: resolvedDark ? '#0b0b10' : 'transparent',
+                            padding: 0,
+                            background: resolvedDark ? 'rgb(255 255 255 / 0.04)' : 'transparent',
                           }}
                         >
                           <SandpileActivityIndicator seed="luca-ink-study" size={20} palette="auto" active />
@@ -1702,7 +1642,7 @@ export default function ShellPreviewHarness() {
 
                 <div className="poly-composer-veil">
                   <FiveLayerBottomEdge />
-                  <div className="poly-composer-veil__inner">
+                  <div className="poly-composer-veil__inner poly-composer-wrap">
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
                         <Plus size={16} />
@@ -1720,9 +1660,9 @@ export default function ShellPreviewHarness() {
                         <ArrowUp size={18} strokeWidth={2.05} />
                       </button>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> observer</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> Observer</span>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>

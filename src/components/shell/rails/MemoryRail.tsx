@@ -196,7 +196,7 @@ export function MemoryRail({
     const Icon = item.icon;
     const isActive = activeRoom === item.id;
     const count = countsByRoom[item.id];
-    const showUnread = item.id === 'notes' && hasUnreadNotes;
+    const showUnread = item.id === 'notes' && hasUnreadNotes && !count;
     return (
       <button
         key={item.id}
@@ -248,7 +248,7 @@ export function MemoryRail({
               >
                 <span className="poly-mnemos-rail-mind-name">{displayName}</span>
                 <span className="poly-mnemos-rail-mind-state">
-                  {stateLine.replace(/(\d+)\s+(min|h|d)\s+ago\b/g, '$1\u00A0$2\u00A0ago')}
+                  {stateLine.replace(/(\d+(?:\.\d+)?)\s*(min|h|d)\s+ago\b/g, '$1$2\u00A0ago')}
                 </span>
                 <ChevronDown
                   size={14}

@@ -507,47 +507,18 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     if (isPreview || !data) return;
     const ownerPath = location.pathname;
     setLip({
-      parent: 'Agents',
       title: data.name,
       ownerPath,
-      actionsNode: (
-        <>
-          {isNarrow ? (
-            <button
-              type="button"
-              className="luca-lip-pill"
-              onClick={() => setIdCardModalOpen(true)}
-            >
-              <CreditCard size={12.5} strokeWidth={1.7} aria-hidden="true" />
-              <span>ID card</span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="luca-lip-pill"
-            data-active={split.enabled ? 'true' : undefined}
-            onClick={handleOpenSplit}
-            title={split.enabled ? 'Close split chat' : 'Open chat in split pane'}
-          >
-            <Columns2 size={12.5} strokeWidth={1.7} aria-hidden="true" />
-            <span>Split</span>
-          </button>
-          <button
-            type="button"
-            className="luca-lip-pill"
-            onClick={() => handleTalk()}
-            style={{
-              background: 'hsl(var(--mn-ink))',
-              color: 'hsl(var(--mn-surface))',
-              borderRadius: '999px',
-              padding: '0 11px',
-              fontWeight: 500,
-            }}
-          >
-            Talk
-          </button>
-        </>
-      ),
+      actionsNode: isNarrow ? (
+        <button
+          type="button"
+          className="luca-lip-pill"
+          onClick={() => setIdCardModalOpen(true)}
+        >
+          <CreditCard size={12.5} strokeWidth={1.7} aria-hidden="true" />
+          <span>ID card</span>
+        </button>
+      ) : undefined,
     });
     return () => {
       if (useShellStore.getState().lip.ownerPath === ownerPath) {
@@ -748,20 +719,21 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     revokeExpandedCardUrl();
   }, [revokeExpandedCardUrl]);
 
+  const TAB_BAR_TABS: readonly AgentRoomTab[] = ['room', 'sketchbook', 'builds', 'writing', 'memory'];
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const idx = VALID_TABS.indexOf(activeTab);
+    const idx = Math.max(0, TAB_BAR_TABS.indexOf(activeTab));
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setActiveTab(VALID_TABS[(idx + 1) % VALID_TABS.length]);
+      setActiveTab(TAB_BAR_TABS[(idx + 1) % TAB_BAR_TABS.length]);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setActiveTab(VALID_TABS[(idx - 1 + VALID_TABS.length) % VALID_TABS.length]);
+      setActiveTab(TAB_BAR_TABS[(idx - 1 + TAB_BAR_TABS.length) % TAB_BAR_TABS.length]);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      setActiveTab(VALID_TABS[0]);
+      setActiveTab(TAB_BAR_TABS[0]);
     } else if (e.key === 'End') {
       e.preventDefault();
-      setActiveTab(VALID_TABS[VALID_TABS.length - 1]);
+      setActiveTab(TAB_BAR_TABS[TAB_BAR_TABS.length - 1]);
     }
   };
 
@@ -865,12 +837,14 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           <div className="poly-agent-room__head-meta">
             <h1 className="poly-agent-room__name">{data.name}</h1>
             <p className="poly-agent-room__status">
-              <span
-                className="poly-agent-room__status-dot"
-                data-state={isWorking ? 'working' : data.status}
-                aria-hidden="true"
-              />
-              <span>{statusLabel}</span>
+              <span className="poly-agent-room__status-badge">
+                <span
+                  className="poly-agent-room__status-dot"
+                  data-state={isWorking ? 'working' : data.status}
+                  aria-hidden="true"
+                />
+                <span>{statusLabel}</span>
+              </span>
               {data.statusLine ? (
                 <>
                   <span className="poly-agent-room__sep" aria-hidden="true">·</span>
@@ -945,7 +919,6 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               { id: 'builds', label: 'Builds', count: buildWorks.length },
               { id: 'writing', label: 'Writing', count: writingTotal },
               { id: 'memory', label: 'Memory', count: data.counts.memories },
-              { id: 'configure', label: 'Configure' },
             ] as const
           ).map((t) => (
             <button
@@ -980,7 +953,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   data-testid="agent-room-asking"
                 >
                   <div className="poly-agent-room__asking-eyebrow">
-                    <span>{data.name.toUpperCase()} IS ASKING</span>
+                    <span>{data.name} is asking</span>
                     {visibleAsking.length > 1 ? (
                       <span>1 of {visibleAsking.length}</span>
                     ) : null}

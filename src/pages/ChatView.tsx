@@ -3039,18 +3039,15 @@ export default function ChatView() {
 
   useEffect(() => {
     if (isMobile || !isDesktopShell) return;
+    const companionHeadVisible = !isEmpty && !hasOlderMessages;
     setLip({
-      title: isEmpty ? currentAgentLabel : (threadTitle || currentAgentLabel),
-      parent: !isEmpty && threadTitle ? currentAgentLabel : undefined,
-      centerNode: (
+      title: companionHeadVisible ? '' : isEmpty ? currentAgentLabel : (threadTitle || currentAgentLabel),
+      parent: undefined,
+      centerNode: companionHeadVisible ? (
+        <span aria-hidden="true" />
+      ) : (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
           {renderHeaderAgentSelector()}
-          {!isEmpty && threadTitle ? (
-            <>
-              <span className="luca-lip-name__sep" aria-hidden="true">/</span>
-              <span className="luca-lip-name__text">{threadTitle}</span>
-            </>
-          ) : null}
         </span>
       ),
       actionsNode: (
@@ -3091,7 +3088,7 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, hasOlderMessages, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell && !isMobile;
@@ -3132,7 +3129,7 @@ export default function ChatView() {
               style={{
                 flex: isMobile ? 1 : undefined,
                 textAlign: 'center',
-                animation: 'viewFadeIn 0.55s var(--ease-out) both',
+                animation: 'viewFadeIn 180ms var(--ease-out) both',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -3254,7 +3251,7 @@ export default function ChatView() {
           {/* Composer — sits with the hero as one welcome group. The
               composer owns its own measure (--thread-measure), so this
               wrapper only carries the entrance and the stretch. */}
-          <div ref={emptyComposerWrapRef} className="chat-empty-composer" style={{ animation: 'viewFadeIn 0.6s var(--ease-out) 0.2s both', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
+          <div ref={emptyComposerWrapRef} className="chat-empty-composer" style={{ animation: isDesktopShell ? 'viewFadeIn 180ms var(--ease-out) both' : 'viewFadeIn 0.6s var(--ease-out) 0.2s both', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
             <Composer
               value={input}
               onChange={(next) => { setInput(next); handleTextareaInput(); }}

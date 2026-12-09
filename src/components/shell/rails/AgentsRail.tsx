@@ -128,7 +128,7 @@ export function AgentsRail() {
           <span className="luca-rail-face" data-face="icon">
             <LayoutGrid size={15} strokeWidth={1.6} />
           </span>
-          <span className="luca-rail-label">All minds</span>
+          <span className="luca-rail-label">All agents</span>
           <span className="luca-rail-meta">{totalCount}</span>
         </button>
 

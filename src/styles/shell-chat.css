@@ -69,7 +69,7 @@
   pointer-events: none;
   position: absolute;
   z-index: 10;
-  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 :root[data-luca-shell] .luca-top-edge-blur {
@@ -110,15 +110,15 @@
 
 /* ── 5-Layer Progressive Bottom Scroll Edge (conversation-shell.css:721-813) ─ */
 :root[data-luca-shell] .luca-scroll-edge {
-  --edge-box-top: 96px;
+  --edge-box-top: 108px;
   position: absolute;
-  inset: -28px 0 0 0;
+  inset: -44px 0 0 0;
   pointer-events: none;
   z-index: 0;
   background: none;
   contain: paint;
   overflow: clip;
-  transition: opacity 700ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 :root[data-luca-shell] .luca-scroll-edge-blur,
@@ -166,11 +166,11 @@
 :root[data-luca-shell] .luca-scroll-edge-dim {
   --edge-dim: linear-gradient(
     to top,
-    rgb(0 0 0 / 0.96) 0,
-    rgb(0 0 0 / 0.88) 42px,
-    rgb(0 0 0 / 0.56) calc(var(--edge-box-top) - 24px),
-    rgb(0 0 0 / 0.16) calc(var(--edge-box-top) - 4px),
-    transparent calc(var(--edge-box-top) + 22px)
+    rgb(0 0 0 / 0.995) 0,
+    rgb(0 0 0 / 0.99) calc(var(--edge-box-top) - 36px),
+    rgb(0 0 0 / 0.92) calc(var(--edge-box-top) - 20px),
+    rgb(0 0 0 / 0.45) calc(var(--edge-box-top) - 2px),
+    transparent calc(var(--edge-box-top) + 26px)
   );
   background: var(--mn-card-finish, none), hsl(var(--mn-surface));
   background-attachment: fixed;
@@ -294,8 +294,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 2px 0 14px;
+  gap: 6px;
+  padding: 0 0 10px;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -323,6 +323,10 @@
   margin: 0 auto;
   padding: 36px 28px 128px !important;
   box-sizing: border-box;
+}
+
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-message-column:has(> .poly-companion-head) {
+  padding-top: 32px !important;
 }
 
 :root[data-luca-shell] .poly-shell .cmp {
@@ -418,7 +422,8 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  color: currentColor;
+  color: hsl(var(--mn-ink-faint));
+  opacity: 0.7;
   vertical-align: middle;
 }
 
@@ -447,22 +452,31 @@
   transition: opacity 120ms;
 }
 
-:root[data-luca-shell] .poly-shell .msg-row:hover .msg-time,
 :root[data-luca-shell] .poly-shell .msg-row:focus-within .msg-time {
   opacity: 1 !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell .msg-row:hover .msg-time {
+    opacity: 1 !important;
+  }
 }
 
 :root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-body {
   font-family: var(--font-reading) !important;
   font-feature-settings: "cv05" 1;
   font-size: 1rem !important;
-  line-height: 1.72 !important;
+  line-height: var(--type-body-leading, 1.6) !important;
   letter-spacing: var(--type-body-tracking) !important;
-  color: hsl(var(--mn-ink) / 0.94) !important;
+  color: hsl(var(--mn-ink) / 0.89) !important;
   max-width: var(--mn-reading-measure, 37rem) !important;
   background: transparent !important;
   border: none !important;
   padding: 0 !important;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .msg-row:not(.msg-row--user) .msg-body {
+  color: hsl(var(--mn-ink) / 0.94) !important;
 }
 
 /* User message: Bubble school — right-aligned borderless tinted plate, 16px, 8px 14px */
@@ -547,10 +561,7 @@
   background-color: transparent;
   -webkit-backdrop-filter: blur(0px);
   backdrop-filter: blur(0px);
-  transition:
-    background-color 160ms ease,
-    -webkit-backdrop-filter 160ms ease,
-    backdrop-filter 160ms ease;
+  transition: background-color 160ms ease;
 }
 
 :root[data-luca-shell] :is(
@@ -578,8 +589,8 @@
 
 /* Standalone Bubble components (SecondarySplitPane) */
 :root[data-luca-shell] .poly-split-scroll {
-  padding-top: 38px;
-  padding-bottom: 88px;
+  padding-top: 28px;
+  padding-bottom: 96px;
 }
 
 :root[data-luca-shell] .poly-split-column {
@@ -609,9 +620,14 @@
   transition: opacity 120ms;
 }
 
-:root[data-luca-shell] .poly-msg-bubble-row:hover .poly-msg-time,
 :root[data-luca-shell] .poly-msg-bubble-row:focus-within .poly-msg-time {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-msg-bubble-row:hover .poly-msg-time {
+    opacity: 1;
+  }
 }
 
 :root[data-luca-shell] .poly-user-bubble {
@@ -646,9 +662,34 @@
 
 :root[data-luca-shell] .poly-agent-prose {
   font-size: 1rem;
-  line-height: 1.72;
-  color: hsl(var(--mn-ink) / 0.94);
+  line-height: var(--type-body-leading, 1.6);
+  color: hsl(var(--mn-ink) / 0.89);
   max-width: var(--mn-reading-measure, 37rem);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-agent-prose {
+  color: hsl(var(--mn-ink) / 0.94);
+}
+
+/* Keep quiet transcript controls invisible at rest so reading stays undisturbed */
+:root[data-luca-shell] .poly-ink-hover-action {
+  opacity: 0;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+:root[data-luca-shell] .poly-agent-block:focus-within .poly-ink-hover-action,
+:root[data-luca-shell] .poly-ink-hover-action:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-agent-block:hover .poly-ink-hover-action {
+    opacity: 0.78;
+  }
+  :root[data-luca-shell] .poly-ink-hover-action:hover {
+    opacity: 1;
+    color: hsl(var(--mn-ink));
+  }
 }
 
 :root[data-luca-shell] .poly-agent-prose p { margin: 0; }
@@ -855,18 +896,30 @@
 }
 
 /* Naked baseline toolbar row beneath pill (composer-states.css:204-238) */
-:root[data-luca-shell] .poly-shell .cmp-bar {
+:root[data-luca-shell] .poly-shell .cmp-bar,
+:root[data-luca-shell] .poly-shell .poly-composer-microbar {
   color: hsl(var(--mn-ink-muted) / 0.72);
+  opacity: 0.62;
+  transition: opacity 160ms ease;
+}
+
+:root[data-luca-shell] .poly-shell :is(.cmp, .poly-composer-wrap):focus-within :is(.cmp-bar, .poly-composer-microbar) {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell :is(.cmp, .poly-composer-wrap):hover :is(.cmp-bar, .poly-composer-microbar) {
+    opacity: 1;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]):hover {
+    background-color: hsl(var(--mn-ink) / 0.05);
+  }
 }
 
 :root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]) {
   transition:
     background-color var(--composer-duration-disarm) linear,
     color var(--composer-duration-disarm) linear;
-}
-
-:root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]):hover {
-  background-color: hsl(var(--mn-ink) / 0.05);
 }
 
 :root[data-luca-shell] .poly-shell .cmp-bar button:not([aria-pressed="true"]):active {
@@ -952,7 +1005,11 @@
 }
 
 :root[data-luca-shell] .poly-composer-veil .luca-scroll-edge {
-  --edge-box-top: 72px;
+  --edge-box-top: 108px;
+}
+
+:root[data-luca-shell] .poly-split-pane--secondary .poly-composer-veil .luca-scroll-edge {
+  --edge-box-top: 98px;
 }
 
 :root[data-luca-shell] .poly-composer-veil__inner {
@@ -1105,9 +1162,11 @@
   transition: background-color 120ms, color 120ms;
 }
 
-:root[data-luca-shell] .poly-split-focus-btn:hover {
-  background: var(--mn-plate-strong-hover);
-  color: hsl(var(--mn-ink));
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-split-focus-btn:hover {
+    background: var(--mn-plate-strong-hover);
+    color: hsl(var(--mn-ink));
+  }
 }
 
 :root[data-luca-shell] .poly-split-picker {
@@ -1187,8 +1246,35 @@
   box-shadow: none !important;
 }
 
-:root[data-luca-shell] .luca-lip-name button:hover {
-  background: var(--luca-frame-plate) !important;
+:root[data-luca-shell] .luca-lip-name .chat-target-picker-btn svg,
+:root[data-luca-shell] .luca-lip-name button svg,
+:root[data-luca-shell] .luca-lip-name .luca-lip-picker-chev {
+  width: 0;
+  margin-left: 0 !important;
+  opacity: 0 !important;
+  overflow: hidden;
+  transition: opacity 140ms ease, width 140ms ease, margin-left 140ms ease;
+}
+
+:root[data-luca-shell] .luca-lip-name:focus-within .chat-target-picker-btn svg,
+:root[data-luca-shell] .luca-lip-name:focus-within button svg,
+:root[data-luca-shell] .luca-lip-name:focus-within .luca-lip-picker-chev {
+  width: 13px;
+  margin-left: 4px !important;
+  opacity: 0.6 !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-lip-name button:hover {
+    background: var(--luca-frame-plate) !important;
+  }
+  :root[data-luca-shell] .luca-lip-name:hover .chat-target-picker-btn svg,
+  :root[data-luca-shell] .luca-lip-name:hover button svg,
+  :root[data-luca-shell] .luca-lip-name:hover .luca-lip-picker-chev {
+    width: 13px;
+    margin-left: 4px !important;
+    opacity: 0.6 !important;
+  }
 }
 
 :root[data-luca-shell] .groups-mobile-back {
@@ -1204,9 +1290,13 @@
 
 :root[data-luca-shell] .poly-shell .groups-message__body {
   font-size: 1rem !important;
-  line-height: 1.72 !important;
-  color: hsl(var(--mn-ink) / 0.94) !important;
+  line-height: var(--type-body-leading, 1.6) !important;
+  color: hsl(var(--mn-ink) / 0.89) !important;
   max-width: var(--mn-reading-measure, 37rem);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .groups-message__body {
+  color: hsl(var(--mn-ink) / 0.94) !important;
 }
 
 :root[data-luca-shell] .poly-shell .groups-message[data-self="true"] .groups-message__body {
@@ -1321,7 +1411,20 @@
     transform: translate(-50%, -50%);
   }
   :root[data-luca-shell] .poly-shell .chat-message-column {
-    padding: 14px 16px 24px !important;
+    padding: 8px 16px 124px !important;
+  }
+  :root[data-luca-shell] .poly-shell .chat-message-column:has(> .poly-companion-head) {
+    padding-top: 28px !important;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-composer-veil {
+    padding: 0 12px 6px;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-composer-veil .luca-scroll-edge {
+    --edge-box-top: 90px;
+    inset: -44px 0 0 0;
+  }
+  :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-composer-microbar {
+    display: none !important;
   }
   :root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user) .msg-body,
   :root[data-luca-shell] .poly-shell .poly-agent-prose,

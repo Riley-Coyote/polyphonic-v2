@@ -266,11 +266,6 @@ export function MemoriesRoom({
                   aria-label="Search its memory"
                   data-testid="mnemos-memory-search"
                 />
-                {!query ? (
-                  <span className="poly-mnemos-search-kbd" aria-hidden="true">
-                    /
-                  </span>
-                ) : null}
               </label>
 
               <span className="poly-mnemos-sort-wrap">

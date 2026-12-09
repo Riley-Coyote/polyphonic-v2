@@ -488,18 +488,20 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
           <button
             type="button"
             className="poly-idcard__pill"
+            aria-label="Download PNG"
             onClick={handleDownloadPng}
           >
             <Download size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>Download PNG</span>
+            <span>PNG</span>
           </button>
           <button
             type="button"
             className="poly-idcard__pill"
+            aria-label="Save Contact (.vcf)"
             onClick={handleSaveVCard}
           >
             <UserPlus size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>Save Contact (.vcf)</span>
+            <span>Contact</span>
           </button>
           <button
             type="button"

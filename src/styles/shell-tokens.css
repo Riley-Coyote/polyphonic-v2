@@ -57,7 +57,7 @@
   --luca-frame-rail: 220px;
   --luca-frame-edge: 6px;
   --luca-frame-gap: 4px;
-  --luca-frame-slide: 460ms cubic-bezier(0.32, 0.72, 0, 1);
+  --luca-frame-slide: 240ms cubic-bezier(0.32, 0.72, 0, 1);
   --luca-card-radius: 10px;
   --radius: 0.625rem;
   --mn-reading-measure: 37rem;
@@ -607,6 +607,40 @@ html[data-luca-shell] {
     transform: translateX(-50%);
     bottom: calc(68px + env(safe-area-inset-bottom, 0px));
     white-space: nowrap;
+  }
+}
+
+/* Crisp native opacity settle — strips legacy SPA translateY bob and permanent will-change */
+@keyframes lucaStageSettle {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+:root[data-luca-shell] .route-transition-stage,
+:root[data-luca-shell] .tab-transition-panel {
+  animation: lucaStageSettle 110ms ease-out both !important;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+/* Native macOS desktop cursor grammar: default arrow on chrome controls, hand only on links */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell :is(
+    button,
+    [role="tab"],
+    [role="switch"],
+    [role="radio"],
+    select
+  ) {
+    cursor: default;
+  }
+  :root[data-luca-shell] .poly-shell :is(
+    a[href],
+    .poly-mnemos-inline-link,
+    .poly-idcard__flip-link,
+    .poly-idcard__stage
+  ) {
+    cursor: pointer;
   }
 }
 
