@@ -21,7 +21,8 @@
 
 ## Subscriptions
 - [x] Lock tiers, founding promotions, model defaults and iMessage billing guardrails with Riley.
-- [ ] Create the Stripe test catalog and additive wallet, identity, ledger and checkout-intent storage.
+- [ ] Create the Stripe test catalog with annual prices (two months free) and additive wallet, identity, ledger and checkout-intent storage.
+- [ ] Keep annual-plan credit grants monthly; make ledger payment sources and BYOK entitlements ready for a later $MNEMOS pass without building Solana.
 - [ ] Build imessage-billing entitlement, idempotent debit, checkout-link and portal-link actions.
 - [ ] Add embedded browser checkout, phone-only success handling and idempotent Stripe fulfillment.
 - [ ] Merge phone-only wallets safely when accounts link; never auto-link an existing account by checkout email.
