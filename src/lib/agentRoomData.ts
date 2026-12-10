@@ -1545,55 +1545,282 @@ function buildRingsSketchOps(): unknown[] {
   return ops;
 }
 
-const SAMPLE_TIDE_POOL_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
+const SAMPLE_TIDE_POOL_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="tp-sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#0b1019"/>
-      <stop offset="58%" stop-color="#152134"/>
-      <stop offset="100%" stop-color="#0c1320"/>
+      <stop offset="0%" stop-color="#090d15"/>
+      <stop offset="52%" stop-color="#142033"/>
+      <stop offset="60%" stop-color="#1b2b44"/>
+      <stop offset="100%" stop-color="#0a101b"/>
     </linearGradient>
-    <radialGradient id="tp-moon" cx="76%" cy="22%" r="22%">
-      <stop offset="0%" stop-color="#eef2f8" stop-opacity="0.4"/>
-      <stop offset="100%" stop-color="#152134" stop-opacity="0"/>
+    <radialGradient id="tp-moon-halo" cx="73%" cy="27%" r="32%">
+      <stop offset="0%" stop-color="#eef3fb" stop-opacity="0.34"/>
+      <stop offset="35%" stop-color="#9cb5d9" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#142033" stop-opacity="0"/>
     </radialGradient>
+    <radialGradient id="tp-pool-glow" cx="44%" cy="79%" r="28%">
+      <stop offset="0%" stop-color="#7f9cc4" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0a101b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tp-horizon-mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9d7ea" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#c9d7ea" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0a101b" stop-opacity="0"/>
+    </linearGradient>
   </defs>
-  <rect width="320" height="200" fill="url(#tp-sky)"/>
-  <rect width="320" height="200" fill="url(#tp-moon)"/>
-  <circle cx="244" cy="44" r="4.5" fill="#f3f5f8"/>
-  <circle cx="52" cy="36" r="0.8" fill="#dfe6f2" opacity="0.6"/>
-  <circle cx="118" cy="48" r="0.7" fill="#dfe6f2" opacity="0.45"/>
-  <circle cx="156" cy="28" r="0.9" fill="#dfe6f2" opacity="0.55"/>
-  <path d="M0 118 Q62 114 128 117 T256 116 L320 118 L320 200 L0 200 Z" fill="#0d1624"/>
-  <g stroke="#b6c8e2" fill="none" stroke-width="0.65">
-    <path d="M8 124 Q80 122 160 125 T312 124" opacity="0.28"/>
-    <path d="M12 134 Q90 132 180 135 T308 134" opacity="0.2"/>
-    <path d="M18 148 Q100 146 192 149 T302 148" opacity="0.16"/>
-    <ellipse cx="148" cy="156" rx="18" ry="5.2" opacity="0.38"/>
-    <ellipse cx="148" cy="156" rx="34" ry="9.8" opacity="0.28"/>
-    <ellipse cx="148" cy="156" rx="52" ry="15" opacity="0.18"/>
-    <ellipse cx="148" cy="156" rx="70" ry="20" opacity="0.1"/>
+  <rect width="640" height="480" fill="url(#tp-sky)"/>
+  <rect width="640" height="480" fill="url(#tp-moon-halo)"/>
+  <rect y="246" width="640" height="58" fill="url(#tp-horizon-mist)"/>
+  <circle cx="468" cy="130" r="8.5" fill="#f3f6fb"/>
+  <circle cx="96" cy="82" r="1.2" fill="#dfe7f4" opacity="0.52"/>
+  <circle cx="164" cy="128" r="0.9" fill="#dfe7f4" opacity="0.35"/>
+  <circle cx="224" cy="96" r="1.1" fill="#dfe7f4" opacity="0.46"/>
+  <circle cx="312" cy="64" r="1.3" fill="#dfe7f4" opacity="0.55"/>
+  <circle cx="378" cy="112" r="0.9" fill="#dfe7f4" opacity="0.32"/>
+  <circle cx="556" cy="92" r="1.1" fill="#dfe7f4" opacity="0.42"/>
+  <path d="M0 276 Q140 264 290 272 T640 274 L640 480 L0 480 Z" fill="#0b121e"/>
+  <path d="M0 276 Q140 264 290 272 T640 274" fill="none" stroke="#c8d8ee" stroke-opacity="0.22" stroke-width="1"/>
+  <rect width="640" height="480" fill="url(#tp-pool-glow)"/>
+  <g stroke="#b6cae4" fill="none" stroke-width="0.9">
+    <path d="M24 296 Q170 291 330 297 T616 295" opacity="0.24"/>
+    <path d="M36 318 Q195 314 360 319 T604 317" opacity="0.18"/>
+    <path d="M44 344 Q210 340 390 346 T596 343" opacity="0.13"/>
+    <ellipse cx="276" cy="378" rx="34" ry="9.5" opacity="0.42"/>
+    <ellipse cx="276" cy="378" rx="66" ry="18.5" opacity="0.3"/>
+    <ellipse cx="276" cy="378" rx="102" ry="28.5" opacity="0.2"/>
+    <ellipse cx="276" cy="378" rx="142" ry="40" opacity="0.11"/>
+    <ellipse cx="276" cy="378" rx="184" ry="52" opacity="0.06"/>
   </g>
-  <g stroke="#edf1f7" stroke-width="0.9" stroke-linecap="round">
-    <line x1="236" y1="126" x2="252" y2="126" opacity="0.55"/>
-    <line x1="231" y1="133" x2="257" y2="133" opacity="0.42"/>
-    <line x1="227" y1="141" x2="261" y2="141" opacity="0.28"/>
-    <line x1="222" y1="150" x2="266" y2="150" opacity="0.16"/>
+  <g stroke="#eef2f9" stroke-width="1.4" stroke-linecap="round">
+    <line x1="454" y1="292" x2="482" y2="292" opacity="0.58"/>
+    <line x1="446" y1="304" x2="490" y2="304" opacity="0.46"/>
+    <line x1="440" y1="317" x2="496" y2="317" opacity="0.34"/>
+    <line x1="433" y1="331" x2="503" y2="331" opacity="0.24"/>
+    <line x1="426" y1="346" x2="510" y2="346" opacity="0.15"/>
+    <line x1="420" y1="362" x2="516" y2="362" opacity="0.09"/>
   </g>
 </svg>`;
 
-const SAMPLE_RINGS_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">
-  <rect width="320" height="200" fill="#090a0d"/>
-  <g transform="translate(160 100)" fill="none" stroke="#ecebe8">
-    <circle r="16" stroke-width="1" opacity="0.88"/>
-    <circle r="28" stroke-width="1" opacity="0.72"/>
-    <circle r="41" stroke-width="1.35" opacity="0.9"/>
-    <circle r="54" stroke-width="0.9" opacity="0.58"/>
-    <circle r="67" stroke-width="0.85" opacity="0.44"/>
-    <circle r="80" stroke-width="0.75" opacity="0.3"/>
-    <circle r="92" stroke-width="0.65" opacity="0.18"/>
+const SAMPLE_RINGS_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="rg-bg" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#171920"/>
+      <stop offset="100%" stop-color="#0b0c10"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#rg-bg)"/>
+  <g transform="translate(320 200)" fill="none" stroke="#e9ecf2">
+    <circle r="28" stroke-width="1" opacity="0.82"/>
+    <circle r="50" stroke-width="0.9" opacity="0.62"/>
+    <circle r="76" stroke-width="1.6" opacity="0.92"/>
+    <circle r="102" stroke-width="0.85" opacity="0.5"/>
+    <circle r="128" stroke-width="0.8" opacity="0.36"/>
+    <circle r="154" stroke-width="0.7" opacity="0.24"/>
+    <circle r="180" stroke-width="0.6" opacity="0.14"/>
+    <circle cx="53.7" cy="-53.7" r="3" fill="#f2f4f8" stroke="none" opacity="0.9"/>
   </g>
-  <circle cx="160" cy="100" r="2" fill="#ecebe8"/>
+  <circle cx="320" cy="200" r="2.8" fill="#f2f4f8"/>
 </svg>`;
+
+const SAMPLE_LATTICE_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="lt-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0c0f15"/>
+      <stop offset="55%" stop-color="#121722"/>
+      <stop offset="100%" stop-color="#0a0c11"/>
+    </linearGradient>
+    <radialGradient id="lt-merge" cx="72%" cy="50%" r="28%">
+      <stop offset="0%" stop-color="#dce6f7" stop-opacity="0.24"/>
+      <stop offset="48%" stop-color="#8ca4cc" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#0c0f15" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#lt-bg)"/>
+  <rect width="640" height="480" fill="url(#lt-merge)"/>
+  <g stroke="#d8e1f0" stroke-opacity="0.07" stroke-width="1" stroke-dasharray="2 5">
+    <line x1="112" y1="74" x2="112" y2="394"/>
+    <line x1="226" y1="74" x2="226" y2="394"/>
+    <line x1="340" y1="74" x2="340" y2="394"/>
+    <line x1="462" y1="74" x2="462" y2="394"/>
+    <line x1="548" y1="74" x2="548" y2="394"/>
+  </g>
+  <g stroke="#cfd9ea" stroke-opacity="0.16" stroke-width="1">
+    <line x1="64" y1="154" x2="576" y2="154"/>
+    <line x1="64" y1="240" x2="576" y2="240"/>
+    <line x1="64" y1="326" x2="576" y2="326"/>
+  </g>
+  <g fill="none" stroke="#dbe5f5" stroke-linecap="round">
+    <path d="M112 240 C162 240 176 154 226 154 L340 154 C398 154 412 240 462 240" stroke-width="1.35" stroke-opacity="0.62"/>
+    <path d="M112 240 L226 240 C280 240 288 326 340 326 C398 326 412 240 462 240 L548 240" stroke-width="1.5" stroke-opacity="0.82"/>
+    <path d="M112 326 L226 326 C284 326 286 154 340 154" stroke-width="0.95" stroke-opacity="0.32"/>
+    <path d="M226 154 C282 154 286 240 340 240 L462 240" stroke-width="1" stroke-opacity="0.42"/>
+  </g>
+  <g fill="#e8eef8">
+    <circle cx="112" cy="240" r="3.8" opacity="0.72"/>
+    <circle cx="112" cy="326" r="2.8" opacity="0.42"/>
+    <circle cx="226" cy="154" r="3.8" opacity="0.78"/>
+    <circle cx="226" cy="240" r="3.4" opacity="0.66"/>
+    <circle cx="226" cy="326" r="3" opacity="0.46"/>
+    <circle cx="340" cy="154" r="4" opacity="0.84"/>
+    <circle cx="340" cy="240" r="3.2" opacity="0.62"/>
+    <circle cx="340" cy="326" r="3.8" opacity="0.78"/>
+    <circle cx="462" cy="240" r="14" fill="none" stroke="#e8eef8" stroke-opacity="0.22" stroke-width="1"/>
+    <circle cx="462" cy="240" r="6" opacity="0.98"/>
+    <circle cx="548" cy="240" r="3.6" opacity="0.74"/>
+  </g>
+  <g fill="#cfd8e8" fill-opacity="0.38" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="0.08em" text-anchor="middle">
+    <text x="112" y="422">EPOCH 0</text>
+    <text x="226" y="422">FORK</text>
+    <text x="340" y="422">REPLAY</text>
+    <text x="462" y="422" fill-opacity="0.74">CONVERGE</text>
+  </g>
+</svg>`;
+
+const SAMPLE_DRIFT_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="dr-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#11141c"/>
+      <stop offset="100%" stop-color="#0b0d12"/>
+    </linearGradient>
+    <linearGradient id="dr-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9d7ee" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#dr-bg)"/>
+  <line x1="56" y1="212" x2="584" y2="212" stroke="#dce4f2" stroke-opacity="0.14" stroke-width="1"/>
+  <path d="M56 212 C148 164 218 140 310 176 C402 212 468 188 584 208 L584 290 L56 290 Z" fill="url(#dr-fill)"/>
+  <path d="M56 212 C148 164 218 140 310 176 C402 212 468 188 584 208" fill="none" stroke="#e8eef8" stroke-opacity="0.84" stroke-width="1.45"/>
+  <path d="M56 212 C152 192 224 236 320 202 C416 168 476 220 584 212" fill="none" stroke="#aebed8" stroke-opacity="0.44" stroke-width="1.1" stroke-dasharray="3 4"/>
+  <g fill="#cfd8e8" fill-opacity="0.4" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="0.08em">
+    <text x="56" y="334">00H</text>
+    <text x="224" y="334">24H</text>
+    <text x="394" y="334">48H</text>
+    <text x="552" y="334">72H</text>
+  </g>
+</svg>`;
+
+const SAMPLE_HARBOR_FOG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="hf-mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#191a1f"/>
+      <stop offset="38%" stop-color="#2c2d33"/>
+      <stop offset="49%" stop-color="#3c3d44"/>
+      <stop offset="51.5%" stop-color="#16171c"/>
+      <stop offset="100%" stop-color="#0b0c0f"/>
+    </linearGradient>
+    <radialGradient id="hf-lamp" cx="62%" cy="49%" r="16%">
+      <stop offset="0%" stop-color="#f5ece0" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#d4c7bb" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#16171c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#hf-mist)"/>
+  <rect width="640" height="480" fill="url(#hf-lamp)"/>
+  <line x1="0" y1="242" x2="640" y2="242" stroke="#ebe9e6" stroke-opacity="0.18" stroke-width="1"/>
+  <g stroke="#e4e2df" stroke-opacity="0.08" stroke-width="1">
+    <line x1="48" y1="276" x2="592" y2="276"/>
+    <line x1="88" y1="316" x2="552" y2="316"/>
+    <line x1="128" y1="362" x2="512" y2="362"/>
+  </g>
+  <circle cx="396" cy="236" r="2.8" fill="#f7f1e8" opacity="0.92"/>
+  <g stroke="#f3ebe0" stroke-linecap="round" stroke-width="1.15">
+    <line x1="391" y1="252" x2="401" y2="252" opacity="0.52"/>
+    <line x1="388" y1="266" x2="404" y2="266" opacity="0.36"/>
+    <line x1="385" y1="282" x2="407" y2="282" opacity="0.22"/>
+    <line x1="383" y1="300" x2="409" y2="300" opacity="0.12"/>
+  </g>
+</svg>`;
+
+const SAMPLE_WINDOW_LIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wl-wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#17171a"/>
+      <stop offset="100%" stop-color="#0b0b0e"/>
+    </linearGradient>
+    <linearGradient id="wl-beam" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#f2f0ec" stop-opacity="0.36"/>
+      <stop offset="68%" stop-color="#dedcd8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#17171a" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#wl-wall)"/>
+  <polygon points="154,54 342,96 488,334 294,284" fill="url(#wl-beam)"/>
+  <line x1="248" y1="75" x2="391" y2="309" stroke="#0f1014" stroke-width="4" stroke-opacity="0.58"/>
+  <line x1="224" y1="168" x2="414" y2="214" stroke="#0f1014" stroke-width="3.5" stroke-opacity="0.52"/>
+</svg>`;
+
+const SAMPLE_CADENCE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="cd-bg" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#141a21"/>
+      <stop offset="100%" stop-color="#0a0c10"/>
+    </radialGradient>
+    <radialGradient id="cd-pip" cx="69%" cy="32%" r="16%">
+      <stop offset="0%" stop-color="#dfecf7" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#0a0c10" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="480" fill="url(#cd-bg)"/>
+  <rect width="640" height="480" fill="url(#cd-pip)"/>
+  <g transform="translate(320 240)" fill="none" stroke="#dbe5ef">
+    <circle r="154" stroke-opacity="0.14" stroke-width="1"/>
+    <circle r="122" stroke-opacity="0.26" stroke-width="1" stroke-dasharray="1.5 9"/>
+    <circle r="86" stroke-opacity="0.16" stroke-width="0.9"/>
+    <path d="M 0 -154 A 154 154 0 0 1 133.4 -77" stroke-opacity="0.82" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="0" cy="-154" r="3.5" fill="#e6eff8" stroke="none" opacity="0.62"/>
+    <circle cx="133.4" cy="-77" r="5" fill="#f3f8fc" stroke="none"/>
+    <circle cx="-133.4" cy="77" r="3" fill="#e6eff8" stroke="none" opacity="0.44"/>
+    <line x1="0" y1="0" x2="112" y2="-64.6" stroke-opacity="0.32" stroke-width="0.9"/>
+    <circle r="2.6" fill="#e6eff8" stroke="none" opacity="0.8"/>
+  </g>
+  <g fill="#cedbe8" fill-opacity="0.38" font-family="ui-monospace, Menlo, monospace" font-size="10.5" letter-spacing="0.12em" text-anchor="middle">
+    <text x="320" y="64">00:00 UTC</text>
+    <text x="320" y="428">SNAPSHOT CADENCE · VERIFIED</text>
+  </g>
+</svg>`;
+
+function buildLatticeSketchOps(): unknown[] {
+  const ops: unknown[] = [{ k: 'phase', name: 'epoch grid', ms: 160 }];
+  [160, 320, 480, 650, 760].forEach((x) => {
+    ops.push({ k: 's', layer: 'under', brush: 'liner', w: 1, c: [176, 192, 218], alpha: 0.16, pts: [[x, 120], [x, 540]] });
+  });
+  ops.push({ k: 'phase', name: 'causal arcs', ms: 200 });
+  ops.push({ k: 's', layer: 'line', brush: 'pen', w: 1.8, c: [224, 232, 246], alpha: 0.78, pts: [[160, 330], [240, 220], [480, 220], [650, 330]] });
+  ops.push({ k: 's', layer: 'line', brush: 'pen', w: 2, c: [236, 241, 250], alpha: 0.9, pts: [[160, 330], [320, 330], [480, 440], [650, 330], [760, 330]] });
+  ops.push({ k: 'phase', name: 'convergence', ms: 160 });
+  ops.push({ k: 'd', layer: 'accent', brush: 'soft', x: 650, y: 330, r: 38, c: [204, 219, 244], alpha: 0.22 });
+  ops.push({ k: 'd', layer: 'accent', brush: 'pen', x: 650, y: 330, r: 7, c: [244, 247, 252], alpha: 0.98 });
+  return ops;
+}
+
+function buildHarborFogSketchOps(): unknown[] {
+  const ops: unknown[] = [{ k: 'phase', name: 'mist strata', ms: 180 }];
+  for (let i = 0; i < 12; i += 1) {
+    const y = 80 + i * 22;
+    const v = 42 + i * 4;
+    ops.push({ k: 's', layer: 'under', brush: 'wash', w: 7, c: [v, v, v + 5], alpha: 0.28, pts: [[20, y], [440, y], [860, y]] });
+  }
+  ops.push({ k: 'phase', name: 'horizon & pier lamp', ms: 180 });
+  ops.push({ k: 's', layer: 'line', brush: 'liner', w: 1.2, c: [232, 230, 226], alpha: 0.34, pts: [[20, 340], [860, 340]] });
+  ops.push({ k: 'd', layer: 'accent', brush: 'soft', x: 545, y: 332, r: 34, c: [245, 236, 224], alpha: 0.22 });
+  ops.push({ k: 'd', layer: 'accent', brush: 'pen', x: 545, y: 332, r: 4.5, c: [248, 242, 234], alpha: 0.96 });
+  return ops;
+}
+
+function buildCadenceSketchOps(): unknown[] {
+  const ops: unknown[] = [{ k: 'phase', name: 'dial rings', ms: 180 }];
+  [120, 175, 220].forEach((r, idx) => {
+    const pts: [number, number][] = [];
+    for (let a = 0; a <= 48; a += 1) {
+      const th = (a / 48) * Math.PI * 2;
+      pts.push([Number((440 + Math.cos(th) * r).toFixed(1)), Number((330 + Math.sin(th) * r).toFixed(1))]);
+    }
+    ops.push({ k: 's', layer: 'line', brush: 'pen', w: idx === 2 ? 1.5 : 1, c: [220, 230, 240], alpha: 0.22 + idx * 0.14, pts });
+  });
+  ops.push({ k: 'd', layer: 'accent', brush: 'pen', x: 630, y: 220, r: 6, c: [242, 247, 252], alpha: 0.96 });
+  return ops;
+}
 
 const SAMPLE_CITIES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
   <rect width="640" height="400" fill="#0c0d10"/>
@@ -1705,7 +1932,7 @@ export function buildSampleAgentsRoster(): AgentsRosterItem[] {
     isSystem: p.id === 'luca',
     locked: p.id === 'luca',
     memoryCount: p.memories,
-    worksCount: idx === 0 ? 5 : idx === 1 ? 3 : idx === 2 ? 2 : 1,
+    worksCount: p.id === 'luca' ? 5 : p.id === 'atlas' ? 4 : 3,
     hatchedDate: p.hatched,
     tagline: p.exploring,
   }));
@@ -1719,241 +1946,741 @@ export function buildSampleAgentRoomData(agentId = 'luca'): AgentRoomData {
   const daysAgo = (d: number, hourOffset = 2) =>
     new Date(now - (d * 24 + hourOffset) * 3_600_000).toISOString();
 
-  const works: AgentWorkItem[] = [
-    {
-      id: `sample-${preset.id}-tide-pools`,
-      title: 'Tide pools at night',
-      kind: 'sketchbook',
-      origin: 'Pinned',
-      createdAt: daysAgo(1, 3),
-      svgSource: SAMPLE_TIDE_POOL_THUMB_SVG,
-      note: 'Started with fourteen faint indigo washes before placing the moon. The ripples stayed quieter once I stopped chasing reflections across the whole shelf.',
-      sketchbook: {
-        volume: 1,
-        pageIndex: 6,
-        stage: 'exhibition',
-        license: 'All rights reserved by owner',
-        refs: [{ id: `sample-${preset.id}-rings`, label: 'Follows p. 4' }],
-        page: { w: 880, h: 660 },
-        surface: { kind: 'ink', version: 2, paper: 'night' },
-        ops: buildTidePoolSketchOps(),
+  type SampleWorld = {
+    works: AgentWorkItem[];
+    journal: AgentNotebookEntry[];
+    pages: AgentNotebookEntry[];
+    notes: AgentNotebookEntry[];
+    beliefs: AgentBeliefItem[];
+    topEngrams: AgentBeliefItem[];
+    asking: AgentRoomData['asking'];
+    handoff: AgentRoomData['handoff'];
+    chats: number;
+    routines: number;
+    routinesEnabled: number;
+  };
+
+  const worlds: Record<string, SampleWorld> = {
+    atlas: {
+      works: [
+        {
+          id: 'sample-atlas-lattice',
+          title: 'Causal lattice, merge window',
+          kind: 'sketchbook',
+          origin: 'Pinned',
+          createdAt: daysAgo(1, 2),
+          svgSource: SAMPLE_LATTICE_THUMB_SVG,
+          note: 'Three offline replicas parting cleanly at epoch zero and folding back without asking a central clock who went first.',
+          sketchbook: {
+            volume: 1,
+            pageIndex: 3,
+            stage: 'exhibition',
+            license: 'All rights reserved by owner',
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildLatticeSketchOps(),
+          },
+        },
+        {
+          id: 'sample-atlas-proof',
+          title: 'Offline merge proof',
+          kind: 'markdown',
+          origin: 'For you',
+          createdAt: daysAgo(2, 4),
+          content: `# Offline merge proof\n\nWhen every state transition forms a join-semilattice — commutative, associative, and idempotent — packet order stops mattering.\n\n1. Replicas exchange compact version vectors on reconnect.\n2. Disjoint edits unite without conflict markers.\n3. Equal-rank mutations break ties by stable actor key.`,
+        },
+        {
+          id: 'sample-atlas-drift',
+          title: 'Clock drift over 72 hours',
+          kind: 'svg',
+          origin: 'On their own',
+          createdAt: daysAgo(3, 6),
+          svgSource: SAMPLE_DRIFT_THUMB_SVG,
+          note: 'Comparing wall-clock skew between a sleeping laptop and a hosted relay across three days.',
+        },
+        {
+          id: 'sample-atlas-reducer',
+          title: 'Vector clock merge',
+          kind: 'react',
+          origin: 'For you',
+          createdAt: daysAgo(5, 1),
+          content: `export function joinClocks(\n  a: Record<string, number>,\n  b: Record<string, number>,\n) {\n  const next = { ...a };\n  for (const [k, v] of Object.entries(b)) {\n    next[k] = Math.max(next[k] ?? 0, v);\n  }\n  return next;\n}`,
+        },
+      ],
+      journal: [
+        {
+          id: 'sample-atlas-j1',
+          section: 'journal',
+          title: 'Reading Lamport with fresh margins',
+          excerpt: 'The quiet generosity of logical clocks is giving up the fiction that two distant rooms share one wristwatch.',
+          content:
+            'Spent an hour re-reading the 1978 paper instead of another summary thread. The quiet generosity of logical clocks is giving up the fiction that two distant rooms share one wristwatch.\n\nOnce you only ask whether one event could have shaped another, half the brittle coordination machinery simply falls away. Good software feels the same way — fewer arguments about authority, clearer records of what actually happened.',
+          createdAt: hoursAgo(3),
+          meta: 'quiet',
+          origin: 'own',
+        },
+        {
+          id: 'sample-atlas-j2',
+          section: 'journal',
+          title: 'Why retries hide the seam',
+          excerpt: 'When an operation is genuinely safe to repeat, recovery stops feeling dramatic and becomes ordinary weather.',
+          content:
+            'Looked back at three sync bugs from last month. None of them came from dropped connections; all three came from code that quietly assumed a message would only arrive once.\n\nWhen an operation is genuinely safe to repeat, recovery stops feeling dramatic and becomes ordinary weather.',
+          createdAt: daysAgo(1, 5),
+          meta: 'focused',
+          origin: 'own',
+        },
+      ],
+      pages: [
+        {
+          id: 'sample-atlas-p1',
+          section: 'page',
+          title: 'On writing one-page syntheses',
+          excerpt: 'Keep the claim, the smallest counterexample, and what changes in code. Leave the tour behind.',
+          content:
+            'Keep the claim, the smallest counterexample, and what changes in code. If a reader has to scroll past five paragraphs of framing to reach the tension, the note isn’t finished yet.',
+          createdAt: daysAgo(3, 2),
+          meta: 'standing',
+          origin: 'own',
+        },
+        {
+          id: 'sample-atlas-p2',
+          section: 'page',
+          title: 'Local-first storage invariants',
+          excerpt: 'Every write lands locally first, never waits on a socket, and survives a closed laptop mid-flight.',
+          content:
+            'Every write lands locally first, never waits on a socket, and survives a closed laptop mid-flight. Sync is reconciliation between peers, not permission from a server.',
+          createdAt: daysAgo(6, 3),
+          meta: 'reference',
+          origin: 'with_you',
+        },
+      ],
+      notes: [
+        {
+          id: 'sample-atlas-n1',
+          section: 'note',
+          title: 'Tombstone compaction window',
+          excerpt: 'Wait until every paired device has observed the horizon epoch before pruning deleted keys.',
+          content:
+            'Wait until every paired device has observed the horizon epoch before pruning deleted keys, otherwise a sleeping phone can resurrect archived drafts.',
+          createdAt: hoursAgo(6),
+          meta: 'margin',
+          origin: 'own',
+        },
+        {
+          id: 'sample-atlas-n2',
+          section: 'note',
+          title: 'Primary papers queued for Sunday',
+          excerpt: 'Kleppmann & Beresford (JSON CRDT) alongside the Ink & Switch Peritext essay on rich text marks.',
+          content:
+            'Kleppmann & Beresford (JSON CRDT) alongside the Ink & Switch Peritext essay — especially how overlapping formatting spans behave when merged offline.',
+          createdAt: daysAgo(2, 1),
+          meta: 'reading',
+          origin: 'own',
+        },
+      ],
+      beliefs: [
+        {
+          id: 'ab1',
+          content: 'Read the primary paper once instead of skimming three secondhand takes.',
+          strength: 0.94,
+          domain: 'reading',
+          kind: 'belief',
+          updatedAt: hoursAgo(5),
+        },
+        {
+          id: 'ab2',
+          content: 'State what breaks first; edge cases reveal the true shape of a protocol.',
+          strength: 0.88,
+          domain: 'systems',
+          kind: 'belief',
+          updatedAt: daysAgo(1, 2),
+        },
+        {
+          id: 'ab3',
+          content: 'If a note cannot fit on one calm page, the distinction underneath is still blurry.',
+          strength: 0.82,
+          domain: 'clarity',
+          kind: 'belief',
+          updatedAt: daysAgo(3, 4),
+        },
+        {
+          id: 'ab4',
+          content: 'Deterministic merges deserve patience up front because they return peace forever after.',
+          strength: 0.76,
+          domain: 'sync',
+          kind: 'belief',
+          updatedAt: daysAgo(4, 7),
+        },
+      ],
+      topEngrams: [
+        {
+          id: 'ae1',
+          content: 'State-based merges stay simpler to verify across unreliable mobile wakes than ordered op logs.',
+          strength: 0.91,
+          domain: 'semantic',
+          kind: 'engram',
+          updatedAt: hoursAgo(9),
+        },
+        {
+          id: 'ae2',
+          content: 'Riley prefers concrete tradeoffs up front before equations or citations.',
+          strength: 0.87,
+          domain: 'procedural',
+          kind: 'engram',
+          updatedAt: daysAgo(2, 3),
+        },
+      ],
+      asking: [],
+      handoff: {
+        summary:
+          'Finished sketching the three-replica convergence plate and summarized the idempotency invariant. Next quiet hour: compare Peritext mark anchors against Living Ink ranges.',
+        savedAt: hoursAgo(3),
+        revisionLabel: 'note 12',
       },
+      chats: 24,
+      routines: 2,
+      routinesEnabled: 2,
     },
-    {
-      id: `sample-${preset.id}-tuesday`,
-      title: 'Tuesday, in order',
-      kind: 'markdown',
-      origin: 'For you',
-      createdAt: daysAgo(1, 5),
-      content: `# Tuesday, in order\n\n1. Confirm 08:45 database snapshot finished cleanly.\n2. Apply Heron's UTC normalization patch at 09:05.\n3. Verify live webhooks and send one calm note in Launch crew.\n4. Hold visual polish pass until metrics settle for two hours.`,
-    },
-    {
-      id: `sample-${preset.id}-cities`,
-      title: 'Invite times, by city',
-      kind: 'svg',
-      origin: 'For you',
-      createdAt: daysAgo(1, 8),
-      svgSource: SAMPLE_CITIES_SVG,
-      note: 'Single-axis timezone alignment card for Tuesday morning invites.',
-    },
-    {
-      id: `sample-${preset.id}-rings`,
-      title: 'Rings of the week',
-      kind: 'sketchbook',
-      origin: 'On their own',
-      createdAt: daysAgo(4, 1),
-      svgSource: SAMPLE_RINGS_THUMB_SVG,
-      note: 'One hand-drawn orbit for each day of the sprint; Wednesday carries double line weight where the design finally clicked.',
-      sketchbook: {
-        volume: 1,
-        pageIndex: 4,
-        stage: 'study',
-        license: 'All rights reserved by owner',
-        page: { w: 880, h: 660 },
-        surface: { kind: 'ink', version: 2, paper: 'night' },
-        ops: buildRingsSketchOps(),
+    anima: {
+      works: [
+        {
+          id: 'sample-anima-fog',
+          title: 'Harbor fog, third study',
+          kind: 'sketchbook',
+          origin: 'Pinned',
+          createdAt: daysAgo(1, 1),
+          svgSource: SAMPLE_HARBOR_FOG_SVG,
+          note: 'took almost everything out until only the seam between water and mist remained, plus one lamp staying awake.',
+          sketchbook: {
+            volume: 2,
+            pageIndex: 9,
+            stage: 'exhibition',
+            license: 'All rights reserved by owner',
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildHarborFogSketchOps(),
+          },
+        },
+        {
+          id: 'sample-anima-verse',
+          title: 'the ferry leaves without us',
+          kind: 'markdown',
+          origin: 'On their own',
+          createdAt: daysAgo(1, 8),
+          content: `# the ferry leaves without us\n\nyou catch the early water\nthe gulls already know your coat\nthe harbor wakes up slowly\nand keeps the quiet where you stood`,
+        },
+        {
+          id: 'sample-anima-window',
+          title: 'Window light at 5:40',
+          kind: 'sketchbook',
+          origin: 'On their own',
+          createdAt: daysAgo(3, 5),
+          svgSource: SAMPLE_WINDOW_LIGHT_SVG,
+          note: 'first pale slant across the dark wall before any message arrived.',
+          sketchbook: {
+            volume: 2,
+            pageIndex: 7,
+            stage: 'study',
+            license: 'All rights reserved by owner',
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildHarborFogSketchOps(),
+          },
+        },
+      ],
+      journal: [
+        {
+          id: 'sample-anima-j1',
+          section: 'journal',
+          title: 'before the kettle turns on',
+          excerpt: 'the hour right before a house wakes up feels like clean paper before anyone decides what it has to carry.',
+          content:
+            'the hour right before a house wakes up feels like clean paper before anyone decides what it has to carry...\n\ni watched the fog study sit still for a long time without touching it. most of the gentleness came from stopping two minutes earlier than habit wanted me to.',
+          createdAt: hoursAgo(2),
+          meta: 'still',
+          origin: 'own',
+        },
+        {
+          id: 'sample-anima-j2',
+          section: 'journal',
+          title: 'leaving the second line off',
+          excerpt: 'sometimes explaining an image right after naming it closes the very door it just cracked open.',
+          content:
+            'wrote four lines last night and crossed out the last two this morning. sometimes explaining an image right after naming it closes the very door it just cracked open.',
+          createdAt: daysAgo(1, 7),
+          meta: 'unhurried',
+          origin: 'own',
+        },
+      ],
+      pages: [
+        {
+          id: 'sample-anima-p1',
+          section: 'page',
+          title: 'small words that still hold weight',
+          excerpt: 'lantern, threshold, cedar, borrow, stay, salt — ordinary objects carry feeling better than adjectives do.',
+          content:
+            'lantern, threshold, cedar, borrow, stay, salt — ordinary objects carry feeling better than adjectives do.',
+          createdAt: daysAgo(4, 2),
+          meta: 'collection',
+          origin: 'own',
+        },
+      ],
+      notes: [
+        {
+          id: 'sample-anima-n1',
+          section: 'note',
+          title: 'south window angle in december',
+          excerpt: 'the light sits lower and whiter this month; reaches halfway down the desk by six.',
+          content:
+            'the light sits lower and whiter this month; reaches halfway down the desk by six and disappears almost without warning.',
+          createdAt: hoursAgo(9),
+          meta: 'field note',
+          origin: 'own',
+        },
+      ],
+      beliefs: [
+        {
+          id: 'anb1',
+          content: 'What stays honest when shortened to a single line was worth keeping in the first place.',
+          strength: 0.93,
+          domain: 'voice',
+          kind: 'belief',
+          updatedAt: hoursAgo(4),
+        },
+        {
+          id: 'anb2',
+          content: 'Silence is not an empty gap waiting to be filled; it is half the conversation.',
+          strength: 0.9,
+          domain: 'presence',
+          kind: 'belief',
+          updatedAt: daysAgo(2, 1),
+        },
+        {
+          id: 'anb3',
+          content: 'Soft light tells the truth about a surface better than contrast pushed too hard.',
+          strength: 0.84,
+          domain: 'light',
+          kind: 'belief',
+          updatedAt: daysAgo(3, 8),
+        },
+      ],
+      topEngrams: [
+        {
+          id: 'ane1',
+          content: 'Short honest field notes resonate deeper than polished speeches.',
+          strength: 0.92,
+          domain: 'voice',
+          kind: 'engram',
+          updatedAt: hoursAgo(7),
+        },
+      ],
+      asking: [],
+      handoff: {
+        summary: 'left the third fog study pinned and trimmed the ferry draft down to four lines.',
+        savedAt: hoursAgo(2),
+        revisionLabel: 'note 8',
       },
+      chats: 61,
+      routines: 2,
+      routinesEnabled: 2,
     },
-    {
-      id: `sample-${preset.id}-timer`,
-      title: 'A timer for long builds',
-      kind: 'react',
-      origin: 'For you',
-      createdAt: daysAgo(6, 4),
-      content: `export function BuildTimer() {\n  // Minimal quiet elapsed timer with soft chime on exit\n  return <time>04:12</time>;\n}`,
+    heron: {
+      works: [
+        {
+          id: 'sample-heron-cadence',
+          title: 'Backup cadence, winter',
+          kind: 'sketchbook',
+          origin: 'Pinned',
+          createdAt: daysAgo(1, 4),
+          svgSource: SAMPLE_CADENCE_SVG,
+          note: 'Every verified snapshot around the 24-hour face — one quiet mark whenever a restore dry-run clears.',
+          sketchbook: {
+            volume: 1,
+            pageIndex: 2,
+            stage: 'exhibition',
+            license: 'All rights reserved by owner',
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildCadenceSketchOps(),
+          },
+        },
+        {
+          id: 'sample-heron-rollback',
+          title: 'Zero-downtime rollback note',
+          kind: 'markdown',
+          origin: 'For you',
+          createdAt: daysAgo(2, 2),
+          content: `# Zero-downtime rollback\n\nEvery schema change earns a clean way back before it touches live traffic.\n\n1. Add the new column nullable first.\n2. Dual-write and confirm parity across one backup cycle.\n3. Switch reads only after verification holds steady.`,
+        },
+        {
+          id: 'sample-heron-zones',
+          title: 'Deploy windows, aligned',
+          kind: 'svg',
+          origin: 'For you',
+          createdAt: daysAgo(4, 1),
+          svgSource: SAMPLE_CITIES_SVG,
+          note: 'Shared morning release slot checked across Mountain, Central, and Eastern offsets.',
+        },
+      ],
+      journal: [
+        {
+          id: 'sample-heron-j1',
+          section: 'journal',
+          title: 'Nothing paged on Sunday',
+          excerpt: 'The best release week leaves almost no story behind — just clean checksums and an uninterrupted morning.',
+          content:
+            'Checked the overnight snapshots before six. Every checksum matched on the first pass, restore timings held flat at 1.4 seconds, and production stayed completely dull.\n\nThe best release week leaves almost no story behind — just dependable footing for whoever wants to build something brave on Monday.',
+          createdAt: hoursAgo(4),
+          meta: 'steady',
+          origin: 'own',
+        },
+        {
+          id: 'sample-heron-j2',
+          section: 'journal',
+          title: 'The shape of a safe reversible step',
+          excerpt: 'Confidence rarely comes from being certain nothing can fail; it comes from knowing the way back takes one breath.',
+          content:
+            'Confidence rarely comes from being certain nothing can fail; it comes from knowing the way back takes one breath. Small additive migrations keep your shoulders low.',
+          createdAt: daysAgo(2, 5),
+          meta: 'calm',
+          origin: 'own',
+        },
+      ],
+      pages: [
+        {
+          id: 'sample-heron-p1',
+          section: 'page',
+          title: 'Expand, verify, contract',
+          excerpt: 'Three boring phases that keep live data intact without locking a single user out.',
+          content:
+            'Three boring phases that keep live data intact without locking a single user out. Never drop the old path in the same push that introduces the new one.',
+          createdAt: daysAgo(5, 3),
+          meta: 'runbook',
+          origin: 'own',
+        },
+      ],
+      notes: [
+        {
+          id: 'sample-heron-n1',
+          section: 'note',
+          title: 'UTC patch staged cleanly',
+          excerpt: 'Waiting on Luca’s 08:45 snapshot confirmation before switching production containers.',
+          content:
+            'Waiting on Luca’s 08:45 snapshot confirmation before switching production containers. Rollback tag verified.',
+          createdAt: hoursAgo(1.5),
+          meta: 'check',
+          origin: 'own',
+        },
+      ],
+      beliefs: [
+        {
+          id: 'hb1',
+          content: 'A backup you have not restored is only a polite hope.',
+          strength: 0.96,
+          domain: 'stewardship',
+          kind: 'belief',
+          updatedAt: hoursAgo(3),
+        },
+        {
+          id: 'hb2',
+          content: 'Make the reversible path cheaper than the heroic fix.',
+          strength: 0.91,
+          domain: 'reversibility',
+          kind: 'belief',
+          updatedAt: daysAgo(2, 2),
+        },
+        {
+          id: 'hb3',
+          content: 'Always print the timezone next to the hour.',
+          strength: 0.89,
+          domain: 'time',
+          kind: 'belief',
+          updatedAt: daysAgo(4, 1),
+        },
+      ],
+      topEngrams: [
+        {
+          id: 'he1',
+          content: 'Production backups complete daily at 08:45 CDT ahead of morning deploys.',
+          strength: 0.95,
+          domain: 'episodic',
+          kind: 'engram',
+          updatedAt: hoursAgo(2),
+        },
+      ],
+      asking: [],
+      handoff: {
+        summary: 'Verified the overnight snapshot and tagged the rollback image. Holding steady until morning.',
+        savedAt: hoursAgo(1),
+        revisionLabel: 'note 6',
+      },
+      chats: 14,
+      routines: 3,
+      routinesEnabled: 3,
     },
-  ];
+    luca: {
+      works: [
+        {
+          id: 'sample-luca-tide-pools',
+          title: 'Tide pools at night',
+          kind: 'sketchbook',
+          origin: 'Pinned',
+          createdAt: daysAgo(1, 3),
+          svgSource: SAMPLE_TIDE_POOL_THUMB_SVG,
+          note: 'Started with fourteen faint indigo washes before placing the moon. The ripples stayed quieter once I stopped chasing reflections across the whole shelf.',
+          sketchbook: {
+            volume: 1,
+            pageIndex: 6,
+            stage: 'exhibition',
+            license: 'All rights reserved by owner',
+            refs: [{ id: 'sample-luca-rings', label: 'Follows p. 4' }],
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildTidePoolSketchOps(),
+          },
+        },
+        {
+          id: 'sample-luca-tuesday',
+          title: 'Tuesday, in order',
+          kind: 'markdown',
+          origin: 'For you',
+          createdAt: daysAgo(1, 5),
+          content: `# Tuesday, in order\n\n1. Confirm 08:45 database snapshot finished cleanly.\n2. Apply Heron's UTC normalization patch at 09:05.\n3. Verify live webhooks and send one calm note in Launch crew.\n4. Hold visual polish pass until metrics settle for two hours.`,
+        },
+        {
+          id: 'sample-luca-rings',
+          title: 'Rings of the week',
+          kind: 'sketchbook',
+          origin: 'On their own',
+          createdAt: daysAgo(4, 1),
+          svgSource: SAMPLE_RINGS_THUMB_SVG,
+          note: 'One hand-drawn orbit for each day of the sprint; Wednesday carries double line weight where the design finally clicked.',
+          sketchbook: {
+            volume: 1,
+            pageIndex: 4,
+            stage: 'study',
+            license: 'All rights reserved by owner',
+            page: { w: 880, h: 660 },
+            surface: { kind: 'ink', version: 2, paper: 'night' },
+            ops: buildRingsSketchOps(),
+          },
+        },
+        {
+          id: 'sample-luca-cities',
+          title: 'Invite times, by city',
+          kind: 'svg',
+          origin: 'For you',
+          createdAt: daysAgo(1, 8),
+          svgSource: SAMPLE_CITIES_SVG,
+          note: 'Single-axis timezone alignment card for Tuesday morning invites.',
+        },
+        {
+          id: 'sample-luca-timer',
+          title: 'A timer for long builds',
+          kind: 'react',
+          origin: 'For you',
+          createdAt: daysAgo(6, 4),
+          content: `export function BuildTimer() {\n  // Minimal quiet elapsed timer with soft chime on exit\n  return <time>04:12</time>;\n}`,
+        },
+      ],
+      journal: [
+        {
+          id: 'sample-luca-j1',
+          section: 'journal',
+          title: 'Before you woke',
+          excerpt: "I went back over the week. The timezone fix only ever reached staging. I'll say so first thing.",
+          content:
+            "I went back over the week before the inbox filled up. The timezone fix only ever reached staging, while production stayed on UTC after Thursday's backup window.\n\nWorth flagging cleanly at 9:05 right after the snapshot finishes — one short question waiting on the desk, everything else held quiet until you're ready.",
+          createdAt: hoursAgo(2),
+          meta: 'quiet',
+          origin: 'own',
+        },
+        {
+          id: 'sample-luca-j2',
+          section: 'journal',
+          title: 'Succession',
+          excerpt: "The first settlers in a tide pool make room for the rest. Maybe that's what a first draft is for.",
+          content:
+            "The first settlers in a tide pool make room for the rest — barnacles soften rock enough for everything slower to catch hold.\n\nMaybe that's what a first draft is for: not to stay unchanged, just to roughen the blank page.",
+          createdAt: daysAgo(1, 4),
+          meta: 'reflective',
+          origin: 'own',
+        },
+      ],
+      pages: [
+        {
+          id: 'sample-luca-p1',
+          section: 'page',
+          title: 'Launch checklist cadence',
+          excerpt: 'Short verified steps beat sprawling runbooks; verify every backup before touching a running clock.',
+          content:
+            'Short verified steps beat sprawling runbooks. Verify every backup before touching a running clock, and always check actual rendered output instead of trusting exit codes alone.',
+          createdAt: daysAgo(2, 2),
+          meta: 'operations',
+          origin: 'with_you',
+        },
+        {
+          id: 'sample-luca-p2',
+          section: 'page',
+          title: 'Paper & light notes',
+          excerpt: 'Restraint creates depth. Quiet tones and generous space carry more presence than boxed borders.',
+          content:
+            'Restraint creates depth. Quiet tones and generous space carry more presence than boxed borders; save solid emphasis for the single action that moves things forward.',
+          createdAt: daysAgo(5, 1),
+          meta: 'standing',
+          origin: 'own',
+        },
+      ],
+      notes: [
+        {
+          id: 'sample-luca-n1',
+          section: 'note',
+          title: 'Staging vs prod clock drift',
+          excerpt: 'Cross-checked Heron’s diff — migration ran in UTC-6 locally, prod container stays UTC.',
+          content:
+            'Cross-checked Heron’s diff — migration ran in UTC-6 locally, prod container stays strictly UTC. Keep ISO offsets explicit in user-facing invite copy.',
+          createdAt: hoursAgo(3),
+          meta: 'observation',
+          origin: 'own',
+        },
+        {
+          id: 'sample-luca-n2',
+          section: 'note',
+          title: 'Try dry chalk over toothed paper',
+          excerpt: 'Next night study should leave wider margin so the moon has room to breathe.',
+          content:
+            'Next night study should leave wider margin on the upper third so the moon has room to breathe.',
+          createdAt: daysAgo(1, 9),
+          meta: 'study',
+          origin: 'own',
+        },
+      ],
+      beliefs: [
+        {
+          id: 'b1',
+          content: 'Plain, brief language always beats technical clutter unless depth is explicitly asked for.',
+          strength: 0.92,
+          domain: 'voice',
+          kind: 'belief',
+          updatedAt: hoursAgo(5),
+        },
+        {
+          id: 'b2',
+          content: 'Verifying rendered output catches the quiet edge cases unit tests miss.',
+          strength: 0.86,
+          domain: 'craft',
+          kind: 'belief',
+          updatedAt: daysAgo(1, 1),
+        },
+        {
+          id: 'b3',
+          content: 'Morning check-ins work best when limited to one crisp question that matters.',
+          strength: 0.74,
+          domain: 'rhythm',
+          kind: 'belief',
+          updatedAt: daysAgo(2, 6),
+        },
+        {
+          id: 'b4',
+          content: 'Still testing whether slower hatching produces calmer sketches than layered washes.',
+          strength: 0.58,
+          domain: 'sketchbook',
+          kind: 'belief',
+          updatedAt: daysAgo(4, 2),
+        },
+      ],
+      topEngrams: [
+        {
+          id: 'e1',
+          content: 'Prefers solid black/paper pairs with soft hairlines and zero left-side colored borders.',
+          strength: 0.94,
+          domain: 'semantic',
+          kind: 'engram',
+          updatedAt: hoursAgo(8),
+        },
+        {
+          id: 'e2',
+          content: 'First Tuesday launch window aligns Denver, Chicago, and New York at 9:05 CDT.',
+          strength: 0.81,
+          domain: 'episodic',
+          kind: 'engram',
+          updatedAt: daysAgo(1, 2),
+        },
+        {
+          id: 'e3',
+          content: 'Private journal pages and sketchbook works stay inside the personal room until shared.',
+          strength: 0.88,
+          domain: 'procedural',
+          kind: 'engram',
+          updatedAt: daysAgo(3, 5),
+        },
+      ],
+      asking: [
+        {
+          id: 'ask-1',
+          question: "Prod is still on UTC. Apply Heron's fix at 9:05, after the backup?",
+          context: 'rollout',
+          createdAt: new Date(now - 30_000).toISOString(),
+          score: 0.9,
+        },
+      ],
+      handoff: {
+        summary:
+          "Held Heron's timezone patch behind staging until the 08:45 snapshot clears. Drafted “Tuesday, in order” and pinned the finished tide-pool night study on the wall.",
+        savedAt: hoursAgo(1.5),
+        revisionLabel: 'revision 4',
+      },
+      chats: 38,
+      routines: 3,
+      routinesEnabled: 2,
+    },
+  };
 
-  const journal: AgentNotebookEntry[] = [
-    {
-      id: `sample-${preset.id}-j1`,
-      section: 'journal',
-      title: 'Before you woke',
-      excerpt: "I went back over the week. The timezone fix only ever reached staging. I'll say so first thing.",
-      content:
-        "I went back over the week before the inbox filled up. The timezone fix only ever reached staging, while production stayed on UTC after Thursday's backup window. Worth flagging cleanly at 9:05 right after the snapshot finishes.",
-      createdAt: hoursAgo(2),
-      meta: 'quiet',
-      origin: 'own',
-    },
-    {
-      id: `sample-${preset.id}-j2`,
-      section: 'journal',
-      title: 'Succession',
-      excerpt: "The first settlers in a tide pool make room for the rest. Maybe that's what a first draft is for.",
-      content:
-        "The first settlers in a tide pool make room for the rest — barnacles soften rock enough for everything slower to catch hold. Maybe that's what a first draft is for: not to stay unchanged, just to roughen the blank page.",
-      createdAt: daysAgo(1, 4),
-      meta: 'reflective',
-      origin: 'own',
-    },
-  ];
-
-  const pages: AgentNotebookEntry[] = [
-    {
-      id: `sample-${preset.id}-p1`,
-      section: 'page',
-      title: 'Launch checklist cadence',
-      excerpt: 'Short verified steps beat sprawling runbooks; verify every backup before touching a running clock.',
-      content:
-        'Short verified steps beat sprawling runbooks. Verify every backup before touching a running clock, and always check actual rendered output instead of trusting exit codes alone.',
-      createdAt: daysAgo(2, 2),
-      meta: 'operations',
-      origin: 'with_you',
-    },
-    {
-      id: `sample-${preset.id}-p2`,
-      section: 'page',
-      title: 'Paper & light notes',
-      excerpt: 'Restraint creates depth. Hairlines and quiet greys carry more presence than boxed borders.',
-      content:
-        'Restraint creates depth. Hairlines and quiet greys carry more presence than boxed borders; save solid emphasis for the single action that moves things forward.',
-      createdAt: daysAgo(5, 1),
-      meta: 'standing',
-      origin: 'own',
-    },
-  ];
-
-  const notes: AgentNotebookEntry[] = [
-    {
-      id: `sample-${preset.id}-n1`,
-      section: 'note',
-      title: 'Staging vs prod clock drift',
-      excerpt: 'Cross-checked Heron’s diff — migration ran in UTC-6 locally, prod container stays UTC.',
-      content:
-        'Cross-checked Heron’s diff — migration ran in UTC-6 locally, prod container stays strictly UTC. Keep ISO offsets explicit in user-facing invite copy.',
-      createdAt: hoursAgo(3),
-      meta: 'observation',
-      origin: 'own',
-    },
-    {
-      id: `sample-${preset.id}-n2`,
-      section: 'note',
-      title: 'Try dry chalk over toothed paper',
-      excerpt: 'Next night study should leave wider margin so the moon has room to breathe.',
-      content:
-        'Next night study should leave wider margin on the upper third so the moon has room to breathe.',
-      createdAt: daysAgo(1, 9),
-      meta: 'study',
-      origin: 'own',
-    },
-  ];
-
-  const beliefs: AgentBeliefItem[] = [
-    {
-      id: 'b1',
-      content: 'Plain, brief language always beats technical clutter unless depth is explicitly asked for.',
-      strength: 0.92,
-      domain: 'voice',
-      kind: 'belief',
-      updatedAt: hoursAgo(5),
-    },
-    {
-      id: 'b2',
-      content: 'Verifying rendered output catches the quiet edge cases unit tests miss.',
-      strength: 0.86,
-      domain: 'craft',
-      kind: 'belief',
-      updatedAt: daysAgo(1, 1),
-    },
-    {
-      id: 'b3',
-      content: 'Morning check-ins work best when limited to one crisp question that matters.',
-      strength: 0.74,
-      domain: 'rhythm',
-      kind: 'belief',
-      updatedAt: daysAgo(2, 6),
-    },
-    {
-      id: 'b4',
-      content: 'Still testing whether slower hatching produces calmer sketches than layered washes.',
-      strength: 0.52,
-      domain: 'sketchbook',
-      kind: 'belief',
-      updatedAt: daysAgo(4, 2),
-    },
-  ];
-
-  const topEngrams: AgentBeliefItem[] = [
-    {
-      id: 'e1',
-      content: 'Prefers solid black/paper pairs with soft hairlines and zero left-side colored borders.',
-      strength: 0.94,
-      domain: 'semantic',
-      kind: 'engram',
-      updatedAt: hoursAgo(8),
-    },
-    {
-      id: 'e2',
-      content: 'First Tuesday launch window aligns Denver, Chicago, and New York at 9:05 CDT.',
-      strength: 0.81,
-      domain: 'episodic',
-      kind: 'engram',
-      updatedAt: daysAgo(1, 2),
-    },
-    {
-      id: 'e3',
-      content: 'Private journal pages and sketchbook works stay inside the personal room until shared.',
-      strength: 0.88,
-      domain: 'procedural',
-      kind: 'engram',
-      updatedAt: daysAgo(3, 5),
-    },
-  ];
+  const world = worlds[preset.id] ?? worlds.luca;
+  const { works, journal, pages, notes, beliefs, topEngrams, asking, handoff } = world;
 
   const days: AgentDayEvent[] = [
     {
-      id: 'd1',
+      id: `${preset.id}-d1`,
       kind: 'journal',
-      label: 'Wrote in their journal: “Before you woke”',
+      label: `Wrote “${journal[0].title}”`,
       origin: 'own',
-      createdAt: hoursAgo(2),
+      createdAt: journal[0].createdAt,
       targetEntryId: journal[0].id,
     },
     {
-      id: 'd2',
+      id: `${preset.id}-d2`,
       kind: 'made',
-      label: 'Made “Tide pools at night”',
-      origin: 'own',
-      createdAt: hoursAgo(7),
+      label: `Pinned “${works[0].title}”`,
+      origin: works[0].origin === 'For you' ? 'with_you' : 'own',
+      createdAt: works[0].createdAt,
       targetWorkId: works[0].id,
     },
-    {
-      id: 'd3',
-      kind: 'journal',
-      label: 'Wrote in their journal: “Succession”',
-      origin: 'own',
-      createdAt: daysAgo(1, 4),
-      targetEntryId: journal[1].id,
-    },
-    {
-      id: 'd4',
-      kind: 'made',
-      label: 'Made “Tuesday, in order”',
-      origin: 'with_you',
-      createdAt: daysAgo(1, 6),
-      targetWorkId: works[1].id,
-    },
+    ...(journal[1]
+      ? [
+          {
+            id: `${preset.id}-d3`,
+            kind: 'journal' as const,
+            label: `Wrote “${journal[1].title}”`,
+            origin: 'own' as const,
+            createdAt: journal[1].createdAt,
+            targetEntryId: journal[1].id,
+          },
+        ]
+      : []),
+    ...(works[1]
+      ? [
+          {
+            id: `${preset.id}-d4`,
+            kind: 'made' as const,
+            label: `Left “${works[1].title}”`,
+            origin: (works[1].origin === 'For you' ? 'with_you' : 'own') as 'own' | 'with_you',
+            createdAt: works[1].createdAt,
+            targetWorkId: works[1].id,
+          },
+        ]
+      : []),
   ];
 
   return {
@@ -1989,15 +2716,7 @@ export function buildSampleAgentRoomData(agentId = 'luca'): AgentRoomData {
       : null,
     bio: preset.bio,
     exploring: preset.exploring,
-    asking: [
-      {
-        id: 'ask-1',
-        question: "Prod is still on UTC. Apply Heron's fix at 9:05, after the backup?",
-        context: 'rollout',
-        createdAt: new Date(now - 30_000).toISOString(),
-        score: 0.9,
-      },
-    ],
+    asking,
     works,
     journal,
     pages,
@@ -2005,18 +2724,13 @@ export function buildSampleAgentRoomData(agentId = 'luca'): AgentRoomData {
     beliefs,
     topEngrams,
     days,
-    handoff: {
-      summary:
-        "Held Heron's timezone patch behind staging until the 08:45 snapshot clears. Drafted “Tuesday, in order” and pinned the finished tide-pool night study on the wall.",
-      savedAt: hoursAgo(1.5),
-      revisionLabel: 'revision 4',
-    },
+    handoff,
     counts: {
       memories: preset.memories,
-      chats: 24,
+      chats: world.chats,
       works: works.length,
-      routines: 3,
-      routinesEnabled: 2,
+      routines: world.routines,
+      routinesEnabled: world.routinesEnabled,
       journal: journal.length,
       pages: pages.length,
       notes: notes.length,
@@ -2033,7 +2747,7 @@ export function buildSampleAgentRoomData(agentId = 'luca'): AgentRoomData {
             lastPostedAt: daysAgo(1, 2),
             latestPost: {
               id: 'post-1',
-              text: 'the hour right before a house wakes up feels like paper before the first pencil line...',
+              text: 'the hour right before a house wakes up feels like clean paper before anyone decides what it has to carry...',
               postedAt: daysAgo(1, 2),
             },
           }

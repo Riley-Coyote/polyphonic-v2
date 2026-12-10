@@ -6,12 +6,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Code2,
   Columns2,
   CreditCard,
-  FileText,
   Globe,
-  MessageCircle,
   MessageSquare,
   NotebookPen,
   Plus,
@@ -57,11 +54,19 @@ export type AgentRoomTab =
 
 const VALID_TABS: readonly AgentRoomTab[] = [
   'room',
+  'writing',
   'sketchbook',
   'builds',
-  'writing',
   'memory',
   'configure',
+];
+
+const TAB_BAR_TABS: readonly AgentRoomTab[] = [
+  'room',
+  'writing',
+  'sketchbook',
+  'builds',
+  'memory',
 ];
 
 type NotebookSection = 'journal' | 'pages' | 'notes';
@@ -80,6 +85,32 @@ export interface AgentRoomViewProps {
   onTalk?: (agentId: string, promptSeed?: string) => void;
 }
 
+/* ── Subtle Deterministic Skylight Atmosphere (cool muted HSL triples) ───── */
+const NAMED_ROOM_TINTS: Record<string, string> = {
+  luca: '216 34% 58%',
+  atlas: '220 24% 56%',
+  anima: '332 14% 58%',
+  heron: '204 24% 54%',
+};
+
+const FALLBACK_ROOM_TINTS = [
+  '214 26% 56%',
+  '228 20% 58%',
+  '200 22% 54%',
+  '252 16% 58%',
+  '336 13% 56%',
+];
+
+function roomTintForId(id: string): string {
+  const key = id.trim().toLowerCase();
+  if (NAMED_ROOM_TINTS[key]) return NAMED_ROOM_TINTS[key];
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) | 0;
+  }
+  return FALLBACK_ROOM_TINTS[Math.abs(hash) % FALLBACK_ROOM_TINTS.length];
+}
+
 function isArtWork(w: AgentWorkItem): boolean {
   return w.kind === 'sketchbook' || w.kind === 'image';
 }
@@ -90,6 +121,16 @@ function isLightboxWork(w: AgentWorkItem): boolean {
 
 function isBuildWork(w: AgentWorkItem): boolean {
   return !isArtWork(w);
+}
+
+function isCodeLikeWork(w: AgentWorkItem): boolean {
+  return (
+    w.kind === 'react'
+    || w.kind === 'html'
+    || w.kind === 'code'
+    || w.kind === 'mermaid'
+    || w.kind === 'simulation'
+  );
 }
 
 function formatWorkKindLabel(kind: AgentWorkItem['kind']): string {
@@ -107,7 +148,7 @@ function formatWorkKindLabel(kind: AgentWorkItem['kind']): string {
     case 'mermaid':
       return 'diagram';
     case 'markdown':
-      return 'doc';
+      return 'page';
     case 'simulation':
       return 'sim';
     case 'code':
@@ -117,15 +158,78 @@ function formatWorkKindLabel(kind: AgentWorkItem['kind']): string {
   }
 }
 
+function extractDocPreview(
+  content: string | undefined,
+  fallbackTitle: string,
+): { heading: string; body: string; isVerse: boolean } {
+  const rawLines = (content || '').replace(/\r\n/g, '\n').split('\n');
+  let heading = fallbackTitle;
+  const bodyLines: string[] = [];
+  let headingConsumed = false;
+
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (bodyLines.length > 0 && bodyLines[bodyLines.length - 1] !== '') {
+        bodyLines.push('');
+      }
+      continue;
+    }
+    if (!headingConsumed && trimmed.startsWith('#')) {
+      const stripped = trimmed.replace(/^#{1,6}\s+/, '').trim();
+      if (stripped) heading = stripped;
+      headingConsumed = true;
+      continue;
+    }
+    headingConsumed = true;
+    const cleaned = trimmed
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^[-*]\s+\[[ xX]\]\s+/, '· ')
+      .replace(/^[-*]\s+/, '— ')
+      .replace(/^\d+\.\s+/, '')
+      .replace(/[*_`]/g, '');
+    if (cleaned) bodyLines.push(cleaned);
+    if (bodyLines.length >= 9) break;
+  }
+
+  const nonEmpty = bodyLines.filter(Boolean);
+  const isVerse =
+    nonEmpty.length >= 2
+    && nonEmpty.every((line) => line.length <= 44 && !line.startsWith('— ') && !line.startsWith('· '));
+
+  return {
+    heading,
+    body: bodyLines.join('\n').trim() || fallbackTitle,
+    isVerse,
+  };
+}
+
+function extractCodePreview(content: string | undefined): string {
+  const lines = (content || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line, idx, arr) => line.trim() !== '' || (idx > 0 && arr[idx - 1].trim() !== ''))
+    .slice(0, 10);
+  return lines.join('\n').trim();
+}
+
+function splitParagraphs(text: string): string[] {
+  return text
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean);
+}
+
 function useNarrowRoomViewport(): boolean {
   const [narrow, setNarrow] = useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-    return window.matchMedia('(max-width: 960px)').matches;
+    return window.matchMedia('(max-width: 860px)').matches;
   });
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 960px)');
+    const mq = window.matchMedia('(max-width: 860px)');
     const onChange = () => setNarrow(mq.matches);
     onChange();
     mq.addEventListener('change', onChange);
@@ -148,34 +252,27 @@ function dispatchComposerPrefill(text: string): void {
   window.setTimeout(send, 180);
 }
 
-/* ── Quiet 10-Cell Horizontal Strength Meter (R16) ───────────────────────── */
-function TenCellMeter({
+/* ── Whisper Ink Rule (replaces telemetry cell meters) ───────────────────── */
+function StrengthHairline({
   strength,
   label,
 }: {
   strength: number;
   label: string;
 }) {
-  const lit = Math.max(1, Math.min(10, Math.round(strength * 10)));
+  const clamped = Math.max(0.15, Math.min(1, strength));
+  const widthPx = Math.round(12 + clamped * 28);
+  const rounded = Math.round(clamped * 10);
   return (
     <span
-      className="poly-agent-room__meter"
+      className="poly-agent-room__hairline"
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={10}
-      aria-valuenow={lit}
-      title={`${lit} / 10`}
-    >
-      {Array.from({ length: 10 }, (_, idx) => (
-        <span
-          key={idx}
-          className="poly-agent-room__meter-cell"
-          data-lit={idx < lit ? 'true' : undefined}
-          aria-hidden="true"
-        />
-      ))}
-    </span>
+      aria-valuenow={rounded}
+      style={{ width: widthPx }}
+    />
   );
 }
 
@@ -187,30 +284,48 @@ function WorkTile({
 }: {
   work: AgentWorkItem;
   onOpen: (work: AgentWorkItem) => void;
-  variant?: 'compact' | 'sketchbook' | 'build';
+  variant?: 'featured' | 'compact' | 'single' | 'sketchbook' | 'build';
 }) {
   const sanitizedSvg = useMemo(
     () => (work.svgSource ? sanitizeSvg(work.svgSource) : ''),
     [work.svgSource],
   );
-  const isDarkPlate = Boolean(
-    work.kind === 'sketchbook'
-    || (work.kind === 'svg' && sanitizedSvg)
-    || work.imageUrl,
+  const hasVisualPlate = Boolean(work.imageUrl || sanitizedSvg);
+  const isCodeTile = !hasVisualPlate && isCodeLikeWork(work);
+  const docPreview = useMemo(
+    () => (!hasVisualPlate && !isCodeTile ? extractDocPreview(work.content, work.title) : null),
+    [hasVisualPlate, isCodeTile, work.content, work.title],
   );
+  const codePreview = useMemo(
+    () => (isCodeTile ? extractCodePreview(work.content) : ''),
+    [isCodeTile, work.content],
+  );
+
   const metaText = `${work.origin} · ${formatRelativeDay(work.createdAt)}`;
+  const useEditorialTitle =
+    variant === 'featured' || variant === 'single' || variant === 'sketchbook';
+  const showNote =
+    (variant === 'featured' || variant === 'single' || variant === 'sketchbook') && Boolean(work.note);
 
   return (
     <button
       type="button"
-      className="poly-agent-room__work"
+      className={[
+        'poly-agent-room__work',
+        variant === 'featured' ? 'poly-agent-room__work--featured' : '',
+        variant === 'single' ? 'poly-agent-room__work--single' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       data-testid={`work-tile-${work.id}`}
       onClick={() => onOpen(work)}
     >
       <div
         className={[
           'poly-agent-room__work-frame',
-          isDarkPlate ? 'poly-agent-room__work-frame--dark' : '',
+          hasVisualPlate ? 'poly-agent-room__work-frame--dark' : '',
+          docPreview ? 'poly-agent-room__work-frame--folio' : '',
+          isCodeTile ? 'poly-agent-room__work-frame--code' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -228,17 +343,42 @@ function WorkTile({
             dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
             aria-hidden="true"
           />
-        ) : (
-          <span className="poly-agent-room__work-doc" aria-hidden="true">
-            {work.kind === 'react' || work.kind === 'html' || work.kind === 'code' ? (
-              <Code2 size={20} strokeWidth={1.5} />
-            ) : work.kind === 'simulation' || work.kind === 'sketchbook' ? (
-              <Sparkles size={20} strokeWidth={1.5} />
-            ) : (
-              <FileText size={20} strokeWidth={1.5} />
-            )}
+        ) : isCodeTile ? (
+          <span className="poly-agent-room__code-tile" aria-hidden="true">
+            <span className="poly-agent-room__code-tile-lang">
+              {formatWorkKindLabel(work.kind)}
+            </span>
+            <span className="poly-agent-room__code-tile-body">
+              {codePreview || work.title}
+            </span>
           </span>
-        )}
+        ) : docPreview ? (
+          <span
+            className={[
+              'poly-agent-room__sheet-preview',
+              docPreview.isVerse ? 'poly-agent-room__sheet-preview--verse' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-hidden="true"
+          >
+            <span className="poly-agent-room__sheet-head t-own">
+              {docPreview.heading}
+            </span>
+            <span className="poly-agent-room__sheet-rule" />
+            <span
+              className={[
+                'poly-agent-room__sheet-lines',
+                docPreview.isVerse ? 't-own' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              {docPreview.body}
+            </span>
+          </span>
+        ) : null}
+
         {variant === 'build' || (variant === 'sketchbook' && work.kind === 'sketchbook') ? (
           <span className="poly-agent-room__work-kind-tag">
             {work.kind === 'sketchbook' ? 'replay' : formatWorkKindLabel(work.kind)}
@@ -249,8 +389,8 @@ function WorkTile({
       <div className="poly-agent-room__work-caption">
         <span
           className={
-            variant === 'sketchbook'
-              ? 'poly-agent-room__plate-title'
+            useEditorialTitle
+              ? 'poly-agent-room__plate-title t-own'
               : 'poly-agent-room__work-title'
           }
           title={work.title}
@@ -258,11 +398,74 @@ function WorkTile({
           {work.title}
         </span>
         <span className="poly-agent-room__work-meta">{metaText}</span>
-        {variant === 'sketchbook' && work.note ? (
-          <p className="poly-agent-room__plate-note">{work.note}</p>
+        {showNote ? (
+          <p className="poly-agent-room__plate-note t-own">{work.note}</p>
         ) : null}
       </div>
     </button>
+  );
+}
+
+/* ── Open Printed Notebook Leaf ──────────────────────────────────────────── */
+function NotebookLeaf({
+  entry,
+  section,
+  full = false,
+  onRespond,
+}: {
+  entry: AgentNotebookEntry;
+  section: NotebookSection;
+  full?: boolean;
+  onRespond: (entry: AgentNotebookEntry) => void;
+}) {
+  const paragraphs = useMemo(() => splitParagraphs(entry.content), [entry.content]);
+  const isEditorialProse = section !== 'notes';
+  const dateLabel = `${formatRelativeDay(entry.createdAt)} · ${formatClockTime(entry.createdAt)}`;
+
+  return (
+    <article
+      className={[
+        'poly-agent-room__leaf',
+        full ? 'poly-agent-room__leaf--full' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div className="poly-agent-room__leaf-margin">
+        <span className="poly-agent-room__leaf-date">{dateLabel}</span>
+        {entry.meta ? (
+          <span className="poly-agent-room__leaf-mood t-own">{entry.meta}</span>
+        ) : null}
+      </div>
+
+      <h3 className="poly-agent-room__leaf-title t-own">{entry.title}</h3>
+
+      <div
+        className={[
+          'poly-agent-room__leaf-body',
+          isEditorialProse ? 'poly-agent-room__leaf-body--editorial t-own' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {paragraphs.length > 0 ? (
+          paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)
+        ) : (
+          <p>{entry.content}</p>
+        )}
+      </div>
+
+      <footer className="poly-agent-room__leaf-foot">
+        <button
+          type="button"
+          className="poly-agent-room__leaf-action"
+          onClick={() => onRespond(entry)}
+        >
+          <span>Respond to this page</span>
+          <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
+        </button>
+      </footer>
+    </article>
   );
 }
 
@@ -313,7 +516,7 @@ function StudioChatPanel({
   );
 }
 
-/* ── Grouped `Days` Timeline Rows ────────────────────────────────────────── */
+/* ── Grouped Recent Days Rows ────────────────────────────────────────────── */
 function groupEventsByDay(
   events: AgentDayEvent[],
 ): Array<{ heading: string; items: AgentDayEvent[] }> {
@@ -328,10 +531,10 @@ function groupEventsByDay(
 }
 
 function DayEventIcon({ kind }: { kind: AgentDayEvent['kind'] }) {
-  if (kind === 'journal') return <NotebookPen size={14} strokeWidth={1.6} />;
-  if (kind === 'made') return <Sparkles size={14} strokeWidth={1.6} />;
-  if (kind === 'post') return <Globe size={14} strokeWidth={1.6} />;
-  return <User size={14} strokeWidth={1.6} />;
+  if (kind === 'journal') return <NotebookPen size={13.5} strokeWidth={1.5} />;
+  if (kind === 'made') return <Sparkles size={13.5} strokeWidth={1.5} />;
+  if (kind === 'post') return <Globe size={13.5} strokeWidth={1.5} />;
+  return <User size={13.5} strokeWidth={1.5} />;
 }
 
 /* ── Main Agent Personal Room View ───────────────────────────────────────── */
@@ -366,10 +569,10 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   const [loading, setLoading] = useState(!isPreview);
   const [localTab, setLocalTab] = useState<AgentRoomTab>(initialTab);
   const [notebookTab, setNotebookTab] = useState<NotebookSection>('journal');
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [daysFilter, setDaysFilter] = useState<OriginFilter>('all');
   const [wallFilter, setWallFilter] = useState<OriginFilter>('all');
   const [handoffOpen, setHandoffOpen] = useState(false);
-  const [expandedEntryIds, setExpandedEntryIds] = useState<Record<string, boolean>>({});
   const [dismissedAskIds, setDismissedAskIds] = useState<Record<string, boolean>>({});
   const [idCardModalOpen, setIdCardModalOpen] = useState(false);
   const [previewBuildWork, setPreviewBuildWork] = useState<AgentWorkItem | null>(null);
@@ -391,7 +594,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   // Reset transient per-agent UI state on agent switch
   useEffect(() => {
     setHandoffOpen(false);
-    setExpandedEntryIds({});
+    setSelectedEntryId(null);
+    setNotebookTab('journal');
     setDismissedAskIds({});
     setWallFilter('all');
     setDaysFilter('all');
@@ -453,6 +657,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     [isPreview, searchParams, setSearchParams],
   );
 
+  const handleSelectNotebookSection = useCallback((section: NotebookSection) => {
+    setNotebookTab(section);
+    setSelectedEntryId(null);
+  }, []);
+
   const isWorking = Boolean(
     data && (data.status === 'working' || (!isPreview && isStreaming && activeScopeAgentId === data.id)),
   );
@@ -472,6 +681,13 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       }
     },
     [data, onTalk, isPreview, setActiveAgent, navigate],
+  );
+
+  const handleRespondToEntry = useCallback(
+    (entry: AgentNotebookEntry) => {
+      handleTalk(`About your notebook page “${entry.title}”: `);
+    },
+    [handleTalk],
   );
 
   const handleOpenSplit = useCallback(() => {
@@ -525,18 +741,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         clearLip();
       }
     };
-  }, [
-    isPreview,
-    data,
-    activeTab,
-    isNarrow,
-    split.enabled,
-    location.pathname,
-    setLip,
-    clearLip,
-    handleOpenSplit,
-    handleTalk,
-  ]);
+  }, [isPreview, data, activeTab, isNarrow, location.pathname, setLip, clearLip]);
 
   // Escape dismisses narrow-screen ID card modal / offline build preview modal
   useEffect(() => {
@@ -561,7 +766,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     [data],
   );
   const frontWallWorks = useMemo(
-    () => (data ? data.works.slice(0, 4) : []),
+    () => (data ? data.works.slice(0, 3) : []),
     [data],
   );
 
@@ -578,6 +783,20 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     return data.notes;
   }, [data, notebookTab]);
 
+  const openNotebookEntry = useMemo<AgentNotebookEntry | null>(() => {
+    if (activeNotebookEntries.length === 0) return null;
+    if (selectedEntryId) {
+      const found = activeNotebookEntries.find((e) => e.id === selectedEntryId);
+      if (found) return found;
+    }
+    return activeNotebookEntries[0];
+  }, [activeNotebookEntries, selectedEntryId]);
+
+  const otherNotebookEntries = useMemo<AgentNotebookEntry[]>(() => {
+    if (!openNotebookEntry) return [];
+    return activeNotebookEntries.filter((e) => e.id !== openNotebookEntry.id).slice(0, 4);
+  }, [activeNotebookEntries, openNotebookEntry]);
+
   const filteredDays = useMemo(() => {
     if (!data) return [];
     if (daysFilter === 'own') return data.days.filter((d) => d.origin === 'own');
@@ -585,11 +804,14 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     return data.days;
   }, [data, daysFilter]);
 
-  const groupedDays = useMemo(() => groupEventsByDay(filteredDays), [filteredDays]);
+  const groupedDays = useMemo(
+    () => groupEventsByDay(filteredDays.slice(0, 5)),
+    [filteredDays],
+  );
 
   const turningOverItems = useMemo<AgentBeliefItem[]>(() => {
     if (!data) return [];
-    if (data.beliefs.length > 0) return data.beliefs.slice(0, 5);
+    if (data.beliefs.length > 0) return data.beliefs.slice(0, 4);
     return data.topEngrams.slice(0, 4);
   }, [data]);
 
@@ -719,7 +941,6 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     revokeExpandedCardUrl();
   }, [revokeExpandedCardUrl]);
 
-  const TAB_BAR_TABS: readonly AgentRoomTab[] = ['room', 'sketchbook', 'builds', 'writing', 'memory'];
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const idx = Math.max(0, TAB_BAR_TABS.indexOf(activeTab));
     if (e.key === 'ArrowRight') {
@@ -737,18 +958,26 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     }
   };
 
-  const toggleEntry = (id: string) => {
-    setExpandedEntryIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const openLinkedNotebookEntry = useCallback(
+    (entryId: string) => {
+      if (!data) return;
+      if (data.pages.some((e) => e.id === entryId)) setNotebookTab('pages');
+      else if (data.notes.some((e) => e.id === entryId)) setNotebookTab('notes');
+      else setNotebookTab('journal');
+      setSelectedEntryId(entryId);
+      setActiveTab('writing');
+    },
+    [data, setActiveTab],
+  );
 
   if (loading && !data) {
     return (
       <div className="poly-agent-room" data-testid="agent-room-loading">
         <div className="poly-agent-room__inner">
           <div className="poly-agent-room__skeleton" role="status" aria-label="Loading agent room">
-            <div className="poly-agent-room__skel-bar" style={{ width: 180, height: 22 }} />
-            <div className="poly-agent-room__skel-bar" style={{ width: '62%' }} />
-            <div className="poly-agent-room__skel-bar" style={{ width: '40%' }} />
+            <div className="poly-agent-room__skel-bar" style={{ width: 180, height: 26 }} />
+            <div className="poly-agent-room__skel-bar" style={{ width: '58%' }} />
+            <div className="poly-agent-room__skel-bar" style={{ width: '38%' }} />
           </div>
         </div>
       </div>
@@ -765,7 +994,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             onClick={handleBackToRoster}
           >
             <ChevronLeft size={14} strokeWidth={1.7} aria-hidden="true" />
-            <span>All minds</span>
+            <span>All agents</span>
           </button>
           <div className="poly-agent-room__empty" style={{ marginTop: 20 }}>
             <p className="poly-agent-room__empty-text">
@@ -776,7 +1005,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               className="poly-agent-room__btn poly-agent-room__btn--sm"
               onClick={handleBackToRoster}
             >
-              Back to minds
+              Back to agents
             </button>
           </div>
         </div>
@@ -806,6 +1035,17 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         ? 'Off'
         : 'Resting';
 
+  const daysLabel = `${data.livedDays} ${data.livedDays === 1 ? 'day' : 'days'}`;
+  const roomStyle = {
+    '--room-tint': roomTintForId(data.id),
+  } as React.CSSProperties;
+
+  const notebookSections = [
+    { id: 'journal', label: 'Journal', count: data.counts.journal },
+    { id: 'pages', label: 'Pages', count: data.counts.pages },
+    { id: 'notes', label: 'Notes', count: data.counts.notes },
+  ] as const;
+
   const cardNode = (
     <AgentIdentityCard
       mode="companion"
@@ -822,91 +1062,102 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   );
 
   return (
-    <div className="poly-agent-room" data-testid="agent-room-view">
+    <div className="poly-agent-room" style={roomStyle} data-testid="agent-room-view">
       <div className="poly-agent-room__inner">
-        {/* ── Masthead ─────────────────────────────────────────────────── */}
-        <header className="poly-agent-room__masthead">
-          <div className="poly-agent-room__avatar">
-            <AgentDendrite
-              residentKey={data.id}
-              size={72}
-              working={isWorking}
-            />
-          </div>
-
-          <div className="poly-agent-room__head-meta">
-            <h1 className="poly-agent-room__name">{data.name}</h1>
-            <p className="poly-agent-room__status">
-              <span className="poly-agent-room__status-badge">
-                <span
-                  className="poly-agent-room__status-dot"
-                  data-state={isWorking ? 'working' : data.status}
-                  aria-hidden="true"
+        {/* ── Opening Studio Spread ────────────────────────────────────── */}
+        <header className="poly-agent-room__hero">
+          <div className="poly-agent-room__hero-copy">
+            <div className="poly-agent-room__presence">
+              <span className="poly-agent-room__avatar">
+                <AgentDendrite
+                  residentKey={data.id}
+                  size={40}
+                  working={isWorking}
                 />
+              </span>
+              <span className="poly-agent-room__presence-text">
+                {isWorking || data.status === 'errored' ? (
+                  <span
+                    className="poly-agent-room__status-dot"
+                    data-state={isWorking ? 'working' : data.status}
+                    aria-hidden="true"
+                  />
+                ) : null}
                 <span>{statusLabel}</span>
+                <span className="poly-agent-room__dot-sep" aria-hidden="true">·</span>
+                <span>{daysLabel}</span>
               </span>
-              {data.statusLine ? (
-                <>
-                  <span className="poly-agent-room__sep" aria-hidden="true">·</span>
-                  <span>{data.statusLine}</span>
-                </>
-              ) : null}
-            </p>
-            <p className="poly-agent-room__submeta">
+            </div>
+
+            <h1 className="poly-agent-room__name t-own">{data.name}</h1>
+
+            {data.bio ? (
+              <p className="poly-agent-room__bio">{data.bio}</p>
+            ) : null}
+
+            {data.exploring ? (
+              <p className="poly-agent-room__exploring t-own">
+                <span className="poly-agent-room__exploring-cue">Lately</span>
+                <span className="poly-agent-room__dot-sep poly-agent-room__exploring-sep" aria-hidden="true">·</span>
+                <span>{data.exploring}</span>
+              </p>
+            ) : null}
+
+            <div className="poly-agent-room__hero-actions">
+              <button
+                type="button"
+                className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__btn--primary"
+                onClick={() => handleTalk()}
+                data-testid="agent-room-talk-btn"
+              >
+                <span>Talk</span>
+              </button>
+              <button
+                type="button"
+                className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__btn--split"
+                data-active={split.enabled && !isPreview ? 'true' : undefined}
+                onClick={handleOpenSplit}
+              >
+                <Columns2 size={13.5} strokeWidth={1.6} aria-hidden="true" />
+                <span>{split.enabled && !isPreview ? 'Close split' : 'Split'}</span>
+              </button>
+              <button
+                type="button"
+                className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__mobile-card-bar"
+                onClick={() => setIdCardModalOpen(true)}
+              >
+                <CreditCard size={13.5} strokeWidth={1.6} aria-hidden="true" />
+                <span>ID card</span>
+              </button>
+              <button
+                type="button"
+                className="poly-agent-room__btn poly-agent-room__btn--icon poly-agent-room__btn--ghost"
+                data-active={activeTab === 'configure' ? 'true' : undefined}
+                aria-label="Configure"
+                title="Configure"
+                onClick={() => setActiveTab(activeTab === 'configure' ? 'room' : 'configure')}
+              >
+                <Settings size={15} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            </div>
+
+            <p className="poly-agent-room__whisper">
               <span>{data.modelDisplay}</span>
-              <span className="poly-agent-room__sep" aria-hidden="true">·</span>
-              <span>
-                {data.livedDays} {data.livedDays === 1 ? 'day' : 'days'}
-              </span>
-              {data.imessage ? (
-                <>
-                  <span className="poly-agent-room__sep" aria-hidden="true">·</span>
-                  <span>iMessage linked</span>
-                </>
-              ) : null}
+              <span className="poly-agent-room__dot-sep" aria-hidden="true">·</span>
+              <span>{data.imessage ? 'iMessage linked' : 'Private room'}</span>
             </p>
           </div>
 
-          <div className="poly-agent-room__head-actions">
-            <button
-              type="button"
-              className="poly-agent-room__btn poly-agent-room__mobile-card-bar"
-              onClick={() => setIdCardModalOpen(true)}
-            >
-              <CreditCard size={14} strokeWidth={1.65} aria-hidden="true" />
-              <span>ID card</span>
-            </button>
-            <button
-              type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--split"
-              data-active={split.enabled && !isPreview ? 'true' : undefined}
-              onClick={handleOpenSplit}
-            >
-              <Columns2 size={14} strokeWidth={1.65} aria-hidden="true" />
-              <span>{split.enabled && !isPreview ? 'Close split' : 'Open in split'}</span>
-            </button>
-            <button
-              type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--primary"
-              onClick={() => handleTalk()}
-              data-testid="agent-room-talk-btn"
-            >
-              <span>Talk</span>
-            </button>
-            <button
-              type="button"
-              className="poly-agent-room__btn"
-              data-active={activeTab === 'configure' ? 'true' : undefined}
-              onClick={() => setActiveTab(activeTab === 'configure' ? 'room' : 'configure')}
-            >
-              <Settings size={14} strokeWidth={1.65} aria-hidden="true" />
-              <span>Configure</span>
-            </button>
-          </div>
+          <aside
+            className="poly-agent-room__hero-card"
+            aria-label={`${data.name} identity card`}
+          >
+            {cardNode}
+          </aside>
         </header>
 
-        {/* ── Hairline Sub-Tabs ────────────────────────────────────────── */}
-        <div
+        {/* ── Feather-Light Sub-Tabs ───────────────────────────────────── */}
+        <nav
           className="poly-agent-room__tabs"
           role="tablist"
           aria-label={`${data.name} sections`}
@@ -915,9 +1166,9 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           {(
             [
               { id: 'room', label: 'Room' },
+              { id: 'writing', label: 'Notebook', count: writingTotal },
               { id: 'sketchbook', label: 'Sketchbook', count: artWorks.length },
               { id: 'builds', label: 'Builds', count: buildWorks.length },
-              { id: 'writing', label: 'Writing', count: writingTotal },
               { id: 'memory', label: 'Memory', count: data.counts.memories },
             ] as const
           ).map((t) => (
@@ -939,123 +1190,120 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               ) : null}
             </button>
           ))}
-        </div>
+        </nav>
 
-        {/* ── TAB: ROOM (Editorial Front-Page Spread) ──────────────────── */}
+        {/* ── TAB: ROOM (Serene Single-Axis Editorial Chapters) ────────── */}
         {activeTab === 'room' ? (
-          <div className="poly-agent-room__spread">
-            {/* Left column: Asking, Bio, Made by, Notebook, Days */}
-            <div className="poly-agent-room__main">
-              {currentAsk ? (
-                <section
-                  className="poly-agent-room__asking"
-                  aria-label={`${data.name} is asking`}
-                  data-testid="agent-room-asking"
-                >
-                  <div className="poly-agent-room__asking-eyebrow">
-                    <span>{data.name} is asking</span>
-                    {visibleAsking.length > 1 ? (
-                      <span>1 of {visibleAsking.length}</span>
-                    ) : null}
-                  </div>
-                  <div className="poly-agent-room__asking-row">
-                    <span className="poly-agent-room__asking-icon" aria-hidden="true">
-                      <MessageCircle size={15} strokeWidth={1.65} />
-                    </span>
-                    <div className="poly-agent-room__asking-body">
-                      <p className="poly-agent-room__asking-q">{currentAsk.question}</p>
-                      {currentAsk.context ? (
-                        <p className="poly-agent-room__asking-ctx">{currentAsk.context}</p>
-                      ) : null}
-                    </div>
-                    <span className="poly-agent-room__asking-time">
-                      {formatCompactAgo(currentAsk.createdAt)}
-                    </span>
-                  </div>
-                  <div className="poly-agent-room__asking-actions">
-                    <button
-                      type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm"
-                      onClick={() =>
-                        handleTalk(`Re: "${currentAsk.question}" — `)
-                      }
-                    >
-                      Reply in chat
-                    </button>
-                    <button
-                      type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm"
-                      onClick={() =>
-                        setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
-                      }
-                    >
-                      Hold for me
-                    </button>
-                    <button
-                      type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--ghost"
-                      onClick={() =>
-                        setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
-                      }
-                    >
-                      Skip
-                    </button>
-                  </div>
-                </section>
-              ) : null}
-
-              {data.bio || data.exploring ? (
-                <section className="poly-agent-room__intro" aria-label="About">
-                  {data.bio ? (
-                    <p className="poly-agent-room__bio">{data.bio}</p>
-                  ) : null}
-                  {data.exploring ? (
-                    <p className="poly-agent-room__exploring">
-                      <span className="poly-agent-room__exploring-label">Exploring</span>
-                      <span>{data.exploring}</span>
-                    </p>
-                  ) : null}
-                </section>
-              ) : null}
-
-              {/* Made by <Name> (4-up eye-level wall) */}
-              <section className="poly-agent-room__section" aria-label={`Made by ${data.name}`}>
-                <div className="poly-agent-room__section-head">
-                  <h2 className="poly-agent-room__section-title">
-                    Made by {data.name}
-                  </h2>
-                  {data.works.length > 0 ? (
-                    <button
-                      type="button"
-                      className="poly-agent-room__see-all"
-                      onClick={() =>
-                        setActiveTab(artWorks.length > 0 ? 'sketchbook' : 'builds')
-                      }
-                    >
-                      <span>See all {data.works.length}</span>
-                      <ChevronRight size={14} strokeWidth={1.7} aria-hidden="true" />
-                    </button>
-                  ) : null}
+          <div className="poly-agent-room__chapters">
+            {currentAsk ? (
+              <section
+                className="poly-agent-room__asking"
+                aria-label={`${data.name} left a question`}
+                data-testid="agent-room-asking"
+              >
+                <div className="poly-agent-room__asking-eyebrow">
+                  <span>
+                    {data.name} left a question
+                    {currentAsk.context ? ` · ${currentAsk.context}` : ''}
+                    {visibleAsking.length > 1 ? ` · 1 of ${visibleAsking.length}` : ''}
+                  </span>
+                  <span className="poly-agent-room__asking-time">
+                    {formatCompactAgo(currentAsk.createdAt)}
+                  </span>
                 </div>
+                <p className="poly-agent-room__asking-q t-own">{currentAsk.question}</p>
+                <div className="poly-agent-room__asking-actions">
+                  <button
+                    type="button"
+                    className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
+                    onClick={() => handleTalk(`Re: "${currentAsk.question}" — `)}
+                  >
+                    Reply
+                  </button>
+                  <button
+                    type="button"
+                    className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost"
+                    onClick={() =>
+                      setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
+                    }
+                  >
+                    Hold for later
+                  </button>
+                  <button
+                    type="button"
+                    className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost"
+                    onClick={() =>
+                      setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
+                    }
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </section>
+            ) : null}
 
-                {frontWallWorks.length === 0 ? (
-                  <div className="poly-agent-room__empty">
-                    <p className="poly-agent-room__empty-text">
-                      {data.name} hasn&apos;t kept a sketchbook page yet.
-                    </p>
-                    <button
-                      type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm"
-                      onClick={() =>
-                        handleTalk(`Draw a quiet study or visual piece for your wall.`)
-                      }
-                    >
-                      Ask to draw
-                    </button>
+            {/* Chapter I — On the wall */}
+            <section className="poly-agent-room__chapter" aria-label="On the wall">
+              <div className="poly-agent-room__section-head">
+                <h2 className="poly-agent-room__section-title">On the wall</h2>
+                {data.works.length > 0 ? (
+                  <button
+                    type="button"
+                    className="poly-agent-room__see-all"
+                    onClick={() =>
+                      setActiveTab(artWorks.length > 0 ? 'sketchbook' : 'builds')
+                    }
+                  >
+                    <span>See all {data.works.length}</span>
+                    <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+
+              {frontWallWorks.length === 0 ? (
+                <div className="poly-agent-room__empty">
+                  <p className="poly-agent-room__empty-text">Nothing on the wall yet.</p>
+                  <button
+                    type="button"
+                    className="poly-agent-room__see-all"
+                    onClick={() =>
+                      handleTalk('Draw a quiet study or visual piece for your wall.')
+                    }
+                  >
+                    <span>Ask to draw</span>
+                    <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : frontWallWorks.length === 1 ? (
+                <div className="poly-agent-room__gallery poly-agent-room__gallery--single">
+                  <WorkTile
+                    work={frontWallWorks[0]}
+                    onOpen={handleOpenWork}
+                    variant="single"
+                  />
+                </div>
+              ) : frontWallWorks.length === 2 ? (
+                <div className="poly-agent-room__gallery poly-agent-room__gallery--pair">
+                  {frontWallWorks.map((work) => (
+                    <WorkTile
+                      key={work.id}
+                      work={work}
+                      onOpen={handleOpenWork}
+                      variant="featured"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="poly-agent-room__gallery poly-agent-room__gallery--triptych">
+                  <div className="poly-agent-room__gallery-lead">
+                    <WorkTile
+                      work={frontWallWorks[0]}
+                      onOpen={handleOpenWork}
+                      variant="featured"
+                    />
                   </div>
-                ) : (
-                  <div className="poly-agent-room__wall">
-                    {frontWallWorks.map((work) => (
+                  <div className="poly-agent-room__gallery-stack">
+                    {frontWallWorks.slice(1, 3).map((work) => (
                       <WorkTile
                         key={work.id}
                         work={work}
@@ -1064,185 +1312,218 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                       />
                     ))}
                   </div>
-                )}
-              </section>
-
-              {/* Notebook inline switch (`Journal | Pages | Notes`) */}
-              <section className="poly-agent-room__section" aria-label="Notebook">
-                <div className="poly-agent-room__section-head">
-                  <h2 className="poly-agent-room__section-title">Notebook</h2>
-                  <div
-                    className="poly-agent-room__switch"
-                    role="group"
-                    aria-label="Notebook view"
-                  >
-                    {(
-                      [
-                        { id: 'journal', label: 'Journal', count: data.counts.journal },
-                        { id: 'pages', label: 'Pages', count: data.counts.pages },
-                        { id: 'notes', label: 'Notes', count: data.counts.notes },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="poly-agent-room__switch-btn"
-                        aria-pressed={notebookTab === opt.id}
-                        onClick={() => setNotebookTab(opt.id)}
-                      >
-                        <span>{opt.label}</span>
-                        <span className="poly-agent-room__switch-count">{opt.count}</span>
-                      </button>
-                    ))}
-                  </div>
                 </div>
+              )}
+            </section>
 
-                {activeNotebookEntries.length === 0 ? (
-                  <div className="poly-agent-room__empty">
-                    <p className="poly-agent-room__empty-text">
-                      {data.name}&apos;s notebook is quiet so far.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="poly-agent-room__list">
-                    {activeNotebookEntries.slice(0, 4).map((entry) => {
-                      const isExpanded = Boolean(expandedEntryIds[entry.id]);
-                      return (
-                        <article key={entry.id} className="poly-agent-room__entry">
-                          <button
-                            type="button"
-                            className="poly-agent-room__entry-btn"
-                            aria-expanded={isExpanded}
-                            onClick={() => toggleEntry(entry.id)}
-                          >
-                            <div className="poly-agent-room__entry-top">
-                              <span className="poly-agent-room__entry-title">
-                                {entry.title}
-                                {entry.meta ? (
-                                  <span className="poly-agent-room__entry-tag">
-                                    {entry.meta}
-                                  </span>
-                                ) : null}
-                              </span>
-                              <span className="poly-agent-room__entry-date">
-                                {formatRelativeDay(entry.createdAt)}
-                              </span>
-                            </div>
-                            <p
-                              className={[
-                                'poly-agent-room__entry-body',
-                                !isExpanded ? 'poly-agent-room__entry-body--clamped' : '',
-                              ]
-                                .filter(Boolean)
-                                .join(' ')}
-                            >
-                              {isExpanded ? entry.content : entry.excerpt || entry.content}
-                            </p>
-                          </button>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            {/* Chapter II — Notebook (open desk centerpiece) */}
+            <section className="poly-agent-room__chapter" aria-label="Notebook">
+              <div className="poly-agent-room__section-head poly-agent-room__section-head--notebook">
+                <h2 className="poly-agent-room__section-title poly-agent-room__nb-title">
+                  Notebook
+                </h2>
+                <div
+                  className="poly-agent-room__switch poly-agent-room__nb-switch"
+                  role="group"
+                  aria-label="Notebook view"
+                >
+                  {notebookSections.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className="poly-agent-room__switch-btn"
+                      aria-pressed={notebookTab === opt.id}
+                      onClick={() => handleSelectNotebookSection(opt.id)}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.count > 0 ? (
+                        <span className="poly-agent-room__switch-count">{opt.count}</span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+                {writingTotal > 0 ? (
                   <button
                     type="button"
-                    className="poly-agent-room__inline-cta"
-                    onClick={() =>
-                      handleTalk(`Write a short, honest journal page about what's on your mind right now.`)
-                    }
+                    className="poly-agent-room__see-all poly-agent-room__nb-open"
+                    onClick={() => setActiveTab('writing')}
                   >
-                    <Plus size={13} strokeWidth={1.7} aria-hidden="true" />
-                    <span>Ask {data.name} for a journal page</span>
+                    <span>Open notebook</span>
+                    <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
                   </button>
-                  {activeNotebookEntries.length > 4 ? (
-                    <button
-                      type="button"
-                      className="poly-agent-room__see-all"
-                      onClick={() => setActiveTab('writing')}
+                ) : null}
+              </div>
+
+              {!openNotebookEntry ? (
+                <div className="poly-agent-room__empty">
+                  <p className="poly-agent-room__empty-text">
+                    {data.name}&apos;s notebook is quiet so far.
+                  </p>
+                </div>
+              ) : (
+                <div className="poly-agent-room__desk">
+                  <NotebookLeaf
+                    entry={openNotebookEntry}
+                    section={notebookTab}
+                    onRespond={handleRespondToEntry}
+                  />
+
+                  {otherNotebookEntries.length > 0 ? (
+                    <div
+                      className="poly-agent-room__leaf-index"
+                      role="list"
+                      aria-label={`More ${notebookTab} entries`}
                     >
-                      <span>See all {activeNotebookEntries.length}</span>
-                      <ChevronRight size={14} strokeWidth={1.7} aria-hidden="true" />
-                    </button>
+                      {otherNotebookEntries.map((entry) => (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          role="listitem"
+                          className="poly-agent-room__index-row"
+                          onClick={() => setSelectedEntryId(entry.id)}
+                        >
+                          <span className="poly-agent-room__index-left">
+                            <span className="poly-agent-room__index-title t-own">
+                              {entry.title}
+                            </span>
+                            {entry.meta ? (
+                              <span className="poly-agent-room__index-mood t-own">
+                                {entry.meta}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="poly-agent-room__index-date">
+                            {formatRelativeDay(entry.createdAt)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   ) : null}
                 </div>
-              </section>
+              )}
 
-              {/* Days timeline (`Where <Name> left off` + `All | On their own | With you`) */}
-              <section className="poly-agent-room__section" aria-label="Days">
+              <button
+                type="button"
+                className="poly-agent-room__inline-cta"
+                onClick={() =>
+                  handleTalk(`Write a short, honest journal page about what's on your mind right now.`)
+                }
+              >
+                <Plus size={13} strokeWidth={1.6} aria-hidden="true" />
+                <span>Ask {data.name} to write a page</span>
+              </button>
+            </section>
+
+            {/* Chapter III — Turning over (quiet 2-column marginalia) */}
+            {turningOverItems.length > 0 ? (
+              <section className="poly-agent-room__chapter" aria-label="Turning over">
                 <div className="poly-agent-room__section-head">
-                  <h2 className="poly-agent-room__section-title">Days</h2>
-                  <div
-                    className="poly-agent-room__switch"
-                    role="group"
-                    aria-label="Filter days"
+                  <h2 className="poly-agent-room__section-title">Turning over</h2>
+                  <button
+                    type="button"
+                    className="poly-agent-room__see-all"
+                    onClick={isPreview ? () => setActiveTab('memory') : handleOpenMemory}
                   >
-                    {(
-                      [
-                        { id: 'all', label: 'All' },
-                        { id: 'own', label: 'On their own' },
-                        { id: 'with_you', label: 'With you' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="poly-agent-room__switch-btn"
-                        aria-pressed={daysFilter === opt.id}
-                        onClick={() => setDaysFilter(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                    <span>Open memory</span>
+                    <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </button>
                 </div>
 
-                {data.handoff ? (
-                  <div className="poly-agent-room__handoff">
-                    <button
-                      type="button"
-                      className="poly-agent-room__handoff-trigger"
-                      aria-expanded={handoffOpen}
-                      onClick={() => setHandoffOpen((v) => !v)}
-                    >
-                      <div>
-                        <p className="poly-agent-room__handoff-title">
-                          Where {data.name} left off
-                        </p>
-                        <p className="poly-agent-room__handoff-sub">
-                          Saved {formatRelativeDay(data.handoff.savedAt).toLowerCase()} at{' '}
-                          {formatClockTime(data.handoff.savedAt)}
-                          {data.handoff.revisionLabel ? ` · ${data.handoff.revisionLabel}` : ''}
-                        </p>
+                <div className="poly-agent-room__marginalia">
+                  {turningOverItems.map((item) => {
+                    const domain = (item.domain || item.kind).toLowerCase();
+                    return (
+                      <div key={item.id} className="poly-agent-room__margin-item">
+                        <p className="poly-agent-room__margin-text">{item.content}</p>
+                        <div className="poly-agent-room__margin-foot">
+                          <span className="poly-agent-room__margin-domain">{domain}</span>
+                          <StrengthHairline
+                            strength={item.strength}
+                            label={`Weight for ${domain}`}
+                          />
+                        </div>
                       </div>
-                      <span className="poly-agent-room__handoff-toggle">
-                        <span>{handoffOpen ? 'Hide' : 'Show'}</span>
-                        {handoffOpen ? (
-                          <ChevronDown size={13} strokeWidth={1.7} aria-hidden="true" />
-                        ) : (
-                          <ChevronRight size={13} strokeWidth={1.7} aria-hidden="true" />
-                        )}
-                      </span>
-                    </button>
-                    {handoffOpen ? (
-                      <p className="poly-agent-room__handoff-body">{data.handoff.summary}</p>
-                    ) : null}
-                  </div>
-                ) : null}
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
 
-                {groupedDays.length === 0 ? (
-                  <div className="poly-agent-room__empty">
-                    <p className="poly-agent-room__empty-text">
-                      {daysFilter === 'all'
-                        ? 'No recorded days yet.'
-                        : daysFilter === 'own'
-                          ? `No solo moments logged for ${data.name} yet.`
-                          : `No shared moments logged with ${data.name} yet.`}
-                    </p>
-                  </div>
-                ) : (
-                  groupedDays.map((group) => (
+            {/* Chapter IV — Recent days */}
+            <section className="poly-agent-room__chapter" aria-label="Recent days">
+              <div className="poly-agent-room__section-head">
+                <h2 className="poly-agent-room__section-title">Recent days</h2>
+                <div
+                  className="poly-agent-room__switch"
+                  role="group"
+                  aria-label="Filter recent days"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'own', label: 'On their own' },
+                      { id: 'with_you', label: 'With you' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className="poly-agent-room__switch-btn"
+                      aria-pressed={daysFilter === opt.id}
+                      onClick={() => setDaysFilter(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {data.handoff ? (
+                <div className="poly-agent-room__handoff">
+                  <button
+                    type="button"
+                    className="poly-agent-room__handoff-trigger"
+                    aria-expanded={handoffOpen}
+                    onClick={() => setHandoffOpen((v) => !v)}
+                  >
+                    <div>
+                      <p className="poly-agent-room__handoff-title">
+                        Where {data.name} left off
+                      </p>
+                      <p className="poly-agent-room__handoff-sub">
+                        Saved {formatRelativeDay(data.handoff.savedAt).toLowerCase()} at{' '}
+                        {formatClockTime(data.handoff.savedAt)}
+                        {data.handoff.revisionLabel ? ` · ${data.handoff.revisionLabel}` : ''}
+                      </p>
+                    </div>
+                    <span className="poly-agent-room__handoff-toggle">
+                      <span>{handoffOpen ? 'Hide' : 'Read'}</span>
+                      {handoffOpen ? (
+                        <ChevronDown size={13} strokeWidth={1.6} aria-hidden="true" />
+                      ) : (
+                        <ChevronRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+                  {handoffOpen ? (
+                    <p className="poly-agent-room__handoff-body">{data.handoff.summary}</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {groupedDays.length === 0 ? (
+                <div className="poly-agent-room__empty">
+                  <p className="poly-agent-room__empty-text">
+                    {daysFilter === 'all'
+                      ? 'No recorded days yet.'
+                      : daysFilter === 'own'
+                        ? `No solo moments logged for ${data.name} yet.`
+                        : `No shared moments logged with ${data.name} yet.`}
+                  </p>
+                </div>
+              ) : (
+                <div className="poly-agent-room__days-list">
+                  {groupedDays.map((group) => (
                     <div key={group.heading} className="poly-agent-room__day-group">
                       <h3 className="poly-agent-room__day-heading">{group.heading}</h3>
                       {group.items.map((ev) => {
@@ -1256,12 +1537,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                           if (linkedWork) {
                             handleOpenWork(linkedWork);
                           } else if (ev.targetEntryId) {
-                            setNotebookTab('journal');
-                            setExpandedEntryIds((prev) => ({
-                              ...prev,
-                              [ev.targetEntryId!]: true,
-                            }));
-                            setActiveTab('writing');
+                            openLinkedNotebookEntry(ev.targetEntryId);
                           } else if (ev.targetThreadId && !isPreview) {
                             navigate(`/chat/${encodeURIComponent(ev.targetThreadId)}`);
                           }
@@ -1272,12 +1548,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                             <span className="poly-agent-room__day-icon" aria-hidden="true">
                               <DayEventIcon kind={ev.kind} />
                             </span>
-                            <span className="poly-agent-room__day-text">
-                              <span className="poly-agent-room__day-label">{ev.label}</span>
-                              <span className="poly-agent-room__day-origin">
-                                {ev.origin === 'own' ? 'On their own' : 'With you'}
-                              </span>
-                            </span>
+                            <span className="poly-agent-room__day-label">{ev.label}</span>
                             <span className="poly-agent-room__day-time">
                               {formatClockTime(ev.createdAt)}
                             </span>
@@ -1300,129 +1571,195 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                         );
                       })}
                     </div>
-                  ))
-                )}
-              </section>
-            </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
-            {/* Right sticky column: Interactive 1-bit ID Card, Turning Over, Presence */}
-            <aside className="poly-agent-room__side" aria-label={`${data.name} identity and record`}>
-              {cardNode}
+            {/* Quiet Book Colophon */}
+            <footer className="poly-agent-room__colophon" aria-label="Room summary">
+              {data.publicChannel?.latestPost ? (
+                <p className="poly-agent-room__epigraph t-own">
+                  “{data.publicChannel.latestPost.text}”
+                  <span className="poly-agent-room__epigraph-handle">
+                    — @{data.publicChannel.handle}
+                  </span>
+                </p>
+              ) : null}
 
-              {/* What I'm turning over */}
-              <section className="poly-agent-room__side-block" aria-label="What I'm turning over">
-                <div className="poly-agent-room__side-head">
-                  <h2 className="poly-agent-room__side-title">What I&apos;m turning over</h2>
+              <p className="poly-agent-room__colophon-line">
+                <span>
+                  {data.counts.chats.toLocaleString('en-US')}{' '}
+                  {data.counts.chats === 1 ? 'chat' : 'chats'}
+                </span>
+                <span className="poly-agent-room__dot-sep" aria-hidden="true">·</span>
+                <span>
+                  {data.counts.memories.toLocaleString('en-US')}{' '}
+                  {data.counts.memories === 1 ? 'memory' : 'memories'}
+                </span>
+                {data.counts.routines > 0 ? (
+                  <>
+                    <span className="poly-agent-room__dot-sep" aria-hidden="true">·</span>
+                    <span>
+                      {data.counts.routinesEnabled}{' '}
+                      {data.counts.routinesEnabled === 1 ? 'active routine' : 'active routines'}
+                    </span>
+                  </>
+                ) : null}
+                <span className="poly-agent-room__dot-sep" aria-hidden="true">·</span>
+                {data.imessage ? (
+                  <span>
+                    iMessage linked
+                    {data.imessage.last_backup_at
+                      ? ` (${formatCompactAgo(data.imessage.last_backup_at)})`
+                      : ''}
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    className="poly-agent-room__side-link"
-                    onClick={isPreview ? () => setActiveTab('memory') : handleOpenMemory}
+                    className="poly-agent-room__colophon-link"
+                    onClick={() => {
+                      if (!isPreview) navigate('/link-imessage');
+                    }}
                   >
-                    <span>Open full memory</span>
-                    <ArrowRight size={12} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Pair over iMessage</span>
+                    <ArrowRight size={11.5} strokeWidth={1.6} aria-hidden="true" />
                   </button>
-                </div>
+                )}
+              </p>
 
-                {turningOverItems.length === 0 ? (
-                  <p className="poly-agent-room__empty-text" style={{ fontSize: '0.8125rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                    Nothing pinned in active reflection yet.
-                  </p>
-                ) : (
-                  <div className="poly-agent-room__belief-list">
-                    {turningOverItems.map((item) => (
-                      <div key={item.id} className="poly-agent-room__belief-row">
-                        <p className="poly-agent-room__belief-text">{item.content}</p>
-                        <div className="poly-agent-room__belief-foot">
-                          <span className="poly-agent-room__belief-domain">
-                            {item.domain || item.kind}
-                          </span>
-                          <TenCellMeter
-                            strength={item.strength}
-                            label={`Conviction strength for ${item.domain || item.kind}`}
-                          />
-                        </div>
-                      </div>
+              <p className="poly-agent-room__privacy-note">
+                Private room. Everything here stays yours unless shared.
+              </p>
+            </footer>
+          </div>
+        ) : null}
+
+        {/* ── TAB: NOTEBOOK (Two-Pane Reading Room, id: `writing`) ─────── */}
+        {activeTab === 'writing' ? (
+          <section className="poly-agent-room__tab-page" aria-label="Notebook">
+            {activeNotebookEntries.length === 0 ? (
+              <>
+                <div className="poly-agent-room__tab-intro">
+                  <div>
+                    <h2 className="poly-agent-room__tab-heading t-own">Notebook</h2>
+                    <p className="poly-agent-room__tab-sub">
+                      Journal entries, kept pages, and quiet notes.
+                    </p>
+                  </div>
+                  <div className="poly-agent-room__switch" role="group" aria-label="Notebook section">
+                    {notebookSections.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className="poly-agent-room__switch-btn"
+                        aria-pressed={notebookTab === opt.id}
+                        onClick={() => handleSelectNotebookSection(opt.id)}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.count > 0 ? (
+                          <span className="poly-agent-room__switch-count">{opt.count}</span>
+                        ) : null}
+                      </button>
                     ))}
                   </div>
-                )}
-              </section>
-
-              {/* Presence & channels */}
-              <section className="poly-agent-room__side-block" aria-label="Presence and channels">
-                <div className="poly-agent-room__side-head">
-                  <h2 className="poly-agent-room__side-title">Presence &amp; channels</h2>
                 </div>
-
-                <dl className="poly-agent-room__register">
-                  <div className="poly-agent-room__reg-row">
-                    <dt className="poly-agent-room__reg-dt">Chats</dt>
-                    <dd className="poly-agent-room__reg-dd">
-                      {data.counts.chats.toLocaleString('en-US')}
-                    </dd>
-                  </div>
-                  <div className="poly-agent-room__reg-row">
-                    <dt className="poly-agent-room__reg-dt">Memories</dt>
-                    <dd className="poly-agent-room__reg-dd">
-                      {data.counts.memories.toLocaleString('en-US')}
-                    </dd>
-                  </div>
-                  <div className="poly-agent-room__reg-row">
-                    <dt className="poly-agent-room__reg-dt">Routines</dt>
-                    <dd className="poly-agent-room__reg-dd">
-                      {data.counts.routines > 0
-                        ? `${data.counts.routinesEnabled} / ${data.counts.routines} on`
-                        : '0'}
-                    </dd>
-                  </div>
-                  <div className="poly-agent-room__reg-row">
-                    <dt className="poly-agent-room__reg-dt">iMessage</dt>
-                    <dd className="poly-agent-room__reg-dd">
-                      {data.imessage ? (
-                        <>
-                          <span className="poly-agent-room__linked-dot" aria-hidden="true" />
-                          <span>
-                            Linked
-                            {data.imessage.last_backup_at
-                              ? ` · ${formatCompactAgo(data.imessage.last_backup_at)}`
-                              : ''}
-                          </span>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="poly-agent-room__side-link"
-                          onClick={() => {
-                            if (!isPreview) navigate('/link-imessage');
-                          }}
-                        >
-                          <span>Pair over iMessage</span>
-                          <ArrowRight size={11.5} strokeWidth={1.7} aria-hidden="true" />
-                        </button>
-                      )}
-                    </dd>
-                  </div>
-                  {data.publicChannel ? (
-                    <div className="poly-agent-room__reg-row">
-                      <dt className="poly-agent-room__reg-dt">Public X</dt>
-                      <dd className="poly-agent-room__reg-dd">
-                        @{data.publicChannel.handle}
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-
-                {data.publicChannel?.latestPost ? (
-                  <p className="poly-agent-room__post-excerpt">
-                    “{data.publicChannel.latestPost.text}”
+                <div className="poly-agent-room__empty">
+                  <p className="poly-agent-room__empty-text">
+                    {data.name} hasn&apos;t left anything under {notebookTab} yet.
                   </p>
-                ) : null}
+                  <button
+                    type="button"
+                    className="poly-agent-room__see-all"
+                    onClick={() =>
+                      handleTalk(`Write a short, honest journal page about what's been staying with you.`)
+                    }
+                  >
+                    <span>Ask to write a page</span>
+                    <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="poly-agent-room__reader">
+                <aside className="poly-agent-room__reader-rail" aria-label="Notebook contents">
+                  <div
+                    className="poly-agent-room__switch poly-agent-room__switch--rail"
+                    role="group"
+                    aria-label="Notebook section"
+                  >
+                    {notebookSections.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className="poly-agent-room__switch-btn"
+                        aria-pressed={notebookTab === opt.id}
+                        onClick={() => handleSelectNotebookSection(opt.id)}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.count > 0 ? (
+                          <span className="poly-agent-room__switch-count">{opt.count}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
 
-                <p className="poly-agent-room__privacy-note">
-                  Private room. Memories, journals, and sketchbook works stay yours unless explicitly shared.
-                </p>
-              </section>
-            </aside>
-          </div>
+                  <div className="poly-agent-room__reader-list" role="listbox" aria-label="Entries">
+                    {activeNotebookEntries.map((entry) => {
+                      const isActive = openNotebookEntry?.id === entry.id;
+                      return (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isActive}
+                          className="poly-agent-room__reader-item"
+                          onClick={() => setSelectedEntryId(entry.id)}
+                        >
+                          <span className="poly-agent-room__reader-title t-own">
+                            {entry.title}
+                          </span>
+                          <span className="poly-agent-room__reader-meta">
+                            <span>{formatRelativeDay(entry.createdAt)}</span>
+                            {entry.meta ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="poly-agent-room__reader-mood t-own">
+                                  {entry.meta}
+                                </span>
+                              </>
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="poly-agent-room__inline-cta"
+                    onClick={() =>
+                      handleTalk(`Write a short, honest journal page about what's been staying with you.`)
+                    }
+                  >
+                    <Plus size={13} strokeWidth={1.6} aria-hidden="true" />
+                    <span>Ask for a page</span>
+                  </button>
+                </aside>
+
+                <div className="poly-agent-room__reader-stage">
+                  {openNotebookEntry ? (
+                    <NotebookLeaf
+                      entry={openNotebookEntry}
+                      section={notebookTab}
+                      full
+                      onRespond={handleRespondToEntry}
+                    />
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </section>
         ) : null}
 
         {/* ── TAB: SKETCHBOOK ──────────────────────────────────────────── */}
@@ -1430,17 +1767,17 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           <section className="poly-agent-room__tab-page" aria-label="Sketchbook">
             <div className="poly-agent-room__tab-intro">
               <div>
-                <h2 className="poly-agent-room__tab-heading">Sketchbook</h2>
+                <h2 className="poly-agent-room__tab-heading t-own">Sketchbook</h2>
                 <p className="poly-agent-room__tab-sub">
-                  Drawings, vector studies, and images made by {data.name}, newest first.
+                  Drawings, visual studies, and images kept by {data.name}.
                 </p>
               </div>
               <button
                 type="button"
-                className="poly-agent-room__btn poly-agent-room__btn--sm"
+                className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
                 onClick={() => handleTalk('Make a new sketchbook study or image for your wall.')}
               >
-                <Plus size={13} strokeWidth={1.8} aria-hidden="true" />
+                <Plus size={13} strokeWidth={1.7} aria-hidden="true" />
                 <span>Ask to draw</span>
               </button>
             </div>
@@ -1483,14 +1820,15 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                 </p>
                 <button
                   type="button"
-                  className="poly-agent-room__btn poly-agent-room__btn--sm"
+                  className="poly-agent-room__see-all"
                   onClick={() => handleTalk('Draw a quiet sketchbook study for your room.')}
                 >
-                  Ask to draw
+                  <span>Ask to draw</span>
+                  <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
                 </button>
               </div>
             ) : (
-              <div className="poly-agent-room__wall poly-agent-room__wall--full">
+              <div className="poly-agent-room__wall-full">
                 {filteredArtWorks.map((work) => (
                   <WorkTile
                     key={work.id}
@@ -1509,9 +1847,9 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           <section className="poly-agent-room__tab-page" aria-label="Builds and artifacts">
             <div className="poly-agent-room__tab-intro">
               <div>
-                <h2 className="poly-agent-room__tab-heading">Builds</h2>
+                <h2 className="poly-agent-room__tab-heading t-own">Builds</h2>
                 <p className="poly-agent-room__tab-sub">
-                  Pages, code, diagrams, and visuals made by {data.name}, newest first.
+                  Pages, code, diagrams, and visuals made by {data.name}.
                 </p>
               </div>
             </div>
@@ -1550,11 +1888,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             {filteredBuildWorks.length === 0 ? (
               <div className="poly-agent-room__empty">
                 <p className="poly-agent-room__empty-text">
-                  No builds or artifacts yet. Pages, code, and visuals made in chat land here.
+                  No builds yet. Pages, code, and visuals made in chat land here.
                 </p>
               </div>
             ) : (
-              <div className="poly-agent-room__wall poly-agent-room__wall--full">
+              <div className="poly-agent-room__wall-full">
                 {filteredBuildWorks.map((work) => (
                   <WorkTile
                     key={work.id}
@@ -1568,175 +1906,100 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           </section>
         ) : null}
 
-        {/* ── TAB: WRITING ─────────────────────────────────────────────── */}
-        {activeTab === 'writing' ? (
-          <section className="poly-agent-room__tab-page" aria-label="Writing">
-            <div className="poly-agent-room__tab-intro">
-              <div>
-                <h2 className="poly-agent-room__tab-heading">Writing</h2>
-                <p className="poly-agent-room__tab-sub">
-                  Private journal entries, kept pages, and quiet notes.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="poly-agent-room__btn poly-agent-room__btn--sm"
-                onClick={() =>
-                  handleTalk(`Write a short, honest journal page about what's been staying with you.`)
-                }
-              >
-                <Plus size={13} strokeWidth={1.8} aria-hidden="true" />
-                <span>Ask {data.name} for a journal page</span>
-              </button>
-            </div>
-
-            <div className="poly-agent-room__switch" role="group" aria-label="Writing section">
-              {(
-                [
-                  { id: 'journal', label: 'Journal', count: data.counts.journal },
-                  { id: 'pages', label: 'Pages', count: data.counts.pages },
-                  { id: 'notes', label: 'Notes', count: data.counts.notes },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className="poly-agent-room__switch-btn"
-                  aria-pressed={notebookTab === opt.id}
-                  onClick={() => setNotebookTab(opt.id)}
-                >
-                  <span>{opt.label}</span>
-                  <span className="poly-agent-room__switch-count">{opt.count}</span>
-                </button>
-              ))}
-            </div>
-
-            {activeNotebookEntries.length === 0 ? (
-              <div className="poly-agent-room__empty">
-                <p className="poly-agent-room__empty-text">
-                  {data.name}&apos;s notebook is quiet so far.
-                </p>
-              </div>
-            ) : (
-              <div className="poly-agent-room__list">
-                {activeNotebookEntries.map((entry) => (
-                  <article key={entry.id} className="poly-agent-room__entry">
-                    <div className="poly-agent-room__entry-top">
-                      <span className="poly-agent-room__entry-title">
-                        {entry.title}
-                        {entry.meta ? (
-                          <span className="poly-agent-room__entry-tag">{entry.meta}</span>
-                        ) : null}
-                      </span>
-                      <span className="poly-agent-room__entry-date">
-                        {formatRelativeDay(entry.createdAt)} · {formatClockTime(entry.createdAt)}
-                      </span>
-                    </div>
-                    <p
-                      className="poly-agent-room__entry-body"
-                      style={{ marginTop: 6 }}
-                    >
-                      {entry.content}
-                    </p>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        ) : null}
-
         {/* ── TAB: MEMORY ──────────────────────────────────────────────── */}
         {activeTab === 'memory' ? (
           <section className="poly-agent-room__tab-page" aria-label="Memory snapshot">
             <div className="poly-agent-room__tab-intro">
               <div>
-                <h2 className="poly-agent-room__tab-heading">Memory</h2>
+                <h2 className="poly-agent-room__tab-heading t-own">Memory</h2>
                 <p className="poly-agent-room__tab-sub">
-                  A quiet snapshot of what {data.name} is keeping and holding right now.
+                  A quiet snapshot of what {data.name} is keeping and turning over.
                 </p>
               </div>
               {!isPreview ? (
                 <button
                   type="button"
-                  className="poly-agent-room__btn poly-agent-room__btn--sm"
+                  className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
                   onClick={handleOpenMemory}
                 >
                   <span>Open full memory</span>
-                  <ArrowRight size={13} strokeWidth={1.7} aria-hidden="true" />
+                  <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
                 </button>
               ) : null}
             </div>
 
             <div className="poly-agent-room__stat-strip">
               <div className="poly-agent-room__stat">
-                <span className="poly-agent-room__stat-value">
+                <span className="poly-agent-room__stat-value t-own">
                   {data.counts.memories.toLocaleString('en-US')}
                 </span>
                 <span className="poly-agent-room__stat-label">Kept memories</span>
               </div>
               <div className="poly-agent-room__stat">
-                <span className="poly-agent-room__stat-value">{data.beliefs.length}</span>
-                <span className="poly-agent-room__stat-label">Active beliefs</span>
+                <span className="poly-agent-room__stat-value t-own">{data.beliefs.length}</span>
+                <span className="poly-agent-room__stat-label">Held thoughts</span>
               </div>
               <div className="poly-agent-room__stat">
-                <span className="poly-agent-room__stat-value">{data.counts.pages}</span>
+                <span className="poly-agent-room__stat-value t-own">{data.counts.pages}</span>
                 <span className="poly-agent-room__stat-label">Kept pages</span>
               </div>
               <div className="poly-agent-room__stat">
-                <span className="poly-agent-room__stat-value">{data.livedDays}</span>
-                <span className="poly-agent-room__stat-label">Lived days</span>
+                <span className="poly-agent-room__stat-value t-own">{data.livedDays}</span>
+                <span className="poly-agent-room__stat-label">Days lived</span>
               </div>
             </div>
 
             <div className="poly-agent-room__memory-grid">
-              <div className="poly-agent-room__section">
-                <h3 className="poly-agent-room__section-title">What I&apos;m turning over</h3>
+              <div className="poly-agent-room__memory-col">
+                <h3 className="poly-agent-room__section-title">Turning over</h3>
                 {data.beliefs.length === 0 ? (
                   <div className="poly-agent-room__empty">
-                    <p className="poly-agent-room__empty-text">No active beliefs recorded yet.</p>
+                    <p className="poly-agent-room__empty-text">Nothing held in active reflection yet.</p>
                   </div>
                 ) : (
-                  <div className="poly-agent-room__belief-list">
-                    {data.beliefs.map((b) => (
-                      <div key={b.id} className="poly-agent-room__belief-row">
-                        <p className="poly-agent-room__belief-text">{b.content}</p>
-                        <div className="poly-agent-room__belief-foot">
-                          <span className="poly-agent-room__belief-domain">
-                            {b.domain || 'belief'}
-                          </span>
-                          <TenCellMeter
-                            strength={b.strength}
-                            label={`Belief strength ${Math.round(b.strength * 10)} out of 10`}
-                          />
+                  <div className="poly-agent-room__marginalia poly-agent-room__marginalia--single">
+                    {data.beliefs.map((b) => {
+                      const domain = (b.domain || 'belief').toLowerCase();
+                      return (
+                        <div key={b.id} className="poly-agent-room__margin-item">
+                          <p className="poly-agent-room__margin-text">{b.content}</p>
+                          <div className="poly-agent-room__margin-foot">
+                            <span className="poly-agent-room__margin-domain">{domain}</span>
+                            <StrengthHairline
+                              strength={b.strength}
+                              label={`Weight ${Math.round(b.strength * 10)} out of 10`}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
-              <div className="poly-agent-room__section">
+              <div className="poly-agent-room__memory-col">
                 <h3 className="poly-agent-room__section-title">Strongest kept memories</h3>
                 {data.topEngrams.length === 0 ? (
                   <div className="poly-agent-room__empty">
                     <p className="poly-agent-room__empty-text">No kept memories surfaced yet.</p>
                   </div>
                 ) : (
-                  <div className="poly-agent-room__belief-list">
-                    {data.topEngrams.map((e) => (
-                      <div key={e.id} className="poly-agent-room__belief-row">
-                        <p className="poly-agent-room__belief-text">{e.content}</p>
-                        <div className="poly-agent-room__belief-foot">
-                          <span className="poly-agent-room__belief-domain">
-                            {e.domain || 'memory'}
-                          </span>
-                          <TenCellMeter
-                            strength={e.strength}
-                            label={`Memory strength ${Math.round(e.strength * 10)} out of 10`}
-                          />
+                  <div className="poly-agent-room__marginalia poly-agent-room__marginalia--single">
+                    {data.topEngrams.map((e) => {
+                      const domain = (e.domain || 'memory').toLowerCase();
+                      return (
+                        <div key={e.id} className="poly-agent-room__margin-item">
+                          <p className="poly-agent-room__margin-text">{e.content}</p>
+                          <div className="poly-agent-room__margin-foot">
+                            <span className="poly-agent-room__margin-domain">{domain}</span>
+                            <StrengthHairline
+                              strength={e.strength}
+                              label={`Weight ${Math.round(e.strength * 10)} out of 10`}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1746,12 +2009,12 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
         {/* ── TAB: CONFIGURE (Mounts existing AgentDetail cleanly) ─────── */}
         {activeTab === 'configure' ? (
-          <section className="poly-agent-room__configure-wrap" aria-label="Configure mind">
+          <section className="poly-agent-room__configure-wrap" aria-label="Configure agent">
             {isPreview ? (
               <div className="poly-agent-room__configure-note">
                 <span>
-                  Configuration for <strong>{data.name}</strong> ({data.modelDisplay} ·{' '}
-                  {data.locked ? 'resident, platform-managed' : 'editable custom mind'}).
+                  Settings for <strong>{data.name}</strong> ({data.modelDisplay} ·{' '}
+                  {data.locked ? 'resident' : 'editable'}).
                 </span>
                 <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.72rem' }}>
                   ID:{data.fingerprint}
@@ -1764,10 +2027,10 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  className="poly-agent-room__btn poly-agent-room__btn--sm"
+                  className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
                   onClick={() => navigate('/link-imessage')}
                 >
-                  <MessageSquare size={13} strokeWidth={1.7} aria-hidden="true" />
+                  <MessageSquare size={13} strokeWidth={1.6} aria-hidden="true" />
                   <span>Manage iMessage link</span>
                 </button>
               </div>
@@ -1775,7 +2038,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               <Suspense
                 fallback={
                   <div className="poly-agent-room__empty" role="status">
-                    <span>Loading configuration…</span>
+                    <span>Loading settings…</span>
                   </div>
                 }
               >
@@ -1800,8 +2063,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             >
               <div className="poly-agent-room__modal-sheet">
                 <div className="poly-agent-room__modal-head">
-                  <h2 className="poly-agent-room__modal-title">
-                    {data.name} · Identity card
+                  <h2 className="poly-agent-room__modal-title t-own">
+                    {data.name}
                   </h2>
                   <button
                     type="button"
@@ -1833,8 +2096,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             >
               <div className="poly-agent-room__modal-sheet poly-agent-room__modal-sheet--wide">
                 <div className="poly-agent-room__modal-head">
-                  <h2 className="poly-agent-room__modal-title">
-                    {previewBuildWork.title} · {formatWorkKindLabel(previewBuildWork.kind)}
+                  <h2 className="poly-agent-room__modal-title t-own">
+                    {previewBuildWork.title}
                   </h2>
                   <button
                     type="button"
@@ -1845,9 +2108,19 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                     <X size={14} strokeWidth={1.8} />
                   </button>
                 </div>
-                <pre className="poly-agent-room__code-preview">
-                  {previewBuildWork.content || 'Empty artifact.'}
-                </pre>
+                {isCodeLikeWork(previewBuildWork) ? (
+                  <pre className="poly-agent-room__code-preview">
+                    {previewBuildWork.content || 'Empty artifact.'}
+                  </pre>
+                ) : (
+                  <div className="poly-agent-room__doc-modal t-own">
+                    {splitParagraphs(
+                      (previewBuildWork.content || 'Empty page.').replace(/^#{1,6}\s+.*\n+/, ''),
+                    ).map((paragraph, idx) => (
+                      <p key={idx}>{paragraph}</p>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>,
             document.body,

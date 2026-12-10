@@ -20,6 +20,7 @@
 
   width: 100%;
   max-width: var(--idcard-max-width);
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -545,6 +546,106 @@
 :root:not(.dark)[data-luca-shell] .poly-idcard__pill {
   background: hsl(var(--mn-ink) / 0.05);
   box-shadow: none;
+}
+
+/* ── Compact Scaling for Jewel-Sized Hero Slot (<= 260px wide) ───────── */
+@container (max-width: 260px) {
+  [data-luca-shell] .poly-idcard__face--back {
+    padding: 13px 13px 10px;
+  }
+
+  [data-luca-shell] .poly-idcard__crop {
+    width: 6px;
+    height: 6px;
+  }
+
+  [data-luca-shell] .poly-idcard__crop--tl { top: 6px; left: 6px; }
+  [data-luca-shell] .poly-idcard__crop--tr { top: 6px; right: 6px; }
+  [data-luca-shell] .poly-idcard__crop--bl { bottom: 6px; left: 6px; }
+  [data-luca-shell] .poly-idcard__crop--br { bottom: 6px; right: 6px; }
+
+  [data-luca-shell] .poly-idcard__back-top {
+    padding-bottom: 6px;
+    gap: 6px;
+  }
+
+  [data-luca-shell] .poly-idcard__back-eyebrow,
+  [data-luca-shell] .poly-idcard__back-id {
+    font-size: 0.46875rem;
+    letter-spacing: 0.06em;
+  }
+
+  [data-luca-shell] .poly-idcard__back-hero {
+    gap: 9px;
+    padding: 9px 0 8px;
+  }
+
+  [data-luca-shell] .poly-idcard__seal-tile {
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+    border-radius: 5px;
+  }
+
+  [data-luca-shell] .poly-idcard__back-name {
+    font-size: 0.875rem;
+  }
+
+  [data-luca-shell] .poly-idcard__back-handle {
+    margin-top: 2px;
+    font-size: 0.5625rem;
+  }
+
+  [data-luca-shell] .poly-idcard__row {
+    padding: 4.5px 0;
+    gap: 6px;
+    font-size: 0.53125rem;
+  }
+
+  [data-luca-shell] .poly-idcard__dt {
+    font-size: 0.484375rem;
+    letter-spacing: 0.06em;
+  }
+
+  [data-luca-shell] .poly-idcard__dd {
+    font-size: 0.53125rem;
+  }
+
+  [data-luca-shell] .poly-idcard__back-foot {
+    padding-top: 6px;
+    font-size: 0.453125rem;
+    letter-spacing: 0.05em;
+  }
+
+  [data-luca-shell] .poly-idcard__expand {
+    top: 8px;
+    right: 8px;
+    width: 24px;
+    height: 24px;
+  }
+
+  [data-luca-shell] .poly-idcard__hint {
+    font-size: 0.5625rem;
+    gap: 4px;
+    letter-spacing: 0.02em;
+  }
+
+  [data-luca-shell] .poly-idcard__actions {
+    gap: 4px;
+  }
+
+  [data-luca-shell] .poly-idcard__pill {
+    height: 26px;
+    padding: 0 5px;
+    gap: 3px;
+    border-radius: 7px;
+    font-size: 0.640625rem;
+  }
+
+  [data-luca-shell] .poly-idcard__pill svg {
+    width: 10px;
+    height: 10px;
+  }
 }
 
 /* ── Reduced Motion: Flat Card Cross-Fade Fallback ───────────────────── */

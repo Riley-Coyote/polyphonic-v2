@@ -93,7 +93,7 @@ function RosterCard({
               group="roster"
               working={isWorking}
             />
-            <span className="poly-agents-roster__name">{item.name}</span>
+            <span className="poly-agents-roster__name t-own">{item.name}</span>
           </span>
           <span
             className="poly-agents-roster__state"
@@ -103,9 +103,15 @@ function RosterCard({
           </span>
         </div>
 
-        <p className="poly-agents-roster__role" title={`${item.role} · ${item.modelDisplay}`}>
-          {item.role} · {item.modelDisplay}
-        </p>
+        {item.tagline ? (
+          <p className="poly-agents-roster__tagline t-own" title={item.tagline}>
+            {item.tagline}
+          </p>
+        ) : (
+          <p className="poly-agents-roster__role" title={`${item.role} · ${item.modelDisplay}`}>
+            {item.role} · {item.modelDisplay}
+          </p>
+        )}
 
         <div className="poly-agents-roster__counts">
           <span>{item.memoryCount.toLocaleString('en-US')} kept</span>
@@ -304,11 +310,11 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
       <div className="poly-agents-roster__inner">
         <header className="poly-agents-roster__head">
           <div>
-            <h1 className="poly-agents-roster__title">Agents</h1>
+            <h1 className="poly-agents-roster__title t-own">Agents</h1>
             <p className="poly-agents-roster__subtitle">
               {items.length > 0
-                ? `${items.length} ${items.length === 1 ? 'agent' : 'agents'} · private rooms and identity plates`
-                : 'Your resident and custom agents, each with their own room.'}
+                ? `${items.length} ${items.length === 1 ? 'agent' : 'agents'} · private rooms and notebooks`
+                : 'Each agent keeps their own private room and notebook.'}
             </p>
           </div>
 
@@ -326,6 +332,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
             <button
               type="button"
               className="poly-agents-roster__btn poly-agents-roster__btn--primary"
+              style={{ borderRadius: 999 }}
               onClick={handleNewMind}
               disabled={checkingAccess}
               data-testid="roster-new-mind-btn"
