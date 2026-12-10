@@ -106,3 +106,43 @@ export const LOOKBOOK_FIVE_COLORS = Object.freeze([
   '#A8D2E0', // Ice
   '#86D8A8', // Mint
 ] as const);
+
+export {
+  CONTOUR_GRID_SIZE,
+  CONTOUR_VIEWBOX,
+  computeContourFieldDots,
+  drawContourFieldToCanvas,
+  type ContourCanvasOptions,
+  type ContourDot,
+  type ContourFieldOptions,
+} from './keySignature';
+
+export {
+  CREATURE_COLS,
+  CREATURE_ROWS,
+  PRUSSIAN_INK,
+  WALLET_CARD_HEIGHT,
+  WALLET_CARD_WIDTH,
+  WALLET_LOOKBOOK_COLORS,
+  buildAgentCreature,
+  buildCreaturePrismEdges,
+  buildWalletPassBackRows,
+  formatHexBlocks,
+  layoutPixelWord,
+  normalizeWalletCardSpec,
+  renderWalletCardPngBytes,
+  renderWalletCardToCanvas,
+  type AgentCreature,
+  type CreatureCell,
+  type CreatureCompositionItem,
+  type LookbookColor,
+  type NormalizedWalletCardSpec,
+  type PixelWordLayout,
+  type PrismBevelEdges,
+  type SealCell,
+  type WalletCardEdition,
+  type WalletCardInput,
+  type WalletPassBackRow,
+} from './walletCard';
+
+export { RING_SMALL_COLORS, RING_SMALL_PATHS } from './ringMark';

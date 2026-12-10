@@ -1052,6 +1052,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       fingerprint: string;
       title: string;
       filename: string;
+      edition: 'lid' | 'tag' | 'cipher';
     }) => {
       if (!data) return;
       revokeExpandedCardUrl();
@@ -1062,6 +1063,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       setIdCardModalOpen(false);
       setFocusWork(null);
       setLightboxWork(null);
+      const isPaperTag = payload.edition === 'tag';
       setLightboxCardItem({
         kind: 'image',
         id: `idcard-${data.id}`,
@@ -1073,11 +1075,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         date: data.hatchedDate.slice(0, 10),
         stage: `ID:${payload.fingerprint}`,
         filename: payload.filename,
-        pixelated: true,
-        deskTheme: 'dark',
+        pixelated: payload.edition === 'cipher',
+        deskTheme: isPaperTag ? 'light' : 'dark',
         note: data.imessage
-          ? 'Exact 600×750 1-bit Atkinson-dithered monochrome plate synchronized with your paired iMessage mind.'
-          : 'Exact 600×750 1-bit Atkinson-dithered monochrome plate minted deterministically from this mind’s identity seed.',
+          ? 'Apple Wallet identity card stamped with a permanent Contour Field key signature, matched to your paired iMessage agent.'
+          : 'Apple Wallet identity card stamped with a permanent Contour Field key signature derived from this agent’s unique key.',
       });
     },
     [data, revokeExpandedCardUrl],
@@ -1249,6 +1251,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   const cardNode = (
     <AgentIdentityCard
       mode="companion"
+      agentId={data.imessage?.agent_id || data.id}
       glyphSeed={data.glyphSeed}
       name={data.name}
       handle={data.handle}

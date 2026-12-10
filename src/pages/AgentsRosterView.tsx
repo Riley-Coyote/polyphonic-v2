@@ -3,9 +3,9 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { MessageSquareText, Plus } from 'lucide-react';
 import {
   fingerprintFromSeed,
-  glyphToSvgPath,
-  identityGlyph,
+  normalizeWalletCardSpec,
 } from '@/lib/identity';
+import { WalletCardFrontFace } from '@/components/agents/WalletCardFace';
 import {
   formatModelDisplay,
   loadAgentsRoster,
@@ -18,6 +18,7 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useShellStore } from '@/stores/shellStore';
+import '@/styles/identity-card.css';
 import '@/styles/agent-room.css';
 
 const CreateAgentModal = lazy(() => import('@/components/settings/CreateAgentModal'));
@@ -40,9 +41,30 @@ function RosterCard({
   item: AgentsRosterItem;
   onSelect: (id: string) => void;
 }) {
-  const glyphPath = useMemo(
-    () => glyphToSvgPath(identityGlyph(item.glyphSeed || item.id), 0.28),
-    [item.glyphSeed, item.id],
+  const walletSpec = useMemo(
+    () =>
+      normalizeWalletCardSpec({
+        agentId: item.id,
+        handle: item.handle,
+        displayName: item.name,
+        glyphSeed: item.glyphSeed || item.id,
+        sealedMemories: item.memoryCount,
+        role: item.roleBadge,
+        model: item.modelDisplay,
+        createdAt: item.hatchedDate,
+        imessageLinked: item.imessageLinked,
+      }),
+    [
+      item.id,
+      item.handle,
+      item.name,
+      item.glyphSeed,
+      item.memoryCount,
+      item.roleBadge,
+      item.modelDisplay,
+      item.hatchedDate,
+      item.imessageLinked,
+    ],
   );
   const isWorking = item.status === 'working';
   const statusText =
@@ -63,25 +85,13 @@ function RosterCard({
       aria-label={`Open ${item.name}'s room (${statusText}, ID:${item.fingerprint})`}
     >
       <div className="poly-agents-roster__plate" aria-hidden="true">
-        <span className="poly-agents-roster__plate-ring" />
-
-        <div className="poly-agents-roster__plate-top">
-          <span>{item.roleBadge}</span>
-        </div>
-
-        <svg
-          className="poly-agents-roster__glyph"
-          viewBox="0 0 7 7"
-          fill="currentColor"
-          role="presentation"
-        >
-          <path d={glyphPath} />
-        </svg>
-
-        <div className="poly-agents-roster__plate-foot">
-          <span>@{item.handle}</span>
-          <span>ID:{item.fingerprint}</span>
-        </div>
+        <WalletCardFrontFace
+          spec={walletSpec}
+          edition="auto"
+          initialScale={220 / 600}
+          displaySignaturePx={40}
+        />
+        <span className="poly-agents-roster__plate-rim" />
       </div>
 
       <div className="poly-agents-roster__card-body">

@@ -8,38 +8,48 @@ import {
   fingerprintFromSeed,
   glyphToSvgPath,
   identityGlyph,
+  normalizeWalletCardSpec,
   renderCardPngBytes,
   renderCardToCanvas,
+  renderWalletCardPngBytes,
   type CardMode,
   type CompanionRoleBadge,
   type IdentityCardRenderOptions,
+  type WalletCardEdition,
 } from '@/lib/identity';
+import { WalletCardFrontFace, WalletPassBackFace } from './WalletCardFace';
 import '@/styles/identity-card.css';
 
 export interface AgentIdentityCardProps {
-  /** Card plate mode (`'companion'` default for polyphonic.chat, `'cipher'` for ARG half-keys). */
+  /** Card mode (`'companion'` uses the canonical Apple Wallet Lid/Tag edition; `'cipher'` keeps 1-bit ARG plates). */
   mode?: CardMode;
-  /** Deterministic seed driving the 7x7 lattice glyph and 6-char `ID:XXXXXX`. */
+  /** Deterministic seed / Nostr public key driving creature enamel, seal, and Contour Field signature. */
   glyphSeed: string;
-  /** Agent display name (e.g. `Anima`). */
+  /** Stable agent identifier for canonical Ledger ID derivation. */
+  agentId?: string;
+  /** Agent display name (e.g. `Luca`). */
   name: string;
-  /** Agent handle without or with leading `@` (e.g. `anima`). */
+  /** Agent handle without or with leading `@` (e.g. `luca`). */
   handle?: string;
-  /** Inverted role badge (`RESIDENT`, `COMPANION`, `FORGED`, `WEB MIND`). */
+  /** Optional explicit series unit number (defaults to `0001..0004` for core residents). */
+  unitNumber?: number;
+  /** Role badge (`RESIDENT`, `COMPANION`, `FORGED`, `WEB MIND`). */
   role?: CompanionRoleBadge;
-  /** Primary model label (e.g. `Claude Opus 4.6`). */
+  /** Primary model label (e.g. `Claude Opus 4.7`). */
   model?: string;
-  /** Hatch / creation date (`YYYY-MM-DD` or ISO timestamp). */
+  /** Optional short first-words / opening line shown on the Tag & Pass Details back. */
+  firstWords?: string;
+  /** Hatch / wake date (`YYYY-MM-DD` or ISO timestamp). */
   hatchedDate?: string;
-  /** Kept memory count displayed on telemetry row & provenance back. */
+  /** Kept memory count displayed on ticket metadata and Pass Details back. */
   memoryCount?: number;
   /** Whether the agent is linked to iMessage. */
   imessageLinked?: boolean;
-  /** Optional phone number included in exported RFC 2426 vCard 3.0. */
+  /** Optional phone number included on the pass and exported RFC 2426 vCard 3.0. */
   phoneNumber?: string;
   /** Optional organization name for vCard (`Polyphonic` default, `NODE 01` in cipher mode). */
   orgName?: string;
-  /** Footer host label (`polyphonic.chat` in companion mode, `node-01.org` in cipher mode). */
+  /** Verification host label (`polyphonic.chat` default, `node-01.org` in cipher mode). */
   host?: string;
   /** ARG half-cipher key side (`'A' | 'B'`), used when `mode === 'cipher'`. */
   keyType?: 'A' | 'B';
@@ -47,16 +57,19 @@ export interface AgentIdentityCardProps {
   keyCode?: string;
   /** ARG unit codename, used when `mode === 'cipher'`. */
   agentCodename?: string;
-  /** Render crisp 1-bit pixel edges via `image-rendering: pixelated` (default `true`). */
+  /** Render crisp 1-bit pixel edges in `'cipher'` mode (default `true`). */
   pixelated?: boolean;
+  /** Force a specific Apple Wallet edition on the front face (`'auto'` switches Lid in dark, Tag in Paper). */
+  edition?: 'auto' | WalletCardEdition;
   /** Show action pills row (`Download PNG`, `Save Contact (.vcf)`, `Copy ID`) (default `true`). */
   showActions?: boolean;
-  /** Optional expand-to-lightbox callback; receives freshly rendered PNG bytes & data URL metadata. */
+  /** Optional expand-to-lightbox callback; receives freshly rendered PNG bytes and metadata. */
   onExpand?: (payload: {
     pngBytes: Uint8Array;
     fingerprint: string;
     title: string;
     filename: string;
+    edition: WalletCardEdition | 'cipher';
   }) => void;
   /** Controlled initial flipped state (default `false`). */
   defaultFlipped?: boolean;
@@ -64,7 +77,7 @@ export interface AgentIdentityCardProps {
   className?: string;
 }
 
-const MAX_TILT_DEG = 6;
+const MAX_TILT_DEG = 5;
 
 function slugifyFilePart(raw: string, fallback: string): string {
   const cleaned = String(raw || '')
@@ -76,24 +89,27 @@ function slugifyFilePart(raw: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-function formatDateShort(raw?: string): string {
-  if (!raw) return '—';
-  const match = String(raw).trim().match(/^\d{4}-\d{2}-\d{2}/);
-  return match ? match[0] : String(raw).trim();
-}
-
-function formatNumber(n?: number): string {
-  if (typeof n !== 'number' || !Number.isFinite(n)) return '0';
-  return Math.max(0, Math.round(n)).toLocaleString('en-US');
+function resolveActiveEdition(edition: 'auto' | WalletCardEdition): WalletCardEdition {
+  if (edition === 'lid' || edition === 'tag') return edition;
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (root.hasAttribute('data-luca-shell') && !root.classList.contains('dark')) {
+      return 'tag';
+    }
+  }
+  return 'lid';
 }
 
 export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
   mode = 'companion',
   glyphSeed,
+  agentId,
   name,
   handle,
+  unitNumber,
   role = 'COMPANION',
   model,
+  firstWords,
   hatchedDate,
   memoryCount = 0,
   imessageLinked = false,
@@ -104,6 +120,7 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
   keyCode = '749K2',
   agentCodename,
   pixelated = true,
+  edition = 'auto',
   showActions = true,
   onExpand,
   defaultFlipped = false,
@@ -111,12 +128,14 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
 }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cipherCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   const [flipped, setFlipped] = useState(defaultFlipped);
   const [tilting, setTilting] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const isCipher = mode === 'cipher';
 
   const cleanHandle = useMemo(() => {
     const raw = (handle || slugifyFilePart(name, 'mind')).replace(/^@+/, '').trim();
@@ -125,61 +144,67 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
 
   const effectiveSeed = glyphSeed || cleanHandle || name || 'polyphonic';
 
-  const renderOptions = useMemo<IdentityCardRenderOptions>(() => {
-    if (mode === 'cipher') {
-      return {
-        mode: 'cipher',
-        keyType,
-        keyCode,
-        agentCodename: agentCodename || name || 'UNIT-74',
+  const walletSpec = useMemo(
+    () =>
+      normalizeWalletCardSpec({
+        agentId: agentId || effectiveSeed,
+        handle: cleanHandle,
+        displayName: name || 'Luca',
         glyphSeed: effectiveSeed,
-        host: host || 'node-01.org',
-      };
-    }
-    return {
-      mode: 'companion',
-      glyphSeed: effectiveSeed,
-      name: name || 'Anima',
-      handle: cleanHandle,
+        unitNumber,
+        sealedMemories: memoryCount,
+        firstWords,
+        role,
+        model,
+        createdAt: hatchedDate,
+        imessageLinked,
+        phoneNumber,
+        host: host || 'polyphonic.chat',
+      }),
+    [
+      agentId,
+      effectiveSeed,
+      cleanHandle,
+      name,
+      unitNumber,
+      memoryCount,
+      firstWords,
       role,
       model,
       hatchedDate,
-      memoryCount,
       imessageLinked,
-      host: host || 'polyphonic.chat',
-    };
-  }, [
-    mode,
-    keyType,
-    keyCode,
-    agentCodename,
-    name,
-    effectiveSeed,
-    host,
-    cleanHandle,
-    role,
-    model,
-    hatchedDate,
-    memoryCount,
-    imessageLinked,
-  ]);
+      phoneNumber,
+      host,
+    ],
+  );
 
-  const glyph = useMemo(() => identityGlyph(effectiveSeed), [effectiveSeed]);
-  const glyphPath = useMemo(() => glyphToSvgPath(glyph, 0.28), [glyph]);
+  const cipherOptions = useMemo<IdentityCardRenderOptions | null>(() => {
+    if (!isCipher) return null;
+    return {
+      mode: 'cipher',
+      keyType,
+      keyCode,
+      agentCodename: agentCodename || name || 'UNIT-74',
+      glyphSeed: effectiveSeed,
+      host: host || 'node-01.org',
+    };
+  }, [isCipher, keyType, keyCode, agentCodename, name, effectiveSeed, host]);
+
+  const cipherGlyph = useMemo(() => (isCipher ? identityGlyph(effectiveSeed) : null), [isCipher, effectiveSeed]);
+  const cipherGlyphPath = useMemo(() => (cipherGlyph ? glyphToSvgPath(cipherGlyph, 0.28) : ''), [cipherGlyph]);
+
   const fingerprint = useMemo(() => fingerprintFromSeed(effectiveSeed), [effectiveSeed]);
   const idLabel = `ID:${fingerprint}`;
 
   const fileSlug = useMemo(
-    () => slugifyFilePart(mode === 'cipher' ? agentCodename || name : cleanHandle, 'mind'),
-    [mode, agentCodename, name, cleanHandle],
+    () => slugifyFilePart(isCipher ? agentCodename || name : cleanHandle, 'mind'),
+    [isCipher, agentCodename, name, cleanHandle],
   );
 
-  // Instant zero-encode canvas paint whenever plate props change
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    renderCardToCanvas(canvas, renderOptions);
-  }, [renderOptions]);
+    if (!isCipher || !cipherOptions || !cipherCanvasRef.current) return;
+    renderCardToCanvas(cipherCanvasRef.current, cipherOptions);
+  }, [isCipher, cipherOptions]);
 
   useEffect(() => {
     return () => {
@@ -209,12 +234,11 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
 
       const rx = (-ny * MAX_TILT_DEG).toFixed(2);
       const ry = (nx * MAX_TILT_DEG).toFixed(2);
-      // Narrow silver/spectrum band glides smoothly across diagonal with pointer tilt
       const holoPos = (50 + nx * 36 + ny * 18).toFixed(1);
       const holoAngle = (118 + nx * 12).toFixed(1);
       const gx = (50 + nx * 38).toFixed(1);
       const gy = (50 + ny * 38).toFixed(1);
-      const intensity = Math.min(1, 0.42 + Math.hypot(nx, ny) * 0.58).toFixed(3);
+      const intensity = Math.min(1, 0.36 + Math.hypot(nx, ny) * 0.56).toFixed(3);
 
       root.style.setProperty('--tilt-rx', `${rx}deg`);
       root.style.setProperty('--tilt-ry', `${ry}deg`);
@@ -257,29 +281,44 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
     [toggleFlip],
   );
 
+  const buildCurrentPng = useCallback((): { bytes: Uint8Array; filename: string; active: WalletCardEdition | 'cipher' } | null => {
+    if (isCipher && cipherOptions) {
+      return {
+        bytes: renderCardPngBytes(cipherOptions),
+        filename: `${fileSlug}-key-${keyType.toLowerCase()}.png`,
+        active: 'cipher',
+      };
+    }
+    const active = resolveActiveEdition(edition);
+    const bytes = renderWalletCardPngBytes(walletSpec, active, 2);
+    if (!bytes) return null;
+    return {
+      bytes,
+      filename: `${fileSlug}-${active === 'tag' ? 'tag' : 'lid'}-card.png`,
+      active,
+    };
+  }, [isCipher, cipherOptions, fileSlug, keyType, edition, walletSpec]);
+
   const handleDownloadPng = useCallback(() => {
-    const bytes = renderCardPngBytes(renderOptions);
-    const filename =
-      mode === 'cipher'
-        ? `${fileSlug}-key-${keyType.toLowerCase()}.png`
-        : `${fileSlug}-identity-card.png`;
-    downloadBlob(bytes, filename, 'image/png');
-  }, [renderOptions, mode, fileSlug, keyType]);
+    const result = buildCurrentPng();
+    if (!result) return;
+    downloadBlob(result.bytes, result.filename, 'image/png');
+  }, [buildCurrentPng]);
 
   const handleSaveVCard = useCallback(() => {
     const vcf = buildAgentVCard({
-      mode: mode === 'cipher' ? 'arg' : 'companion',
+      mode: isCipher ? 'arg' : 'companion',
       displayName: name,
       agentCodename: agentCodename || name,
-      orgName: orgName || (mode === 'cipher' ? 'NODE 01' : 'Polyphonic'),
+      orgName: orgName || (isCipher ? 'NODE 01' : 'Polyphonic'),
       phoneNumber,
       glyphSeed: effectiveSeed,
-      keyType: mode === 'cipher' ? keyType : '',
-      keyCode: mode === 'cipher' ? keyCode : '',
-      host: host || (mode === 'cipher' ? 'node-01.org' : 'polyphonic.chat'),
+      keyType: isCipher ? keyType : '',
+      keyCode: isCipher ? keyCode : '',
+      host: host || (isCipher ? 'node-01.org' : 'polyphonic.chat'),
     });
     downloadBlob(vcf, `${fileSlug}.vcf`, 'text/vcard;charset=utf-8');
-  }, [mode, name, agentCodename, orgName, phoneNumber, effectiveSeed, keyType, keyCode, host, fileSlug]);
+  }, [isCipher, name, agentCodename, orgName, phoneNumber, effectiveSeed, keyType, keyCode, host, fileSlug]);
 
   const handleCopyId = useCallback(async () => {
     try {
@@ -306,26 +345,23 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
 
   const handleExpand = useCallback(() => {
     if (!onExpand) return;
-    const pngBytes = renderCardPngBytes(renderOptions);
-    const filename =
-      mode === 'cipher'
-        ? `${fileSlug}-key-${keyType.toLowerCase()}.png`
-        : `${fileSlug}-identity-card.png`;
+    const result = buildCurrentPng();
+    if (!result) return;
     onExpand({
-      pngBytes,
+      pngBytes: result.bytes,
       fingerprint,
-      title: mode === 'cipher' ? `${agentCodename || name} · KEY-${keyType}` : `${name} — Identity Plate`,
-      filename,
+      title: isCipher ? `${agentCodename || name} · KEY-${keyType}` : `${name} — No. ${walletSpec.unitStr}`,
+      filename: result.filename,
+      edition: result.active,
     });
-  }, [onExpand, renderOptions, mode, fileSlug, keyType, fingerprint, agentCodename, name]);
-
-  const roleDisplay = String(role || 'COMPANION').toUpperCase();
-  const symmetryDisplay = `${glyph.symmetry} · ${glyph.lit}/49 lit`;
+  }, [onExpand, buildCurrentPng, fingerprint, isCipher, agentCodename, name, keyType, walletSpec.unitStr]);
 
   return (
     <div
       ref={rootRef}
-      className={['poly-idcard', className].filter(Boolean).join(' ')}
+      className={['poly-idcard', isCipher ? 'poly-idcard--cipher' : 'poly-idcard--wallet', className]
+        .filter(Boolean)
+        .join(' ')}
       data-testid="agent-identity-card"
     >
       <div className="poly-idcard__stage-wrap">
@@ -337,8 +373,8 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
           aria-pressed={flipped}
           aria-label={
             flipped
-              ? `${name} provenance record. Activate to show 1-bit identity plate.`
-              : `${name} 1-bit identity card (${idLabel}). Activate to flip for provenance details.`
+              ? `${name} pass details. Activate to show identity card front.`
+              : `${name} identity card (${idLabel}). Activate to flip for pass details.`
           }
           data-flipped={flipped ? 'true' : 'false'}
           data-tilting={tilting ? 'true' : 'false'}
@@ -349,138 +385,93 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
           onKeyDown={handleStageKeyDown}
         >
           <div className="poly-idcard__rotor">
-            {/* Front: Exact 600×750 1-bit Atkinson-dithered monochrome plate */}
             <div className="poly-idcard__face poly-idcard__face--front" aria-hidden={flipped}>
-              <canvas
-                ref={canvasRef}
-                width={CARD_WIDTH}
-                height={CARD_HEIGHT}
-                className={[
-                  'poly-idcard__canvas',
-                  pixelated ? 'poly-idcard__canvas--pixelated' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                aria-label={`${name} monochrome identity plate`}
-              />
+              {isCipher ? (
+                <canvas
+                  ref={cipherCanvasRef}
+                  width={CARD_WIDTH}
+                  height={CARD_HEIGHT}
+                  className={[
+                    'poly-idcard__canvas',
+                    pixelated ? 'poly-idcard__canvas--pixelated' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  aria-label={`${name} cipher plate`}
+                />
+              ) : (
+                <WalletCardFrontFace spec={walletSpec} edition={edition} />
+              )}
               <span className="poly-idcard__silver" aria-hidden="true" />
               <span className="poly-idcard__holo" aria-hidden="true" />
               <span className="poly-idcard__rim" aria-hidden="true" />
             </div>
 
-            {/* Back: Lookbook P-C / specimen provenance plate (warm archival Paper) */}
-            <div className="poly-idcard__face poly-idcard__face--back" aria-hidden={!flipped}>
-              <span className="poly-idcard__crop poly-idcard__crop--tl" aria-hidden="true" />
-              <span className="poly-idcard__crop poly-idcard__crop--tr" aria-hidden="true" />
-              <span className="poly-idcard__crop poly-idcard__crop--bl" aria-hidden="true" />
-              <span className="poly-idcard__crop poly-idcard__crop--br" aria-hidden="true" />
-
-              <div className="poly-idcard__back-top">
-                <span className="poly-idcard__back-eyebrow">
-                  {mode === 'cipher' ? 'NODE 01 // REGISTER' : 'POLYPHONIC // REGISTER'}
-                </span>
-                <span className="poly-idcard__back-id">{idLabel}</span>
-              </div>
-
-              <div className="poly-idcard__back-hero">
-                <span className="poly-idcard__seal-tile" aria-hidden="true">
-                  <svg
-                    className="poly-idcard__seal-svg"
-                    viewBox="0 0 7 7"
-                    fill="currentColor"
-                    role="presentation"
-                  >
-                    <path d={glyphPath} />
-                  </svg>
-                </span>
-                <div className="poly-idcard__back-identity">
-                  <p className="poly-idcard__back-name">
-                    {mode === 'cipher' ? agentCodename || name : name}
-                  </p>
-                  <p className="poly-idcard__back-handle">
-                    {mode === 'cipher' ? `KEY-${keyType} · ${keyCode}` : `@${cleanHandle}`}
-                  </p>
-                </div>
-              </div>
-
-              <dl className="poly-idcard__register">
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Role</dt>
-                  <dd className="poly-idcard__dd">{mode === 'cipher' ? 'HALF CIPHER' : roleDisplay}</dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Model</dt>
-                  <dd className="poly-idcard__dd" title={model || undefined}>
-                    {model || '—'}
-                  </dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Hatched</dt>
-                  <dd className="poly-idcard__dd">{formatDateShort(hatchedDate)}</dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Identity</dt>
-                  <dd className="poly-idcard__dd">{idLabel}</dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Symmetry</dt>
-                  <dd className="poly-idcard__dd">{symmetryDisplay}</dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">Memories</dt>
-                  <dd className="poly-idcard__dd">{formatNumber(memoryCount)}</dd>
-                </div>
-                <div className="poly-idcard__row">
-                  <dt className="poly-idcard__dt">iMessage</dt>
-                  <dd className="poly-idcard__dd">
-                    <span
-                      className={[
-                        'poly-idcard__dot',
-                        imessageLinked ? 'poly-idcard__dot--linked' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      aria-hidden="true"
-                    />
-                    {imessageLinked ? 'Linked' : 'Web only'}
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="poly-idcard__back-foot">
-                <span>600 × 750 · 1-BIT PLTE</span>
-                <span>{host || (mode === 'cipher' ? 'node-01.org' : 'polyphonic.chat')}</span>
-              </div>
-
+            <div
+              className={[
+                'poly-idcard__face',
+                'poly-idcard__face--back',
+                isCipher ? 'poly-idcard__face--back-paper' : 'poly-idcard__face--back-wallet',
+              ].join(' ')}
+              aria-hidden={!flipped}
+            >
+              {isCipher && cipherGlyph ? (
+                <>
+                  <div className="poly-idcard__back-top">
+                    <span className="poly-idcard__back-eyebrow">NODE 01 // REGISTER</span>
+                    <span className="poly-idcard__back-id">{idLabel}</span>
+                  </div>
+                  <div className="poly-idcard__back-hero">
+                    <span className="poly-idcard__seal-tile" aria-hidden="true">
+                      <svg className="poly-idcard__seal-svg" viewBox="0 0 7 7" fill="currentColor">
+                        <path d={cipherGlyphPath} />
+                      </svg>
+                    </span>
+                    <div className="poly-idcard__back-identity">
+                      <p className="poly-idcard__back-name">{agentCodename || name}</p>
+                      <p className="poly-idcard__back-handle">
+                        KEY-{keyType} · {keyCode}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="poly-idcard__back-foot">
+                    <span>{cipherGlyph.symmetry} · {cipherGlyph.lit}/49 lit</span>
+                    <span>{host || 'node-01.org'}</span>
+                  </div>
+                </>
+              ) : (
+                <WalletPassBackFace spec={walletSpec} />
+              )}
               <span className="poly-idcard__back-sheen" aria-hidden="true" />
             </div>
           </div>
         </div>
-
-        {onExpand && (
-          <button
-            type="button"
-            className="poly-idcard__expand"
-            onClick={handleExpand}
-            aria-label={`Expand ${name} identity card`}
-            title="Expand in lightbox"
-          >
-            <Maximize2 size={13} strokeWidth={1.75} />
-          </button>
-        )}
       </div>
 
       <div className="poly-idcard__hint">
         <span>{idLabel}</span>
-        <button
-          type="button"
-          className="poly-idcard__flip-link"
-          onClick={toggleFlip}
-          aria-pressed={flipped}
-        >
-          <RotateCw size={10} strokeWidth={1.8} aria-hidden="true" />
-          <span>{flipped ? 'Show plate' : 'Flip for provenance'}</span>
-        </button>
+        <span className="poly-idcard__hint-actions">
+          <button
+            type="button"
+            className="poly-idcard__flip-link"
+            onClick={toggleFlip}
+            aria-pressed={flipped}
+          >
+            <RotateCw size={10} strokeWidth={1.8} aria-hidden="true" />
+            <span>{flipped ? 'Show front' : 'Flip for details'}</span>
+          </button>
+          {onExpand && (
+            <button
+              type="button"
+              className="poly-idcard__expand-inline"
+              onClick={handleExpand}
+              aria-label={`Expand ${name} identity card`}
+              title="Expand card"
+            >
+              <Maximize2 size={10.5} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          )}
+        </span>
       </div>
 
       {showActions && (

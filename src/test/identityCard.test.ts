@@ -5,13 +5,17 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   AVATAR_SIZE,
   blueNoise,
+  buildAgentCreature,
   buildAgentVCard,
+  buildWalletPassBackRows,
   CARD_HEIGHT,
   CARD_WIDTH,
+  computeContourFieldDots,
+  CONTOUR_GRID_SIZE,
   deflateZlibStored,
   deflateZlibSync,
   diffuse,
@@ -20,6 +24,7 @@ import {
   glyphToSvgPath,
   identityGlyph,
   isPng,
+  normalizeWalletCardSpec,
   parsePngChunks,
   PNG_SIGNATURE,
   readPngHeader,
@@ -425,45 +430,91 @@ describe('vendored sketchbook engine manifest & security invariants', () => {
   });
 });
 
-describe('AgentIdentityCard & SketchbookLightbox UI contracts', () => {
-  it('renders AgentIdentityCard with provenance flip on click & Enter and all action pills', () => {
-    const getCtxSpy = vi
-      .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue(null);
-    try {
-      const fp = fingerprintFromSeed('anima-ui-test');
-      const glyph = identityGlyph('anima-ui-test');
+describe('Apple Wallet agent card & Contour Field signature', () => {
+  it('generates deterministic, distinct 15×15 Contour Field dot matrices per seed', () => {
+    const lucaA = computeContourFieldDots('polyphonic:sample:luca:0e756a');
+    const lucaB = computeContourFieldDots('polyphonic:sample:luca:0e756a');
+    const anima = computeContourFieldDots('polyphonic:sample:anima:84b2c1');
 
-      render(
-        React.createElement(AgentIdentityCard, {
-          glyphSeed: 'anima-ui-test',
-          name: 'Anima',
-          handle: 'anima',
-          role: 'RESIDENT',
-          model: 'Claude Opus 4.6',
-          hatchedDate: '2026-09-14',
-          memoryCount: 420,
-          imessageLinked: true,
-        }),
-      );
+    expect(lucaA.length).toBe(CONTOUR_GRID_SIZE * CONTOUR_GRID_SIZE);
+    expect(lucaA).toEqual(lucaB);
+    expect(lucaA.map((d) => d.r)).not.toEqual(anima.map((d) => d.r));
+    expect(lucaA.some((d) => d.weight > 0.7)).toBe(true);
+    expect(lucaA.some((d) => d.weight < 0.15)).toBe(true);
+  });
 
-      expect(screen.getByRole('button', { name: /Download PNG/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Save Contact \(\.vcf\)/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Copy ID/i })).toBeInTheDocument();
-      expect(screen.getAllByText(`ID:${fp}`).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText(`${glyph.symmetry} · ${glyph.lit}/49 lit`)).toBeInTheDocument();
+  it('derives canonical creature bodies with non-adjacent mirrored 5-colour enamel and pass details', () => {
+    const luca = buildAgentCreature({ handle: 'luca', seed: 'polyphonic:sample:luca:0e756a', sealedMemories: 418 });
+    const anima = buildAgentCreature({ handle: 'anima', seed: 'polyphonic:sample:anima:84b2c1', sealedMemories: 294 });
+    expect(luca.bodyId).toBe('luca-wren');
+    expect(anima.bodyId).toBe('anima-moss');
 
-      const stage = screen.getByRole('button', { name: /Anima 1-bit identity card/i });
-      expect(stage).toHaveAttribute('data-flipped', 'false');
-
-      fireEvent.click(stage);
-      expect(stage).toHaveAttribute('data-flipped', 'true');
-
-      fireEvent.keyDown(stage, { key: 'Enter' });
-      expect(stage).toHaveAttribute('data-flipped', 'false');
-    } finally {
-      getCtxSpy.mockRestore();
+    const byCoord = new Map(luca.cells.map((c) => [`${c.x},${c.y}`, c.hex]));
+    for (const c of luca.cells) {
+      expect(byCoord.get(`${8 - c.x},${c.y}`)).toBe(c.hex);
+      const right = byCoord.get(`${c.x + 1},${c.y}`);
+      const down = byCoord.get(`${c.x},${c.y + 1}`);
+      if (right) expect(right).not.toBe(c.hex);
+      if (down) expect(down).not.toBe(c.hex);
     }
+
+    const spec = normalizeWalletCardSpec({
+      handle: 'anima',
+      displayName: 'Anima',
+      glyphSeed: 'anima-ui-test',
+      sealedMemories: 420,
+      model: 'Claude Opus 4.6',
+      createdAt: '2026-09-14T10:00:00Z',
+      imessageLinked: true,
+    });
+    expect(spec.unitStr).toBe('0002');
+    const rows = buildWalletPassBackRows(spec);
+    expect(rows.some((r) => r.label === 'Ledger ID' && r.value === spec.creature.recordId)).toBe(true);
+    expect(rows.some((r) => r.label === 'Birth record' && r.value.replace(/\s+/g, '').length === 64)).toBe(true);
+    expect(rows.some((r) => r.label === 'Channel' && /iMessage/i.test(r.value))).toBe(true);
+  });
+});
+
+describe('AgentIdentityCard & SketchbookLightbox UI contracts', () => {
+  it('renders AgentIdentityCard Wallet Lid/Tag & PASS DETAILS flip on click & Enter with action pills', () => {
+    const fp = fingerprintFromSeed('anima-ui-test');
+    const spec = normalizeWalletCardSpec({
+      agentId: 'anima-ui-test',
+      handle: 'anima',
+      displayName: 'Anima',
+      glyphSeed: 'anima-ui-test',
+      sealedMemories: 420,
+    });
+
+    render(
+      React.createElement(AgentIdentityCard, {
+        glyphSeed: 'anima-ui-test',
+        name: 'Anima',
+        handle: 'anima',
+        role: 'RESIDENT',
+        model: 'Claude Opus 4.6',
+        hatchedDate: '2026-09-14',
+        memoryCount: 420,
+        imessageLinked: true,
+      }),
+    );
+
+    expect(screen.getByRole('button', { name: /Download PNG/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Contact \(\.vcf\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy ID/i })).toBeInTheDocument();
+    expect(screen.getAllByText(`ID:${fp}`).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('PASS DETAILS')).toBeInTheDocument();
+    expect(screen.getAllByText(spec.creature.recordId).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('img', { name: /Contour Field key signature/i }).length).toBeGreaterThanOrEqual(1);
+
+    const stage = screen.getByRole('button', { name: /Anima identity card/i });
+    expect(stage).toHaveAttribute('data-flipped', 'false');
+
+    fireEvent.click(stage);
+    expect(stage).toHaveAttribute('data-flipped', 'true');
+
+    fireEvent.keyDown(stage, { key: 'Enter' });
+    expect(stage).toHaveAttribute('data-flipped', 'false');
   });
 
   it('renders SketchbookLightbox SVG mode with script stripping, reflection note, chatSlot & Esc close', () => {
