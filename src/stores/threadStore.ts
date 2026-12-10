@@ -21,6 +21,7 @@ export interface Thread {
   runtime_mode?: ThreadRuntimeMode | null;
   selected_model?: string | null;
   provider_connection_id?: string | null;
+  funding_mode?: string | null;
   memory_enabled?: boolean | null;
   continuity_summary?: string | null;
   project_id: string | null;

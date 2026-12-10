@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { sha256Hex } from "../_shared/imessage-billing.ts";
 import {
   IMESSAGE_AGENT_ID_PATTERN,
   parseIMessageLinkCode,
@@ -83,12 +84,19 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     Deno.env.get("SUPABASE_ANON_KEY")!,
   );
   const { data: authData, error: authError } = await userClient.auth.getUser(token);
-  if (authError || !authData.user) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (authError || !authData.user || authData.user.is_anonymous) return json({ ok: false, reason: "unauthorized" }, 401);
 
   const parsedBody = UserBody.safeParse(await requestJson(req));
   const code = parsedBody.success ? parseIMessageLinkCode(parsedBody.data.code) : null;
   if (!code) return json({ ok: false, reason: "invalid_code" }, 400);
 
+  const admin = adminClient();
+  const codeHash = await sha256Hex(code);
+  const { data: cached, error: cacheError } = await admin.from("imessage_link_attempts").select("payload")
+    .eq("user_id", authData.user.id).eq("code_hash", codeHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (cacheError) return json({ ok: false, reason: "link_save_failed" }, 500);
+  let payload: unknown = cached?.payload;
+  if (!cached) {
   let upstream: Response;
   try {
     upstream = await fetch(REDEEM_URL, {
@@ -109,7 +117,7 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     return json({ ok: false, reason: timedOut ? "timeout" : "upstream_unavailable" }, timedOut ? 504 : 502);
   }
 
-  const payload: unknown = await upstream.json().catch(() => null);
+  payload = await upstream.json().catch(() => null);
   if (!upstream.ok) {
     if (
       payload && typeof payload === "object" &&
@@ -120,12 +128,17 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     }
     return json({ ok: false, reason: "upstream_unavailable" }, upstream.status);
   }
+  }
 
   const redeemed = RedeemSuccess.safeParse(payload);
   if (!redeemed.success) return json({ ok: false, reason: "invalid_upstream_response" }, 502);
+  if (!cached) {
+    const { error } = await admin.from("imessage_link_attempts").upsert({ user_id: authData.user.id, code_hash: codeHash, payload: redeemed.data, expires_at: new Date(Date.now() + 86400000).toISOString() });
+    if (error) return json({ ok: false, reason: "link_save_failed" }, 500);
+  }
 
   const result = await updateMindLinks(
-    adminClient(),
+    admin,
     "link",
     authData.user.id,
     redeemed.data.minds.map((mind) => mind.agentId),
@@ -138,7 +151,6 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
   let billingMerged: boolean | undefined;
   const imessageAccountId = redeemed.data.imessageAccountId ?? redeemed.data.imessage_account_id;
   if (imessageAccountId) {
-    const admin = adminClient();
     const { data: sourceWalletId, error: walletError } = await admin.rpc("billing_find_or_create_wallet", {
       p_imessage_account_id: imessageAccountId,
       p_environment: redeemed.data.environment ?? "sandbox",

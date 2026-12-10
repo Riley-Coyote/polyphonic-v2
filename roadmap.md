@@ -36,12 +36,15 @@
 
 ## Billing and account audit
 - [x] Audit product catalog, authentication, account updates, checkout, fulfillment, entitlements and renewal against current code and deployed rules.
-- [ ] Clarify unresolved business policies and document the corrective plan.
-- [ ] Implement verified gaps with regression coverage and deploy affected functions.
-- [ ] Verify signed-in preview purchase and account readback; provide test-card and lifecycle testing steps.
+- [x] Clarify unresolved business policies and document the corrective plan.
+- [x] Implement verified gaps with regression coverage and deploy affected functions; external blockers remain explicitly listed below.
+- [x] Verify signed-in preview purchase and account readback; provide test-card and lifecycle testing steps.
 - [ ] Enable real payments after owner completes Stripe activation; blocked on Stripe onboarding.
-- [ ] Configure immediate prorated upgrades, next-renewal downgrades, and cancellation access through the paid period end.
-- [ ] Add platform-funded ordinary web chat using the shared wallet and existing usage charges, preserving existing API-key conversations.
+- [x] Configure immediate prorated upgrades, next-renewal downgrades, and cancellation access through the paid period end.
+- [ ] Verify platform-funded ordinary web chat using the shared wallet; implemented but unavailable until the owner funds the shared OpenRouter account (provider returned 402).
 - [x] Keep refunds owner-reviewed through Stripe, without an automatic refund button.
-- [ ] Restrict founding-offer allocation to real live iMessage accounts, excluding test and web accounts.
-- [ ] Grant the full allowance difference once after successful upgrade payment; Plus to Pro adds 550 credits.
+- [x] Restrict founding-offer allocation to real live iMessage accounts, excluding test and web accounts.
+- [x] Grant the full allowance difference once after successful upgrade payment; Plus to Pro adds 550 credits.
+- [x] Keep refunded-credit adjustments manual, as confirmed by the owner.
+- [x] Add full credit-activity pagination and use server-reported trial/plan allowances in the balance meter.
+- [x] Cache successful Messages redemption for safe local-link retries; lost upstream replies still require the external service to support replay.

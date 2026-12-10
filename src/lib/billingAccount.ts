@@ -47,6 +47,9 @@ export interface BillingAccountSummary {
   has_stripe_customer: boolean;
   default_model: string;
   ledger: BillingLedgerItem[];
+  ledger_next_cursor?: string | null;
+  monthly_allowance?: number;
+  credit_chat_available?: boolean;
 }
 
 export interface PlanOption {
@@ -172,6 +175,12 @@ export async function startBillingCheckout(priceId: BillingPriceId, quantity = 1
     throw new Error("Could not start checkout. Please try again.");
   }
   return { checkout_path: data.checkout_path };
+}
+
+export async function fetchBillingActivity(beforeId: string): Promise<{ ledger: BillingLedgerItem[]; next_cursor: string | null }> {
+  const { data, error } = await supabase.functions.invoke("billing-account", { body: { action: "activity", environment: getStripeEnvironment(), before_id: beforeId } });
+  if (error || !data?.ok) throw new Error("Could not load older credit activity.");
+  return data;
 }
 
 export async function openBillingPortal(returnUrl?: string): Promise<string> {

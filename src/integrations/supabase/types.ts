@@ -3476,6 +3476,36 @@ export type Database = {
         }
         Relationships: []
       }
+      imessage_link_attempts: {
+        Row: {
+          code_hash: string
+          expires_at: string
+          payload: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          expires_at?: string
+          payload: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          code_hash?: string
+          expires_at?: string
+          payload?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imessage_link_attempts_profile_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       imessage_minds: {
         Row: {
           agent_id: string
@@ -5438,6 +5468,7 @@ export type Database = {
           archived: boolean
           continuity_summary: string | null
           created_at: string
+          funding_environment: string | null
           funding_mode: string
           heat: string
           id: string
@@ -5461,6 +5492,7 @@ export type Database = {
           archived?: boolean
           continuity_summary?: string | null
           created_at?: string
+          funding_environment?: string | null
           funding_mode?: string
           heat?: string
           id?: string
@@ -5483,6 +5515,7 @@ export type Database = {
           archived?: boolean
           continuity_summary?: string | null
           created_at?: string
+          funding_environment?: string | null
           funding_mode?: string
           heat?: string
           id?: string

@@ -1,0 +1,1 @@
+alter table public.imessage_link_attempts add constraint imessage_link_attempts_profile_fkey foreign key(user_id) references public.profiles(id) on delete cascade;

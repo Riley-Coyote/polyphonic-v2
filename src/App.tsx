@@ -58,6 +58,7 @@ const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
 const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
 const BillingCheckoutPage = lazy(() => import("./pages/BillingCheckoutPage"));
 const BillingReturnPage = lazy(() => import("./pages/BillingReturnPage"));
+const AccountCreditChatPage = lazy(() => import("./pages/AccountCreditChatPage"));
 const CreditsPage = lazy(() => import("./pages/CreditsPage"));
 const ChatView = lazy(() => import("./pages/ChatView"));
 const ThreadDetailDrawer = lazy(() => import("./components/drawers/ThreadDetailDrawer"));
@@ -472,6 +473,8 @@ const App = () => (
                 <Route path="/@:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ChatView /></AppShell></ProtectedRoute>} />
+                <Route path="/chat/credits" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />
+                <Route path="/chat/credits/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />
                 <Route path="/chat/:threadId" element={<ProtectedRoute skipTokenGate><AppShell><ChatView /></AppShell></ProtectedRoute>} />
                 <Route path="/memory" element={<ProtectedRoute><AppShell><MemoryView /></AppShell></ProtectedRoute>} />
                 <Route path="/research" element={<ProtectedRoute><AppShell><ResearchView /></AppShell></ProtectedRoute>} />

@@ -196,3 +196,6 @@ verify_jwt = false
 
 [functions.billing-account]
 verify_jwt = false
+
+[functions.account-credit-chat]
+verify_jwt = false

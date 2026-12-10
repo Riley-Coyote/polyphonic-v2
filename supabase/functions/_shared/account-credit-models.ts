@@ -3,6 +3,13 @@ export const ACCOUNT_CREDIT_MODELS = {
   "opus-5.5": { id: "anthropic/claude-opus-5.5", credits: 2, name: "Opus 5.5" },
 } as const;
 export type AccountCreditModel = keyof typeof ACCOUNT_CREDIT_MODELS;
+export function creditRequestBudget(pricing: { prompt?: string; completion?: string }): number {
+  const prompt = Number(pricing.prompt);
+  const completion = Number(pricing.completion);
+  if (!Number.isFinite(prompt) || !Number.isFinite(completion) || prompt < 0 || completion < 0) return Infinity;
+  // Conservative Unicode/context bound plus the maximum reply, not a customer charge.
+  return prompt * 40960 * 4 + completion * 1024;
+}
 export function completedCreditReply(value: unknown): string | null {
   if (!value || typeof value !== "object" || !("choices" in value) || !Array.isArray(value.choices)) return null;
   const choice = value.choices[0];

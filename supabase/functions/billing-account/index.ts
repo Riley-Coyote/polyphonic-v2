@@ -13,6 +13,7 @@ import {
 import { createStripeClient } from "../_shared/stripe.ts";
 import { billingPortalReturn, billingReturnOrigin, canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
 import { billingPortalConfiguration } from "../_shared/billing-portal.ts";
+import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -29,6 +30,7 @@ const Environment = z.enum(["sandbox", "live"]);
 const PriceId = z.enum(Object.keys(PRICE_CATALOG) as [BillingPriceId, ...BillingPriceId[]]);
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("summary"), environment: Environment }),
+  z.object({ action: z.literal("activity"), environment: Environment, before_id: z.string().regex(/^\d+$/).optional() }),
   z.object({ action: z.literal("checkout"), environment: Environment, price_id: PriceId, quantity: z.number().int().min(1).max(100).default(1), return_origin: z.string().url().optional() }),
   z.object({ action: z.literal("portal"), environment: Environment, return_url: z.string().url().optional() }),
 ]);
@@ -67,6 +69,11 @@ async function loadUserWallet(userId: string, environment: BillingEnvironment): 
 
 async function handleSummary(userId: string, environment: BillingEnvironment) {
   let wallet = await loadUserWallet(userId, environment);
+  if (!wallet) {
+    const { data, error } = await db().rpc("billing_find_or_create_user_wallet", { p_user_id: userId, p_environment: environment });
+    if (error || !data) throw error ?? new Error("wallet_create_failed");
+    wallet = await loadUserWallet(userId, environment);
+  }
   if (wallet) {
     const { error: refreshError } = await db().rpc("billing_refresh_wallet", { p_wallet_id: wallet.id });
     if (refreshError) throw refreshError;
@@ -94,6 +101,9 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
       has_stripe_customer: false,
       default_model: "opus-5.5",
       ledger: [],
+      ledger_next_cursor: null,
+      monthly_allowance: 0,
+      credit_chat_available: false,
     });
   }
 
@@ -101,9 +111,12 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
     .from("billing_ledger")
     .select("id,entry_kind,payment_source,credits,monthly_delta,topup_delta,breakdown,created_at")
     .eq("wallet_id", wallet.id)
-    .order("created_at", { ascending: false })
-    .limit(15);
+    .order("id", { ascending: false })
+    .limit(16);
   if (ledgerError) throw ledgerError;
+  const { data: trialGrant, error: trialError } = await db().from("billing_ledger").select("credits").eq("wallet_id", wallet.id).eq("entry_kind", "trial_grant").order("id", { ascending: true }).limit(1).maybeSingle();
+  if (trialError) throw trialError;
+  const planCredits = Object.values(PRICE_CATALOG).find(item => item.kind === "plan" && item.plan === wallet.plan)?.credits;
 
   const byokAllowed = wallet.founding_byok_free
     || wallet.byok_source === "mnemos_holder"
@@ -128,8 +141,21 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
     can_buy_topups: canBuyTopups(wallet),
     has_stripe_customer: Boolean(wallet.stripe_customer_id),
     default_model: defaultModelForPlan(wallet.plan),
-    ledger: ledgerRows ?? [],
+    ledger: (ledgerRows ?? []).slice(0, 15),
+    ledger_next_cursor: (ledgerRows?.length ?? 0) > 15 ? String(ledgerRows?.[14]?.id) : null,
+    monthly_allowance: planCredits ?? trialGrant?.credits ?? wallet.monthly_balance,
+    credit_chat_available: await accountCreditChatAvailable(),
   });
+}
+
+async function handleActivity(userId: string, environment: BillingEnvironment, beforeId?: string) {
+  const wallet = await loadUserWallet(userId, environment);
+  if (!wallet) return json({ ok: true, ledger: [], next_cursor: null });
+  let query = db().from("billing_ledger").select("id,entry_kind,payment_source,credits,monthly_delta,topup_delta,breakdown,created_at").eq("wallet_id", wallet.id).order("id", { ascending: false }).limit(16);
+  if (beforeId) query = query.lt("id", beforeId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return json({ ok: true, ledger: (data ?? []).slice(0, 15), next_cursor: (data?.length ?? 0) > 15 ? String(data?.[14]?.id) : null });
 }
 
 async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number, requestedOrigin?: string) {
@@ -207,7 +233,7 @@ Deno.serve(async (req) => {
   if (!token) return json({ ok: false, reason: "unauthorized" }, 401);
 
   const { data: { user }, error: authError } = await db().auth.getUser(token);
-  if (authError || !user) return json({ ok: false, reason: "unauthorized" }, 401);
+  if (authError || !user || user.is_anonymous) return json({ ok: false, reason: "unauthorized" }, 401);
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return json({ ok: false, reason: "invalid_request" }, 400);
@@ -216,6 +242,7 @@ Deno.serve(async (req) => {
     if (parsed.data.action === "summary") {
       return await handleSummary(user.id, parsed.data.environment);
     }
+    if (parsed.data.action === "activity") return await handleActivity(user.id, parsed.data.environment, parsed.data.before_id);
     if (parsed.data.action === "checkout") {
       return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity, parsed.data.return_origin);
     }

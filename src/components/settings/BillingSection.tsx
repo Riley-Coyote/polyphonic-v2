@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Check, CreditCard, Layers, Plus, RefreshCw, ShieldCheck, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { topupQuote } from '@/lib/topupQuantity';
-import { BILLING_PLANS, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId } from '@/lib/billingAccount';
+import { BILLING_PLANS, fetchBillingActivity, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId, type BillingLedgerItem } from '@/lib/billingAccount';
 
 export type AccountTab = 'overview' | 'plans' | 'activity' | 'account';
 interface BillingSectionProps { summary: BillingAccountSummary | null; loading: boolean; error: string; onRefresh: () => void; tab: AccountTab; onTabChange: (tab: AccountTab) => void; }
@@ -19,6 +19,16 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
   const [quantity, setQuantity] = useState(1);
   const [pack, setPack] = useState<'topup_150' | 'topup_500'>('topup_500');
   const quote = topupQuote(pack, quantity);
+  const [older, setOlder] = useState<BillingLedgerItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  useEffect(() => { setOlder([]); setCursor(summary?.ledger_next_cursor ?? null); }, [summary]);
+  const loadOlder = async () => {
+    if (!cursor || busy) return;
+    setBusy('activity'); setActionError('');
+    try { const page = await fetchBillingActivity(cursor); setOlder(previous => [...previous, ...page.ledger]); setCursor(page.next_cursor); }
+    catch (err) { setActionError(err instanceof Error ? err.message : 'Could not load older activity.'); }
+    finally { setBusy(null); }
+  };
 
   const checkout = async (price: BillingPriceId, count = 1) => {
     setBusy(price); setActionError('');
@@ -36,11 +46,11 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
     finally { setBusy(null); }
   };
   const label = summary ? formatPlanLabel(summary.plan, summary.founding_byok_free) : '—';
-  const allowance = summary?.plan === 'pro' ? 850 : summary?.plan === 'plus' ? 300 : summary?.plan === 'starter' ? 120 : Math.max(summary?.monthly_balance ?? 0, 100);
-  const monthlyWidth = Math.min(100, ((summary?.monthly_balance ?? 0) / allowance) * 100);
+  const allowance = summary?.monthly_allowance ?? summary?.monthly_balance ?? 0;
+  const monthlyWidth = Math.min(100, ((summary?.monthly_balance ?? 0) / Math.max(1, allowance)) * 100);
   const period = formatBillingDate(summary?.current_period_end ?? null);
   const refreshDate = formatBillingDate(summary?.next_credit_grant_at ?? null);
-  const entries = tab === 'activity' ? summary?.ledger ?? [] : (summary?.ledger ?? []).slice(0, 4);
+  const entries = tab === 'activity' ? [...(summary?.ledger ?? []), ...older] : (summary?.ledger ?? []).slice(0, 4);
   const unavailable = !summary || loading;
 
   return <>
@@ -54,7 +64,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
         <div><span className="account-small">Available balance</span><div className="account-balance-number">{summary ? summary.total_balance.toLocaleString() : '—'}<small>credits</small></div><p className="account-small">Across all your linked minds.</p>
           <div className="account-meter" role="progressbar" aria-label="Monthly credits remaining" aria-valuemin={0} aria-valuemax={allowance} aria-valuenow={Math.min(allowance, summary?.monthly_balance ?? 0)}><div className="account-meter-fill" style={{ width: `${monthlyWidth}%` }} /></div>
           <div className="account-breakdown"><span>Monthly credits <strong>{summary?.monthly_balance.toLocaleString() ?? '—'}</strong></span><span>Top-up credits <strong>{summary?.topup_balance.toLocaleString() ?? '—'}</strong></span></div>
-          <div className="account-actions"><Button className="account-button" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button></div>
+          <div className="account-actions"><Button className="account-button" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
         </div>
         <div className="account-plan-summary"><div className="account-plan-title"><strong>{label}</strong>{summary && <span className="account-tag">{formatStatusLabel(summary.status, summary.cancel_at_period_end)}</span>}</div>
           <div className="account-definition"><span>Monthly allowance</span><span>{summary?.plan === 'line_pass' ? 'Bring your own key' : summary?.has_active_subscription ? `${allowance.toLocaleString()} credits` : summary?.has_wallet ? 'Starter credits' : 'No subscription'}</span></div>
@@ -84,6 +94,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
 
     {(tab === 'overview' || tab === 'activity') && <div className="account-activity"><div className="account-heading"><div><h2>{tab === 'activity' ? 'Credit activity' : 'Recent activity'}</h2><p>Grants, top-ups and completed replies.</p></div>{tab === 'overview' && <Button variant="ghost" className="account-button" onClick={() => onTabChange('activity')}>View activity <ArrowUpRight /></Button>}</div>
       {entries.length ? entries.map(item => { const delta = item.entry_kind === 'debit' ? -Math.abs(item.credits) : item.credits; return <div className="account-activity-row" key={item.id}><div className="account-activity-title">{formatLedgerLabel(item)}<div className="account-activity-meta">{formatBillingDate(item.created_at)} · {item.entry_kind === 'debit' ? 'Usage' : 'Credits added'}</div></div><span className="account-activity-delta">{delta >= 0 ? '+' : ''}{delta.toLocaleString()}</span></div>; }) : <div className="account-empty"><Layers size={24} /><strong>{loading ? 'Loading activity…' : 'A fresh start'}</strong><p>{error ? 'Activity is temporarily unavailable.' : 'Your credit history will appear here as you use Polyphonic.'}</p></div>}
+      {tab === 'activity' && cursor && <Button variant="ghost" className="account-button" disabled={!!busy} onClick={loadOlder}>{busy === 'activity' ? 'Loading…' : 'Load older activity'}</Button>}
     </div>}
     <Dialog open={topupOpen} onOpenChange={setTopupOpen}><DialogContent className="account-topup-dialog"><DialogTitle>Add credits</DialogTitle><DialogDescription>Choose how much room you need. Your subscription stays the same.</DialogDescription>
       <div className="account-topup-selection"><div className="account-segment">{(['topup_150','topup_500'] as const).map(id => <Button key={id} variant="ghost" className="account-button" aria-pressed={pack === id} onClick={() => { setPack(id); setQuantity(1); }}>{id === 'topup_500' ? '500-credit increments' : '150-credit increments'}</Button>)}</div>

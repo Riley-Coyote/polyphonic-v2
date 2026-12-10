@@ -34,6 +34,13 @@ describe("billing lifecycle safeguards", () => {
   it("rejects top-ups for an expired active plan", () => {
     expect(canPurchaseTopups({ plan: "plus", status: "active", current_period_end: "2026-12-01T00:00:00Z", founding_byok_free: false }, Date.parse("2026-12-10T00:00:00Z"))).toBe(false);
   });
+  it("keeps canceled-plan access only through the paid period end", () => {
+    const now = Date.parse("2026-12-10T00:00:00Z");
+    const wallet = { plan: "plus", status: "canceled", founding_byok_free: false };
+    expect(canPurchaseTopups({ ...wallet, current_period_end: "2026-12-11T00:00:00Z" }, now)).toBe(true);
+    expect(canPurchaseTopups({ ...wallet, current_period_end: "2026-12-09T00:00:00Z" }, now)).toBe(false);
+    expect(canPurchaseTopups({ ...wallet, current_period_end: null }, now)).toBe(false);
+  });
   it("keeps an incomplete subscription out of duplicate checkout", () => {
     expect(hasExistingSubscription({ plan: "plus", status: "incomplete", current_period_end: null, founding_byok_free: false, stripe_subscription_id: "sub_existing" })).toBe(true);
   });

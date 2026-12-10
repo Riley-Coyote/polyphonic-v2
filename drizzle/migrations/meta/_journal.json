@@ -78,6 +78,27 @@
       "when": 1796939561252,
       "tag": "0010_account_credit_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796940812653,
+      "tag": "0011_shared_wallet_credit_reservations",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796940832800,
+      "tag": "0012_imessage_link_retry_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796941338222,
+      "tag": "0013_imessage_link_receipt_account_cleanup",
+      "breakpoints": true
     }
   ]
 }
