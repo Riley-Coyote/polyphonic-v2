@@ -1,5 +1,6 @@
-import React, { useMemo, useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import {
   DrawerHeader,
   DrawerCrumb,
@@ -26,6 +27,17 @@ import {
 } from '@/stores/notificationStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+
+export interface NotificationsDrawerProps {
+  previewAgentName?: string;
+  previewInitiations?: ThoughtInitiation[];
+  previewActivity?: ActivityEntry[];
+  onCloseOverride?: () => void;
+  onOpenFullTimeline?: () => void;
+  onOpenPreferences?: () => void;
+  onOpenThreadOverride?: () => void;
+}
 
 type Category = 'agents' | 'permissions' | 'memory' | 'other';
 
@@ -107,8 +119,55 @@ function extractRationale(item: NormalItem): string | null {
   return null;
 }
 
-function RationaleToggle({ rationale }: { rationale: string }) {
+function friendlyActivityVerb(rawType: string): string {
+  const key = (rawType || '').toLowerCase().trim();
+  if (key === 'mnemos_insight') return 'shared a memory insight';
+  if (key === 'mnemos_consolidate' || key === 'memory_consolidation') return 'consolidated memories';
+  if (key === 'belief_challenged') return 'revisited a belief';
+  if (key === 'thought_deepened') return 'reflected further';
+  if (key === 'journal_entry' || key === 'journal_written') return 'wrote in journal';
+  if (key === 'sketch_created' || key === 'artifact_created') return 'made something new';
+  if (key === 'permission_request' || key === 'approval_request') return 'asked for permission';
+  return key.replace(/_/g, ' ');
+}
+
+function friendlyActivitySource(rawSource: string | null): string | null {
+  if (!rawSource) return null;
+  const key = rawSource.toLowerCase().trim();
+  if (key === 'mnemos_consolidate') return 'Memory consolidation';
+  if (key === 'autonomous') return 'On its own';
+  if (key === 'group-room') return 'Group room';
+  if (key === 'quiet-hour' || key === 'quiet_hour') return 'Quiet hour';
+  if (key === 'imessage') return 'iMessage';
+  if (key === 'scheduler' || key === 'cron') return 'Scheduled routine';
+  if (['luca', 'anima', 'atlas', 'heron', 'vektor'].includes(key)) return null;
+  return rawSource.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function RationaleToggle({ rationale, desktop }: { rationale: string; desktop: boolean }) {
   const [open, setOpen] = useState(false);
+  if (desktop) {
+    return (
+      <div className="poly-rationale-wrap">
+        <button
+          type="button"
+          className="poly-rationale-btn"
+          onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
+          aria-expanded={open}
+        >
+          <ChevronRight
+            size={12}
+            strokeWidth={1.75}
+            className="poly-chevron"
+            data-open={open ? 'true' : undefined}
+            aria-hidden="true"
+          />
+          <span>{open ? 'Hide reason' : 'Why this appeared'}</span>
+        </button>
+        {open && <div className="poly-rationale-panel">{rationale}</div>}
+      </div>
+    );
+  }
   return (
     <div style={{ marginTop: 8 }}>
       <button
@@ -170,32 +229,66 @@ function NotifGlyph({ agent, label, permission }: { agent: string; label: string
   );
 }
 
-export default function NotificationsDrawer() {
+export default function NotificationsDrawer({
+  previewAgentName,
+  previewInitiations,
+  previewActivity,
+  onCloseOverride,
+  onOpenFullTimeline,
+  onOpenPreferences,
+  onOpenThreadOverride,
+}: NotificationsDrawerProps = {}) {
   const navigate = useNavigate();
-  const close = useDrawerStore((s) => s.close);
-  const initiations = useNotificationStore((s) => s.initiations);
-  const activity = useNotificationStore((s) => s.activity);
-  const filter = useNotificationStore((s) => s.filter);
-  const setFilter = useNotificationStore((s) => s.setFilter);
-  const readIds = useNotificationStore((s) => s.readIds);
-  const markRead = useNotificationStore((s) => s.markRead);
+  const isPreview = previewInitiations !== undefined || previewActivity !== undefined;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || isPreview;
+  const storeClose = useDrawerStore((s) => s.close);
+  const close = onCloseOverride ?? storeClose;
+  const storeInitiations = useNotificationStore((s) => s.initiations);
+  const storeActivity = useNotificationStore((s) => s.activity);
+  const storeFilter = useNotificationStore((s) => s.filter);
+  const storeSetFilter = useNotificationStore((s) => s.setFilter);
+  const storeReadIds = useNotificationStore((s) => s.readIds);
+  const storeMarkRead = useNotificationStore((s) => s.markRead);
   const updateInitiationStatus = useNotificationStore((s) => s.updateInitiationStatus);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const availableAgents = useAgentScopeStore((s) => s.availableAgents);
-  const unreadCount = useNotificationStore((s) => selectUnreadCountForAgent(s, activeAgentId));
+  const storeUnreadCount = useNotificationStore((s) => selectUnreadCountForAgent(s, activeAgentId));
+
+  const [previewFilter, setPreviewFilter] = useState<NotificationFilter>('all');
+  const [previewReadIds, setPreviewReadIds] = useState<Set<string>>(() => new Set());
+  const [previewDismissedIds, setPreviewDismissedIds] = useState<Set<string>>(() => new Set());
+
+  const filter = isPreview ? previewFilter : storeFilter;
+  const setFilter = isPreview ? setPreviewFilter : storeSetFilter;
+  const readIds = isPreview ? previewReadIds : storeReadIds;
+  const markRead = (id: string) => {
+    if (isPreview) {
+      setPreviewReadIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      return;
+    }
+    storeMarkRead(id);
+  };
 
   const agentNameById = useMemo(
     () => new Map(availableAgents.map((agent) => [agent.id, agent.name])),
     [availableAgents],
   );
-  const activeAgentName = labelForAgent(activeAgentId, agentNameById);
+  const activeAgentName = previewAgentName ?? labelForAgent(activeAgentId, agentNameById);
   const scopedInitiations = useMemo(
-    () => filterInitiationsForAgent(initiations, activeAgentId),
-    [initiations, activeAgentId],
+    () =>
+      isPreview
+        ? (previewInitiations ?? []).filter((i) => !previewDismissedIds.has(i.id))
+        : filterInitiationsForAgent(storeInitiations, activeAgentId),
+    [isPreview, previewInitiations, previewDismissedIds, storeInitiations, activeAgentId],
   );
   const scopedActivity = useMemo(
-    () => filterActivityForAgent(activity, activeAgentId),
-    [activity, activeAgentId],
+    () => (isPreview ? (previewActivity ?? []) : filterActivityForAgent(storeActivity, activeAgentId)),
+    [isPreview, previewActivity, storeActivity, activeAgentId],
   );
 
   const items = useMemo<NormalItem[]>(() => {
@@ -226,7 +319,9 @@ export default function NotificationsDrawer() {
       const category = classifyActivity(a);
       const agentId = normalizeNotificationAgentId(a.agent_id);
       const actor = labelForAgent(agentId, agentNameById);
-      const verb = (a.activity_type || '').replace(/_/g, ' ');
+      const verb = isDesktopShell
+        ? friendlyActivityVerb(a.activity_type || '')
+        : (a.activity_type || '').replace(/_/g, ' ');
       out.push({
         id: a.id,
         kind: 'activity',
@@ -237,14 +332,14 @@ export default function NotificationsDrawer() {
         verb,
         target: a.title,
         snippet: a.summary,
-        meta: a.source,
+        meta: isDesktopShell ? friendlyActivitySource(a.source) : a.source,
         time: a.created_at,
         raw: a,
       });
     });
 
     return out.sort((x, y) => (y.time > x.time ? 1 : -1));
-  }, [scopedInitiations, scopedActivity, agentNameById]);
+  }, [scopedInitiations, scopedActivity, agentNameById, isDesktopShell]);
 
   const counts = useMemo(() => {
     const all = items.length;
@@ -254,6 +349,7 @@ export default function NotificationsDrawer() {
     const memory = items.filter((i) => i.category === 'memory').length;
     return { all, unread, agents, permissions, memory };
   }, [items, readIds]);
+  const unreadCount = isPreview ? counts.unread : storeUnreadCount;
 
   const filtered = useMemo(() => {
     switch (filter) {
@@ -279,6 +375,11 @@ export default function NotificationsDrawer() {
 
   const handleOpenThread = (item: NormalItem) => {
     markRead(item.id);
+    if (isPreview) {
+      close();
+      onOpenThreadOverride?.();
+      return;
+    }
     if (item.kind === 'initiation') {
       updateInitiationStatus(item.id, 'delivered');
     }
@@ -295,6 +396,11 @@ export default function NotificationsDrawer() {
   };
 
   const handleDismiss = (item: NormalItem) => {
+    if (isPreview) {
+      setPreviewDismissedIds((prev) => new Set(prev).add(item.id));
+      markRead(item.id);
+      return;
+    }
     if (item.kind === 'initiation') {
       updateInitiationStatus(item.id, 'dismissed');
     }
@@ -304,10 +410,19 @@ export default function NotificationsDrawer() {
   const handleMarkScopedRead = () => {
     items.forEach((item) => {
       markRead(item.id);
-      if (item.kind === 'initiation' && item.status !== 'delivered') {
+      if (!isPreview && item.kind === 'initiation' && item.status !== 'delivered') {
         void updateInitiationStatus(item.id, 'delivered');
       }
     });
+  };
+
+  const handleOpenPreferences = () => {
+    if (onOpenPreferences) {
+      onOpenPreferences();
+      return;
+    }
+    close();
+    navigate('/settings/general');
   };
 
   const filterChips: { value: NotificationFilter; label: string; count: number }[] = [
@@ -329,7 +444,14 @@ export default function NotificationsDrawer() {
         className={`notif-card${isRead ? ' notif-card--read' : ''}`}
         onClick={() => markRead(item.id)}
       >
-        <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
+        {isDesktopShell ? (
+          <div className="notif-glyph-wrap">
+            <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
+            {!isRead && <span className="poly-unread-dot" aria-hidden="true" />}
+          </div>
+        ) : (
+          <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
+        )}
         <div className="notif-main">
           <div className="notif-headline">
             <span className="notif-actor">{item.actor}</span>
@@ -338,8 +460,10 @@ export default function NotificationsDrawer() {
             <span className="notif-time">{formatRelativeTime(item.time)}</span>
           </div>
           {item.snippet && <div className="notif-snippet">{item.snippet}</div>}
-          {item.meta && <div className="notif-meta-row">{item.meta}</div>}
-          {rationale && <RationaleToggle rationale={rationale} />}
+          {item.meta && !(isDesktopShell && item.kind === 'initiation') && (
+            <div className="notif-meta-row">{item.meta}</div>
+          )}
+          {rationale && <RationaleToggle rationale={rationale} desktop={isDesktopShell} />}
           {isPermission ? (
             <div className="notif-actions">
               <Pill variant="primary" size="xs">Approve</Pill>
@@ -363,11 +487,15 @@ export default function NotificationsDrawer() {
     <>
       <DrawerHeader>
         <div className="drawer-header-col">
-          <DrawerCrumb num={unreadCount || '—'} label={unreadCount ? `new for ${activeAgentName}` : `${activeAgentName} caught up`} />
+          {isDesktopShell ? (
+            <DrawerCrumb label={unreadCount ? `${unreadCount} unread` : 'Caught up'} />
+          ) : (
+            <DrawerCrumb num={unreadCount || '—'} label={unreadCount ? `new for ${activeAgentName}` : `${activeAgentName} caught up`} />
+          )}
           <DrawerTitle>{activeAgentName} activity</DrawerTitle>
         </div>
         <DrawerEscChip />
-        <DrawerCloseBtn onClick={close} />
+        <DrawerCloseBtn onClick={close} ariaLabel="Close activity" />
       </DrawerHeader>
       <DrawerBody>
         <div className="notif-filter-row">
@@ -406,17 +534,18 @@ export default function NotificationsDrawer() {
         })}
       </DrawerBody>
       <DrawerFooter>
-        <Pill variant="ghost" size="xs" onClick={handleMarkScopedRead}>Mark {activeAgentName} read</Pill>
+        <Pill variant="ghost" size="xs" onClick={handleMarkScopedRead}>
+          {isDesktopShell ? 'Mark all read' : `Mark ${activeAgentName} read`}
+        </Pill>
         <DrawerFooterSep />
         <Pill
           variant="ghost"
           size="xs"
-          onClick={() => useDrawerStore.getState().open('activity-timeline')}
+          onClick={() => (onOpenFullTimeline ? onOpenFullTimeline() : useDrawerStore.getState().open('activity-timeline'))}
         >
           Full timeline
         </Pill>
-        <DrawerFooterSep />
-        <Pill variant="ghost" size="xs">Preferences</Pill>
+        <Pill variant="ghost" size="xs" onClick={handleOpenPreferences}>Preferences</Pill>
       </DrawerFooter>
     </>
   );

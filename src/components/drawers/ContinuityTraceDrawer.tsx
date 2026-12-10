@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import {
   DrawerBody,
   DrawerCloseBtn,
@@ -9,8 +10,11 @@ import {
   DrawerSectionLabel,
   DrawerTitle,
 } from '@/components/ui/luca';
+import { SkeletonBar } from '@/components/shell/LoadingLanguage';
 import { supabase } from '@/integrations/supabase/client';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 type TraceStatus =
   | 'available'
@@ -75,7 +79,7 @@ interface TraceWriteSummary {
   operations?: TraceWriteOperation[];
 }
 
-interface TraceRow {
+export interface TraceRow {
   id: string;
   user_id: string;
   thread_id: string | null;
@@ -89,6 +93,12 @@ interface TraceRow {
   write_summary: TraceWriteSummary | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ContinuityTraceDrawerProps {
+  /** Dev-only fixture override when rendering inside ShellPreviewHarness. */
+  previewTrace?: TraceRow | null;
+  onCloseOverride?: () => void;
 }
 
 const LAYER_ORDER = [
@@ -177,13 +187,74 @@ function TraceBadge({ status, agentId }: { status: TraceStatus | string | undefi
   );
 }
 
-function TraceItemRow({ item, agentId }: { item: TraceItem; agentId?: string | null }) {
+function friendlyAgentName(agentId: string | null | undefined): string {
+  if (!agentId) return 'Agent';
+  if (agentId.toLowerCase() === 'luca') return 'Luca';
+  if (agentId.toLowerCase() === 'anima') return 'Anima';
+  if (agentId.toLowerCase() === 'atlas') return 'Atlas';
+  if (agentId.toLowerCase() === 'heron') return 'Heron';
+  if (agentId.toLowerCase() === 'vektor') return 'Vektor';
+  return agentId.charAt(0).toUpperCase() + agentId.slice(1);
+}
+
+function friendlyRuntimeLabel(mode: string | null | undefined): string | null {
+  if (!mode) return null;
+  const key = mode.toLowerCase();
+  if (key === 'openrouter_agent_sdk' || key === 'agent_sdk' || key === 'agent') return 'Agent runtime';
+  if (key === 'classic' || key === 'chat') return 'Direct chat';
+  return mode
+    .replace(/_/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function friendlyWriteName(name: string): string {
+  const key = name.toLowerCase();
+  if (key === 'mnemos_encode' || key === 'encode_memory') return 'Save memory';
+  if (key === 'hypomnema_append' || key === 'hypomnema_update') return 'Update journal note';
+  if (key === 'functional_memory_extract') return 'Extract reliable fact';
+  if (key === 'belief_check' || key === 'belief_update') return 'Check standing beliefs';
+  return name.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function TraceItemRow({
+  item,
+  agentId,
+  desktop,
+}: {
+  item: TraceItem;
+  agentId?: string | null;
+  desktop: boolean;
+}) {
   const tags = metadataTags(item.metadata);
   const values = [
-    item.activation != null ? `activation ${metric(item.activation)}` : null,
-    item.score != null ? `score ${metric(item.score)}` : null,
-    item.confidence != null ? `confidence ${metric(item.confidence)}` : null,
+    item.activation != null ? `Activation ${metric(item.activation)}` : null,
+    item.score != null ? `Match ${metric(item.score)}` : null,
+    item.confidence != null ? `Confidence ${metric(item.confidence)}` : null,
   ].filter(Boolean);
+
+  if (desktop) {
+    const age = relativeAge(item.timestamp);
+    const status = item.status || 'available';
+    return (
+      <div className="continuity-trace-item">
+        {item.excerpt && <div className="continuity-trace-excerpt">{item.excerpt}</div>}
+        {(values.length > 0 || tags.length > 0) && (
+          <div className="continuity-trace-chips">
+            {values.map((value) => <span key={value} className="continuity-trace-chip">{value}</span>)}
+            {tags.map((tag) => <span key={tag} className="continuity-trace-chip">{tag}</span>)}
+          </div>
+        )}
+        <div className="poly-trace-item-foot" title={formatTime(item.timestamp) || undefined}>
+          <span className="poly-trace-item-status">
+            <span className={`poly-status-dot poly-status-dot--${status}`} aria-hidden="true" />
+            <span>{statusLabel(status, agentId)}</span>
+            {age && <span>· {age === 'now' ? 'just now' : `${age} ago`}</span>}
+          </span>
+          {item.id && <span className="poly-trace-item-id">{shortId(item.id)}</span>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="continuity-trace-item">
@@ -205,8 +276,61 @@ function TraceItemRow({ item, agentId }: { item: TraceItem; agentId?: string | n
   );
 }
 
-function TraceLayerSection({ layer, agentId }: { layer: TraceLayer; agentId?: string | null }) {
+function TraceLayerSection({
+  layer,
+  agentId,
+  desktop,
+}: {
+  layer: TraceLayer;
+  agentId?: string | null;
+  desktop: boolean;
+}) {
+  const [expanded, setExpanded] = useState(layer.items.length > 0);
   const countLabel = layer.rendered != null
+    ? `${layer.rendered} of ${layer.count}`
+    : String(layer.count);
+
+  if (desktop) {
+    return (
+      <DrawerSection className="continuity-trace-section">
+        <button
+          type="button"
+          className="poly-trace-layer-trigger"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          <span className="poly-trace-layer-title-group">
+            <ChevronRight
+              size={14}
+              strokeWidth={1.75}
+              className="poly-chevron"
+              data-open={expanded ? 'true' : undefined}
+              aria-hidden="true"
+            />
+            <span className="poly-trace-layer-title">{layer.label}</span>
+          </span>
+          <span className="poly-trace-layer-right">
+            <span className={`poly-status-dot poly-status-dot--${layer.status || 'empty'}`} aria-hidden="true" />
+            <span>{countLabel}</span>
+          </span>
+        </button>
+        {expanded && layer.note && <p className="continuity-trace-note">{layer.note}</p>}
+        {expanded && (
+          layer.items.length > 0 ? (
+            <div className="continuity-trace-list">
+              {layer.items.map((item, index) => (
+                <TraceItemRow key={`${item.id || layer.key}-${index}`} item={item} agentId={agentId} desktop />
+              ))}
+            </div>
+          ) : (
+            <div className="continuity-trace-empty">Nothing surfaced from this layer.</div>
+          )
+        )}
+      </DrawerSection>
+    );
+  }
+
+  const classicCountLabel = layer.rendered != null
     ? `${layer.rendered}/${layer.count}`
     : String(layer.count);
 
@@ -219,13 +343,13 @@ function TraceLayerSection({ layer, agentId }: { layer: TraceLayer; agentId?: st
         </div>
         <div className="continuity-trace-layer-state">
           <TraceBadge status={layer.status} agentId={agentId} />
-          <span className="continuity-trace-count">{countLabel}</span>
+          <span className="continuity-trace-count">{classicCountLabel}</span>
         </div>
       </div>
       {layer.items.length > 0 ? (
         <div className="continuity-trace-list">
           {layer.items.map((item, index) => (
-            <TraceItemRow key={`${item.id || layer.key}-${index}`} item={item} agentId={agentId} />
+            <TraceItemRow key={`${item.id || layer.key}-${index}`} item={item} agentId={agentId} desktop={false} />
           ))}
         </div>
       ) : (
@@ -235,14 +359,43 @@ function TraceLayerSection({ layer, agentId }: { layer: TraceLayer; agentId?: st
   );
 }
 
-function WriteOperationRow({ operation, agentId }: { operation: TraceWriteOperation; agentId?: string | null }) {
+function WriteOperationRow({
+  operation,
+  agentId,
+  desktop,
+}: {
+  operation: TraceWriteOperation;
+  agentId?: string | null;
+  desktop: boolean;
+}) {
   const detail = operation.detail || {};
   const detailValues = [
-    typeof detail.salience === 'number' ? `salience ${metric(detail.salience)}` : null,
-    typeof detail.skip_reason === 'string' ? `skip ${detail.skip_reason}` : null,
-    typeof detail.force_reason === 'string' ? detail.force_reason : null,
-    Array.isArray(detail.engram_ids) && detail.engram_ids.length > 0 ? `engram ${shortId(String(detail.engram_ids[0]))}` : null,
+    typeof detail.salience === 'number' ? `Salience ${metric(detail.salience)}` : null,
+    typeof detail.skip_reason === 'string' ? `Skipped: ${detail.skip_reason.replace(/_/g, ' ')}` : null,
+    typeof detail.force_reason === 'string' ? detail.force_reason.replace(/_/g, ' ') : null,
+    Array.isArray(detail.engram_ids) && detail.engram_ids.length > 0 ? `Memory ${shortId(String(detail.engram_ids[0]))}` : null,
   ].filter(Boolean);
+
+  if (desktop) {
+    return (
+      <div className="continuity-trace-item">
+        <div className="poly-trace-write-title">{friendlyWriteName(operation.name)}</div>
+        {operation.reason && <div className="continuity-trace-excerpt">{operation.reason}</div>}
+        {detailValues.length > 0 && (
+          <div className="continuity-trace-chips">
+            {detailValues.map((value) => <span key={value} className="continuity-trace-chip">{value}</span>)}
+          </div>
+        )}
+        <div className="poly-trace-item-foot">
+          <span className="poly-trace-item-status">
+            <span className={`poly-status-dot poly-status-dot--${operation.status || 'empty'}`} aria-hidden="true" />
+            <span>{statusLabel(operation.status, agentId)}</span>
+          </span>
+          {operation.recorded_at && <span>{formatTime(operation.recorded_at)}</span>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="continuity-trace-item">
@@ -263,7 +416,19 @@ function WriteOperationRow({ operation, agentId }: { operation: TraceWriteOperat
   );
 }
 
-function TraceSkeleton() {
+function TraceSkeleton({ desktop }: { desktop: boolean }) {
+  if (desktop) {
+    return (
+      <DrawerSection>
+        <div className="poly-trace-skeleton-stack">
+          <SkeletonBar style={{ width: '42%', height: 12 }} />
+          <SkeletonBar style={{ width: '100%', height: 76, borderRadius: 10 }} />
+          <SkeletonBar style={{ width: '100%', height: 76, borderRadius: 10 }} />
+          <SkeletonBar style={{ width: '78%', height: 54, borderRadius: 10 }} />
+        </div>
+      </DrawerSection>
+    );
+  }
   return (
     <DrawerSection>
       <div className="continuity-trace-skeleton" />
@@ -273,15 +438,26 @@ function TraceSkeleton() {
   );
 }
 
-export default function ContinuityTraceDrawer() {
-  const close = useDrawerStore((s) => s.close);
+export default function ContinuityTraceDrawer({
+  previewTrace,
+  onCloseOverride,
+}: ContinuityTraceDrawerProps = {}) {
+  const storeClose = useDrawerStore((s) => s.close);
+  const close = onCloseOverride ?? storeClose;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || previewTrace !== undefined;
   const payload = useDrawerStore((s) => s.payload);
   const messageId = typeof payload?.messageId === 'string' ? payload.messageId : null;
-  const [trace, setTrace] = useState<TraceRow | null>(null);
+  const [trace, setTrace] = useState<TraceRow | null>(previewTrace ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (previewTrace !== undefined) {
+      setTrace(previewTrace);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setTrace(null);
     setError(null);
@@ -309,13 +485,16 @@ export default function ContinuityTraceDrawer() {
     return () => {
       alive = false;
     };
-  }, [messageId]);
+  }, [messageId, previewTrace]);
 
 
   const context = trace?.context_summary || null;
   const layers = useMemo(() => orderedLayers(context?.layers || []), [context?.layers]);
   const writes = trace?.write_summary?.operations || [];
   const agentId = trace?.agent_id || context?.agent_id || null;
+  const modelLabel = trace?.model ? getChatModelLabel(trace.model) : null;
+  const runtimeLabel = friendlyRuntimeLabel(trace?.runtime_mode);
+  const createdLabel = formatTime(trace?.created_at);
 
   return (
     <>
@@ -325,7 +504,7 @@ export default function ContinuityTraceDrawer() {
           <DrawerTitle>Continuity Trace</DrawerTitle>
         </div>
         <DrawerEscChip />
-        <DrawerCloseBtn onClick={close} />
+        <DrawerCloseBtn onClick={close} ariaLabel="Close Continuity Trace" />
       </DrawerHeader>
       <DrawerBody>
         <DrawerSection className="continuity-trace-intro">
@@ -334,16 +513,40 @@ export default function ContinuityTraceDrawer() {
             It does not show private reasoning, raw prompts, hidden instructions, or API keys.
           </p>
           {trace && (
-            <div className="continuity-trace-summary-row">
-              <span>{agentId || 'agent'}</span>
-              {trace.model && <span>{trace.model}</span>}
-              {trace.runtime_mode && <span>{trace.runtime_mode}</span>}
-              <span>{formatTime(trace.created_at)}</span>
-            </div>
+            isDesktopShell ? (
+              <div className="poly-trace-meta-line">
+                <span>{friendlyAgentName(agentId)}</span>
+                {modelLabel && (
+                  <span className="poly-trace-meta-chunk" title={trace.model || undefined}>
+                    <span className="poly-trace-meta-sep" aria-hidden="true">·</span>
+                    <span>{modelLabel}</span>
+                  </span>
+                )}
+                {runtimeLabel && (
+                  <span className="poly-trace-meta-chunk">
+                    <span className="poly-trace-meta-sep" aria-hidden="true">·</span>
+                    <span>{runtimeLabel}</span>
+                  </span>
+                )}
+                {createdLabel && (
+                  <span className="poly-trace-meta-chunk">
+                    <span className="poly-trace-meta-sep" aria-hidden="true">·</span>
+                    <span>{createdLabel}</span>
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="continuity-trace-summary-row">
+                <span>{agentId || 'agent'}</span>
+                {trace.model && <span>{trace.model}</span>}
+                {trace.runtime_mode && <span>{trace.runtime_mode}</span>}
+                <span>{createdLabel}</span>
+              </div>
+            )
           )}
         </DrawerSection>
 
-        {loading && <TraceSkeleton />}
+        {loading && <TraceSkeleton desktop={isDesktopShell} />}
 
         {!loading && error && (
           <DrawerSection>
@@ -360,24 +563,41 @@ export default function ContinuityTraceDrawer() {
         )}
 
         {!loading && trace && layers.map((layer) => (
-          <TraceLayerSection key={layer.key} layer={layer} agentId={agentId} />
+          <TraceLayerSection key={layer.key} layer={layer} agentId={agentId} desktop={isDesktopShell} />
         ))}
 
         {!loading && trace && (
           <DrawerSection className="continuity-trace-section">
-            <div className="continuity-trace-layer-head">
-              <div>
-                <DrawerSectionLabel>After-Turn Writes</DrawerSectionLabel>
+            {isDesktopShell ? (
+              <>
+                <div className="poly-trace-layer-trigger" style={{ cursor: 'default' }}>
+                  <span className="poly-trace-layer-title">After-turn writes</span>
+                  <span className="poly-trace-layer-right">{writes.length}</span>
+                </div>
                 <p className="continuity-trace-note">
-                  Memory jobs queued after the response. Encodes may update after chat has already completed.
+                  Memory updates saved after this reply completed.
                 </p>
+              </>
+            ) : (
+              <div className="continuity-trace-layer-head">
+                <div>
+                  <DrawerSectionLabel>After-Turn Writes</DrawerSectionLabel>
+                  <p className="continuity-trace-note">
+                    Memory jobs queued after the response. Encodes may update after chat has already completed.
+                  </p>
+                </div>
+                <span className="continuity-trace-count">{writes.length}</span>
               </div>
-              <span className="continuity-trace-count">{writes.length}</span>
-            </div>
+            )}
             {writes.length > 0 ? (
               <div className="continuity-trace-list">
                 {writes.map((operation, index) => (
-                  <WriteOperationRow key={`${operation.name}-${operation.recorded_at || index}`} operation={operation} agentId={agentId} />
+                  <WriteOperationRow
+                    key={`${operation.name}-${operation.recorded_at || index}`}
+                    operation={operation}
+                    agentId={agentId}
+                    desktop={isDesktopShell}
+                  />
                 ))}
               </div>
             ) : (

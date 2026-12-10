@@ -131,6 +131,10 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
   );
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const openDrawer = useDrawerStore((s) => s.open);
+  const closeDrawer = useDrawerStore((s) => s.close);
+  const isTraceOpen = useDrawerStore(
+    (s) => s.active === 'continuity-trace' && s.payload?.messageId === messageId,
+  );
   const threadArtifacts = useArtifactStore(
     (s) => (currentThreadId ? s.byThread[currentThreadId] ?? EMPTY_ARTIFACTS : EMPTY_ARTIFACTS),
   );
@@ -348,9 +352,17 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
             <button
               type="button"
               className="msg-trace-button"
-              onClick={() => openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id })}
-              title="Open Continuity Trace"
-              aria-label="Open Continuity Trace for this response"
+              data-active={isDesktopShell && isTraceOpen ? 'true' : undefined}
+              aria-pressed={isDesktopShell ? isTraceOpen : undefined}
+              onClick={() => {
+                if (isDesktopShell && isTraceOpen) {
+                  closeDrawer();
+                  return;
+                }
+                openDrawer('continuity-trace', { messageId: msg.id, threadId: msg.thread_id });
+              }}
+              title={isDesktopShell && isTraceOpen ? 'Close Continuity Trace' : 'Open Continuity Trace'}
+              aria-label={isDesktopShell && isTraceOpen ? 'Close Continuity Trace for this response' : 'Open Continuity Trace for this response'}
             >
               <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
               <span>Trace</span>

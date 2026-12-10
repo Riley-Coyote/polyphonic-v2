@@ -23,6 +23,7 @@ import {
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useMemoryStore, type Engram } from '@/stores/memoryStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 interface MemoryDetailPayload {
   engramId?: string;
@@ -54,6 +55,7 @@ function absTime(iso: string): string {
 export default function MemoryDetailDrawer() {
   const close = useDrawerStore((s) => s.close);
   const open = useDrawerStore((s) => s.open);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const payload = useDrawerStore((s) => s.payload) as MemoryDetailPayload | null;
   const engramId = payload?.engramId;
 
@@ -280,8 +282,27 @@ export default function MemoryDetailDrawer() {
               <span className="drawer-section-label-text">Connections</span>
               <span className="drawer-section-label-count">· {linked.length}</span>
             </div>
-            <div className="participant-list" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className={isDesktopShell ? 'poly-inspector-notes' : 'participant-list'} style={isDesktopShell ? undefined : { display: 'flex', flexDirection: 'column', gap: 6 }}>
               {linked.slice(0, 8).map((e) => (
+                isDesktopShell ? (
+                  <button
+                    key={e.id}
+                    type="button"
+                    className="poly-drawer-card"
+                    onClick={() => {
+                      setSelectedEngram(e);
+                      open('memory-detail', { engramId: e.id });
+                    }}
+                  >
+                    <div className="poly-drawer-card__meta">
+                      <span style={{ textTransform: 'capitalize' }}>{e.engram_type}</span>
+                      <span className="poly-trace-item-id">{shortId(e.id)}</span>
+                    </div>
+                    <div style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {e.content}
+                    </div>
+                  </button>
+                ) : (
                 <button
                   key={e.id}
                   type="button"
@@ -323,6 +344,7 @@ export default function MemoryDetailDrawer() {
                     {e.content}
                   </div>
                 </button>
+                )
               ))}
             </div>
           </DrawerSection>
@@ -342,8 +364,12 @@ export default function MemoryDetailDrawer() {
 
       <DrawerFooter>
         <Pill variant="ghost" size="xs" onClick={exportJSON}>Export</Pill>
-        <DrawerFooterSep />
-        <Pill variant="ghost" size="xs" onClick={handleClose}>Close</Pill>
+        {!isDesktopShell && (
+          <>
+            <DrawerFooterSep />
+            <Pill variant="ghost" size="xs" onClick={handleClose}>Close</Pill>
+          </>
+        )}
       </DrawerFooter>
     </>
   );

@@ -1,5 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+export type DrawerPlacement = 'right' | 'docked-right' | 'left-popover';
 
 interface DrawerProps {
   open: boolean;
@@ -10,6 +12,12 @@ interface DrawerProps {
   closeOnEsc?: boolean;
   /** When false, no backdrop element is rendered (drawer floats over the page without dimming/blurring it). */
   showBackdrop?: boolean;
+  /** Presentation mode: Classic slide-over ('right'), non-modal docked card ('docked-right'), or bottom-left popover ('left-popover'). */
+  placement?: DrawerPlacement;
+  /** Element ID used to portal a docked companion card into the desktop shell row. */
+  portalTargetId?: string;
+  /** Selector whose clicks should not trigger outside-click dismissal (e.g. toggle triggers). */
+  ignoreOutsideSelector?: string;
   children: React.ReactNode;
   ariaLabel?: string;
 }
@@ -23,26 +31,66 @@ export function Drawer({
   closeOnBackdropClick = true,
   closeOnEsc = true,
   showBackdrop = true,
+  placement = 'right',
+  portalTargetId,
+  ignoreOutsideSelector,
   children,
   ariaLabel,
 }: DrawerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const [portalEl, setPortalEl] = useState<HTMLElement | null>(() => {
+    if (typeof document === 'undefined' || placement !== 'docked-right' || !portalTargetId) {
+      return null;
+    }
+    return document.getElementById(portalTargetId);
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || placement !== 'docked-right' || !portalTargetId) {
+      setPortalEl(null);
+      return;
+    }
+    const existing = document.getElementById(portalTargetId);
+    if (existing) {
+      setPortalEl(existing);
+      return;
+    }
+    setPortalEl(null);
+    if (!open || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      const found = document.getElementById(portalTargetId);
+      if (found) {
+        setPortalEl(found);
+        observer.disconnect();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [open, placement, portalTargetId]);
+
+  const isDocked = placement === 'docked-right' && portalEl !== null;
+  const isLeftPopover = placement === 'left-popover';
+  const effectiveBackdrop = isDocked || isLeftPopover ? false : showBackdrop;
 
   useEffect(() => {
     if (!open) return;
     previouslyFocused.current = document.activeElement as HTMLElement | null;
     const t = requestAnimationFrame(() => {
+      if (isDocked || !effectiveBackdrop) {
+        containerRef.current?.focus({ preventScroll: true });
+        return;
+      }
       const first = containerRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-      (first ?? containerRef.current)?.focus();
+      (first ?? containerRef.current)?.focus({ preventScroll: true });
     });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && closeOnEsc) {
+      if (e.key === 'Escape' && closeOnEsc && !e.defaultPrevented) {
         e.stopPropagation();
         onClose();
         return;
       }
-      if (e.key === 'Tab' && containerRef.current) {
+      if (!isDocked && e.key === 'Tab' && containerRef.current) {
         const nodes = containerRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
         if (nodes.length === 0) {
           e.preventDefault();
@@ -62,40 +110,78 @@ export function Drawer({
     };
     document.addEventListener('keydown', onKey);
 
-    // When there's no backdrop, close on outside click (mousedown anywhere
-    // outside the drawer container). With a backdrop, the backdrop already
-    // handles this.
+    const restoreFocus = () => {
+      const prev = previouslyFocused.current;
+      if (!prev) return;
+      if (!isDocked || !containerRef.current || containerRef.current.contains(document.activeElement)) {
+        prev.focus?.({ preventScroll: true });
+      }
+    };
+
+    // Non-modal docked inspectors stay open while scrolling or clicking other
+    // chat messages. Unbacked popovers/floating overlays dismiss on outside click.
     let onDocPointer: ((e: MouseEvent) => void) | null = null;
-    if (!showBackdrop && closeOnBackdropClick) {
+    if (!isDocked && !effectiveBackdrop && closeOnBackdropClick) {
       onDocPointer = (e: MouseEvent) => {
         const node = containerRef.current;
         if (!node) return;
         if (node.contains(e.target as Node)) return;
+        if (ignoreOutsideSelector) {
+          const targetEl =
+            e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
+          if (targetEl?.closest(ignoreOutsideSelector)) return;
+        }
         onClose();
       };
       // Defer to avoid catching the click that opened the drawer
       const id = window.setTimeout(() => {
-        document.addEventListener('mousedown', onDocPointer!);
+        if (onDocPointer) document.addEventListener('mousedown', onDocPointer);
       }, 0);
       return () => {
         cancelAnimationFrame(t);
         window.clearTimeout(id);
         document.removeEventListener('keydown', onKey);
         if (onDocPointer) document.removeEventListener('mousedown', onDocPointer);
-        previouslyFocused.current?.focus?.();
+        restoreFocus();
       };
     }
 
     return () => {
       cancelAnimationFrame(t);
       document.removeEventListener('keydown', onKey);
-      previouslyFocused.current?.focus?.();
+      restoreFocus();
     };
-  }, [open, closeOnEsc, closeOnBackdropClick, showBackdrop, onClose]);
+  }, [open, closeOnEsc, closeOnBackdropClick, effectiveBackdrop, isDocked, ignoreOutsideSelector, onClose]);
+
+  if (isDocked) {
+    if (!open) return null;
+    return createPortal(
+      <aside
+        ref={containerRef}
+        className="drawer drawer--docked-right poly-right-card"
+        data-open="true"
+        role="complementary"
+        aria-label={ariaLabel}
+        tabIndex={-1}
+        style={width ? { width: `${width}px` } : undefined}
+      >
+        {children}
+      </aside>,
+      portalEl,
+    );
+  }
+
+  const drawerClassName = [
+    'drawer',
+    isLeftPopover ? 'drawer--left-popover' : '',
+    !isLeftPopover && !effectiveBackdrop ? 'drawer--floating-right' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return createPortal(
     <>
-      {showBackdrop && (
+      {effectiveBackdrop && (
         <div
           className="drawer-backdrop"
           data-open={open ? 'true' : undefined}
@@ -105,10 +191,11 @@ export function Drawer({
       )}
       <div
         ref={containerRef}
-        className="drawer"
+        className={drawerClassName}
         data-open={open ? 'true' : undefined}
         role="dialog"
-        aria-modal="true"
+        aria-modal={effectiveBackdrop ? 'true' : undefined}
+        aria-hidden={!open ? 'true' : undefined}
         aria-label={ariaLabel}
         tabIndex={-1}
         style={width ? { width: `min(${width}px, calc(100vw - (var(--inset-gap) * 2)))` } : undefined}

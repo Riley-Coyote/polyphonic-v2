@@ -1,6 +1,7 @@
 import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
+import '@/styles/shell-drawers.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -8,10 +9,12 @@ import {
   ArrowUp,
   Bot,
   CalendarClock,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Copy,
   Cpu,
   Download,
   Eye,
@@ -70,6 +73,21 @@ import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
 import ExpressiveField from '@/components/ExpressiveField';
 import RichBody from '@/components/rich/RichBody';
 import EffortControl from '@/components/composer/EffortControl';
+import { ObserverWell } from '@/components/composer/Composer';
+import { Drawer } from '@/components/ui/luca';
+import ContinuityTraceDrawer from '@/components/drawers/ContinuityTraceDrawer';
+import ThreadDetailDrawer from '@/components/drawers/ThreadDetailDrawer';
+import NotificationsDrawer from '@/components/drawers/NotificationsDrawer';
+import ActivityTimelineDrawer from '@/components/drawers/ActivityTimelineDrawer';
+import ObserverDrawer from '@/components/drawers/ObserverDrawer';
+import {
+  createPreviewThreadDetail,
+  PREVIEW_ACTIVITY_ENTRIES,
+  PREVIEW_INITIATIONS,
+  PREVIEW_OBSERVER_CHAT,
+  PREVIEW_OBSERVER_NOTES,
+  PREVIEW_TRACE_BY_TURN,
+} from '@/dev/drawerPreviewFixtures';
 import { ThinkingCells } from '@/components/messages/ThinkingCells';
 import { SandpileActivityIndicator } from '@/components/ui/SandpileActivityIndicator';
 import {
@@ -404,6 +422,132 @@ export default function ShellPreviewHarness() {
     return readInitialScreen() === 'mnemos-mind' ? null : 'mem-lesson-2';
   });
   const [showReturningNotice, setShowReturningNotice] = useState(false);
+
+  type PreviewDrawerKind = 'trace' | 'details' | 'activity' | 'timeline' | 'observer' | null;
+  const [previewDrawer, setPreviewDrawer] = useState<PreviewDrawerKind>(() => {
+    const raw = initialParams.get('drawer');
+    if (raw === 'trace' || raw === 'details' || raw === 'activity' || raw === 'timeline' || raw === 'observer') {
+      return raw;
+    }
+    return null;
+  });
+  const [previewTraceTurn, setPreviewTraceTurn] = useState<'turn-1' | 'turn-2'>('turn-1');
+  const [copiedTurn, setCopiedTurn] = useState<string | null>(null);
+  const [observerWellOpen, setObserverWellOpen] = useState(() => initialParams.get('observer') === 'well');
+  const [observerWellMsgs, setObserverWellMsgs] = useState<Array<{ role: 'user' | 'observer'; content: string }>>([]);
+  const [previewThreadTitle, setPreviewThreadTitle] = useState('Field notes — week 49');
+  const [previewThreadPinned, setPreviewThreadPinned] = useState(true);
+  const [previewObserverNotes, setPreviewObserverNotes] = useState(PREVIEW_OBSERVER_NOTES);
+  const [previewObserverChat, setPreviewObserverChat] = useState(PREVIEW_OBSERVER_CHAT);
+  const [isWideDesktop, setIsWideDesktop] = useState(() =>
+    typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia('(min-width: 1080px)').matches,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(min-width: 1080px)');
+    const sync = () => setIsWideDesktop(mql.matches);
+    sync();
+    mql.addEventListener('change', sync);
+    return () => mql.removeEventListener('change', sync);
+  }, []);
+
+  const setDrawerAndUrl = useCallback((next: PreviewDrawerKind) => {
+    setPreviewDrawer(next);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set('drawer', next);
+    else url.searchParams.delete('drawer');
+    window.history.replaceState({}, '', url.toString());
+  }, []);
+
+  const toggleObserverWell = useCallback(() => {
+    setObserverWellOpen((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (next) url.searchParams.set('observer', 'well');
+        else url.searchParams.delete('observer');
+        window.history.replaceState({}, '', url.toString());
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSubmitObserverWell = useCallback((rawText: string) => {
+    const text = rawText.trim();
+    if (!text) return;
+    setObserverWellMsgs((prev) => [
+      ...prev,
+      { role: 'user', content: text },
+      {
+        role: 'observer',
+        content: 'Preview mode — in a signed-in thread, the Observer reads the full exchange quietly and responds right here without interrupting Luca.',
+      },
+    ]);
+    setDraft('');
+  }, []);
+
+  const handleTogglePreviewNotePin = useCallback((noteId: string) => {
+    setPreviewObserverNotes((prev) =>
+      prev.map((note) => (note.id === noteId ? { ...note, pinned: !note.pinned } : note)),
+    );
+  }, []);
+
+  const handleAskPreviewObserver = useCallback((question: string) => {
+    const now = new Date().toISOString();
+    setPreviewObserverChat((prev) => [
+      ...prev,
+      {
+        id: `obs-u-${Date.now()}`,
+        thread_id: '5840055a-119b-49c0-8b2d-01e4a0d2c91f',
+        role: 'user',
+        content: question,
+        created_at: now,
+      },
+      {
+        id: `obs-a-${Date.now() + 1}`,
+        thread_id: '5840055a-119b-49c0-8b2d-01e4a0d2c91f',
+        role: 'assistant',
+        content: 'Everything in this thread stays grounded in the primary 2023 citation. I’ll keep watching quietly as you continue.',
+        created_at: now,
+      },
+    ]);
+  }, []);
+
+  const previewThreadDetailData = useMemo(() => ({
+    ...createPreviewThreadDetail(previewThreadTitle, previewThreadPinned),
+    onRename: (nextTitle: string) => setPreviewThreadTitle(nextTitle),
+    onTogglePin: () => setPreviewThreadPinned((prev) => !prev),
+  }), [previewThreadTitle, previewThreadPinned]);
+
+  const previewObserverData = useMemo(() => ({
+    threadId: '5840055a-119b-49c0-8b2d-01e4a0d2c91f',
+    notes: previewObserverNotes,
+    chat: previewObserverChat,
+    onTogglePin: handleTogglePreviewNotePin,
+    onAsk: handleAskPreviewObserver,
+  }), [previewObserverNotes, previewObserverChat, handleTogglePreviewNotePin, handleAskPreviewObserver]);
+
+  const renderPreviewObserverWell = () => (
+    <ObserverWell
+      open={observerWellOpen}
+      status="Watching this conversation"
+      onClose={toggleObserverWell}
+    >
+      {observerWellMsgs.length === 0 ? (
+        <div className="cmp-well-msg observer">
+          Watching this conversation. Ask anything about what you and {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name} have been discussing.
+        </div>
+      ) : (
+        observerWellMsgs.map((msg, idx) => (
+          <div key={idx} className={`cmp-well-msg ${msg.role}`}>
+            {msg.content}
+          </div>
+        ))
+      )}
+    </ObserverWell>
+  );
 
   const inkReplyRef = useRef<HTMLDivElement | null>(null);
 
@@ -838,11 +982,27 @@ export default function ShellPreviewHarness() {
                   >
                     <Columns2 />
                   </button>
-                  <button type="button" className="luca-lip-button" aria-label="Observer" title="Observer">
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    data-active={previewDrawer === 'observer' ? 'true' : undefined}
+                    aria-expanded={previewDrawer === 'observer'}
+                    aria-label="Observer"
+                    title="Observer"
+                    onClick={() => setDrawerAndUrl(previewDrawer === 'observer' ? null : 'observer')}
+                  >
                     <Eye />
                   </button>
                   {screen !== 'chat-empty' ? (
-                    <button type="button" className="luca-lip-button" aria-label="Details" title="Details">
+                    <button
+                      type="button"
+                      className="luca-lip-button"
+                      data-active={previewDrawer === 'details' ? 'true' : undefined}
+                      aria-expanded={previewDrawer === 'details'}
+                      aria-label="Details"
+                      title="Details"
+                      onClick={() => setDrawerAndUrl(previewDrawer === 'details' ? null : 'details')}
+                    >
                       <PanelRight />
                     </button>
                   ) : null}
@@ -981,9 +1141,16 @@ export default function ShellPreviewHarness() {
               <button
                 type="button"
                 className="luca-place"
-                aria-label="Living Ink showcase"
-                title="Living Ink showcase"
-                onClick={() => setScreenAndUrl('chat-living-ink')}
+                data-guide-id="rail-activity"
+                data-active={previewDrawer === 'activity' || previewDrawer === 'timeline' ? 'true' : undefined}
+                aria-expanded={previewDrawer === 'activity' || previewDrawer === 'timeline'}
+                aria-label="Activity"
+                title="Activity"
+                onClick={() =>
+                  setDrawerAndUrl(
+                    previewDrawer === 'activity' || previewDrawer === 'timeline' ? null : 'activity',
+                  )
+                }
               >
                 <Activity />
                 <span className="luca-place-dot" />
@@ -1527,7 +1694,8 @@ export default function ShellPreviewHarness() {
                   </div>
 
                   {/* Frosted 46px capsule composer (beta.14 37rem measure) */}
-                  <div className="poly-composer-wrap" style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
+                  <div className="poly-composer-wrap poly-observer-dock" style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
+                    {renderPreviewObserverWell()}
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
                         <Plus size={16} />
@@ -1535,19 +1703,41 @@ export default function ShellPreviewHarness() {
                       <input
                         type="text"
                         className="cmp-input"
-                        aria-label="Message Luca"
+                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        placeholder="Message Luca…"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
+                            e.preventDefault();
+                            handleSubmitObserverWell(draft);
+                          }
+                        }}
+                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
                         style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
                       />
-                      <button type="button" className="cmp-send" disabled={!draft.trim()} aria-label="Send message" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        className="cmp-send"
+                        disabled={!draft.trim()}
+                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send message'}
+                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                      >
                         <ArrowUp size={18} strokeWidth={2.05} />
                       </button>
                     </div>
                     <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> Observer</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="agent-pill"
+                          aria-pressed={observerWellOpen}
+                          data-active={observerWellOpen ? 'true' : undefined}
+                          onClick={toggleObserverWell}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
+                        >
+                          <Eye size={13} strokeWidth={1.6} /> Observer
+                        </button>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -1732,7 +1922,8 @@ export default function ShellPreviewHarness() {
 
                 <div className="poly-composer-veil">
                   <FiveLayerBottomEdge />
-                  <div className="poly-composer-veil__inner poly-composer-wrap">
+                  <div className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock">
+                    {renderPreviewObserverWell()}
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
                         <Plus size={16} />
@@ -1740,19 +1931,41 @@ export default function ShellPreviewHarness() {
                       <input
                         type="text"
                         className="cmp-input"
-                        aria-label="Message Luca"
+                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        placeholder="Message Luca…"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
+                            e.preventDefault();
+                            handleSubmitObserverWell(draft);
+                          }
+                        }}
+                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
                         style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
                       />
-                      <button type="button" className="cmp-send" disabled={!draft.trim()} aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <button
+                        type="button"
+                        className="cmp-send"
+                        disabled={!draft.trim()}
+                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send'}
+                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                      >
                         <ArrowUp size={18} strokeWidth={2.05} />
                       </button>
                     </div>
                     <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 14 }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Eye size={13} strokeWidth={1.6} /> Observer</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="agent-pill"
+                          aria-pressed={observerWellOpen}
+                          data-active={observerWellOpen ? 'true' : undefined}
+                          onClick={toggleObserverWell}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
+                        >
+                          <Eye size={13} strokeWidth={1.6} /> Observer
+                        </button>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
@@ -1802,6 +2015,37 @@ export default function ShellPreviewHarness() {
                           Two primary sources stand out: a 2023 study in <em>Nature</em> documenting active sleep transitions in <em>Octopus laqueus</em> with rapid chromatophore pattern shifts that mirror waking skin states, and earlier behavioral footage of an octopus named Heidi cycling through vivid camouflage sequences while asleep.
                         </p>
                       </div>
+                      <div className="msg-actions">
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          onClick={() => {
+                            setCopiedTurn('turn-1');
+                            window.setTimeout(() => setCopiedTurn(null), 1500);
+                          }}
+                        >
+                          {copiedTurn === 'turn-1' ? <Check size={12} strokeWidth={1.7} /> : <Copy size={12} strokeWidth={1.7} />}
+                          <span>{copiedTurn === 'turn-1' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          data-testid="preview-trace-turn-1"
+                          data-active={previewDrawer === 'trace' && previewTraceTurn === 'turn-1' ? 'true' : undefined}
+                          aria-pressed={previewDrawer === 'trace' && previewTraceTurn === 'turn-1'}
+                          onClick={() => {
+                            if (previewDrawer === 'trace' && previewTraceTurn === 'turn-1') {
+                              setDrawerAndUrl(null);
+                            } else {
+                              setPreviewTraceTurn('turn-1');
+                              setDrawerAndUrl('trace');
+                            }
+                          }}
+                        >
+                          <Activity size={12} strokeWidth={1.7} />
+                          <span>Trace</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
                       <span className="poly-msg-time">10:16</span>
@@ -1809,7 +2053,7 @@ export default function ShellPreviewHarness() {
                         Save the Nature citation to Field notes and open the group room beside this chat.
                       </div>
                     </div>
-                    <div className="poly-agent-block">
+                    <div className="poly-agent-block" data-latest="true">
                       <div className="poly-agent-head">
                         <span className="poly-agent-name">Luca</span>
                         <HarnessLogo harness="claude" size={12} decorative />
@@ -1819,16 +2063,96 @@ export default function ShellPreviewHarness() {
                           Saved. Nobody can confirm subjective dreaming yet, though the wake-like neural replay is the closest evidence so far. They’re still debating what happens between turns in the room.
                         </p>
                       </div>
+                      <div className="msg-actions">
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          onClick={() => {
+                            setCopiedTurn('turn-2');
+                            window.setTimeout(() => setCopiedTurn(null), 1500);
+                          }}
+                        >
+                          {copiedTurn === 'turn-2' ? <Check size={12} strokeWidth={1.7} /> : <Copy size={12} strokeWidth={1.7} />}
+                          <span>{copiedTurn === 'turn-2' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          data-testid="preview-trace-turn-2"
+                          data-active={previewDrawer === 'trace' && previewTraceTurn === 'turn-2' ? 'true' : undefined}
+                          aria-pressed={previewDrawer === 'trace' && previewTraceTurn === 'turn-2'}
+                          onClick={() => {
+                            if (previewDrawer === 'trace' && previewTraceTurn === 'turn-2') {
+                              setDrawerAndUrl(null);
+                            } else {
+                              setPreviewTraceTurn('turn-2');
+                              setDrawerAndUrl('trace');
+                            }
+                          }}
+                        >
+                          <Activity size={12} strokeWidth={1.7} />
+                          <span>Trace</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
                 <div className="poly-composer-veil">
                   <FiveLayerBottomEdge />
-                  <div className="poly-composer-veil__inner">
+                  <div className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock">
+                    {renderPreviewObserverWell()}
                     <div className="cmp-pill" data-has-leading="true">
                       <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools"><Plus size={16} /></button>
-                      <input type="text" className="cmp-input" aria-label="Message Luca" value="Let them keep going" readOnly style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }} />
-                      <button type="button" className="cmp-send" aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={18} strokeWidth={2.05} /></button>
+                      <input
+                        type="text"
+                        className="cmp-input"
+                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
+                            e.preventDefault();
+                            handleSubmitObserverWell(draft);
+                          }
+                        }}
+                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
+                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
+                      />
+                      <button
+                        type="button"
+                        className="cmp-send"
+                        disabled={!draft.trim()}
+                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send'}
+                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <ArrowUp size={18} strokeWidth={2.05} />
+                      </button>
+                    </div>
+                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                        <button
+                          type="button"
+                          className="agent-pill"
+                          aria-pressed={observerWellOpen}
+                          data-active={observerWellOpen ? 'true' : undefined}
+                          onClick={toggleObserverWell}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
+                        >
+                          <Eye size={13} strokeWidth={1.6} /> Observer
+                        </button>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                        <EffortControl
+                          value={effort}
+                          options={EFFORT_CHOICES}
+                          onChange={setEffort}
+                          agentLabel="Luca"
+                        />
+                        <Mic size={13} strokeWidth={1.6} />
+                        <Volume2 size={13} strokeWidth={1.6} />
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2166,7 +2490,99 @@ export default function ShellPreviewHarness() {
             )}
           </main>
         </div>
+        {!isMobile ? (
+          <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
+        ) : null}
       </div>
+
+      {/* Real companion inspector cards & Activity popover backed by deterministic preview fixtures */}
+      <Drawer
+        open={previewDrawer !== null}
+        onClose={() => setDrawerAndUrl(null)}
+        showBackdrop={false}
+        placement={
+          isMobile
+            ? 'right'
+            : previewDrawer === 'activity' || previewDrawer === 'timeline'
+              ? 'left-popover'
+              : isWideDesktop
+                ? 'docked-right'
+                : 'right'
+        }
+        portalTargetId={
+          !isMobile && isWideDesktop && previewDrawer !== 'activity' && previewDrawer !== 'timeline'
+            ? 'poly-right-inspector-slot'
+            : undefined
+        }
+        ignoreOutsideSelector={
+          previewDrawer === 'activity' || previewDrawer === 'timeline'
+            ? '[data-guide-id="rail-activity"], [aria-label*="Activity"]'
+            : '.luca-lip-button, .msg-trace-button'
+        }
+        width={
+          isMobile
+            ? undefined
+            : previewDrawer === 'activity' || previewDrawer === 'timeline'
+              ? 412
+              : previewDrawer === 'trace'
+                ? 396
+                : previewDrawer === 'details'
+                  ? 378
+                  : 360
+        }
+        ariaLabel={
+          previewDrawer === 'trace'
+            ? 'Continuity Trace'
+            : previewDrawer === 'details'
+              ? 'Conversation details'
+              : previewDrawer === 'activity'
+                ? 'Luca activity'
+                : previewDrawer === 'timeline'
+                  ? 'Luca timeline'
+                  : 'Observer'
+        }
+      >
+        {previewDrawer === 'trace' && (
+          <ContinuityTraceDrawer
+            previewTrace={PREVIEW_TRACE_BY_TURN[previewTraceTurn]}
+            onCloseOverride={() => setDrawerAndUrl(null)}
+          />
+        )}
+        {previewDrawer === 'details' && (
+          <ThreadDetailDrawer
+            previewData={previewThreadDetailData}
+            onCloseOverride={() => setDrawerAndUrl(null)}
+          />
+        )}
+        {previewDrawer === 'activity' && (
+          <NotificationsDrawer
+            previewAgentName="Luca"
+            previewInitiations={PREVIEW_INITIATIONS}
+            previewActivity={PREVIEW_ACTIVITY_ENTRIES}
+            onCloseOverride={() => setDrawerAndUrl(null)}
+            onOpenFullTimeline={() => setDrawerAndUrl('timeline')}
+            onOpenPreferences={() => {
+              setDrawerAndUrl(null);
+              setScreenAndUrl('settings');
+            }}
+            onOpenThreadOverride={() => setScreenAndUrl('chat-active')}
+          />
+        )}
+        {previewDrawer === 'timeline' && (
+          <ActivityTimelineDrawer
+            previewAgentName="Luca"
+            previewActivity={PREVIEW_ACTIVITY_ENTRIES}
+            onBack={() => setDrawerAndUrl('activity')}
+            onCloseOverride={() => setDrawerAndUrl(null)}
+          />
+        )}
+        {previewDrawer === 'observer' && (
+          <ObserverDrawer
+            previewData={previewObserverData}
+            onCloseOverride={() => setDrawerAndUrl(null)}
+          />
+        )}
+      </Drawer>
 
       {/* Mobile Companion Bottom Bar (<768px) — 3 core places + Portrait when unlocked */}
       {isMobile ? (

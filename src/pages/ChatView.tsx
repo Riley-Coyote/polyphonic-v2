@@ -1729,11 +1729,14 @@ export default function ChatView() {
   /* The Observer well. The chrome lives in `<ObserverWell>` (composer/
      Composer.tsx) so this surface and the DEV harness render the same
      markup; only the turns are ours. */
-  const observerStatus = guardianStreaming
-    ? (guardianStreamingContent ? 'replying\u2026' : 'thinking\u2026')
-    : 'observing your conversation';
-
-  const renderObserverWell = () => (
+  const renderObserverWell = () => {
+    const desktopWell = isDesktopShell;
+    const observerStatus = guardianStreaming
+      ? (guardianStreamingContent
+          ? (desktopWell ? 'Replying\u2026' : 'replying\u2026')
+          : (desktopWell ? 'Thinking\u2026' : 'thinking\u2026'))
+      : (desktopWell ? 'Watching this conversation' : 'observing your conversation');
+    return (
     <ObserverWell
       open={alcoveOpen}
       streaming={guardianStreaming}
@@ -1742,7 +1745,11 @@ export default function ChatView() {
       scrollRef={guardianScrollRef}
     >
       {guardianMessages.length === 0 && !guardianStreaming && (
-        <div className="cmp-well-msg observer">observing your conversation. ask me anything about what you and Luca have been discussing.</div>
+        <div className="cmp-well-msg observer">
+          {desktopWell
+            ? `Watching this conversation. Ask anything about what you and ${currentAgentLabel} have been discussing.`
+            : 'observing your conversation. ask me anything about what you and Luca have been discussing.'}
+        </div>
       )}
       {guardianMessages.map((msg, i) => (
         <div key={i} className={`cmp-well-msg ${msg.role === 'user' ? 'user' : 'observer'}`}>{msg.content}</div>
@@ -1756,7 +1763,8 @@ export default function ChatView() {
         </div>
       )}
     </ObserverWell>
-  );
+    );
+  };
 
   const resolvePermissionMessage = useCallback(async (
     msg: Message,
@@ -3065,10 +3073,15 @@ export default function ChatView() {
           <button
             type="button"
             className="luca-lip-button"
+            data-active={activeDrawer === 'observer' ? 'true' : undefined}
             aria-expanded={activeDrawer === 'observer'}
             aria-label="Observer notes"
             title="Observer"
-            onClick={() => (activeDrawer === 'observer' ? closeDrawer() : openDrawer('observer'))}
+            onClick={() =>
+              activeDrawer === 'observer'
+                ? closeDrawer()
+                : openDrawer('observer', { threadId: currentThreadId ?? undefined })
+            }
           >
             <Eye />
           </button>
@@ -3076,10 +3089,15 @@ export default function ChatView() {
             <button
               type="button"
               className="luca-lip-button"
+              data-active={activeDrawer === 'thread-detail' ? 'true' : undefined}
               aria-expanded={activeDrawer === 'thread-detail'}
               aria-label="Conversation details"
               title="Details"
-              onClick={() => (activeDrawer === 'thread-detail' ? closeDrawer() : openDrawer('thread-detail'))}
+              onClick={() =>
+                activeDrawer === 'thread-detail'
+                  ? closeDrawer()
+                  : openDrawer('thread-detail', { threadId: currentThreadId ?? undefined })
+              }
             >
               <PanelRight />
             </button>
@@ -3088,7 +3106,7 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, hasOlderMessages, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, hasOlderMessages, currentThreadId, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;

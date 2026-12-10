@@ -15,6 +15,7 @@ import {
   DrawerSectionLabel,
 } from '@/components/ui/luca';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
 import {
   useAgentConsultStore,
@@ -72,7 +73,50 @@ function StatusPill({ status }: { status: AgentConsultation['status'] }) {
   );
 }
 
-function ConsultationItem({ consult }: { consult: AgentConsultation }) {
+function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; desktop: boolean }) {
+  if (desktop) {
+    const dotStatus =
+      consult.status === 'completed' ? 'ok' : consult.status === 'failed' ? 'error' : 'queued';
+    const labelText =
+      consult.status === 'pending' ? 'Asking…' : consult.status === 'completed' ? 'Replied' : 'Failed';
+    return (
+      <article className="poly-drawer-card" style={{ gap: 12 }}>
+        <div className="poly-drawer-card__meta">
+          <span>
+            <strong style={{ fontWeight: 560, color: 'hsl(var(--mn-ink) / 0.9)' }}>{agentLabel(consult.from_agent)}</strong>
+            {' → '}
+            <strong style={{ fontWeight: 560, color: 'hsl(var(--mn-ink) / 0.9)' }}>{agentLabel(consult.to_agent)}</strong>
+            {' · '}
+            {formatTime(consult.created_at)}
+          </span>
+          <span className="poly-trace-item-status">
+            <span className={`poly-status-dot poly-status-dot--${dotStatus}`} aria-hidden="true" />
+            <span>{labelText}</span>
+          </span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div className="poly-obs-msg__meta">{agentLabel(consult.from_agent)} asked</div>
+          <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>{consult.question}</p>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 8, borderTop: '0.5px solid hsl(var(--mn-ink) / 0.06)' }}>
+          <div className="poly-obs-msg__meta">
+            {agentLabel(consult.to_agent)} {consult.status === 'pending' ? 'is thinking' : 'replied'}
+          </div>
+          {consult.response ? (
+            <RichBody source={consult.response} className="rich-body--compact" />
+          ) : consult.status === 'failed' ? (
+            <p className="poly-inspector-empty-line" style={{ margin: 0 }}>
+              {consult.error || 'No response captured.'}
+            </p>
+          ) : (
+            <p className="poly-inspector-empty-line" style={{ margin: 0 }}>
+              Waiting for {agentLabel(consult.to_agent)}…
+            </p>
+          )}
+        </div>
+      </article>
+    );
+  }
   return (
     <article
       style={{
@@ -163,6 +207,7 @@ function ConsultationItem({ consult }: { consult: AgentConsultation }) {
 
 export default function AgentDialogueDrawer() {
   const close = useDrawerStore((s) => s.close);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const payload = useDrawerStore((s) => s.payload) as { threadId?: string } | null;
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const threadId = payload?.threadId || currentThreadId;
@@ -194,9 +239,11 @@ export default function AgentDialogueDrawer() {
         ) : (
           <DrawerSection>
             <DrawerSectionLabel>This thread</DrawerSectionLabel>
-            {consultations.map((c) => (
-              <ConsultationItem key={c.id} consult={c} />
-            ))}
+            <div className={isDesktopShell ? 'poly-inspector-notes' : undefined}>
+              {consultations.map((c) => (
+                <ConsultationItem key={c.id} consult={c} desktop={isDesktopShell} />
+              ))}
+            </div>
           </DrawerSection>
         )}
       </DrawerBody>

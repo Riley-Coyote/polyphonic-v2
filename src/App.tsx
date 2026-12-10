@@ -478,8 +478,25 @@ function AppShell({ children }: { children: React.ReactNode }) {
 function DrawerRouter() {
   const active = useDrawerStore((s) => s.active);
   const close = useDrawerStore((s) => s.close);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isMobile = useIsMobile();
+  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return true;
+    return window.matchMedia('(min-width: 1080px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mql = window.matchMedia('(min-width: 1080px)');
+    const sync = () => setIsWideDesktop(mql.matches);
+    sync();
+    mql.addEventListener('change', sync);
+    return () => mql.removeEventListener('change', sync);
+  }, []);
+
   const open = active !== null;
+  const isActivity = active === 'notifications' || active === 'activity-timeline';
+  const useDesktopPlacement = isDesktopShell && !isMobile;
 
   const label =
     active === 'notifications' ? 'Activity'
@@ -492,17 +509,68 @@ function DrawerRouter() {
     : active === 'observer' ? 'Observer'
     : '';
 
-  // Memory detail floats over the page (no backdrop blur) so the graph
-  // behind it remains visible. All other drawers keep the backdrop.
-  const showBackdrop = active !== 'memory-detail' || isMobile;
-  const drawerWidth = active === 'memory-detail' && !isMobile ? 320 : active === 'continuity-trace' && !isMobile ? 460 : undefined;
+  const placement = useDesktopPlacement
+    ? isActivity
+      ? 'left-popover'
+      : isWideDesktop
+        ? 'docked-right'
+        : 'right'
+    : 'right';
+
+  const portalTargetId = placement === 'docked-right' ? 'poly-right-inspector-slot' : undefined;
+  const ignoreOutsideSelector = useDesktopPlacement
+    ? isActivity
+      ? '[data-guide-id="rail-activity"], [aria-label*="Activity"]'
+      : '.luca-lip-pill, .luca-lip-button, [data-drawer-toggle], .msg-trace-button'
+    : undefined;
+
+  // Classic shell: Memory detail floats over the page so the graph stays visible;
+  // other drawers keep the backdrop. Desktop shell: companion cards dock beside
+  // the canvas or float cleanly without dimming/blurring on desktop viewports.
+  const showBackdrop = useDesktopPlacement ? false : active !== 'memory-detail' || isMobile;
+  const drawerWidth = useDesktopPlacement
+    ? active === 'notifications' || active === 'activity-timeline'
+      ? 412
+      : active === 'continuity-trace'
+        ? 396
+        : active === 'thread-detail'
+          ? 378
+          : active === 'observer'
+            ? 360
+            : active === 'agent-dialogue'
+              ? 380
+              : active === 'memory-detail'
+                ? 344
+                : 378
+    : active === 'memory-detail' && !isMobile
+      ? 320
+      : active === 'continuity-trace' && !isMobile
+        ? 460
+        : undefined;
 
   return (
-    <Drawer open={open} onClose={close} ariaLabel={label || 'Drawer'} showBackdrop={showBackdrop} width={drawerWidth}>
+    <Drawer
+      open={open}
+      onClose={close}
+      ariaLabel={label || 'Drawer'}
+      showBackdrop={showBackdrop}
+      width={drawerWidth}
+      placement={placement}
+      portalTargetId={portalTargetId}
+      ignoreOutsideSelector={ignoreOutsideSelector}
+    >
       {active === 'notifications' && <NotificationsDrawer />}
       {active === 'activity-timeline' && <ActivityTimelineDrawer />}
       {active === 'thread-detail' && (
-        <Suspense fallback={<DrawerBody><div className="drawer-loading">Loading thread details…</div></DrawerBody>}>
+        <Suspense
+          fallback={
+            <DrawerBody>
+              <div className="drawer-loading">
+                <BusyMark label="Loading details" delayMs={LOADING_REVEAL_DELAY_MS} />
+              </div>
+            </DrawerBody>
+          }
+        >
           <ThreadDetailDrawer />
         </Suspense>
       )}

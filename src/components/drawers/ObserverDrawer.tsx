@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
 import { useDrawerStore } from '@/stores/drawerStore';
-import { useObserverStore, type ObserverNote } from '@/stores/observerStore';
+import { useObserverStore, type ObserverChatMessage, type ObserverNote } from '@/stores/observerStore';
 import { useAuthStore } from '@/stores/authStore';
-import { DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from '@/components/ui/luca';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { DrawerHeader, DrawerCrumb, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection, DrawerSectionLabel } from '@/components/ui/luca';
 
 const KIND_COLOR: Record<ObserverNote['kind'], string> = {
   concern: 'rgba(192, 132, 65, 0.85)',   // ochre
@@ -23,41 +25,178 @@ function timeAgo(iso: string): string {
   return `${Math.floor(h / 24)}d`;
 }
 
-export default function ObserverDrawer() {
-  const user = useAuthStore((s) => s.user);
-  const close = useDrawerStore((s) => s.close);
-  const payload = useDrawerStore((s) => s.payload) as { threadId?: string } | null;
-  const threadId = payload?.threadId || '';
+export interface ObserverPreviewData {
+  threadId: string;
+  notes: ObserverNote[];
+  chat: ObserverChatMessage[];
+  onTogglePin?: (noteId: string) => void;
+  onAsk?: (question: string) => void;
+}
 
-  const notes = useObserverStore((s) => (threadId ? s.notesByThread[threadId] : undefined)) || [];
-  const chat = useObserverStore((s) => (threadId ? s.chatByThread[threadId] : undefined)) || [];
+export interface ObserverDrawerProps {
+  previewData?: ObserverPreviewData;
+  onCloseOverride?: () => void;
+}
+
+function friendlyNoteKind(kind: ObserverNote['kind']): string {
+  if (kind === 'concern') return 'Check-in';
+  if (kind === 'welfare') return 'Care';
+  if (kind === 'pattern') return 'Pattern';
+  if (kind === 'summary') return 'Summary';
+  return 'Note';
+}
+
+export default function ObserverDrawer({
+  previewData,
+  onCloseOverride,
+}: ObserverDrawerProps = {}) {
+  const user = useAuthStore((s) => s.user);
+  const storeClose = useDrawerStore((s) => s.close);
+  const close = onCloseOverride ?? storeClose;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || previewData !== undefined;
+  const payload = useDrawerStore((s) => s.payload) as { threadId?: string } | null;
+  const threadId = previewData ? previewData.threadId : payload?.threadId || '';
+
+  const storeNotes = useObserverStore((s) => (threadId ? s.notesByThread[threadId] : undefined));
+  const storeChat = useObserverStore((s) => (threadId ? s.chatByThread[threadId] : undefined));
+  const notes = previewData ? previewData.notes : (storeNotes || []);
+  const chat = previewData ? previewData.chat : (storeChat || []);
   const loadThread = useObserverStore((s) => s.loadThread);
   const subscribeThread = useObserverStore((s) => s.subscribeThread);
   const askObserver = useObserverStore((s) => s.askObserver);
-  const asking = useObserverStore((s) => s.asking);
-  const togglePin = useObserverStore((s) => s.togglePin);
+  const storeAsking = useObserverStore((s) => s.asking);
+  const asking = previewData ? false : storeAsking;
+  const storeTogglePin = useObserverStore((s) => s.togglePin);
+  const togglePin = previewData?.onTogglePin ?? storeTogglePin;
 
   const [input, setInput] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!user || !threadId) return;
+    if (previewData || !user || !threadId) return;
     loadThread(user.id, threadId);
     const unsub = subscribeThread(user.id, threadId);
     return unsub;
-  }, [user?.id, threadId, loadThread, subscribeThread]);
+  }, [previewData, user, threadId, loadThread, subscribeThread]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
     if (!text || !threadId || asking) return;
     setInput('');
+    if (previewData?.onAsk) {
+      previewData.onAsk(text);
+      return;
+    }
     const res = await askObserver(threadId, text);
     if (!res.ok && user) {
       // Reload to make sure we have current state
       loadThread(user.id, threadId);
     }
   };
+
+  if (isDesktopShell) {
+    return (
+      <>
+        <DrawerHeader>
+          <div className="drawer-header-col">
+            <DrawerCrumb label={threadId ? 'Watching this thread' : 'Idle'} />
+            <DrawerTitle>Observer</DrawerTitle>
+          </div>
+          <DrawerEscChip />
+          <DrawerCloseBtn onClick={close} ariaLabel="Close Observer" />
+        </DrawerHeader>
+        <DrawerBody>
+          <DrawerSection>
+            <DrawerSectionLabel>NOTES</DrawerSectionLabel>
+            {notes.length === 0 ? (
+              <div className="continuity-trace-empty">
+                No observations yet. Notes will show up here quietly as patterns emerge in this thread.
+              </div>
+            ) : (
+              <div className="poly-obs-notes">
+                {notes.map((n) => (
+                  <div key={n.id} className="poly-obs-note">
+                    <div className="poly-obs-note__head">
+                      <span className="poly-obs-note__kind">
+                        <span className={`poly-status-dot poly-status-dot--${n.kind}`} aria-hidden="true" />
+                        <span>{friendlyNoteKind(n.kind)}</span>
+                        <span style={{ opacity: 0.68, fontWeight: 400 }}>· {timeAgo(n.created_at)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="poly-obs-note__pin"
+                        data-pinned={n.pinned ? 'true' : undefined}
+                        aria-pressed={n.pinned}
+                        onClick={() => togglePin(n.id)}
+                      >
+                        {n.pinned ? 'Pinned' : 'Pin'}
+                      </button>
+                    </div>
+                    <div className="poly-obs-note__body">{n.content}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </DrawerSection>
+
+          <DrawerSection>
+            <DrawerSectionLabel>CONVERSATION</DrawerSectionLabel>
+            <div className="poly-obs-thread">
+              {chat.length === 0 && (
+                <p className="poly-inspector-empty-line" style={{ margin: 0 }}>
+                  {threadId
+                    ? 'Ask the Observer anything about this thread.'
+                    : 'Start a conversation to talk with the Observer about it.'}
+                </p>
+              )}
+              {chat.map((m) => (
+                <div
+                  key={m.id}
+                  className={`poly-obs-msg ${m.role === 'user' ? 'poly-obs-msg--user' : 'poly-obs-msg--observer'}`}
+                >
+                  <div>{m.content}</div>
+                  <span className="poly-obs-msg__meta">
+                    {m.role === 'user' ? 'You' : 'Observer'} · {timeAgo(m.created_at)}
+                  </span>
+                </div>
+              ))}
+              {asking && (
+                <div className="poly-inspector-empty-line">Observer is thinking…</div>
+              )}
+            </div>
+          </DrawerSection>
+        </DrawerBody>
+        <div className="poly-obs-footer">
+          <form onSubmit={handleSubmit} className="poly-obs-composer">
+            <textarea
+              ref={inputRef}
+              className="poly-obs-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSubmit(e as unknown as React.FormEvent);
+                }
+              }}
+              placeholder={threadId ? 'Ask the Observer…' : 'Open a thread to ask…'}
+              rows={1}
+              disabled={asking || !threadId}
+            />
+            <button
+              type="submit"
+              className="poly-obs-send"
+              aria-label="Send message to Observer"
+              disabled={asking || !input.trim() || !threadId}
+            >
+              <ArrowUp size={15} strokeWidth={2.1} aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>

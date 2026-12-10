@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import {
   DrawerHeader,
   DrawerCrumb,
@@ -13,7 +14,9 @@ import {
   EmptyState,
   Pill,
 } from '@/components/ui/luca';
+import { SkeletonBar } from '@/components/shell/LoadingLanguage';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { supabase } from '@/integrations/supabase/client';
 import ActivityTimeline, { activityLogToTimeline } from '@/components/timeline/ActivityTimeline';
@@ -245,18 +248,86 @@ function compactBridge(value: string | undefined): string {
     .trim();
 }
 
+export interface ThreadDetailPreviewData {
+  thread: {
+    id: string;
+    user_id: string;
+    title: string;
+    created_at: string;
+    updated_at: string;
+    pinned: boolean;
+    heat: string;
+    agent_id?: string | null;
+    runtime_mode?: string | null;
+    selected_model?: string | null;
+  };
+  threadNumber?: string;
+  messages: MessageRow[];
+  activity: ActivityRow[];
+  continuity: ContinuityInspectPayload | null;
+  onRename?: (nextTitle: string) => void;
+  onTogglePin?: () => void;
+}
+
+export interface ThreadDetailDrawerProps {
+  previewData?: ThreadDetailPreviewData;
+  onCloseOverride?: () => void;
+}
+
+function ExpandableNoteCard({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = text.length > 175;
+  return (
+    <div className="poly-inspector-note">
+      <p className={`poly-inspector-note__text${isLong && !expanded ? ' poly-inspector-note__text--clamped' : ''}`}>
+        {text}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          className="poly-inspector-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+        >
+          {expanded ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function ContinuityList({
   title,
   items,
   empty,
+  desktop,
 }: {
   title: string;
   items: ContinuityPreviewItem[];
   empty: string;
+  desktop: boolean;
 }) {
   const normalized = (Array.isArray(items) ? items : [])
     .map((item) => continuityItemToText(item))
     .filter((text) => text && text.length > 0);
+
+  if (desktop) {
+    return (
+      <div className="poly-inspector-group">
+        <div className="poly-inspector-sublabel">{title}</div>
+        {normalized.length > 0 ? (
+          <div className="poly-inspector-notes">
+            {normalized.slice(0, 4).map((text, index) => (
+              <ExpandableNoteCard key={`${title}-${index}`} text={text} />
+            ))}
+          </div>
+        ) : (
+          <div className="poly-inspector-empty-line">{empty}</div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'grid', gap: 7 }}>
       <div style={{ color: 'var(--text-ghost)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{title}</div>
@@ -275,27 +346,64 @@ function ContinuityList({
   );
 }
 
-export default function ThreadDetailDrawer() {
-  const close = useDrawerStore((s) => s.close);
+function friendlyParticipantRole(participant: ParticipantSummary, runtimeMode: string): string {
+  const modelName = participant.model ? getChatModelLabel(participant.model) : null;
+  if (runtimeMode === 'classic' && participant.id.startsWith('model:')) {
+    return modelName ? `Model · ${modelName}` : 'Model';
+  }
+  const normalized = participant.id.toLowerCase();
+  const base =
+    normalized === 'luca'
+      ? 'Resident'
+      : normalized === 'guardian' || normalized === 'observer'
+        ? 'Observer'
+        : 'Agent';
+  return modelName ? `${base} · ${modelName}` : base;
+}
+
+function friendlyDiagnosticStatus(status: ContinuityDiagnosticRow['status']): string {
+  if (status === 'ok') return 'Ready';
+  if (status === 'error') return 'Unavailable';
+  if (status === 'skipped') return 'Skipped';
+  return 'Empty';
+}
+
+export default function ThreadDetailDrawer({
+  previewData,
+  onCloseOverride,
+}: ThreadDetailDrawerProps = {}) {
+  const storeClose = useDrawerStore((s) => s.close);
+  const close = onCloseOverride ?? storeClose;
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || previewData !== undefined;
   const payload = useDrawerStore((s) => s.payload) as ThreadDetailPayload | null;
-  const threadId = payload?.threadId;
+  const threadId = previewData ? previewData.thread.id : payload?.threadId;
 
   const threads = useThreadStore((s) => s.threads);
   const updateThreadTitle = useThreadStore((s) => s.updateThreadTitle);
   const updateThreadPinned = useThreadStore((s) => s.updateThreadPinned);
 
-  const thread = useMemo(() => threads.find((t) => t.id === threadId) || null, [threads, threadId]);
+  const thread = useMemo(
+    () => (previewData ? previewData.thread : threads.find((t) => t.id === threadId) || null),
+    [previewData, threads, threadId],
+  );
 
-  const [messageRows, setMessageRows] = useState<MessageRow[]>([]);
-  const [activityRows, setActivityRows] = useState<ActivityRow[]>([]);
+  const [messageRows, setMessageRows] = useState<MessageRow[]>(previewData?.messages ?? []);
+  const [activityRows, setActivityRows] = useState<ActivityRow[]>(previewData?.activity ?? []);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [continuity, setContinuity] = useState<ContinuityInspectPayload | null>(null);
+  const [loading, setLoading] = useState(!previewData);
+  const [continuity, setContinuity] = useState<ContinuityInspectPayload | null>(previewData?.continuity ?? null);
   const [continuityLoading, setContinuityLoading] = useState(false);
   const [continuityError, setContinuityError] = useState<string | null>(null);
+  const [healthOpen, setHealthOpen] = useState(false);
 
   const loadContinuity = useCallback(async () => {
+    if (previewData) {
+      setContinuity(previewData.continuity);
+      setContinuityError(null);
+      setContinuityLoading(false);
+      return;
+    }
     if (!threadId) return;
     setContinuityLoading(true);
     setContinuityError(null);
@@ -311,9 +419,16 @@ export default function ThreadDetailDrawer() {
     } finally {
       setContinuityLoading(false);
     }
-  }, [threadId]);
+  }, [previewData, threadId]);
 
   useEffect(() => {
+    if (previewData) {
+      setMessageRows(previewData.messages);
+      setActivityRows(previewData.activity);
+      setContinuity(previewData.continuity);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     async function load() {
       if (!threadId || !thread?.user_id) return;
@@ -353,14 +468,14 @@ export default function ThreadDetailDrawer() {
     }
     load();
     return () => { cancelled = true; };
-  }, [threadId, thread?.user_id]);
+  }, [previewData, threadId, thread?.user_id]);
 
   useEffect(() => {
     void loadContinuity();
   }, [loadContinuity]);
 
   useEffect(() => {
-    if (!threadId || !thread?.user_id) return;
+    if (previewData || !threadId || !thread?.user_id) return;
     const channel = supabase
       .channel(`thread-drawer-${threadId}`)
       .on(
@@ -394,7 +509,7 @@ export default function ThreadDetailDrawer() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [threadId, thread?.user_id]);
+  }, [previewData, threadId, thread?.user_id]);
 
   useEffect(() => {
     if (!renaming) setRenameDraft(thread?.title || '');
@@ -417,8 +532,26 @@ export default function ThreadDetailDrawer() {
     );
   }
 
-  const threadNumber = computeThreadNumber(threads, thread.id);
-  const timelineRows = activityLogToTimeline(activityRows);
+  const threadNumber = previewData?.threadNumber ?? computeThreadNumber(threads, thread.id);
+  const timelineRows = activityLogToTimeline(
+    isDesktopShell
+      ? activityRows.map((row) => ({
+          ...row,
+          source:
+            row.source === 'mnemos_consolidate'
+              ? 'Memory'
+              : row.source === 'group-room'
+                ? 'Group room'
+                : row.source === 'quiet_hour'
+                  ? 'Quiet hour'
+                  : row.source === 'autonomous'
+                    ? 'On its own'
+                    : row.source === 'luca'
+                      ? 'Luca'
+                      : row.source,
+        }))
+      : activityRows,
+  );
   const turns = messageRows.length;
   const tokens = messageRows.reduce((sum, message) => sum + (message.tokens_used ?? 0), 0);
   const primaryModel = [...messageRows].reverse().find((message) => message.model)?.model ?? null;
@@ -441,7 +574,11 @@ export default function ThreadDetailDrawer() {
   const commitRename = async () => {
     const v = renameDraft.trim();
     if (v && v !== thread.title) {
-      await updateThreadTitle(thread.id, v);
+      if (previewData?.onRename) {
+        previewData.onRename(v);
+      } else {
+        await updateThreadTitle(thread.id, v);
+      }
     }
     setRenaming(false);
   };
@@ -452,6 +589,10 @@ export default function ThreadDetailDrawer() {
   };
 
   const togglePin = async () => {
+    if (previewData?.onTogglePin) {
+      previewData.onTogglePin();
+      return;
+    }
     await updateThreadPinned(thread.id, !thread.pinned);
   };
 
@@ -499,7 +640,7 @@ export default function ThreadDetailDrawer() {
           )}
         </div>
         <DrawerEscChip />
-        <DrawerCloseBtn onClick={close} />
+        <DrawerCloseBtn onClick={close} ariaLabel="Close conversation details" />
       </DrawerHeader>
       <DrawerBody>
         <DrawerSection>
@@ -509,8 +650,16 @@ export default function ThreadDetailDrawer() {
             <div className="meta-kv__row"><span className="meta-kv__k">updated</span><span className="meta-kv__v">{absTime(thread.updated_at)} · {relativeTime(thread.updated_at)}</span></div>
             <div className="meta-kv__row"><span className="meta-kv__k">turns</span><span className="meta-kv__v">{loading ? '—' : turns}</span></div>
             <div className="meta-kv__row"><span className="meta-kv__k">tokens</span><span className="meta-kv__v">{loading ? '—' : tokens?.toLocaleString() ?? '0'}</span></div>
-            <div className="meta-kv__row"><span className="meta-kv__k">model</span><span className="meta-kv__v">{primaryModel || '—'}</span></div>
-            <div className="meta-kv__row"><span className="meta-kv__k">heat</span><span className="meta-kv__v">{thread.heat}</span></div>
+            <div className="meta-kv__row">
+              <span className="meta-kv__k">model</span>
+              <span className="meta-kv__v" title={primaryModel || undefined}>
+                {primaryModel ? (isDesktopShell ? getChatModelLabel(primaryModel) : primaryModel) : '—'}
+              </span>
+            </div>
+            <div className="meta-kv__row">
+              <span className="meta-kv__k">heat</span>
+              <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{thread.heat}</span>
+            </div>
           </div>
         </DrawerSection>
 
@@ -522,7 +671,9 @@ export default function ThreadDetailDrawer() {
                 <div className={`participant__avatar${agentAvatarClass(participant.id)}`}>{participantInitial(participant)}</div>
                 <div className="participant__body">
                   <div className="participant__name">{participant.label}</div>
-                  <div className="participant__role">{participant.role}</div>
+                  <div className="participant__role" title={participant.model || undefined}>
+                    {isDesktopShell ? friendlyParticipantRole(participant, runtimeMode) : participant.role}
+                  </div>
                 </div>
                 <div className="participant__stats">
                   <span>{formatCount(participant.turns, 'turn')}</span>
@@ -536,7 +687,14 @@ export default function ThreadDetailDrawer() {
         <DrawerSection>
           <DrawerSectionLabel>CONTINUITY</DrawerSectionLabel>
           {continuityLoading ? (
-            <EmptyState text="Loading continuity..." />
+            isDesktopShell ? (
+              <div className="poly-trace-skeleton-stack">
+                <SkeletonBar style={{ width: '100%', height: 92, borderRadius: 10 }} />
+                <SkeletonBar style={{ width: '100%', height: 68, borderRadius: 10 }} />
+              </div>
+            ) : (
+              <EmptyState text="Loading continuity..." />
+            )
           ) : continuityError ? (
             <div style={{ display: 'grid', gap: 10 }}>
               <p style={{ color: 'var(--danger, #ff6b6b)', fontSize: 12, margin: 0 }}>{continuityError}</p>
@@ -545,24 +703,38 @@ export default function ThreadDetailDrawer() {
           ) : !continuityHasSignal ? (
             <EmptyState text="No continuity signal loaded for this thread yet." />
           ) : (
-            <div style={{ display: 'grid', gap: 16 }}>
+            <div className={isDesktopShell ? 'poly-inspector-stack' : undefined} style={isDesktopShell ? undefined : { display: 'grid', gap: 16 }}>
               <div className="meta-kv">
-                <div className="meta-kv__row"><span className="meta-kv__k">mode</span><span className="meta-kv__v">{continuity?.runtime_mode || '—'}</span></div>
-                <div className="meta-kv__row"><span className="meta-kv__k">memory</span><span className="meta-kv__v">{continuity?.memory_enabled === false ? 'off' : 'on'}</span></div>
+                <div className="meta-kv__row">
+                  <span className="meta-kv__k">mode</span>
+                  <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{continuity?.runtime_mode || '—'}</span>
+                </div>
+                <div className="meta-kv__row">
+                  <span className="meta-kv__k">memory</span>
+                  <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{continuity?.memory_enabled === false ? 'off' : 'on'}</span>
+                </div>
                 <div className="meta-kv__row"><span className="meta-kv__k">updated</span><span className="meta-kv__v">{continuity?.generated_at ? absTime(continuity.generated_at) : '—'}</span></div>
               </div>
 
               {bridgeText && (
-                <div style={{ color: 'var(--text-soft)', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                <div
+                  className={isDesktopShell ? 'poly-inspector-bridge' : undefined}
+                  style={isDesktopShell ? undefined : { color: 'var(--text-soft)', fontSize: 12, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}
+                >
                   {bridgeText}
                 </div>
               )}
 
               {degradedLayers.length > 0 && (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  <div style={{ color: 'var(--danger, #ff6b6b)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Degraded</div>
+                <div className={isDesktopShell ? 'poly-inspector-group' : undefined} style={isDesktopShell ? undefined : { display: 'grid', gap: 6 }}>
+                  <div
+                    className={isDesktopShell ? 'poly-inspector-sublabel' : undefined}
+                    style={{ color: isDesktopShell ? '#d25555' : 'var(--danger, #ff6b6b)', ...(isDesktopShell ? {} : { fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }) }}
+                  >
+                    Degraded
+                  </div>
                   {degradedLayers.map((diagnostic) => (
-                    <div key={diagnostic.layer} style={{ color: 'var(--text-soft)', fontSize: 12 }}>
+                    <div key={diagnostic.layer} className={isDesktopShell ? 'poly-inspector-note' : undefined} style={isDesktopShell ? undefined : { color: 'var(--text-soft)', fontSize: 12 }}>
                       {layerLabel(diagnostic.layer)}{diagnostic.message ? ` · ${diagnostic.message}` : ''}
                     </div>
                   ))}
@@ -572,33 +744,72 @@ export default function ThreadDetailDrawer() {
               <ContinuityList
                 title={`Hypomnema · ${continuity?.hypomnema?.rendered ?? 0}`}
                 items={Array.isArray(continuity?.hypomnema?.items) ? continuity!.hypomnema!.items : []}
-                empty="No interior thread loaded."
+                empty="No interior notes loaded."
+                desktop={isDesktopShell}
               />
               <ContinuityList
                 title={`Reliable memory · ${Array.isArray(continuity?.functional_memory) ? continuity!.functional_memory!.length : 0}`}
                 items={Array.isArray(continuity?.functional_memory) ? continuity!.functional_memory! : []}
                 empty="No reliable memories matched this thread."
+                desktop={isDesktopShell}
               />
               <ContinuityList
                 title={`Mnemos · ${Array.isArray(continuity?.mnemos) ? continuity!.mnemos!.length : 0}`}
                 items={Array.isArray(continuity?.mnemos) ? continuity!.mnemos! : []}
-                empty="No associative traces matched this focus."
+                empty="No associative memories matched this focus."
+                desktop={isDesktopShell}
               />
 
               {continuity?.diagnostics && continuity.diagnostics.length > 0 && (
-                <div style={{ display: 'grid', gap: 6 }}>
-                  <div style={{ color: 'var(--text-ghost)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Layer health</div>
-                  <div style={{ display: 'grid', gap: 5 }}>
-                    {continuity.diagnostics.map((diagnostic) => (
-                      <div key={diagnostic.layer} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12 }}>
-                        <span style={{ color: 'var(--text-soft)' }}>{layerLabel(diagnostic.layer)}</span>
-                        <span style={{ color: continuityStatusColor(diagnostic.status) }}>
-                          {diagnostic.status}{diagnostic.rendered != null ? ` · ${diagnostic.rendered}` : ''}
-                        </span>
+                isDesktopShell ? (
+                  <div className="poly-inspector-group">
+                    <button
+                      type="button"
+                      className="poly-health-toggle"
+                      aria-expanded={healthOpen}
+                      onClick={() => setHealthOpen((prev) => !prev)}
+                    >
+                      <span>Layer health</span>
+                      <ChevronRight
+                        size={14}
+                        strokeWidth={1.75}
+                        className="poly-chevron"
+                        data-open={healthOpen ? 'true' : undefined}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {healthOpen && (
+                      <div className="poly-health-list">
+                        {continuity.diagnostics.map((diagnostic) => (
+                          <div key={diagnostic.layer} className="poly-health-row">
+                            <span className="poly-health-name">{layerLabel(diagnostic.layer)}</span>
+                            <span className="poly-health-status">
+                              <span className={`poly-status-dot poly-status-dot--${diagnostic.status}`} aria-hidden="true" />
+                              <span>
+                                {friendlyDiagnosticStatus(diagnostic.status)}
+                                {diagnostic.rendered != null ? ` · ${diagnostic.rendered}` : ''}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
-                </div>
+                ) : (
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <div style={{ color: 'var(--text-ghost)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Layer health</div>
+                    <div style={{ display: 'grid', gap: 5 }}>
+                      {continuity.diagnostics.map((diagnostic) => (
+                        <div key={diagnostic.layer} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12 }}>
+                          <span style={{ color: 'var(--text-soft)' }}>{layerLabel(diagnostic.layer)}</span>
+                          <span style={{ color: continuityStatusColor(diagnostic.status) }}>
+                            {diagnostic.status}{diagnostic.rendered != null ? ` · ${diagnostic.rendered}` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )
               )}
             </div>
           )}
@@ -619,9 +830,11 @@ export default function ThreadDetailDrawer() {
           {thread.pinned ? 'Unpin' : 'Pin'}
         </Pill>
         <Pill variant="ghost" size="xs" onClick={exportJSON}>Export</Pill>
-        <Pill variant="ghost" size="xs" onClick={() => { void loadContinuity(); }}>Refresh continuity</Pill>
         <DrawerFooterSep />
-        <Pill variant="ghost" size="xs" onClick={close}>Close</Pill>
+        <Pill variant="ghost" size="xs" onClick={() => { void loadContinuity(); }}>Refresh continuity</Pill>
+        {!isDesktopShell && (
+          <Pill variant="ghost" size="xs" onClick={close}>Close</Pill>
+        )}
       </DrawerFooter>
     </>
   );

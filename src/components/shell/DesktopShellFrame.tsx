@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
+import '@/styles/shell-drawers.css';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore } from '@/stores/shellStore';
 import { ShellBackdrop } from './ShellBackdrop';
@@ -195,6 +196,9 @@ export function DesktopShellFrame({
             {children}
           </main>
         </div>
+        {!isMobile ? (
+          <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
+        ) : null}
       </div>
 
       {isMobile ? mobileFooter : null}
