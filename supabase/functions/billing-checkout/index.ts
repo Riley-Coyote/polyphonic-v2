@@ -132,7 +132,9 @@ async function createCheckout(token: string) {
     metadata,
     ...(recurring ? { subscription_data: { metadata } } : {}),
     ...(!recurring ? { payment_intent_data: { description: productDescription } } : {}),
-  } as Stripe.Checkout.SessionCreateParams);
+  } as Stripe.Checkout.SessionCreateParams, {
+    idempotencyKey: `polyphonic_billing_intent_${intent.id}`,
+  });
 
   const { error } = await db().from("billing_checkout_intents")
     .update({ stripe_session_id: session.id }).eq("id", intent.id).is("stripe_session_id", null);
