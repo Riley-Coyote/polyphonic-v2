@@ -64,6 +64,20 @@
       "when": 1796905500372,
       "tag": "0008_billing_lifecycle_safeguards",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796939399732,
+      "tag": "0009_billing_founders_and_upgrades",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796939561252,
+      "tag": "0010_account_credit_chat",
+      "breakpoints": true
     }
   ]
 }

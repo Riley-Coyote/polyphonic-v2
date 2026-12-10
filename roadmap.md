@@ -35,8 +35,13 @@
 - [x] Verify signed-in checkout, desktop/mobile layout and focused tests.
 
 ## Billing and account audit
-- [ ] Audit product catalog, authentication, account updates, checkout, fulfillment, entitlements and renewal against current code and deployed rules.
+- [x] Audit product catalog, authentication, account updates, checkout, fulfillment, entitlements and renewal against current code and deployed rules.
 - [ ] Clarify unresolved business policies and document the corrective plan.
 - [ ] Implement verified gaps with regression coverage and deploy affected functions.
 - [ ] Verify signed-in preview purchase and account readback; provide test-card and lifecycle testing steps.
 - [ ] Enable real payments after owner completes Stripe activation; blocked on Stripe onboarding.
+- [ ] Configure immediate prorated upgrades, next-renewal downgrades, and cancellation access through the paid period end.
+- [ ] Add platform-funded ordinary web chat using the shared wallet and existing usage charges, preserving existing API-key conversations.
+- [x] Keep refunds owner-reviewed through Stripe, without an automatic refund button.
+- [ ] Restrict founding-offer allocation to real live iMessage accounts, excluding test and web accounts.
+- [ ] Grant the full allowance difference once after successful upgrade payment; Plus to Pro adds 550 credits.

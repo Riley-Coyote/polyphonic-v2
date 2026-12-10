@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createStripeClient, type StripeEnv } from "./stripe.ts";
+import { PRICE_CATALOG } from "./imessage-billing.ts";
+import { upgradeCreditDifference } from "./billing-lifecycle.ts";
 
 // Stripe moved subscription/period fields between API versions; support both wire shapes.
 export function invoiceSubscriptionId(invoice: any): string | undefined {
@@ -41,7 +43,29 @@ export async function reconcileBillingSubscription(db: SupabaseClient, environme
   }
   const invoice = subscription.latest_invoice;
   if (walletId && invoice && typeof invoice !== "string" && invoice.status === "paid") {
-    // Prorated plan updates need the owner's explicit credit policy; never treat them as a full new allowance.
+    if (invoice.billing_reason === "subscription_update") {
+      const allowances = { previous: 0, next: 0 };
+      let previousFound = false;
+      let nextFound = false;
+      for (const line of invoice.lines.data) {
+        if (!line.parent?.subscription_item_details?.proration) continue;
+        const rawPrice = line.pricing?.price_details?.price;
+        const price = typeof rawPrice === "string" ? await stripe.prices.retrieve(rawPrice) : rawPrice;
+        const key = price?.lookup_key ?? price?.metadata?.lovable_external_id;
+        const catalog = key && key in PRICE_CATALOG ? PRICE_CATALOG[key as keyof typeof PRICE_CATALOG] : undefined;
+        if (!catalog || catalog.kind !== "plan") continue;
+        if (line.amount < 0) { allowances.previous = catalog.credits; previousFound = true; }
+        if (line.amount > 0) { allowances.next = catalog.credits; nextFound = true; }
+      }
+      const delta = upgradeCreditDifference(allowances.previous, allowances.next);
+      if (previousFound && nextFound && delta > 0) {
+        const { error } = await db.rpc("billing_grant_upgrade", {
+          p_wallet_id: walletId, p_environment: environment, p_subscription_id: subscription.id,
+          p_invoice_id: invoice.id, p_credits: delta, p_price_id: priceId,
+        });
+        if (error) throw error;
+      }
+    }
     const lines = invoice.lines.data.filter(line => !line.parent?.subscription_item_details?.proration);
     const line = lines.find(line => line.parent?.subscription_item_details?.subscription_item === item.id)
       ?? lines.find(line => line.pricing?.price_details?.price === item.price.id);

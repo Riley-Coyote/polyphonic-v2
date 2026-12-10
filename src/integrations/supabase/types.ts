@@ -1284,6 +1284,74 @@ export type Database = {
           },
         ]
       }
+      billing_credit_turns: {
+        Row: {
+          cost: number
+          created_at: string
+          environment: string
+          id: string
+          input: string
+          model: string
+          reserved_until: string
+          response: string | null
+          status: string
+          thread_id: string
+          user_id: string
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          cost: number
+          created_at?: string
+          environment: string
+          id: string
+          input: string
+          model: string
+          reserved_until?: string
+          response?: string | null
+          status?: string
+          thread_id: string
+          user_id: string
+          wallet_id: string
+        }
+        Update: {
+          cost?: number
+          created_at?: string
+          environment?: string
+          id?: string
+          input?: string
+          model?: string
+          reserved_until?: string
+          response?: string | null
+          status?: string
+          thread_id?: string
+          user_id?: string
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_credit_turns_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_credit_turns_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_credit_turns_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "billing_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_events: {
         Row: {
           environment: string
@@ -1400,6 +1468,7 @@ export type Database = {
           current_period_start: string | null
           environment: string
           founding_byok_free: boolean
+          founding_imessage_position: number | null
           founding_position: number
           id: string
           merged_into: string | null
@@ -1426,6 +1495,7 @@ export type Database = {
           current_period_start?: string | null
           environment?: string
           founding_byok_free?: boolean
+          founding_imessage_position?: number | null
           founding_position: number
           id?: string
           merged_into?: string | null
@@ -1451,6 +1521,7 @@ export type Database = {
           current_period_start?: string | null
           environment?: string
           founding_byok_free?: boolean
+          founding_imessage_position?: number | null
           founding_position?: number
           id?: string
           merged_into?: string | null
@@ -5367,6 +5438,7 @@ export type Database = {
           archived: boolean
           continuity_summary: string | null
           created_at: string
+          funding_mode: string
           heat: string
           id: string
           memory_enabled: boolean
@@ -5389,6 +5461,7 @@ export type Database = {
           archived?: boolean
           continuity_summary?: string | null
           created_at?: string
+          funding_mode?: string
           heat?: string
           id?: string
           memory_enabled?: boolean
@@ -5410,6 +5483,7 @@ export type Database = {
           archived?: boolean
           continuity_summary?: string | null
           created_at?: string
+          funding_mode?: string
           heat?: string
           id?: string
           memory_enabled?: boolean
@@ -5788,6 +5862,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      billing_complete_web_turn: {
+        Args: { p_response: string; p_turn_id: string; p_user_id: string }
+        Returns: Json
+      }
       billing_debit: {
         Args: {
           p_allow_floor_zero: boolean
@@ -5850,6 +5928,17 @@ export type Database = {
         }
         Returns: undefined
       }
+      billing_grant_upgrade: {
+        Args: {
+          p_credits: number
+          p_environment: string
+          p_invoice_id: string
+          p_price_id: string
+          p_subscription_id: string
+          p_wallet_id: string
+        }
+        Returns: undefined
+      }
       billing_merge_wallet: {
         Args: { p_source_wallet_id: string; p_user_id: string }
         Returns: string
@@ -5873,6 +5962,17 @@ export type Database = {
       billing_reserve_subscription_checkout: {
         Args: { p_environment: string; p_intent_id: string }
         Returns: undefined
+      }
+      billing_reserve_web_turn: {
+        Args: {
+          p_environment: string
+          p_input: string
+          p_model: string
+          p_thread_id: string
+          p_turn_id: string
+          p_user_id: string
+        }
+        Returns: Json
       }
       billing_user_id_by_email: { Args: { p_email: string }; Returns: string }
       can_manage_group_room: {

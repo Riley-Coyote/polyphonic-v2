@@ -1,5 +1,9 @@
 export type PaymentEnvironment = "sandbox" | "live";
 
+export function upgradeCreditDifference(previous: number, next: number): number {
+  return Math.max(0, next - previous);
+}
+
 const APP_ORIGINS = new Set(["https://polyphonic.chat", "https://www.polyphonic.chat", "https://polyphonic-v2.lovable.app"]);
 const PREVIEW_ORIGIN = "https://id-preview--483efe7e-e882-4d1d-8f74-8b9b0098170f.lovable.app";
 

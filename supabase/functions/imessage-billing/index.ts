@@ -13,6 +13,7 @@ import {
 } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
 import { canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
+import { billingPortalConfiguration } from "../_shared/billing-portal.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -162,6 +163,7 @@ async function handle(body: BillingBody) {
       const portal = await stripe.billingPortal.sessions.create({
         customer: wallet.stripe_customer_id,
         return_url: `${BILLING_APP_URL}/billing/return?portal=1`,
+        configuration: await billingPortalConfiguration(body.environment),
       });
       return json({ ok: true, portal_url: portal.url });
     }

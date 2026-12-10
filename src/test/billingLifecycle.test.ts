@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { billingReturnOrigin, billingPortalReturn, canPurchaseTopups, hasExistingSubscription, receiptState } from "../../supabase/functions/_shared/billing-lifecycle";
+import { billingReturnOrigin, billingPortalReturn, canPurchaseTopups, hasExistingSubscription, receiptState, upgradeCreditDifference } from "../../supabase/functions/_shared/billing-lifecycle";
+import { PORTAL_POLICY } from "../../supabase/functions/_shared/billing-portal-policy";
 
 describe("billing lifecycle safeguards", () => {
+  it("grants the full 550-credit difference for a paid Plus-to-Pro upgrade", () => {
+    expect(upgradeCreditDifference(300, 850)).toBe(550);
+    expect(upgradeCreditDifference(850, 300)).toBe(0);
+  });
+  it("invoices upgrades immediately and schedules decreasing-price downgrades", () => {
+    expect(PORTAL_POLICY.subscription_update.proration_behavior).toBe("always_invoice");
+    expect(PORTAL_POLICY.subscription_update.schedule_at_period_end.conditions).toEqual([{ type: "decreasing_item_amount" }]);
+  });
+  it("cancels renewal only at the paid period end", () => {
+    expect(PORTAL_POLICY.subscription_cancel.mode).toBe("at_period_end");
+    expect(PORTAL_POLICY.subscription_cancel.proration_behavior).toBe("none");
+  });
   it("keeps test checkout in preview but never sends live checkout to localhost", () => {
     expect(billingReturnOrigin("http://localhost:8080/billing/return", "sandbox")).toBe("http://localhost:8080");
     expect(() => billingReturnOrigin("http://localhost:8080", "live")).toThrow("invalid_return_origin");
