@@ -187,3 +187,9 @@ project_id = "kknchdnrujzheulqzowv"
 
 [functions.payments-webhook]
 verify_jwt = false
+
+[functions.imessage-billing]
+verify_jwt = false
+
+[functions.billing-checkout]
+verify_jwt = false

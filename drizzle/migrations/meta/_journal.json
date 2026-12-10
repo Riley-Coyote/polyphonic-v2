@@ -29,6 +29,13 @@
       "when": 1796875358180,
       "tag": "0003_create_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796879143062,
+      "tag": "0004_imessage_billing_wallets",
+      "breakpoints": true
     }
   ]
 }

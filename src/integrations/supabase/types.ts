@@ -1221,6 +1221,241 @@ export type Database = {
         }
         Relationships: []
       }
+      billing_checkout_intents: {
+        Row: {
+          account_link_required: boolean
+          completed_at: string | null
+          created_at: string
+          environment: string
+          expires_at: string
+          id: string
+          kind: string
+          price_id: string
+          status: string
+          stripe_session_id: string | null
+          token_hash: string
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_link_required?: boolean
+          completed_at?: string | null
+          created_at?: string
+          environment: string
+          expires_at: string
+          id?: string
+          kind: string
+          price_id: string
+          status?: string
+          stripe_session_id?: string | null
+          token_hash: string
+          wallet_id: string
+        }
+        Update: {
+          account_link_required?: boolean
+          completed_at?: string | null
+          created_at?: string
+          environment?: string
+          expires_at?: string
+          id?: string
+          kind?: string
+          price_id?: string
+          status?: string
+          stripe_session_id?: string | null
+          token_hash?: string
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_checkout_intents_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "billing_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_events: {
+        Row: {
+          environment: string
+          event_type: string
+          external_tx_id: string
+          processed_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          environment: string
+          event_type: string
+          external_tx_id: string
+          processed_at?: string
+        }
+        Update: {
+          environment?: string
+          event_type?: string
+          external_tx_id?: string
+          processed_at?: string
+        }
+        Relationships: []
+      }
+      billing_identities: {
+        Row: {
+          created_at: string
+          environment: string
+          id: string
+          imessage_account_id: string
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          id?: string
+          imessage_account_id: string
+          wallet_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          id?: string
+          imessage_account_id?: string
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_identities_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "billing_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_ledger: {
+        Row: {
+          breakdown: NonNullable<Json>
+          created_at: string
+          credits: number
+          entry_kind: string
+          external_tx_id: string | null
+          id: string
+          monthly_delta: number
+          payment_source: string
+          topup_delta: number
+          turn_id: string | null
+          wallet_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          breakdown?: NonNullable<Json>
+          created_at?: string
+          credits: number
+          entry_kind: string
+          external_tx_id?: string | null
+          id?: string
+          monthly_delta?: number
+          payment_source?: string
+          topup_delta?: number
+          turn_id?: string | null
+          wallet_id: string
+        }
+        Update: {
+          breakdown?: NonNullable<Json>
+          created_at?: string
+          credits?: number
+          entry_kind?: string
+          external_tx_id?: string | null
+          id?: string
+          monthly_delta?: number
+          payment_source?: string
+          topup_delta?: number
+          turn_id?: string | null
+          wallet_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_ledger_wallet_id_fkey"
+            columns: ["wallet_id"]
+            isOneToOne: false
+            referencedRelation: "billing_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_wallets: {
+        Row: {
+          byok_source: string
+          cancel_at_period_end: boolean
+          created_at: string
+          current_period_end: string | null
+          current_period_start: string | null
+          environment: string
+          founding_byok_free: boolean
+          founding_position: number
+          id: string
+          merged_into: string | null
+          monthly_balance: number
+          next_credit_grant_at: string | null
+          plan: string
+          status: string
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          topup_balance: number
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          byok_source?: string
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string | null
+          environment?: string
+          founding_byok_free?: boolean
+          founding_position: number
+          id?: string
+          merged_into?: string | null
+          monthly_balance?: number
+          next_credit_grant_at?: string | null
+          plan?: string
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          topup_balance?: number
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          byok_source?: string
+          cancel_at_period_end?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string | null
+          environment?: string
+          founding_byok_free?: boolean
+          founding_position?: number
+          id?: string
+          merged_into?: string | null
+          monthly_balance?: number
+          next_credit_grant_at?: string | null
+          plan?: string
+          status?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          topup_balance?: number
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_wallets_merged_into_fkey"
+            columns: ["merged_into"]
+            isOneToOne: false
+            referencedRelation: "billing_wallets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       chat_attachment_quotas: {
         Row: {
           quota_bytes: number
@@ -5517,6 +5752,80 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      billing_apply_subscription: {
+        Args: {
+          p_cancel_at_period_end: boolean
+          p_customer_id: string
+          p_environment: string
+          p_event_id: string
+          p_period_end: string
+          p_period_start: string
+          p_price_id: string
+          p_status: string
+          p_subscription_id: string
+          p_wallet_id: string
+        }
+        Returns: undefined
+      }
+      billing_debit: {
+        Args: {
+          p_allow_floor_zero: boolean
+          p_breakdown?: Json
+          p_cost: number
+          p_environment: string
+          p_imessage_account_id: string
+          p_turn_id: string
+        }
+        Returns: {
+          already_charged: boolean
+          charged: number
+          low_balance: boolean
+          ok: boolean
+          remaining_balance: number
+        }[]
+      }
+      billing_entitlement: {
+        Args: {
+          p_environment: string
+          p_imessage_account_id: string
+          p_user_id?: string
+        }
+        Returns: {
+          byok_allowed: boolean
+          byok_source: string
+          default_model: string
+          drops_allowed: boolean
+          founding_byok_free: boolean
+          monthly_balance: number
+          ok: boolean
+          plan: string
+          status: string
+          topup_balance: number
+          total_balance: number
+        }[]
+      }
+      billing_find_or_create_wallet: {
+        Args: { p_environment: string; p_imessage_account_id: string }
+        Returns: string
+      }
+      billing_fulfill_topup: {
+        Args: {
+          p_environment: string
+          p_event_id: string
+          p_price_id: string
+          p_wallet_id: string
+        }
+        Returns: undefined
+      }
+      billing_merge_wallet: {
+        Args: { p_source_wallet_id: string; p_user_id: string }
+        Returns: string
+      }
+      billing_refresh_wallet: {
+        Args: { p_wallet_id: string }
+        Returns: undefined
+      }
+      billing_user_id_by_email: { Args: { p_email: string }; Returns: string }
       can_manage_group_room: {
         Args: { p_room_id: string; p_user_id?: string }
         Returns: boolean

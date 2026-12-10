@@ -42,6 +42,9 @@ const RedeemSuccess = z.object({
   ok: z.literal(true),
   emailHint: z.string().optional(),
   linkedAt: z.string().min(1),
+  imessageAccountId: z.string().regex(IMESSAGE_AGENT_ID_PATTERN).optional(),
+  imessage_account_id: z.string().regex(IMESSAGE_AGENT_ID_PATTERN).optional(),
+  environment: z.enum(["sandbox", "live"]).optional(),
   minds: z.array(LinkedMind).max(50),
 });
 
@@ -132,7 +135,33 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
     return json({ ok: false, reason: "link_save_failed" }, 500);
   }
 
-  return json({ ok: true, linkedAt: redeemed.data.linkedAt, minds: redeemed.data.minds });
+  let billingMerged: boolean | undefined;
+  const imessageAccountId = redeemed.data.imessageAccountId ?? redeemed.data.imessage_account_id;
+  if (imessageAccountId) {
+    const admin = adminClient();
+    const { data: sourceWalletId, error: walletError } = await admin.rpc("billing_find_or_create_wallet", {
+      p_imessage_account_id: imessageAccountId,
+      p_environment: redeemed.data.environment ?? "sandbox",
+    });
+    if (walletError || typeof sourceWalletId !== "string") {
+      console.error("iMessage billing wallet lookup failed");
+      billingMerged = false;
+    } else {
+      const { error: mergeError } = await admin.rpc("billing_merge_wallet", {
+        p_source_wallet_id: sourceWalletId,
+        p_user_id: authData.user.id,
+      });
+      billingMerged = !mergeError;
+      if (mergeError) console.error("iMessage billing wallet merge failed");
+    }
+  }
+
+  return json({
+    ok: true,
+    linkedAt: redeemed.data.linkedAt,
+    minds: redeemed.data.minds,
+    ...(billingMerged === undefined ? {} : { billingMerged }),
+  });
 }
 
 async function handleServerChange(req: Request) {
