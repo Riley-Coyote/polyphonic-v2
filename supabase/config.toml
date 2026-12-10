@@ -184,3 +184,6 @@ project_id = "kknchdnrujzheulqzowv"
 
 [functions.imessage-polyphonic-bridge]
     verify_jwt = false
+
+[functions.payments-webhook]
+verify_jwt = false
