@@ -105,11 +105,10 @@ async function fulfillCheckout(session: any, env: StripeEnv, eventId: string) {
   if (!walletId || !intentId) return;
 
   if (session.metadata?.billingKind === "topup") {
-    const { error } = await db().rpc("billing_fulfill_topup", {
-      p_wallet_id: walletId,
-      p_event_id: eventId,
+    const { error } = await db().rpc("billing_fulfill_checkout_topup", {
+      p_intent_id: intentId,
+      p_session_id: session.id,
       p_environment: env,
-      p_price_id: session.metadata?.priceId,
     });
     if (error) throw error;
   }

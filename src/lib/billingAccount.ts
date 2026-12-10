@@ -153,11 +153,11 @@ export async function fetchBillingSummary(): Promise<BillingAccountSummary> {
   return data;
 }
 
-export async function startBillingCheckout(priceId: BillingPriceId): Promise<{ checkout_path: string }> {
+export async function startBillingCheckout(priceId: BillingPriceId, quantity = 1): Promise<{ checkout_path: string }> {
   const { data, error } = await supabase.functions.invoke<
     { ok: true; checkout_path: string } | { ok: false; reason?: string }
   >("billing-account", {
-    body: { action: "checkout", environment: getStripeEnvironment(), price_id: priceId },
+    body: { action: "checkout", environment: getStripeEnvironment(), price_id: priceId, quantity },
   });
   if (error || !data || !data.ok) {
     const reason = data && "reason" in data ? data.reason : undefined;

@@ -71,7 +71,7 @@ async function resolveWalletCustomer(
 async function intentForToken(token: string) {
   const tokenHash = await sha256Hex(token);
   const { data, error } = await db().from("billing_checkout_intents")
-    .select("id,wallet_id,environment,price_id,kind,status,stripe_session_id,account_link_required,expires_at")
+    .select("id,wallet_id,environment,price_id,kind,status,stripe_session_id,account_link_required,expires_at,quantity")
     .eq("token_hash", tokenHash).maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -123,7 +123,7 @@ async function createCheckout(token: string) {
   };
   const returnUrl = `${BILLING_APP_URL}/billing/return?session_id={CHECKOUT_SESSION_ID}&token=${encodeURIComponent(token)}`;
   const session = await stripe.checkout.sessions.create({
-    line_items: [{ price: stripePrice.id, quantity: 1 }],
+    line_items: [{ price: stripePrice.id, quantity: recurring ? 1 : intent.quantity }],
     mode: recurring ? "subscription" : "payment",
     ui_mode: "embedded_page",
     return_url: returnUrl,

@@ -27,3 +27,9 @@
 - [x] Add embedded browser checkout, phone-only success handling and idempotent Stripe fulfillment.
 - [x] Merge phone-only wallets safely when accounts link; never auto-link an existing account by checkout email.
 - [x] Run focused billing tests and live test-mode checks, then deploy only billing-related functions.
+
+## Premium account & flexible top-ups
+- [x] Redesign the full Account page with polished subscription, balance, plan and activity views.
+- [x] Add adjustable quantities using existing approved top-up prices.
+- [ ] Optional 50-credit increments: waiting on Riley to approve the new price; unused test price only, not exposed in checkout.
+- [x] Verify signed-in checkout, desktop/mobile layout and focused tests.

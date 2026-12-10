@@ -27,7 +27,7 @@ const Environment = z.enum(["sandbox", "live"]);
 const PriceId = z.enum(Object.keys(PRICE_CATALOG) as [BillingPriceId, ...BillingPriceId[]]);
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("summary"), environment: Environment }),
-  z.object({ action: z.literal("checkout"), environment: Environment, price_id: PriceId }),
+  z.object({ action: z.literal("checkout"), environment: Environment, price_id: PriceId, quantity: z.number().int().min(1).max(100).default(1) }),
   z.object({ action: z.literal("portal"), environment: Environment, return_url: z.string().url().optional() }),
 ]);
 
@@ -147,8 +147,9 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
   });
 }
 
-async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId) {
+async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number) {
   const catalog = PRICE_CATALOG[priceId];
+  if (catalog.kind === "plan" && quantity !== 1) return json({ ok: false, reason: "invalid_quantity" }, 400);
   let wallet = await loadUserWallet(userId, environment);
 
   if (catalog.kind === "topup") {
@@ -177,6 +178,7 @@ async function handleCheckout(userId: string, environment: BillingEnvironment, p
     wallet_id: wallet.id,
     environment,
     token_hash: tokenHash,
+    quantity,
     price_id: priceId,
     kind: catalog.kind,
     status: "open",
@@ -228,7 +230,7 @@ Deno.serve(async (req) => {
       return await handleSummary(user.id, parsed.data.environment);
     }
     if (parsed.data.action === "checkout") {
-      return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id);
+      return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity);
     }
     return await handlePortal(user.id, parsed.data.environment, parsed.data.return_url);
   } catch (error) {

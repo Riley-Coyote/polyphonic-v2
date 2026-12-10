@@ -1231,6 +1231,7 @@ export type Database = {
           id: string
           kind: string
           price_id: string
+          quantity: number
           status: string
           stripe_session_id: string | null
           token_hash: string
@@ -1246,6 +1247,7 @@ export type Database = {
           id?: string
           kind: string
           price_id: string
+          quantity?: number
           status?: string
           stripe_session_id?: string | null
           token_hash: string
@@ -1260,6 +1262,7 @@ export type Database = {
           id?: string
           kind?: string
           price_id?: string
+          quantity?: number
           status?: string
           stripe_session_id?: string | null
           token_hash?: string
@@ -5811,6 +5814,14 @@ export type Database = {
       billing_find_or_create_wallet: {
         Args: { p_environment: string; p_imessage_account_id: string }
         Returns: string
+      }
+      billing_fulfill_checkout_topup: {
+        Args: {
+          p_environment: string
+          p_intent_id: string
+          p_session_id: string
+        }
+        Returns: undefined
       }
       billing_fulfill_topup: {
         Args: {
