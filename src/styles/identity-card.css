@@ -78,10 +78,8 @@
   border-radius: var(--idcard-radius);
   transition: transform 640ms cubic-bezier(0.2, 0.85, 0.25, 1);
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.08) inset,
-    0 0 0 0.75px rgb(255 255 255 / 0.13),
-    0 4px 10px rgb(0 0 0 / 0.5),
-    0 20px 44px -14px rgb(0 0 0 / 0.78);
+    0 6px 16px rgb(0 0 0 / 0.72),
+    0 22px 48px -12px rgb(0 0 0 / 0.94);
 }
 
 :root:not(.dark)[data-luca-shell] .poly-idcard__rotor {
@@ -107,7 +105,7 @@
 }
 
 [data-luca-shell] .poly-idcard__face--front {
-  background-color: #08090b;
+  background-color: #060606;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-idcard--wallet .poly-idcard__face--front {
@@ -118,7 +116,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  background-color: #08090b;
+  background-color: #060606;
 }
 
 [data-luca-shell] .poly-idcard__canvas--pixelated {
@@ -126,17 +124,14 @@
   image-rendering: pixelated;
 }
 
-/* Precision chamfer rim */
+/* Subtle physical matte card edge against near-black canvas */
 [data-luca-shell] .poly-idcard__rim {
   position: absolute;
   inset: 0;
   border-radius: var(--idcard-radius);
   pointer-events: none;
   z-index: 4;
-  box-shadow:
-    inset 0 0.75px 0 rgb(255 255 255 / 0.16),
-    inset 0 -0.5px 0 rgb(0 0 0 / 0.45),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 0.75px rgb(255 255 255 / 0.065);
 }
 
 :root:not(.dark)[data-luca-shell] .poly-idcard--wallet .poly-idcard__rim {
@@ -205,8 +200,8 @@
 }
 
 [data-luca-shell] .poly-idcard__face--back-wallet {
-  background-color: #090a0c;
-  box-shadow: inset 0 0 0 0.75px rgb(255 255 255 / 0.1);
+  background-color: #060606;
+  box-shadow: inset 0 0 0 0.75px rgb(255 255 255 / 0.06);
 }
 
 [data-luca-shell] .poly-idcard__face--back-paper {
@@ -322,12 +317,12 @@
 :root:not(.dark)[data-luca-shell] .poly-wcard__layer--lid { display: none; }
 :root:not(.dark)[data-luca-shell] .poly-wcard__layer--tag { display: block; }
 
-/* ── THE LID (Dark Matte Obsidian + Prismatic Foil Deboss) ────────────── */
+/* ── THE LID (Flat Matte Pure Black + Prismatic Foil Deboss) ──────────── */
 [data-luca-shell] .poly-wcard__lid {
   position: relative;
   width: 600px;
   height: 840px;
-  background: #08090b;
+  background: #070707;
   overflow: hidden;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', var(--font-ui), sans-serif;
 }
@@ -335,12 +330,8 @@
 [data-luca-shell] .poly-wcard__lid-top {
   position: absolute;
   inset: 0 0 144px 0;
-  background:
-    radial-gradient(540px 460px at 14% 8%, rgb(255 255 255 / 0.048) 0%, rgb(255 255 255 / 0.012) 48%, transparent 76%),
-    linear-gradient(154deg, #131418 0%, #0c0d10 52%, #08090b 100%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.085),
-    inset 0 -1px 0 rgb(255 255 255 / 0.045);
+  background: #070707;
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.03);
 }
 
 [data-luca-shell] .poly-wcard__lid-top::after,
@@ -348,19 +339,19 @@
   content: '';
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.011'/%3E%3C/svg%3E");
   pointer-events: none;
 }
 
 [data-luca-shell] .poly-wcard__lid-tray {
   position: absolute;
   inset: 696px 0 0 0;
-  background: linear-gradient(180deg, #040506 0%, #090a0c 14%, #08090b 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  background: #040404;
+  box-shadow: none;
 }
 
 [data-luca-shell] .poly-wcard__lid-tray::after {
-  opacity: 0.72;
+  opacity: 0.6;
 }
 
 [data-luca-shell] .poly-wcard__lid-seam {
@@ -369,7 +360,7 @@
   right: 0;
   top: 695px;
   height: 10px;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.065) 0px, rgb(0 0 0 / 0.9) 1.5px, transparent 10px);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.04) 0px, rgb(0 0 0 / 0.96) 1.5px, transparent 10px);
   z-index: 4;
   pointer-events: none;
 }
@@ -391,7 +382,7 @@
   line-height: 1;
   font-weight: 560;
   letter-spacing: -0.036em;
-  color: rgb(236 236 233 / 0.94);
+  color: rgb(242 242 242 / 0.94);
   text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
   white-space: nowrap;
   overflow: hidden;
@@ -421,7 +412,7 @@
   line-height: 1.1;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  color: rgb(236 236 233 / 0.88);
+  color: rgb(242 242 242 / 0.88);
 }
 
 [data-luca-shell] .poly-wcard__creature-stage {
@@ -487,7 +478,7 @@
   font-size: 10px;
   letter-spacing: 0.13em;
   text-transform: uppercase;
-  color: rgb(235 235 232 / 0.72);
+  color: rgb(242 242 242 / 0.68);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -504,7 +495,7 @@
   font-size: 9.2px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgb(235 235 232 / 0.4);
+  color: rgb(242 242 242 / 0.38);
   padding-right: 24px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -538,10 +529,10 @@
   height: 98px;
   padding: 3.5px;
   border-radius: 8px;
-  background: #040405;
+  background: #020202;
   box-shadow:
-    inset 0 2.5px 6px rgb(0 0 0 / 0.96),
-    0 1px 0 rgb(255 255 255 / 0.08);
+    inset 0 2.5px 6px rgb(0 0 0 / 0.98),
+    0 1px 0 rgb(255 255 255 / 0.045);
   z-index: 6;
 }
 
@@ -877,8 +868,8 @@
   padding: 28px 28px 26px;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #0b0c0e 0%, #07080a 100%);
-  color: #f3f4f6;
+  background: #060606;
+  color: #f2f2f2;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', var(--font-ui), sans-serif;
 }
 
@@ -893,8 +884,8 @@
   width: 48px;
   height: 48px;
   border-radius: 10px;
-  background: #141519;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  background: #0c0c0c;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
   padding: 6px;
   flex: none;
   display: grid;
@@ -920,7 +911,7 @@
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.024em;
-  color: #f5f5f7;
+  color: #f2f2f2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -929,14 +920,14 @@
 [data-luca-shell] .poly-wcard__back-handle {
   font-family: var(--font-mono-shell);
   font-size: 12.5px;
-  color: rgb(235 235 245 / 0.5);
+  color: rgb(242 242 242 / 0.48);
 }
 
 [data-luca-shell] .poly-wcard__back-no {
   font-family: var(--font-mono-shell);
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: rgb(235 235 245 / 0.56);
+  color: rgb(242 242 242 / 0.54);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
@@ -946,16 +937,16 @@
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(235 235 245 / 0.46);
+  color: rgb(242 242 242 / 0.44);
   padding: 0 12px 10px;
 }
 
 [data-luca-shell] .poly-wcard__back-group {
   margin: 0;
   flex: 1;
-  background: #15161a;
+  background: #0b0b0b;
   border-radius: 16px;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.075);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.055);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -968,7 +959,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 3px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.075);
+  border-bottom: 1px solid rgb(255 255 255 / 0.055);
   min-height: 0;
 }
 
@@ -980,7 +971,7 @@
   font-size: 12px;
   font-weight: 450;
   line-height: 1.15;
-  color: rgb(235 235 245 / 0.48);
+  color: rgb(242 242 242 / 0.46);
 }
 
 [data-luca-shell] .poly-wcard__back-dd {
@@ -989,7 +980,7 @@
   font-weight: 430;
   line-height: 1.24;
   letter-spacing: -0.008em;
-  color: rgb(245 245 247 / 0.95);
+  color: rgb(242 242 242 / 0.94);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1007,7 +998,7 @@
   word-spacing: 0.16em;
   font-size: 13.6px;
   line-height: 1.4;
-  color: rgb(245 245 247 / 0.88);
+  color: rgb(242 242 242 / 0.86);
 }
 
 [data-luca-shell] .poly-wcard__back-dd--accent {
@@ -1077,7 +1068,7 @@
   padding: 0 8px;
   border-radius: 8px;
   border: none;
-  background: hsl(var(--mn-ink) / 0.055);
+  background: hsl(var(--mn-raised));
   color: hsl(var(--mn-ink) / 0.86);
   font-family: var(--font-ui);
   font-size: 0.71875rem;
@@ -1098,7 +1089,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   [data-luca-shell] .poly-idcard__pill:hover {
-    background: hsl(var(--mn-ink) / 0.1);
+    background: hsl(var(--mn-hover));
     color: hsl(var(--mn-ink));
   }
   :root:not(.dark)[data-luca-shell] .poly-idcard__pill:hover {
@@ -1111,11 +1102,16 @@
 }
 
 [data-luca-shell] .poly-idcard__pill[data-copied="true"] {
-  background: hsl(var(--mn-ink) / 0.12);
+  background: hsl(var(--mn-hover));
   color: hsl(var(--mn-ink));
 }
 
-:root:not(.dark)[data-luca-shell] .poly-idcard__pill {
+[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill {
+  background: hsl(var(--mn-hover));
+}
+
+:root:not(.dark)[data-luca-shell] .poly-idcard__pill,
+:root:not(.dark)[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill {
   background: hsl(var(--mn-ink) / 0.05);
 }
 

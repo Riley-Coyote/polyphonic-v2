@@ -186,9 +186,8 @@ export const LidCardSheet: React.FC<{
         >
           <defs>
             <linearGradient id={`${uid}-db`} x1="0" y1="0" x2={stageW} y2={stageH} gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#101114" />
-              <stop offset="55%" stopColor="#141518" />
-              <stop offset="100%" stopColor="#18191d" />
+              <stop offset="0%" stopColor="#040404" />
+              <stop offset="100%" stopColor="#060606" />
             </linearGradient>
             <linearGradient
               id={`${uid}-foil`}
@@ -226,8 +225,8 @@ export const LidCardSheet: React.FC<{
               y={pad + item.y * cell - wellPad}
               width={cell + wellPad * 2}
               height={cell + wellPad * 2}
-              fill="#020304"
-              fillOpacity="0.94"
+              fill="#000000"
+              fillOpacity="0.98"
             />
           ))}
 
@@ -276,11 +275,11 @@ export const LidCardSheet: React.FC<{
             const Y = pad + ey * cell;
             return (
               <g key={`e-${ex}-${ey}`}>
-                <rect x={X} y={Y} width={cell} height={cell} fill="#0e0f12" />
-                <rect x={X} y={Y} width={cell} height="2" fill="#ffffff" fillOpacity="0.11" />
-                <rect x={X} y={Y} width="2" height={cell} fill="#ffffff" fillOpacity="0.07" />
-                <rect x={X} y={Y + cell - 2} width={cell} height="2" fill="#000000" fillOpacity="0.68" />
-                <rect x={X + cell - 2} y={Y} width="2" height={cell} fill="#000000" fillOpacity="0.55" />
+                <rect x={X} y={Y} width={cell} height={cell} fill="#070707" />
+                <rect x={X} y={Y} width={cell} height="2" fill="#ffffff" fillOpacity="0.065" />
+                <rect x={X} y={Y} width="2" height={cell} fill="#ffffff" fillOpacity="0.04" />
+                <rect x={X} y={Y + cell - 2} width={cell} height="2" fill="#000000" fillOpacity="0.82" />
+                <rect x={X + cell - 2} y={Y} width="2" height={cell} fill="#000000" fillOpacity="0.68" />
               </g>
             );
           })}
@@ -290,13 +289,13 @@ export const LidCardSheet: React.FC<{
       <div className="poly-wcard__lid-meta">
         <span className="poly-wcard__deboss-mark" aria-hidden="true">
           <span className="poly-wcard__deboss-layer poly-wcard__deboss-layer--shadow">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="#060708" />
+            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="#010101" />
           </span>
           <span className="poly-wcard__deboss-layer poly-wcard__deboss-layer--light">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.095)" />
+            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.075)" />
           </span>
           <span className="poly-wcard__deboss-layer">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.045)" />
+            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.032)" />
           </span>
         </span>
         <div className="poly-wcard__seal-info">

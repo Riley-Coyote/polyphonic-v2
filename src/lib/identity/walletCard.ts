@@ -850,7 +850,7 @@ function drawRoundedRectPath(
 function paintPaperGrain(ctx: CanvasRenderingContext2D, w: number, h: number, light: boolean): void {
   let state = light ? 0x51a7c9 : 0x2f81b3;
   ctx.save();
-  ctx.fillStyle = light ? 'rgba(0,0,0,0.022)' : 'rgba(255,255,255,0.024)';
+  ctx.fillStyle = light ? 'rgba(0,0,0,0.022)' : 'rgba(255,255,255,0.009)';
   for (let i = 0; i < 4200; i += 1) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     const x = state % w;
@@ -883,46 +883,31 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const uiFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', 'Inter', sans-serif";
   const monoFont = "'Fragment Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace";
 
-  // Card clip with gentle Wallet-card radius
-  ctx.fillStyle = '#08090b';
+  // Card base — flat matte pure black
+  ctx.fillStyle = '#070707';
   ctx.fillRect(0, 0, W, H);
 
-  // Upper matte obsidian cotton-board lid
-  const topGrad = ctx.createLinearGradient(0, 0, W * 0.72, 696);
-  topGrad.addColorStop(0, '#121316');
-  topGrad.addColorStop(0.52, '#0c0d0f');
-  topGrad.addColorStop(1, '#08090b');
-  ctx.fillStyle = topGrad;
+  // Upper matte pure black cotton-board lid
+  ctx.fillStyle = '#070707';
   ctx.fillRect(0, 0, W, 696);
 
-  const glow = ctx.createRadialGradient(W * 0.14, 56, 0, W * 0.14, 56, 480);
-  glow.addColorStop(0, 'rgba(255,255,255,0.045)');
-  glow.addColorStop(0.48, 'rgba(255,255,255,0.01)');
-  glow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, 696);
-
-  // Lower tray
-  const trayGrad = ctx.createLinearGradient(0, 696, 0, H);
-  trayGrad.addColorStop(0, '#040506');
-  trayGrad.addColorStop(0.14, '#090a0c');
-  trayGrad.addColorStop(1, '#08090b');
-  ctx.fillStyle = trayGrad;
+  // Lower recessed tray
+  ctx.fillStyle = '#040404';
   ctx.fillRect(0, 696, W, H - 696);
 
   paintPaperGrain(ctx, W, H, false);
 
   // Overhang lid lip seam
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
   ctx.fillRect(0, 695, W, 1.2);
   const seamShadow = ctx.createLinearGradient(0, 696.2, 0, 706);
-  seamShadow.addColorStop(0, 'rgba(0,0,0,0.9)');
+  seamShadow.addColorStop(0, 'rgba(0,0,0,0.96)');
   seamShadow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = seamShadow;
   ctx.fillRect(0, 696.2, W, 10);
 
   // Header
-  ctx.fillStyle = 'rgba(235,235,232,0.93)';
+  ctx.fillStyle = 'rgba(242,242,242,0.94)';
   ctx.font = `560 48px ${uiFont}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
@@ -932,7 +917,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   ctx.fillStyle = 'rgba(255,255,255,0.42)';
   ctx.font = `400 10px ${monoFont}`;
   ctx.fillText('NO.', W - 38, 36);
-  ctx.fillStyle = 'rgba(235,235,232,0.88)';
+  ctx.fillStyle = 'rgba(242,242,242,0.88)';
   ctx.font = `500 20px ${uiFont}`;
   ctx.fillText(spec.unitStr, W - 38, 51);
 
@@ -946,16 +931,15 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const active = new Set(c.cells.map((cell) => cellKey(cell.x, cell.y)));
 
   // Deep outer cavity lip
-  ctx.fillStyle = 'rgba(2,3,4,0.94)';
+  ctx.fillStyle = 'rgba(0,0,0,0.98)';
   for (const cell of c.cells) {
     ctx.fillRect(ox + pad + cell.x * s - 1.8, oy + pad + cell.y * s - 1.8, s + 3.6, s + 3.6);
   }
 
-  // Pressed dark floor
+  // Pressed dark matte floor
   const dbGrad = ctx.createLinearGradient(ox, oy, ox + stageW, oy + stageH);
-  dbGrad.addColorStop(0, '#101114');
-  dbGrad.addColorStop(0.55, '#141518');
-  dbGrad.addColorStop(1, '#18191d');
+  dbGrad.addColorStop(0, '#040404');
+  dbGrad.addColorStop(1, '#060606');
   ctx.fillStyle = dbGrad;
   for (const cell of c.cells) {
     ctx.fillRect(ox + pad + cell.x * s, oy + pad + cell.y * s, s + 0.3, s + 0.3);
@@ -1004,31 +988,32 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   for (const [ex, ey] of c.eyeCells) {
     const X = ox + pad + ex * s;
     const Y = oy + pad + ey * s;
-    ctx.fillStyle = '#0e0f12';
+    ctx.fillStyle = '#070707';
     ctx.fillRect(X, Y, s, s);
-    ctx.fillStyle = 'rgba(255,255,255,0.11)';
+    ctx.fillStyle = 'rgba(255,255,255,0.065)';
     ctx.fillRect(X, Y, s, 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
     ctx.fillRect(X, Y, 2, s);
-    ctx.fillStyle = 'rgba(0,0,0,0.68)';
+    ctx.fillStyle = 'rgba(0,0,0,0.82)';
     ctx.fillRect(X, Y + s - 2, s, 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.68)';
     ctx.fillRect(X + s - 2, Y, 2, s);
   }
 
   // Lower lid blind-debossed wordmark
   const brandLayout = layoutPixelWord('MNEMOS LABS', 2.2, 1);
-  drawPixelWordCanvas(ctx, brandLayout, 37.2, 650.2, '#060708');
-  drawPixelWordCanvas(ctx, brandLayout, 38.8, 651.8, 'rgba(255,255,255,0.095)');
-  drawPixelWordCanvas(ctx, brandLayout, 38, 651, 'rgba(255,255,255,0.045)');
+  drawPixelWordCanvas(ctx, brandLayout, 37.2, 650.2, '#010101');
+  drawPixelWordCanvas(ctx, brandLayout, 38.8, 651.8, 'rgba(255,255,255,0.075)');
+  drawPixelWordCanvas(ctx, brandLayout, 38, 651, 'rgba(255,255,255,0.032)');
 
   // Lower lid seal metadata
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(235,235,232,0.72)';
+  ctx.fillStyle = 'rgba(242,242,242,0.68)';
   ctx.font = `400 10px ${monoFont}`;
   ctx.fillText(`SEAL · SEED ${c.seedCode}`, W - 106, 636);
   ctx.fillStyle = 'rgba(255,255,255,0.3)';
   ctx.fillRect(W - 96, 641, 14, 0.85);
-  ctx.fillStyle = 'rgba(235,235,232,0.4)';
+  ctx.fillStyle = 'rgba(242,242,242,0.38)';
   ctx.font = `400 9.4px ${monoFont}`;
   const lidSub =
     spec.sealedMemories > 0
@@ -1066,7 +1051,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const wellY = 716;
   const wellW = W - 72;
   const wellH = 98;
-  ctx.fillStyle = '#040405';
+  ctx.fillStyle = '#020202';
   drawRoundedRectPath(ctx, wellX, wellY, wellW, wellH, 8);
   ctx.fill();
 

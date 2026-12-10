@@ -615,7 +615,7 @@
 }
 
 :root[data-luca-shell] .luca-marks[data-mark-material="plate"] .luca-mark {
-  background: hsl(var(--mn-ink) / calc(0.075 + var(--wet, 0) * 0.03));
+  background: hsl(var(--mn-ink) / calc(0.045 + var(--wet, 0) * 0.025));
   box-shadow: none;
 }
 
@@ -861,7 +861,7 @@
 }
 
 :root[data-luca-shell] .luca-rail-row[data-active="true"][data-static-mark="true"] {
-  background: hsl(var(--mn-ink) / 0.075);
+  background: hsl(var(--mn-raised));
 }
 
 :root[data-luca-shell] .luca-rail-row[data-main="true"] {

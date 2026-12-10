@@ -1602,14 +1602,8 @@ const SAMPLE_TIDE_POOL_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" view
 </svg>`;
 
 const SAMPLE_RINGS_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
-  <defs>
-    <radialGradient id="rg-bg" cx="50%" cy="50%" r="60%">
-      <stop offset="0%" stop-color="#171920"/>
-      <stop offset="100%" stop-color="#0b0c10"/>
-    </radialGradient>
-  </defs>
-  <rect width="640" height="400" fill="url(#rg-bg)"/>
-  <g transform="translate(320 200)" fill="none" stroke="#e9ecf2">
+  <rect width="640" height="400" fill="#0b0b0b"/>
+  <g transform="translate(320 200)" fill="none" stroke="#e8e8e8">
     <circle r="28" stroke-width="1" opacity="0.82"/>
     <circle r="50" stroke-width="0.9" opacity="0.62"/>
     <circle r="76" stroke-width="1.6" opacity="0.92"/>
@@ -1625,14 +1619,13 @@ const SAMPLE_RINGS_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox=
 const SAMPLE_LATTICE_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="lt-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0c0f15"/>
-      <stop offset="55%" stop-color="#121722"/>
-      <stop offset="100%" stop-color="#0a0c11"/>
+      <stop offset="0%" stop-color="#0b0b0b"/>
+      <stop offset="100%" stop-color="#080808"/>
     </linearGradient>
     <radialGradient id="lt-merge" cx="72%" cy="50%" r="28%">
-      <stop offset="0%" stop-color="#dce6f7" stop-opacity="0.24"/>
-      <stop offset="48%" stop-color="#8ca4cc" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#0c0f15" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#f2f2f2" stop-opacity="0.14"/>
+      <stop offset="48%" stop-color="#cccccc" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#0b0b0b" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="640" height="480" fill="url(#lt-bg)"/>
@@ -1679,12 +1672,12 @@ const SAMPLE_LATTICE_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBo
 const SAMPLE_DRIFT_THUMB_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="dr-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#11141c"/>
-      <stop offset="100%" stop-color="#0b0d12"/>
+      <stop offset="0%" stop-color="#0b0b0b"/>
+      <stop offset="100%" stop-color="#090909"/>
     </linearGradient>
     <linearGradient id="dr-fill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#c9d7ee" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#0b0d12" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#f2f2f2" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#090909" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect width="640" height="400" fill="url(#dr-bg)"/>
@@ -1823,7 +1816,7 @@ function buildCadenceSketchOps(): unknown[] {
 }
 
 const SAMPLE_CITIES_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
-  <rect width="640" height="400" fill="#0c0d10"/>
+  <rect width="640" height="400" fill="#0b0b0b"/>
   <line x1="92" y1="204" x2="548" y2="204" stroke="#ecebe8" stroke-opacity="0.12" stroke-width="1"/>
   <g fill="#ecebe8" font-family="ui-monospace, Menlo, monospace" text-anchor="middle">
     <circle cx="152" cy="204" r="3.5"/>
