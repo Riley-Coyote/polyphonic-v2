@@ -1,0 +1,189 @@
+import { supabase } from "@/integrations/supabase/client";
+import { getStripeEnvironment } from "@/lib/stripe";
+
+export type BillingInterval = "month" | "year";
+export type BillingPlanId = "none" | "trial" | "line_pass" | "starter" | "plus" | "pro";
+export type BillingPriceId =
+  | "line_pass_monthly"
+  | "line_pass_yearly"
+  | "starter_monthly"
+  | "starter_yearly"
+  | "plus_monthly"
+  | "plus_yearly"
+  | "pro_monthly"
+  | "pro_yearly"
+  | "topup_150"
+  | "topup_500";
+
+export interface BillingLedgerItem {
+  id: string;
+  entry_kind: "trial_grant" | "monthly_grant" | "topup" | "debit" | "merge";
+  payment_source: "stripe" | "solana_mnemos" | "promo";
+  credits: number;
+  monthly_delta: number;
+  topup_delta: number;
+  breakdown: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface BillingAccountSummary {
+  ok: true;
+  environment: "sandbox" | "live";
+  has_wallet: boolean;
+  plan: BillingPlanId;
+  status: string;
+  monthly_balance: number;
+  topup_balance: number;
+  total_balance: number;
+  founding_byok_free: boolean;
+  byok_source: string;
+  byok_allowed: boolean;
+  current_period_end: string | null;
+  next_credit_grant_at: string | null;
+  cancel_at_period_end: boolean;
+  has_active_subscription: boolean;
+  can_buy_topups: boolean;
+  has_stripe_customer: boolean;
+  default_model: string;
+  ledger: BillingLedgerItem[];
+}
+
+export interface PlanOption {
+  id: Exclude<BillingPlanId, "none" | "trial">;
+  name: string;
+  monthlyPrice: string;
+  yearlyPrice: string;
+  monthlyPriceId: BillingPriceId;
+  yearlyPriceId: BillingPriceId;
+  creditsLabel: string;
+  detail: string;
+}
+
+export const BILLING_PLANS: readonly PlanOption[] = [
+  {
+    id: "line_pass",
+    name: "Line Pass",
+    monthlyPrice: "$5/mo",
+    yearlyPrice: "$49/yr",
+    monthlyPriceId: "line_pass_monthly",
+    yearlyPriceId: "line_pass_yearly",
+    creditsLabel: "Bring your own key",
+    detail: "iMessage line access with your own API key. Unlock top-ups anytime.",
+  },
+  {
+    id: "starter",
+    name: "Starter",
+    monthlyPrice: "$9/mo",
+    yearlyPrice: "$90/yr",
+    monthlyPriceId: "starter_monthly",
+    yearlyPriceId: "starter_yearly",
+    creditsLabel: "120 credits / mo",
+    detail: "Sonnet 5.5 default, Opus 5.5 one tap away. Credits refresh monthly.",
+  },
+  {
+    id: "plus",
+    name: "Plus",
+    monthlyPrice: "$19/mo",
+    yearlyPrice: "$190/yr",
+    monthlyPriceId: "plus_monthly",
+    yearlyPriceId: "plus_yearly",
+    creditsLabel: "300 credits / mo",
+    detail: "More monthly allowance for daily chats, voice, and images.",
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    monthlyPrice: "$49/mo",
+    yearlyPrice: "$490/yr",
+    monthlyPriceId: "pro_monthly",
+    yearlyPriceId: "pro_yearly",
+    creditsLabel: "850 credits / mo",
+    detail: "Opus 5.5 default with our highest monthly allowance.",
+  },
+] as const;
+
+export const TOPUP_PACKS: readonly { id: BillingPriceId; credits: number; price: string }[] = [
+  { id: "topup_150", credits: 150, price: "$10" },
+  { id: "topup_500", credits: 500, price: "$29" },
+] as const;
+
+export function formatPlanLabel(plan: BillingPlanId, foundingByokFree = false): string {
+  if (plan === "line_pass") return "Line Pass";
+  if (plan === "starter") return "Starter";
+  if (plan === "plus") return "Plus";
+  if (plan === "pro") return "Pro";
+  if (plan === "trial") return foundingByokFree ? "Founding 50" : "Trial";
+  return "No plan";
+}
+
+export function formatStatusLabel(status: string, cancelAtPeriodEnd: boolean): string {
+  if (status === "active" && cancelAtPeriodEnd) return "Canceling at period end";
+  if (status === "active") return "Active";
+  if (status === "trialing" || status === "trial") return "Trial";
+  if (status === "past_due") return "Payment past due";
+  if (status === "canceled") return "Canceled";
+  if (status === "unpaid") return "Unpaid";
+  return "Not subscribed";
+}
+
+export function formatLedgerLabel(item: BillingLedgerItem): string {
+  if (item.entry_kind === "trial_grant") return "Starter credits";
+  if (item.entry_kind === "monthly_grant") return "Monthly allowance refresh";
+  if (item.entry_kind === "topup") return "Credit top-up";
+  if (item.entry_kind === "merge") return "Linked wallet merged";
+  const model = typeof item.breakdown?.model === "string" ? item.breakdown.model : null;
+  return model ? `Reply (${model})` : "Message usage";
+}
+
+export function formatBillingDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+export async function fetchBillingSummary(): Promise<BillingAccountSummary> {
+  const { data, error } = await supabase.functions.invoke<BillingAccountSummary | { ok: false; reason?: string }>(
+    "billing-account",
+    { body: { action: "summary", environment: getStripeEnvironment() } },
+  );
+  if (error || !data || !data.ok) {
+    throw new Error("Could not load your subscription and credit balance.");
+  }
+  return data;
+}
+
+export async function startBillingCheckout(priceId: BillingPriceId): Promise<{ checkout_path: string }> {
+  const { data, error } = await supabase.functions.invoke<
+    { ok: true; checkout_path: string } | { ok: false; reason?: string }
+  >("billing-account", {
+    body: { action: "checkout", environment: getStripeEnvironment(), price_id: priceId },
+  });
+  if (error || !data || !data.ok) {
+    const reason = data && "reason" in data ? data.reason : undefined;
+    if (reason === "topup_requires_active_plan") {
+      throw new Error("Top-ups require Line Pass or an active plan.");
+    }
+    if (reason === "use_portal_to_change_plan") {
+      throw new Error("Use Manage subscription to switch plans cleanly.");
+    }
+    throw new Error("Could not start checkout. Please try again.");
+  }
+  return { checkout_path: data.checkout_path };
+}
+
+export async function openBillingPortal(returnUrl?: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke<
+    { ok: true; portal_url: string } | { ok: false; reason?: string }
+  >("billing-account", {
+    body: {
+      action: "portal",
+      environment: getStripeEnvironment(),
+      ...(returnUrl ? { return_url: returnUrl } : {}),
+    },
+  });
+  if (error || !data || !data.ok) {
+    throw new Error("Could not open the billing portal. You need an active or past subscription first.");
+  }
+  return data.portal_url;
+}

@@ -43,6 +43,13 @@
       "when": 1796879459060,
       "tag": "0005_verify_imessage_billing_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796880130636,
+      "tag": "0006_billing_user_wallet_rpc",
+      "breakpoints": true
     }
   ]
 }

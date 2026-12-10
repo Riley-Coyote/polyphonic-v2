@@ -98,6 +98,13 @@ export default function BillingReturnPage() {
             {!linePass && !status?.account_link_required && (
               <p className="consent-meta">Return to your Polyphonic thread whenever you're ready.</p>
             )}
+            {!status?.account_link_required && (
+              <div className="consent-actions" style={{ marginTop: 12 }}>
+                <Link to="/settings/account" className="consent-quiet" style={{ textDecoration: "underline" }}>
+                  View plan &amp; balance in Account Settings
+                </Link>
+              </div>
+            )}
           </AuthCard>
         </div>
       </main>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
@@ -17,6 +17,13 @@ import {
   AgentDot,
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { BillingSection } from '@/components/settings/BillingSection';
+import {
+  fetchBillingSummary,
+  formatPlanLabel,
+  formatStatusLabel,
+  type BillingAccountSummary,
+} from '@/lib/billingAccount';
 
 export default function AccountSettings() {
   const { user, signOut } = useAuthStore();
@@ -26,8 +33,34 @@ export default function AccountSettings() {
   const [signOutError, setSignOutError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [billing, setBilling] = useState<BillingAccountSummary | null>(null);
+  const [billingLoading, setBillingLoading] = useState(true);
+  const [billingError, setBillingError] = useState('');
 
   const time = useClock();
+
+  const loadBilling = useCallback(async () => {
+    setBillingLoading(true);
+    setBillingError('');
+    try {
+      setBilling(await fetchBillingSummary());
+    } catch (err) {
+      setBillingError(err instanceof Error ? err.message : 'Could not load billing.');
+    } finally {
+      setBillingLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user?.id) void loadBilling();
+  }, [user?.id, loadBilling]);
+
+  const planLabel = billing
+    ? formatPlanLabel(billing.plan, billing.founding_byok_free)
+    : billingLoading ? 'Loading…' : 'No plan';
+  const planDesc = billing
+    ? `${formatStatusLabel(billing.status, billing.cancel_at_period_end)} · ${billing.total_balance.toLocaleString()} credits available.`
+    : 'Current subscription tier and credit balance.';
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -98,7 +131,7 @@ export default function AccountSettings() {
         ),
         right: (
           <>
-            <span>pro plan</span>
+            <span>{planLabel.toLowerCase()}</span>
             <span>{time}</span>
           </>
         ),
@@ -131,13 +164,20 @@ export default function AccountSettings() {
           />
           <AccountRow
             label="Plan"
-            description="Current subscription tier. Manage billing in the customer portal."
-            value={<AccountPlanPill label="Pro" />}
+            description={planDesc}
+            value={<AccountPlanPill label={planLabel} />}
           />
         </Section>
 
+        <BillingSection
+          summary={billing}
+          loading={billingLoading}
+          error={billingError}
+          onRefresh={() => void loadBilling()}
+        />
+
         <Section
-          number="02"
+          number="03"
           name="Sessions"
           title="Sign out of this workspace"
           desc="End your session on this device. Your data and connected runtimes are unaffected."
@@ -165,7 +205,7 @@ export default function AccountSettings() {
         </Section>
 
         <Section
-          number="03"
+          number="04"
           name="Destructive"
           title="Delete account"
           desc="Permanently removes your account, all engrams, all paired runtimes, and all connected services. This cannot be undone and we cannot recover deleted data."

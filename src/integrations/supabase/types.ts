@@ -5804,6 +5804,10 @@ export type Database = {
           total_balance: number
         }[]
       }
+      billing_find_or_create_user_wallet: {
+        Args: { p_environment: string; p_user_id: string }
+        Returns: string
+      }
       billing_find_or_create_wallet: {
         Args: { p_environment: string; p_imessage_account_id: string }
         Returns: string

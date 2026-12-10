@@ -193,3 +193,6 @@ verify_jwt = false
 
 [functions.billing-checkout]
 verify_jwt = false
+
+[functions.billing-account]
+verify_jwt = false

@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import {
+  BILLING_PLANS,
+  TOPUP_PACKS,
+  formatLedgerLabel,
+  formatPlanLabel,
+  formatStatusLabel,
+} from "@/lib/billingAccount";
+
+describe("billingAccount catalog and formatting", () => {
+  it("matches the locked subscription tiers and top-up packs", () => {
+    expect(BILLING_PLANS.map((p) => [p.id, p.monthlyPrice, p.yearlyPrice])).toEqual([
+      ["line_pass", "$5/mo", "$49/yr"],
+      ["starter", "$9/mo", "$90/yr"],
+      ["plus", "$19/mo", "$190/yr"],
+      ["pro", "$49/mo", "$490/yr"],
+    ]);
+    expect(TOPUP_PACKS).toEqual([
+      { id: "topup_150", credits: 150, price: "$10" },
+      { id: "topup_500", credits: 500, price: "$29" },
+    ]);
+  });
+
+  it("formats plan and status labels clearly", () => {
+    expect(formatPlanLabel("trial", true)).toBe("Founding 50");
+    expect(formatPlanLabel("trial", false)).toBe("Trial");
+    expect(formatPlanLabel("line_pass")).toBe("Line Pass");
+    expect(formatPlanLabel("none")).toBe("No plan");
+    expect(formatStatusLabel("active", true)).toBe("Canceling at period end");
+    expect(formatStatusLabel("past_due", false)).toBe("Payment past due");
+  });
+
+  it("formats ledger entries for grants, top-ups, and model debits", () => {
+    expect(formatLedgerLabel({
+      id: "1",
+      entry_kind: "debit",
+      payment_source: "promo",
+      credits: 2,
+      monthly_delta: -2,
+      topup_delta: 0,
+      breakdown: { model: "opus-5.5" },
+      created_at: "2026-12-10T00:00:00Z",
+    })).toBe("Reply (opus-5.5)");
+    expect(formatLedgerLabel({
+      id: "2",
+      entry_kind: "topup",
+      payment_source: "stripe",
+      credits: 150,
+      monthly_delta: 0,
+      topup_delta: 150,
+      breakdown: {},
+      created_at: "2026-12-10T00:00:00Z",
+    })).toBe("Credit top-up");
+  });
+});
