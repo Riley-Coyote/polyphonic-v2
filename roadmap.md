@@ -18,3 +18,6 @@
 - [x] Add the isolated five-action bridge with shared-secret authentication and strictly scoped memory access.
 - [x] Test validation, ranking, capture/correction rules, and optional-layer failures.
 - [x] Deploy only imessage-polyphonic-bridge and verify live authentication/method responses.
+
+## Subscriptions
+- [ ] Decide tiers/prices with Riley, then create plans, checkout, plan management, usage limits, iMessage upgrade link
