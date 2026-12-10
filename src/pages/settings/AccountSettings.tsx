@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowUpRight, ChevronRight, LogOut, Settings2, ShieldCheck, Trash2 } from 'lucide-react';
 import { fetchBillingSummary, formatPlanLabel, type BillingAccountSummary } from '@/lib/billingAccount';
 import '@/components/settings/account-premium.css';
+import { AccountSecurityControls } from '@/components/settings/AccountSecurityControls';
 
 export default function AccountSettings() {
   const { user, signOut } = useAuthStore();
@@ -38,6 +39,13 @@ export default function AccountSettings() {
 
   useEffect(() => {
     if (user?.id) void loadBilling();
+  }, [user?.id, loadBilling]);
+
+  useEffect(() => {
+    const refresh = () => { if (user?.id && document.visibilityState === 'visible') void loadBilling(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, [user?.id, loadBilling]);
 
   const planLabel = billing
@@ -108,14 +116,15 @@ export default function AccountSettings() {
           {tab !== 'account' ? <BillingSection summary={billing} loading={billingLoading} error={billingError} onRefresh={() => void loadBilling()} tab={tab} onTabChange={setTab} /> : <>
             <div className="account-heading"><div><h2>Account & security</h2><p>Your sign-in details and account controls.</p></div></div>
             <div className="account-settings-row"><div><h3>Email address</h3><p>{user?.email}</p></div><span className="account-tag"><ShieldCheck size={12} /> Signed in</span></div>
+            <AccountSecurityControls email={user?.email} />
             <div className="account-settings-row"><div><h3>End this session</h3><p>Sign out on this device. Your conversations, memories and connected services stay intact.</p></div><Button variant="outline" className="account-button account-button-muted" disabled={signingOut} onClick={handleSignOut}><LogOut />{signingOut ? 'Signing out…' : 'Sign out'}</Button></div>
             {signOutError && <p className="account-error" role="alert">{signOutError}</p>}
-            <div className="account-settings-row"><div><h3>Delete account</h3><p>Permanently delete your account and associated data. This cannot be undone.</p></div><Button variant="outline" className="account-button text-destructive" disabled={deleting} onClick={() => setShowDeleteConfirm(true)}><Trash2 />{deleting ? 'Deleting…' : 'Delete account'}</Button></div>
+            <div className="account-settings-row"><div><h3>Delete account</h3><p>Permanently delete your account and associated data. Cancel any subscription first. Required financial records may be retained.</p></div><Button variant="outline" className="account-button text-destructive" disabled={deleting} onClick={() => setShowDeleteConfirm(true)}><Trash2 />{deleting ? 'Deleting…' : 'Delete account'}</Button></div>
             {deleteError && <p className="account-error" role="alert">{deleteError}</p>}
           </>}
         </div>
         <footer className="account-footer"><span><ShieldCheck size={13} className="inline mr-2" />Secure payments by Stripe</span><Button variant="link" className="account-button" onClick={() => setTab('account')}>Account & security <ArrowUpRight /></Button></footer>
-        <Dialog open={showDeleteConfirm} onOpenChange={open => { if (!deleting) setShowDeleteConfirm(open); }}><DialogContent><DialogTitle>Delete account?</DialogTitle><DialogDescription>This permanently deletes your account and associated data. This cannot be undone.</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" className="rounded-full" disabled={deleting} onClick={() => setShowDeleteConfirm(false)}>Cancel</Button><Button variant="destructive" className="rounded-full" disabled={deleting} onClick={handleDeleteAccount}>{deleting ? 'Deleting…' : 'Delete permanently'}</Button></div></DialogContent></Dialog>
+        <Dialog open={showDeleteConfirm} onOpenChange={open => { if (!deleting) setShowDeleteConfirm(open); }}><DialogContent><DialogTitle>Delete account?</DialogTitle><DialogDescription>This permanently deletes your account and associated data. Cancel your subscription first so charges cannot continue. Required financial records may be retained.</DialogDescription><div className="flex justify-end gap-3"><Button variant="outline" className="rounded-full" disabled={deleting} onClick={() => setShowDeleteConfirm(false)}>Cancel</Button><Button variant="destructive" className="rounded-full" disabled={deleting} onClick={handleDeleteAccount}>{deleting ? 'Deleting…' : 'Delete permanently'}</Button></div></DialogContent></Dialog>
       </div>
     </SettingsPage>
   );

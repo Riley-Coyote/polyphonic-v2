@@ -1224,6 +1224,7 @@ export type Database = {
       billing_checkout_intents: {
         Row: {
           account_link_required: boolean
+          checkout_origin: string
           completed_at: string | null
           created_at: string
           environment: string
@@ -1232,6 +1233,7 @@ export type Database = {
           kind: string
           price_id: string
           quantity: number
+          return_origin: string
           status: string
           stripe_session_id: string | null
           token_hash: string
@@ -1240,6 +1242,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           account_link_required?: boolean
+          checkout_origin?: string
           completed_at?: string | null
           created_at?: string
           environment: string
@@ -1248,6 +1251,7 @@ export type Database = {
           kind: string
           price_id: string
           quantity?: number
+          return_origin?: string
           status?: string
           stripe_session_id?: string | null
           token_hash: string
@@ -1255,6 +1259,7 @@ export type Database = {
         }
         Update: {
           account_link_required?: boolean
+          checkout_origin?: string
           completed_at?: string | null
           created_at?: string
           environment?: string
@@ -1263,6 +1268,7 @@ export type Database = {
           kind?: string
           price_id?: string
           quantity?: number
+          return_origin?: string
           status?: string
           stripe_session_id?: string | null
           token_hash?: string
@@ -1389,6 +1395,7 @@ export type Database = {
           byok_source: string
           cancel_at_period_end: boolean
           created_at: string
+          credit_cycle_anchor: string | null
           current_period_end: string | null
           current_period_start: string | null
           environment: string
@@ -1398,10 +1405,13 @@ export type Database = {
           merged_into: string | null
           monthly_balance: number
           next_credit_grant_at: string | null
+          paid_through: string | null
           plan: string
           status: string
           stripe_customer_id: string | null
           stripe_subscription_id: string | null
+          subscription_checkout_intent_id: string | null
+          subscription_checkout_reserved_until: string | null
           topup_balance: number
           updated_at: string
           user_id: string | null
@@ -1411,6 +1421,7 @@ export type Database = {
           byok_source?: string
           cancel_at_period_end?: boolean
           created_at?: string
+          credit_cycle_anchor?: string | null
           current_period_end?: string | null
           current_period_start?: string | null
           environment?: string
@@ -1420,10 +1431,13 @@ export type Database = {
           merged_into?: string | null
           monthly_balance?: number
           next_credit_grant_at?: string | null
+          paid_through?: string | null
           plan?: string
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
+          subscription_checkout_intent_id?: string | null
+          subscription_checkout_reserved_until?: string | null
           topup_balance?: number
           updated_at?: string
           user_id?: string | null
@@ -1432,6 +1446,7 @@ export type Database = {
           byok_source?: string
           cancel_at_period_end?: boolean
           created_at?: string
+          credit_cycle_anchor?: string | null
           current_period_end?: string | null
           current_period_start?: string | null
           environment?: string
@@ -1441,10 +1456,13 @@ export type Database = {
           merged_into?: string | null
           monthly_balance?: number
           next_credit_grant_at?: string | null
+          paid_through?: string | null
           plan?: string
           status?: string
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
+          subscription_checkout_intent_id?: string | null
+          subscription_checkout_reserved_until?: string | null
           topup_balance?: number
           updated_at?: string
           user_id?: string | null
@@ -5836,8 +5854,24 @@ export type Database = {
         Args: { p_source_wallet_id: string; p_user_id: string }
         Returns: string
       }
+      billing_record_paid_period: {
+        Args: {
+          p_environment: string
+          p_invoice_id: string
+          p_period_end: string
+          p_period_start: string
+          p_price_id: string
+          p_subscription_id: string
+          p_wallet_id: string
+        }
+        Returns: undefined
+      }
       billing_refresh_wallet: {
         Args: { p_wallet_id: string }
+        Returns: undefined
+      }
+      billing_reserve_subscription_checkout: {
+        Args: { p_environment: string; p_intent_id: string }
         Returns: undefined
       }
       billing_user_id_by_email: { Args: { p_email: string }; Returns: string }

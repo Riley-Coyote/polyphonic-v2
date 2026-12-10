@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
+import { createStripeClient, type StripeEnv, verifyWebhook } from "../_shared/stripe.ts";
+import { invoiceSubscriptionId, reconcileBillingSubscription, reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
 
 // The billing tables are intentionally server-only and are not part of the
 // generated browser Database type. Keep this administrative client untyped.
@@ -9,59 +10,12 @@ function db(): any {
   return _supabase;
 }
 
-function fields(subscription: any) {
-  const item = subscription.items?.data?.[0];
-  const periodStart = item?.current_period_start ?? subscription.current_period_start;
-  const periodEnd = item?.current_period_end ?? subscription.current_period_end;
-  return {
-    product_id: item?.price?.product,
-    price_id: item?.price?.lookup_key || item?.price?.metadata?.lovable_external_id || item?.price?.id,
-    status: subscription.status,
-    current_period_start: periodStart ? new Date(periodStart * 1000).toISOString() : null,
-    current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-    cancel_at_period_end: subscription.cancel_at_period_end || false,
-    updated_at: new Date().toISOString(),
-  };
-}
-
-async function upsertSubscription(subscription: any, env: StripeEnv) {
-  const userId = subscription.metadata?.userId;
-  if (!userId) return;
-  const { error } = await db().from("subscriptions").upsert({
-    user_id: userId,
-    stripe_subscription_id: subscription.id,
-    stripe_customer_id: subscription.customer,
-    environment: env,
-    ...fields(subscription),
-  }, { onConflict: "stripe_subscription_id" });
-  if (error) throw error;
-}
-
-async function syncBillingSubscription(subscription: any, env: StripeEnv, eventId: string, deleted = false) {
-  const walletId = subscription.metadata?.billingWalletId;
-  if (!walletId) return;
-  const subscriptionFields = fields(subscription);
-  const { error } = await db().rpc("billing_apply_subscription", {
-    p_wallet_id: walletId,
-    p_event_id: eventId,
-    p_environment: env,
-    p_subscription_id: subscription.id,
-    p_customer_id: subscription.customer,
-    p_price_id: subscriptionFields.price_id,
-    p_status: deleted ? "canceled" : subscription.status,
-    p_period_start: subscriptionFields.current_period_start,
-    p_period_end: deleted ? new Date().toISOString() : subscriptionFields.current_period_end,
-    p_cancel_at_period_end: subscriptionFields.cancel_at_period_end,
-  });
-  if (error) throw error;
-}
-
-async function provisionPhoneOnlyAccount(session: any) {
+async function provisionPhoneOnlyAccount(session: any, env: StripeEnv) {
   const walletId = session.metadata?.billingWalletId;
   const intentId = session.metadata?.billingIntentId;
   if (!walletId || !intentId) return;
   const { data: wallet, error: walletError } = await db().from("billing_wallets")
-    .select("id,user_id").eq("id", walletId).maybeSingle();
+    .select("id,user_id").eq("id", walletId).eq("environment", env).maybeSingle();
   if (walletError) throw walletError;
   if (!wallet || wallet.user_id) return;
 
@@ -98,54 +52,69 @@ async function provisionPhoneOnlyAccount(session: any) {
   }
 }
 
-async function fulfillCheckout(session: any, env: StripeEnv, eventId: string) {
+async function fulfillCheckout(session: any, env: StripeEnv) {
   if (session.payment_status === "unpaid") return;
   const walletId = session.metadata?.billingWalletId;
   const intentId = session.metadata?.billingIntentId;
   if (!walletId || !intentId) return;
-
-  if (session.metadata?.billingKind === "topup") {
+  const { data: intent, error: intentError } = await db().from("billing_checkout_intents")
+    .select("id,wallet_id,kind,stripe_session_id,status").eq("id", intentId).eq("environment", env).maybeSingle();
+  if (intentError) throw intentError;
+  if (!intent || intent.wallet_id !== walletId || intent.stripe_session_id !== session.id) throw new Error("checkout_intent_mismatch");
+  if (intent.kind === "topup") {
     const { error } = await db().rpc("billing_fulfill_checkout_topup", {
-      p_intent_id: intentId,
-      p_session_id: session.id,
-      p_environment: env,
+      p_intent_id: intentId, p_session_id: session.id, p_environment: env,
     });
     if (error) throw error;
+  } else {
+    await reconcileCheckoutSubscription(db(), env, session);
+    const { data: source, error: sourceError } = await db().from("billing_wallets")
+      .select("id,merged_into").eq("id", walletId).eq("environment", env).single();
+    if (sourceError) throw sourceError;
+    const { data: wallet, error: walletError } = await db().from("billing_wallets")
+      .select("paid_through,stripe_subscription_id").eq("id", source.merged_into ?? source.id).eq("environment", env).single();
+    if (walletError) throw walletError;
+    if (!wallet?.paid_through || !wallet.stripe_subscription_id) throw new Error("subscription_fulfillment_pending");
   }
-  await provisionPhoneOnlyAccount(session);
+  await provisionPhoneOnlyAccount(session, env);
   const { error } = await db().from("billing_checkout_intents").update({
-    status: "complete",
-    completed_at: new Date().toISOString(),
-  }).eq("id", intentId);
+    status: "complete", completed_at: new Date().toISOString(),
+  }).eq("id", intentId).eq("environment", env).eq("stripe_session_id", session.id);
   if (error) throw error;
 }
 
 async function handle(req: Request, env: StripeEnv) {
   const event = await verifyWebhook(req, env);
-  const eventId = (event as unknown as { id?: string }).id;
-  if (!eventId) throw new Error("Stripe event has no id");
-
+  const stripe = createStripeClient(env);
   switch (event.type) {
     case "customer.subscription.created":
     case "customer.subscription.updated":
-      await upsertSubscription(event.data.object, env);
-      await syncBillingSubscription(event.data.object, env, eventId);
+    case "customer.subscription.deleted":
+      // Read canonical Stripe state, not a delayed webhook snapshot.
+      await reconcileBillingSubscription(db(), env, event.data.object.id);
       break;
-    case "customer.subscription.deleted": {
-      const { error } = await db().from("subscriptions")
-        .update({ status: "canceled", updated_at: new Date().toISOString() })
-        .eq("stripe_subscription_id", event.data.object.id).eq("environment", env);
-      if (error) throw error;
-      await syncBillingSubscription(event.data.object, env, eventId, true);
+    case "invoice.paid":
+    case "invoice.payment_failed": {
+      const invoice = await stripe.invoices.retrieve(event.data.object.id);
+      const subscriptionId = invoiceSubscriptionId(invoice);
+      if (subscriptionId) await reconcileBillingSubscription(db(), env, subscriptionId);
       break;
     }
     case "checkout.session.completed":
-    case "checkout.session.async_payment_succeeded":
-      await fulfillCheckout(event.data.object, env, eventId);
+    case "checkout.session.async_payment_succeeded": {
+      const session = await stripe.checkout.sessions.retrieve(event.data.object.id);
+      await fulfillCheckout(session, env);
       break;
+    }
     case "checkout.session.async_payment_failed":
-      console.log("Delayed checkout payment failed; no credits granted");
+    case "checkout.session.expired": {
+      const session = event.data.object;
+      const { error } = await db().from("billing_checkout_intents")
+        .update({ status: event.type.endsWith("expired") ? "expired" : "failed" })
+        .eq("stripe_session_id", session.id).eq("environment", env).neq("status", "complete");
+      if (error) throw error;
       break;
+    }
     default:
       console.log("Unhandled event:", event.type);
   }
@@ -155,7 +124,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const rawEnv = new URL(req.url).searchParams.get("env");
   if (rawEnv !== "sandbox" && rawEnv !== "live") {
-    return new Response(JSON.stringify({ received: true, ignored: "invalid env" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    return new Response("Invalid webhook environment", { status: 400 });
   }
   try {
     await handle(req, rawEnv);

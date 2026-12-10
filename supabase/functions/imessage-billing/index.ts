@@ -12,6 +12,7 @@ import {
   type BillingEnvironment,
 } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
+import { canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -120,16 +121,18 @@ async function handle(body: BillingBody) {
         imessage_account_id: body.imessage_account_id,
         environment: body.environment,
       });
-      if (catalog.kind === "topup" && !access.byok_allowed) {
+      const id = await walletId(body.imessage_account_id, body.environment);
+      const { data: wallet, error: walletError } = await db().from("billing_wallets")
+        .select("plan,status,current_period_end,founding_byok_free,stripe_subscription_id").eq("id", id).eq("environment", body.environment).single();
+      if (walletError) throw walletError;
+      if (catalog.kind === "topup" && !canPurchaseTopups(wallet)) {
         return json({ ok: false, reason: "active_plan_required" }, 409);
       }
-      const paidActive = body.environment && access.plan !== "trial"
-        && ["active", "trialing", "past_due"].includes(access.status);
+      const paidActive = hasExistingSubscription(wallet);
       if (catalog.kind === "plan" && paidActive) {
         return json({ ok: false, reason: "subscription_already_active" }, 409);
       }
 
-      const id = await walletId(body.imessage_account_id, body.environment);
       const token = newCheckoutToken();
       const tokenHash = await sha256Hex(token);
       const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();

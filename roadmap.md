@@ -31,5 +31,12 @@
 ## Premium account & flexible top-ups
 - [x] Redesign the full Account page with polished subscription, balance, plan and activity views.
 - [x] Add adjustable quantities using existing approved top-up prices.
-- [ ] Optional 50-credit increments: waiting on Riley to approve the new price; unused test price only, not exposed in checkout.
+- [x] Keep existing pack pricing; optional 50-credit increments rejected and not exposed in checkout.
 - [x] Verify signed-in checkout, desktop/mobile layout and focused tests.
+
+## Billing and account audit
+- [ ] Audit product catalog, authentication, account updates, checkout, fulfillment, entitlements and renewal against current code and deployed rules.
+- [ ] Clarify unresolved business policies and document the corrective plan.
+- [ ] Implement verified gaps with regression coverage and deploy affected functions.
+- [ ] Verify signed-in preview purchase and account readback; provide test-card and lifecycle testing steps.
+- [ ] Enable real payments after owner completes Stripe activation; blocked on Stripe onboarding.

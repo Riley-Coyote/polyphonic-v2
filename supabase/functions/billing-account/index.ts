@@ -11,6 +11,7 @@ import {
   type BillingPriceId,
 } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
+import { billingPortalReturn, billingReturnOrigin, canPurchaseTopups, hasExistingSubscription } from "../_shared/billing-lifecycle.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -27,7 +28,7 @@ const Environment = z.enum(["sandbox", "live"]);
 const PriceId = z.enum(Object.keys(PRICE_CATALOG) as [BillingPriceId, ...BillingPriceId[]]);
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("summary"), environment: Environment }),
-  z.object({ action: z.literal("checkout"), environment: Environment, price_id: PriceId, quantity: z.number().int().min(1).max(100).default(1) }),
+  z.object({ action: z.literal("checkout"), environment: Environment, price_id: PriceId, quantity: z.number().int().min(1).max(100).default(1), return_origin: z.string().url().optional() }),
   z.object({ action: z.literal("portal"), environment: Environment, return_url: z.string().url().optional() }),
 ]);
 
@@ -48,25 +49,8 @@ interface WalletRow {
   cancel_at_period_end: boolean;
 }
 
-const ACTIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
-const PAID_PLANS = new Set(["line_pass", "starter", "plus", "pro"]);
-
-function hasFuturePeriod(periodEnd: string | null): boolean {
-  return Boolean(periodEnd && new Date(periodEnd).getTime() > Date.now());
-}
-
-function hasActiveStripeSubscription(wallet: WalletRow | null): boolean {
-  if (!wallet?.stripe_subscription_id) return false;
-  return ACTIVE_STATUSES.has(wallet.status);
-}
-
-function canBuyTopups(wallet: WalletRow | null): boolean {
-  if (!wallet) return false;
-  if (wallet.founding_byok_free) return true;
-  if (!PAID_PLANS.has(wallet.plan)) return false;
-  if (ACTIVE_STATUSES.has(wallet.status)) return true;
-  return wallet.status === "canceled" && hasFuturePeriod(wallet.current_period_end);
-}
+const canBuyTopups = canPurchaseTopups;
+const hasActiveStripeSubscription = hasExistingSubscription;
 
 async function loadUserWallet(userId: string, environment: BillingEnvironment): Promise<WalletRow | null> {
   const { data, error } = await db()
@@ -147,7 +131,8 @@ async function handleSummary(userId: string, environment: BillingEnvironment) {
   });
 }
 
-async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number) {
+async function handleCheckout(userId: string, environment: BillingEnvironment, priceId: BillingPriceId, quantity: number, requestedOrigin?: string) {
+  const returnOrigin = billingReturnOrigin(requestedOrigin, environment);
   const catalog = PRICE_CATALOG[priceId];
   if (catalog.kind === "plan" && quantity !== 1) return json({ ok: false, reason: "invalid_quantity" }, 400);
   let wallet = await loadUserWallet(userId, environment);
@@ -183,6 +168,8 @@ async function handleCheckout(userId: string, environment: BillingEnvironment, p
     kind: catalog.kind,
     status: "open",
     expires_at: expiresAt,
+    checkout_origin: "account",
+    return_origin: returnOrigin,
   });
   if (intentError) throw intentError;
 
@@ -200,9 +187,7 @@ async function handlePortal(userId: string, environment: BillingEnvironment, ret
   if (!wallet?.stripe_customer_id) {
     return json({ ok: false, reason: "no_stripe_customer" }, 404);
   }
-  const safeReturn = returnUrl && /^https?:\/\//i.test(returnUrl)
-    ? returnUrl
-    : `${BILLING_APP_URL}/settings/account`;
+  const safeReturn = billingPortalReturn(returnUrl, environment);
   const stripe = createStripeClient(environment);
   const portal = await stripe.billingPortal.sessions.create({
     customer: wallet.stripe_customer_id,
@@ -230,7 +215,7 @@ Deno.serve(async (req) => {
       return await handleSummary(user.id, parsed.data.environment);
     }
     if (parsed.data.action === "checkout") {
-      return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity);
+      return await handleCheckout(user.id, parsed.data.environment, parsed.data.price_id, parsed.data.quantity, parsed.data.return_origin);
     }
     return await handlePortal(user.id, parsed.data.environment, parsed.data.return_url);
   } catch (error) {

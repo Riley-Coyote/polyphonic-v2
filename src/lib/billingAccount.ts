@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getStripeEnvironment } from "@/lib/stripe";
+import { billingErrorReason } from "@/lib/billingErrors";
 
 export type BillingInterval = "month" | "year";
 export type BillingPlanId = "none" | "trial" | "line_pass" | "starter" | "plus" | "pro";
@@ -157,16 +158,17 @@ export async function startBillingCheckout(priceId: BillingPriceId, quantity = 1
   const { data, error } = await supabase.functions.invoke<
     { ok: true; checkout_path: string } | { ok: false; reason?: string }
   >("billing-account", {
-    body: { action: "checkout", environment: getStripeEnvironment(), price_id: priceId, quantity },
+    body: { action: "checkout", environment: getStripeEnvironment(), price_id: priceId, quantity, return_origin: window.location.origin },
   });
   if (error || !data || !data.ok) {
-    const reason = data && "reason" in data ? data.reason : undefined;
+    const reason = await billingErrorReason(error, data);
     if (reason === "topup_requires_active_plan") {
       throw new Error("Top-ups require Line Pass or an active plan.");
     }
     if (reason === "use_portal_to_change_plan") {
       throw new Error("Use Manage subscription to switch plans cleanly.");
     }
+    if (reason === "subscription_checkout_in_progress") throw new Error("Another subscription checkout is open. Finish it, or wait for its link to expire.");
     throw new Error("Could not start checkout. Please try again.");
   }
   return { checkout_path: data.checkout_path };

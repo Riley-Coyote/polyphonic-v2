@@ -57,6 +57,13 @@
       "when": 1796881260928,
       "tag": "0007_billing_topup_quantities",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796905500372,
+      "tag": "0008_billing_lifecycle_safeguards",
+      "breakpoints": true
     }
   ]
 }

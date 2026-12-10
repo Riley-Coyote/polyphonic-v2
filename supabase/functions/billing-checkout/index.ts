@@ -4,6 +4,8 @@ import { z } from "npm:zod@3";
 import type Stripe from "https://esm.sh/stripe@22.0.2";
 import { BILLING_APP_URL, PRICE_CATALOG, sha256Hex, type BillingEnvironment } from "../_shared/imessage-billing.ts";
 import { createStripeClient } from "../_shared/stripe.ts";
+import { billingReturnOrigin, canPurchaseTopups } from "../_shared/billing-lifecycle.ts";
+import { reconcileCheckoutSubscription } from "../_shared/billing-fulfillment.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -71,7 +73,7 @@ async function resolveWalletCustomer(
 async function intentForToken(token: string) {
   const tokenHash = await sha256Hex(token);
   const { data, error } = await db().from("billing_checkout_intents")
-    .select("id,wallet_id,environment,price_id,kind,status,stripe_session_id,account_link_required,expires_at,quantity")
+    .select("id,wallet_id,environment,price_id,kind,status,stripe_session_id,account_link_required,expires_at,quantity,checkout_origin,return_origin")
     .eq("token_hash", tokenHash).maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -86,14 +88,17 @@ async function createCheckout(token: string) {
     return json({ ok: false, reason: "checkout_expired" }, 410);
   }
 
-  const stripe = createStripeClient(intent.environment as BillingEnvironment);
+  if (intent.environment !== "sandbox" && intent.environment !== "live") return json({ ok: false, reason: "invalid_environment" }, 400);
+  const stripe = createStripeClient(intent.environment);
   if (intent.stripe_session_id) {
     const existing = await stripe.checkout.sessions.retrieve(intent.stripe_session_id);
+    if (existing.status === "complete") return json({ ok: false, reason: "checkout_complete" }, 409);
+    if (existing.status === "expired") return json({ ok: false, reason: "checkout_expired" }, 410);
     if (existing.client_secret) return json({ ok: true, clientSecret: existing.client_secret, environment: intent.environment });
   }
 
   const { data: wallet, error: walletError } = await db().from("billing_wallets")
-    .select("id,user_id,stripe_customer_id").eq("id", intent.wallet_id).single();
+    .select("id,user_id,stripe_customer_id,plan,status,current_period_end,founding_byok_free").eq("id", intent.wallet_id).eq("environment", intent.environment).is("merged_into", null).single();
   if (walletError) throw walletError;
   const catalog = PRICE_CATALOG[intent.price_id as keyof typeof PRICE_CATALOG];
   if (!catalog) return json({ ok: false, reason: "unknown_price" }, 400);
@@ -102,7 +107,19 @@ async function createCheckout(token: string) {
   if (!prices.data.length) return json({ ok: false, reason: "price_not_found" }, 404);
   const stripePrice = prices.data[0];
   const recurring = stripePrice.type === "recurring";
+  if (recurring !== (catalog.kind === "plan")) return json({ ok: false, reason: "price_kind_mismatch" }, 400);
+  if (!recurring && !canPurchaseTopups(wallet)) return json({ ok: false, reason: "topup_requires_active_plan" }, 403);
+  if (recurring) {
+    const { error: reserveError } = await db().rpc("billing_reserve_subscription_checkout", { p_intent_id: intent.id, p_environment: intent.environment });
+    if (reserveError) return json({ ok: false, reason: reserveError.message }, 409);
+  }
   const customerId = await resolveWalletCustomer(stripe, wallet);
+  if (recurring) {
+    const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: "all", limit: 100 });
+    if (subscriptions.data.some(subscription => !["canceled", "incomplete_expired"].includes(subscription.status))) {
+      return json({ ok: false, reason: "use_portal_to_change_plan" }, 409);
+    }
+  }
 
   let productDescription: string | undefined;
   if (!recurring) {
@@ -121,18 +138,21 @@ async function createCheckout(token: string) {
     customer_country: "unknown",
     ...(wallet.user_id ? { userId: wallet.user_id } : {}),
   };
-  const returnUrl = `${BILLING_APP_URL}/billing/return?session_id={CHECKOUT_SESSION_ID}&token=${encodeURIComponent(token)}`;
-  const session = await stripe.checkout.sessions.create({
+  const returnOrigin = billingReturnOrigin(intent.return_origin, intent.environment);
+  const returnUrl = `${returnOrigin}/billing/return?session_id={CHECKOUT_SESSION_ID}&token=${encodeURIComponent(token)}`;
+  const sessionParams: Stripe.Checkout.SessionCreateParams & { managed_payments: { enabled: boolean } } = {
     line_items: [{ price: stripePrice.id, quantity: recurring ? 1 : intent.quantity }],
     mode: recurring ? "subscription" : "payment",
     ui_mode: "embedded_page",
     return_url: returnUrl,
     customer: customerId,
     managed_payments: { enabled: true },
+    expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
     metadata,
     ...(recurring ? { subscription_data: { metadata } } : {}),
     ...(!recurring ? { payment_intent_data: { description: productDescription } } : {}),
-  } as Stripe.Checkout.SessionCreateParams, {
+  };
+  const session = await stripe.checkout.sessions.create(sessionParams, {
     idempotencyKey: `polyphonic_billing_intent_${intent.id}`,
   });
 
@@ -148,10 +168,14 @@ async function checkoutStatus(token: string) {
   let paymentStatus = "pending";
   let checkoutStatus = "open";
   if (intent.stripe_session_id) {
-    const stripe = createStripeClient(intent.environment as BillingEnvironment);
+    if (intent.environment !== "sandbox" && intent.environment !== "live") return json({ ok: false, reason: "invalid_environment" }, 400);
+    const stripe = createStripeClient(intent.environment);
     const session = await stripe.checkout.sessions.retrieve(intent.stripe_session_id);
     paymentStatus = session.payment_status;
     checkoutStatus = session.status ?? "open";
+    if (paymentStatus !== "unpaid" && checkoutStatus === "complete" && session.mode === "subscription") {
+      await reconcileCheckoutSubscription(db(), intent.environment, session);
+    }
   }
   return json({
     ok: true,
@@ -161,6 +185,7 @@ async function checkoutStatus(token: string) {
     price_id: intent.price_id,
     kind: intent.kind,
     account_link_required: intent.account_link_required,
+    checkout_origin: intent.checkout_origin,
   });
 }
 

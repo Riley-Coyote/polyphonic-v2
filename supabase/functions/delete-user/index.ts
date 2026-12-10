@@ -9,6 +9,7 @@
 // intent before calling this endpoint.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
+import { createStripeClient } from "../_shared/stripe.ts";
 
 let corsHeaders: Record<string, string> = {
   ...getCorsHeaders(),
@@ -67,6 +68,19 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, supabaseServiceRole, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // Never remove the account while an external subscription can still charge it.
+    const { data: wallets, error: billingError } = await admin.from("billing_wallets")
+      .select("environment,stripe_customer_id").eq("user_id", userId);
+    if (billingError) return jsonResponse({ error: "Could not verify subscriptions before account deletion." }, 503);
+    for (const wallet of wallets ?? []) {
+      if (!wallet.stripe_customer_id) continue;
+      if (wallet.environment !== "sandbox" && wallet.environment !== "live") return jsonResponse({ error: "Billing configuration needs attention before account deletion." }, 409);
+      const subscriptions = await createStripeClient(wallet.environment).subscriptions.list({ customer: wallet.stripe_customer_id, status: "all", limit: 100 });
+      if (subscriptions.data.some(subscription => !["canceled", "incomplete_expired"].includes(subscription.status)) || subscriptions.has_more) {
+        return jsonResponse({ error: "Cancel your subscription in Manage subscription before deleting this account. A scheduled cancellation must finish first." }, 409);
+      }
+    }
 
     const { error: groupCleanupErr } = await admin.rpc("anonymize_group_room_user", {
       p_user_id: userId,

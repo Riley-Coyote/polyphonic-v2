@@ -30,9 +30,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     return () => subscription.unsubscribe();
   },
   signOut: async () => {
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
     resetClientSessionStores();
     set({ session: null, user: null, loading: false });
-    if (error) throw error;
   },
 }));
