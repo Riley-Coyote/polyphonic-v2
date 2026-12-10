@@ -73,6 +73,9 @@
         -moz-osx-font-smoothing: grayscale;
       }
       html.light body { color: #15161b; }
+      html[data-luca-shell], html[data-luca-shell] body {
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', system-ui, sans-serif;
+      }
       html[data-luca-shell].light body { color: #141414; }
       #root { min-height: 100vh; }
 
@@ -100,8 +103,10 @@
         opacity: 0.9;
       }
       html[data-luca-shell] .boot-mark {
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
         font-size: 28px;
-        letter-spacing: -0.025em;
+        font-weight: 600;
+        letter-spacing: -0.028em;
         text-indent: 0;
         text-transform: capitalize;
         margin-bottom: 8px;
@@ -115,9 +120,9 @@
         color: rgba(166, 170, 178, 0.58);
       }
       html[data-luca-shell] .boot-tagline {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
         font-size: 13px;
-        letter-spacing: 0;
+        letter-spacing: -0.006em;
         text-transform: none;
         color: rgba(242, 242, 242, 0.52);
       }

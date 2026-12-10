@@ -16,11 +16,11 @@
  * ========================================================================== */
 
 [data-luca-shell] .poly-mnemos {
-  --mn-sans: var(--font-reading, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
-  --mn-display: 'Inter Tight', var(--font-ui, 'Instrument Sans', 'Inter', sans-serif);
-  --mn-own: 'Newsreader', Georgia, serif;
+  --mn-sans: var(--font-reading, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif);
+  --mn-display: var(--font-display, var(--font-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif));
+  --mn-own: var(--font-display, var(--font-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif));
   --mn-mono: 'JetBrains Mono', var(--font-mono-shell, ui-monospace, Menlo, monospace);
-  --mn-mark-font: 'Silkscreen', ui-monospace, monospace;
+  --mn-mark-font: var(--font-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif);
 
   /* Borderless flat matte tonal plates (matching 01-board-dark.png) */
   --pane: rgb(255 255 255 / 0.025);
@@ -334,13 +334,12 @@
   text-decoration-color: hsl(var(--mn-ink) / 0.6);
 }
 
-/* Mind-authored title voice — Newsreader opsz (NEVER use "serif" in class name) */
+/* Mind-authored title voice — crisp SF Pro display weight */
 [data-luca-shell] .poly-mnemos .t-own {
   font-family: var(--mn-own);
-  font-optical-sizing: auto;
-  font-variation-settings: "opsz" 24;
-  font-weight: 450;
-  letter-spacing: -0.012em;
+  font-style: normal;
+  font-weight: 560;
+  letter-spacing: -0.018em;
   color: var(--ink-1);
 }
 

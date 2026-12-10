@@ -63,13 +63,14 @@
   --mn-place-measure: 40rem;
   --mn-mnemos-measure: 65rem;
 
-  /* Desktop typography voices (self-hosted from public/beta/assets/fonts/) */
-  --font-ui: 'Instrument Sans', 'Instrument Sans Fallback', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-reading: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Native Apple SF Pro typography stack with self-hosted Inter fallback off-Apple */
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', system-ui, sans-serif;
+  --font-reading: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
   --font-mono-shell: 'Fragment Mono', 'Fragment Mono Fallback', 'JetBrains Mono', ui-monospace, monospace;
   --font-instrument: 'Doto', 'Fragment Mono', ui-monospace, monospace;
 
-  /* Unify legacy font aliases onto the crisp modern desktop stack */
+  /* Unify all legacy proportional font aliases onto SF Pro inside desktop shell */
   --font-sans: var(--font-ui);
   --font-grotesque: var(--font-ui);
   --font-serif: var(--font-ui);
@@ -439,15 +440,18 @@ html[data-luca-shell] {
   -moz-osx-font-smoothing: auto;
 }
 
-/* Reading prose uses Inter with cv05 (tailed lowercase l) */
+:root[data-luca-shell] body {
+  font-family: var(--font-ui);
+}
+
+/* Reading prose uses native SF Pro Text (Inter fallback keeps crisp legibility) */
 :root[data-luca-shell] .luca-reading,
 :root[data-luca-shell] .msg-content,
 :root[data-luca-shell] .cmp-input,
 :root[data-luca-shell] .groups-msg__body,
 :root[data-luca-shell] .groups-message__body {
   font-family: var(--font-reading);
-  font-feature-settings: "cv05" 1;
-  letter-spacing: var(--type-body-tracking);
+  letter-spacing: -0.008em;
 }
 
 /* Desktop utility type classes — normal human capitalization */
@@ -589,8 +593,8 @@ html[data-luca-shell] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Eliminate legacy italic serif on headings to match desktop's modern voice.
- * Strictly excludes `.t-own` so Mnemos's Newsreader mind-written titles stay intact. */
+/* Unify headings and any legacy serif classes onto SF Pro (preserving physical Wallet card art;
+ * `.t-own` sets its own SF Pro display weight/tracking in `mnemos-notebook.css`). */
 :root[data-luca-shell] .r2-h1:not(.t-own),
 :root[data-luca-shell] .stream-title:not(.t-own),
 :root[data-luca-shell] .mn-title:not(.t-own),
@@ -602,10 +606,10 @@ html[data-luca-shell] {
 :root[data-luca-shell] .m-stream-name:not(.t-own),
 :root[data-luca-shell] .research-masthead h1:not(.t-own),
 :root[data-luca-shell] .luca-guide-mark:not(.t-own),
-:root[data-luca-shell] [class*="serif"]:not(.t-own) {
-  font-family: var(--font-ui) !important;
+:root[data-luca-shell] [class*="serif"]:not(.t-own):not(.poly-wcard *) {
+  font-family: var(--font-display) !important;
   font-style: normal !important;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.022em;
 }
 
 /* Unified -1px inset focus rings (never clipped by overflow-hidden rails) — zero-blue focus */
