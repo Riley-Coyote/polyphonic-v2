@@ -52,6 +52,11 @@ import {
   type LightPaletteId,
 } from '@/stores/themeStore';
 import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionStore';
+import { useAuthStore } from '@/stores/authStore';
+import { useMobileShellStore } from '@/stores/mobileShellStore';
+import { useProjectStore } from '@/stores/projectStore';
+import { useThreadStore, type Thread } from '@/stores/threadStore';
+import MobileNavDrawer from '@/components/mobile/MobileNavDrawer';
 import { ShellBackdrop } from '@/components/shell/ShellBackdrop';
 import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { AgentFace } from '@/components/shell/AgentFace';
@@ -303,8 +308,83 @@ export default function ShellPreviewHarness() {
     const param = initialParams.get('rail');
     if (param === 'closed') return false;
     if (param === 'open') return true;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return false;
     return readInitialScreen() !== 'chat-split';
   });
+  const mobileDrawerOpen = useMobileShellStore((s) => s.drawerOpen);
+
+  // Sync mobile slide-over drawer with `railOpen` and avoid live unauthenticated
+  // thread/project fetches while previewing `/__dev/shell` at phone width.
+  useEffect(() => {
+    const mobileStore = useMobileShellStore.getState();
+    if (!isMobile) {
+      mobileStore.closeDrawer();
+      return undefined;
+    }
+
+    let restoreLoaders: (() => void) | undefined;
+    if (!useAuthStore.getState().user) {
+      const threadState = useThreadStore.getState();
+      const projectState = useProjectStore.getState();
+      const prevLoadThreads = threadState.loadThreads;
+      const prevLoadProjects = projectState.loadProjects;
+      const prevThreads = threadState.threads;
+      const nowIso = '2026-12-10T09:00:00.000Z';
+      const sampleThreads: Thread[] = prevThreads.length > 0
+        ? prevThreads
+        : [
+            'Field notes — week 49',
+            'Living ink study',
+            'Reading list for winter',
+          ].map((title, idx) => ({
+            id: `preview-thread-${idx + 1}`,
+            user_id: 'preview-user',
+            title,
+            pinned: idx === 0,
+            starred: false,
+            archived: false,
+            heat: 'warm',
+            agent_id: 'luca',
+            primary_agent_id: 'luca',
+            participating_agent_ids: ['luca'],
+            runtime_mode: 'agent',
+            selected_model: null,
+            memory_enabled: true,
+            continuity_summary: null,
+            project_id: null,
+            created_at: nowIso,
+            updated_at: nowIso,
+          }));
+      useThreadStore.setState({ threads: sampleThreads, loadThreads: async () => {} });
+      useProjectStore.setState({ loadProjects: async () => {} });
+      restoreLoaders = () => {
+        useThreadStore.setState({ loadThreads: prevLoadThreads });
+        useProjectStore.setState({ loadProjects: prevLoadProjects });
+      };
+    }
+
+    let rafId: number | null = null;
+    if (initialParams.get('rail') === 'open') {
+      setRailOpen(true);
+      rafId = window.requestAnimationFrame(() => {
+        useMobileShellStore.getState().openDrawer();
+      });
+    } else {
+      setRailOpen(false);
+      mobileStore.closeDrawer();
+    }
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      useMobileShellStore.getState().closeDrawer();
+      restoreLoaders?.();
+    };
+  }, [initialParams, isMobile]);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    setRailOpen(mobileDrawerOpen);
+  }, [isMobile, mobileDrawerOpen]);
   const [draft, setDraft] = useState('');
   const [projectOpen, setProjectOpen] = useState(true);
   const [animaOpen, setAnimaOpen] = useState(true);
@@ -793,7 +873,17 @@ export default function ShellPreviewHarness() {
               type="button"
               className="luca-lip-button poly-mobile-head-btn"
               aria-label="Open navigation menu"
-              onClick={() => setRailOpen((v) => !v)}
+              aria-expanded={mobileDrawerOpen}
+              onClick={() => {
+                const store = useMobileShellStore.getState();
+                if (store.drawerOpen) {
+                  store.closeDrawer();
+                  setRailOpen(false);
+                } else {
+                  store.openDrawer();
+                  setRailOpen(true);
+                }
+              }}
             >
               <PanelLeft />
             </button>
@@ -2106,6 +2196,8 @@ export default function ShellPreviewHarness() {
           })}
         </nav>
       ) : null}
+
+      {isMobile ? <MobileNavDrawer /> : null}
     </div>
   );
 }

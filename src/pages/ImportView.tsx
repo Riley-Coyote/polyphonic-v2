@@ -1,9 +1,10 @@
-import { useRef, useCallback, useState, useEffect } from 'react';
+import { useRef, useCallback, useState, useEffect, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useImportStore, type PipelineStage } from '@/stores/importStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
 import ConnectOpenRouter from '@/components/ConnectOpenRouter';
 import EchoField from '@/components/EchoField';
@@ -49,6 +50,10 @@ const STAGE_ORDER: PipelineStage[] = ['extracting', 'synthesizing', 'profiling',
 export default function ImportView() {
   const user = useAuthStore((s) => s.user);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const sectionLabelStyle: CSSProperties = isDesktopShell
+    ? { fontSize: '0.6875rem', fontWeight: 500, textTransform: 'none', letterSpacing: '0.01em', color: 'hsl(var(--mn-ink-faint))', marginBottom: 16 }
+    : { fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 };
   const navigate = useNavigate();
   const createThread = useThreadStore((s) => s.createThread);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -181,9 +186,25 @@ export default function ImportView() {
         <div style={{ maxWidth: 900, margin: '0 auto' }}>
           <AccountPortabilityPanel />
 
-          <div className="import-companion-card">
+          <div
+            className="import-companion-card"
+            style={
+              isDesktopShell
+                ? { border: 'none', background: 'hsl(var(--mn-raised))', boxShadow: 'none' }
+                : undefined
+            }
+          >
             <div>
-              <div className="import-companion-kicker">companion migration</div>
+              <div
+                className="import-companion-kicker"
+                style={
+                  isDesktopShell
+                    ? { textTransform: 'none', letterSpacing: '0.01em', fontSize: '0.6875rem' }
+                    : undefined
+                }
+              >
+                {isDesktopShell ? 'Companion migration' : 'companion migration'}
+              </div>
               <h2>Bring an existing digital companion into Polyphonic.</h2>
               <p>
                 If you already have a companion somewhere else, start with Luca.
@@ -219,10 +240,16 @@ export default function ImportView() {
             <div style={{ animation: 'viewFadeIn 0.6s var(--ease-out) both' }}>
               <div style={{ textAlign: 'center', marginBottom: 48 }}>
                 <EchoField size={160} particleCount={6000} state="idle" style={{ margin: '0 auto 24px' }} />
-                <h1 style={{ fontSize: 24, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-tertiary)', textTransform: 'lowercase', marginBottom: 12 }}>
-                  import your history
+                <h1
+                  style={
+                    isDesktopShell
+                      ? { fontSize: '1.5rem', fontWeight: 500, letterSpacing: '-0.02em', color: 'hsl(var(--mn-ink))', textTransform: 'none', marginBottom: 12 }
+                      : { fontSize: 24, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-tertiary)', textTransform: 'lowercase', marginBottom: 12 }
+                  }
+                >
+                  {isDesktopShell ? 'Import your history' : 'import your history'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--text-ghost)', maxWidth: 440, margin: '0 auto', lineHeight: 1.6 }}>
+                <p style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, color: 'var(--text-ghost)', maxWidth: 440, margin: '0 auto', lineHeight: 1.6 }}>
                   Upload your conversation exports and let the AI build a deep understanding of who you are. Large datasets are automatically filtered for signal.
                 </p>
               </div>
@@ -234,23 +261,33 @@ export default function ImportView() {
                 onClick={() => fileInputRef.current?.click()}
                 className="cursor-pointer"
                 style={{
-                  border: `1px dashed ${dragOver ? 'var(--border-focus)' : 'var(--border)'}`,
-                  borderRadius: 'var(--radius-md)',
+                  border: isDesktopShell ? 'none' : `1px dashed ${dragOver ? 'var(--border-focus)' : 'var(--border)'}`,
+                  borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
                   padding: '48px 24px',
                   textAlign: 'center',
-                  background: dragOver ? 'var(--bg-surface)' : 'var(--bg-elevated)',
+                  background: isDesktopShell
+                    ? (dragOver ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+                    : (dragOver ? 'var(--bg-surface)' : 'var(--bg-elevated)'),
                   transition: 'all var(--dur-fast) var(--ease-out)',
                   marginBottom: 32,
                 }}
               >
                 <div style={{ fontSize: 32, color: 'var(--text-ghost)', marginBottom: 12, fontWeight: 200 }}>↑</div>
-                <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 8 }}>Drop your export file here</div>
-                <div style={{ fontSize: 12, color: 'var(--text-ghost)' }}>Supports ChatGPT and Claude JSON exports</div>
+                <div style={{ fontSize: isDesktopShell ? '0.875rem' : 14, color: 'var(--text-secondary)', marginBottom: 8 }}>Drop your export file here</div>
+                <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-ghost)' }}>Supports ChatGPT and Claude JSON exports</div>
                 <input ref={fileInputRef} type="file" accept=".json" onChange={handleFileSelect} style={{ display: 'none' }} />
               </div>
 
-              <div style={{ fontSize: 12, color: 'var(--text-ghost)', lineHeight: 1.6, padding: '0 8px' }}>
-                <div style={{ fontWeight: 500, color: 'var(--text-tertiary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: 10 }}>How to export</div>
+              <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-ghost)', lineHeight: 1.6, padding: '0 8px' }}>
+                <div
+                  style={
+                    isDesktopShell
+                      ? { fontWeight: 500, color: 'hsl(var(--mn-ink-muted))', marginBottom: 8, textTransform: 'none', letterSpacing: '0.01em', fontSize: '0.6875rem' }
+                      : { fontWeight: 500, color: 'var(--text-tertiary)', marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.05em', fontSize: 10 }
+                  }
+                >
+                  How to export
+                </div>
                 <div style={{ marginBottom: 6 }}>
                   <span style={{ color: 'var(--text-secondary)' }}>ChatGPT:</span> Settings → Data Controls → Export Data → extract conversations.json from the .zip
                 </div>
@@ -269,10 +306,13 @@ export default function ImportView() {
               borderTop: '1px solid var(--border-subtle)',
               animation: 'viewFadeIn 0.6s var(--ease-out) both',
             }}>
-              <div style={{
-                fontSize: 10, fontWeight: 500, textTransform: 'uppercase',
-                letterSpacing: '0.08em', color: 'var(--text-ghost)', marginBottom: 20,
-              }}>
+              <div
+                style={
+                  isDesktopShell
+                    ? { fontSize: '0.6875rem', fontWeight: 500, textTransform: 'none', letterSpacing: '0.01em', color: 'hsl(var(--mn-ink-faint))', marginBottom: 20 }
+                    : { fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-ghost)', marginBottom: 20 }
+                }
+              >
                 Import History
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
@@ -322,11 +362,11 @@ export default function ImportView() {
                         <div style={{
                           width: 30, height: 30, borderRadius: '50%',
                           background: platformBg,
-                          border: `1px solid ${isActive ? platformColor : 'transparent'}`,
+                          border: isDesktopShell ? 'none' : `1px solid ${isActive ? platformColor : 'transparent'}`,
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 9, fontFamily: 'var(--font-mono)', fontWeight: 600,
+                          fontSize: isDesktopShell ? '0.6875rem' : 9, fontFamily: 'var(--font-mono)', fontWeight: 600,
                           color: platformColor,
-                          letterSpacing: '0.04em',
+                          letterSpacing: isDesktopShell ? '0.01em' : '0.04em',
                           flexShrink: 0,
                           animation: isActive ? 'breathe 2s ease-in-out infinite' : undefined,
                         }}>
@@ -336,15 +376,15 @@ export default function ImportView() {
                         {/* Details */}
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
-                            <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 420 }}>
+                            <span style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, color: 'var(--text-primary)', fontWeight: 420 }}>
                               {dateStr}
                             </span>
-                            <span style={{ fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>
+                            <span style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>
                               {timeStr}
                             </span>
                           </div>
                           <div style={{
-                            fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)',
+                            fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)',
                             letterSpacing: '0.02em', display: 'flex', flexWrap: 'wrap', gap: '2px 12px',
                           }}>
                             {imp.total_conversations != null && (
@@ -360,8 +400,9 @@ export default function ImportView() {
 
                         {/* Status badge */}
                         <div style={{
-                          fontSize: 9, fontFamily: 'var(--font-mono)',
-                          letterSpacing: '0.08em', textTransform: 'uppercase',
+                          fontSize: isDesktopShell ? '0.6875rem' : 9, fontFamily: 'var(--font-mono)',
+                          letterSpacing: isDesktopShell ? '0.01em' : '0.08em',
+                          textTransform: isDesktopShell ? 'none' : 'uppercase',
                           padding: '3px 8px', borderRadius: 999,
                           fontWeight: 500,
                           background: isCompleted ? 'rgba(74, 222, 128, 0.10)'
@@ -374,7 +415,16 @@ export default function ImportView() {
                             : 'var(--text-ghost)',
                           flexShrink: 0,
                         }}>
-                          {isCompleted ? 'completed' : isActive ? formatImportStageLabel(imp.pipeline_stage) : isError ? 'error' : imp.status}
+                          {(() => {
+                            const rawStatus = isCompleted
+                              ? 'completed'
+                              : isActive
+                                ? formatImportStageLabel(imp.pipeline_stage)
+                                : isError
+                                  ? 'error'
+                                  : imp.status;
+                            return isDesktopShell ? capitalizeSentence(rawStatus) : rawStatus;
+                          })()}
                         </div>
                       </div>
                     </div>
@@ -388,10 +438,16 @@ export default function ImportView() {
           {stage === 'filtering' && (
             <div style={{ animation: 'viewFadeIn 0.6s var(--ease-out) both', textAlign: 'center' }}>
               <EchoField size={160} particleCount={8000} state="thinking" style={{ margin: '0 auto 24px' }} />
-              <h2 style={{ fontSize: 18, fontWeight: 300, letterSpacing: '0.08em', color: 'var(--text-secondary)', textTransform: 'lowercase' }}>
-                analyzing conversations
+              <h2
+                style={
+                  isDesktopShell
+                    ? { fontSize: '1.125rem', fontWeight: 500, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))', textTransform: 'none' }
+                    : { fontSize: 18, fontWeight: 300, letterSpacing: '0.08em', color: 'var(--text-secondary)', textTransform: 'lowercase' }
+                }
+              >
+                {isDesktopShell ? 'Analyzing conversations' : 'analyzing conversations'}
               </h2>
-              <div style={{ fontSize: 12, color: 'var(--text-ghost)', marginTop: 8 }}>Scoring for signal quality...</div>
+              <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-ghost)', marginTop: 8 }}>Scoring for signal quality...</div>
             </div>
           )}
 
@@ -400,10 +456,16 @@ export default function ImportView() {
             <div style={{ animation: 'viewFadeIn 0.6s var(--ease-out) both' }}>
               <div style={{ textAlign: 'center', marginBottom: 40 }}>
                 <EchoField size={140} particleCount={6000} state="idle" style={{ margin: '0 auto 24px' }} />
-                <h2 style={{ fontSize: 20, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }}>
-                  ready to analyze
+                <h2
+                  style={
+                    isDesktopShell
+                      ? { fontSize: '1.25rem', fontWeight: 500, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))', textTransform: 'none', marginBottom: 8 }
+                      : { fontSize: 20, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }
+                  }
+                >
+                  {isDesktopShell ? 'Ready to analyze' : 'ready to analyze'}
                 </h2>
-                <div style={{ fontSize: 13, color: 'var(--text-ghost)' }}>{fileName}</div>
+                <div style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, color: 'var(--text-ghost)' }}>{fileName}</div>
               </div>
 
               {/* Filter stats */}
@@ -414,8 +476,16 @@ export default function ImportView() {
               </div>
 
               {/* Breakdown */}
-              <div style={{ padding: '20px 24px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', marginBottom: 32 }}>
-                <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Filtering Summary</div>
+              <div
+                style={{
+                  padding: '20px 24px',
+                  background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                  borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+                  marginBottom: 32,
+                }}
+              >
+                <div style={sectionLabelStyle}>Filtering Summary</div>
                 <div className="flex flex-col gap-2" style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
                   <div className="flex justify-between">
                     <span>Skipped (too short, &lt;6 messages)</span>
@@ -445,9 +515,11 @@ export default function ImportView() {
                   className="cursor-pointer"
                   style={{
                     height: 40, padding: '0 28px',
-                    background: 'var(--bg-surface)', border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-md)', color: 'var(--text-primary)',
-                    fontSize: 13, fontFamily: 'var(--font-sans)', fontWeight: 450,
+                    background: isDesktopShell ? 'hsl(var(--mn-ink))' : 'var(--bg-surface)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                    borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                    color: isDesktopShell ? 'hsl(var(--mn-surface))' : 'var(--text-primary)',
+                    fontSize: isDesktopShell ? '0.8125rem' : 13, fontFamily: 'var(--font-sans)', fontWeight: 500,
                   }}
                 >
                   Begin Analysis
@@ -457,9 +529,11 @@ export default function ImportView() {
                   className="cursor-pointer"
                   style={{
                     height: 40, padding: '0 20px',
-                    background: 'transparent', border: '1px solid var(--border-subtle)',
-                    borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)',
-                    fontSize: 13, fontFamily: 'var(--font-sans)',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'transparent',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                    borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                    color: 'var(--text-tertiary)',
+                    fontSize: isDesktopShell ? '0.8125rem' : 13, fontFamily: 'var(--font-sans)',
                   }}
                 >
                   Cancel
@@ -473,11 +547,17 @@ export default function ImportView() {
             <div style={{ animation: 'viewFadeIn 0.6s var(--ease-out) both' }}>
               <div style={{ textAlign: 'center', marginBottom: 48 }}>
                 <EchoField size={200} particleCount={14000} state="thinking" style={{ margin: '0 auto 24px' }} />
-                <h2 style={{ fontSize: 18, fontWeight: 300, letterSpacing: '0.08em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }}>
+                <h2
+                  style={
+                    isDesktopShell
+                      ? { fontSize: '1.125rem', fontWeight: 500, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))', textTransform: 'none', marginBottom: 8 }
+                      : { fontSize: 18, fontWeight: 300, letterSpacing: '0.08em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }
+                  }
+                >
                   {STAGE_LABELS[stage]}
                 </h2>
                 {pipelineDetail && (
-                  <div style={{ fontSize: 12, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>
+                  <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>
                     {pipelineDetail}
                   </div>
                 )}
@@ -493,10 +573,15 @@ export default function ImportView() {
                     <div key={s} className="flex items-center gap-3" style={{ padding: '10px 0', opacity: isDone ? 0.5 : isActive ? 1 : 0.25, transition: 'opacity var(--dur-normal) var(--ease-out)' }}>
                       <div style={{
                         width: 20, height: 20, borderRadius: '50%',
-                        border: `1.5px solid ${isDone ? 'var(--text-ghost)' : isActive ? 'var(--text-secondary)' : 'var(--border)'}`,
+                        border: isDesktopShell ? 'none' : `1.5px solid ${isDone ? 'var(--text-ghost)' : isActive ? 'var(--text-secondary)' : 'var(--border)'}`,
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: 10, color: isDone ? 'var(--text-ghost)' : 'var(--text-tertiary)',
-                        background: isDone ? 'var(--bg-surface)' : 'transparent',
+                        fontSize: isDesktopShell ? '0.6875rem' : 10,
+                        color: isDesktopShell
+                          ? (isActive ? 'hsl(var(--mn-surface))' : 'hsl(var(--mn-ink-muted))')
+                          : (isDone ? 'var(--text-ghost)' : 'var(--text-tertiary)'),
+                        background: isDesktopShell
+                          ? (isActive ? 'hsl(var(--mn-ink))' : 'hsl(var(--mn-hover))')
+                          : (isDone ? 'var(--bg-surface)' : 'transparent'),
                       }}>
                         {isDone ? '✓' : i + 1}
                       </div>
@@ -533,7 +618,17 @@ export default function ImportView() {
               <button
                 onClick={reset}
                 className="cursor-pointer"
-                style={{ height: 36, padding: '0 20px', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', color: 'var(--text-secondary)', fontSize: 13, fontFamily: 'var(--font-sans)', marginTop: 16 }}
+                style={{
+                  height: 36,
+                  padding: '0 20px',
+                  background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                  borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                  color: 'var(--text-secondary)',
+                  fontSize: isDesktopShell ? '0.8125rem' : 13,
+                  fontFamily: 'var(--font-sans)',
+                  marginTop: 16,
+                }}
               >
                 Try again
               </button>
@@ -545,18 +640,32 @@ export default function ImportView() {
             <div style={{ animation: 'viewFadeIn 0.8s var(--ease-out) both' }}>
               <div style={{ textAlign: 'center', marginBottom: 48 }}>
                 <EchoField size={160} particleCount={8000} state="idle" style={{ margin: '0 auto 24px' }} />
-                <h2 style={{ fontSize: 20, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }}>
-                  analysis complete
+                <h2
+                  style={
+                    isDesktopShell
+                      ? { fontSize: '1.25rem', fontWeight: 500, letterSpacing: '-0.015em', color: 'hsl(var(--mn-ink))', textTransform: 'none', marginBottom: 8 }
+                      : { fontSize: 20, fontWeight: 280, letterSpacing: '0.1em', color: 'var(--text-secondary)', textTransform: 'lowercase', marginBottom: 8 }
+                  }
+                >
+                  {isDesktopShell ? 'Analysis complete' : 'analysis complete'}
                 </h2>
-                <div style={{ fontSize: 12, color: 'var(--text-ghost)' }}>
+                <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-ghost)' }}>
                   {filteredCount} conversations → {memoriesCreated} memories extracted
                 </div>
               </div>
 
               {/* Identity Portrait */}
               {profileText(completedProfile.identity_narrative) && (
-                <div style={{ marginBottom: 40, padding: '28px 24px', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Portrait</div>
+                <div
+                  style={{
+                    marginBottom: 40,
+                    padding: '28px 24px',
+                    background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                    borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+                  }}
+                >
+                  <div style={sectionLabelStyle}>Portrait</div>
                   <p style={{ fontSize: 14, color: 'var(--text-primary)', lineHeight: 1.8, fontWeight: 350, fontStyle: 'italic' }}>
                     {profileText(completedProfile.identity_narrative)}
                   </p>
@@ -566,7 +675,7 @@ export default function ImportView() {
               {/* Big Five */}
               {Object.keys(completedBigFive).length > 0 && (
                 <div style={{ marginBottom: 32 }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Personality Dimensions</div>
+                  <div style={sectionLabelStyle}>Personality Dimensions</div>
                   <div className="flex flex-col gap-3">
                     {Object.entries(completedBigFive).map(([key, val]) => (
                       <DimensionBar
@@ -588,14 +697,23 @@ export default function ImportView() {
               {/* Values */}
               {completedRankedValues.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Core Values</div>
+                  <div style={sectionLabelStyle}>Core Values</div>
                   <div className="flex flex-col gap-2">
                     {completedRankedValues.slice(0, 8).map((v, i: number) => (
-                      <div key={i} className="flex items-start gap-3" style={{ padding: '8px 12px', background: 'var(--bg-elevated)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', minWidth: 16 }}>{i + 1}</span>
+                      <div
+                        key={i}
+                        className="flex items-start gap-3"
+                        style={{
+                          padding: '8px 12px',
+                          background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+                          borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
+                          border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                        }}
+                      >
+                        <span style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', minWidth: 16 }}>{i + 1}</span>
                         <div>
-                          <div style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 450 }}>{v.value}</div>
-                          {v.evidence && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', lineHeight: 1.4, marginTop: 2 }}>{v.evidence}</div>}
+                          <div style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, color: 'var(--text-primary)', fontWeight: 450 }}>{v.value}</div>
+                          {v.evidence && <div style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-tertiary)', lineHeight: 1.4, marginTop: 2 }}>{v.evidence}</div>}
                         </div>
                       </div>
                     ))}
@@ -606,10 +724,10 @@ export default function ImportView() {
               {/* Shadow Patterns */}
               {(completedBlindSpots.length > 0 || completedContradictions.length > 0) && (
                 <div style={{ marginBottom: 32 }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Hidden Patterns</div>
+                  <div style={sectionLabelStyle}>Hidden Patterns</div>
                   {completedBlindSpots.length > 0 && (
                     <div style={{ marginBottom: 16 }}>
-                      <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8, fontWeight: 450 }}>Blind Spots</div>
+                      <div style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-tertiary)', marginBottom: 8, fontWeight: 450 }}>Blind Spots</div>
                       {completedBlindSpots.map((b: string, i: number) => (
                         <div key={i} style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, padding: '6px 0', borderBottom: '1px solid var(--border-subtle)' }}>{b}</div>
                       ))}
@@ -617,7 +735,7 @@ export default function ImportView() {
                   )}
                   {completedContradictions.length > 0 && (
                     <div style={{ marginBottom: 16 }}>
-                      <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8, fontWeight: 450 }}>Contradictions</div>
+                      <div style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-tertiary)', marginBottom: 8, fontWeight: 450 }}>Contradictions</div>
                       {completedContradictions.map((c: string, i: number) => (
                         <div key={i} style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, padding: '6px 0', borderBottom: '1px solid var(--border-subtle)' }}>{c}</div>
                       ))}
@@ -629,7 +747,7 @@ export default function ImportView() {
               {/* Growth Edges */}
               {completedGrowth.length > 0 && (
                 <div style={{ marginBottom: 32 }}>
-                  <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>Growth Edges</div>
+                  <div style={sectionLabelStyle}>Growth Edges</div>
                   {completedGrowth.map((g: string, i: number) => (
                     <div key={i} style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6, padding: '6px 0' }}>→ {g}</div>
                   ))}
@@ -641,21 +759,48 @@ export default function ImportView() {
                 <button
                   onClick={() => navigate('/chat')}
                   className="cursor-pointer"
-                  style={{ height: 38, padding: '0 20px', background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)', fontSize: 13, fontFamily: 'var(--font-sans)' }}
+                  style={{
+                    height: 38,
+                    padding: '0 20px',
+                    background: isDesktopShell ? 'hsl(var(--mn-ink))' : 'var(--bg-surface)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                    borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                    color: isDesktopShell ? 'hsl(var(--mn-surface))' : 'var(--text-primary)',
+                    fontSize: isDesktopShell ? '0.8125rem' : 13,
+                    fontFamily: 'var(--font-sans)',
+                  }}
                 >
                   Start chatting
                 </button>
                 <button
                   onClick={() => navigate('/profile')}
                   className="cursor-pointer"
-                  style={{ height: 38, padding: '0 20px', background: 'transparent', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 13, fontFamily: 'var(--font-sans)' }}
+                  style={{
+                    height: 38,
+                    padding: '0 20px',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'transparent',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                    borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                    color: 'var(--text-tertiary)',
+                    fontSize: isDesktopShell ? '0.8125rem' : 13,
+                    fontFamily: 'var(--font-sans)',
+                  }}
                 >
                   View full profile
                 </button>
                 <button
                   onClick={reset}
                   className="cursor-pointer"
-                  style={{ height: 38, padding: '0 20px', background: 'transparent', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', color: 'var(--text-tertiary)', fontSize: 13, fontFamily: 'var(--font-sans)' }}
+                  style={{
+                    height: 38,
+                    padding: '0 20px',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'transparent',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                    borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                    color: 'var(--text-tertiary)',
+                    fontSize: isDesktopShell ? '0.8125rem' : 13,
+                    fontFamily: 'var(--font-sans)',
+                  }}
                 >
                   Import more
                 </button>
@@ -670,6 +815,10 @@ export default function ImportView() {
 
 /* ── Sub-components ── */
 
+function capitalizeSentence(value: string) {
+  return value ? `${value.charAt(0).toUpperCase()}${value.slice(1)}` : value;
+}
+
 function formatImportStageLabel(pipelineStage: string | null) {
   if (!pipelineStage) return 'processing';
   if (pipelineStage === 'profiling' || pipelineStage.startsWith('profiling:')) return 'background profiling';
@@ -677,43 +826,84 @@ function formatImportStageLabel(pipelineStage: string | null) {
 }
 
 function StatCard({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
-    <div style={{ background: 'var(--bg-elevated)', border: `1px solid ${highlight ? 'var(--border)' : 'var(--border-subtle)'}`, borderRadius: 'var(--radius-md)', padding: '16px 20px', textAlign: 'center' }}>
+    <div style={{
+      background: isDesktopShell
+        ? (highlight ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+        : 'var(--bg-elevated)',
+      border: isDesktopShell ? 'none' : `1px solid ${highlight ? 'var(--border)' : 'var(--border-subtle)'}`,
+      borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+      padding: '16px 20px',
+      textAlign: 'center',
+    }}>
       <div style={{ fontSize: 22, fontWeight: 300, color: highlight ? 'var(--text-primary)' : 'var(--text-secondary)', fontFamily: 'var(--font-mono)', letterSpacing: '0.02em' }}>{value}</div>
-      <div style={{ fontSize: 10, color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: 4 }}>{label}</div>
+      <div style={{
+        fontSize: isDesktopShell ? '0.6875rem' : 10,
+        color: 'var(--text-ghost)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
+        letterSpacing: isDesktopShell ? '0.01em' : '0.06em',
+        marginTop: 4,
+      }}>
+        {label}
+      </div>
     </div>
   );
 }
 
 function DimensionBar({ label, score, evidence }: { label: string; score: number; evidence?: string }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const safeScore = Math.max(0, Math.min(100, profileNumber(score, 50)));
   return (
-    <div style={{ padding: '10px 12px', background: 'var(--bg-elevated)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
+    <div style={{
+      padding: '10px 12px',
+      background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+      borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
+      border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+    }}>
       <div className="flex justify-between items-center" style={{ marginBottom: 6 }}>
-        <span style={{ fontSize: 12, color: 'var(--text-secondary)', textTransform: 'capitalize', fontWeight: 450 }}>{label}</span>
-        <span style={{ fontSize: 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>{safeScore}/100</span>
+        <span style={{ fontSize: isDesktopShell ? '0.75rem' : 12, color: 'var(--text-secondary)', textTransform: 'capitalize', fontWeight: 450 }}>{label}</span>
+        <span style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)' }}>{safeScore}/100</span>
       </div>
-      <div style={{ height: 3, background: 'var(--bg-surface)', borderRadius: 2, overflow: 'hidden' }}>
+      <div style={{ height: 3, background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)', borderRadius: 2, overflow: 'hidden' }}>
         <div style={{ width: `${safeScore}%`, height: '100%', background: 'var(--text-ghost)', borderRadius: 2, transition: 'width 1s var(--ease-out)' }} />
       </div>
-      {evidence && <div style={{ fontSize: 11, color: 'var(--text-ghost)', marginTop: 6, lineHeight: 1.4 }}>{evidence}</div>}
+      {evidence && <div style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', marginTop: 6, lineHeight: 1.4 }}>{evidence}</div>}
     </div>
   );
 }
 
 function InsightSection({ title, data }: { title: string; data: Record<string, unknown> }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const displayKeys = Object.entries(data)
     .map(([key, value]) => [key, profileText(value)] as const)
     .filter(([, value]) => value.length > 0);
   if (displayKeys.length === 0) return null;
   return (
     <div style={{ marginBottom: 32 }}>
-      <div style={{ fontSize: 10, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-ghost)', marginBottom: 16 }}>{title}</div>
+      <div style={{
+        fontSize: isDesktopShell ? '0.6875rem' : 10,
+        fontWeight: 500,
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
+        letterSpacing: isDesktopShell ? '0.01em' : '0.06em',
+        color: 'var(--text-ghost)',
+        marginBottom: 16,
+      }}>
+        {title}
+      </div>
       <div className="flex flex-col gap-2">
         {displayKeys.map(([key, value]) => (
-          <div key={key} style={{ padding: '10px 12px', background: 'var(--bg-elevated)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 11, color: 'var(--text-ghost)', textTransform: 'capitalize', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{value}</div>
+          <div
+            key={key}
+            style={{
+              padding: '10px 12px',
+              background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+              borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
+              border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+            }}
+          >
+            <div style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', textTransform: 'capitalize', marginBottom: 4 }}>{key.replace(/_/g, ' ')}</div>
+            <div style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>{value}</div>
           </div>
         ))}
       </div>

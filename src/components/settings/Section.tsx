@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    Section — a numbered settings section with eye + title + description.
@@ -57,17 +58,22 @@ export function InlinePill({
   children: React.ReactNode;
   variant?: 'amber' | 'rose';
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const styles =
     variant === 'rose'
       ? {
           color: 'var(--rose-accent)',
-          background: 'color-mix(in srgb, var(--rose-accent) 5%, transparent)',
-          border: '1px solid color-mix(in srgb, var(--rose-accent) 20%, transparent)',
+          background: isDesktopShell
+            ? 'color-mix(in srgb, var(--rose-accent) 10%, transparent)'
+            : 'color-mix(in srgb, var(--rose-accent) 5%, transparent)',
+          border: isDesktopShell ? 'none' : '1px solid color-mix(in srgb, var(--rose-accent) 20%, transparent)',
         }
       : {
           color: 'var(--amber-soft)',
-          background: 'color-mix(in srgb, var(--amber-soft) 5%, transparent)',
-          border: '1px solid color-mix(in srgb, var(--amber-soft) 20%, transparent)',
+          background: isDesktopShell
+            ? 'color-mix(in srgb, var(--amber-soft) 10%, transparent)'
+            : 'color-mix(in srgb, var(--amber-soft) 5%, transparent)',
+          border: isDesktopShell ? 'none' : '1px solid color-mix(in srgb, var(--amber-soft) 20%, transparent)',
         };
 
   return (
@@ -77,11 +83,11 @@ export function InlinePill({
         display: 'inline-flex',
         alignItems: 'center',
         padding: '2px 8px',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 9,
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? 11 : 9,
         fontWeight: 'var(--weight-medium)',
-        letterSpacing: 'var(--track-folio)',
-        textTransform: 'uppercase',
+        letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
         borderRadius: 999,
         marginLeft: 6,
       }}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    CodeBlock — mono code with optional `$` prompt + copy button.
@@ -11,6 +12,7 @@ interface CodeBlockProps {
 }
 
 export function CodeBlock({ code, prompt = '$' }: CodeBlockProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -28,8 +30,8 @@ export function CodeBlock({ code, prompt = '$' }: CodeBlockProps) {
       style={{
         display: 'flex',
         alignItems: 'stretch',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
         overflow: 'hidden',
         marginBottom: 14,
@@ -69,13 +71,13 @@ export function CodeBlock({ code, prompt = '$' }: CodeBlockProps) {
           padding: '0 16px',
           background: 'transparent',
           border: 'none',
-          borderLeft: '1px solid var(--hairline)',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          borderLeft: isDesktopShell ? 'none' : '1px solid var(--hairline)',
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: copied ? 'var(--green-accent)' : 'var(--text-tertiary)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           cursor: 'pointer',
           transition: 'color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out)',
         }}
@@ -118,6 +120,7 @@ export function PairCodeDisplay({
   issuing,
   onIssue,
 }: PairCodeDisplayProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const remaining = expiresAt ? Math.max(0, expiresAt - now) : 0;
   const minutes = Math.floor(remaining / 60_000);
   const seconds = Math.floor((remaining % 60_000) / 1000);
@@ -137,27 +140,27 @@ export function PairCodeDisplay({
         alignItems: 'flex-start',
         gap: 14,
         padding: '24px 28px',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
         marginBottom: 14,
       }}
     >
       <div
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: 'var(--text-soft)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
         }}
       >
         Pairing code · one-time
       </div>
 
       <div style={{ display: 'flex', gap: 4 }}>
-        <DigitGroup digits={digits.slice(0, 3)} active={!!code} />
+        <DigitGroup digits={digits.slice(0, 3)} active={!!code} isDesktopShell={isDesktopShell} />
         <div
           style={{
             display: 'flex',
@@ -170,7 +173,7 @@ export function PairCodeDisplay({
         >
           ·
         </div>
-        <DigitGroup digits={digits.slice(3, 6)} active={!!code} />
+        <DigitGroup digits={digits.slice(3, 6)} active={!!code} isDesktopShell={isDesktopShell} />
       </div>
 
       <div
@@ -215,7 +218,15 @@ export function PairCodeDisplay({
   );
 }
 
-function DigitGroup({ digits, active }: { digits: string[]; active: boolean }) {
+function DigitGroup({
+  digits,
+  active,
+  isDesktopShell = false,
+}: {
+  digits: string[];
+  active: boolean;
+  isDesktopShell?: boolean;
+}) {
   return (
     <div style={{ display: 'flex', gap: 4 }}>
       {digits.map((d, i) => (
@@ -227,8 +238,8 @@ function DigitGroup({ digits, active }: { digits: string[]; active: boolean }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: 'var(--canvas)',
-            border: '1px solid var(--border)',
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--canvas)',
+            border: isDesktopShell ? 'none' : '1px solid var(--border)',
             borderRadius: 'var(--radius-md)',
             fontFamily: 'var(--font-mono)',
             fontSize: 28,

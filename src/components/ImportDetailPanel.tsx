@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 type ImportRecord = {
   id: string;
@@ -33,6 +34,7 @@ function formatBytes(bytes: number | null): string {
 }
 
 export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofileStarted }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const { toast } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -133,7 +135,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
       style={{
         width: 360,
         borderLeft: '1px solid var(--border-subtle)',
-        background: 'var(--bg-elevated)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
         overflow: 'auto',
         padding: '20px 18px',
         animation: 'viewFadeIn 0.2s var(--ease-out) both',
@@ -141,10 +143,12 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
     >
       <div className="flex items-center justify-between mb-4">
         <span
-          className="text-[9px] font-semibold uppercase"
-          style={{ letterSpacing: '0.08em', color: 'var(--text-soft)' }}
+          className={isDesktopShell ? 'text-[0.6875rem] font-medium' : 'text-[9px] font-semibold uppercase'}
+          style={{ letterSpacing: isDesktopShell ? '0.01em' : '0.08em', color: 'var(--text-soft)' }}
         >
-          {imp.source_platform || 'unknown'} · manage
+          {isDesktopShell
+            ? `${(imp.source_platform || 'Unknown').replace(/^./, (c) => c.toUpperCase())} · Manage`
+            : `${imp.source_platform || 'unknown'} · manage`}
         </span>
         <button
           onClick={onClose}
@@ -155,15 +159,15 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
       </div>
 
       <div className="space-y-2 mb-5" style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: 14 }}>
-        <Row label="Status" value={imp.status} />
-        <Row label="Stage" value={imp.pipeline_stage || '—'} />
-        <Row label="File size" value={formatBytes(imp.file_size_bytes)} />
-        <Row label="Conversations" value={imp.total_conversations ?? '—'} />
-        <Row label="Memories created" value={imp.memories_created ?? 0} />
-        <Row label="Questions" value={imp.questions_generated ?? 0} />
-        <Row label="Conflicts" value={imp.conflicts_detected ?? 0} />
-        <Row label="Started" value={new Date(imp.created_at).toLocaleString()} />
-        {imp.completed_at && <Row label="Completed" value={new Date(imp.completed_at).toLocaleString()} />}
+        <Row label="Status" value={imp.status} isDesktopShell={isDesktopShell} />
+        <Row label="Stage" value={imp.pipeline_stage || '—'} isDesktopShell={isDesktopShell} />
+        <Row label="File size" value={formatBytes(imp.file_size_bytes)} isDesktopShell={isDesktopShell} />
+        <Row label="Conversations" value={imp.total_conversations ?? '—'} isDesktopShell={isDesktopShell} />
+        <Row label="Memories created" value={imp.memories_created ?? 0} isDesktopShell={isDesktopShell} />
+        <Row label="Questions" value={imp.questions_generated ?? 0} isDesktopShell={isDesktopShell} />
+        <Row label="Conflicts" value={imp.conflicts_detected ?? 0} isDesktopShell={isDesktopShell} />
+        <Row label="Started" value={new Date(imp.created_at).toLocaleString()} isDesktopShell={isDesktopShell} />
+        {imp.completed_at && <Row label="Completed" value={new Date(imp.completed_at).toLocaleString()} isDesktopShell={isDesktopShell} />}
       </div>
 
       <div className="space-y-2">
@@ -171,10 +175,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           <>
             {isStalled && (
               <div
-                className="text-[11px] px-3 py-2 rounded"
+                className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg' : 'text-[11px] px-3 py-2 rounded'}
                 style={{
-                  background: 'rgba(234,179,8,0.08)',
-                  border: '1px solid rgba(234,179,8,0.25)',
+                  background: isDesktopShell ? 'rgba(234,179,8,0.12)' : 'rgba(234,179,8,0.08)',
+                  border: isDesktopShell ? 'none' : '1px solid rgba(234,179,8,0.25)',
                   color: '#facc15',
                   lineHeight: 1.5,
                 }}
@@ -187,10 +191,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
             <button
               onClick={handleCancel}
               disabled={cancelling}
-              className="text-[11px] px-3 py-2 rounded w-full"
+              className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
               style={{
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border)',
+                background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+                border: isDesktopShell ? 'none' : '1px solid var(--border)',
                 color: cancelling ? 'var(--text-ghost)' : 'var(--text-primary)',
                 cursor: cancelling ? 'wait' : 'pointer',
               }}
@@ -203,10 +207,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         <button
           onClick={handleReprofile}
           disabled={reprofiling}
-          className="text-[11px] px-3 py-2 rounded w-full"
+          className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
           style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border)',
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+            border: isDesktopShell ? 'none' : '1px solid var(--border)',
             color: reprofiling ? 'var(--text-ghost)' : 'var(--text-primary)',
             cursor: reprofiling ? 'wait' : 'pointer',
             transition: 'all 150ms ease',
@@ -218,10 +222,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
         <button
           onClick={() => setConfirmDelete(true)}
           disabled={deleting}
-          className="text-[11px] px-3 py-2 rounded w-full"
+          className={isDesktopShell ? 'text-xs px-3 py-2 rounded-lg w-full' : 'text-[11px] px-3 py-2 rounded w-full'}
           style={{
-            background: 'rgba(248,113,113,0.06)',
-            border: '1px solid rgba(248,113,113,0.25)',
+            background: isDesktopShell ? 'rgba(248,113,113,0.12)' : 'rgba(248,113,113,0.06)',
+            border: isDesktopShell ? 'none' : '1px solid rgba(248,113,113,0.25)',
             color: '#f87171',
             cursor: deleting ? 'wait' : 'pointer',
           }}
@@ -229,7 +233,7 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           {deleting ? 'Deleting…' : 'Delete import + memories'}
         </button>
 
-        <div className="text-[10px] mt-2" style={{ color: 'var(--text-ghost)', lineHeight: 1.5 }}>
+        <div className={isDesktopShell ? 'text-[0.6875rem] mt-2' : 'text-[10px] mt-2'} style={{ color: 'var(--text-ghost)', lineHeight: 1.5 }}>
           Deleting cascades: removes the import, all memories tagged with this import, and curiosity questions
           generated during it. Engrams and beliefs are preserved.
         </div>
@@ -251,9 +255,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-md)',
+              background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
+              border: isDesktopShell ? 'none' : '1px solid var(--border)',
+              borderRadius: isDesktopShell ? 14 : 'var(--radius-md)',
+              boxShadow: isDesktopShell ? '0 16px 40px rgb(0 0 0 / 0.42)' : undefined,
               padding: 24,
               maxWidth: 420,
               width: '90%',
@@ -275,10 +280,10 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
                 style={{
                   height: 36,
                   padding: '0 16px',
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: 13,
+                  background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                  borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
+                  fontSize: isDesktopShell ? '0.8125rem' : 13,
                   color: 'var(--text-secondary)',
                   fontFamily: 'var(--font-sans)',
                 }}
@@ -310,9 +315,9 @@ export default function ImportDetailPanel({ imp, onClose, onDeleted, onReprofile
   );
 }
 
-function Row({ label, value }: { label: string; value: any }) {
+function Row({ label, value, isDesktopShell }: { label: string; value: unknown; isDesktopShell: boolean }) {
   return (
-    <div className="flex items-center justify-between" style={{ fontSize: 11 }}>
+    <div className="flex items-center justify-between" style={{ fontSize: isDesktopShell ? '0.75rem' : 11 }}>
       <span style={{ color: 'var(--text-ghost)' }}>{label}</span>
       <span style={{ color: 'var(--text-soft)', fontFamily: 'var(--font-mono)' }}>{String(value)}</span>
     </div>

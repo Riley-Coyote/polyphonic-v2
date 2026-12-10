@@ -40,3 +40,45 @@
 .or-manual form { max-width: 600px; padding-bottom: 8px; }
 .or-manual form>button { margin-top: 12px; }
 @media(max-width: 420px) { .or-actions>* { width: 100%; } .or-cancel { margin: 10px 0 0; } }
+
+/* Desktop shell flat borderless tonal overrides (Classic stays untouched) */
+:root[data-luca-shell] .provider-account,
+:root[data-luca-shell] .provider-add,
+:root[data-luca-shell] .provider-connections .provider-boundary,
+:root[data-luca-shell] .or-connection-body {
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08);
+}
+:root[data-luca-shell] .provider-input {
+  border: none;
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink));
+}
+:root[data-luca-shell] .provider-input:focus {
+  background: hsl(var(--mn-hover));
+}
+:root[data-luca-shell] .provider-button {
+  border: none;
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink));
+  text-transform: none;
+}
+:root[data-luca-shell] .provider-button:hover:not(:disabled) {
+  background: hsl(var(--mn-hover));
+}
+:root[data-luca-shell] .provider-button.subtle {
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+}
+:root[data-luca-shell] .or-primary {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  border: none;
+}
+:root[data-luca-shell] .or-primary:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.86);
+}
+@media (max-width: 767px) {
+  :root[data-luca-shell] .provider-input {
+    font-size: 1rem;
+  }
+}

@@ -1,4 +1,4 @@
-import { Component, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
@@ -29,6 +29,7 @@ import { useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
 import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import {
@@ -103,8 +104,18 @@ type EngramSummary = {
 const TABS = ['Portrait', 'Personality', 'Communication', 'Emotions', 'Values', 'Relationships', 'Cognition', 'Growth', 'Shadow'] as const;
 type Tab = typeof TABS[number];
 
+function desktopMetaLabel(isDesktopShell: boolean, base: CSSProperties): CSSProperties {
+  if (!isDesktopShell) return base;
+  return {
+    ...base,
+    fontSize: '0.6875rem',
+    letterSpacing: '0.01em',
+    textTransform: 'none',
+  };
+}
+
 class ProfileTabBoundary extends Component<
-  { tab: Tab; onRetry: () => void; children: ReactNode },
+  { tab: Tab; isDesktopShell: boolean; onRetry: () => void; children: ReactNode },
   { error: Error | null }
 > {
   state = { error: null };
@@ -125,30 +136,31 @@ class ProfileTabBoundary extends Component<
 
   render() {
     if (!this.state.error) return this.props.children;
+    const { isDesktopShell } = this.props;
     return (
       <div
         style={{
           margin: 24,
           padding: 24,
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-md)',
-          background: 'var(--bg-elevated)',
+          border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+          borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+          background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
           color: 'var(--text-secondary)',
         }}
       >
         <div
-          style={{
+          style={desktopMetaLabel(isDesktopShell, {
             fontSize: 10,
             fontFamily: 'var(--font-mono)',
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
             color: 'var(--text-ghost)',
             marginBottom: 10,
-          }}
+          })}
         >
           Profile tab unavailable
         </div>
-        <p style={{ fontSize: 13, lineHeight: 1.6, margin: '0 0 16px' }}>
+        <p style={{ fontSize: isDesktopShell ? '0.8125rem' : 13, lineHeight: 1.6, margin: '0 0 16px' }}>
           This tab hit an unexpected profile data shape. The rest of the profile is still available.
         </p>
         <button
@@ -157,11 +169,11 @@ class ProfileTabBoundary extends Component<
           style={{
             height: 34,
             padding: '0 14px',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 'var(--radius-md)',
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+            border: isDesktopShell ? 'none' : '1px solid var(--border)',
+            borderRadius: isDesktopShell ? 8 : 'var(--radius-md)',
             color: 'var(--text-primary)',
-            fontSize: 12,
+            fontSize: isDesktopShell ? '0.75rem' : 12,
             cursor: 'pointer',
           }}
         >
@@ -204,7 +216,7 @@ export default function ProfileView() {
     });
   }, [activeTab, chatOpen, setLip]);
   const navigate = useNavigate();
-  const shellVersion = useShellVersionStore((s) => s.version);
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
   const gateMemoryCount = usePortraitGateStore((s) => s.memoryCount);
   const gateTarget = usePortraitGateStore((s) => s.target);
@@ -483,14 +495,18 @@ export default function ProfileView() {
     return (
       <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--text-tertiary)' }}>
         <div className="text-center">
-          <div className="text-xs" style={{ fontFamily: 'var(--font-mono)' }}>Loading profile...</div>
+          {isDesktopShell ? (
+            <BusyMark label="Loading profile…" delayMs={LOADING_REVEAL_DELAY_MS} />
+          ) : (
+            <div className="text-xs" style={{ fontFamily: 'var(--font-mono)' }}>Loading profile...</div>
+          )}
         </div>
       </div>
     );
   }
 
   if (!profile) {
-    const isDesktopLocked = shellVersion === 'desktop' && !portraitUnlocked;
+    const isDesktopLocked = isDesktopShell && !portraitUnlocked;
     if (isDesktopLocked) {
       const observedCount = Math.max(gateMemoryCount, memoryStats?.total ?? 0);
       const clampedPct = Math.min(100, Math.round((observedCount / gateTarget) * 100));
@@ -502,17 +518,17 @@ export default function ProfileView() {
               maxWidth: 420,
               padding: '28px 26px',
               borderRadius: 12,
-              background: 'hsl(var(--mn-ink) / 0.025)',
-              border: '1px solid hsl(var(--mn-ink) / 0.08)',
+              background: 'hsl(var(--mn-raised))',
+              border: 'none',
             }}
             data-testid="portrait-gate-plate"
           >
             <div
-              className="type-eyebrow"
               style={{
                 fontSize: '0.6875rem',
-                letterSpacing: '0.14em',
-                textTransform: 'uppercase',
+                fontWeight: 500,
+                letterSpacing: '0.01em',
+                textTransform: 'none',
                 color: 'hsl(var(--mn-ink-faint))',
                 marginBottom: 10,
               }}
@@ -589,7 +605,7 @@ export default function ProfileView() {
                 width: '100%',
                 height: 36,
                 borderRadius: 8,
-                border: '1px solid hsl(var(--mn-ink) / 0.16)',
+                border: 'none',
                 background: 'hsl(var(--mn-ink))',
                 color: 'hsl(var(--mn-surface))',
                 fontSize: '0.8125rem',
@@ -623,7 +639,14 @@ export default function ProfileView() {
             )}
           </div>
           {genError && (
-            <div className="text-[11px] mb-3 px-3 py-2 rounded" style={{ background: 'rgba(220,80,80,0.08)', border: '1px solid rgba(220,80,80,0.2)', color: '#e88' }}>
+            <div
+              className={isDesktopShell ? 'text-[0.6875rem] mb-3 px-3 py-2 rounded' : 'text-[11px] mb-3 px-3 py-2 rounded'}
+              style={
+                isDesktopShell
+                  ? { background: 'rgba(220,80,80,0.12)', border: 'none', color: '#e88' }
+                  : { background: 'rgba(220,80,80,0.08)', border: '1px solid rgba(220,80,80,0.2)', color: '#e88' }
+              }
+            >
               {genError}
             </div>
           )}
@@ -634,9 +657,13 @@ export default function ProfileView() {
                 disabled={generating}
                 className="text-xs px-4 py-2 rounded"
                 style={{
-                  background: generating ? 'var(--bg-surface)' : 'var(--text-secondary)',
-                  border: '1px solid var(--border)',
-                  color: generating ? 'var(--text-ghost)' : 'var(--bg-deep)',
+                  background: isDesktopShell
+                    ? (generating ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-ink))')
+                    : (generating ? 'var(--bg-surface)' : 'var(--text-secondary)'),
+                  border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                  color: isDesktopShell
+                    ? (generating ? 'hsl(var(--mn-ink-faint))' : 'hsl(var(--mn-surface))')
+                    : (generating ? 'var(--text-ghost)' : 'var(--bg-deep)'),
                   cursor: generating ? 'wait' : 'pointer',
                   opacity: generating ? 0.7 : 1,
                 }}
@@ -647,7 +674,12 @@ export default function ProfileView() {
               <button
                 onClick={() => navigate('/import')}
                 className="text-xs px-4 py-2 rounded"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-secondary)', cursor: 'pointer' }}
+                style={{
+                  background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                }}
               >
                 Import Conversations
               </button>
@@ -684,10 +716,14 @@ export default function ProfileView() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setChatOpen((v) => !v)}
-                className="md:hidden text-[10px] px-3 py-1.5 rounded"
+                className={isDesktopShell ? 'md:hidden text-[0.6875rem] px-3 py-1.5 rounded' : 'md:hidden text-[10px] px-3 py-1.5 rounded'}
                 style={{
-                  background: chatOpen ? 'var(--bg-surface)' : 'hsl(var(--mn-ink) / 0.04)',
-                  border: `1px solid ${chatOpen ? 'var(--border)' : 'hsl(var(--mn-ink) / 0.12)'}`,
+                  background: isDesktopShell
+                    ? (chatOpen ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+                    : (chatOpen ? 'var(--bg-surface)' : 'hsl(var(--mn-ink) / 0.04)'),
+                  border: isDesktopShell
+                    ? 'none'
+                    : `1px solid ${chatOpen ? 'var(--border)' : 'hsl(var(--mn-ink) / 0.12)'}`,
                   color: chatOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
@@ -699,10 +735,10 @@ export default function ProfileView() {
                 <DropdownMenuTrigger asChild>
                   <button
                     aria-label="Profile actions"
-                    className="text-[10px] px-2 py-1.5 rounded"
+                    className={isDesktopShell ? 'text-[0.6875rem] px-2 py-1.5 rounded' : 'text-[10px] px-2 py-1.5 rounded'}
                     style={{
-                      background: 'transparent',
-                      border: '1px solid var(--border-subtle)',
+                      background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'transparent',
+                      border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
                       color: 'var(--text-ghost)',
                       cursor: 'pointer',
                       lineHeight: 1,
@@ -713,7 +749,7 @@ export default function ProfileView() {
                     ⋯
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="text-[11px]">
+                <DropdownMenuContent align="end" className={isDesktopShell ? 'text-xs' : 'text-[11px]'}>
                   <DropdownMenuItem
                     onSelect={() => generateProfile()}
                     disabled={generating}
@@ -753,7 +789,7 @@ export default function ProfileView() {
           }}
         >
           <div key={activeTab} className="tab-transition-panel">
-            <ProfileTabBoundary tab={activeTab} onRetry={loadData}>
+            <ProfileTabBoundary tab={activeTab} isDesktopShell={isDesktopShell} onRetry={loadData}>
               {activeTab === 'Portrait' && (
                 <PortraitMind profile={profile as any} memoryStats={memoryStats} engramSummary={engramSummary} />
               )}
@@ -1851,50 +1887,93 @@ function ShadowTab({ data, memoryStats, valuesData }: {
 /* ─── Reusable Components ─── */
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
-    <div style={{ padding: '16px 20px', background: 'var(--card-bg)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-      <div className="text-[10px] uppercase font-medium mb-3" style={{ color: 'var(--text-ghost)', letterSpacing: '0.08em' }}>{title}</div>
+    <div style={{
+      padding: '16px 20px',
+      background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--card-bg)',
+      border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+      borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+    }}>
+      <div
+        className={isDesktopShell ? 'text-[0.6875rem] font-medium mb-3' : 'text-[10px] uppercase font-medium mb-3'}
+        style={{ color: 'var(--text-ghost)', letterSpacing: isDesktopShell ? '0.01em' : '0.08em' }}
+      >
+        {title}
+      </div>
       {children}
     </div>
   );
 }
 
 function StatCard({ label, value }: { label: string; value: string | number }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
-    <div className="text-center" style={{ padding: '14px 12px', background: 'var(--card-bg)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
+    <div className="text-center" style={{
+      padding: '14px 12px',
+      background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--card-bg)',
+      border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+      borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+    }}>
       <div className="text-lg font-light" style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{value}</div>
-      <div className="text-[10px] mt-1" style={{ color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{label}</div>
+      <div
+        className={isDesktopShell ? 'text-[0.6875rem] mt-1' : 'text-[10px] mt-1'}
+        style={desktopMetaLabel(isDesktopShell, { color: 'var(--text-ghost)', textTransform: 'uppercase', letterSpacing: '0.06em' })}
+      >
+        {label}
+      </div>
     </div>
   );
 }
 
 function DimensionBar({ label, value, max }: { label: string; value: number; max: number }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const pct = Math.min((value / max) * 100, 100);
   return (
     <div className="flex items-center gap-3 mb-2">
-      <span style={{ fontSize: 11, color: 'var(--text-ghost)', width: 120, textTransform: 'capitalize' }}>{label.replace(/_/g, ' ')}</span>
+      <span style={{ fontSize: isDesktopShell ? '0.6875rem' : 11, color: 'var(--text-ghost)', width: 120, textTransform: 'capitalize' }}>{label.replace(/_/g, ' ')}</span>
       <div style={{ flex: 1, height: 4, background: 'var(--bg-deep)', borderRadius: 2, overflow: 'hidden' }}>
         <div style={{ width: `${pct}%`, height: '100%', background: 'var(--luca)', opacity: 0.5, borderRadius: 2, transition: 'width 800ms cubic-bezier(0.4, 0, 0.2, 1)' }} />
       </div>
-      <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-whisper)', width: 28, textAlign: 'right' }}>{value}</span>
+      <span style={{ fontSize: isDesktopShell ? '0.6875rem' : 10, fontFamily: 'var(--font-mono)', color: 'var(--text-whisper)', width: 28, textAlign: 'right' }}>{value}</span>
     </div>
   );
 }
 
 function InsightCard({ label, text }: { label: string; text: string }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
-    <div style={{ padding: '14px 18px', background: 'var(--card-bg)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)' }}>
-      <div className="text-[10px] uppercase font-medium mb-2" style={{ color: 'var(--text-ghost)', letterSpacing: '0.08em' }}>{label}</div>
-      <div className="text-[12px]" style={{ color: 'var(--text-soft)', lineHeight: 1.7 }}>{text}</div>
+    <div style={{
+      padding: '14px 18px',
+      background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--card-bg)',
+      border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+      borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+    }}>
+      <div
+        className={isDesktopShell ? 'text-[0.6875rem] font-medium mb-2' : 'text-[10px] uppercase font-medium mb-2'}
+        style={{ color: 'var(--text-ghost)', letterSpacing: isDesktopShell ? '0.01em' : '0.08em' }}
+      >
+        {label}
+      </div>
+      <div className={isDesktopShell ? 'text-xs' : 'text-[12px]'} style={{ color: 'var(--text-soft)', lineHeight: 1.7 }}>{text}</div>
     </div>
   );
 }
 
 function TagList({ items }: { items: string[] }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div className="flex flex-wrap gap-1.5">
       {items.map((item, i) => (
-        <span key={i} className="text-[10px] px-2 py-0.5 rounded" style={{ background: 'var(--bg-surface)', color: 'var(--text-soft)', border: '1px solid var(--border-subtle)' }}>
+        <span
+          key={i}
+          className={isDesktopShell ? 'text-[0.6875rem] px-2 py-0.5 rounded' : 'text-[10px] px-2 py-0.5 rounded'}
+          style={{
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+            color: 'var(--text-soft)',
+            border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+          }}
+        >
           {item}
         </span>
       ))}
@@ -1903,10 +1982,11 @@ function TagList({ items }: { items: string[] }) {
 }
 
 function BulletList({ items, color }: { items: string[]; color: string }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <ul className="space-y-2">
       {items.map((item, i) => (
-        <li key={i} className="text-[11px] flex items-start gap-2" style={{ color: 'var(--text-soft)' }}>
+        <li key={i} className={isDesktopShell ? 'text-[0.6875rem] flex items-start gap-2' : 'text-[11px] flex items-start gap-2'} style={{ color: 'var(--text-soft)' }}>
           <span style={{ color, opacity: 0.6, marginTop: 4, fontSize: 6 }}>●</span>
           <span style={{ lineHeight: 1.6 }}>{item}</span>
         </li>
@@ -1916,9 +1996,10 @@ function BulletList({ items, color }: { items: string[]; color: string }) {
 }
 
 function EmptySection({ label }: { label: string }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div className="flex items-center justify-center py-16">
-      <div className="text-[11px]" style={{ color: 'var(--text-ghost)' }}>
+      <div className={isDesktopShell ? 'text-xs' : 'text-[11px]'} style={{ color: 'var(--text-ghost)' }}>
         No {label} data available yet. Import conversations to generate insights.
       </div>
     </div>

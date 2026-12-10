@@ -249,16 +249,13 @@
   border-radius: 999px;
   background: radial-gradient(circle at 50% 24%, #0b0d12 0%, #020304 78%);
   border: none;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.09),
-    0 12px 32px -8px rgb(0 0 0 / 0.62);
+  box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.62);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-eyes-drop {
   background: radial-gradient(circle at 50% 24%, #171920 0%, #090a0e 82%);
   border: none;
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
     0 2px 5px hsl(var(--mn-ink) / 0.14),
     0 12px 28px -6px hsl(var(--mn-ink) / 0.22);
 }
@@ -828,7 +825,7 @@
   width: 34px !important;
   height: 34px !important;
   border-radius: 999px !important;
-  border: 1px solid transparent !important;
+  border: none !important;
 }
 
 :root[data-luca-shell] .luca-send-arrow {
@@ -850,7 +847,6 @@
   background: hsl(var(--mn-ink) / 0.08) !important;
   color: hsl(var(--mn-ink-ghost)) !important;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0),
     0 1px 2px rgb(0 0 0 / 0),
     0 3px 8px -2px rgb(0 0 0 / 0) !important;
   transition:
@@ -865,7 +861,6 @@
   background: #ffffff !important;
   color: #000000 !important;
   box-shadow:
-    inset 0 -1px 0 rgb(0 0 0 / 0.14),
     0 1px 2px rgb(0 0 0 / 0.22),
     0 3px 8px -2px rgb(0 0 0 / 0.2) !important;
 }
@@ -874,7 +869,6 @@
   background: hsl(var(--mn-act)) !important;
   color: #ffffff !important;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
     0 1px 2px rgb(0 0 0 / 0.22),
     0 3px 8px -2px rgb(0 0 0 / 0.2) !important;
 }
@@ -1033,25 +1027,20 @@
   );
 }
 
-/* Retokenize legacy dark-only Modes sheet for Paper light mode */
+/* Retokenize legacy dark-only Modes sheet (flat translucent blur + soft ambient shadow) */
 :root[data-luca-shell] .modes-sheet {
-  background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, rgb(18 18 22 / 0.26)) !important;
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, rgb(20 20 20 / 0.26)) !important;
   backdrop-filter: blur(24px) saturate(1.16);
   -webkit-backdrop-filter: blur(24px) saturate(1.16);
-  border-color: transparent !important;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
-    0 18px 48px -8px rgb(0 0 0 / 0.48) !important;
+  border: none !important;
+  box-shadow: 0 18px 48px -8px rgb(0 0 0 / 0.48) !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
 :root[data-luca-shell]:not(.dark) .modes-sheet {
   background: color-mix(in srgb, hsl(var(--mn-surface)) 78%, rgb(255 255 255 / 0.22)) !important;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.92),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.09),
-    0 16px 40px -10px hsl(var(--mn-ink) / 0.2) !important;
+  border: none !important;
+  box-shadow: 0 16px 40px -10px hsl(var(--mn-ink) / 0.2) !important;
 }
 
 /* Mini composer in right split pane — borderless, shadowless 46px parity */
@@ -1104,7 +1093,6 @@
   cursor: pointer;
   flex: none;
   box-shadow:
-    inset 0 -1px 0 rgb(0 0 0 / 0.14),
     0 1px 2px rgb(0 0 0 / 0.22),
     0 3px 8px -2px rgb(0 0 0 / 0.2);
   transition:
@@ -1118,7 +1106,6 @@
   background: hsl(var(--mn-act));
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.28),
     0 1px 2px rgb(0 0 0 / 0.22),
     0 3px 8px -2px rgb(0 0 0 / 0.2);
 }
@@ -1127,7 +1114,6 @@
   background: hsl(var(--mn-ink) / 0.08);
   color: hsl(var(--mn-ink-ghost));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0),
     0 1px 2px rgb(0 0 0 / 0),
     0 3px 8px -2px rgb(0 0 0 / 0);
   cursor: default;
@@ -1355,10 +1341,7 @@
   }
   :root[data-luca-shell] .poly-shell .cmp-send:enabled:active,
   :root[data-luca-shell] .poly-mini-composer__send:enabled:active {
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0),
-      0 1px 2px rgb(0 0 0 / 0),
-      0 3px 8px -2px rgb(0 0 0 / 0) !important;
+    box-shadow: none !important;
     transform: none !important;
     transition: none !important;
   }
@@ -1390,25 +1373,6 @@
     background: hsl(var(--mn-ink) / 0.06);
     color: hsl(var(--mn-ink));
     cursor: pointer;
-  }
-  /* Apple iOS HIG 44×44pt hit-boxes on compact visual controls inside mobile composer */
-  :root[data-luca-shell] .poly-shell .cmp-lead,
-  :root[data-luca-shell] .poly-shell .cmp-send,
-  :root[data-luca-shell] .poly-shell .cmp-bar button {
-    position: relative;
-  }
-  :root[data-luca-shell] .poly-shell .cmp-lead::after,
-  :root[data-luca-shell] .poly-shell .cmp-send::after,
-  :root[data-luca-shell] .poly-shell .cmp-bar button::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    min-width: 44px;
-    min-height: 44px;
-    width: 100%;
-    height: 100%;
-    transform: translate(-50%, -50%);
   }
   :root[data-luca-shell] .poly-shell .chat-message-column {
     padding: 8px 16px 124px !important;
@@ -1477,6 +1441,34 @@
   }
 }
 
+/* Apple iOS HIG 44×44pt hit-boxes on compact visual controls inside touch composer */
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-luca-shell] .poly-shell .cmp-bar {
+    gap: 8px;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-lead,
+  :root[data-luca-shell] .poly-shell .cmp-send,
+  :root[data-luca-shell] .poly-shell .cmp-bar button,
+  :root[data-luca-shell] .poly-mini-composer__send {
+    position: relative;
+    overflow: visible;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-lead::after,
+  :root[data-luca-shell] .poly-shell .cmp-send::after,
+  :root[data-luca-shell] .poly-shell .cmp-bar button::after,
+  :root[data-luca-shell] .poly-mini-composer__send::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* ── Artifact CanvasPane polish inside the shell ─────────────────────── */
 :root[data-luca-shell] .poly-shell .canvas-pane {
   border-left: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
@@ -1487,7 +1479,7 @@
 :root[data-luca-shell]:not(.dark) .poly-shell pre,
 :root[data-luca-shell]:not(.dark) .poly-shell .code-block {
   background: hsl(var(--mn-raised)) !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.09) !important;
+  border: none !important;
   color: hsl(var(--mn-ink)) !important;
 }
 

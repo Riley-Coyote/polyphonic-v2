@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import RichBody from '@/components/rich/RichBody';
 import { isCouncilDebugEnabled } from '@/lib/debug';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /**
  * CouncilPanel — elegant viewer for the LLM Council deliberation behind a
@@ -81,7 +82,15 @@ interface Props {
 /* Rank glyph — mono digit inside a graduated cream halo. Rank 1 reads as
  * the council favorite (warmer fill + subtle inset highlight); 2 and 3 step
  * down progressively. */
-function RankBadge({ rank, size = 'sm' }: { rank: number | null; size?: 'sm' | 'md' }) {
+function RankBadge({
+  rank,
+  size = 'sm',
+  isDesktopShell = false,
+}: {
+  rank: number | null;
+  size?: 'sm' | 'md';
+  isDesktopShell?: boolean;
+}) {
   const dim = size === 'md' ? 18 : 16;
   if (rank === null) {
     return (
@@ -92,19 +101,19 @@ function RankBadge({ rank, size = 'sm' }: { rank: number | null; size?: 'sm' | '
           width: dim,
           height: dim,
           borderRadius: 999,
-          background: 'rgba(220,219,216,0.03)',
-          border: '1px solid var(--border-faint)',
+          background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.05)' : 'rgba(220,219,216,0.03)',
+          border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
           marginRight: 7,
           flexShrink: 0,
         }}
       />
     );
   }
-  // Rank 1 = brightest cream + inset highlight; 2 = dim cream; 3 = ghost.
+  // Rank 1 = brightest fill; 2 = mid; 3 = quiet.
   const fillAlpha = rank === 1 ? 0.14 : rank === 2 ? 0.08 : 0.04;
   const borderAlpha = rank === 1 ? 0.18 : rank === 2 ? 0.10 : 0.06;
   const ink = rank === 1 ? 'var(--text-primary)' : rank === 2 ? 'var(--text-secondary)' : 'var(--text-ghost)';
-  const insetHighlight = rank === 1 ? 'inset 0 0.5px 0 rgba(255,255,255,0.06)' : 'none';
+  const insetHighlight = !isDesktopShell && rank === 1 ? 'inset 0 0.5px 0 rgba(255,255,255,0.06)' : 'none';
   return (
     <span
       aria-label={`rank ${rank}`}
@@ -115,8 +124,8 @@ function RankBadge({ rank, size = 'sm' }: { rank: number | null; size?: 'sm' | '
         width: dim,
         height: dim,
         borderRadius: 999,
-        background: `rgba(232,230,224,${fillAlpha})`,
-        border: `1px solid rgba(232,230,224,${borderAlpha})`,
+        background: isDesktopShell ? `hsl(var(--mn-ink) / ${fillAlpha})` : `rgba(232,230,224,${fillAlpha})`,
+        border: isDesktopShell ? 'none' : `1px solid rgba(232,230,224,${borderAlpha})`,
         boxShadow: insetHighlight,
         fontFamily: 'var(--font-mono)',
         fontSize: 9.5,
@@ -133,20 +142,27 @@ function RankBadge({ rank, size = 'sm' }: { rank: number | null; size?: 'sm' | '
   );
 }
 
-/* Pill toggle for view mode — segmented control with inset-highlight on the
- * active segment so it reads as elevated, matching the input-shell pattern. */
-function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode) => void }) {
+/* Pill toggle for view mode — segmented control. */
+function ViewToggle({
+  mode,
+  onChange,
+  isDesktopShell = false,
+}: {
+  mode: ViewMode;
+  onChange: (m: ViewMode) => void;
+  isDesktopShell?: boolean;
+}) {
   return (
     <div
       role="tablist"
       aria-label="Council view mode"
       style={{
         display: 'inline-flex',
-        background: 'rgba(220,219,216,0.025)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.06)' : 'rgba(220,219,216,0.025)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 999,
         padding: 3,
-        gap: 1,
+        gap: isDesktopShell ? 2 : 1,
       }}
     >
       {(['tabs', 'compare'] as ViewMode[]).map((m) => (
@@ -156,18 +172,20 @@ function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode
           aria-selected={mode === m}
           onClick={() => onChange(m)}
           style={{
-            background: mode === m ? 'rgba(232,230,224,0.08)' : 'transparent',
+            background: mode === m
+              ? (isDesktopShell ? 'hsl(var(--mn-ink) / 0.14)' : 'rgba(232,230,224,0.08)')
+              : 'transparent',
             color: mode === m ? 'var(--text-primary)' : 'var(--text-ghost)',
             border: 'none',
             borderRadius: 999,
             padding: '4px 12px',
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9,
+            fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+            fontSize: isDesktopShell ? 11.5 : 9,
             fontWeight: mode === m ? 500 : 400,
-            letterSpacing: '0.1em',
-            textTransform: 'uppercase',
+            letterSpacing: isDesktopShell ? '-0.004em' : '0.1em',
+            textTransform: isDesktopShell ? 'capitalize' : 'uppercase',
             cursor: 'pointer',
-            boxShadow: mode === m
+            boxShadow: !isDesktopShell && mode === m
               ? 'inset 0 0.5px 0 rgba(255,255,255,0.07), 0 1px 2px rgba(0,0,0,0.18)'
               : 'none',
             transition: 'background var(--dur-normal) var(--ease-out), color var(--dur-normal) var(--ease-out), box-shadow var(--dur-normal) var(--ease-out), font-weight var(--dur-normal) var(--ease-out)',
@@ -180,39 +198,44 @@ function ViewToggle({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode
   );
 }
 
-/* Variant card — model eyebrow with rank badge + RichBody content.
- * Rank 1 (council favorite) gets a slightly brighter inset highlight and a
- * subtle "FAVORED" mark to mark it without shouting. Same height cap, scroll,
- * and bottom fade in both Tabs and Compare views — they're the same card. */
+/* Variant card — model eyebrow with rank badge + RichBody content. */
 function VariantCard({
   model,
   rank,
   content,
   thinking,
+  isDesktopShell = false,
 }: {
   model: string;
   rank: number | null;
   content: string;
   thinking?: string | null;
+  isDesktopShell?: boolean;
 }) {
   const isFavorite = rank === 1;
   return (
     <div
       style={{
         position: 'relative',
-        background: isFavorite
-          ? 'linear-gradient(180deg, rgba(232,230,224,0.025) 0%, rgba(232,230,224,0.008) 40%)'
-          : 'rgba(220,219,216,0.015)',
-        border: `1px solid ${isFavorite ? 'rgba(232,230,224,0.10)' : 'var(--border-subtle)'}`,
+        background: isDesktopShell
+          ? (isFavorite ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+          : isFavorite
+            ? 'linear-gradient(180deg, rgba(232,230,224,0.025) 0%, rgba(232,230,224,0.008) 40%)'
+            : 'rgba(220,219,216,0.015)',
+        border: isDesktopShell
+          ? 'none'
+          : `1px solid ${isFavorite ? 'rgba(232,230,224,0.10)' : 'var(--border-subtle)'}`,
         borderRadius: 'var(--radius-md)',
         padding: '14px 18px 16px',
         maxHeight: 540,
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        boxShadow: isFavorite
-          ? 'inset 0 0.5px 0 rgba(255,255,255,0.05), 0 1px 2px rgba(0,0,0,0.18)'
-          : 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
+        boxShadow: isDesktopShell
+          ? 'none'
+          : isFavorite
+            ? 'inset 0 0.5px 0 rgba(255,255,255,0.05), 0 1px 2px rgba(0,0,0,0.18)'
+            : 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
       }}
     >
       <div
@@ -223,14 +246,14 @@ function VariantCard({
           flexShrink: 0,
         }}
       >
-        <RankBadge rank={rank} />
+        <RankBadge rank={rank} isDesktopShell={isDesktopShell} />
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.1em',
+            fontSize: isDesktopShell ? 11 : 9,
+            letterSpacing: isDesktopShell ? '0' : '0.1em',
             color: isFavorite ? 'var(--text-secondary)' : 'var(--text-ghost)',
-            textTransform: 'uppercase',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             fontWeight: isFavorite ? 500 : 400,
           }}
         >
@@ -241,11 +264,11 @@ function VariantCard({
             aria-hidden="true"
             style={{
               marginLeft: 'auto',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 8,
-              letterSpacing: '0.18em',
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 11 : 8,
+              letterSpacing: isDesktopShell ? '0' : '0.18em',
               color: 'var(--text-ghost)',
-              textTransform: 'uppercase',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               opacity: 0.7,
             }}
           >
@@ -257,11 +280,11 @@ function VariantCard({
         <details style={{ marginBottom: 10 }}>
           <summary
             style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 9,
-              letterSpacing: '0.08em',
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 11 : 9,
+              letterSpacing: isDesktopShell ? '0' : '0.08em',
               color: 'var(--text-ghost)',
-              textTransform: 'uppercase',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               cursor: 'pointer',
               listStyle: 'none',
               padding: '2px 0',
@@ -310,7 +333,15 @@ function VariantCard({
 
 /* Monochrome character avatar — neutral cream halo + first letter inside.
  * Voice diversity comes from content + naming, not chrome color. */
-function CharacterAvatar({ character, size = 18 }: { character: CouncilCharacter; size?: number }) {
+function CharacterAvatar({
+  character,
+  size = 18,
+  isDesktopShell = false,
+}: {
+  character: CouncilCharacter;
+  size?: number;
+  isDesktopShell?: boolean;
+}) {
   return (
     <span
       aria-label={CHARACTER_LABEL[character]}
@@ -321,9 +352,9 @@ function CharacterAvatar({ character, size = 18 }: { character: CouncilCharacter
         width: size,
         height: size,
         borderRadius: 999,
-        background: 'rgba(232,230,224,0.04)',
-        border: '1px solid var(--border-faint)',
-        boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
+        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.08)' : 'rgba(232,230,224,0.04)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
         color: MONO_TINT_PRIMARY,
         fontFamily: 'var(--font-mono)',
         fontSize: size * 0.55,
@@ -338,10 +369,14 @@ function CharacterAvatar({ character, size = 18 }: { character: CouncilCharacter
   );
 }
 
-/* Verdict pill — monochrome both states. The signal is the word and the
- * subtle dot, not color hue. Diverged gets a slightly brighter dot to mark
- * itself; harmonized stays ghost-quiet so it's a non-event when expected. */
-function VerdictPill({ verdict }: { verdict: 'synthesize' | 'diverge' }) {
+/* Verdict pill — monochrome both states. */
+function VerdictPill({
+  verdict,
+  isDesktopShell = false,
+}: {
+  verdict: 'synthesize' | 'diverge';
+  isDesktopShell?: boolean;
+}) {
   const isDiverge = verdict === 'diverge';
   return (
     <span
@@ -351,14 +386,14 @@ function VerdictPill({ verdict }: { verdict: 'synthesize' | 'diverge' }) {
         gap: 6,
         padding: '3px 9px',
         borderRadius: 999,
-        background: 'rgba(232,230,224,0.05)',
-        border: '1px solid var(--border-faint)',
-        boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(232,230,224,0.05)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.04)',
         color: isDiverge ? 'var(--text-secondary)' : 'var(--text-tertiary)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 9,
-        letterSpacing: '0.16em',
-        textTransform: 'uppercase',
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? 11 : 9,
+        letterSpacing: isDesktopShell ? '-0.004em' : '0.16em',
+        textTransform: isDesktopShell ? 'capitalize' : 'uppercase',
         fontWeight: 500,
       }}
     >
@@ -376,14 +411,14 @@ function VerdictPill({ verdict }: { verdict: 'synthesize' | 'diverge' }) {
   );
 }
 
-/* Character draft card — neutral monochrome shell. Reads as a single
- * coherent surface within the chat aesthetic. Used in side-by-side grid. */
+/* Character draft card — neutral monochrome shell. */
 function CharacterDraftCard({
   character,
   content,
   thinking,
   source,
   compact = false,
+  isDesktopShell = false,
 }: {
   character: CouncilCharacter;
   content: string;
@@ -391,20 +426,21 @@ function CharacterDraftCard({
   source?: string;
   /** Compact mode: reduced padding + max-height for side-by-side grid. */
   compact?: boolean;
+  isDesktopShell?: boolean;
 }) {
   return (
     <div
       style={{
         position: 'relative',
-        background: 'rgba(220,219,216,0.012)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.012)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
         padding: compact ? '12px 14px 14px' : '14px 18px 16px',
         maxHeight: compact ? 360 : 540,
         display: 'flex',
         flexDirection: 'column',
         minHeight: 0,
-        boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
+        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
       }}
     >
       <div
@@ -416,14 +452,14 @@ function CharacterDraftCard({
           gap: 8,
         }}
       >
-        <CharacterAvatar character={character} size={16} />
+        <CharacterAvatar character={character} size={16} isDesktopShell={isDesktopShell} />
         <span
           style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.14em',
+            fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+            fontSize: isDesktopShell ? 12 : 9,
+            letterSpacing: isDesktopShell ? '-0.004em' : '0.14em',
             color: MONO_TINT_PRIMARY,
-            textTransform: 'uppercase',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             fontWeight: 500,
           }}
         >
@@ -433,11 +469,11 @@ function CharacterDraftCard({
           <span
             style={{
               marginLeft: 'auto',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 8,
-              letterSpacing: '0.18em',
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 11 : 8,
+              letterSpacing: isDesktopShell ? '0' : '0.18em',
               color: MONO_TINT_GHOST,
-              textTransform: 'uppercase',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               opacity: 0.7,
             }}
             title="Cross-pollination failed for this voice; using their initial draft."
@@ -450,11 +486,11 @@ function CharacterDraftCard({
         <details style={{ marginBottom: 10 }}>
           <summary
             style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: 9,
-              letterSpacing: '0.08em',
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 11 : 9,
+              letterSpacing: isDesktopShell ? '0' : '0.08em',
               color: 'var(--text-ghost)',
-              textTransform: 'uppercase',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               cursor: 'pointer',
               listStyle: 'none',
               padding: '2px 0',
@@ -519,23 +555,22 @@ function CouncilVoiceGrid({
 function CritiqueRow({
   critique,
   hasRevision,
+  isDesktopShell = false,
 }: {
   critique: NonNullable<CouncilTrace['critique']>;
   hasRevision: boolean;
+  isDesktopShell?: boolean;
 }) {
   const drift = critique.voice_drift_detected;
-  // Monochrome critique row. Drift shows up through typography (slightly
-  // brighter eyebrow + dot) and the explicit "drift" label, not chrome
-  // color. Stays consistent with the overall chat aesthetic.
   return (
     <div
       style={{
         marginTop: 14,
         padding: '12px 16px 14px',
-        background: 'rgba(220,219,216,0.012)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.012)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
-        boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
+        boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.02)',
       }}
     >
       <div
@@ -558,10 +593,10 @@ function CritiqueRow({
         />
         <span
           style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
+            fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+            fontSize: isDesktopShell ? 11.5 : 9,
+            letterSpacing: isDesktopShell ? '-0.004em' : '0.18em',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             color: drift ? 'var(--text-secondary)' : 'var(--text-tertiary)',
             fontWeight: 500,
           }}
@@ -572,8 +607,8 @@ function CritiqueRow({
         <span
           style={{
             fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.06em',
+            fontSize: isDesktopShell ? 10.5 : 9,
+            letterSpacing: isDesktopShell ? '0' : '0.06em',
             color: 'var(--text-ghost)',
           }}
         >
@@ -583,11 +618,11 @@ function CritiqueRow({
           <span
             style={{
               marginLeft: 'auto',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 8,
-              letterSpacing: '0.18em',
+              fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontSize: isDesktopShell ? 11 : 8,
+              letterSpacing: isDesktopShell ? '0' : '0.18em',
               color: 'var(--text-ghost)',
-              textTransform: 'uppercase',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               opacity: 0.8,
             }}
           >
@@ -625,7 +660,7 @@ function CritiqueRow({
   );
 }
 
-function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
+function CouncilV2Panel({ trace, isDesktopShell }: { trace: CouncilTrace; isDesktopShell: boolean }) {
   const verdict = (trace.verdict ?? 'synthesize') as 'synthesize' | 'diverge';
   // Auto-expand when chairman returned diverge — divergence is a signal
   // worth surfacing without a click.
@@ -684,17 +719,18 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
         </span>
         <span
           style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
+            fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+            fontSize: isDesktopShell ? 12 : 9,
+            fontWeight: isDesktopShell ? 500 : undefined,
+            letterSpacing: isDesktopShell ? '-0.004em' : '0.18em',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             color: 'var(--text-tertiary)',
           }}
         >
           Council
         </span>
         <span aria-hidden="true" style={{ width: 1, height: 8, background: 'var(--border-faint)' }} />
-        <VerdictPill verdict={verdict} />
+        <VerdictPill verdict={verdict} isDesktopShell={isDesktopShell} />
         <span
           style={{
             fontFamily: 'var(--font-mono)',
@@ -732,6 +768,7 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
                   content={d.content}
                   source={d.source}
                   compact
+                  isDesktopShell={isDesktopShell}
                 />
               ))}
             </CouncilVoiceGrid>
@@ -756,10 +793,10 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
                     cursor: 'pointer',
                     padding: '4px 0',
                     color: showProposers ? 'var(--text-secondary)' : 'var(--text-ghost)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 9,
-                    letterSpacing: '0.16em',
-                    textTransform: 'uppercase',
+                    fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                    fontSize: isDesktopShell ? 11.5 : 9,
+                    letterSpacing: isDesktopShell ? '-0.004em' : '0.16em',
+                    textTransform: isDesktopShell ? 'none' : 'uppercase',
                     fontWeight: 500,
                     transition: 'color var(--dur-normal) var(--ease-out)',
                   }}
@@ -801,6 +838,7 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
                             content={p.content}
                             thinking={p.thinking}
                             compact
+                            isDesktopShell={isDesktopShell}
                           />
                         ))}
                       </div>
@@ -818,7 +856,7 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
                   - URL: ?debug=council
                 Used for tuning during the calibration round. */}
             {critique && isCouncilDebugEnabled() && (
-              <CritiqueRow critique={critique} hasRevision={hasRevision} />
+              <CritiqueRow critique={critique} hasRevision={hasRevision} isDesktopShell={isDesktopShell} />
             )}
           </div>
         </div>
@@ -829,7 +867,7 @@ function CouncilV2Panel({ trace }: { trace: CouncilTrace }) {
 
 // ─── Legacy council renderer (kind === 'council') ──────────────────────────
 
-function CouncilLegacyPanel({ trace }: Props) {
+function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<ViewMode>('tabs');
   const [showRanking, setShowRanking] = useState(false);
@@ -896,10 +934,11 @@ function CouncilLegacyPanel({ trace }: Props) {
         </span>
         <span
           style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
+            fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+            fontSize: isDesktopShell ? 12 : 9,
+            fontWeight: isDesktopShell ? 500 : undefined,
+            letterSpacing: isDesktopShell ? '-0.004em' : '0.18em',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             color: 'var(--text-tertiary)',
           }}
         >
@@ -948,7 +987,7 @@ function CouncilLegacyPanel({ trace }: Props) {
                 borderBottom: '1px solid var(--border-faint)',
               }}
             >
-              <ViewToggle mode={mode} onChange={setMode} />
+              <ViewToggle mode={mode} onChange={setMode} isDesktopShell={isDesktopShell} />
               {hasRankings && (
                 <button
                   onClick={() => setShowRanking(!showRanking)}
@@ -956,10 +995,10 @@ function CouncilLegacyPanel({ trace }: Props) {
                     background: 'none',
                     border: 'none',
                     color: showRanking ? 'var(--text-secondary)' : 'var(--text-ghost)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 9,
-                    letterSpacing: '0.12em',
-                    textTransform: 'uppercase',
+                    fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                    fontSize: isDesktopShell ? 11.5 : 9,
+                    letterSpacing: isDesktopShell ? '-0.004em' : '0.12em',
+                    textTransform: isDesktopShell ? 'none' : 'uppercase',
                     cursor: 'pointer',
                     padding: '4px 0',
                     transition: 'color var(--dur-normal) var(--ease-out)',
@@ -978,10 +1017,10 @@ function CouncilLegacyPanel({ trace }: Props) {
                 style={{
                   marginBottom: 14,
                   padding: '12px 16px 14px',
-                  background: 'rgba(220,219,216,0.015)',
-                  border: '1px solid var(--border-faint)',
+                  background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.015)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
                   borderRadius: 'var(--radius-md)',
-                  boxShadow: 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
+                  boxShadow: isDesktopShell ? 'none' : 'inset 0 0.5px 0 rgba(255,255,255,0.025)',
                 }}
               >
                 {rankings.map((r, i) => (
@@ -996,11 +1035,12 @@ function CouncilLegacyPanel({ trace }: Props) {
                     >
                       <span
                         style={{
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: 9,
-                          letterSpacing: '0.18em',
+                          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                          fontSize: isDesktopShell ? 11.5 : 9,
+                          fontWeight: isDesktopShell ? 500 : undefined,
+                          letterSpacing: isDesktopShell ? '-0.004em' : '0.18em',
                           color: 'var(--text-tertiary)',
-                          textTransform: 'uppercase',
+                          textTransform: isDesktopShell ? 'none' : 'uppercase',
                         }}
                       >
                         Judge
@@ -1061,14 +1101,18 @@ function CouncilLegacyPanel({ trace }: Props) {
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
-                          background: isActive
-                            ? 'rgba(232,230,224,0.07)'
-                            : 'rgba(220,219,216,0.02)',
-                          border: `1px solid ${
-                            isActive
-                              ? 'rgba(232,230,224,0.16)'
-                              : 'var(--border-faint)'
-                          }`,
+                          background: isDesktopShell
+                            ? (isActive ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+                            : isActive
+                              ? 'rgba(232,230,224,0.07)'
+                              : 'rgba(220,219,216,0.02)',
+                          border: isDesktopShell
+                            ? 'none'
+                            : `1px solid ${
+                                isActive
+                                  ? 'rgba(232,230,224,0.16)'
+                                  : 'var(--border-faint)'
+                              }`,
                           borderRadius: 999,
                           padding: '5px 13px 5px 5px',
                           color: isActive
@@ -1077,32 +1121,32 @@ function CouncilLegacyPanel({ trace }: Props) {
                               ? 'var(--text-secondary)'
                               : 'var(--text-ghost)',
                           fontFamily: 'var(--font-mono)',
-                          fontSize: 9,
+                          fontSize: isDesktopShell ? 11 : 9,
                           fontWeight: isActive ? 500 : 400,
-                          letterSpacing: '0.1em',
-                          textTransform: 'uppercase',
+                          letterSpacing: isDesktopShell ? '0' : '0.1em',
+                          textTransform: isDesktopShell ? 'none' : 'uppercase',
                           cursor: 'pointer',
-                          boxShadow: isActive
+                          boxShadow: !isDesktopShell && isActive
                             ? 'inset 0 0.5px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.18)'
                             : 'none',
                           transition: 'background var(--dur-normal) var(--ease-out), color var(--dur-normal) var(--ease-out), border-color var(--dur-normal) var(--ease-out), box-shadow var(--dur-normal) var(--ease-out)',
                         }}
                         onMouseEnter={(e) => {
                           if (!isActive) {
-                            e.currentTarget.style.background = 'rgba(232,230,224,0.04)';
+                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'rgba(232,230,224,0.04)';
                             e.currentTarget.style.color = 'var(--text-secondary)';
                           }
                         }}
                         onMouseLeave={(e) => {
                           if (!isActive) {
-                            e.currentTarget.style.background = 'rgba(220,219,216,0.02)';
+                            e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.02)';
                             e.currentTarget.style.color = isFavorite
                               ? 'var(--text-secondary)'
                               : 'var(--text-ghost)';
                           }
                         }}
                       >
-                        <RankBadge rank={rank} />
+                        <RankBadge rank={rank} isDesktopShell={isDesktopShell} />
                         {v.model}
                       </button>
                     );
@@ -1114,6 +1158,7 @@ function CouncilLegacyPanel({ trace }: Props) {
                     rank={rankByModel.get(ordered[activeTab].model) ?? null}
                     content={ordered[activeTab].content}
                     thinking={ordered[activeTab].thinking}
+                    isDesktopShell={isDesktopShell}
                   />
                 )}
               </>
@@ -1151,6 +1196,7 @@ function CouncilLegacyPanel({ trace }: Props) {
                     rank={rankByModel.get(v.model) ?? null}
                     content={v.content}
                     thinking={v.thinking}
+                    isDesktopShell={isDesktopShell}
                   />
                 ))}
               </div>
@@ -1168,8 +1214,9 @@ function CouncilLegacyPanel({ trace }: Props) {
  * kind. Both renderers handle missing data gracefully.
  */
 export default function CouncilPanel({ trace }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   if (trace?.kind === 'council_v2') {
-    return <CouncilV2Panel trace={trace} />;
+    return <CouncilV2Panel trace={trace} isDesktopShell={isDesktopShell} />;
   }
-  return <CouncilLegacyPanel trace={trace} />;
+  return <CouncilLegacyPanel trace={trace} isDesktopShell={isDesktopShell} />;
 }

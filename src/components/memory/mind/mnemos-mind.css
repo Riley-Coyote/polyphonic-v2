@@ -212,9 +212,9 @@
 [data-luca-shell] .poly-mind-stage .poly-mind-face {
   align-items: center;
   align-self: flex-start;
-  background: var(--pane, hsl(var(--mn-ink) / 0.045));
+  background: var(--pane, hsl(var(--mn-raised)));
   border-radius: 10px;
-  box-shadow: var(--pane-lit, inset 0 0.5px 0 rgb(255 255 255 / 0.08));
+  box-shadow: none;
   color: hsl(var(--mn-ink));
   display: inline-flex;
   flex: none;
@@ -314,22 +314,11 @@
  * Narrow (<= 860px): wide bottom card with 72px drawing left and ordered fallback
  * (a: above strip -> b: strip fades 160ms -> c: mark drops -> inner scroll w/ 16px masks). */
 [data-luca-shell] .poly-mind-stage .poly-mind-ground {
-  background-attachment: fixed, scroll;
-  background-color: hsl(var(--mn-surface));
-  background-image:
-    var(--mn-card-finish, none),
-    linear-gradient(
-      var(--luca-plate-fill, hsl(var(--mn-ink) / 0.028)),
-      var(--luca-plate-fill, hsl(var(--mn-ink) / 0.028))
-    );
-  background-position: 0 0;
-  background-size:
-    256px 256px,
-    auto;
+  background-color: hsl(var(--mn-raised));
+  background-image: none;
+  border: 0;
   border-radius: 12px;
-  box-shadow:
-    inset 0 0.5px 0 var(--luca-plate-edge, hsl(var(--mn-ink) / 0.06)),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.05);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.34);
   display: flex;
   flex-direction: column;
   max-height: calc(100% - var(--mind-top, 92px) - var(--mind-bottom, 20px));
@@ -341,13 +330,9 @@
 }
 
 [data-luca-shell] .poly-mind-stage[data-day] .poly-mind-ground {
-  background-image: linear-gradient(
-    hsl(var(--mn-ink) / 0.026),
-    hsl(var(--mn-ink) / 0.026)
-  );
-  box-shadow:
-    inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.055),
-    0 1px 2px hsl(var(--mn-ink) / 0.04);
+  background-color: hsl(var(--mn-raised));
+  background-image: none;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.1);
 }
 
 [data-luca-shell] .poly-mind-stage .poly-mind-picked {
@@ -558,7 +543,7 @@
   border-radius: 999px;
   box-shadow:
     0 0 0 2px hsl(var(--mn-surface)),
-    0 0 0 2.5px hsl(var(--mn-ink) / 0.18);
+    0 1px 3px rgb(0 0 0 / 0.26);
   display: block;
   height: 14px;
   transition: transform 140ms var(--motion-ease-standard, ease);
@@ -578,10 +563,7 @@
   background: color-mix(in srgb, hsl(var(--mn-raised)) 82%, transparent);
   border: 0;
   border-radius: 14px;
-  box-shadow:
-    inset 0 0.5px 0 hsl(var(--mn-ink) / 0.12),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
-    0 14px 36px rgb(0 0 0 / 0.42);
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.42);
   color: hsl(var(--mn-ink));
   outline: none;
   padding: 12px;
@@ -592,10 +574,7 @@
 
 [data-luca-shell] .poly-mind-ink-popover[data-day] {
   background: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.85),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
-    0 12px 32px hsl(var(--mn-ink) / 0.14);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
 }
 
 [data-luca-shell] .poly-mind-ink-popover[data-state='open'] {
@@ -648,7 +627,7 @@
 
 [data-luca-shell] .poly-mind-ink-popover .poly-mind-ink-disc {
   border-radius: 999px;
-  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.14);
+  box-shadow: none;
   cursor: crosshair;
   height: 168px;
   outline: none;
@@ -671,8 +650,7 @@
   border-radius: 999px;
   box-shadow:
     0 0 0 2px hsl(var(--mn-surface)),
-    0 0 0 2.5px hsl(var(--mn-ink) / 0.32),
-    0 1px 3px rgb(0 0 0 / 0.18);
+    0 1px 4px rgb(0 0 0 / 0.32);
   height: 16px;
   left: calc(50% - 8px);
   pointer-events: none;
@@ -709,6 +687,39 @@
   justify-content: space-between;
   line-height: 1.4;
   margin: 0;
+}
+
+/* ── Touch targets (Apple HIG 44×44pt minimum) ─────────────────────────── */
+@media (max-width: 767px), (pointer: coarse) {
+  [data-luca-shell] .poly-mind-stage .poly-mind-ink-well,
+  [data-luca-shell] .poly-mind-stage .poly-mind-head .poly-mind-link {
+    overflow: visible;
+    position: relative;
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-ink-well::after,
+  [data-luca-shell] .poly-mind-stage .poly-mind-head .poly-mind-link::after {
+    content: '';
+    height: 100%;
+    left: 50%;
+    min-height: 44px;
+    min-width: 44px;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 100%;
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-ways {
+    gap: 8px 16px;
+  }
+
+  [data-luca-shell] .poly-mind-stage .poly-mind-ways .poly-mind-link {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 /* ── Reduced motion ────────────────────────────────────────────────────── */

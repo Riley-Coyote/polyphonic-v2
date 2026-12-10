@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { LOOKBOOK_FIVE_COLORS } from '@/lib/identity';
 import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { useThemeStore } from '@/stores/themeStore';
 import '@/styles/sketchbook-lightbox.css';
 
 /* --------------------------------------------------------------------------
@@ -288,6 +289,7 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     toY: number;
   }>({ active: false, startMs: 0, fromX: 0, fromY: 0, toX: 0, toY: 0 });
 
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const [deskTheme, setDeskTheme] = useState<'light' | 'dark'>(defaultShellDeskTheme);
   const [overlayState, setOverlayState] = useState<{
     visible: boolean;
@@ -313,6 +315,8 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
   const [dragging, setDragging] = useState(false);
   const dragOriginRef = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
   const didDragRef = useRef(false);
+  const swipeOriginRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const didSwipeRef = useRef(false);
 
   const palette = useMemo<readonly string[]>(() => {
     const cleaned = (agentPalette || []).filter((c) => typeof c === 'string' && c.trim().length > 0);
@@ -328,6 +332,11 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setDragging(false);
+    swipeOriginRef.current = null;
+  }, [item]);
+
+  // Sync light/dark desk and status label for non-sketchbook artworks
+  useEffect(() => {
     if (item && item.kind !== 'sketchbook') {
       const preferred = item.deskTheme && item.deskTheme !== 'auto'
         ? item.deskTheme
@@ -339,7 +348,26 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
         live: false,
       });
     }
-  }, [item]);
+  }, [item, resolvedDark]);
+
+  // Follow direct root class toggles when an artwork uses deskTheme="auto"
+  useEffect(() => {
+    if (
+      !open ||
+      !item ||
+      item.kind === 'sketchbook' ||
+      (item.deskTheme && item.deskTheme !== 'auto') ||
+      typeof document === 'undefined' ||
+      typeof MutationObserver === 'undefined'
+    ) {
+      return;
+    }
+    const sync = () => setDeskTheme(defaultShellDeskTheme());
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, [open, item]);
 
   // Keep chatOpen synced when chatSlot availability changes
   useEffect(() => {
@@ -1049,6 +1077,65 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
     }
   }, [zoom, resetZoom]);
 
+  /* ── Touch Swipe Page-Stepping (strictly gated to zoom === 1) ───────── */
+
+  const stepBookPage = useCallback(
+    (delta: -1 | 1) => {
+      if (!bookPages || bookPages.length <= 1 || !onSelectPage || item?.id === undefined) return;
+      const idx = bookPages.findIndex((p) => p.id === item.id);
+      if (idx < 0) return;
+      const next = bookPages[(idx + delta + bookPages.length) % bookPages.length];
+      if (next && next.id !== item.id) {
+        onSelectPage(next.id);
+      }
+    },
+    [bookPages, onSelectPage, item],
+  );
+
+  const handleScrollPointerDown = useCallback(
+    (ev: React.PointerEvent<HTMLDivElement>) => {
+      didSwipeRef.current = false;
+      if (
+        zoom !== 1 ||
+        !ev.isPrimary ||
+        (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') ||
+        !bookPages ||
+        bookPages.length <= 1 ||
+        !onSelectPage
+      ) {
+        swipeOriginRef.current = null;
+        return;
+      }
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest('.sb-lb__book-strip, button, a, input, textarea, select')) {
+        swipeOriginRef.current = null;
+        return;
+      }
+      swipeOriginRef.current = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    },
+    [zoom, bookPages, onSelectPage],
+  );
+
+  const handleScrollPointerUp = useCallback(
+    (ev: React.PointerEvent<HTMLDivElement>) => {
+      const origin = swipeOriginRef.current;
+      swipeOriginRef.current = null;
+      if (!origin || origin.pointerId !== ev.pointerId || zoom !== 1) return;
+      const dx = ev.clientX - origin.x;
+      const dy = ev.clientY - origin.y;
+      if (Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        didSwipeRef.current = true;
+        didDragRef.current = true;
+        stepBookPage(dx < 0 ? 1 : -1);
+      }
+    },
+    [zoom, stepBookPage],
+  );
+
+  const handleScrollPointerCancel = useCallback(() => {
+    swipeOriginRef.current = null;
+  }, []);
+
   /* ── Keyboard Shortcuts (Space / R / F / Esc) ───────────────────────── */
 
   useEffect(() => {
@@ -1106,14 +1193,18 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
 
   if (!open || !item || typeof document === 'undefined') return null;
 
+  const isDesktopShell = document.documentElement.hasAttribute('data-luca-shell');
   const handleLabel = item.agentHandle ? `@${item.agentHandle.replace(/^@+/, '')}` : item.agentName;
   const crumbParts = isSketchbook
     ? [
-        handleLabel || 'sketchbook',
+        handleLabel || (isDesktopShell ? 'Sketchbook' : 'sketchbook'),
         item.volume ? `vol ${item.volume}` : null,
         item.pageIndex ? `page ${item.pageIndex}` : null,
       ].filter(Boolean)
-    : [handleLabel || 'gallery', item.kind === 'svg' ? 'svg' : 'image'].filter(Boolean);
+    : [
+        handleLabel || (isDesktopShell ? 'Gallery' : 'gallery'),
+        item.kind === 'svg' ? (isDesktopShell ? 'SVG' : 'svg') : isDesktopShell ? 'Image' : 'image',
+      ].filter(Boolean);
 
   const metaParts = isSketchbook
     ? [
@@ -1130,7 +1221,7 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
         item.license || null,
       ].filter(Boolean);
 
-  const titleText = item.title || (isSketchbook ? 'untitled' : 'Artwork');
+  const titleText = item.title || (isSketchbook ? (isDesktopShell ? 'Untitled' : 'untitled') : 'Artwork');
   const noteText = item.note ? String(item.note).trim() : '';
   const refs = item.refs && item.refs.length > 0 ? item.refs : null;
 
@@ -1192,7 +1283,14 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
       <div className="sb-lb__body">
         <div
           className="sb-lb__scroll"
+          onPointerDown={handleScrollPointerDown}
+          onPointerUp={handleScrollPointerUp}
+          onPointerCancel={handleScrollPointerCancel}
           onClick={(ev) => {
+            if (didSwipeRef.current) {
+              didSwipeRef.current = false;
+              return;
+            }
             if (ev.target === ev.currentTarget) onClose();
           }}
         >
@@ -1209,6 +1307,10 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
                     className="sb-lb__canvas"
                     aria-label={`Sketchbook drawing: ${titleText}`}
                     onClick={() => {
+                      if (didSwipeRef.current) {
+                        didSwipeRef.current = false;
+                        return;
+                      }
                       if (!engineReady) return;
                       if (isMotion || (engineRef.current && !engineRef.current.done)) {
                         togglePlayPause();
@@ -1333,7 +1435,9 @@ export const SketchbookLightbox: React.FC<SketchbookLightboxProps> = ({
                       onClick={() => onSelectPage(p.id)}
                     >
                       <span className="sb-lb__book-num">{`${volPrefix}p.${p.pageIndex ?? 1}`}</span>
-                      <span className="sb-lb__book-title">{p.title || 'untitled'}</span>
+                      <span className="sb-lb__book-title">
+                        {p.title || (isDesktopShell ? 'Untitled' : 'untitled')}
+                      </span>
                     </button>
                   );
                 })}

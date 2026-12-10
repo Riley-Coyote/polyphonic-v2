@@ -1157,6 +1157,41 @@
   }
 }
 
+/* ── Touch Ergonomics: 44×44pt minimum hit areas without disturbing desktop ─ */
+@media (max-width: 767px), (pointer: coarse) {
+  [data-luca-shell] .poly-idcard__hint {
+    gap: 8px;
+  }
+
+  [data-luca-shell] .poly-idcard__hint-actions {
+    gap: 8px;
+  }
+
+  [data-luca-shell] .poly-idcard__flip-link,
+  [data-luca-shell] .poly-idcard__expand-inline {
+    position: relative;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 8px 6px;
+    margin: -6px 0;
+    overflow: visible;
+  }
+
+  [data-luca-shell] .poly-idcard__actions {
+    gap: 8px;
+  }
+
+  [data-luca-shell] .poly-idcard__pill {
+    position: relative;
+    height: auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 10px 8px;
+    overflow: visible;
+  }
+}
+
 /* ── Reduced Motion: Flat Card Cross-Fade Fallback ───────────────────── */
 @media (prefers-reduced-motion: reduce) {
   [data-luca-shell] .poly-idcard__stage,

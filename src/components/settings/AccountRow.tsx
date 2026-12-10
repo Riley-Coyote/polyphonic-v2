@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    AccountRow — read-only display row.
@@ -12,6 +13,7 @@ interface AccountRowProps {
 }
 
 export function AccountRow({ label, description, value }: AccountRowProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
@@ -20,7 +22,7 @@ export function AccountRow({ label, description, value }: AccountRowProps) {
         justifyContent: 'space-between',
         gap: 24,
         padding: '14px 0',
-        borderBottom: '1px solid var(--hairline)',
+        borderBottom: isDesktopShell ? '0.5px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--hairline)',
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -78,18 +80,21 @@ export function AccountPlanPill({
   label?: string;
   color?: string;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <span
       style={{
         padding: '4px 12px',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 9.5,
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? 11.5 : 9.5,
         fontWeight: 'var(--weight-medium)',
         color,
-        letterSpacing: 'var(--track-folio)',
-        textTransform: 'uppercase',
-        background: 'color-mix(in srgb, var(--accent-soft) 6%, transparent)',
-        border: '1px solid color-mix(in srgb, var(--accent-soft) 20%, transparent)',
+        letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
+        background: isDesktopShell
+          ? 'color-mix(in srgb, var(--accent-soft) 10%, transparent)'
+          : 'color-mix(in srgb, var(--accent-soft) 6%, transparent)',
+        border: isDesktopShell ? 'none' : '1px solid color-mix(in srgb, var(--accent-soft) 20%, transparent)',
         borderRadius: 999,
       }}
     >
@@ -118,12 +123,13 @@ export function ComingSoonBlock({
   actionLabel,
   onAction,
 }: ComingSoonBlockProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
         padding: '32px 28px',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
         display: 'flex',
         flexDirection: 'column',
@@ -133,15 +139,17 @@ export function ComingSoonBlock({
     >
       <span
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 11.5 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: 'var(--amber-soft)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           padding: '4px 10px',
-          background: 'color-mix(in srgb, var(--amber-soft) 4%, transparent)',
-          border: '1px solid color-mix(in srgb, var(--amber-soft) 20%, transparent)',
+          background: isDesktopShell
+            ? 'color-mix(in srgb, var(--amber-soft) 10%, transparent)'
+            : 'color-mix(in srgb, var(--amber-soft) 4%, transparent)',
+          border: isDesktopShell ? 'none' : '1px solid color-mix(in srgb, var(--amber-soft) 20%, transparent)',
           borderRadius: 999,
         }}
       >
@@ -197,14 +205,15 @@ interface HandlePreviewProps {
 }
 
 export function HandlePreview({ domain, handle }: HandlePreviewProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
         display: 'inline-flex',
         alignItems: 'center',
         padding: '8px 14px',
-        background: 'var(--canvas)',
-        border: '1px solid var(--hairline)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--canvas)',
+        border: isDesktopShell ? 'none' : '1px solid var(--hairline)',
         borderRadius: 'var(--radius-md)',
         fontFamily: 'var(--font-mono)',
         fontSize: 12.5,

@@ -4,6 +4,7 @@ import { Modal, Pill } from '@/components/ui/luca';
 import { TextInput, TextArea } from '@/components/settings/FormControls';
 import { useAgentSettingsStore, type AvatarColor } from '@/stores/agentSettingsStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useToast } from '@/hooks/use-toast';
 import { AVATAR_COLOR_OPTIONS, resolveAgentColor } from '@/lib/agentColors';
 
@@ -42,6 +43,16 @@ const DEFAULT_NEW_AGENT_MODEL = 'anthropic/claude-opus-4-7';
 
 const ROLE_HINTS = ['custom', 'analyst', 'researcher', 'writer', 'coach', 'planner'];
 
+const desktopFieldLabelStyle = {
+  fontSize: '0.78125rem',
+  fontWeight: 550,
+  color: 'hsl(var(--mn-ink-muted))',
+  textTransform: 'none',
+  letterSpacing: '-0.004em',
+  marginBottom: 6,
+  fontFamily: 'var(--font-ui)',
+} as const;
+
 const fieldLabelStyle = {
   fontSize: 'var(--settings-mono-size)',
   fontWeight: 'var(--weight-medium)',
@@ -53,6 +64,8 @@ const fieldLabelStyle = {
 } as const;
 
 export default function CreateAgentModal({ open, onClose }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const labelStyle = isDesktopShell ? desktopFieldLabelStyle : fieldLabelStyle;
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -118,7 +131,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
       <div className="flex flex-col gap-5">
         {/* Name */}
         <div>
-          <div style={fieldLabelStyle}>
+          <div style={labelStyle}>
             Name
           </div>
           <TextInput value={name} onChange={setName} placeholder="e.g. Atlas, Compass, Mira…" />
@@ -127,7 +140,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
         {/* Role + color */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 16 }}>
           <div>
-            <div style={fieldLabelStyle}>
+            <div style={labelStyle}>
               Role
             </div>
             <input
@@ -138,16 +151,25 @@ export default function CreateAgentModal({ open, onClose }: Props) {
               style={{
                 height: 40,
                 width: '100%',
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-sm)',
+                background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-surface)',
+                border: isDesktopShell ? 'none' : '1px solid var(--border)',
+                borderRadius: isDesktopShell ? 'var(--radius-md)' : 'var(--radius-sm)',
                 padding: '0 12px',
                 fontSize: 'var(--settings-body-size)',
                 color: 'var(--text-primary)',
                 fontFamily: 'var(--font-sans)',
                 letterSpacing: 'var(--track-body)',
                 outline: 'none',
+                transition: isDesktopShell ? 'background 120ms ease, box-shadow 120ms ease' : undefined,
               }}
+              onFocus={isDesktopShell ? (e) => {
+                e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+                e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+              } : undefined}
+              onBlur={isDesktopShell ? (e) => {
+                e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+                e.currentTarget.style.boxShadow = 'none';
+              } : undefined}
             />
             <datalist id="role-hints">
               {ROLE_HINTS.map((r) => (
@@ -156,7 +178,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
             </datalist>
           </div>
           <div>
-            <div style={fieldLabelStyle}>
+            <div style={labelStyle}>
               Color
             </div>
             <div className="flex gap-2 items-center" style={{ height: 40 }}>
@@ -172,9 +194,14 @@ export default function CreateAgentModal({ open, onClose }: Props) {
                     height: 22,
                     borderRadius: '50%',
                     background: resolveAgentColor(opt.value),
-                    border: color === opt.value ? '2px solid var(--text-primary)' : '1px solid var(--border)',
+                    border: isDesktopShell
+                      ? 'none'
+                      : (color === opt.value ? '2px solid var(--text-primary)' : '1px solid var(--border)'),
+                    boxShadow: isDesktopShell && color === opt.value
+                      ? '0 0 0 2px hsl(var(--mn-surface)), 0 0 0 3.5px hsl(var(--mn-ink) / 0.72)'
+                      : undefined,
                     cursor: 'pointer',
-                    transition: 'transform var(--dur-fast) var(--ease-out)',
+                    transition: 'transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
                     transform: color === opt.value ? 'scale(1.1)' : 'scale(1)',
                   }}
                 />
@@ -185,7 +212,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
 
         {/* Model */}
         <div>
-          <div style={fieldLabelStyle}>
+          <div style={labelStyle}>
             Model
           </div>
           <select
@@ -194,9 +221,9 @@ export default function CreateAgentModal({ open, onClose }: Props) {
             style={{
               height: 40,
               width: '100%',
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-sm)',
+              background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-surface)',
+              border: isDesktopShell ? 'none' : '1px solid var(--border)',
+              borderRadius: isDesktopShell ? 'var(--radius-md)' : 'var(--radius-sm)',
               padding: '0 12px',
               fontSize: 'var(--settings-body-size)',
               color: 'var(--text-primary)',
@@ -204,7 +231,16 @@ export default function CreateAgentModal({ open, onClose }: Props) {
               letterSpacing: 'var(--track-body)',
               cursor: 'pointer',
               outline: 'none',
+              transition: isDesktopShell ? 'background 120ms ease, box-shadow 120ms ease' : undefined,
             }}
+            onFocus={isDesktopShell ? (e) => {
+              e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+              e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+            } : undefined}
+            onBlur={isDesktopShell ? (e) => {
+              e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+              e.currentTarget.style.boxShadow = 'none';
+            } : undefined}
           >
             {MODELS.map((m) => (
               <option key={m.value} value={m.value}>
@@ -216,7 +252,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
 
         {/* System prompt */}
         <div>
-          <div style={fieldLabelStyle}>
+          <div style={labelStyle}>
             System prompt
           </div>
           <TextArea
@@ -229,7 +265,7 @@ export default function CreateAgentModal({ open, onClose }: Props) {
 
         {/* Voice description (personality) */}
         <div>
-          <div style={fieldLabelStyle}>
+          <div style={labelStyle}>
             Voice
           </div>
           <TextArea

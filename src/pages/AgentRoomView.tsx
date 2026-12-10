@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { SkeletonBar, SkeletonReveal } from '@/components/shell/LoadingLanguage';
 import { AgentIdentityCard } from '@/components/agents/AgentIdentityCard';
 import {
   SketchbookLightbox,
@@ -88,30 +89,29 @@ export interface AgentRoomViewProps {
   onTalk?: (agentId: string, promptSeed?: string) => void;
 }
 
-/* ── Subtle Deterministic Top Daylight Tint (cool muted HSL triples) ─────── */
-const NAMED_ROOM_TINTS: Record<string, string> = {
-  luca: '216 34% 58%',
-  atlas: '220 24% 56%',
-  anima: '332 14% 58%',
-  heron: '204 24% 54%',
-};
+function parseHexLuminance(hex: string): number | null {
+  const clean = hex.trim().replace(/^#/, '');
+  const expanded = clean.length === 3
+    ? clean.split('').map((c) => c + c).join('')
+    : clean.length === 6
+      ? clean
+      : null;
+  if (!expanded || !/^[0-9a-fA-F]{6}$/.test(expanded)) return null;
+  const r = parseInt(expanded.slice(0, 2), 16);
+  const g = parseInt(expanded.slice(2, 4), 16);
+  const b = parseInt(expanded.slice(4, 6), 16);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 
-const FALLBACK_ROOM_TINTS = [
-  '214 26% 56%',
-  '228 20% 58%',
-  '200 22% 54%',
-  '252 16% 58%',
-  '336 13% 56%',
-];
-
-function roomTintForId(id: string): string {
-  const key = id.trim().toLowerCase();
-  if (NAMED_ROOM_TINTS[key]) return NAMED_ROOM_TINTS[key];
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = (hash * 31 + key.charCodeAt(i)) | 0;
-  }
-  return FALLBACK_ROOM_TINTS[Math.abs(hash) % FALLBACK_ROOM_TINTS.length];
+/** Keep nocturnal/darkroom SVG art plates anchored to the dark lightbox desk. */
+function isDarkBackdropSvg(svg: string): boolean {
+  const head = svg.slice(0, 600);
+  const bgMatch =
+    head.match(/<rect\b[^>]*\bfill=["'](#[0-9a-fA-F]{3,6})["']/i)
+    ?? head.match(/<stop\b[^>]*\bstop-color=["'](#[0-9a-fA-F]{3,6})["']/i);
+  if (!bgMatch) return false;
+  const lum = parseHexLuminance(bgMatch[1]);
+  return lum !== null && lum < 56;
 }
 
 function isArtWork(w: AgentWorkItem): boolean {
@@ -1118,8 +1118,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         agentHandle: data.handle,
         agentName: data.name,
         date: lightboxWork.createdAt.slice(0, 10),
-        stage: lightboxWork.origin.toLowerCase(),
-        deskTheme: 'auto',
+        stage: lightboxWork.origin,
+        deskTheme: isDarkBackdropSvg(lightboxWork.svgSource) ? 'dark' : 'auto',
       };
     }
     if (lightboxWork.imageUrl) {
@@ -1133,7 +1133,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         agentHandle: data.handle,
         agentName: data.name,
         date: lightboxWork.createdAt.slice(0, 10),
-        stage: lightboxWork.origin.toLowerCase(),
+        stage: lightboxWork.origin,
         deskTheme: 'auto',
       };
     }
@@ -1185,21 +1185,16 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     [data, setActiveTab],
   );
 
-  if (loading && !data) {
-    return (
-      <div className="poly-agent-room" data-testid="agent-room-loading">
-        <div className="poly-agent-room__inner">
-          <div className="poly-agent-room__skeleton" role="status" aria-label="Loading agent room">
-            <div className="poly-agent-room__skel-bar" style={{ width: 180, height: 24 }} />
-            <div className="poly-agent-room__skel-bar" style={{ width: '58%' }} />
-            <div className="poly-agent-room__skel-bar" style={{ width: '38%' }} />
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const roomLoading = loading && !data;
+  const roomSkeleton = (
+    <div className="poly-agent-room__skeleton" role="status" aria-label="Loading agent room">
+      <SkeletonBar style={{ width: 180, height: 24 }} />
+      <SkeletonBar style={{ width: '58%', height: 12 }} />
+      <SkeletonBar style={{ width: '38%', height: 12 }} />
+    </div>
+  );
 
-  if (!data) {
+  if (!roomLoading && !data) {
     return (
       <div className="poly-agent-room" data-testid="agent-room-missing">
         <div className="poly-agent-room__inner">
@@ -1228,27 +1223,26 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     );
   }
 
-  const writingTotal = data.counts.journal + data.counts.pages + data.counts.notes;
+  const writingTotal = data ? data.counts.journal + data.counts.pages + data.counts.notes : 0;
   const statusLabel = isWorking
     ? 'Working'
-    : data.status === 'errored'
+    : data?.status === 'errored'
       ? 'Issue'
-      : data.status === 'off'
+      : data?.status === 'off'
         ? 'Off'
         : 'Resting';
 
-  const daysLabel = `${data.livedDays} ${data.livedDays === 1 ? 'day' : 'days'}`;
-  const roomStyle = {
-    '--room-tint': roomTintForId(data.id),
-  } as React.CSSProperties;
+  const daysLabel = data ? `${data.livedDays} ${data.livedDays === 1 ? 'day' : 'days'}` : '';
 
-  const notebookSections = [
-    { id: 'journal', label: 'Journal', count: data.counts.journal },
-    { id: 'pages', label: 'Pages', count: data.counts.pages },
-    { id: 'notes', label: 'Notes', count: data.counts.notes },
-  ] as const;
+  const notebookSections = data
+    ? ([
+        { id: 'journal', label: 'Journal', count: data.counts.journal },
+        { id: 'pages', label: 'Pages', count: data.counts.pages },
+        { id: 'notes', label: 'Notes', count: data.counts.notes },
+      ] as const)
+    : ([] as const);
 
-  const cardNode = (
+  const cardNode = data ? (
     <AgentIdentityCard
       mode="companion"
       agentId={data.imessage?.agent_id || data.id}
@@ -1262,11 +1256,17 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       imessageLinked={Boolean(data.imessage)}
       onExpand={handleExpandIdentityCard}
     />
-  );
+  ) : null;
 
   return (
-    <div className="poly-agent-room" style={roomStyle} data-testid="agent-room-view">
+    <div
+      className="poly-agent-room"
+      data-testid={roomLoading ? 'agent-room-loading' : 'agent-room-view'}
+    >
       <div className="poly-agent-room__inner">
+        <SkeletonReveal loading={roomLoading} fallback={roomSkeleton}>
+          {data ? (
+            <>
         {/* ── Compact Single-Row Masthead (keeps 85% of viewport for work) */}
         <header className="poly-agent-room__masthead">
           <div className="poly-agent-room__head-left">
@@ -2157,8 +2157,9 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             ) : (
               <Suspense
                 fallback={
-                  <div className="poly-agent-room__empty" role="status">
-                    <span>Loading settings…</span>
+                  <div className="poly-agent-room__skeleton" role="status" aria-label="Loading settings">
+                    <SkeletonBar style={{ width: 160, height: 18 }} />
+                    <SkeletonBar style={{ width: '52%', height: 12 }} />
                   </div>
                 }
               >
@@ -2167,10 +2168,13 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             )}
           </section>
         ) : null}
+            </>
+          ) : null}
+        </SkeletonReveal>
       </div>
 
       {/* ── Narrow-Screen Interactive ID Card Modal ────────────────────── */}
-      {idCardModalOpen && typeof document !== 'undefined'
+      {data && idCardModalOpen && typeof document !== 'undefined'
         ? createPortal(
             <div
               className="poly-agent-room poly-agent-room--modal"
@@ -2201,7 +2205,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         : null}
 
       {/* ── Full-Focus Artifact Stage (pages, verse, code, diagrams) ───── */}
-      {focusWork && typeof document !== 'undefined' ? (
+      {data && focusWork && typeof document !== 'undefined' ? (
         <ArtifactFocusStage
           work={focusWork}
           agentName={data.name}
@@ -2243,9 +2247,9 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           const target = allWorks.find((w) => w.id === ref.id);
           if (target) handleOpenWork(target);
         }}
-        chatTitle={`Talk with ${data.name}`}
+        chatTitle={data ? `Talk with ${data.name}` : 'Studio chat'}
         chatSlot={
-          lightboxWork ? (
+          data && lightboxWork ? (
             <StudioChatPanel
               agentName={data.name}
               workTitle={lightboxWork.title}

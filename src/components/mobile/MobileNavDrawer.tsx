@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -64,6 +64,39 @@ const SIMPLE_AGENT_PAGES = [
 // rest arrives on request rather than on open.
 const THREAD_PAGE = 60;
 
+// 1:1 horizontal pointer drag-to-close constants (iOS edge-drawer feel).
+const DRAG_SLOP_PX = 8;
+const RUBBER_BAND_FACTOR = 0.18;
+const CLOSE_THRESHOLD_RATIO = 0.35;
+const FLICK_VELOCITY_PX_MS = -0.5;
+const VELOCITY_PROJECTION_MS = 180;
+const VELOCITY_WINDOW_MS = 100;
+
+interface DragSample {
+  x: number;
+  t: number;
+}
+
+interface DrawerDragState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  slopOffset: number;
+  width: number;
+  lockedAxis: 'none' | 'x' | 'y';
+  active: boolean;
+  offsetX: number;
+  samples: DragSample[];
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function isActiveRoute(pathname: string, path: string): boolean {
   if (path === '/settings/agents') return pathname.startsWith('/settings/agents');
   if (path === '/settings') return pathname.startsWith('/settings');
@@ -85,8 +118,13 @@ export default function MobileNavDrawer() {
   const showPortraitFooter = shellVersion === 'classic' || portraitUnlocked;
   const open = useMobileShellStore((s) => s.drawerOpen);
   const close = useMobileShellStore((s) => s.closeDrawer);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const dragStateRef = useRef<DrawerDragState | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
+  const reducedMotionRafRef = useRef<number | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
@@ -125,12 +163,179 @@ export default function MobileNavDrawer() {
     close();
   }, [close, location.pathname]);
 
-  // The dropdown is a state of an open drawer, not something that survives it.
+  const applyDragVisual = useCallback((offsetX: number | null, width: number, dragging: boolean) => {
+    const drawer = drawerRef.current;
+    const backdrop = backdropRef.current;
+    if (dragging) {
+      const clampedX = offsetX ?? 0;
+      if (drawer) {
+        drawer.setAttribute('data-dragging', 'true');
+        drawer.style.transition = 'none';
+        drawer.style.transform = `translate3d(${clampedX}px, 0, 0)`;
+      }
+      if (backdrop) {
+        const progress = Math.max(0, Math.min(1, 1 + Math.min(0, clampedX) / Math.max(1, width)));
+        backdrop.setAttribute('data-dragging', 'true');
+        backdrop.style.transition = 'none';
+        backdrop.style.opacity = String(progress);
+      }
+      return;
+    }
+
+    const reduced = prefersReducedMotion();
+    if (drawer) {
+      drawer.removeAttribute('data-dragging');
+      drawer.style.transition = reduced ? 'none' : '';
+      drawer.style.transform = '';
+    }
+    if (backdrop) {
+      backdrop.removeAttribute('data-dragging');
+      backdrop.style.transition = reduced ? 'none' : '';
+      backdrop.style.opacity = '';
+    }
+    if (reduced && typeof window !== 'undefined') {
+      if (reducedMotionRafRef.current !== null) {
+        window.cancelAnimationFrame(reducedMotionRafRef.current);
+      }
+      reducedMotionRafRef.current = window.requestAnimationFrame(() => {
+        reducedMotionRafRef.current = null;
+        if (drawerRef.current) drawerRef.current.style.transition = '';
+        if (backdropRef.current) backdropRef.current.style.transition = '';
+      });
+    }
+  }, []);
+
+  // The dropdown and any active swipe state do not survive closing the drawer.
   useEffect(() => {
     if (open) return;
+    dragStateRef.current = null;
+    applyDragVisual(null, 1, false);
     setAgentMenuOpen(false);
     setSwitchAgentOpen(false);
+  }, [applyDragVisual, open]);
+
+  useEffect(() => () => {
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+    }
+    if (reducedMotionRafRef.current !== null) {
+      window.cancelAnimationFrame(reducedMotionRafRef.current);
+    }
+  }, []);
+
+  const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (!open) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    const width = drawerRef.current?.getBoundingClientRect().width || 320;
+    const now = event.timeStamp || performance.now();
+    suppressClickRef.current = false;
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      slopOffset: 0,
+      width,
+      lockedAxis: 'none',
+      active: false,
+      offsetX: 0,
+      samples: [{ x: event.clientX, t: now }],
+    };
   }, [open]);
+
+  const handlePointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== event.pointerId || state.lockedAxis === 'y') return;
+    const dx = event.clientX - state.startX;
+    const dy = event.clientY - state.startY;
+
+    if (state.lockedAxis === 'none') {
+      if (Math.abs(dx) < DRAG_SLOP_PX && Math.abs(dy) < DRAG_SLOP_PX) return;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        state.lockedAxis = 'y';
+        return;
+      }
+      state.lockedAxis = 'x';
+      state.active = true;
+      state.slopOffset = Math.sign(dx) * DRAG_SLOP_PX;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic or detached pointers cannot always be captured.
+      }
+    }
+
+    const now = event.timeStamp || performance.now();
+    const cutoff = now - VELOCITY_WINDOW_MS;
+    const samples = state.samples;
+    samples.push({ x: event.clientX, t: now });
+    while (samples.length > 2 && samples[0].t < cutoff) {
+      samples.shift();
+    }
+
+    const rawDx = dx - state.slopOffset;
+    const offsetX = rawDx > 0 ? rawDx * RUBBER_BAND_FACTOR : Math.max(-state.width, rawDx);
+    state.offsetX = offsetX;
+    applyDragVisual(offsetX, state.width, true);
+  }, [applyDragVisual]);
+
+  const finishDrag = useCallback((event: ReactPointerEvent<HTMLElement>, cancelled: boolean) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    dragStateRef.current = null;
+
+    if (state.active) {
+      try {
+        if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore release errors when pointer capture was already dropped.
+      }
+    }
+
+    if (!state.active) return;
+
+    suppressClickRef.current = true;
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+    }
+    suppressClickTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClickTimerRef.current = null;
+    }, 0);
+
+    const first = state.samples[0];
+    const last = state.samples[state.samples.length - 1];
+    const dt = last && first ? last.t - first.t : 0;
+    const velocity = dt > 0 ? (last.x - first.x) / dt : 0;
+    const threshold = -state.width * CLOSE_THRESHOLD_RATIO;
+    const projected = state.offsetX + velocity * VELOCITY_PROJECTION_MS;
+    const shouldClose =
+      !cancelled
+      && (state.offsetX < threshold || projected < threshold || velocity < FLICK_VELOCITY_PX_MS);
+
+    applyDragVisual(null, state.width, false);
+    if (shouldClose) close();
+  }, [applyDragVisual, close]);
+
+  const handlePointerUp = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    finishDrag(event, false);
+  }, [finishDrag]);
+
+  const handlePointerCancel = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    finishDrag(event, true);
+  }, [finishDrag]);
+
+  const handleClickCapture = useCallback((event: ReactMouseEvent<HTMLElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, []);
 
   // A new search is a new list — page back to the first 60 rows.
   useEffect(() => { setVisibleCount(THREAD_PAGE); }, [query]);
@@ -239,6 +444,7 @@ export default function MobileNavDrawer() {
   return (
     <>
       <div
+        ref={backdropRef}
         className="mobile-nav-backdrop"
         data-open={open ? 'true' : undefined}
         onClick={close}
@@ -253,6 +459,11 @@ export default function MobileNavDrawer() {
         aria-hidden={!open}
         aria-label="Mobile navigation"
         tabIndex={-1}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onClickCapture={handleClickCapture}
       >
         <div className="mobile-nav-top">
           <div className="mobile-nav-brand">
@@ -368,33 +579,33 @@ export default function MobileNavDrawer() {
           </button>
 
           {/* Direct mobile shortcuts for previously unreachable surfaces */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0 12px' }}>
-            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/groups')}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '8px 0 14px' }}>
+            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/groups')}>
               <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Groups</span>
             </button>
             {showClassicResearch && (
-              <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/research')}>
+              <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/research')}>
                 <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
                 <span className="luca-rail-label">Research</span>
               </button>
             )}
-            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/workspace')}>
+            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/workspace')}>
               <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Files</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/link-imessage')}>
+            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/link-imessage')}>
               <span className="luca-rail-face"><MessageSquareText size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">iMessage</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }} onClick={() => go('/settings/help')}>
+            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/settings/help')}>
               <span className="luca-rail-face"><HelpCircle size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Help guide</span>
             </button>
             <button
               type="button"
               className="luca-rail-row"
-              style={{ height: 42, background: 'hsl(var(--mn-ink) / 0.04)' }}
+              style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }}
               onClick={toggleAppearance}
             >
               <span className="luca-rail-face">

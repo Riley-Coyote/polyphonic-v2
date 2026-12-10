@@ -12,6 +12,7 @@ import {
   type AgentsRosterItem,
 } from '@/lib/agentRoomData';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { SkeletonBar, SkeletonReveal } from '@/components/shell/LoadingLanguage';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
@@ -389,42 +390,62 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           </div>
         ) : null}
 
-        {loading && items.length === 0 ? (
-          <div className="poly-agents-roster__empty" role="status">
-            <span>Loading minds…</span>
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <div className="poly-agents-roster__empty">
-            <span>
-              {filter === 'imessage'
-                ? 'No minds are linked over iMessage yet.'
-                : 'No minds here yet.'}
-            </span>
-            {filter === 'imessage' && !isPreview ? (
-              <button
-                type="button"
-                className="poly-agents-roster__btn"
-                onClick={() => navigate('/link-imessage')}
-              >
-                Pair over iMessage
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="poly-agents-roster__btn"
-                onClick={handleNewMind}
-              >
-                Create a mind
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="poly-agents-roster__grid">
-            {visibleItems.map((item) => (
-              <RosterCard key={item.id} item={item} onSelect={handleSelect} />
-            ))}
-          </div>
-        )}
+        <SkeletonReveal
+          loading={loading && items.length === 0}
+          fallback={
+            <div className="poly-agents-roster__grid" role="status" aria-label="Loading agents">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    background: 'hsl(var(--mn-raised))',
+                    borderRadius: 12,
+                    padding: 16,
+                    display: 'grid',
+                    gap: 12,
+                  }}
+                >
+                  <SkeletonBar style={{ width: '100%', height: 132, borderRadius: 8 }} />
+                  <SkeletonBar style={{ width: '54%', height: 14 }} />
+                  <SkeletonBar style={{ width: '78%', height: 11 }} />
+                </div>
+              ))}
+            </div>
+          }
+        >
+          {visibleItems.length === 0 ? (
+            <div className="poly-agents-roster__empty">
+              <span>
+                {filter === 'imessage'
+                  ? 'No minds are linked over iMessage yet.'
+                  : 'No minds here yet.'}
+              </span>
+              {filter === 'imessage' && !isPreview ? (
+                <button
+                  type="button"
+                  className="poly-agents-roster__btn"
+                  onClick={() => navigate('/link-imessage')}
+                >
+                  Pair over iMessage
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="poly-agents-roster__btn"
+                  onClick={handleNewMind}
+                >
+                  Create a mind
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="poly-agents-roster__grid">
+              {visibleItems.map((item) => (
+                <RosterCard key={item.id} item={item} onSelect={handleSelect} />
+              ))}
+            </div>
+          )}
+        </SkeletonReveal>
       </div>
 
       {!isPreview && createOpen ? (

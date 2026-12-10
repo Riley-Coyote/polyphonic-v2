@@ -8,6 +8,8 @@ import { Section, InlinePill } from '@/components/settings/Section';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
 
 type AgentSkill = {
   id: string;
@@ -53,6 +55,7 @@ export default function ProfileSkillsView() {
   const user = useAuthStore((s) => s.user);
   const { toast } = useToast();
   const time = useClock();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
   const [skills, setSkills] = useState<AgentSkill[]>([]);
@@ -102,7 +105,7 @@ export default function ProfileSkillsView() {
       folio={{
         left: (
           <>
-            <span><AgentDot /> {activeAgentName.toLowerCase()}</span>
+            <span><AgentDot /> {isDesktopShell ? activeAgentName : activeAgentName.toLowerCase()}</span>
             <span>settings · <span className="v">self-model</span></span>
           </>
         ),
@@ -136,15 +139,19 @@ export default function ProfileSkillsView() {
           pill={<InlinePill variant="amber">{candidates.length} pending</InlinePill>}
         >
           {loading ? (
-            <p style={{ color: 'var(--text-ghost)', fontSize: 13 }}>Loading…</p>
+            isDesktopShell ? (
+              <BusyMark label="Loading…" delayMs={LOADING_REVEAL_DELAY_MS} />
+            ) : (
+              <p style={{ color: 'var(--text-ghost)', fontSize: 13 }}>Loading…</p>
+            )
           ) : candidates.length === 0 ? (
-            <EmptyState>
+            <EmptyState isDesktopShell={isDesktopShell}>
               No candidates pending review. When {activeAgentName} forms a repeatable pattern from a thread, the distiller will land it here before it enters the active self-model.
             </EmptyState>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {candidates.map((candidate) => (
-                <CandidateCard key={candidate.id} candidate={candidate} onChanged={load} />
+                <CandidateCard key={candidate.id} candidate={candidate} isDesktopShell={isDesktopShell} onChanged={load} />
               ))}
             </div>
           )}
@@ -158,15 +165,19 @@ export default function ProfileSkillsView() {
           desc={`Each entry is something ${activeAgentName} has come to do consistently — a commitment, an operating principle, or a procedural pattern. They load back into ${activeAgentName}'s prompt at runtime when their triggers fit. Click to expand.`}
         >
           {loading ? (
-            <p style={{ color: 'var(--text-ghost)', fontSize: 13 }}>Loading…</p>
+            isDesktopShell ? (
+              <BusyMark label="Loading…" delayMs={LOADING_REVEAL_DELAY_MS} />
+            ) : (
+              <p style={{ color: 'var(--text-ghost)', fontSize: 13 }}>Loading…</p>
+            )
           ) : skills.length === 0 ? (
-            <EmptyState>
+            <EmptyState isDesktopShell={isDesktopShell}>
               The self-model is empty. {activeAgentName} has not yet formed any patterns worth holding onto.
             </EmptyState>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {skills.map((skill) => (
-                <SkillCard key={skill.id} skill={skill} onChanged={load} />
+                <SkillCard key={skill.id} skill={skill} isDesktopShell={isDesktopShell} onChanged={load} />
               ))}
             </div>
           )}
@@ -180,7 +191,7 @@ export default function ProfileSkillsView() {
           desc="Eventually, Luca's self-model will extend across the whole community. Patterns that emerge independently across many users' conversations — and that users recognize as the Luca they know — get synthesized into a shared canon. Not a vote. A witnessing. Coming later."
           pill={<InlinePill variant="amber">Coming soon</InlinePill>}
         >
-          <EmptyState>
+          <EmptyState isDesktopShell={isDesktopShell}>
             <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>Witnessing, not voting.</strong>
             {' '}When this lands, you&apos;ll see anonymized candidate commitments distilled from many users&apos; conversations and confirm whether each one matches the Luca you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where Luca itself writes the final version. Personal entries always stay yours; the collective is a separate layer.
           </EmptyState>
@@ -193,7 +204,15 @@ export default function ProfileSkillsView() {
 // ─────────────────────────────────────────────────────────────────────────────
 // CandidateCard — pending distiller draft awaiting approval.
 // ─────────────────────────────────────────────────────────────────────────────
-function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidate; onChanged: () => void }) {
+function CandidateCard({
+  candidate,
+  isDesktopShell,
+  onChanged,
+}: {
+  candidate: AgentSkillCandidate;
+  isDesktopShell: boolean;
+  onChanged: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
@@ -220,9 +239,9 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
   return (
     <div
       style={{
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
-        borderRadius: 'var(--radius-md, 10px)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+        borderRadius: isDesktopShell ? 12 : 'var(--radius-md, 10px)',
         overflow: 'hidden',
       }}
     >
@@ -278,10 +297,10 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
             alignItems: 'flex-end',
             gap: 3,
             fontFamily: 'var(--font-mono)',
-            fontSize: 9.5,
+            fontSize: isDesktopShell ? '0.6875rem' : 9.5,
             color: 'var(--text-whisper)',
-            letterSpacing: 'var(--track-folio)',
-            textTransform: 'uppercase',
+            letterSpacing: isDesktopShell ? '0.01em' : 'var(--track-folio)',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             whiteSpace: 'nowrap',
             fontVariantNumeric: 'tabular-nums',
           }}
@@ -303,9 +322,9 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
       {expanded && (
         <div
           style={{
-            borderTop: '1px solid var(--border-faint)',
+            borderTop: isDesktopShell ? '1px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--border-faint)',
             padding: '16px 16px 18px',
-            background: 'var(--canvas)',
+            background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--canvas)',
           }}
         >
           {keywords.length > 0 && (
@@ -314,14 +333,15 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
                 <span
                   key={k}
                   style={{
-                    border: '1px solid var(--border-faint)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : undefined,
                     borderRadius: 999,
                     color: 'var(--text-tertiary)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 9.5,
-                    letterSpacing: 'var(--track-folio)',
+                    fontSize: isDesktopShell ? '0.6875rem' : 9.5,
+                    letterSpacing: isDesktopShell ? '0.01em' : 'var(--track-folio)',
                     padding: '3px 9px',
-                    textTransform: 'lowercase',
+                    textTransform: isDesktopShell ? 'none' : 'lowercase',
                   }}
                 >
                   {k}
@@ -348,7 +368,7 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
               gap: 8,
               marginTop: 18,
               paddingTop: 14,
-              borderTop: '1px solid var(--border-faint)',
+              borderTop: isDesktopShell ? '1px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--border-faint)',
               alignItems: 'center',
               flexWrap: 'wrap',
             }}
@@ -358,6 +378,7 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
               disabled={busy}
               icon={<Check size={13} />}
               label="Approve"
+              isDesktopShell={isDesktopShell}
             />
             <ActionButton
               onClick={() => runAction('reject_candidate')}
@@ -365,6 +386,7 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
               icon={<X size={13} />}
               label="Reject"
               tone="danger"
+              isDesktopShell={isDesktopShell}
             />
           </div>
         </div>
@@ -376,7 +398,15 @@ function CandidateCard({ candidate, onChanged }: { candidate: AgentSkillCandidat
 // ─────────────────────────────────────────────────────────────────────────────
 // SkillCard — compact list row with click-to-expand for full content.
 // ─────────────────────────────────────────────────────────────────────────────
-function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => void }) {
+function SkillCard({
+  skill,
+  isDesktopShell,
+  onChanged,
+}: {
+  skill: AgentSkill;
+  isDesktopShell: boolean;
+  onChanged: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(skill.name);
@@ -405,9 +435,9 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
   return (
     <div
       style={{
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
-        borderRadius: 'var(--radius-md, 10px)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+        borderRadius: isDesktopShell ? 12 : 'var(--radius-md, 10px)',
         overflow: 'hidden',
         transition: 'border-color 180ms var(--ease-out), background 180ms var(--ease-out)',
       }}
@@ -467,10 +497,10 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
             alignItems: 'flex-end',
             gap: 3,
             fontFamily: 'var(--font-mono)',
-            fontSize: 9.5,
+            fontSize: isDesktopShell ? '0.6875rem' : 9.5,
             color: 'var(--text-whisper)',
-            letterSpacing: 'var(--track-folio)',
-            textTransform: 'uppercase',
+            letterSpacing: isDesktopShell ? '0.01em' : 'var(--track-folio)',
+            textTransform: isDesktopShell ? 'none' : 'uppercase',
             whiteSpace: 'nowrap',
             fontVariantNumeric: 'tabular-nums',
           }}
@@ -495,9 +525,9 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
       {expanded && (
         <div
           style={{
-            borderTop: '1px solid var(--border-faint)',
+            borderTop: isDesktopShell ? '1px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--border-faint)',
             padding: '16px 16px 18px',
-            background: 'var(--canvas)',
+            background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--canvas)',
           }}
         >
           {/* Keyword pills */}
@@ -507,14 +537,15 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
                 <span
                   key={k}
                   style={{
-                    border: '1px solid var(--border-faint)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : undefined,
                     borderRadius: 999,
                     color: 'var(--text-tertiary)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 9.5,
-                    letterSpacing: 'var(--track-folio)',
+                    fontSize: isDesktopShell ? '0.6875rem' : 9.5,
+                    letterSpacing: isDesktopShell ? '0.01em' : 'var(--track-folio)',
                     padding: '3px 9px',
-                    textTransform: 'lowercase',
+                    textTransform: isDesktopShell ? 'none' : 'lowercase',
                   }}
                 >
                   {k}
@@ -531,10 +562,10 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
               flexWrap: 'wrap',
               marginBottom: 16,
               fontFamily: 'var(--font-mono)',
-              fontSize: 9.5,
+              fontSize: isDesktopShell ? '0.6875rem' : 9.5,
               color: 'var(--text-ghost)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
+              letterSpacing: isDesktopShell ? '0.01em' : 'var(--track-folio)',
+              textTransform: isDesktopShell ? 'none' : 'uppercase',
               fontVariantNumeric: 'tabular-nums',
             }}
           >
@@ -563,7 +594,7 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
               gap: 8,
               marginTop: 18,
               paddingTop: 14,
-              borderTop: '1px solid var(--border-faint)',
+              borderTop: isDesktopShell ? '1px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--border-faint)',
               alignItems: 'center',
               flexWrap: 'wrap',
             }}
@@ -579,27 +610,28 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
                     minWidth: 180,
                     height: 32,
                     borderRadius: 'var(--radius-pill)',
-                    border: '1px solid var(--border-subtle)',
-                    background: 'var(--surface-raised)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--surface-raised)',
                     color: 'var(--text-primary)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: 12,
+                    fontSize: isDesktopShell ? '0.75rem' : 12,
                     padding: '0 14px',
                     outline: 'none',
                   }}
                 />
-                <ActionButton onClick={() => runAction('rename', draftName)} disabled={busy} icon={<Check size={13} />} label="Save" />
-                <ActionButton onClick={() => { setEditing(false); setDraftName(skill.name); }} disabled={busy} icon={<X size={13} />} label="Cancel" />
+                <ActionButton onClick={() => runAction('rename', draftName)} disabled={busy} icon={<Check size={13} />} label="Save" isDesktopShell={isDesktopShell} />
+                <ActionButton onClick={() => { setEditing(false); setDraftName(skill.name); }} disabled={busy} icon={<X size={13} />} label="Cancel" isDesktopShell={isDesktopShell} />
               </>
             ) : (
               <>
-                <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" />
+                <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
                 <ActionButton
                   onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
                   disabled={busy}
                   icon={<Trash2 size={13} />}
                   label="Delete"
                   tone="danger"
+                  isDesktopShell={isDesktopShell}
                 />
                 <ActionButton
                   onClick={() => { if (window.confirm(`Reject ${skill.name}? The agent will avoid recreating it.`)) runAction('reject'); }}
@@ -607,6 +639,7 @@ function SkillCard({ skill, onChanged }: { skill: AgentSkill; onChanged: () => v
                   icon={<Ban size={13} />}
                   label="Reject"
                   tone="danger"
+                  isDesktopShell={isDesktopShell}
                 />
               </>
             )}
@@ -626,13 +659,21 @@ function ActionButton({
   icon,
   label,
   tone = 'neutral',
+  isDesktopShell,
 }: {
   onClick: () => void;
   disabled?: boolean;
   icon: React.ReactNode;
   label: string;
   tone?: 'neutral' | 'danger';
+  isDesktopShell: boolean;
 }) {
+  const restBg = isDesktopShell
+    ? (tone === 'danger' ? 'rgba(201, 124, 138, 0.12)' : 'hsl(var(--mn-hover))')
+    : 'var(--surface-1)';
+  const hoverBg = isDesktopShell
+    ? (tone === 'danger' ? 'rgba(201, 124, 138, 0.18)' : 'hsl(var(--mn-ink) / 0.14)')
+    : (tone === 'danger' ? 'rgba(201, 124, 138, 0.06)' : 'var(--surface-2)');
   return (
     <button
       type="button"
@@ -645,22 +686,24 @@ function ActionButton({
         height: 30,
         padding: '0 12px',
         borderRadius: 'var(--radius-pill)',
-        background: 'var(--surface-1)',
-        border: `1px solid ${tone === 'danger' ? 'rgba(201, 124, 138, 0.20)' : 'var(--border-faint)'}`,
+        background: restBg,
+        border: isDesktopShell
+          ? 'none'
+          : `1px solid ${tone === 'danger' ? 'rgba(201, 124, 138, 0.20)' : 'var(--border-faint)'}`,
         color: tone === 'danger' ? 'var(--rose-accent, #c97c8a)' : 'var(--text-secondary)',
         fontFamily: 'var(--font-sans)',
-        fontSize: 12,
+        fontSize: isDesktopShell ? '0.75rem' : 12,
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.5 : 1,
         transition: 'background 180ms var(--ease-out), border-color 180ms var(--ease-out)',
       }}
       onMouseEnter={(e) => {
         if (!disabled) {
-          e.currentTarget.style.background = tone === 'danger' ? 'rgba(201, 124, 138, 0.06)' : 'var(--surface-2)';
+          e.currentTarget.style.background = hoverBg;
         }
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'var(--surface-1)';
+        e.currentTarget.style.background = restBg;
       }}
     >
       {icon}
@@ -672,16 +715,16 @@ function ActionButton({
 // ─────────────────────────────────────────────────────────────────────────────
 // EmptyState — shared empty state for sections.
 // ─────────────────────────────────────────────────────────────────────────────
-function EmptyState({ children }: { children: React.ReactNode }) {
+function EmptyState({ children, isDesktopShell }: { children: React.ReactNode; isDesktopShell: boolean }) {
   return (
     <div
       style={{
-        background: 'var(--surface-1)',
-        border: '1px dashed var(--border-faint)',
-        borderRadius: 'var(--radius-md, 10px)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px dashed var(--border-faint)',
+        borderRadius: isDesktopShell ? 12 : 'var(--radius-md, 10px)',
         padding: '20px 22px',
         color: 'var(--text-tertiary)',
-        fontSize: 13,
+        fontSize: isDesktopShell ? '0.8125rem' : 13,
         lineHeight: 1.6,
         maxWidth: 640,
       }}

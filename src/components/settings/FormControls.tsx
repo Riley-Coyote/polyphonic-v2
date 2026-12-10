@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    Shared form primitives for settings surfaces.
@@ -46,16 +47,17 @@ export function PageHeader({
    ───────────────────────────────────────────────────────────────────── */
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
-        fontFamily: 'var(--font-mono)',
-        fontSize: 'var(--settings-mono-size)',
-        fontWeight: 'var(--weight-medium)',
-        textTransform: 'uppercase',
-        letterSpacing: 'var(--track-folio)',
-        color: 'var(--text-soft)',
-        marginBottom: 16,
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? '0.78125rem' : 'var(--settings-mono-size)',
+        fontWeight: isDesktopShell ? 600 : 'var(--weight-medium)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
+        letterSpacing: isDesktopShell ? '-0.002em' : 'var(--track-folio)',
+        color: isDesktopShell ? 'hsl(var(--mn-ink-muted))' : 'var(--text-soft)',
+        marginBottom: isDesktopShell ? 12 : 16,
         marginTop: 32,
       }}
     >
@@ -93,6 +95,7 @@ export function SettingRow({
    ───────────────────────────────────────────────────────────────────── */
 
 export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       role="switch"
@@ -101,9 +104,13 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) 
       className="relative cursor-pointer shrink-0"
       style={{
         width: 36,
-        height: 18,
-        background: on ? 'hsl(var(--mn-ink) / 0.16)' : 'hsl(var(--mn-ink) / 0.04)',
-        border: `1px solid ${on ? 'hsl(var(--mn-ink) / 0.34)' : 'var(--border)'}`,
+        height: isDesktopShell ? 20 : 18,
+        background: isDesktopShell
+          ? (on ? 'hsl(var(--mn-ink) / 0.28)' : 'hsl(var(--mn-ink) / 0.12)')
+          : (on ? 'hsl(var(--mn-ink) / 0.16)' : 'hsl(var(--mn-ink) / 0.04)'),
+        border: isDesktopShell
+          ? 'none'
+          : `1px solid ${on ? 'hsl(var(--mn-ink) / 0.34)' : 'var(--border)'}`,
         borderRadius: 999,
         transition: 'all var(--dur-fast) var(--ease-out)',
       }}
@@ -118,10 +125,10 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) 
       <div
         className="absolute rounded-full"
         style={{
-          width: 12,
-          height: 12,
-          top: 2,
-          left: on ? 20 : 2,
+          width: isDesktopShell ? 14 : 12,
+          height: isDesktopShell ? 14 : 12,
+          top: isDesktopShell ? 3 : 2,
+          left: isDesktopShell ? (on ? 19 : 3) : (on ? 20 : 2),
           background: on ? 'var(--ink)' : 'var(--text-tertiary)',
           transition: 'all var(--dur-fast) var(--ease-out)',
         }}
@@ -154,6 +161,7 @@ export function RadioGroup({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   // Normalize to RadioOption[]
   const normalized: RadioOption[] = options.map((o) =>
     typeof o === 'string' ? { value: o.toLowerCase(), label: o } : o,
@@ -182,21 +190,25 @@ export function RadioGroup({
               gap: 12,
               cursor: 'pointer',
               padding: '12px 14px',
-              background: active ? 'var(--surface-2)' : 'var(--surface-1)',
-              border: `1px solid ${active ? 'var(--border)' : 'var(--border-faint)'}`,
+              background: isDesktopShell
+                ? (active ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+                : (active ? 'var(--surface-2)' : 'var(--surface-1)'),
+              border: isDesktopShell
+                ? 'none'
+                : `1px solid ${active ? 'var(--border)' : 'var(--border-faint)'}`,
               borderRadius: 'var(--radius-md)',
               transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               if (!active) {
-                e.currentTarget.style.background = 'var(--surface-2)';
-                e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--surface-2)';
+                if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-subtle)';
               }
             }}
             onMouseLeave={(e) => {
               if (!active) {
-                e.currentTarget.style.background = 'var(--surface-1)';
-                e.currentTarget.style.borderColor = 'var(--border-faint)';
+                e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)';
+                if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-faint)';
               }
             }}
           >
@@ -276,6 +288,7 @@ export function TextInput({
   type?: 'text' | 'password' | 'email';
   mono?: boolean;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <input
       type={type}
@@ -285,8 +298,8 @@ export function TextInput({
       style={{
         height: 40,
         width: '100%',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border)',
         borderRadius: 'var(--radius-md)',
         padding: '0 14px',
         fontSize: mono ? 12.5 : 'var(--settings-body-size)',
@@ -294,12 +307,22 @@ export function TextInput({
         fontFamily: mono ? 'var(--font-mono)' : 'var(--font-sans)',
         letterSpacing: 'var(--track-body-tight)',
         outline: 'none',
-        transition: 'border-color var(--dur-fast) var(--ease-out)',
+        transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
       }}
       onFocus={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
       }}
       onBlur={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+          e.currentTarget.style.boxShadow = 'none';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border)';
       }}
     />
@@ -323,6 +346,7 @@ export function TextArea({
   rows?: number;
   mono?: boolean;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <textarea
       value={value}
@@ -331,8 +355,8 @@ export function TextArea({
       onChange={(e) => onChange(e.target.value)}
       style={{
         width: '100%',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border)',
         borderRadius: 'var(--radius-md)',
         padding: '12px 14px',
         fontSize: mono ? 12.5 : 'var(--settings-body-size)',
@@ -342,12 +366,22 @@ export function TextArea({
         outline: 'none',
         resize: 'vertical',
         lineHeight: mono ? 1.7 : 1.6,
-        transition: 'border-color var(--dur-fast) var(--ease-out)',
+        transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
       }}
       onFocus={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
       }}
       onBlur={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+          e.currentTarget.style.boxShadow = 'none';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border)';
       }}
     />
@@ -369,14 +403,15 @@ export function SelectInput({
   options: { label: string; value: string }[];
   width?: number | string;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
       style={{
         height: 40,
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border)',
         borderRadius: 'var(--radius-md)',
         padding: '0 14px',
         fontSize: 'var(--settings-body-size)',
@@ -386,12 +421,22 @@ export function SelectInput({
         cursor: 'pointer',
         minWidth: width,
         outline: 'none',
-        transition: 'border-color var(--dur-fast) var(--ease-out)',
+        transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
       }}
       onFocus={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
       }}
       onBlur={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+          e.currentTarget.style.boxShadow = 'none';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border)';
       }}
     >
@@ -498,6 +543,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
@@ -515,9 +561,12 @@ export function ConfirmDialog({
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: 'var(--surface-1)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-md)',
+          background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+          border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+          borderRadius: isDesktopShell ? 12 : 'var(--radius-md)',
+          boxShadow: isDesktopShell
+            ? '0 8px 24px rgb(0 0 0 / 0.24), 0 24px 60px -12px rgb(0 0 0 / 0.48)'
+            : undefined,
           padding: 28,
           maxWidth: 440,
           width: '90%',

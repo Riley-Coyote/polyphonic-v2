@@ -21,6 +21,7 @@ import {
 } from '@/stores/agentSocialChannelStore';
 import { useToast } from '@/hooks/use-toast';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 interface Props {
   agentId: string;
@@ -43,6 +44,21 @@ const LOCAL_DEFAULT_BILLING: AgentXBilling = {
   mode: 'subscription_credits',
   post_cost_credits: 1,
   daily_spend_limit_credits: 6,
+};
+
+const desktopSurface: CSSProperties = {
+  border: 'none',
+  background: 'hsl(var(--mn-raised))',
+  borderRadius: 'var(--radius-md)',
+};
+
+const desktopLabelStyle: CSSProperties = {
+  fontFamily: 'var(--font-ui)',
+  fontSize: '0.78125rem',
+  fontWeight: 550,
+  letterSpacing: '-0.004em',
+  textTransform: 'none',
+  color: 'hsl(var(--mn-ink-muted))',
 };
 
 const surface: CSSProperties = {
@@ -104,6 +120,9 @@ function statusCopy(status: string | null | undefined) {
 }
 
 export default function AgentXChannel({ agentId, agentName }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  const cardSurface = isDesktopShell ? desktopSurface : surface;
+  const fieldLabel = isDesktopShell ? desktopLabelStyle : labelStyle;
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const summary = useAgentSocialChannelStore((s) => s.byAgentId[agentId]);
@@ -313,7 +332,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 
   if (!policyDraft || !billingDraft) {
     return (
-      <div style={{ ...surface, padding: 18, color: 'var(--text-tertiary)', fontSize: 13 }}>
+      <div style={{ ...cardSurface, padding: 18, color: 'var(--text-tertiary)', fontSize: 13 }}>
         {loading ? 'Loading X channel...' : 'Preparing X channel controls...'}
       </div>
     );
@@ -323,7 +342,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
     <div style={{ display: 'grid', gap: 12 }}>
       <div
         style={{
-          ...surface,
+          ...cardSurface,
           padding: 18,
           display: 'grid',
           gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) auto',
@@ -341,8 +360,8 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                border: '1px solid var(--border-faint)',
-                background: 'var(--surface-2)',
+                border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+                background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--surface-2)',
                 color: connected ? 'var(--accent-soft)' : 'var(--text-tertiary)',
               }}
             >
@@ -406,7 +425,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 
       <div
         style={{
-          ...surface,
+          ...cardSurface,
           padding: 16,
           display: 'grid',
           gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) auto',
@@ -442,7 +461,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
       </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1.05fr) minmax(280px, 0.95fr)', gap: 12 }}>
-        <div style={{ ...surface, padding: 16, display: 'grid', gap: 14 }}>
+        <div style={{ ...cardSurface, padding: 16, display: 'grid', gap: 14 }}>
           <PanelTitle icon={<ShieldCheck size={14} />} title="Posting policy" />
           <div style={{ display: 'grid', gap: 10 }}>
             {checklist.map((item) => (
@@ -455,8 +474,8 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                   alignItems: 'start',
                   padding: 12,
                   borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-faint)',
-                  background: 'var(--surface-2)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+                  background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.04)' : 'var(--surface-2)',
                 }}
               >
                 <Toggle
@@ -471,7 +490,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
             ))}
           </div>
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={labelStyle}>Human-managed account</div>
+            <div style={fieldLabel}>Human-managed account</div>
             <TextInput
               value={policyDraft.human_account_handle}
               onChange={(v) => setPolicyDraft({ ...policyDraft, human_account_handle: v })}
@@ -489,11 +508,11 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
           </Pill>
         </div>
 
-        <div style={{ ...surface, padding: 16, display: 'grid', gap: 14 }}>
+        <div style={{ ...cardSurface, padding: 16, display: 'grid', gap: 14 }}>
           <PanelTitle icon={<Clock3 size={14} />} title="Cadence and funding" />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div style={{ display: 'grid', gap: 8 }}>
-              <div style={labelStyle}>Posting mode</div>
+              <div style={fieldLabel}>Posting mode</div>
               <SelectInput
                 value={policyDraft.approval_mode}
                 onChange={(v) => setPolicyDraft({ ...policyDraft, approval_mode: v as AgentXPolicy['approval_mode'] })}
@@ -505,7 +524,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
               />
             </div>
             <div style={{ display: 'grid', gap: 8 }}>
-              <div style={labelStyle}>Posts / day</div>
+              <div style={fieldLabel}>Posts / day</div>
               <TextInput
                 value={String(policyDraft.cadence_per_day)}
                 onChange={(v) => setPolicyDraft({ ...policyDraft, cadence_per_day: Number(v) || 1 })}
@@ -515,17 +534,17 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
           </div>
 
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={labelStyle}>Allowed topics</div>
+            <div style={fieldLabel}>Allowed topics</div>
             <TextArea value={topicsText} onChange={setTopicsText} rows={2} placeholder="research notes, product updates" />
           </div>
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={labelStyle}>Never post about</div>
+            <div style={fieldLabel}>Never post about</div>
             <TextArea value={blockedText} onChange={setBlockedText} rows={2} placeholder="medical advice, financial advice, private details" />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div style={{ display: 'grid', gap: 8 }}>
-              <div style={labelStyle}>Funding source</div>
+              <div style={fieldLabel}>Funding source</div>
               <SelectInput
                 value={billingDraft.mode}
                 onChange={(v) => setBillingDraft({ ...billingDraft, mode: v as AgentXBilling['mode'] })}
@@ -537,7 +556,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
               />
             </div>
             <div style={{ display: 'grid', gap: 8 }}>
-              <div style={labelStyle}>Daily credit cap</div>
+              <div style={fieldLabel}>Daily credit cap</div>
               <TextInput
                 value={String(billingDraft.daily_spend_limit_credits)}
                 onChange={(v) => setBillingDraft({ ...billingDraft, daily_spend_limit_credits: Number(v) || 1 })}
@@ -571,7 +590,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
         </div>
       </div>
 
-      <div style={{ ...surface, padding: 16, display: 'grid', gap: 14 }}>
+      <div style={{ ...cardSurface, padding: 16, display: 'grid', gap: 14 }}>
         <PanelTitle icon={<Send size={14} />} title="Manual test draft" />
         <div style={copyStyle}>
           This box is only for smoke-testing the channel. Real autonomous posts come from the agent run above.
@@ -602,7 +621,15 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 
         <div style={{ display: 'grid', gap: 8 }}>
           {posts.length === 0 ? (
-            <div style={{ ...copyStyle, padding: 14, border: '1px solid var(--border-faint)', borderRadius: 'var(--radius-sm)' }}>
+            <div
+              style={{
+                ...copyStyle,
+                padding: 14,
+                border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+                background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.04)' : undefined,
+                borderRadius: 'var(--radius-sm)',
+              }}
+            >
               No X drafts or posts yet.
             </div>
           ) : (
@@ -615,9 +642,9 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
                   gap: 12,
                   alignItems: 'center',
                   padding: 12,
-                  border: '1px solid var(--border-faint)',
+                  border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
                   borderRadius: 'var(--radius-sm)',
-                  background: 'var(--surface-2)',
+                  background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.04)' : 'var(--surface-2)',
                 }}
               >
                 <div style={{ minWidth: 0 }}>
@@ -665,6 +692,7 @@ export default function AgentXChannel({ agentId, agentName }: Props) {
 }
 
 function StatusChip({ label, tone }: { label: string; tone: 'good' | 'warn' | 'muted' }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const color =
     tone === 'good' ? 'var(--accent-soft)' : tone === 'warn' ? 'var(--amber-soft)' : 'var(--text-ghost)';
   return (
@@ -675,13 +703,13 @@ function StatusChip({ label, tone }: { label: string; tone: 'good' | 'warn' | 'm
         minHeight: 24,
         padding: '0 8px',
         borderRadius: 999,
-        border: '1px solid var(--border-faint)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         color,
-        background: 'var(--surface-2)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        letterSpacing: 'var(--track-mono)',
-        textTransform: 'uppercase',
+        background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.06)' : 'var(--surface-2)',
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? 11.5 : 10,
+        letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-mono)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
       }}
     >
       {label}
@@ -690,10 +718,11 @@ function StatusChip({ label, tone }: { label: string; tone: 'good' | 'warn' | 'm
 }
 
 function PanelTitle({ icon, title }: { icon: ReactNode; title: string }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <span style={{ color: 'var(--text-soft)', display: 'inline-flex' }}>{icon}</span>
-      <span style={labelStyle}>{title}</span>
+      <span style={isDesktopShell ? desktopLabelStyle : labelStyle}>{title}</span>
     </div>
   );
 }

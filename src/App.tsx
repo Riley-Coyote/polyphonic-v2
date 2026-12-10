@@ -40,6 +40,7 @@ import ConnectionBanner from "./components/states/ConnectionBanner";
 import PermissionModal from "./components/permissions/PermissionModal";
 import LucaGuideOverlay from "./components/guide/LucaGuideOverlay";
 import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
+import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
 import { useIsMobile } from "./hooks/use-mobile";
 
 const queryClient = new QueryClient();
@@ -253,6 +254,14 @@ function RouteFallback() {
 }
 
 function PanelRouteFallback() {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  if (isDesktopShell) {
+    return (
+      <div className="route-panel-fallback flex-1 min-h-0 min-w-0 items-center">
+        <BusyMark accessibleName="Loading section" delayMs={LOADING_REVEAL_DELAY_MS} />
+      </div>
+    );
+  }
   return (
     <div
       className="route-panel-fallback flex-1 min-h-0 min-w-0"

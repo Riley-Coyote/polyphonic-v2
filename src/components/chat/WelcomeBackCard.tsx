@@ -1,5 +1,6 @@
 import React from 'react';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 export interface WelcomeBackData {
   type: 'journal' | 'thought' | 'initiation';
@@ -23,14 +24,20 @@ interface Props {
  * is supportive ambient context.
  */
 export default function WelcomeBackCard({ data, onUseAsInput, onDismiss }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const openDrawer = useDrawerStore((s) => s.open);
 
-  const eyebrow =
-    data.type === 'initiation'
-      ? "luca’s been thinking"
-      : data.type === 'journal'
-        ? 'while you were away'
-        : 'a thought surfaced';
+  const eyebrow = isDesktopShell
+    ? (data.type === 'initiation'
+        ? "Luca’s been thinking"
+        : data.type === 'journal'
+          ? 'While you were away'
+          : 'A thought surfaced')
+    : (data.type === 'initiation'
+        ? "luca’s been thinking"
+        : data.type === 'journal'
+          ? 'while you were away'
+          : 'a thought surfaced');
 
   // Compress content to a single line for the whisper preview.
   const preview = data.content.replace(/\s+/g, ' ').trim();
@@ -61,8 +68,8 @@ export default function WelcomeBackCard({ data, onUseAsInput, onDismiss }: Props
         boxSizing: 'border-box',
         padding: '7px 14px',
         margin: '0 auto',
-        background: 'rgba(255, 255, 255, 0.018)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(255, 255, 255, 0.018)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 999,
         color: 'var(--text-tertiary)',
         cursor: 'pointer',
@@ -70,10 +77,18 @@ export default function WelcomeBackCard({ data, onUseAsInput, onDismiss }: Props
         transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
       }}
       onMouseEnter={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+          return;
+        }
         e.currentTarget.style.background = 'var(--sage-overlay-hover)';
         e.currentTarget.style.borderColor = 'var(--sage-border-focus)';
       }}
       onMouseLeave={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+          return;
+        }
         e.currentTarget.style.background = 'rgba(255, 255, 255, 0.018)';
         e.currentTarget.style.borderColor = 'var(--border-faint)';
       }}
@@ -92,11 +107,11 @@ export default function WelcomeBackCard({ data, onUseAsInput, onDismiss }: Props
       />
       <span
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 11.5 : 10,
           fontWeight: 500,
-          letterSpacing: '0.10em',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.005em' : '0.10em',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           color: 'var(--text-soft)',
           flex: '0 0 auto',
         }}

@@ -11,7 +11,7 @@
  * - Zero vertical left-side accent bars (`border-left`).
  * - Newsreader ONLY on `.t-own` (titles the mind wrote itself); never put the
  *   substring `serif` in `.t-own` class names (`shell-tokens.css` resets it).
- * - Silkscreen ONLY on `.poly-mnemos-mark` (10px tracked mark, if shown).
+ * - Silkscreen ONLY on `.poly-mnemos-mark` (0.6875rem normal-case mark, if shown).
  * - JetBrains Mono ONLY on instrument readings & machine facts.
  * ========================================================================== */
 
@@ -39,7 +39,7 @@
   --main-hover: #ffffff;
   --main-press: #d4d4d4;
   --main-ink: #080808;
-  --main-lit: inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --main-lit: none;
   --track: rgb(255 255 255 / 0.2);
 
   /* Inks following active shell palette */
@@ -98,12 +98,12 @@
   --btn: rgb(0 0 0 / 0.068);
   --btn-hover: rgb(0 0 0 / 0.105);
   --btn-press: rgb(0 0 0 / 0.05);
-  --btn-lit: inset 0 0.5px 0 rgb(255 255 255 / 0.55);
+  --btn-lit: none;
   --main-bg: #0a0a0a;
   --main-hover: #262626;
   --main-press: #000000;
   --main-ink: #ffffff;
-  --main-lit: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --main-lit: none;
   --track: rgb(0 0 0 / 0.18);
   --signal: #2a62c4;
   --danger: #d02c32;
@@ -233,10 +233,10 @@
 /* Tiny optional Silkscreen mark (ONLY place Silkscreen may ever appear) */
 [data-luca-shell] .poly-mnemos-mark {
   font-family: var(--mn-mark-font);
-  font-size: 10px;
+  font-size: 0.6875rem;
   line-height: 1;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  text-transform: none;
   color: var(--ink-3);
 }
 
@@ -2082,6 +2082,77 @@
 
   [data-luca-shell] .poly-mnemos-readings {
     grid-template-columns: repeat(3, minmax(0, auto));
+  }
+}
+
+/* ── Touch targets (Apple HIG 44×44pt minimum) ──────────────────────────── */
+
+@media (max-width: 767px), (pointer: coarse) {
+  [data-luca-shell] .poly-mnemos-icon-btn,
+  [data-luca-shell] .poly-mnemos-switch,
+  [data-luca-shell] .poly-mnemos-inline-link {
+    position: relative;
+    overflow: visible;
+  }
+
+  [data-luca-shell] .poly-mnemos-icon-btn::after,
+  [data-luca-shell] .poly-mnemos-switch::after,
+  [data-luca-shell] .poly-mnemos-inline-link::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Controls seated inside overflow-hidden / overflow-x: auto strips expand directly */
+  [data-luca-shell] .poly-mnemos-step,
+  [data-luca-shell] .poly-mnemos-chip {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+  }
+
+  [data-luca-shell] .poly-mnemos-step {
+    width: 44px;
+  }
+
+  [data-luca-shell] .poly-mnemos-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+  }
+
+  [data-luca-shell] .poly-mnemos-also-trigger,
+  [data-luca-shell] .poly-mnemos-btn,
+  [data-luca-shell] .poly-mnemos-back,
+  [data-luca-shell] .poly-mnemos-fold,
+  [data-luca-shell] .poly-mnemos-sort,
+  [data-luca-shell] .poly-mnemos-plate-head {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  [data-luca-shell] .poly-mnemos-sort,
+  [data-luca-shell] .poly-mnemos-search input {
+    height: 44px;
+  }
+
+  [data-luca-shell] .poly-mnemos-steps,
+  [data-luca-shell] .poly-mnemos-chips,
+  [data-luca-shell] .poly-mnemos-alsos,
+  [data-luca-shell] .poly-mnemos-acts,
+  [data-luca-shell] .poly-mnemos-tools-top {
+    gap: 8px;
+  }
+
+  [data-luca-shell] .poly-mnemos-inspector-nav {
+    gap: 18px;
   }
 }
 

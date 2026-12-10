@@ -882,3 +882,393 @@ button.sb-lb__ref-pill:hover {
     display: none;
   }
 }
+
+/* ==========================================================================
+ * DESKTOP SHELL OVERRIDES (`:root[data-luca-shell]` — Classic untouched)
+ * Pure neutral R=G=B dark & light desks, zero resting box outlines, flat
+ * translucent Liquid Glass bottom pill, dock-clear scrollable body, and
+ * 44×44pt HIG touch ergonomics.
+ * ========================================================================== */
+
+@keyframes sb-lb-shell-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+:root[data-luca-shell] .sb-lb {
+  --sb-desk: #080808;
+  --sb-desk-solid: #121212;
+  --sb-ink: #f2f2f2;
+  --sb-ink-2: #b3b3b3;
+  --sb-ink-muted: #8b8b8b;
+  --sb-hairline: rgb(255 255 255 / 0.08);
+  --sb-hairline-strong: rgb(255 255 255 / 0.18);
+  --sb-sheet-border: transparent;
+  --sb-sheet-shadow:
+    0 2px 6px rgb(0 0 0 / 0.36),
+    0 18px 44px -12px rgb(0 0 0 / 0.62),
+    0 36px 88px -24px rgb(0 0 0 / 0.78);
+  --sb-glass-bg: rgb(28 28 28 / 0.74);
+  --sb-glass-ink: #f2f2f2;
+  --sb-glass-ink-muted: rgb(242 242 242 / 0.72);
+  --sb-glass-hover: rgb(255 255 255 / 0.12);
+  --sb-glass-active-bg: #f2f2f2;
+  --sb-glass-active-ink: #080808;
+  --sb-glass-rim: transparent;
+  --sb-glass-edge: transparent;
+  --sb-glass-shadow:
+    0 2px 8px rgb(0 0 0 / 0.34),
+    0 14px 36px -8px rgb(0 0 0 / 0.56),
+    0 24px 56px -16px rgb(0 0 0 / 0.48);
+  --sb-panel-bg: rgb(18 18 18 / 0.94);
+  animation: sb-lb-shell-enter 180ms ease-out;
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] {
+  --sb-desk: #f2f2f2;
+  --sb-desk-solid: #ffffff;
+  --sb-ink: #141414;
+  --sb-ink-2: #454545;
+  --sb-ink-muted: #6b6b6b;
+  --sb-hairline: rgb(20 20 20 / 0.08);
+  --sb-hairline-strong: rgb(20 20 20 / 0.18);
+  --sb-sheet-border: transparent;
+  --sb-sheet-shadow:
+    0 1px 3px rgb(0 0 0 / 0.06),
+    0 14px 34px -12px rgb(0 0 0 / 0.13),
+    0 28px 64px -22px rgb(0 0 0 / 0.15);
+  --sb-glass-bg: rgb(255 255 255 / 0.78);
+  --sb-glass-ink: #141414;
+  --sb-glass-ink-muted: rgb(20 20 20 / 0.68);
+  --sb-glass-hover: rgb(20 20 20 / 0.08);
+  --sb-glass-active-bg: #141414;
+  --sb-glass-active-ink: #ffffff;
+  --sb-glass-rim: transparent;
+  --sb-glass-edge: transparent;
+  --sb-glass-shadow:
+    0 2px 8px rgb(0 0 0 / 0.08),
+    0 14px 36px -10px rgb(0 0 0 / 0.18),
+    0 24px 52px -18px rgb(0 0 0 / 0.12);
+  --sb-panel-bg: rgb(246 246 246 / 0.94);
+}
+
+:root[data-luca-shell] .sb-lb__topbar {
+  border-bottom: none;
+}
+
+:root[data-luca-shell] .sb-lb__icon-btn,
+:root[data-luca-shell] .sb-lb__ref-pill,
+:root[data-luca-shell] .sb-lb__book-item {
+  border: none;
+  background: rgb(255 255 255 / 0.08);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__icon-btn,
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__ref-pill,
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__book-item {
+  background: rgb(20 20 20 / 0.06);
+}
+
+:root[data-luca-shell] .sb-lb__icon-btn:hover,
+:root[data-luca-shell] button.sb-lb__ref-pill:hover,
+:root[data-luca-shell] .sb-lb__book-item:hover {
+  border: none;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--sb-ink-2);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__icon-btn:hover,
+:root[data-luca-shell] .sb-lb[data-desk="light"] button.sb-lb__ref-pill:hover,
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__book-item:hover {
+  background: rgb(20 20 20 / 0.06);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .sb-lb__icon-btn:hover,
+  :root[data-luca-shell] button.sb-lb__ref-pill:hover,
+  :root[data-luca-shell] .sb-lb__book-item:hover {
+    background: rgb(255 255 255 / 0.14);
+    color: var(--sb-ink);
+  }
+
+  :root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__icon-btn:hover,
+  :root[data-luca-shell] .sb-lb[data-desk="light"] button.sb-lb__ref-pill:hover,
+  :root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__book-item:hover {
+    background: rgb(20 20 20 / 0.11);
+    color: var(--sb-ink);
+  }
+}
+
+:root[data-luca-shell] .sb-lb__icon-btn[aria-pressed="true"],
+:root[data-luca-shell] .sb-lb__icon-btn[aria-pressed="true"]:hover,
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__icon-btn[aria-pressed="true"],
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__icon-btn[aria-pressed="true"]:hover,
+:root[data-luca-shell] .sb-lb__book-item[aria-current="page"],
+:root[data-luca-shell] .sb-lb__book-item[aria-current="page"]:hover,
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__book-item[aria-current="page"],
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__book-item[aria-current="page"]:hover {
+  border: none;
+  background: var(--sb-ink);
+  color: var(--sb-desk);
+}
+
+:root[data-luca-shell] .sb-lb__body {
+  box-sizing: border-box;
+}
+
+:root[data-luca-shell] .sb-lb__body::after {
+  display: none;
+}
+
+:root[data-luca-shell] .sb-lb__scroll {
+  padding: 18px max(20px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left));
+  gap: 18px;
+}
+
+:root[data-luca-shell] .sb-lb__sheet {
+  width: min(100%, calc(min(46svh, 520px) * var(--page-w) / var(--page-h)));
+  border: none;
+  box-shadow: var(--sb-sheet-shadow);
+}
+
+:root[data-luca-shell] .sb-lb__media-stage {
+  max-height: min(52svh, 560px);
+  border: none;
+  box-shadow: var(--sb-sheet-shadow);
+}
+
+:root[data-luca-shell] .sb-lb__media-img,
+:root[data-luca-shell] .sb-lb__media-svg {
+  max-height: min(50svh, 540px);
+}
+
+:root[data-luca-shell] .sb-lb__caption-head {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+:root[data-luca-shell] .sb-lb__book {
+  border-top: none;
+  padding-top: 4px;
+  padding-bottom: 12px;
+}
+
+:root[data-luca-shell] .sb-lb__book-label {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+:root[data-luca-shell] .sb-lb__book-strip {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 28px 6px 0;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+}
+
+:root[data-luca-shell] .sb-lb__book-strip::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-luca-shell] .sb-lb__bar-wrap::before {
+  display: none;
+}
+
+:root[data-luca-shell] .sb-lb__bar {
+  background: var(--sb-glass-bg);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  border: none;
+  border-radius: 999px;
+  box-shadow: var(--sb-glass-shadow);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__divider {
+  background-color: rgb(20 20 20 / 0.14);
+}
+
+:root[data-luca-shell] .sb-lb__btn {
+  border: none;
+}
+
+:root[data-luca-shell] .sb-lb__btn:hover:not(:disabled) {
+  border: none;
+  background-color: transparent;
+  color: var(--sb-glass-ink-muted);
+}
+
+:root[data-luca-shell] .sb-lb__btn--primary:hover:not(:disabled) {
+  border: none;
+  background-color: var(--sb-glass-active-bg);
+  color: var(--sb-glass-active-ink);
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .sb-lb__btn:hover:not(:disabled) {
+    background-color: var(--sb-glass-hover);
+    color: var(--sb-glass-ink);
+  }
+
+  :root[data-luca-shell] .sb-lb__btn--primary:hover:not(:disabled) {
+    background-color: var(--sb-glass-active-bg);
+    color: var(--sb-glass-active-ink);
+    opacity: 0.9;
+  }
+}
+
+:root[data-luca-shell] .sb-lb__btn--seg,
+:root[data-luca-shell] .sb-lb__btn--seg[aria-pressed="true"] {
+  border: none;
+}
+
+:root[data-luca-shell] .sb-lb__btn--seg[aria-pressed="true"],
+:root[data-luca-shell] .sb-lb__btn--seg[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: rgb(255 255 255 / 0.16);
+  color: var(--sb-glass-ink);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__btn--seg[aria-pressed="true"],
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__btn--seg[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: rgb(20 20 20 / 0.12);
+  color: var(--sb-glass-ink);
+}
+
+:root[data-luca-shell] .sb-lb__btn--layer {
+  border: none;
+  background-color: rgb(255 255 255 / 0.1);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__btn--layer {
+  background-color: rgb(20 20 20 / 0.08);
+}
+
+:root[data-luca-shell] .sb-lb__btn--layer[aria-pressed="false"] {
+  border: none;
+  background-color: transparent;
+}
+
+:root[data-luca-shell] .sb-lb__chat {
+  border-left: none;
+  box-shadow: -12px 0 32px -18px rgb(0 0 0 / 0.38);
+}
+
+:root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__chat {
+  box-shadow: -12px 0 32px -18px rgb(0 0 0 / 0.14);
+}
+
+:root[data-luca-shell] .sb-lb__chat-head {
+  border-bottom: none;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+@media (max-width: 960px) {
+  :root[data-luca-shell] .sb-lb__chat {
+    border-top: none;
+    box-shadow: 0 -12px 32px -18px rgb(0 0 0 / 0.34);
+  }
+
+  :root[data-luca-shell] .sb-lb[data-desk="light"] .sb-lb__chat {
+    box-shadow: 0 -12px 32px -18px rgb(0 0 0 / 0.14);
+  }
+}
+
+@media (max-width: 640px) {
+  :root[data-luca-shell] .sb-lb__bar {
+    border-radius: 22px;
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-luca-shell] .sb-lb__scroll {
+    padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root[data-luca-shell] .sb-lb__topbar-right,
+  :root[data-luca-shell] .sb-lb__refs,
+  :root[data-luca-shell] .sb-lb__book-strip,
+  :root[data-luca-shell] .sb-lb__bar {
+    gap: 8px;
+  }
+
+  :root[data-luca-shell] .sb-lb__group {
+    gap: 6px;
+  }
+
+  :root[data-luca-shell] .sb-lb__icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+  }
+
+  :root[data-luca-shell] .sb-lb__icon-btn--square {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  :root[data-luca-shell] .sb-lb__btn,
+  :root[data-luca-shell] .sb-lb__btn--seg,
+  :root[data-luca-shell] .sb-lb__btn--layer {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 10px 12px;
+  }
+
+  :root[data-luca-shell] .sb-lb__book-item {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    padding: 10px 13px;
+  }
+
+  :root[data-luca-shell] button.sb-lb__ref-pill {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .sb-lb {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-luca-shell] .sb-lb {
+    --sb-glass-bg: #1c1c1c;
+    --sb-panel-bg: #121212;
+  }
+
+  :root[data-luca-shell] .sb-lb[data-desk="light"] {
+    --sb-glass-bg: #ffffff;
+    --sb-panel-bg: #f6f6f6;
+  }
+
+  :root[data-luca-shell] .sb-lb__bar,
+  :root[data-luca-shell] .sb-lb__chat {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-luca-shell] .sb-lb__bar,
+  :root[data-luca-shell] .sb-lb__icon-btn,
+  :root[data-luca-shell] .sb-lb__book-item,
+  :root[data-luca-shell] button.sb-lb__ref-pill,
+  :root[data-luca-shell] .sb-lb__sheet,
+  :root[data-luca-shell] .sb-lb__media-stage {
+    border: 1px solid var(--sb-hairline-strong);
+  }
+}

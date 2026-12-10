@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 function hashSeed(input: string): number {
   let h = 2166136261;
@@ -392,6 +393,7 @@ interface AgentFaceProps {
  * Desktop's 18px rail dendrite discs and Luca's interactive `FirstMessageEyes` drop.
  */
 export function AgentFace({ id, name, size = 18, variant = 'rail' }: AgentFaceProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isLuca = id.toLowerCase() === 'luca';
   const branches = useMemo(() => {
     const seed = hashSeed(id || name || 'mind');
@@ -502,9 +504,11 @@ export function AgentFace({ id, name, size = 18, variant = 'rail' }: AgentFacePr
         height: size,
         borderRadius: radius,
         flex: 'none',
-        background: isLuca ? '#050608' : 'hsl(var(--mn-ink) / 0.06)',
-        border: isLuca ? 'none' : '0.5px solid hsl(var(--mn-ink) / 0.14)',
-        boxShadow: isLuca
+        background: isLuca
+          ? (isDesktopShell ? '#050505' : '#050608')
+          : 'hsl(var(--mn-ink) / 0.06)',
+        border: isDesktopShell || isLuca ? 'none' : '0.5px solid hsl(var(--mn-ink) / 0.14)',
+        boxShadow: !isDesktopShell && isLuca
           ? 'inset 0 0.5px 0 rgb(255 255 255 / 0.12), 0 0 0 0.5px hsl(var(--mn-ink) / 0.14)'
           : undefined,
         color: isLuca ? GHOST_EYE_INK : 'hsl(var(--mn-ink))',

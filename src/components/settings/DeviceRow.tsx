@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    DeviceRow — compact row for a connected runtime in the devices list.
@@ -27,6 +28,7 @@ export function DeviceRow({
   isDefault,
   onAction,
 }: DeviceRowProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const statusColor =
     status === 'online'
       ? 'var(--green-accent)'
@@ -46,7 +48,7 @@ export function DeviceRow({
         alignItems: 'center',
         padding: '14px 16px',
         margin: '0 -16px',
-        borderBottom: '1px solid var(--hairline)',
+        borderBottom: isDesktopShell ? '0.5px solid hsl(var(--mn-ink) / 0.08)' : '1px solid var(--hairline)',
         borderRadius: 'var(--radius-md)',
         transition: 'background var(--dur-fast) var(--ease-out)',
       }}
@@ -62,8 +64,8 @@ export function DeviceRow({
           width: 28,
           height: 28,
           borderRadius: 7,
-          background: 'var(--surface-2)',
-          border: '1px solid var(--hairline)',
+          background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-2)',
+          border: isDesktopShell ? 'none' : '1px solid var(--hairline)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -103,14 +105,14 @@ export function DeviceRow({
             <span
               style={{
                 padding: '2px 7px',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 8.5,
+                fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                fontSize: isDesktopShell ? 11 : 8.5,
                 fontWeight: 'var(--weight-medium)',
                 color: 'var(--text-secondary)',
-                letterSpacing: 'var(--track-folio)',
-                textTransform: 'uppercase',
-                background: 'var(--surface-2)',
-                border: '1px solid var(--hairline)',
+                letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+                textTransform: isDesktopShell ? 'none' : 'uppercase',
+                background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-2)',
+                border: isDesktopShell ? 'none' : '1px solid var(--hairline)',
                 borderRadius: 999,
               }}
             >
@@ -134,12 +136,12 @@ export function DeviceRow({
 
       <span
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: statusColor,
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           display: 'inline-flex',
           alignItems: 'center',
           gap: 7,

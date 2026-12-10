@@ -3214,10 +3214,10 @@ export default function ChatView() {
                   color: 'var(--text-tertiary)',
                   opacity: 0.78,
                   fontFamily: 'var(--font-sans)',
-                  textTransform: 'lowercase',
+                  textTransform: isDesktopShell ? 'none' : 'lowercase',
                   margin: 0,
                 }}>
-                  {heroLabel}
+                  {isDesktopShell && !isCustomAgent ? 'Polyphonic' : heroLabel}
                 </h1>
                 {isCustomAgent && <div className="hero-brandmark hero-brandmark--mobile">polyphonic</div>}
               </div>
@@ -3238,10 +3238,10 @@ export default function ChatView() {
                   color: 'hsl(var(--mn-ink-faint))',
                   opacity: 0.8,
                   fontFamily: 'var(--font-ui)',
-                  textTransform: 'lowercase',
+                  textTransform: isDesktopShell ? 'none' : 'lowercase',
                   margin: 0,
                 }}>
-                  {heroLabel}
+                  {isDesktopShell && !isCustomAgent ? 'Polyphonic' : heroLabel}
                 </h1>
                 {isCustomAgent && <div className="hero-brandmark">polyphonic</div>}
               </div>

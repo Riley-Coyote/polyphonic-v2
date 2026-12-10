@@ -115,6 +115,7 @@
 :root[data-luca-shell] .luca-place-plate {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   padding: 4px;
   border-radius: 12px;
   background: var(--luca-plate-fill);
@@ -142,13 +143,7 @@
 }
 
 :root[data-luca-shell] .luca-place-row + .luca-place-row::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 10px;
-  right: 10px;
-  height: 0.5px;
-  background: var(--luca-plate-rule);
+  content: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -247,15 +242,17 @@
     display: none;
   }
   :root[data-luca-shell] .poly-mobile-subtab {
+    position: relative;
     flex: none;
-    height: 34px;
-    padding: 0 13px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0 15px;
     border: none;
     border-radius: 999px;
     background: hsl(var(--mn-ink) / 0.048);
     color: hsl(var(--mn-ink-muted));
     font-family: var(--font-ui);
-    font-size: 0.78125rem;
+    font-size: 0.8125rem;
     font-weight: 500;
     cursor: pointer;
     white-space: nowrap;
@@ -298,7 +295,7 @@
 :root[data-luca-shell] .poly-shell .s-stat-strip,
 :root[data-luca-shell] .poly-shell .s-kpi-band {
   background: var(--luca-plate-fill) !important;
-  border: 0.5px solid var(--luca-plate-edge) !important;
+  border: none !important;
   border-radius: 12px !important;
   box-shadow: none !important;
 }
@@ -328,21 +325,23 @@
 :root[data-luca-shell] .poly-shell .s-segment-btn,
 :root[data-luca-shell] .poly-shell .stream-chip {
   border-radius: 999px !important;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.12) !important;
+  border: none !important;
+  background: hsl(var(--mn-ink) / 0.048);
+  box-shadow: none !important;
 }
 
 :root[data-luca-shell] .poly-shell .s-segment-btn.active {
   background: var(--mn-plate-strong) !important;
   color: hsl(var(--mn-ink)) !important;
-  border-color: hsl(var(--mn-ink) / 0.14) !important;
-  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.09);
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-shell .s-segment-btn.active {
   background: hsl(var(--mn-surface)) !important;
   box-shadow:
-    0 0.5px 1px hsl(var(--mn-ink) / 0.2),
-    0 1px 3px hsl(var(--mn-ink) / 0.1);
+    0 1px 2px hsl(var(--mn-ink) / 0.12),
+    0 2px 6px hsl(var(--mn-ink) / 0.08) !important;
 }
 
 /* Full-bleed edge-to-edge Mnemos Mind Graph (WP-87a) */
@@ -363,23 +362,20 @@
   touch-action: none;
 }
 
-/* Floating detail card over Mind graph: Dec 7 mostly-smoked glass */
+/* Floating detail card over Mind graph: flat smoked glass (zero border/specular) */
 :root[data-luca-shell] .poly-mind-float-card {
-  background: color-mix(in srgb, hsl(var(--mn-surface)) 70%, rgb(18 18 22 / 0.3));
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, rgb(20 20 20 / 0.26));
   backdrop-filter: blur(22px) saturate(1.16);
   -webkit-backdrop-filter: blur(22px) saturate(1.16);
+  border: none;
   border-radius: 12px;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.28),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
-    0 12px 34px -8px rgb(0 0 0 / 0.5);
+  box-shadow: 0 12px 34px -8px rgb(0 0 0 / 0.5);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-mind-float-card {
   background: color-mix(in srgb, hsl(var(--mn-surface)) 78%, rgb(255 255 255 / 0.22));
+  border: none;
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.92),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
     0 2px 6px hsl(var(--mn-ink) / 0.06),
     0 14px 36px -10px hsl(var(--mn-ink) / 0.18);
 }
@@ -409,7 +405,7 @@
 :root[data-luca-shell]:not(.dark) .poly-shell .research-page code {
   background: hsl(var(--mn-raised)) !important;
   color: hsl(var(--mn-ink)) !important;
-  border-color: hsl(var(--mn-ink) / 0.1) !important;
+  border: none !important;
 }
 
 /* ── Psychological Profile Dossier (Black & Paper tonal plates) ──────── */
@@ -423,7 +419,8 @@
 :root[data-luca-shell] .poly-shell .p-card,
 :root[data-luca-shell] .poly-shell .pm-card {
   background: var(--luca-plate-fill) !important;
-  border: 0.5px solid var(--luca-plate-edge) !important;
+  border: none !important;
+  box-shadow: none !important;
   border-radius: 12px !important;
 }
 
@@ -582,16 +579,20 @@
   height: 64px;
   border-radius: 10px;
   overflow: hidden;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.055);
-  transition: box-shadow 140ms ease, border-color 140ms ease;
+  border: none;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.28),
+    0 4px 12px -4px rgb(0 0 0 / 0.36);
+  transition: box-shadow 140ms ease;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-palette-preview {
-  border-color: hsl(var(--mn-ink) / 0.08);
+  box-shadow:
+    0 1px 2px hsl(var(--mn-ink) / 0.08),
+    0 4px 14px -4px hsl(var(--mn-ink) / 0.12);
 }
 
 :root[data-luca-shell] .poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
-  border-color: transparent;
   box-shadow:
     0 0 0 1.5px hsl(var(--mn-surface)),
     0 0 0 2.5px hsl(var(--mn-ink) / 0.56);
@@ -647,7 +648,7 @@
     0 0 0 2.5px hsl(var(--mn-ink) / 0.56);
 }
 
-/* ── Mobile Bottom Companion Bar (detached frosted iOS capsule matching ph-verse.jpg) ─ */
+/* ── Mobile Bottom Companion Bar (flat frosted translucent iOS capsule) ─ */
 :root[data-luca-shell] .poly-mobile-tabbar {
   display: flex;
   align-items: center;
@@ -657,23 +658,22 @@
   margin: 4px 18px max(10px, env(safe-area-inset-bottom, 0px));
   padding: 4px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.052);
-  backdrop-filter: blur(24px) saturate(1.25);
-  -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  background: rgb(255 255 255 / 0.065);
+  backdrop-filter: blur(20px) saturate(1.18);
+  -webkit-backdrop-filter: blur(20px) saturate(1.18);
   border: none;
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.16),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.1),
-    0 8px 24px -10px rgb(0 0 0 / 0.55);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.52);
   z-index: 40;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-mobile-tabbar {
   background: color-mix(in srgb, hsl(var(--mn-surface)) 82%, rgb(255 255 255 / 0.18));
+  backdrop-filter: blur(20px) saturate(1.18);
+  -webkit-backdrop-filter: blur(20px) saturate(1.18);
+  border: none;
   box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.9),
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.08),
-    0 6px 20px -8px hsl(var(--mn-ink) / 0.14);
+    0 2px 8px hsl(var(--mn-ink) / 0.06),
+    0 10px 26px -8px hsl(var(--mn-ink) / 0.14);
 }
 
 :root[data-luca-shell] .poly-mobile-tabbar__btn {
@@ -716,6 +716,17 @@
 
 :root[data-luca-shell]:not(.dark) .poly-mobile-tabbar__btn[data-active="true"] {
   background: hsl(var(--mn-ink) / 0.08);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root[data-luca-shell] .poly-mobile-subtab,
+  :root[data-luca-shell] .poly-mobile-tabbar__btn,
+  :root[data-luca-shell] .poly-seg-btn {
+    min-height: 44px;
+  }
+  :root[data-luca-shell] .poly-seg-btn {
+    height: auto;
+  }
 }
 
 /* Responsive padding tightening */

@@ -64,6 +64,7 @@
     <style>
       html, body { margin: 0; padding: 0; background: #000; }
       html.light, html.light body { background: #eceae6; }
+      html[data-luca-shell].light, html[data-luca-shell].light body { background: #ececec; }
       html[data-shell="classic"], html[data-shell="classic"] body, html[data-shell="classic"] .boot-shell { background: #08080a; }
       body {
         color: rgba(243, 244, 246, 0.94);
@@ -72,6 +73,7 @@
         -moz-osx-font-smoothing: grayscale;
       }
       html.light body { color: #15161b; }
+      html[data-luca-shell].light body { color: #141414; }
       #root { min-height: 100vh; }
 
       .boot-shell {
@@ -87,6 +89,7 @@
         pointer-events: none;
       }
       html.light .boot-shell { background: #eceae6; }
+      html[data-luca-shell].light .boot-shell { background: #ececec; }
       .boot-mark {
         font-size: 38px;
         font-weight: 500;
@@ -96,6 +99,13 @@
         margin: 0 0 14px 0;
         opacity: 0.9;
       }
+      html[data-luca-shell] .boot-mark {
+        font-size: 28px;
+        letter-spacing: -0.025em;
+        text-indent: 0;
+        text-transform: capitalize;
+        margin-bottom: 8px;
+      }
       .boot-tagline {
         font-family: 'Fragment Mono', 'SF Mono', Menlo, monospace;
         font-size: 11px;
@@ -104,7 +114,15 @@
         text-transform: uppercase;
         color: rgba(166, 170, 178, 0.58);
       }
+      html[data-luca-shell] .boot-tagline {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+        font-size: 13px;
+        letter-spacing: 0;
+        text-transform: none;
+        color: rgba(242, 242, 242, 0.52);
+      }
       html.light .boot-tagline { color: rgba(21, 22, 27, 0.54); }
+      html[data-luca-shell].light .boot-tagline { color: rgba(20, 20, 20, 0.54); }
       @keyframes bootFadeIn {
         from { opacity: 0; transform: translateY(2px); }
         to   { opacity: 1; transform: translateY(0); }
@@ -176,6 +194,16 @@
         <h1 class="boot-mark">POLYPHONIC</h1>
         <p class="boot-tagline">where many minds meet</p>
       </div>
+      <script>
+        (function () {
+          if (document.documentElement.hasAttribute('data-luca-shell')) {
+            var m = document.querySelector('.boot-mark');
+            var t = document.querySelector('.boot-tagline');
+            if (m) m.textContent = 'Polyphonic';
+            if (t) t.textContent = 'Where many minds meet';
+          }
+        })();
+      </script>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

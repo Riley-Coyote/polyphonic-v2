@@ -6,20 +6,20 @@
  * ========================================================================== */
 
 :root[data-luca-shell] {
-  /* Default Black bare HSL triplets (overridden live by themeStore) — zero brown cast */
+  /* Default Black bare HSL triplets (overridden live by themeStore) — pure achromatic R=G=B */
   --mn-floor: 0 0% 0%;
-  --mn-recess: 220 12% 1.6%;
-  --mn-surface: 220 9% 2.6%;
-  --mn-raised: 220 7% 5.3%;
-  --mn-hover: 220 6% 8.8%;
+  --mn-recess: 0 0% 1.6%;
+  --mn-surface: 0 0% 2.4%;
+  --mn-raised: 0 0% 7.1%;
+  --mn-hover: 0 0% 12.2%;
   --mn-glass: 0 0% 0%;
-  --mn-border: 220 5.5% 14.5%;
-  --mn-border-strong: 220 5% 23%;
-  --mn-ink: 220 10% 95.3%;
-  --mn-ink-muted: 220 4% 70.5%;
-  --mn-ink-faint: 220 3% 54.5%;
-  --mn-ink-ghost: 220 2.5% 38.5%;
-  --mn-focus: 220 3% 54.5%;
+  --mn-border: 0 0% 15%;
+  --mn-border-strong: 0 0% 23%;
+  --mn-ink: 0 0% 94.9%;
+  --mn-ink-muted: 0 0% 70.2%;
+  --mn-ink-faint: 0 0% 54.5%;
+  --mn-ink-ghost: 0 0% 38.4%;
+  --mn-focus: 0 0% 54.5%;
 
   /* Action blue & quiet unread slate */
   --mn-act: 210.1 100% 52%;
@@ -35,13 +35,11 @@
   --mn-plate-hover: hsl(var(--mn-ink) / 0.06);
   --mn-plate-strong: color-mix(in srgb, hsl(var(--mn-ink)) 8.5%, hsl(var(--mn-surface)));
   --mn-plate-strong-hover: color-mix(in srgb, hsl(var(--mn-ink)) 11%, hsl(var(--mn-surface)));
-  --mn-lit-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --mn-lit-edge: none;
   --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
   --mn-card-edge:
-    0 -0.5px 0 rgb(255 255 255 / 0.12),
-    0 0 0 0.5px rgb(255 255 255 / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.18),
-    0 8px 24px rgb(0 0 0 / 0.18);
+    0 2px 6px rgb(0 0 0 / 0.22),
+    0 12px 32px -6px rgb(0 0 0 / 0.42);
 
   /* Grouped PlacePage plate grammar */
   --luca-plate-fill: hsl(var(--mn-ink) / 0.018);
@@ -214,10 +212,10 @@
   --green-bg: hsl(145 28% 54% / 0.1);
   --green-border: hsl(145 28% 54% / 0.24);
 
-  /* Clean dark-mode neutral RGB overrides (prevents legacy warm 220,219,216 leak from index.css) */
-  --neutral-rgb: 226, 228, 233;
-  --neutral-bright-rgb: 242, 243, 246;
-  --neutral-accent: #8a8d94;
+  /* Pure achromatic neutral RGB overrides (zero warm or blue chroma cast) */
+  --neutral-rgb: 242, 242, 242;
+  --neutral-bright-rgb: 242, 242, 242;
+  --neutral-accent: #8b8b8b;
 
   /* Complete Composer material token remapping (dark & light adaptive, matching composer-states.css:351) */
   --composer-glass: color-mix(in srgb, hsl(var(--mn-ink)) 2%, hsl(var(--mn-raised)));
@@ -233,7 +231,7 @@
   --cmp-plate-active: hsl(var(--mn-ink) / 0.1);
   --cmp-send-rest: hsl(var(--mn-ink) / 0.08);
   --cmp-focus-border: hsl(var(--mn-ink) / 0.16);
-  --cmp-lit-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.11);
+  --cmp-lit-edge: none;
   --cmp-well-bg: color-mix(in srgb, hsl(var(--mn-ink)) 3%, hsl(var(--mn-surface)));
   --cmp-well-lip: hsl(var(--mn-ink) / 0.07);
   --cmp-radius: 23px;
@@ -259,12 +257,11 @@
   --mn-plate-hover: hsl(var(--mn-ink) / 0.062);
   --mn-plate-strong: color-mix(in srgb, hsl(var(--mn-ink)) 5%, hsl(var(--mn-surface)));
   --mn-plate-strong-hover: color-mix(in srgb, hsl(var(--mn-ink)) 7.5%, hsl(var(--mn-surface)));
-  --mn-lit-edge: 0 1px 1.5px hsl(var(--mn-ink) / 0.045);
-  --mn-contact-shadow: 0 1px 2px hsl(var(--mn-ink) / 0.12);
+  --mn-lit-edge: none;
+  --mn-contact-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
   --mn-card-edge:
-    0 0 0 0.5px hsl(var(--mn-ink) / 0.075),
-    0 1px 2px hsl(var(--mn-ink) / 0.05),
-    0 12px 32px -8px hsl(var(--mn-ink) / 0.12);
+    0 1px 3px rgb(0 0 0 / 0.06),
+    0 12px 32px -8px rgb(0 0 0 / 0.12);
 
   --luca-plate-fill: hsl(var(--mn-ink) / 0.022);
   --luca-plate-hover: hsl(var(--mn-ink) / 0.04);
@@ -310,9 +307,9 @@
   --tone-belief: #8c4545;
   --tone-activity: #5c6361;
 
-  --neutral-rgb: 21, 22, 27;
-  --neutral-bright-rgb: 21, 22, 27;
-  --neutral-accent: #60646f;
+  --neutral-rgb: 20, 20, 20;
+  --neutral-bright-rgb: 20, 20, 20;
+  --neutral-accent: #6b6b6b;
 
   --floor: hsl(var(--mn-recess));
   --surface-2: hsl(var(--mn-ink) / 0.032);
@@ -453,15 +450,137 @@ html[data-luca-shell] {
   letter-spacing: var(--type-body-tracking);
 }
 
-/* Desktop utility type classes */
+/* Desktop utility type classes — normal human capitalization */
 :root[data-luca-shell] .type-eyebrow {
-  font-family: var(--font-mono-shell);
-  font-size: 0.6875rem;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
   font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: var(--type-eyebrow-tracking);
-  text-transform: uppercase;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
   color: hsl(var(--mn-ink-faint));
+}
+
+/* Strip resting box outlines, specular lines, and gradients on shared legacy/Radix
+ * surfaces strictly inside the redesigned desktop shell (Classic stays untouched). */
+:root[data-luca-shell] [data-radix-popper-content-wrapper] > [role="menu"],
+:root[data-luca-shell] [data-radix-popper-content-wrapper] > [role="listbox"],
+:root[data-luca-shell] [data-radix-popper-content-wrapper] > [role="dialog"] {
+  border: none !important;
+  background-color: hsl(var(--mn-raised));
+  background-image: none;
+  box-shadow: var(--mn-card-edge);
+}
+
+:root[data-luca-shell] .poly-shell :is(
+  .modal-container,
+  .pill,
+  .segment,
+  .select-native,
+  .textarea-base,
+  .drawer-esc-chip,
+  .conn-banner,
+  .agent-offline,
+  .aec-card,
+  .set-btn
+) {
+  border: none !important;
+  background-image: none !important;
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-shell .modal-container {
+  background-color: hsl(var(--mn-raised));
+  box-shadow: var(--mn-card-edge);
+}
+
+:root[data-luca-shell] .poly-shell :is(.pill, .segment, .select-native, .textarea-base, .drawer-esc-chip, .set-btn) {
+  background-color: hsl(var(--mn-ink) / 0.055);
+}
+
+:root[data-luca-shell] .poly-shell :is(.conn-banner, .agent-offline, .aec-card) {
+  background-color: hsl(var(--mn-raised));
+}
+
+:root[data-luca-shell] .poly-shell :is(.drawer-header::after, .drawer-footer::before) {
+  background: hsl(var(--mn-ink) / 0.06) !important;
+}
+
+:root[data-luca-shell] .poly-shell :is(.journal-entry-card .journal-card-title, .hero-brandmark) {
+  text-transform: none;
+}
+
+/* Beta.14 Loading Language — 1000ms neutral pulse → 400ms 2px blur crossfade */
+@keyframes polySkelPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.92; }
+}
+
+@keyframes polySkelRevealIn {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes polySpinnerSpin {
+  to { transform: rotate(360deg); }
+}
+
+:root[data-luca-shell] .poly-skel-bar {
+  display: block;
+  border-radius: 6px;
+  background-color: hsl(var(--mn-ink) / 0.065);
+  background-image: none;
+  animation: polySkelPulse 1000ms ease-in-out infinite;
+}
+
+:root[data-luca-shell] .poly-skel-reveal {
+  animation: polySkelRevealIn 400ms var(--motion-ease-arrival) both;
+}
+
+:root[data-luca-shell] .poly-busy-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-busy-mark__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+:root[data-luca-shell] .poly-busy-mark__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: hsl(var(--mn-ink-faint));
+  animation: polySkelPulse 1000ms ease-in-out infinite;
+}
+
+:root[data-luca-shell] .poly-busy-mark__dot:nth-child(2) { animation-delay: 160ms; }
+:root[data-luca-shell] .poly-busy-mark__dot:nth-child(3) { animation-delay: 320ms; }
+
+:root[data-luca-shell] .poly-spinner {
+  display: inline-block;
+  border-radius: 50%;
+  border: 1.5px solid hsl(var(--mn-ink) / 0.18);
+  border-top-color: currentColor;
+  animation: polySpinnerSpin 700ms linear infinite;
+  flex: none;
+}
+
+:root[data-luca-shell] .route-panel-fallback__line {
+  background: hsl(var(--mn-ink) / 0.08);
+  animation: polySkelPulse 1000ms ease-in-out infinite;
 }
 
 :root[data-luca-shell] .type-tabular,
@@ -691,8 +810,52 @@ html[data-luca-shell] {
   :root[data-luca-shell] .poly-shell-backdrop__scene,
   :root[data-luca-shell] .poly-shell-backdrop__veil,
   :root[data-luca-shell] .poly-horizon-canvas,
-  :root[data-luca-shell] .poly-topo-canvas {
+  :root[data-luca-shell] .poly-topo-canvas,
+  :root[data-luca-shell] .poly-skel-bar,
+  :root[data-luca-shell] .poly-skel-reveal,
+  :root[data-luca-shell] .poly-busy-mark__dot,
+  :root[data-luca-shell] .poly-spinner,
+  :root[data-luca-shell] .route-panel-fallback__line {
     animation: none !important;
     transition: none !important;
+    filter: none !important;
+  }
+}
+
+/* Apple Reduce Transparency accessibility fallback */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-luca-shell] *,
+  :root[data-luca-shell] *::before,
+  :root[data-luca-shell] *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  :root[data-luca-shell] {
+    --cmp-fill: hsl(var(--mn-raised));
+    --cmp-fill-focus: hsl(var(--mn-raised));
+    --bg-glass: hsl(var(--mn-surface));
+  }
+  :root[data-luca-shell] .poly-shell-notice,
+  :root[data-luca-shell] .poly-mobile-tabbar,
+  :root[data-luca-shell] .sb-lb__bar,
+  :root[data-luca-shell] .luca-avatar-menu,
+  :root[data-luca-shell] .luca-floating-glass,
+  :root[data-luca-shell] .modes-sheet {
+    background: hsl(var(--mn-raised)) !important;
+  }
+}
+
+/* Apple Increase Contrast accessibility fallback */
+@media (prefers-contrast: more) {
+  :root[data-luca-shell] .poly-agent-room__asking,
+  :root[data-luca-shell] .poly-agent-room__leaf,
+  :root[data-luca-shell] .poly-agent-room__work-frame,
+  :root[data-luca-shell] .poly-agent-room__focus-card,
+  :root[data-luca-shell] .poly-agent-room__modal-sheet,
+  :root[data-luca-shell] .poly-mobile-tabbar,
+  :root[data-luca-shell] .luca-avatar-menu,
+  :root[data-luca-shell] .palette-modal,
+  :root[data-luca-shell] .sb-lb__bar {
+    box-shadow: inset 0 0 0 1px hsl(var(--mn-ink) / 0.36) !important;
   }
 }

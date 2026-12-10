@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    MaskedInput — input field with show/hide reveal toggle.
@@ -21,6 +22,7 @@ export function MaskedInput({
   placeholder = 'sk-…',
   disabled,
 }: MaskedInputProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const [visible, setVisible] = useState(false);
 
   return (
@@ -29,16 +31,26 @@ export function MaskedInput({
         position: 'relative',
         display: 'flex',
         alignItems: 'stretch',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border)',
         borderRadius: 'var(--radius-md)',
         overflow: 'hidden',
-        transition: 'border-color var(--dur-fast) var(--ease-out)',
+        transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
       }}
       onFocus={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-hover))';
+          e.currentTarget.style.boxShadow = '0 0 0 1.5px hsl(var(--mn-ink) / 0.28)';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border-focus)';
       }}
       onBlur={(e) => {
+        if (isDesktopShell) {
+          e.currentTarget.style.background = 'hsl(var(--mn-raised))';
+          e.currentTarget.style.boxShadow = 'none';
+          return;
+        }
         e.currentTarget.style.borderColor = 'var(--border)';
       }}
     >
@@ -69,14 +81,14 @@ export function MaskedInput({
           background: 'transparent',
           border: 'none',
           padding: '0 14px',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: 'var(--text-tertiary)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           cursor: 'pointer',
-          borderLeft: '1px solid var(--hairline)',
+          borderLeft: isDesktopShell ? 'none' : '1px solid var(--hairline)',
           transition: 'color var(--dur-fast) var(--ease-out)',
         }}
         onMouseEnter={(e) => {
@@ -110,6 +122,7 @@ export function KeyStored({
   onRemove,
   removing,
 }: KeyStoredProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const statusColor =
     status === 'connected'
       ? 'var(--green-accent)'
@@ -131,8 +144,8 @@ export function KeyStored({
         alignItems: 'center',
         gap: 14,
         padding: '12px 16px',
-        background: 'var(--surface-1)',
-        border: '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
         borderRadius: 'var(--radius-md)',
       }}
     >
@@ -153,12 +166,12 @@ export function KeyStored({
       </span>
       <span
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 9.5,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 9.5,
           fontWeight: 'var(--weight-medium)',
           color: statusColor,
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           display: 'inline-flex',
           alignItems: 'center',
           gap: 6,

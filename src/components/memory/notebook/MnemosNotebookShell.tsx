@@ -16,6 +16,12 @@ import {
   type MnemosRoomId,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import {
+  BusyMark,
+  LOADING_REVEAL_DELAY_MS,
+  SkeletonBar,
+  SkeletonReveal,
+} from '@/components/shell/LoadingLanguage';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { useNotebookData } from './useNotebookData';
 import { GlanceBoard } from './GlanceBoard';
@@ -209,22 +215,34 @@ export function MnemosNotebookShell({
     bundle.memories.memories.length === 0 &&
     bundle.macStatus?.state !== 'connected';
 
+  const hasAnyContent =
+    reachCount > 0 ||
+    life.journal.length > 0 ||
+    life.notes.length > 0 ||
+    life.beliefs.length > 0 ||
+    life.hours.length > 0 ||
+    life.handoffs.length > 0;
+
+  const showInitialLoading =
+    loading &&
+    !overrideBundle &&
+    !macDisconnected &&
+    !hasAnyContent &&
+    room !== 'settings' &&
+    room !== 'imports' &&
+    room !== 'digest';
+
   const isBrandEmpty =
     !loading &&
     !macDisconnected &&
     room === 'glance' &&
-    reachCount === 0 &&
-    life.journal.length === 0 &&
-    life.notes.length === 0 &&
-    life.beliefs.length === 0 &&
-    life.hours.length === 0 &&
-    life.handoffs.length === 0;
+    !hasAnyContent;
 
   const fallback2D = (
     <Suspense
       fallback={
         <div className="poly-mnemos-axis">
-          <p className="poly-mnemos-quiet">Opening the mind&hellip;</p>
+          <BusyMark label="Opening the mind…" delayMs={LOADING_REVEAL_DELAY_MS} />
         </div>
       }
     >
@@ -232,6 +250,24 @@ export function MnemosNotebookShell({
         <LazyGraphTab />
       </div>
     </Suspense>
+  );
+
+  const notebookLoadingFallback = (
+    <div
+      style={{ display: 'grid', gap: 12 }}
+      role="status"
+      aria-label="Loading notebook"
+    >
+      <div className="poly-mnemos-plate" style={{ gap: 10 }}>
+        <SkeletonBar style={{ width: '32%', height: 12 }} />
+        <SkeletonBar style={{ width: '78%', height: 14 }} />
+        <SkeletonBar style={{ width: '58%', height: 14 }} />
+      </div>
+      <div className="poly-mnemos-plate" style={{ gap: 10 }}>
+        <SkeletonBar style={{ width: '24%', height: 12 }} />
+        <SkeletonBar style={{ width: '66%', height: 14 }} />
+      </div>
+    </div>
   );
 
   const axisClass =
@@ -326,7 +362,10 @@ export function MnemosNotebookShell({
                 onOpenSettings={() => handleGoTo('settings')}
               />
             ) : (
-              <>
+              <SkeletonReveal
+                loading={showInitialLoading}
+                fallback={notebookLoadingFallback}
+              >
                 {room === 'glance' ? (
                   <GlanceBoard bundle={bundle} onGoTo={handleGoTo} />
                 ) : null}
@@ -405,7 +444,10 @@ export function MnemosNotebookShell({
                 {room === 'digest' ? (
                   <Suspense
                     fallback={
-                      <p className="poly-mnemos-quiet">Loading daily digest&hellip;</p>
+                      <BusyMark
+                        label="Loading daily digest…"
+                        delayMs={LOADING_REVEAL_DELAY_MS}
+                      />
                     }
                   >
                     <LazyDailyDigest />
@@ -415,13 +457,16 @@ export function MnemosNotebookShell({
                 {room === 'imports' ? (
                   <Suspense
                     fallback={
-                      <p className="poly-mnemos-quiet">Loading imports&hellip;</p>
+                      <BusyMark
+                        label="Loading imports…"
+                        delayMs={LOADING_REVEAL_DELAY_MS}
+                      />
                     }
                   >
                     <LazyImportsTab />
                   </Suspense>
                 ) : null}
-              </>
+              </SkeletonReveal>
             )}
           </div>
         </div>

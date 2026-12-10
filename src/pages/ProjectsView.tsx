@@ -4,6 +4,7 @@ import { Archive, MessageCircle, Plus, Save, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useProjectStore, threadsForProject, type Project } from '@/stores/projectStore';
 import { useThreadStore, type Thread } from '@/stores/threadStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useToast } from '@/hooks/use-toast';
 import { useIsMobile } from '@/hooks/use-mobile';
 
@@ -22,7 +23,15 @@ export default function ProjectsView() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const user = useAuthStore((s) => s.user);
+  const activePanelStyle = isDesktopShell ? desktopPanelStyle : panelStyle;
+  const activeSectionLabelStyle = isDesktopShell ? desktopSectionLabelStyle : sectionLabelStyle;
+  const activeLabelStyle = isDesktopShell ? desktopLabelStyle : labelStyle;
+  const activeInputStyle = isDesktopShell ? desktopInputStyle : inputStyle;
+  const activeTextareaStyle = isDesktopShell ? desktopTextareaStyle : textareaStyle;
+  const activeEmptyStyle = isDesktopShell ? desktopEmptyStyle : emptyStyle;
+  const activeErrorStyle = isDesktopShell ? desktopErrorStyle : errorStyle;
   const { toast } = useToast();
   const projects = useProjectStore((s) => s.projects);
   const projectsLoading = useProjectStore((s) => s.loading);
@@ -185,8 +194,8 @@ export default function ProjectsView() {
         )}
 
         {creating && (
-          <section style={panelStyle}>
-            <label style={labelStyle} htmlFor="new-project-name">Project name</label>
+          <section style={activePanelStyle}>
+            <label style={activeLabelStyle} htmlFor="new-project-name">Project name</label>
             <div className="flex gap-2">
               <input
                 id="new-project-name"
@@ -198,7 +207,7 @@ export default function ProjectsView() {
                 }}
                 autoFocus
                 placeholder="Product launch, thesis, client work..."
-                style={inputStyle}
+                style={activeInputStyle}
               />
               <button type="button" className="icon-btn" aria-label="Cancel" onClick={() => setCreating(false)}><X size={15} /></button>
               <button type="button" className="icon-btn" aria-label="Create project" onClick={handleCreateProject} disabled={!newName.trim()}><Plus size={15} /></button>
@@ -209,30 +218,30 @@ export default function ProjectsView() {
         {/* Active project switcher lives in the rail-sidebar (SidebarProjects);
             this main view focuses on editing the selected project. */}
         {projectsLoading ? (
-          <section style={panelStyle}>
-            <p style={emptyStyle}>Loading projects...</p>
+          <section style={activePanelStyle}>
+            <p style={activeEmptyStyle}>Loading projects...</p>
           </section>
         ) : projectsError ? (
-          <section style={panelStyle}>
-            <p style={errorStyle}>{projectsError}</p>
+          <section style={activePanelStyle}>
+            <p style={activeErrorStyle}>{projectsError}</p>
           </section>
         ) : projects.length === 0 ? (
-          <section style={panelStyle}>
-            <p style={emptyStyle}>No projects yet. Create one to start grouping threads.</p>
+          <section style={activePanelStyle}>
+            <p style={activeEmptyStyle}>No projects yet. Create one to start grouping threads.</p>
           </section>
         ) : (
           <main style={{ minWidth: 0 }}>
             {!selected ? (
-              <section style={panelStyle}>
-                <p style={emptyStyle}>Select a project from the sidebar to edit, or create a new one.</p>
+              <section style={activePanelStyle}>
+                <p style={activeEmptyStyle}>Select a project from the sidebar to edit, or create a new one.</p>
               </section>
             ) : (
               <div className="flex flex-col gap-6">
-                <section style={panelStyle}>
+                <section style={activePanelStyle}>
                   <div className="flex items-center justify-between gap-4" style={{ marginBottom: 18 }}>
                     <div>
-                      <div style={sectionLabelStyle}>Project brief</div>
-                      <h2 style={{ margin: '6px 0 0', color: 'var(--text-primary)', fontSize: 22 }}>{selected.name}</h2>
+                      <div style={activeSectionLabelStyle}>Project brief</div>
+                      <h2 style={{ margin: '6px 0 0', color: 'var(--text-primary)', fontSize: isDesktopShell ? '1.375rem' : 22 }}>{selected.name}</h2>
                     </div>
                     <div className="flex gap-2">
                       <button type="button" className="icon-btn" aria-label="Archive project" title="Archive project" onClick={() => handleArchiveProject(selected)}>
@@ -247,37 +256,37 @@ export default function ProjectsView() {
 
                   <div className="grid gap-4">
                     <label className="grid gap-2">
-                      <span style={labelStyle}>Name</span>
-                      <input value={draft.name} onChange={(event) => setDraft((d) => ({ ...d, name: event.target.value }))} style={inputStyle} />
+                      <span style={activeLabelStyle}>Name</span>
+                      <input value={draft.name} onChange={(event) => setDraft((d) => ({ ...d, name: event.target.value }))} style={activeInputStyle} />
                     </label>
                     <label className="grid gap-2">
-                      <span style={labelStyle}>Description</span>
+                      <span style={activeLabelStyle}>Description</span>
                       <textarea
                         value={draft.description}
                         onChange={(event) => setDraft((d) => ({ ...d, description: event.target.value }))}
                         rows={3}
-                        style={textareaStyle}
+                        style={activeTextareaStyle}
                         placeholder="What this project is for."
                       />
                     </label>
                     <label className="grid gap-2">
-                      <span style={labelStyle}>Project instructions</span>
+                      <span style={activeLabelStyle}>Project instructions</span>
                       <textarea
                         value={draft.instructions}
                         onChange={(event) => setDraft((d) => ({ ...d, instructions: event.target.value }))}
                         rows={8}
-                        style={textareaStyle}
+                        style={activeTextareaStyle}
                         placeholder="How Luca and project agents should approach work inside this project."
                       />
                     </label>
                   </div>
                 </section>
 
-                <section style={panelStyle}>
+                <section style={activePanelStyle}>
                   <div className="flex items-center justify-between gap-4" style={{ marginBottom: 16 }}>
                     <div>
-                      <div style={sectionLabelStyle}>Project threads</div>
-                      <p style={{ margin: '6px 0 0', color: 'var(--text-tertiary)', fontSize: 13 }}>
+                      <div style={activeSectionLabelStyle}>Project threads</div>
+                      <p style={{ margin: '6px 0 0', color: 'var(--text-tertiary)', fontSize: isDesktopShell ? '0.8125rem' : 13 }}>
                         {selectedThreads.length} thread{selectedThreads.length === 1 ? '' : 's'} in this workspace.
                       </p>
                     </div>
@@ -288,14 +297,15 @@ export default function ProjectsView() {
                   </div>
 
                   {selectedThreads.length === 0 ? (
-                    <p style={emptyStyle}>No threads assigned yet.</p>
+                    <p style={activeEmptyStyle}>No threads assigned yet.</p>
                   ) : (
-                    <div className="flex flex-col gap-2">
+                    <div className={isDesktopShell ? 'flex flex-col' : 'flex flex-col gap-2'}>
                       {selectedThreads.map((thread) => (
                         <ThreadProjectRow
                           key={thread.id}
                           thread={thread}
                           actionLabel="Remove"
+                          isDesktopShell={isDesktopShell}
                           onOpen={() => navigate(`/chat/${thread.id}`)}
                           onAction={() => moveThread(thread.id, null)}
                         />
@@ -304,24 +314,25 @@ export default function ProjectsView() {
                   )}
                 </section>
 
-                <section style={panelStyle}>
-                  <div style={sectionLabelStyle}>Add existing thread</div>
+                <section style={activePanelStyle}>
+                  <div style={activeSectionLabelStyle}>Add existing thread</div>
                   <input
                     aria-label="Search unassigned threads"
                     value={threadSearch}
                     onChange={(event) => setThreadSearch(event.target.value)}
                     placeholder="Search unassigned threads..."
-                    style={{ ...inputStyle, margin: '12px 0' }}
+                    style={{ ...activeInputStyle, margin: '12px 0' }}
                   />
                   {availableThreads.length === 0 ? (
-                    <p style={emptyStyle}>No unassigned matching threads.</p>
+                    <p style={activeEmptyStyle}>No unassigned matching threads.</p>
                   ) : (
-                    <div className="flex flex-col gap-2">
+                    <div className={isDesktopShell ? 'flex flex-col' : 'flex flex-col gap-2'}>
                       {availableThreads.map((thread) => (
                         <ThreadProjectRow
                           key={thread.id}
                           thread={thread}
                           actionLabel="Add"
+                          isDesktopShell={isDesktopShell}
                           onOpen={() => navigate(`/chat/${thread.id}`)}
                           onAction={() => moveThread(thread.id, selected.id)}
                         />
@@ -341,21 +352,23 @@ export default function ProjectsView() {
 function ThreadProjectRow({
   thread,
   actionLabel,
+  isDesktopShell,
   onOpen,
   onAction,
 }: {
   thread: Thread;
   actionLabel: string;
+  isDesktopShell: boolean;
   onOpen: () => void;
   onAction: () => void;
 }) {
   return (
-    <div style={threadRowStyle}>
+    <div style={isDesktopShell ? desktopThreadRowStyle : threadRowStyle}>
       <button type="button" onClick={onOpen} style={threadOpenStyle}>
         <span style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{threadTitle(thread)}</span>
-        <span style={{ color: 'var(--text-ghost)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>{formatProjectDate(thread.updated_at)}</span>
+        <span style={{ color: 'var(--text-ghost)', fontSize: isDesktopShell ? '0.6875rem' : 10, fontFamily: 'var(--font-mono)' }}>{formatProjectDate(thread.updated_at)}</span>
       </button>
-      <button type="button" onClick={onAction} style={smallButtonStyle}>{actionLabel}</button>
+      <button type="button" onClick={onAction} style={isDesktopShell ? desktopSmallButtonStyle : smallButtonStyle}>{actionLabel}</button>
     </div>
   );
 }
@@ -451,5 +464,73 @@ const emptyStyle: CSSProperties = {
 const errorStyle: CSSProperties = {
   color: 'var(--danger)',
   fontSize: 13,
+  lineHeight: 1.65,
+};
+
+const desktopPanelStyle: CSSProperties = {
+  background: 'hsl(var(--mn-raised))',
+  border: 'none',
+  borderRadius: 12,
+  padding: 22,
+  boxShadow: 'none',
+};
+
+const desktopSectionLabelStyle: CSSProperties = {
+  fontFamily: 'var(--font-ui, var(--font-sans))',
+  fontSize: '0.6875rem',
+  fontWeight: 500,
+  letterSpacing: '0.01em',
+  color: 'hsl(var(--mn-ink-faint))',
+  textTransform: 'none',
+};
+
+const desktopLabelStyle: CSSProperties = {
+  ...desktopSectionLabelStyle,
+};
+
+const desktopInputStyle: CSSProperties = {
+  ...inputStyle,
+  border: 'none',
+  background: 'hsl(var(--mn-hover))',
+  fontSize: '0.8125rem',
+};
+
+const desktopTextareaStyle: CSSProperties = {
+  ...desktopInputStyle,
+  minHeight: undefined,
+  padding: 12,
+  resize: 'vertical',
+  lineHeight: 1.6,
+};
+
+const desktopThreadRowStyle: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
+  gap: 10,
+  alignItems: 'center',
+  border: 'none',
+  borderBottom: '1px solid hsl(var(--mn-ink) / 0.08)',
+  borderRadius: 0,
+  padding: '10px 2px',
+};
+
+const desktopSmallButtonStyle: CSSProperties = {
+  border: 'none',
+  background: 'hsl(var(--mn-hover))',
+  borderRadius: 8,
+  color: 'hsl(var(--mn-ink-muted))',
+  padding: '6px 10px',
+  fontSize: '0.75rem',
+};
+
+const desktopEmptyStyle: CSSProperties = {
+  color: 'hsl(var(--mn-ink-faint))',
+  fontSize: '0.8125rem',
+  lineHeight: 1.65,
+};
+
+const desktopErrorStyle: CSSProperties = {
+  color: 'var(--danger)',
+  fontSize: '0.8125rem',
   lineHeight: 1.65,
 };

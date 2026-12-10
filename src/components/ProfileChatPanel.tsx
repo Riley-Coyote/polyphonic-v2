@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { BusyMark } from '@/components/shell/LoadingLanguage';
 
 type Citation =
   | {
@@ -35,6 +37,7 @@ interface Props {
 }
 
 export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const { toast } = useToast();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -105,12 +108,12 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
             onClick={() => setExpandedCitation(expandedCitation === key ? null : key)}
             className="inline-flex items-center mx-0.5 align-baseline cursor-pointer"
             style={{
-              fontSize: 9,
+              fontSize: isDesktopShell ? '0.6875rem' : 9,
               padding: '1px 5px',
-              borderRadius: 3,
+              borderRadius: isDesktopShell ? 4 : 3,
               background: 'rgba(91,138,173,0.15)',
               color: '#7ba8d8',
-              border: '1px solid rgba(91,138,173,0.3)',
+              border: isDesktopShell ? 'none' : '1px solid rgba(91,138,173,0.3)',
               fontFamily: 'var(--font-mono)',
               verticalAlign: 'baseline',
             }}
@@ -129,12 +132,12 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
             onClick={() => setExpandedCitation(expandedCitation === key ? null : key)}
             className="inline-flex items-center mx-0.5 align-baseline cursor-pointer"
             style={{
-              fontSize: 9,
+              fontSize: isDesktopShell ? '0.6875rem' : 9,
               padding: '1px 5px',
-              borderRadius: 3,
+              borderRadius: isDesktopShell ? 4 : 3,
               background: 'rgba(96, 165, 250, 0.15)',
               color: '#60a5fa',
-              border: '1px solid rgba(96, 165, 250, 0.3)',
+              border: isDesktopShell ? 'none' : '1px solid rgba(96, 165, 250, 0.3)',
               fontFamily: 'var(--font-mono)',
               verticalAlign: 'baseline',
             }}
@@ -163,17 +166,17 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
           style={{
             marginTop: 10,
             padding: '10px 12px',
-            background: 'var(--bg-deep)',
-            border: '1px solid rgba(91,138,173,0.3)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 11,
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-deep)',
+            border: isDesktopShell ? 'none' : '1px solid rgba(91,138,173,0.3)',
+            borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
+            fontSize: isDesktopShell ? '0.75rem' : 11,
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span style={{ color: '#7ba8d8', fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+            <span style={{ color: '#7ba8d8', fontFamily: 'var(--font-mono)', fontSize: isDesktopShell ? '0.6875rem' : 10 }}>
               memory #{cite.id} · {cite.memory_type}
             </span>
-            <span style={{ color: 'var(--text-ghost)', fontSize: 9 }}>
+            <span style={{ color: 'var(--text-ghost)', fontSize: isDesktopShell ? '0.6875rem' : 9 }}>
               {cite.estimated_date || new Date(cite.created_at).toLocaleDateString()}
             </span>
           </div>
@@ -190,13 +193,13 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
           style={{
             marginTop: 10,
             padding: '10px 12px',
-            background: 'var(--bg-deep)',
-            border: '1px solid rgba(96, 165, 250, 0.3)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 11,
+            background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-deep)',
+            border: isDesktopShell ? 'none' : '1px solid rgba(96, 165, 250, 0.3)',
+            borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
+            fontSize: isDesktopShell ? '0.75rem' : 11,
           }}
         >
-          <div style={{ marginBottom: 6, color: '#60a5fa', fontFamily: 'var(--font-mono)', fontSize: 10 }}>
+          <div style={{ marginBottom: 6, color: '#60a5fa', fontFamily: 'var(--font-mono)', fontSize: isDesktopShell ? '0.6875rem' : 10 }}>
             pass: {cite.pass_name} · topic: {cite.topic}
           </div>
           <div style={{ color: 'var(--text-soft)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{cite.excerpt}</div>
@@ -211,7 +214,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
       style={{
         width: 440,
         borderLeft: '1px solid var(--border-subtle)',
-        background: 'var(--bg-elevated)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated)',
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
@@ -223,10 +226,10 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         style={{ padding: '14px 18px', borderBottom: '1px solid var(--border-subtle)' }}
       >
         <div>
-          <div className="text-[11px] font-medium" style={{ color: 'var(--text-primary)' }}>
+          <div className={isDesktopShell ? 'text-xs font-medium' : 'text-[11px] font-medium'} style={{ color: 'var(--text-primary)' }}>
             Ask about your profile
           </div>
-          <div className="text-[10px]" style={{ color: 'var(--text-ghost)', marginTop: 2 }}>
+          <div className={isDesktopShell ? 'text-[0.6875rem]' : 'text-[10px]'} style={{ color: 'var(--text-ghost)', marginTop: 2 }}>
             Grounded in your memories + analysis passes
           </div>
         </div>
@@ -242,7 +245,7 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         {messages.length === 0 && (
           <div>
             <div
-              className="text-[11px] mb-3"
+              className={isDesktopShell ? 'text-xs mb-3' : 'text-[11px] mb-3'}
               style={{ color: 'var(--text-ghost)', lineHeight: 1.6 }}
             >
               Ask anything about your psychological profile. The AI can search your actual memories and quote
@@ -253,10 +256,10 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
                 <button
                   key={i}
                   onClick={() => send(p)}
-                  className="text-left text-[11px] px-3 py-2 rounded cursor-pointer"
+                  className={isDesktopShell ? 'text-left text-xs px-3 py-2 rounded-lg cursor-pointer' : 'text-left text-[11px] px-3 py-2 rounded cursor-pointer'}
                   style={{
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
+                    background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+                    border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
                     color: 'var(--text-soft)',
                     lineHeight: 1.5,
                     transition: 'all 150ms ease',
@@ -272,14 +275,14 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         {messages.map((m, i) => (
           <div key={i} style={{ marginBottom: 16 }}>
             <div
-              className="text-[9px] uppercase font-medium mb-1"
-              style={{ color: 'var(--text-ghost)', letterSpacing: '0.08em' }}
+              className={isDesktopShell ? 'text-[0.6875rem] font-medium mb-1' : 'text-[9px] uppercase font-medium mb-1'}
+              style={{ color: 'var(--text-ghost)', letterSpacing: isDesktopShell ? '0.01em' : '0.08em' }}
             >
-              {m.role === 'user' ? 'you' : 'guide'}
+              {isDesktopShell ? (m.role === 'user' ? 'You' : 'Guide') : (m.role === 'user' ? 'you' : 'guide')}
             </div>
             <div
               style={{
-                fontSize: 12,
+                fontSize: isDesktopShell ? '0.8125rem' : 12,
                 color: m.role === 'user' ? 'var(--text-primary)' : 'var(--text-soft)',
                 lineHeight: 1.65,
                 whiteSpace: 'pre-wrap',
@@ -292,12 +295,16 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
         ))}
 
         {loading && (
-          <div style={{ fontSize: 11, color: 'var(--text-ghost)', fontStyle: 'italic' }}>
-            <span>thinking and pulling evidence</span>
-            <span style={{ display: 'inline-block', marginLeft: 4, animation: 'pulse-thread 1.5s ease-in-out infinite' }}>
-              ···
-            </span>
-          </div>
+          isDesktopShell ? (
+            <BusyMark label="Thinking and pulling evidence…" />
+          ) : (
+            <div style={{ fontSize: 11, color: 'var(--text-ghost)', fontStyle: 'italic' }}>
+              <span>thinking and pulling evidence</span>
+              <span style={{ display: 'inline-block', marginLeft: 4, animation: 'pulse-thread 1.5s ease-in-out infinite' }}>
+                ···
+              </span>
+            </div>
+          )
         )}
       </div>
 
@@ -317,11 +324,11 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
             style={{
               flex: 1,
               height: 34,
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-sm)',
+              background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+              border: isDesktopShell ? 'none' : '1px solid var(--border-subtle)',
+              borderRadius: isDesktopShell ? 8 : 'var(--radius-sm)',
               padding: '0 12px',
-              fontSize: 12,
+              fontSize: isDesktopShell ? '0.8125rem' : 12,
               color: 'var(--text-primary)',
               fontFamily: 'var(--font-sans)',
               outline: 'none',
@@ -330,15 +337,15 @@ export default function ProfileChatPanel({ onClose, starterPrompts, agentId }: P
           <button
             type="submit"
             disabled={loading || !input.trim()}
-            className="text-[11px] px-3 rounded cursor-pointer"
+            className={isDesktopShell ? 'text-xs px-3 rounded-lg cursor-pointer' : 'text-[11px] px-3 rounded cursor-pointer'}
             style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border)',
+              background: isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--bg-surface)',
+              border: isDesktopShell ? 'none' : '1px solid var(--border)',
               color: loading || !input.trim() ? 'var(--text-ghost)' : 'var(--text-primary)',
               opacity: loading || !input.trim() ? 0.5 : 1,
             }}
           >
-            ask
+            {isDesktopShell ? 'Ask' : 'ask'}
           </button>
         </form>
       </div>

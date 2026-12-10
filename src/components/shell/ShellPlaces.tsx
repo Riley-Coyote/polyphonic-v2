@@ -276,16 +276,7 @@ export function ShellPlaces() {
 
             <div className="luca-avatar-menu__sep" />
 
-            <div
-              style={{
-                padding: '3px 9px 2px',
-                fontFamily: 'var(--font-mono-shell)',
-                fontSize: '0.625rem',
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase',
-                color: 'hsl(var(--mn-ink-ghost))',
-              }}
-            >
+            <div className="luca-avatar-menu__section">
               Depth
             </div>
             <div className="luca-avatar-menu__seg" role="group" aria-label="Interface depth">

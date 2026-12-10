@@ -16,6 +16,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import RichBody from '@/components/rich/RichBody';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 interface Props {
   agentId: string;
@@ -29,6 +30,7 @@ interface UserModelDoc {
 }
 
 export default function AgentMemoryOfYouPanel({ agentId, userId }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const [doc, setDoc] = useState<UserModelDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,11 +114,11 @@ export default function AgentMemoryOfYouPanel({ agentId, userId }: Props) {
           marginTop: 16,
           display: 'flex',
           gap: 18,
-          fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--settings-mono-size)',
+          fontFamily: isDesktopShell ? 'var(--font-mono-shell)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? '0.6875rem' : 'var(--settings-mono-size)',
           color: 'var(--text-whisper)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '0' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
         }}
       >
         <span>v{doc.version}</span>

@@ -100,6 +100,7 @@ export function MiniCardPreview({
   muted: string;
   split?: { frame: string; card: string; ink: string; muted: string };
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   if (split) {
     return (
       <div className="poly-palette-preview" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
@@ -131,7 +132,8 @@ export function MiniCardPreview({
           display: 'grid',
           gridTemplateColumns: '26px 1fr',
           overflow: 'hidden',
-          border: `0.5px solid ${ink}18`,
+          border: isDesktopShell ? 'none' : `0.5px solid ${ink}18`,
+          boxShadow: isDesktopShell ? '0 1px 3px rgb(0 0 0 / 0.14)' : undefined,
         }}
       >
         <div style={{ borderRight: `0.5px solid ${ink}16`, padding: '7px 5px', display: 'flex', flexDirection: 'column', gap: 4 }}>

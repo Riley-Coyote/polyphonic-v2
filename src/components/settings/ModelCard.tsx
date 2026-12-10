@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    ModelCard — multi-select card for Models page ensemble.
@@ -23,6 +24,7 @@ interface ModelCardProps {
 }
 
 export function ModelCard({ name, id, flags = [], active, onToggle }: ModelCardProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       role="checkbox"
@@ -41,22 +43,26 @@ export function ModelCard({ name, id, flags = [], active, onToggle }: ModelCardP
         gap: 14,
         alignItems: 'center',
         padding: '12px 14px',
-        background: active ? 'var(--surface-2)' : 'var(--surface-1)',
-        border: `1px solid ${active ? 'var(--border)' : 'var(--border-faint)'}`,
+        background: isDesktopShell
+          ? (active ? 'hsl(var(--mn-hover))' : 'hsl(var(--mn-raised))')
+          : (active ? 'var(--surface-2)' : 'var(--surface-1)'),
+        border: isDesktopShell
+          ? 'none'
+          : `1px solid ${active ? 'var(--border)' : 'var(--border-faint)'}`,
         borderRadius: 'var(--radius-md)',
         cursor: 'pointer',
         transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
       }}
       onMouseEnter={(e) => {
         if (!active) {
-          e.currentTarget.style.background = 'var(--surface-2)';
-          e.currentTarget.style.borderColor = 'var(--border-subtle)';
+          e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-hover))' : 'var(--surface-2)';
+          if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-subtle)';
         }
       }}
       onMouseLeave={(e) => {
         if (!active) {
-          e.currentTarget.style.background = 'var(--surface-1)';
-          e.currentTarget.style.borderColor = 'var(--border-faint)';
+          e.currentTarget.style.background = isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)';
+          if (!isDesktopShell) e.currentTarget.style.borderColor = 'var(--border-faint)';
         }
       }}
     >
@@ -147,12 +153,12 @@ export function ModelCard({ name, id, flags = [], active, onToggle }: ModelCardP
               style={{
                 ...flagStyles,
                 padding: '2px 7px',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 8.5,
+                fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+                fontSize: isDesktopShell ? 11 : 8.5,
                 fontWeight: 'var(--weight-medium)',
-                letterSpacing: 'var(--track-folio)',
-                textTransform: 'uppercase',
-                border: `1px solid ${flagStyles.borderColor}`,
+                letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+                textTransform: isDesktopShell ? 'none' : 'uppercase',
+                border: isDesktopShell ? 'none' : `1px solid ${flagStyles.borderColor}`,
                 borderRadius: 999,
               }}
             >
@@ -182,6 +188,7 @@ export function ModelListControls({
   selectedCount,
   totalCount,
 }: ModelListControlsProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       style={{
@@ -199,8 +206,8 @@ export function ModelListControls({
           gap: 10,
           padding: '0 14px',
           height: 36,
-          background: 'var(--surface-1)',
-          border: '1px solid var(--border-faint)',
+          background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
+          border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
           borderRadius: 999,
         }}
       >
@@ -233,12 +240,12 @@ export function ModelListControls({
       </div>
       <div
         style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 10,
+          fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+          fontSize: isDesktopShell ? 12 : 10,
           fontWeight: 'var(--weight-medium)',
           color: 'var(--text-soft)',
-          letterSpacing: 'var(--track-folio)',
-          textTransform: 'uppercase',
+          letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-folio)',
+          textTransform: isDesktopShell ? 'none' : 'uppercase',
           whiteSpace: 'nowrap',
         }}
       >

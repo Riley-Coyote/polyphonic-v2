@@ -6,9 +6,11 @@
 import { useMemo } from 'react';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { selectByThread, useAgentConsultStore } from '@/stores/agentConsultStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
 
 export default function AgentDialogueChip() {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const open = useDrawerStore((s) => s.open);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const consults = useAgentConsultStore(selectByThread(currentThreadId));
@@ -35,13 +37,13 @@ export default function AgentDialogueChip() {
         gap: 8,
         padding: '6px 12px',
         borderRadius: 999,
-        border: '1px solid var(--border-faint)',
-        background: 'var(--surface-raised)',
+        border: isDesktopShell ? 'none' : '1px solid var(--border-faint)',
+        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-raised)',
         color: 'var(--text-tertiary)',
-        fontFamily: 'var(--font-mono)',
-        fontSize: 10,
-        letterSpacing: 'var(--track-mono)',
-        textTransform: 'uppercase',
+        fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+        fontSize: isDesktopShell ? 12 : 10,
+        letterSpacing: isDesktopShell ? '-0.004em' : 'var(--track-mono)',
+        textTransform: isDesktopShell ? 'none' : 'uppercase',
         cursor: 'pointer',
       }}
       aria-label={isAsking ? `Luca is asking ${targetLabel}` : `Open agent dialogue (${consults.length} consultation${consults.length === 1 ? '' : 's'})`}

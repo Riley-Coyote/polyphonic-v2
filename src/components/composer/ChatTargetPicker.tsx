@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Bot, ChevronDown, Ghost } from 'lucide-react';
 import { useAgentSettingsStore, type AgentConfig } from '@/stores/agentSettingsStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { resolveAgentColor } from '@/lib/agentColors';
 import {
   CHAT_MODEL_OPTIONS,
@@ -77,6 +78,7 @@ export function ChatTargetPicker({
   onSelectModel,
   variant = 'composer',
 }: ChatTargetPickerProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const user = useAuthStore((s) => s.user);
   const allAgents = useAgentSettingsStore((s) => s.agents);
   const loadAgents = useAgentSettingsStore((s) => s.load);
@@ -249,10 +251,12 @@ export function ChatTargetPicker({
             maxHeight: 'min(420px, calc(100vh - 72px))',
             overflowY: 'auto',
             padding: 4,
-            background: 'var(--bg-elevated, #15161a)',
-            border: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
-            borderRadius: 10,
-            boxShadow: '0 12px 32px rgba(0,0,0,0.55)',
+            background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--bg-elevated, #15161a)',
+            border: isDesktopShell ? 'none' : '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
+            borderRadius: isDesktopShell ? 12 : 10,
+            boxShadow: isDesktopShell
+              ? '0 4px 12px rgb(0 0 0 / 0.16), 0 16px 40px -8px rgb(0 0 0 / 0.38)'
+              : '0 12px 32px rgba(0,0,0,0.55)',
             zIndex: 9999,
             animation: 'viewFadeIn 0.12s var(--ease-out)',
           }}
@@ -332,7 +336,7 @@ export function ChatTargetPicker({
                         height: 6,
                         borderRadius: '50%',
                         background: 'var(--blue-accent)',
-                        boxShadow: '0 0 8px color-mix(in srgb, var(--blue-accent) 60%, transparent)',
+                        boxShadow: isDesktopShell ? 'none' : '0 0 8px color-mix(in srgb, var(--blue-accent) 60%, transparent)',
                         flexShrink: 0,
                       }}
                       aria-hidden="true"
@@ -347,7 +351,7 @@ export function ChatTargetPicker({
                         fontFamily: 'var(--font-sans)',
                         letterSpacing: '0.005em',
                         padding: '2px 8px',
-                        border: '1px solid color-mix(in srgb, var(--blue-accent) 45%, transparent)',
+                        border: isDesktopShell ? 'none' : '1px solid color-mix(in srgb, var(--blue-accent) 45%, transparent)',
                         background: 'color-mix(in srgb, var(--blue-accent) 10%, transparent)',
                         borderRadius: 999,
                         flexShrink: 0,

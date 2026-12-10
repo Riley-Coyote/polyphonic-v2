@@ -1,4 +1,5 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 /* ======================================================================
    Slider — refined range input.
@@ -37,6 +38,7 @@ export function Slider({
   ariaLabel,
   onChange,
 }: SliderProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const pct = ((value - min) / (max - min)) * 100;
 
   return (
@@ -64,7 +66,7 @@ export function Slider({
             left: 0,
             right: 0,
             height: 3,
-            background: 'var(--surface-3)',
+            background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.14)' : 'var(--surface-3)',
             borderRadius: 999,
             pointerEvents: 'none',
           }}
@@ -91,7 +93,8 @@ export function Slider({
             width: 14,
             height: 14,
             background: 'var(--ink)',
-            border: '2px solid var(--canvas)',
+            border: isDesktopShell ? 'none' : '2px solid var(--canvas)',
+            boxShadow: isDesktopShell ? '0 1px 3px rgb(0 0 0 / 0.28)' : undefined,
             borderRadius: '50%',
             pointerEvents: 'none',
           }}
