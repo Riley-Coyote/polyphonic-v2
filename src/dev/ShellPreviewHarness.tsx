@@ -219,7 +219,7 @@ function readInitialAgent(): string {
 function readInitialAgentTab(): AgentRoomTab {
   if (typeof window === 'undefined') return 'room';
   const raw = new URLSearchParams(window.location.search).get('tab');
-  const valid: readonly AgentRoomTab[] = ['room', 'sketchbook', 'builds', 'writing', 'memory', 'configure'];
+  const valid: readonly AgentRoomTab[] = ['room', 'gallery', 'sketchbook', 'builds', 'writing', 'memory', 'configure'];
   return raw && (valid as readonly string[]).includes(raw) ? (raw as AgentRoomTab) : 'room';
 }
 

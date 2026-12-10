@@ -1,16 +1,17 @@
 /* ==========================================================================
  * AGENT PERSONAL ROOMS & ROSTER GALLERY (`AgentRoomView`, `AgentsRosterView`)
  *
- * Quiet editorial studio room: opening spread pairing the agent's optical
- * Newsreader voice with a jewel-sized non-sticky 1-bit identity plate, above
- * serene single-axis chapters (On the wall, open Notebook leaf, Turning over
- * marginalia, Recent days, and a quiet book colophon).
+ * Compact single-row masthead + hairline tabs (~120px total so ~85% of the
+ * screen opens straight into actual content), preserving the balanced
+ * two-column Room layout (bio, gallery preview, open notebook leaf, recent
+ * days beside the 268px 1-bit ID card, calm marginalia, and quiet details)
+ * plus a spacious unified Gallery tab and full-focus Artifact Stage overlay.
  *
  * Strict scoping:
  *   - Anchored under `[data-luca-shell] .poly-agent-room` or
  *     `[data-luca-shell] .poly-agents-roster` so Classic shell is untouched.
  *   - Uses `--mn-*` tokens for crisp cool/neutral Black & Paper harmony.
- *   - Zero left-side colored accent borders (hairlines and soft tone lifts).
+ *   - Zero left-side colored accent borders.
  *   - Zero "s-e-r-i-f" substring inside class names (protects Newsreader from
  *     legacy heading reset selectors in `shell-tokens.css`).
  * ========================================================================== */
@@ -33,34 +34,34 @@
 
 [data-luca-shell] .poly-agent-room {
   background-image: radial-gradient(
-    68% 420px at 26% 0%,
-    hsl(var(--room-tint) / 0.085) 0%,
-    hsl(var(--room-tint) / 0.025) 48%,
-    transparent 78%
+    58% 260px at 22% 0%,
+    hsl(var(--room-tint) / 0.068) 0%,
+    hsl(var(--room-tint) / 0.018) 52%,
+    transparent 80%
   );
   background-repeat: no-repeat;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room {
   background-image: radial-gradient(
-    68% 420px at 26% 0%,
-    hsl(var(--room-tint) / 0.065) 0%,
-    hsl(var(--room-tint) / 0.018) 50%,
-    transparent 78%
+    58% 260px at 22% 0%,
+    hsl(var(--room-tint) / 0.05) 0%,
+    hsl(var(--room-tint) / 0.014) 52%,
+    transparent 80%
   );
 }
 
 [data-luca-shell] .poly-agent-room__inner {
-  max-width: 920px;
+  max-width: 1096px;
   margin: 0 auto;
-  padding: 36px 44px 104px;
+  padding: 20px 36px 84px;
   box-sizing: border-box;
 }
 
 [data-luca-shell] .poly-agents-roster__inner {
   max-width: 1020px;
   margin: 0 auto;
-  padding: 44px 40px 96px;
+  padding: 36px 36px 88px;
   box-sizing: border-box;
 }
 
@@ -72,50 +73,66 @@
 }
 
 [data-luca-shell] .poly-agent-room__dot-sep {
-  opacity: 0.45;
+  opacity: 0.42;
   user-select: none;
 }
 
-/* ── Opening Studio Spread (only 2-column band on the Room landing view) ─── */
-[data-luca-shell] .poly-agent-room__hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 236px;
-  gap: 56px;
-  align-items: start;
-}
-
-[data-luca-shell] .poly-agent-room__hero-copy {
-  min-width: 0;
-  padding-top: 8px;
+/* ── Compact Single-Row Masthead ─────────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__masthead {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
-[data-luca-shell] .poly-agent-room__presence {
-  display: inline-flex;
+[data-luca-shell] .poly-agent-room__head-left {
+  display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 260px;
 }
 
 [data-luca-shell] .poly-agent-room__avatar {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
   display: grid;
   place-items: center;
 }
 
-[data-luca-shell] .poly-agent-room__presence-text {
-  display: inline-flex;
+[data-luca-shell] .poly-agent-room__head-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-luca-shell] .poly-agent-room__name {
+  margin: 0;
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-size: 1.9375rem;
+  font-weight: 420;
+  font-style: normal;
+  line-height: 1.08;
+  letter-spacing: -0.026em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__subline {
+  margin: 0;
+  display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 6px;
   font-family: var(--font-reading);
-  font-size: 0.8125rem;
-  line-height: 1.2;
-  color: hsl(var(--mn-ink-faint));
+  font-size: 0.78125rem;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
 }
 
 [data-luca-shell] .poly-agent-room__status-dot {
@@ -134,101 +151,11 @@
   background: hsl(var(--destructive));
 }
 
-[data-luca-shell] .poly-agent-room__name {
-  margin: 20px 0 0;
-  font-family: var(--room-editorial);
-  font-optical-sizing: auto;
-  font-size: clamp(2.75rem, 4.4vw, 3.5rem);
-  font-weight: 400;
-  font-style: normal;
-  line-height: 1.02;
-  letter-spacing: -0.032em;
-  color: hsl(var(--mn-ink));
-}
-
-[data-luca-shell] .poly-agent-room__bio {
-  margin: 18px 0 0;
-  max-width: 44ch;
-  font-family: var(--font-reading);
-  font-size: 0.96875rem;
-  font-weight: 400;
-  line-height: 1.62;
-  letter-spacing: -0.004em;
-  color: hsl(var(--mn-ink) / 0.82);
-}
-
-[data-luca-shell] .poly-agent-room__exploring {
-  display: block;
-  margin: 13px 0 0;
-  max-width: 45ch;
-  font-family: var(--room-editorial);
-  font-optical-sizing: auto;
-  font-style: italic;
-  font-size: 1.0625rem;
-  line-height: 1.5;
-  color: hsl(var(--mn-ink-muted));
-}
-
-[data-luca-shell] .poly-agent-room__exploring-cue {
-  font-family: var(--font-reading);
-  font-style: normal;
-  font-size: 0.78125rem;
-  letter-spacing: 0.005em;
-  color: hsl(var(--mn-ink-faint));
-}
-
-[data-luca-shell] .poly-agent-room__exploring-sep {
-  display: inline-block;
-  margin: 0 7px;
-  font-style: normal;
-}
-
-[data-luca-shell] .poly-agent-room__hero-actions {
-  margin-top: 26px;
+[data-luca-shell] .poly-agent-room__head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-[data-luca-shell] .poly-agent-room__whisper {
-  margin: 18px 0 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 7px;
-  font-family: var(--font-reading);
-  font-size: 0.75rem;
-  line-height: 1.3;
-  color: hsl(var(--mn-ink-ghost));
-}
-
-/* Collectible non-sticky 1-bit identity plate anchored to opening corner */
-[data-luca-shell] .poly-agent-room__hero-card {
-  width: 236px;
-  min-width: 0;
-}
-
-[data-luca-shell] .poly-agent-room__hero-card .poly-idcard {
-  --idcard-max-width: 236px;
-  gap: 7px;
-}
-
-/* Gently settle white-on-black letterpress contrast while resting in dark shell */
-.dark[data-luca-shell] .poly-agent-room__hero-card .poly-idcard__face--front {
-  filter: brightness(0.91) contrast(0.98);
-  transition: filter 220ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .dark[data-luca-shell] .poly-agent-room__hero-card:hover .poly-idcard__face--front,
-  .dark[data-luca-shell] .poly-agent-room__hero-card:focus-within .poly-idcard__face--front {
-    filter: brightness(1) contrast(1);
-  }
-}
-
-.dark[data-luca-shell] .poly-agent-room__hero-card .poly-idcard__stage[data-flipped="true"] .poly-idcard__face--front {
-  filter: none;
+  flex: none;
 }
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
@@ -239,8 +166,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 13px;
   border-radius: 8px;
   border: none;
   background: hsl(var(--mn-ink) / 0.064);
@@ -263,8 +190,8 @@
 }
 
 [data-luca-shell] .poly-agent-room__btn--icon {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: 999px;
 }
@@ -280,13 +207,13 @@
 :root:not(.dark)[data-luca-shell] .poly-agents-roster__btn--primary {
   background: hsl(var(--mn-ink));
   color: hsl(var(--mn-surface));
-  padding: 0 20px;
+  padding: 0 18px;
 }
 
 [data-luca-shell] .poly-agent-room__btn--sm {
-  height: 29px;
+  height: 28px;
   padding: 0 12px;
-  font-size: 0.765625rem;
+  font-size: 0.75rem;
 }
 
 [data-luca-shell] .poly-agent-room__btn--ghost,
@@ -329,13 +256,13 @@
   display: none;
 }
 
-/* ── Feather-Light Sub-Tabs ──────────────────────────────────────────────── */
+/* ── Hairline Sub-Tabs ───────────────────────────────────────────────────── */
 [data-luca-shell] .poly-agent-room__tabs {
   display: flex;
   align-items: center;
   gap: 24px;
-  margin-top: 26px;
-  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
+  margin-top: 12px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.085);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -349,7 +276,7 @@
   position: relative;
   border: none;
   background: transparent;
-  padding: 10px 0 12px;
+  padding: 9px 0 10px;
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
@@ -380,8 +307,8 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: 1px;
-  background: hsl(var(--mn-ink) / 0.9);
+  height: 1.25px;
+  background: hsl(var(--mn-ink) / 0.92);
 }
 
 [data-luca-shell] .poly-agent-room__tab-count {
@@ -396,46 +323,73 @@
   color: hsl(var(--mn-ink-faint));
 }
 
-/* ── Single-Axis Editorial Chapters ──────────────────────────────────────── */
-[data-luca-shell] .poly-agent-room__chapters {
-  margin-top: 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 72px;
+/* ── Room 2-Column Editorial Spread (classic proportion, calmer rhythm) ──── */
+[data-luca-shell] .poly-agent-room__spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  gap: 44px;
+  align-items: start;
+  margin-top: 20px;
 }
 
-[data-luca-shell] .poly-agent-room__chapter {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+[data-luca-shell] .poly-agent-room__main {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 23px;
 }
 
-/* ── Quiet Asking Ribbon (rendered only when a question awaits) ──────────── */
+[data-luca-shell] .poly-agent-room__side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+[data-luca-shell] .poly-agent-room__side-card .poly-idcard {
+  --idcard-max-width: 268px;
+  gap: 7px;
+}
+
+/* Gently settle white-on-black letterpress glare while resting in dark shell */
+.dark[data-luca-shell] .poly-agent-room__side-card .poly-idcard__face--front {
+  filter: brightness(0.92) contrast(0.98);
+  transition: filter 220ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dark[data-luca-shell] .poly-agent-room__side-card:hover .poly-idcard__face--front,
+  .dark[data-luca-shell] .poly-agent-room__side-card:focus-within .poly-idcard__face--front {
+    filter: brightness(1) contrast(1);
+  }
+}
+
+.dark[data-luca-shell] .poly-agent-room__side-card .poly-idcard__stage[data-flipped="true"] .poly-idcard__face--front {
+  filter: none;
+}
+
+/* ── Quiet Asking Strip (only shown when a question awaits) ──────────────── */
 [data-luca-shell] .poly-agent-room__asking {
-  margin-bottom: -24px;
   border: none;
-  border-radius: 14px;
-  padding: 20px 24px 18px;
-  background:
-    linear-gradient(
-      135deg,
-      hsl(var(--room-tint) / 0.075) 0%,
-      hsl(var(--mn-ink) / 0.024) 64%
-    );
+  border-radius: 12px;
+  padding: 15px 19px 14px;
+  background: linear-gradient(
+    135deg,
+    hsl(var(--room-tint) / 0.075) 0%,
+    hsl(var(--mn-ink) / 0.025) 66%
+  );
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.055);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__asking {
-  background:
-    linear-gradient(
-      135deg,
-      hsl(var(--room-tint) / 0.07) 0%,
-      hsl(var(--mn-ink) / 0.032) 64%
-    );
+  background: linear-gradient(
+    135deg,
+    hsl(var(--room-tint) / 0.068) 0%,
+    hsl(var(--mn-ink) / 0.032) 66%
+  );
   box-shadow: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.055);
 }
 
@@ -444,8 +398,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-family: var(--font-reading);
-  font-size: 0.75rem;
+  font-size: 0.734375rem;
   color: hsl(var(--mn-ink-faint));
 }
 
@@ -455,37 +408,84 @@
 }
 
 [data-luca-shell] .poly-agent-room__asking-q {
-  margin: 2px 0 0;
-  max-width: 54ch;
+  margin: 0;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 1.3125rem;
+  font-size: 1.1875rem;
   font-weight: 400;
-  line-height: 1.32;
-  letter-spacing: -0.018em;
+  line-height: 1.34;
+  letter-spacing: -0.015em;
   color: hsl(var(--mn-ink) / 0.96);
 }
 
 [data-luca-shell] .poly-agent-room__asking-actions {
-  margin-top: 10px;
+  margin-top: 6px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
 }
 
+/* ── Intro Bio & Quiet Italic Line ───────────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+[data-luca-shell] .poly-agent-room__bio {
+  margin: 0;
+  max-width: 56ch;
+  font-family: var(--font-reading);
+  font-size: 0.9375rem;
+  line-height: 1.56;
+  color: hsl(var(--mn-ink) / 0.86);
+}
+
+[data-luca-shell] .poly-agent-room__exploring {
+  display: block;
+  margin: 0;
+  max-width: 58ch;
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-size: 1.03125rem;
+  line-height: 1.44;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__exploring-cue {
+  font-family: var(--font-reading);
+  font-style: normal;
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__exploring-sep {
+  display: inline-block;
+  margin: 0 7px;
+  font-style: normal;
+}
+
 /* ── Section Heads & Bare-Text Switches ──────────────────────────────────── */
+[data-luca-shell] .poly-agent-room__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 [data-luca-shell] .poly-agent-room__section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px 16px;
+  gap: 10px 16px;
   flex-wrap: wrap;
 }
 
 [data-luca-shell] .poly-agent-room__section-head--notebook {
   justify-content: flex-start;
-  gap: 10px 24px;
+  gap: 8px 20px;
 }
 
 [data-luca-shell] .poly-agent-room__nb-open {
@@ -511,10 +511,15 @@
   align-items: center;
   gap: 5px;
   font-family: var(--font-reading);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   color: hsl(var(--mn-ink-faint));
   cursor: pointer;
   transition: color 130ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__see-all--sm {
+  font-size: 0.734375rem;
+  gap: 3px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -526,7 +531,7 @@
 [data-luca-shell] .poly-agent-room__switch {
   display: inline-flex;
   align-items: baseline;
-  gap: 16px;
+  gap: 15px;
   flex-wrap: wrap;
 }
 
@@ -538,14 +543,18 @@
   background: transparent;
   color: hsl(var(--mn-ink-faint));
   font-family: var(--font-reading);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   font-weight: 420;
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
   white-space: nowrap;
   transition: color 130ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__switch-btn--subtle {
+  font-size: 0.75rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -570,42 +579,39 @@
 }
 
 [data-luca-shell] .poly-agent-room__switch-count {
-  font-size: 0.71875rem;
+  font-size: 0.6875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-ghost));
 }
 
-/* ── Chapter I: Adaptive Curated Wall Gallery ────────────────────────────── */
-[data-luca-shell] .poly-agent-room__gallery--triptych {
+/* ── Room 3-Up Preview Wall & Dedicated Wide Gallery Grid ────────────────── */
+[data-luca-shell] .poly-agent-room__wall {
   display: grid;
-  grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
   align-items: start;
 }
 
-[data-luca-shell] .poly-agent-room__gallery-lead {
-  min-width: 0;
-}
-
-[data-luca-shell] .poly-agent-room__gallery-stack {
-  min-width: 0;
+[data-luca-shell] .poly-agent-room__gallery-bar {
   display: flex;
-  flex-direction: column;
-  gap: 22px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
 }
 
-[data-luca-shell] .poly-agent-room__gallery--pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  align-items: start;
+[data-luca-shell] .poly-agent-room__gallery-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
 }
 
-[data-luca-shell] .poly-agent-room__wall-full {
+[data-luca-shell] .poly-agent-room__gallery-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 20px;
   align-items: start;
 }
 
@@ -620,19 +626,12 @@
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
-[data-luca-shell] .poly-agent-room__work--featured {
-  gap: 13px;
-}
-
-[data-luca-shell] .poly-agent-room__work--single {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 32px;
-  align-items: center;
+[data-luca-shell] .poly-agent-room__work--gallery {
+  gap: 11px;
 }
 
 [data-luca-shell] .poly-agent-room__work-frame {
@@ -647,16 +646,15 @@
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
 }
 
-[data-luca-shell] .poly-agent-room__work--featured .poly-agent-room__work-frame,
-[data-luca-shell] .poly-agent-room__work--single .poly-agent-room__work-frame {
-  aspect-ratio: 1.29 / 1;
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__work-frame {
+  aspect-ratio: 7 / 5;
   border-radius: 12px;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__work-frame {
   box-shadow:
     0 1px 2px rgb(16 17 20 / 0.05),
-    0 10px 26px -20px rgb(16 17 20 / 0.2),
+    0 10px 26px -20px rgb(16 17 20 / 0.18),
     inset 0 0 0 0.5px rgb(16 17 20 / 0.08);
 }
 
@@ -666,8 +664,12 @@
 
 [data-luca-shell] .poly-agent-room__work-frame--folio {
   background: linear-gradient(180deg, #13141a 0%, #0e0f14 100%);
-  padding: 14px 16px 0;
+  padding: 11px 12px 0;
   box-sizing: border-box;
+}
+
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__work-frame--folio {
+  padding: 16px 18px 0;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__work-frame--folio {
@@ -676,16 +678,20 @@
 
 [data-luca-shell] .poly-agent-room__work-frame--code {
   background: linear-gradient(180deg, #111319 0%, #0b0c11 100%);
-  padding: 16px 18px;
+  padding: 13px 14px;
   box-sizing: border-box;
+}
+
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__work-frame--code {
+  padding: 18px 20px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-luca-shell] .poly-agent-room__work:hover .poly-agent-room__work-frame {
     transform: translateY(-2px);
     box-shadow:
-      0 14px 32px -18px rgb(0 0 0 / 0.65),
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+      0 14px 32px -18px rgb(0 0 0 / 0.68),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
   }
 
   :root:not(.dark)[data-luca-shell] .poly-agent-room__work:hover .poly-agent-room__work-frame {
@@ -694,6 +700,32 @@
       0 18px 34px -22px rgb(16 17 20 / 0.28),
       inset 0 0 0 0.5px rgb(16 17 20 / 0.14);
   }
+
+  [data-luca-shell] .poly-agent-room__work:hover .poly-agent-room__work-cue {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-luca-shell] .poly-agent-room__work-cue {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  background: rgb(10 11 15 / 0.74);
+  color: #f0f2f6;
+  border: 0.5px solid rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 [data-luca-shell] .poly-agent-room__work-img {
@@ -713,26 +745,29 @@
   width: 100%;
   height: 100%;
   display: block;
-  object-fit: cover;
 }
 
-/* Miniature printed broadsheet preview for markdown, notes, and verse */
+/* Miniature printed broadsheet preview for notes, docs, and verse */
 [data-luca-shell] .poly-agent-room__sheet-preview {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   height: 100%;
   border-radius: 6px 6px 0 0;
-  padding: 15px 17px 12px;
+  padding: 12px 13px 10px;
   box-sizing: border-box;
   background: linear-gradient(180deg, #181a21 0%, #14161c 100%);
   box-shadow:
     inset 0 0.5px 0 rgb(255 255 255 / 0.08),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.04),
-    0 -2px 14px rgb(0 0 0 / 0.28);
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.04);
   overflow: hidden;
   position: relative;
+}
+
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__sheet-preview {
+  gap: 7px;
+  padding: 18px 20px 14px;
 }
 
 [data-luca-shell] .poly-agent-room__sheet-preview::after {
@@ -757,25 +792,22 @@
   background: linear-gradient(to bottom, transparent 0%, #faf8f4 92%);
 }
 
-[data-luca-shell] .poly-agent-room__sheet-preview--verse {
-  padding-top: 18px;
-}
-
 [data-luca-shell] .poly-agent-room__sheet-head {
+  flex: none;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 0.78125rem;
+  font-size: 0.71875rem;
   font-weight: 450;
   line-height: 1.24;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.01em;
   color: rgb(240 242 246 / 0.9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-[data-luca-shell] .poly-agent-room__work--featured .poly-agent-room__sheet-head {
-  font-size: 1.0625rem;
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__sheet-head {
+  font-size: 0.9375rem;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__sheet-head {
@@ -783,7 +815,7 @@
 }
 
 [data-luca-shell] .poly-agent-room__sheet-rule {
-  width: 24px;
+  width: 20px;
   height: 0.5px;
   background: rgb(240 242 246 / 0.22);
   flex: none;
@@ -794,20 +826,32 @@
 }
 
 [data-luca-shell] .poly-agent-room__sheet-lines {
+  flex: 1 1 0%;
+  min-height: 0;
   font-family: var(--font-reading);
-  font-size: 0.625rem;
-  line-height: 1.56;
+  font-size: 0.5625rem;
+  line-height: 1.54;
   color: rgb(220 224 232 / 0.58);
   white-space: pre-line;
   overflow: hidden;
 }
 
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__sheet-lines {
+  font-size: 0.6875rem;
+  line-height: 1.58;
+}
+
 [data-luca-shell] .poly-agent-room__sheet-preview--verse .poly-agent-room__sheet-lines {
   font-family: var(--room-editorial);
   font-style: italic;
-  font-size: 0.75rem;
-  line-height: 1.54;
-  color: rgb(228 232 238 / 0.68);
+  font-size: 0.6875rem;
+  line-height: 1.52;
+  color: rgb(228 232 238 / 0.7);
+}
+
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__sheet-preview--verse .poly-agent-room__sheet-lines {
+  font-size: 0.84375rem;
+  line-height: 1.56;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__sheet-lines {
@@ -815,7 +859,7 @@
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__sheet-preview--verse .poly-agent-room__sheet-lines {
-  color: rgb(24 26 32 / 0.68);
+  color: rgb(24 26 32 / 0.7);
 }
 
 /* Miniature darkroom code specimen preview */
@@ -823,7 +867,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -841,76 +885,66 @@
 }
 
 [data-luca-shell] .poly-agent-room__code-tile-lang {
+  flex: none;
   font-family: var(--font-mono-shell);
-  font-size: 0.5625rem;
+  font-size: 0.53125rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: rgb(210 216 226 / 0.42);
 }
 
 [data-luca-shell] .poly-agent-room__code-tile-body {
+  flex: 1 1 0%;
+  min-height: 0;
   font-family: var(--font-mono-shell);
-  font-size: 0.59375rem;
-  line-height: 1.58;
+  font-size: 0.5625rem;
+  line-height: 1.56;
   color: rgb(222 227 236 / 0.66);
   white-space: pre;
   overflow: hidden;
 }
 
-[data-luca-shell] .poly-agent-room__work-kind-tag {
-  position: absolute;
-  bottom: 9px;
-  right: 10px;
-  font-family: var(--font-mono-shell);
-  font-size: 0.5625rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 2.5px 6px;
-  border-radius: 5px;
-  background: rgb(10 11 15 / 0.72);
-  color: #e4e6eb;
-  border: 0.5px solid rgb(255 255 255 / 0.14);
-  backdrop-filter: blur(8px);
+[data-luca-shell] .poly-agent-room__work--gallery .poly-agent-room__code-tile-body {
+  font-size: 0.65625rem;
 }
 
 [data-luca-shell] .poly-agent-room__work-caption {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 [data-luca-shell] .poly-agent-room__work-title {
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 1.03125rem;
+  font-size: 0.96875rem;
   font-weight: 420;
   line-height: 1.24;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.01em;
   color: hsl(var(--mn-ink) / 0.94);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-[data-luca-shell] .poly-agent-room__plate-title {
+[data-luca-shell] .poly-agent-room__gallery-title {
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 1.375rem;
-  font-weight: 400;
-  line-height: 1.18;
-  letter-spacing: -0.02em;
+  font-size: 1.15625rem;
+  font-weight: 420;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
   color: hsl(var(--mn-ink));
 }
 
-[data-luca-shell] .poly-agent-room__plate-note {
-  margin: 4px 0 0;
-  max-width: 48ch;
+[data-luca-shell] .poly-agent-room__gallery-note {
+  margin: 3px 0 0;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
   font-style: italic;
-  font-size: 0.96875rem;
-  line-height: 1.46;
+  font-size: 0.875rem;
+  line-height: 1.44;
   color: hsl(var(--mn-ink-muted));
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -920,7 +954,7 @@
 
 [data-luca-shell] .poly-agent-room__work-meta {
   font-family: var(--font-reading);
-  font-size: 0.734375rem;
+  font-size: 0.71875rem;
   line-height: 1.3;
   color: hsl(var(--mn-ink-faint));
   overflow: hidden;
@@ -928,16 +962,16 @@
   white-space: nowrap;
 }
 
-/* ── Chapter II: Open Printed Notebook Leaf & Quiet Index ────────────────── */
+/* ── Open Printed Notebook Leaf (compact in Room, expansive in Notebook) ─── */
 [data-luca-shell] .poly-agent-room__desk {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 [data-luca-shell] .poly-agent-room__leaf {
-  border-radius: 16px;
-  padding: 38px 46px 32px;
+  border-radius: 14px;
+  padding: 19px 24px 15px;
   background: linear-gradient(
     180deg,
     rgb(255 255 255 / 0.032) 0%,
@@ -949,14 +983,15 @@
 }
 
 [data-luca-shell] .poly-agent-room__leaf--full {
-  padding: 46px 54px 38px;
+  border-radius: 16px;
+  padding: 40px 48px 32px;
 }
 
 :root:not(.dark)[data-luca-shell] .poly-agent-room__leaf {
   background: #f7f5f0;
   box-shadow:
     0 1px 2px rgb(16 17 20 / 0.035),
-    0 16px 40px -26px rgb(16 17 20 / 0.16),
+    0 14px 36px -24px rgb(16 17 20 / 0.14),
     inset 0 0 0 0.5px rgb(16 17 20 / 0.065);
 }
 
@@ -969,7 +1004,7 @@
 
 [data-luca-shell] .poly-agent-room__leaf-date {
   font-family: var(--font-reading);
-  font-size: 0.75rem;
+  font-size: 0.71875rem;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-faint));
 }
@@ -978,47 +1013,55 @@
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
   font-style: italic;
-  font-size: 0.90625rem;
+  font-size: 0.875rem;
   color: hsl(var(--mn-ink-faint));
 }
 
 [data-luca-shell] .poly-agent-room__leaf-title {
-  margin: 16px 0 0;
-  max-width: 34ch;
+  margin: 10px 0 0;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: clamp(1.5625rem, 2.5vw, 2rem);
+  font-size: 1.4375rem;
   font-weight: 400;
-  line-height: 1.16;
-  letter-spacing: -0.024em;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
   color: hsl(var(--mn-ink));
 }
 
 [data-luca-shell] .poly-agent-room__leaf--full .poly-agent-room__leaf-title {
-  max-width: 38ch;
-  font-size: clamp(1.6875rem, 2.5vw, 2.0625rem);
+  margin-top: 14px;
+  font-size: clamp(1.75rem, 2.5vw, 2.125rem);
+  letter-spacing: -0.024em;
 }
 
 [data-luca-shell] .poly-agent-room__leaf-body {
-  margin-top: 20px;
-  max-width: 58ch;
+  margin-top: 12px;
+  max-width: 60ch;
   font-family: var(--font-reading);
-  font-size: 0.9375rem;
-  line-height: 1.72;
+  font-size: 0.875rem;
+  line-height: 1.66;
   color: hsl(var(--mn-ink) / 0.84);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 [data-luca-shell] .poly-agent-room__leaf-body--editorial {
-  max-width: 54ch;
+  max-width: 58ch;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 1.15625rem;
-  line-height: 1.68;
-  letter-spacing: -0.004em;
+  font-size: 1.03125rem;
+  line-height: 1.6;
+  letter-spacing: -0.003em;
   color: hsl(var(--mn-ink) / 0.86);
+  gap: 11px;
+}
+
+[data-luca-shell] .poly-agent-room__leaf--full .poly-agent-room__leaf-body--editorial {
+  margin-top: 20px;
+  max-width: 56ch;
+  font-size: 1.15625rem;
+  line-height: 1.72;
   gap: 16px;
 }
 
@@ -1028,12 +1071,16 @@
 }
 
 [data-luca-shell] .poly-agent-room__leaf-foot {
-  margin-top: 28px;
-  padding-top: 16px;
+  margin-top: 16px;
+  padding-top: 12px;
   border-top: 0.5px solid hsl(var(--mn-ink) / 0.068);
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+}
+
+[data-luca-shell] .poly-agent-room__leaf--full .poly-agent-room__leaf-foot {
+  margin-top: 28px;
+  padding-top: 16px;
 }
 
 [data-luca-shell] .poly-agent-room__leaf-action {
@@ -1043,9 +1090,9 @@
   padding: 2px 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: var(--font-reading);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   color: hsl(var(--mn-ink-faint));
   cursor: pointer;
   transition: color 130ms ease;
@@ -1061,7 +1108,7 @@
 [data-luca-shell] .poly-agent-room__leaf-index {
   display: flex;
   flex-direction: column;
-  padding: 2px 4px 0;
+  padding: 0 2px;
 }
 
 [data-luca-shell] .poly-agent-room__index-row {
@@ -1070,11 +1117,11 @@
   border: none;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.065);
   background: transparent;
-  padding: 13px 0;
+  padding: 10px 0;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -1086,7 +1133,7 @@
 [data-luca-shell] .poly-agent-room__index-left {
   display: inline-flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -1094,9 +1141,9 @@
 [data-luca-shell] .poly-agent-room__index-title {
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 1.09375rem;
+  font-size: 1.03125rem;
   font-weight: 400;
-  line-height: 1.28;
+  line-height: 1.26;
   color: hsl(var(--mn-ink) / 0.84);
   transition: color 130ms ease;
 }
@@ -1110,14 +1157,14 @@
 [data-luca-shell] .poly-agent-room__index-mood {
   font-family: var(--room-editorial);
   font-style: italic;
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
   color: hsl(var(--mn-ink-ghost));
 }
 
 [data-luca-shell] .poly-agent-room__index-date {
   flex: none;
   font-family: var(--font-reading);
-  font-size: 0.75rem;
+  font-size: 0.734375rem;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-faint));
 }
@@ -1130,9 +1177,9 @@
   padding: 2px 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-family: var(--font-reading);
-  font-size: 0.8125rem;
+  font-size: 0.78125rem;
   color: hsl(var(--mn-ink-faint));
   cursor: pointer;
   transition: color 130ms ease;
@@ -1147,17 +1194,17 @@
 /* ── Dedicated Two-Pane Notebook Reading Room (`writing` tab) ────────────── */
 [data-luca-shell] .poly-agent-room__reader {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   gap: 44px;
   align-items: start;
 }
 
 [data-luca-shell] .poly-agent-room__reader-rail {
   position: sticky;
-  top: 24px;
+  top: 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   min-width: 0;
 }
 
@@ -1174,7 +1221,6 @@
 
 [data-luca-shell] .poly-agent-room__reader-item {
   appearance: none;
-  width: 100%;
   border: none;
   border-radius: 9px;
   background: transparent;
@@ -1235,58 +1281,141 @@
   min-width: 0;
 }
 
-/* ── Chapter III: Turning Over (Quiet Unboxed Marginalia) ────────────────── */
-[data-luca-shell] .poly-agent-room__marginalia {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 30px 48px;
+/* ── Right Side Column: Calm Reflections & Quiet Register ────────────────── */
+[data-luca-shell] .poly-agent-room__side-block {
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.075);
+  padding-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-[data-luca-shell] .poly-agent-room__marginalia--single {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+[data-luca-shell] .poly-agent-room__side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-luca-shell] .poly-agent-room__side-thoughts {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 [data-luca-shell] .poly-agent-room__margin-item {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
 [data-luca-shell] .poly-agent-room__margin-text {
   margin: 0;
   font-family: var(--font-reading);
-  font-size: 0.90625rem;
-  line-height: 1.6;
-  color: hsl(var(--mn-ink) / 0.82);
+  font-size: 0.8125rem;
+  line-height: 1.52;
+  color: hsl(var(--mn-ink) / 0.8);
 }
 
 [data-luca-shell] .poly-agent-room__margin-foot {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 [data-luca-shell] .poly-agent-room__margin-domain {
   font-family: var(--font-reading);
-  font-size: 0.71875rem;
-  letter-spacing: 0.01em;
-  color: hsl(var(--mn-ink-faint));
+  font-size: 0.6875rem;
+  color: hsl(var(--mn-ink-ghost));
 }
 
 [data-luca-shell] .poly-agent-room__hairline {
   display: inline-block;
   height: 1px;
   border-radius: 1px;
-  background: hsl(var(--mn-ink) / 0.24);
+  background: hsl(var(--mn-ink) / 0.22);
   flex: none;
 }
 
-/* ── Chapter IV: Recent Days & Borderless Handoff ────────────────────────── */
+[data-luca-shell] .poly-agent-room__epigraph {
+  margin: 0;
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-size: 0.9375rem;
+  line-height: 1.46;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__epigraph-handle {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-reading);
+  font-style: normal;
+  font-size: 0.71875rem;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+[data-luca-shell] .poly-agent-room__register {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__reg-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.78125rem;
+  line-height: 1.35;
+}
+
+[data-luca-shell] .poly-agent-room__reg-row dt {
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__reg-row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink) / 0.84);
+  text-align: right;
+}
+
+[data-luca-shell] .poly-agent-room__colophon-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: hsl(var(--mn-ink-muted));
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-agent-room__colophon-link:hover {
+    color: hsl(var(--mn-ink));
+  }
+}
+
+[data-luca-shell] .poly-agent-room__privacy-note {
+  margin: 2px 0 0;
+  font-size: 0.703125rem;
+  line-height: 1.45;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+/* ── Recent Days & Borderless Handoff ────────────────────────────────────── */
 [data-luca-shell] .poly-agent-room__handoff {
   border: none;
-  border-radius: 12px;
+  border-radius: 11px;
   background: hsl(var(--mn-ink) / 0.026);
   overflow: hidden;
 }
@@ -1300,7 +1429,7 @@
   width: 100%;
   border: none;
   background: transparent;
-  padding: 15px 18px;
+  padding: 13px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1319,14 +1448,14 @@
 [data-luca-shell] .poly-agent-room__handoff-title {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 0.875rem;
+  font-size: 0.84375rem;
   font-weight: 500;
   color: hsl(var(--mn-ink) / 0.92);
 }
 
 [data-luca-shell] .poly-agent-room__handoff-sub {
-  margin: 3px 0 0;
-  font-size: 0.75rem;
+  margin: 2px 0 0;
+  font-size: 0.734375rem;
   color: hsl(var(--mn-ink-faint));
 }
 
@@ -1335,16 +1464,16 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.78125rem;
+  font-size: 0.75rem;
   color: hsl(var(--mn-ink-faint));
 }
 
 [data-luca-shell] .poly-agent-room__handoff-body {
   margin: 0;
-  padding: 13px 18px 16px;
+  padding: 12px 16px 14px;
   border-top: 0.5px solid hsl(var(--mn-ink) / 0.065);
-  font-size: 0.875rem;
-  line-height: 1.62;
+  font-size: 0.84375rem;
+  line-height: 1.58;
   color: hsl(var(--mn-ink-muted));
   max-width: 62ch;
 }
@@ -1352,7 +1481,7 @@
 [data-luca-shell] .poly-agent-room__days-list {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 [data-luca-shell] .poly-agent-room__day-group {
@@ -1361,9 +1490,9 @@
 }
 
 [data-luca-shell] .poly-agent-room__day-heading {
-  margin: 0 0 6px;
+  margin: 0 0 4px;
   font-family: var(--font-reading);
-  font-size: 0.71875rem;
+  font-size: 0.703125rem;
   font-weight: 500;
   color: hsl(var(--mn-ink-ghost));
 }
@@ -1371,8 +1500,8 @@
 [data-luca-shell] .poly-agent-room__day-row {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 11px 0;
+  gap: 11px;
+  padding: 9px 0;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.055);
 }
 
@@ -1407,8 +1536,8 @@
 [data-luca-shell] .poly-agent-room__day-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 0.875rem;
-  line-height: 1.44;
+  font-size: 0.84375rem;
+  line-height: 1.42;
   color: hsl(var(--mn-ink) / 0.82);
   transition: color 120ms ease;
 }
@@ -1416,75 +1545,8 @@
 [data-luca-shell] .poly-agent-room__day-time {
   flex: none;
   font-family: var(--font-reading);
-  font-size: 0.734375rem;
-  font-variant-numeric: tabular-nums;
-  color: hsl(var(--mn-ink-ghost));
-}
-
-/* ── Quiet Book Colophon Footer ──────────────────────────────────────────── */
-[data-luca-shell] .poly-agent-room__colophon {
-  padding-top: 26px;
-  border-top: 0.5px solid hsl(var(--mn-ink) / 0.075);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-[data-luca-shell] .poly-agent-room__epigraph {
-  margin: 0 0 10px;
-  max-width: 54ch;
-  font-family: var(--room-editorial);
-  font-optical-sizing: auto;
-  font-style: italic;
-  font-size: 1rem;
-  line-height: 1.5;
-  color: hsl(var(--mn-ink-muted));
-}
-
-[data-luca-shell] .poly-agent-room__epigraph-handle {
-  font-family: var(--font-reading);
-  font-style: normal;
-  font-size: 0.75rem;
-  color: hsl(var(--mn-ink-ghost));
-  margin-left: 8px;
-}
-
-[data-luca-shell] .poly-agent-room__colophon-line {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 0.78125rem;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.5;
-  color: hsl(var(--mn-ink-faint));
-}
-
-[data-luca-shell] .poly-agent-room__colophon-link {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  color: hsl(var(--mn-ink-muted));
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  [data-luca-shell] .poly-agent-room__colophon-link:hover {
-    color: hsl(var(--mn-ink));
-  }
-}
-
-[data-luca-shell] .poly-agent-room__privacy-note {
-  margin: 0;
   font-size: 0.71875rem;
-  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-ghost));
 }
 
@@ -1496,8 +1558,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 18px 0;
-  font-size: 0.875rem;
+  padding: 16px 0;
+  font-size: 0.84375rem;
   color: hsl(var(--mn-ink-faint));
 }
 
@@ -1505,69 +1567,48 @@
   margin: 0;
 }
 
-/* ── Full Tab Pages (Notebook, Sketchbook, Builds, Memory, Configure) ────── */
+/* ── Full Tab Pages (Gallery, Notebook, Memory, Configure) ───────────────── */
 [data-luca-shell] .poly-agent-room__tab-page {
-  margin-top: 26px;
+  margin-top: 22px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-}
-
-[data-luca-shell] .poly-agent-room__tab-intro {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-[data-luca-shell] .poly-agent-room__tab-heading {
-  margin: 0;
-  font-family: var(--room-editorial);
-  font-optical-sizing: auto;
-  font-size: clamp(1.625rem, 2.5vw, 2.0625rem);
-  font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.024em;
-  color: hsl(var(--mn-ink));
-}
-
-[data-luca-shell] .poly-agent-room__tab-sub {
-  margin: 6px 0 0;
-  font-size: 0.875rem;
-  color: hsl(var(--mn-ink-faint));
+  gap: 22px;
 }
 
 [data-luca-shell] .poly-agent-room__stat-strip {
   display: flex;
-  align-items: baseline;
+  align-items: flex-end;
   flex-wrap: wrap;
-  gap: 28px 44px;
-  padding: 8px 0 24px;
+  gap: 24px 44px;
+  padding: 4px 0 22px;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
 }
 
 [data-luca-shell] .poly-agent-room__stat {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 [data-luca-shell] .poly-agent-room__stat-value {
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: 2rem;
+  font-size: 1.9375rem;
   font-weight: 400;
   line-height: 1.05;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.024em;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink));
 }
 
 [data-luca-shell] .poly-agent-room__stat-label {
   font-family: var(--font-reading);
-  font-size: 0.75rem;
+  font-size: 0.734375rem;
   color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__stat-cta {
+  margin-left: auto;
 }
 
 [data-luca-shell] .poly-agent-room__memory-grid {
@@ -1575,18 +1616,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 44px;
   align-items: start;
-  padding-top: 8px;
+  padding-top: 4px;
+}
+
+[data-luca-shell] .poly-agent-room__memory-grid .poly-agent-room__margin-text {
+  font-size: 0.875rem;
+  line-height: 1.58;
 }
 
 [data-luca-shell] .poly-agent-room__memory-col {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   min-width: 0;
 }
 
 [data-luca-shell] .poly-agent-room__configure-wrap {
-  margin-top: 24px;
+  margin-top: 18px;
 }
 
 [data-luca-shell] .poly-agent-room__configure-note {
@@ -1599,6 +1645,207 @@
   border-radius: 12px;
   background: hsl(var(--mn-ink) / 0.026);
   font-size: 0.84375rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Full-Focus Artifact Stage Overlay ───────────────────────────────────── */
+@keyframes poly-focus-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes poly-focus-lift {
+  from { opacity: 0; transform: translateY(8px) scale(0.978); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+[data-luca-shell] .poly-agent-room.poly-agent-room--focus {
+  position: fixed;
+  inset: 0;
+  z-index: 1180;
+  background: rgb(7 8 11 / 0.86);
+  background-image: none;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 28px 28px;
+  box-sizing: border-box;
+  animation: poly-focus-fade 180ms ease;
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room.poly-agent-room--focus {
+  background: rgb(244 242 238 / 0.9);
+  background-image: none;
+}
+
+[data-luca-shell] .poly-agent-room__focus-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+[data-luca-shell] .poly-agent-room__focus-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78125rem;
+  color: hsl(var(--mn-ink-muted));
+}
+
+[data-luca-shell] .poly-agent-room__focus-count {
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__focus-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-luca-shell] .poly-agent-room__focus-center {
+  flex: 1 1 0%;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 56px;
+  box-sizing: border-box;
+}
+
+[data-luca-shell] .poly-agent-room__focus-card {
+  width: 100%;
+  max-width: 660px;
+  max-height: 100%;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 44px 52px 46px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #16181f 0%, #111319 100%);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.1),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.06),
+    0 32px 84px -24px rgb(0 0 0 / 0.82);
+  animation: poly-focus-lift 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:not(.dark)[data-luca-shell] .poly-agent-room__focus-card {
+  background: #fbfaf7;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(16 17 20 / 0.08),
+    0 28px 72px -28px rgb(16 17 20 / 0.24);
+}
+
+[data-luca-shell] .poly-agent-room__focus-card--code {
+  max-width: 780px;
+  background: #0d0f14;
+}
+
+[data-luca-shell] .poly-agent-room__focus-card--verse {
+  max-width: 560px;
+  padding: 52px 58px 56px;
+}
+
+[data-luca-shell] .poly-agent-room__focus-origin {
+  margin: 0;
+  font-size: 0.71875rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+[data-luca-shell] .poly-agent-room__focus-title {
+  margin: 10px 0 0;
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-size: clamp(1.6875rem, 2.8vw, 2.25rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.024em;
+  color: hsl(var(--mn-ink));
+}
+
+[data-luca-shell] .poly-agent-room__focus-rule {
+  width: 32px;
+  height: 0.5px;
+  margin: 20px 0 24px;
+  background: hsl(var(--mn-ink) / 0.2);
+}
+
+[data-luca-shell] .poly-agent-room__focus-prose {
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-size: 1.15625rem;
+  line-height: 1.72;
+  color: hsl(var(--mn-ink) / 0.88);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+[data-luca-shell] .poly-agent-room__focus-prose--verse {
+  font-style: italic;
+  font-size: 1.25rem;
+  line-height: 1.78;
+}
+
+[data-luca-shell] .poly-agent-room__focus-prose p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+[data-luca-shell] .poly-agent-room__focus-code {
+  margin: 0;
+  font-family: var(--font-mono-shell);
+  font-size: 0.8125rem;
+  line-height: 1.66;
+  color: #dfe4ee;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+[data-luca-shell] .poly-agent-room__focus-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  appearance: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.14);
+  background: hsl(var(--mn-surface) / 0.72);
+  color: hsl(var(--mn-ink) / 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+[data-luca-shell] .poly-agent-room__focus-nav--prev { left: 4px; }
+[data-luca-shell] .poly-agent-room__focus-nav--next { right: 4px; }
+
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-agent-room__focus-nav:hover {
+    background: hsl(var(--mn-ink) / 0.12);
+    color: hsl(var(--mn-ink));
+  }
+}
+
+[data-luca-shell] .poly-agent-room__focus-note {
+  flex: none;
+  margin: 0 auto;
+  max-width: 58ch;
+  text-align: center;
+  font-family: var(--room-editorial);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-size: 0.96875rem;
+  line-height: 1.48;
   color: hsl(var(--mn-ink-muted));
 }
 
@@ -1647,7 +1894,7 @@
   color: var(--sb-glass-active-ink, hsl(var(--mn-surface)));
 }
 
-/* ── Narrow-Screen ID Card Modal & Build / Page Preview Modal ────────────── */
+/* ── Narrow-Screen Interactive ID Card Modal ─────────────────────────────── */
 [data-luca-shell] .poly-agent-room.poly-agent-room--modal {
   position: fixed;
   inset: 0;
@@ -1681,12 +1928,6 @@
   gap: 14px;
 }
 
-[data-luca-shell] .poly-agent-room__modal-sheet--wide {
-  max-width: 640px;
-  align-items: stretch;
-  padding: 24px 28px 28px;
-}
-
 [data-luca-shell] .poly-agent-room__modal-head {
   width: 100%;
   display: flex;
@@ -1711,52 +1952,20 @@
   height: 30px;
   border-radius: 999px;
   border: none;
-  background: hsl(var(--mn-ink) / 0.06);
+  background: hsl(var(--mn-ink) / 0.07);
   color: hsl(var(--mn-ink-muted));
   display: grid;
   place-items: center;
   cursor: pointer;
   flex: none;
+  transition: background-color 130ms ease, color 130ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-luca-shell] .poly-agent-room__modal-close:hover {
-    background: hsl(var(--mn-ink) / 0.11);
+    background: hsl(var(--mn-ink) / 0.13);
     color: hsl(var(--mn-ink));
   }
-}
-
-[data-luca-shell] .poly-agent-room__code-preview {
-  margin: 0;
-  padding: 16px 18px;
-  border-radius: 10px;
-  background: hsl(var(--mn-ink) / 0.03);
-  font-family: var(--font-mono-shell);
-  font-size: 0.78125rem;
-  line-height: 1.62;
-  color: hsl(var(--mn-ink) / 0.9);
-  overflow-x: auto;
-  max-height: 58vh;
-  white-space: pre-wrap;
-}
-
-[data-luca-shell] .poly-agent-room__doc-modal {
-  font-family: var(--room-editorial);
-  font-optical-sizing: auto;
-  font-size: 1.125rem;
-  line-height: 1.7;
-  color: hsl(var(--mn-ink) / 0.86);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-height: 60vh;
-  overflow-y: auto;
-  padding-top: 6px;
-}
-
-[data-luca-shell] .poly-agent-room__doc-modal p {
-  margin: 0;
-  white-space: pre-line;
 }
 
 /* ── Loading Skeleton ────────────────────────────────────────────────────── */
@@ -1764,7 +1973,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 24px 0;
+  padding: 20px 0;
 }
 
 [data-luca-shell] .poly-agent-room__skel-bar {
@@ -1775,18 +1984,18 @@
 }
 
 /* ── Responsive Breakpoints ──────────────────────────────────────────────── */
-@media (max-width: 860px) {
+@media (max-width: 960px) {
   [data-luca-shell] .poly-agent-room__inner,
   [data-luca-shell] .poly-agents-roster__inner {
-    padding: 26px 22px 116px;
+    padding: 18px 20px 112px;
   }
 
-  [data-luca-shell] .poly-agent-room__hero {
+  [data-luca-shell] .poly-agent-room__spread {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    gap: 28px;
   }
 
-  [data-luca-shell] .poly-agent-room__hero-card {
+  [data-luca-shell] .poly-agent-room__side-card {
     display: none;
   }
 
@@ -1794,133 +2003,109 @@
     display: inline-flex;
   }
 
-  [data-luca-shell] .poly-agent-room__chapters {
-    gap: 56px;
-    margin-top: 32px;
+  [data-luca-shell] .poly-agent-room__gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 16px;
   }
 
   [data-luca-shell] .poly-agent-room__memory-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    gap: 28px;
   }
 }
 
-@media (max-width: 780px) {
+@media (max-width: 720px) {
   [data-luca-shell] .poly-agent-room__btn--split {
     display: none;
   }
 
-  [data-luca-shell] .poly-agent-room__tabs {
-    gap: 18px;
-    margin-top: 28px;
-    padding-right: 24px;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent 100%);
+  [data-luca-shell] .poly-agent-room__hide-xs {
+    display: none;
   }
 
-  [data-luca-shell] .poly-agent-room__gallery--triptych {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+  [data-luca-shell] .poly-agent-room__head-actions {
+    width: 100%;
   }
 
-  [data-luca-shell] .poly-agent-room__gallery-stack {
-    display: grid;
+  [data-luca-shell] .poly-agent-room__head-actions .poly-agent-room__btn--primary {
+    order: -1;
+  }
+
+  [data-luca-shell] .poly-agent-room__name {
+    font-size: 1.6875rem;
+  }
+
+  [data-luca-shell] .poly-agent-room__wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
 
+  [data-luca-shell] .poly-agent-room__wall > :first-child {
+    grid-column: 1 / -1;
+  }
+
   [data-luca-shell] .poly-agent-room__work-title {
-    font-size: 0.96875rem;
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
 
-  [data-luca-shell] .poly-agent-room__work-frame--folio {
-    padding: 10px 10px 0;
-  }
-
-  [data-luca-shell] .poly-agent-room__sheet-preview {
-    padding: 11px 12px 10px;
-  }
-
   [data-luca-shell] .poly-agent-room__section-head--notebook {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: baseline;
-    gap: 10px 12px;
+    gap: 8px 12px;
   }
 
-  [data-luca-shell] .poly-agent-room__nb-title {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  [data-luca-shell] .poly-agent-room__nb-open {
-    grid-column: 2;
-    grid-row: 1;
-    margin-left: 0;
-  }
-
-  [data-luca-shell] .poly-agent-room__nb-switch {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  [data-luca-shell] .poly-agent-room__work--single {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
+  [data-luca-shell] .poly-agent-room__nb-title { grid-column: 1; grid-row: 1; }
+  [data-luca-shell] .poly-agent-room__nb-open { grid-column: 2; grid-row: 1; margin-left: 0; }
+  [data-luca-shell] .poly-agent-room__nb-switch { grid-column: 1 / -1; grid-row: 2; }
 
   [data-luca-shell] .poly-agent-room__leaf,
   [data-luca-shell] .poly-agent-room__leaf--full {
-    padding: 26px 22px 22px;
-    border-radius: 14px;
-  }
-
-  [data-luca-shell] .poly-agent-room__leaf-body--editorial {
-    font-size: 1.0625rem;
-    line-height: 1.66;
-  }
-
-  [data-luca-shell] .poly-agent-room__marginalia {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
+    padding: 20px 19px 16px;
   }
 
   [data-luca-shell] .poly-agent-room__reader {
     grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+    gap: 20px;
   }
 
   [data-luca-shell] .poly-agent-room__reader-rail {
     position: static;
   }
 
-  [data-luca-shell] .poly-agent-room__wall-full {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+  [data-luca-shell] .poly-agent-room.poly-agent-room--focus {
+    padding: 14px 16px 20px;
+  }
+
+  [data-luca-shell] .poly-agent-room__focus-center {
+    padding: 16px 0;
+  }
+
+  [data-luca-shell] .poly-agent-room__focus-card,
+  [data-luca-shell] .poly-agent-room__focus-card--verse {
+    padding: 28px 24px 30px;
+  }
+
+  [data-luca-shell] .poly-agent-room__focus-nav {
+    top: auto;
+    bottom: 6px;
+    transform: none;
   }
 }
 
 @media (max-width: 520px) {
-  [data-luca-shell] .poly-agent-room__gallery--pair {
+  [data-luca-shell] .poly-agent-room__gallery-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  [data-luca-shell] .poly-agent-room__name {
-    font-size: 2.5rem;
-  }
-
-  [data-luca-shell] .poly-agent-room__asking {
-    padding: 18px 18px 16px;
+    gap: 22px;
   }
 }
 
 /* ==========================================================================
  * ROSTER GALLERY (`AgentsRosterView` at `/agents`)
- * Calm 4:5 archival identity cards matching the studio editorial voice
+ * Calm 4:5 archival identity cards matching the editorial voice
  * ========================================================================== */
 
 [data-luca-shell] .poly-agents-roster__head {
@@ -1929,7 +2114,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
-  padding-bottom: 24px;
+  padding-bottom: 22px;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
 }
 
@@ -1937,15 +2122,15 @@
   margin: 0;
   font-family: var(--room-editorial);
   font-optical-sizing: auto;
-  font-size: clamp(2rem, 3vw, 2.5rem);
+  font-size: clamp(1.875rem, 2.8vw, 2.375rem);
   font-weight: 400;
   line-height: 1.06;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.026em;
   color: hsl(var(--mn-ink));
 }
 
 [data-luca-shell] .poly-agents-roster__subtitle {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   font-size: 0.875rem;
   color: hsl(var(--mn-ink-faint));
 }
@@ -2002,7 +2187,7 @@
 }
 
 [data-luca-shell] .poly-agents-roster__grid {
-  margin-top: 28px;
+  margin-top: 26px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 22px;
@@ -2039,7 +2224,6 @@
   }
 }
 
-/* Monochrome 1-bit 7×7 seal plate inside the roster card */
 [data-luca-shell] .poly-agents-roster__plate {
   position: relative;
   flex: 1 1 0%;
@@ -2193,9 +2377,13 @@
   [data-luca-shell] .poly-agent-room__btn,
   [data-luca-shell] .poly-agents-roster__btn,
   [data-luca-shell] .poly-agent-room__work-frame,
+  [data-luca-shell] .poly-agent-room__work-cue,
   [data-luca-shell] .poly-agents-roster__card,
-  .dark[data-luca-shell] .poly-agent-room__hero-card .poly-idcard__face--front {
+  [data-luca-shell] .poly-agent-room.poly-agent-room--focus,
+  [data-luca-shell] .poly-agent-room__focus-card,
+  .dark[data-luca-shell] .poly-agent-room__side-card .poly-idcard__face--front {
     transition: none !important;
+    animation: none !important;
     transform: none !important;
   }
 }

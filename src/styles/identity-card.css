@@ -548,8 +548,101 @@
   box-shadow: none;
 }
 
-/* ── Compact Scaling for Jewel-Sized Hero Slot (<= 260px wide) ───────── */
-@container (max-width: 260px) {
+/* ── Compact Scaling for Side-Column / Narrow Card Slots (<= 285px) ──── */
+@container (max-width: 285px) {
+  [data-luca-shell] .poly-idcard__face--back {
+    padding: 15px 15px 12px;
+  }
+
+  [data-luca-shell] .poly-idcard__crop {
+    width: 7px;
+    height: 7px;
+  }
+
+  [data-luca-shell] .poly-idcard__crop--tl { top: 7px; left: 7px; }
+  [data-luca-shell] .poly-idcard__crop--tr { top: 7px; right: 7px; }
+  [data-luca-shell] .poly-idcard__crop--bl { bottom: 7px; left: 7px; }
+  [data-luca-shell] .poly-idcard__crop--br { bottom: 7px; right: 7px; }
+
+  [data-luca-shell] .poly-idcard__back-top {
+    padding-bottom: 8px;
+    gap: 6px;
+  }
+
+  [data-luca-shell] .poly-idcard__back-eyebrow,
+  [data-luca-shell] .poly-idcard__back-id {
+    font-size: 0.515625rem;
+    letter-spacing: 0.07em;
+  }
+
+  [data-luca-shell] .poly-idcard__back-hero {
+    gap: 10px;
+    padding: 11px 0 9px;
+  }
+
+  [data-luca-shell] .poly-idcard__seal-tile {
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+    border-radius: 5px;
+  }
+
+  [data-luca-shell] .poly-idcard__back-name {
+    font-size: 0.96875rem;
+  }
+
+  [data-luca-shell] .poly-idcard__back-handle {
+    margin-top: 2px;
+    font-size: 0.609375rem;
+  }
+
+  [data-luca-shell] .poly-idcard__row {
+    padding: 5.5px 0;
+    gap: 8px;
+    font-size: 0.59375rem;
+  }
+
+  [data-luca-shell] .poly-idcard__dt {
+    font-size: 0.53125rem;
+    letter-spacing: 0.065em;
+  }
+
+  [data-luca-shell] .poly-idcard__dd {
+    font-size: 0.59375rem;
+  }
+
+  [data-luca-shell] .poly-idcard__back-foot {
+    padding-top: 7px;
+    font-size: 0.5rem;
+    letter-spacing: 0.06em;
+  }
+
+  [data-luca-shell] .poly-idcard__hint {
+    font-size: 0.609375rem;
+    gap: 6px;
+    letter-spacing: 0.025em;
+  }
+
+  [data-luca-shell] .poly-idcard__actions {
+    gap: 5px;
+  }
+
+  [data-luca-shell] .poly-idcard__pill {
+    height: 28px;
+    padding: 0 6px;
+    gap: 4px;
+    border-radius: 7px;
+    font-size: 0.6875rem;
+  }
+
+  [data-luca-shell] .poly-idcard__pill svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+/* ── Extra-Compact Scaling (<= 250px wide) ───────────────────────────── */
+@container (max-width: 250px) {
   [data-luca-shell] .poly-idcard__face--back {
     padding: 13px 13px 10px;
   }
