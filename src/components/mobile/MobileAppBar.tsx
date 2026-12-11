@@ -1,7 +1,13 @@
-import { Activity, Info, Menu } from 'lucide-react';
+import { Activity, Eye, Info, Menu, MoreHorizontal, PanelRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { DEFAULT_CHAT_MODEL, getChatModelLabel, normalizeChatTargetPreference, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
 import { getMobileSurfaceMeta } from '@/lib/mobileShell';
 import { useAuthStore } from '@/stores/authStore';
@@ -211,7 +217,7 @@ export default function MobileAppBar() {
         onClick={openMenu}
         aria-label="Open navigation menu"
       >
-        <Menu size={22} strokeWidth={1.8} />
+        <Menu size={22} strokeWidth={1.8} aria-hidden="true" />
       </button>
 
       <div className="mobile-bar-title" aria-live="polite">
@@ -237,16 +243,58 @@ export default function MobileAppBar() {
         ) : null}
       </div>
 
-      <button
-        type="button"
-        className="mobile-bar-button"
-        data-pending={pendingCount > 0 && meta.contextAction !== 'thread-detail' ? 'true' : undefined}
-        onClick={openContext}
-        aria-label={meta.contextAction === 'thread-detail' ? 'Open thread details' : `Open activity${pendingCount > 0 ? `, ${pendingCount} pending` : ''}`}
-      >
-        {meta.contextAction === 'thread-detail' ? <Info size={21} strokeWidth={1.7} /> : <Activity size={21} strokeWidth={1.7} />}
-        {pendingCount > 0 && meta.contextAction !== 'thread-detail' && <span className="mobile-bar-dot" aria-hidden="true" />}
-      </button>
+      {isDesktopShell && isChatSurface ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="mobile-bar-button"
+              data-pending={pendingCount > 0 ? 'true' : undefined}
+              aria-label={meta.contextAction === 'thread-detail' ? 'Open thread details' : 'Conversation options'}
+            >
+              <MoreHorizontal size={21} strokeWidth={1.7} aria-hidden="true" />
+              {pendingCount > 0 && <span className="mobile-bar-dot" aria-hidden="true" />}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={6} className="w-48">
+            <DropdownMenuItem
+              disabled={connectedChatActive || classicChatActive}
+              onSelect={() => openContextDrawer('observer', { threadId: activeThreadId ?? undefined })}
+            >
+              <Eye size={15} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+              <span>Observer</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!activeThreadId}
+              onSelect={() => {
+                if (activeThreadId) openContextDrawer('thread-detail', { threadId: activeThreadId });
+              }}
+            >
+              <PanelRight size={15} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+              <span>Details</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openContextDrawer('notifications')}>
+              <Activity size={15} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+              <span>{pendingCount > 0 ? `Activity (${pendingCount})` : 'Activity'}</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <button
+          type="button"
+          className="mobile-bar-button"
+          data-pending={pendingCount > 0 && meta.contextAction !== 'thread-detail' ? 'true' : undefined}
+          onClick={openContext}
+          aria-label={meta.contextAction === 'thread-detail' ? 'Open thread details' : `Open activity${pendingCount > 0 ? `, ${pendingCount} pending` : ''}`}
+        >
+          {meta.contextAction === 'thread-detail' ? (
+            <Info size={21} strokeWidth={1.7} aria-hidden="true" />
+          ) : (
+            <Activity size={21} strokeWidth={1.7} aria-hidden="true" />
+          )}
+          {pendingCount > 0 && meta.contextAction !== 'thread-detail' && <span className="mobile-bar-dot" aria-hidden="true" />}
+        </button>
+      )}
     </header>
   );
 }

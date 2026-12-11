@@ -129,6 +129,16 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
   const currentThread = useThreadStore((s) =>
     s.currentThreadId ? s.threads.find((t) => t.id === s.currentThreadId) : null,
   );
+  const hasMultipleAssistantVoices = useThreadStore((s) => {
+    const seen = new Set<string>();
+    for (const m of s.messages) {
+      if (m.role === 'assistant' && m.agent) {
+        seen.add(m.agent);
+        if (seen.size > 1) return true;
+      }
+    }
+    return false;
+  });
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const openDrawer = useDrawerStore((s) => s.open);
   const closeDrawer = useDrawerStore((s) => s.close);
@@ -176,17 +186,40 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
     };
   }, [mayHaveInk, messageId, msgContent]);
 
+  const markCopied = useCallback(() => {
+    setCopied(true);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1500);
+  }, []);
+
   const handleCopy = useCallback(() => {
     const plain = plainExpressionText(msgContent);
-    void navigator.clipboard?.writeText(plain).then(() => {
-      setCopied(true);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopied(false);
-        copyTimerRef.current = null;
-      }, 1600);
-    }).catch(() => {});
-  }, [msgContent]);
+    const fallbackCopy = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = plain;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        // Clipboard access may be blocked in restricted browser contexts.
+      }
+      markCopied();
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(plain).then(markCopied).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  }, [msgContent, markCopied]);
 
   const agentNameById = useMemo(
     () => new Map(agents.map((a) => [a.id, a.name])),
@@ -208,6 +241,16 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
   );
   const showHarnessLogo =
     isDesktopShell && msg.role === 'assistant' && harnessHasLogo(assistantHarness);
+  const uniqueParticipants = new Set(
+    (currentThread?.participating_agent_ids ?? []).filter(Boolean),
+  );
+  const isMultiAgentChat =
+    uniqueParticipants.size > 1
+    || hasMultipleAssistantVoices
+    || msg.agent === 'guardian'
+    || msg.agent === 'observer';
+  const omitDesktopAssistantHead =
+    isDesktopShell && msg.role === 'assistant' && !isMultiAgentChat;
 
   const attachedArtifacts = threadArtifacts.filter((artifact) => {
     if (artifact.source_message_id === msg.id) return true;
@@ -226,28 +269,30 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
       data-ink-answered={inkAnswered ? '' : undefined}
       data-fresh={isFirstMount ? 'true' : undefined}
     >
-      <div className="msg-sidehead">
-        {showTimestamps && (
-          <div className="msg-time">
-            {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
-          </div>
-        )}
-        <div className={`msg-author${msg.role === 'user' ? ' user' : ''}`} style={msg.role !== 'user' ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
-          {msg.role === 'user' ? 'You' : (
-            <>
-              <span>{assistantLabel}</span>
-              {showHarnessLogo ? (
-                <HarnessLogo
-                  harness={assistantHarness}
-                  size={12}
-                  className="luca-message-runtime"
-                />
-              ) : null}
-              <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
-            </>
+      {!omitDesktopAssistantHead ? (
+        <div className="msg-sidehead">
+          {showTimestamps && (
+            <div className="msg-time">
+              {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+            </div>
           )}
+          <div className={`msg-author${msg.role === 'user' ? ' user' : ''}`} style={msg.role !== 'user' ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
+            {msg.role === 'user' ? 'You' : (
+              <>
+                <span>{assistantLabel}</span>
+                {showHarnessLogo ? (
+                  <HarnessLogo
+                    harness={assistantHarness}
+                    size={12}
+                    className="luca-message-runtime"
+                  />
+                ) : null}
+                <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="msg-body">
         {msg.thinking_content && showThinking && !isMultiModelThinking(msg.thinking_content) && (
@@ -367,6 +412,16 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
               <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
               <span>Trace</span>
             </button>
+            {omitDesktopAssistantHead && showHarnessLogo ? (
+              <HarnessLogo
+                harness={assistantHarness}
+                size={11}
+                className="luca-message-runtime"
+              />
+            ) : null}
+            <span className="sr-only" role="status" aria-live="polite">
+              {copied ? 'Copied to clipboard' : ''}
+            </span>
           </div>
         )}
       </div>

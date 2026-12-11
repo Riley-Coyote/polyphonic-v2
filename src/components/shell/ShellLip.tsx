@@ -22,7 +22,7 @@ import {
   useShellStore,
 } from '@/stores/shellStore';
 
-function fallbackTitleForRoute(
+export function fallbackTitleForRoute(
   pathname: string,
   tabs: { memoryTab: string; mnemosMode: string; mindTab: string; profileTab: string },
 ): { parent?: string; title: string } {
@@ -190,6 +190,81 @@ export function ShellLip() {
   const fwdShortcut = formatShortcut('⌘]', 'Alt+→');
 
   const hasActions = showingSecondaryTitle || Boolean(lip.presenceNode || lip.actionsNode);
+  const useHeadingTag =
+    location.pathname.startsWith('/chat/')
+    || location.pathname.startsWith('/groups')
+    || location.pathname.startsWith('/canvas');
+  const TitleTag = useHeadingTag ? 'h1' : 'div';
+
+  const actionsContent = hasActions ? (
+    <div ref={actionsRef} className="luca-lip-actions">
+      {showingSecondaryTitle ? (
+        <>
+          {split.secondaryKind !== 'picker' && split.secondaryId ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    aria-label="Swap split panes"
+                    onClick={handleSwapPanes}
+                  >
+                    <ArrowLeftRight aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Swap panes</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    aria-label="Switch split conversation"
+                    onClick={() => openInSecondaryPane('picker', null, 'Choose a conversation')}
+                  >
+                    <MessageSquare aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Switch conversation</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    aria-label="Open as main view"
+                    onClick={handleOpenSecondaryFull}
+                  >
+                    <ArrowUpRight aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Open as main view</TooltipContent>
+              </Tooltip>
+            </>
+          ) : null}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                aria-label="Close split pane"
+                onClick={closeSplit}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Close split pane</TooltipContent>
+          </Tooltip>
+        </>
+      ) : (
+        <>
+          {lip.presenceNode}
+          {lip.actionsNode}
+        </>
+      )}
+    </div>
+  ) : null;
 
   return (
     <header
@@ -208,11 +283,11 @@ export function ShellLip() {
             onClick={toggleRail}
             data-testid="shell-lip-toggle"
           >
-            <PanelLeft />
+            <PanelLeft aria-hidden="true" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          {railOpen ? 'Hide sidebar' : 'Show sidebar'} {toggleShortcut}
+          Toggle sidebar {toggleShortcut}
         </TooltipContent>
       </Tooltip>
 
@@ -237,7 +312,7 @@ export function ShellLip() {
                   navigate(-1);
                 }}
               >
-                <ChevronLeft />
+                <ChevronLeft aria-hidden="true" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom">Back {backShortcut}</TooltipContent>
@@ -256,7 +331,7 @@ export function ShellLip() {
                   navigate(1);
                 }}
               >
-                <ChevronRight />
+                <ChevronRight aria-hidden="true" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom">Forward {fwdShortcut}</TooltipContent>
@@ -267,7 +342,7 @@ export function ShellLip() {
           className="luca-lip-pane-span"
           style={focusedSpanStyle}
         >
-          <div className="luca-lip-name">
+          <TitleTag className="luca-lip-name">
             {!showingSecondaryTitle && lip.centerNode ? (
               lip.centerNode
             ) : (
@@ -281,62 +356,10 @@ export function ShellLip() {
                 <span className="luca-lip-name__text">{titleText}</span>
               </>
             )}
-          </div>
-
-          {hasActions ? (
-            <div ref={actionsRef} className="luca-lip-actions">
-              {showingSecondaryTitle ? (
-                <>
-                  {split.secondaryKind !== 'picker' && split.secondaryId ? (
-                    <>
-                      <button
-                        type="button"
-                        className="luca-lip-button"
-                        title="Swap panes"
-                        aria-label="Swap split panes"
-                        onClick={handleSwapPanes}
-                      >
-                        <ArrowLeftRight />
-                      </button>
-                      <button
-                        type="button"
-                        className="luca-lip-button"
-                        title="Switch conversation"
-                        aria-label="Switch split conversation"
-                        onClick={() => openInSecondaryPane('picker', null, 'Choose a conversation')}
-                      >
-                        <MessageSquare />
-                      </button>
-                      <button
-                        type="button"
-                        className="luca-lip-button"
-                        title="Open as main view"
-                        aria-label="Open as main view"
-                        onClick={handleOpenSecondaryFull}
-                      >
-                        <ArrowUpRight />
-                      </button>
-                    </>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="luca-lip-button"
-                    title="Close split pane"
-                    aria-label="Close split pane"
-                    onClick={closeSplit}
-                  >
-                    <X />
-                  </button>
-                </>
-              ) : (
-                <>
-                  {lip.presenceNode}
-                  {lip.actionsNode}
-                </>
-              )}
-            </div>
-          ) : null}
+          </TitleTag>
+          {!isSplitRoute ? actionsContent : null}
         </div>
+        {isSplitRoute ? actionsContent : null}
       </div>
     </header>
   );

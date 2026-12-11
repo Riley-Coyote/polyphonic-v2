@@ -3,10 +3,20 @@ import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
 import '@/styles/shell-motion.css';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type RefObject,
+} from 'react';
 import {
   Activity,
-  ArrowLeftRight,
+  Archive,
   ArrowUp,
   Bot,
   CalendarClock,
@@ -29,10 +39,14 @@ import {
   MessagesSquare,
   Mic,
   Moon,
+  MoreHorizontal,
   NotebookText,
   Palette,
   PanelLeft,
   PanelRight,
+  Paperclip,
+  Pencil,
+  Pin,
   Plus,
   RotateCcw,
   Search,
@@ -40,19 +54,17 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Trash2,
   User,
-  Volume2,
 } from 'lucide-react';
 import {
   DARK_PALETTES,
-  GLASS_BACKDROPS,
   LIGHT_PALETTES,
   PAIRED_THEMES,
   useThemeStore,
   type AppearanceMode,
   type DarkPaletteId,
   type EmptyStageBg,
-  type FrameMaterial,
   type LightPaletteId,
 } from '@/stores/themeStore';
 import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionStore';
@@ -61,7 +73,6 @@ import { useMobileShellStore } from '@/stores/mobileShellStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { useThreadStore, type Thread } from '@/stores/threadStore';
 import MobileNavDrawer from '@/components/mobile/MobileNavDrawer';
-import { ShellBackdrop } from '@/components/shell/ShellBackdrop';
 import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { AgentFace } from '@/components/shell/AgentFace';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
@@ -76,6 +87,24 @@ import RichBody from '@/components/rich/RichBody';
 import EffortControl from '@/components/composer/EffortControl';
 import { ObserverWell } from '@/components/composer/Composer';
 import { Drawer } from '@/components/ui/luca';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
 import ContinuityTraceDrawer from '@/components/drawers/ContinuityTraceDrawer';
 import ThreadDetailDrawer from '@/components/drawers/ThreadDetailDrawer';
 import NotificationsDrawer from '@/components/drawers/NotificationsDrawer';
@@ -90,7 +119,6 @@ import {
   PREVIEW_TRACE_BY_TURN,
 } from '@/dev/drawerPreviewFixtures';
 import { ThinkingCells } from '@/components/messages/ThinkingCells';
-import { SandpileActivityIndicator } from '@/components/ui/SandpileActivityIndicator';
 import {
   MnemosNotebookShell,
   type MnemosShellRoom,
@@ -255,11 +283,11 @@ function applyInitialUrlTheme() {
   const store = useThemeStore.getState();
   const mode = q.get('mode');
   if (mode === 'dark' || mode === 'light' || mode === 'system') store.setMode(mode);
-  const frame = q.get('frame');
-  if (frame === 'solid' || frame === 'glass') store.setFrame(frame);
-  const backdrop = q.get('backdrop');
-  if (backdrop === 'dusk' || backdrop === 'ocean' || backdrop === 'orbital' || backdrop === 'mist') {
-    store.setBackdrop(backdrop);
+  const palette = q.get('palette');
+  if (palette && palette in DARK_PALETTES) {
+    store.setDarkPalette(palette as DarkPaletteId);
+  } else if (palette && palette in LIGHT_PALETTES) {
+    store.setLightPalette(palette as LightPaletteId);
   }
   const bg = q.get('bg');
   if (bg === 'horizon' || bg === 'liquid' || bg === 'contours' || bg === 'quiet') {
@@ -268,6 +296,63 @@ function applyInitialUrlTheme() {
 }
 
 applyInitialUrlTheme();
+
+const EFFORT_CHIP_LABELS: Record<ReasoningEffort, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  max: 'Max',
+};
+
+const COMPOSER_MODES = ['Standard', 'Quiet', 'Research'] as const;
+type ComposerMode = (typeof COMPOSER_MODES)[number];
+
+const GROUP_SPEAKER_DOT_DARK: Record<string, string> = {
+  kimi: 'hsl(168 42% 54%)',
+  codex: 'hsl(214 54% 66%)',
+  grok: 'hsl(20 56% 64%)',
+  claude: 'hsl(36 58% 62%)',
+};
+
+const GROUP_SPEAKER_DOT_LIGHT: Record<string, string> = {
+  kimi: 'hsl(168 50% 34%)',
+  codex: 'hsl(214 58% 40%)',
+  grok: 'hsl(18 58% 40%)',
+  claude: 'hsl(32 62% 36%)',
+};
+
+function ShellTip({
+  label,
+  shortcut,
+  side = 'bottom',
+  children,
+}: {
+  label: string;
+  shortcut?: string;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  children: ReactElement;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent
+        side={side}
+        sideOffset={6}
+        className="poly-tooltip"
+      >
+        <span>{label}</span>
+        {shortcut ? <kbd className="poly-tooltip__kbd">{shortcut}</kbd> : null}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function resizeTextarea(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = 'auto';
+  const maxPx = typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.4) : 280;
+  el.style.height = `${Math.min(el.scrollHeight, maxPx)}px`;
+}
 
 const INK_USER_MSG_1 =
   'Before we lock the ink system, show me how colour feels when light hits paper versus true black — quiet restraint, real pigment weight, and the wet phrase waiting for my answer.';
@@ -407,13 +492,30 @@ export default function ShellPreviewHarness() {
     setRailOpen(mobileDrawerOpen);
   }, [isMobile, mobileDrawerOpen]);
   const [draft, setDraft] = useState('');
+  const [splitLeftDraft, setSplitLeftDraft] = useState('');
+  const [splitRightDraft, setSplitRightDraft] = useState('');
+  const [lucaOpen, setLucaOpen] = useState(true);
   const [projectOpen, setProjectOpen] = useState(true);
+  const [tidepoolOpen, setTidepoolOpen] = useState(false);
   const [animaOpen, setAnimaOpen] = useState(true);
   const [avatarOpen, setAvatarOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [splitLeftToolsOpen, setSplitLeftToolsOpen] = useState(false);
+  const [splitRightToolsOpen, setSplitRightToolsOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState<ComposerMode>('Standard');
+  const [pinnedRailIds, setPinnedRailIds] = useState<Record<string, boolean>>({ t1: true });
+  const [liveStatus, setLiveStatus] = useState('');
+  const [splitRatio, setSplitRatio] = useState(50);
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const splitGridRef = useRef<HTMLDivElement | null>(null);
+  const primaryComposerRef = useRef<HTMLTextAreaElement | null>(null);
+  const splitLeftComposerRef = useRef<HTMLTextAreaElement | null>(null);
+  const splitRightComposerRef = useRef<HTMLTextAreaElement | null>(null);
   const [portraitUnlocked, setPortraitUnlocked] = useState(
     () => initialParams.get('portrait') === 'unlocked',
   );
-  const [effort, setEffort] = useState<ReasoningEffort>('high');
+  const [effort, setEffort] = useState<ReasoningEffort>('medium');
   const [wetAnswered, setWetAnswered] = useState(false);
   const [focusedPane, setFocusedPane] = useState<'primary' | 'secondary'>('primary');
   const [activeAgentId, setActiveAgentId] = useState<string>(readInitialAgent);
@@ -535,12 +637,12 @@ export default function ShellPreviewHarness() {
   const renderPreviewObserverWell = () => (
     <ObserverWell
       open={observerWellOpen}
-      status="Watching this conversation"
+      status="Private side note"
       onClose={toggleObserverWell}
     >
       {observerWellMsgs.length === 0 ? (
         <div className="cmp-well-msg observer">
-          Watching this conversation. Ask anything about what you and {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name} have been discussing.
+          Ask anything about what you and {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name} have been discussing.
         </div>
       ) : (
         observerWellMsgs.map((msg, idx) => (
@@ -552,18 +654,321 @@ export default function ShellPreviewHarness() {
     </ObserverWell>
   );
 
+  const announce = useCallback((text: string) => {
+    setLiveStatus('');
+    window.requestAnimationFrame(() => setLiveStatus(text));
+  }, []);
+
+  const handleCopyPreviewTurn = useCallback((turnKey: string) => {
+    setCopiedTurn(turnKey);
+    announce('Copied to clipboard');
+    window.setTimeout(() => {
+      setCopiedTurn((current) => (current === turnKey ? null : current));
+    }, 1500);
+  }, [announce]);
+
+  const handleRailKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const key = event.key;
+    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return;
+    const rows = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('.luca-rail-row, .luca-rail-session'),
+    ).filter((el) => el.offsetParent !== null && !el.closest('[aria-hidden="true"]'));
+    if (rows.length === 0) return;
+    const idx = rows.findIndex((row) => row === document.activeElement);
+    if (idx < 0) return;
+    let next = idx;
+    if (key === 'ArrowDown') next = (idx + 1) % rows.length;
+    else if (key === 'ArrowUp') next = (idx - 1 + rows.length) % rows.length;
+    else if (key === 'Home') next = 0;
+    else if (key === 'End') next = rows.length - 1;
+    if (next === idx) return;
+    event.preventDefault();
+    rows[next].focus();
+  }, []);
+
+  const handleSplitPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const grid = splitGridRef.current;
+    if (!grid) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsDraggingSplit(true);
+    const updateFromClientX = (clientX: number) => {
+      const rect = grid.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((clientX - rect.left) / rect.width) * 100;
+      setSplitRatio(Math.max(28, Math.min(72, pct)));
+    };
+    const onMove = (moveEvent: PointerEvent) => updateFromClientX(moveEvent.clientX);
+    const onUp = () => {
+      setIsDraggingSplit(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }, []);
+
+  const handleSplitDividerKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      setSplitRatio((prev) => Math.max(28, Math.round(prev) - 2));
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      setSplitRatio((prev) => Math.min(72, Math.round(prev) + 2));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setSplitRatio(28);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setSplitRatio(72);
+    }
+  }, []);
+
+  const wrapThreadContextMenu = (
+    id: string,
+    title: string,
+    node: ReactElement,
+    onRename?: () => void,
+  ) => {
+    const pinned = Boolean(pinnedRailIds[id]);
+    return (
+      <ContextMenu key={id}>
+        <ContextMenuTrigger asChild>{node}</ContextMenuTrigger>
+        <ContextMenuContent className="poly-context-menu">
+          <ContextMenuItem
+            onSelect={() => {
+              onRename?.();
+              announce(`Rename ${title}`);
+            }}
+          >
+            <Pencil size={13} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+            <span>Rename</span>
+          </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={() => {
+              setPinnedRailIds((prev) => ({ ...prev, [id]: !pinned }));
+              if (id === 't1') setPreviewThreadPinned(!pinned);
+              announce(pinned ? `Unpinned ${title}` : `Pinned ${title}`);
+            }}
+          >
+            <Pin size={13} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+            <span>{pinned ? 'Unpin' : 'Pin'}</span>
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => announce(`Archived ${title}`)}>
+            <Archive size={13} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+            <span>Archive</span>
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            className="text-destructive focus:text-destructive"
+            onSelect={() => announce(`Delete ${title}`)}
+          >
+            <Trash2 size={13} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+            <span>Delete</span>
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    );
+  };
+
+  const renderPreviewComposer = ({
+    value,
+    onChange,
+    placeholder,
+    ariaLabel,
+    sendLabel,
+    onSubmit,
+    includeObserverWell = false,
+    textareaRef,
+    menuOpen,
+    setMenuOpen,
+    agentLabel = 'Luca',
+  }: {
+    value: string;
+    onChange: (next: string) => void;
+    placeholder: string;
+    ariaLabel: string;
+    sendLabel: string;
+    onSubmit?: (text: string) => void;
+    includeObserverWell?: boolean;
+    textareaRef: RefObject<HTMLTextAreaElement | null>;
+    menuOpen: boolean;
+    setMenuOpen: (open: boolean) => void;
+    agentLabel?: string;
+  }) => {
+    const wellActive = includeObserverWell && observerWellOpen;
+    return (
+      <>
+        {includeObserverWell ? renderPreviewObserverWell() : null}
+        <div
+          className="cmp-pill"
+          data-has-leading="true"
+          data-has-trailing="true"
+          data-observer-active={wellActive ? 'true' : undefined}
+        >
+          {wellActive ? (
+            <button
+              type="button"
+              className="cmp-lead poly-cmp-observer-tag"
+              aria-label="Exit Observer side note"
+              onClick={toggleObserverWell}
+              style={{ background: 'transparent', border: 0, gap: 5, cursor: 'pointer', minWidth: 'auto' }}
+            >
+              <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>Observer</span>
+            </button>
+          ) : (
+            <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="luca-lip-button cmp-lead"
+                  aria-label="Attach or tools"
+                  aria-expanded={menuOpen}
+                >
+                  <Plus size={16} strokeWidth={1.85} aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                side="top"
+                align="start"
+                sideOffset={10}
+                className="poly-cmp-menu"
+                style={{ width: 236, padding: 6 }}
+              >
+                <button
+                  type="button"
+                  className="poly-cmp-menu__item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    announce('Attachments are available in a signed-in conversation');
+                  }}
+                >
+                  <Paperclip size={14} strokeWidth={1.7} aria-hidden="true" />
+                  <span>Attach file</span>
+                </button>
+                {includeObserverWell ? (
+                  <button
+                    type="button"
+                    className="poly-cmp-menu__item"
+                    aria-pressed={observerWellOpen}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      toggleObserverWell();
+                    }}
+                  >
+                    <Eye size={14} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Observer side note</span>
+                    {observerWellOpen ? <Check size={13} className="ml-auto" aria-hidden="true" /> : null}
+                  </button>
+                ) : null}
+                <div className="poly-cmp-menu__rule" />
+                <div className="poly-cmp-menu__label">Mode</div>
+                {COMPOSER_MODES.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className="poly-cmp-menu__item"
+                    aria-pressed={composerMode === option}
+                    onClick={() => {
+                      setComposerMode(option);
+                      setMenuOpen(false);
+                    }}
+                  >
+                    <span>{option}</span>
+                    {composerMode === option ? <Check size={13} className="ml-auto" aria-hidden="true" /> : null}
+                  </button>
+                ))}
+                <div className="poly-cmp-menu__rule" />
+                <div className="poly-cmp-menu__effort-row">
+                  <span className="poly-cmp-menu__label" style={{ padding: 0 }}>Thinking</span>
+                  <EffortControl
+                    value={effort}
+                    options={EFFORT_CHOICES}
+                    onChange={setEffort}
+                    agentLabel={agentLabel}
+                  />
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            className="cmp-input"
+            aria-label={ariaLabel}
+            value={value}
+            onChange={(e) => {
+              onChange(e.target.value);
+              resizeTextarea(e.currentTarget);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && wellActive) {
+                e.preventDefault();
+                toggleObserverWell();
+                return;
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (value.trim()) {
+                  onSubmit?.(value);
+                  onChange('');
+                  window.requestAnimationFrame(() => resizeTextarea(textareaRef.current));
+                }
+              }
+            }}
+            placeholder={placeholder}
+          />
+          <div className="cmp-trail">
+            {!wellActive && effort !== 'medium' ? (
+              <button
+                type="button"
+                className="poly-cmp-effort-chip"
+                aria-label={`Thinking effort: ${EFFORT_CHIP_LABELS[effort]}`}
+                onClick={() => setMenuOpen(true)}
+              >
+                {EFFORT_CHIP_LABELS[effort]}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="mic-btn"
+              aria-label="Voice input"
+              onClick={() => announce('Voice input is available in a signed-in conversation')}
+            >
+              <Mic size={16} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="cmp-send"
+            disabled={!value.trim()}
+            aria-label={sendLabel}
+            onClick={() => {
+              if (!value.trim()) return;
+              onSubmit?.(value);
+              onChange('');
+              window.requestAnimationFrame(() => resizeTextarea(textareaRef.current));
+            }}
+          >
+            <ArrowUp size={18} strokeWidth={2.05} aria-hidden="true" />
+          </button>
+        </div>
+      </>
+    );
+  };
+
   const inkReplyRef = useRef<HTMLDivElement | null>(null);
 
   const mode = useThemeStore((s) => s.mode);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
-  const frame = useThemeStore((s) => s.frame);
-  const backdrop = useThemeStore((s) => s.backdrop);
   const darkPalette = useThemeStore((s) => s.darkPalette);
   const lightPalette = useThemeStore((s) => s.lightPalette);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
   const setMode = useThemeStore((s) => s.setMode);
-  const setFrame = useThemeStore((s) => s.setFrame);
-  const setBackdrop = useThemeStore((s) => s.setBackdrop);
   const setDarkPalette = useThemeStore((s) => s.setDarkPalette);
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
@@ -603,7 +1008,7 @@ export default function ShellPreviewHarness() {
       'Short honest replies stay memorable longer than exhaustive summaries.',
       'Tide pool light changes colour slowly when dusk settles across wet stone.',
       'Shared notes work best when each mind signs what it actually observed.',
-      'Keeping one calm room per mind makes its drawings feel gathered, not filed.',
+      'Keeping one calm room per mind makes their drawings feel gathered, not filed.',
     ];
     const extra: typeof base = [];
     const totalExtra = 162;
@@ -749,14 +1154,18 @@ export default function ShellPreviewHarness() {
 
   const activePlace = placeOf(screen);
   const activeMnemosRoom = mnemosRoomOf(screen);
-  const markMaterial = frame === 'glass' ? 'card' : 'plate';
+  const isChatRoute =
+    screen === 'chat-empty' ||
+    screen === 'chat-living-ink' ||
+    screen === 'chat-active' ||
+    screen === 'chat-split';
   const cardLeft = 44 + (railOpen ? 220 : 0);
 
   const lipMeta = useMemo<{ parent?: string; title: string; mobileTitle?: string; picker?: boolean; split?: boolean }>(() => {
     switch (screen) {
       case 'chat-empty': return { title: 'Luca', picker: true };
-      case 'chat-living-ink': return { title: '', mobileTitle: 'Living ink study' };
-      case 'chat-active': return { title: 'Field notes — week 49' };
+      case 'chat-living-ink': return { title: 'Living ink study' };
+      case 'chat-active': return { title: previewThreadTitle };
       case 'chat-split':
         return focusedPane === 'secondary'
           ? { title: 'do octopuses dream?', split: true }
@@ -780,7 +1189,90 @@ export default function ShellPreviewHarness() {
       case 'settings': return { title: 'Settings' };
       case 'classic-chat': return { title: 'Classic' };
     }
-  }, [screen, focusedPane, sampleAgentRoom.name]);
+  }, [screen, focusedPane, previewThreadTitle, sampleAgentRoom.name]);
+
+  // Keep browser tab title synchronized with the active screen.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const prev = document.title;
+    const title = screen === 'chat-empty' ? 'New chat' : lipMeta.title || 'Polyphonic';
+    document.title = `${title} — Polyphonic`;
+    return () => {
+      document.title = prev;
+    };
+  }, [screen, lipMeta.title]);
+
+  // Auto-focus primary composer on desktop chat load and when opening the Observer side note.
+  useEffect(() => {
+    if (isMobile) return;
+    if (screen !== 'chat-empty' && screen !== 'chat-living-ink' && screen !== 'chat-active') return;
+    if (previewDrawer !== null) return;
+    const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    if (coarse) return;
+    const raf = window.requestAnimationFrame(() => {
+      primaryComposerRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isMobile, screen, observerWellOpen, previewDrawer]);
+
+  // Desktop keyboard shortcuts (⌘\, ⌘,, ⌘N, ⌘⇧O, ⌘⌥I, Escape, F6 region cycling).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey;
+      if (event.key === 'Escape') {
+        if (avatarOpen) {
+          event.preventDefault();
+          setAvatarOpen(false);
+          return;
+        }
+        if (observerWellOpen) {
+          event.preventDefault();
+          toggleObserverWell();
+          return;
+        }
+      }
+      if (event.key === 'F6' && !isMobile) {
+        const regions: HTMLElement[] = [];
+        const rail = document.querySelector<HTMLElement>('.poly-rail-slot[data-open="true"] .poly-rail-scroll');
+        if (rail) regions.push(rail);
+        const stage = document.getElementById('poly-main-stage');
+        if (stage) regions.push(stage);
+        const drawer = document.querySelector<HTMLElement>('.drawer[data-open="true"]');
+        if (drawer) regions.push(drawer);
+        if (regions.length > 1) {
+          event.preventDefault();
+          const activeEl = document.activeElement as HTMLElement | null;
+          const currentIdx = regions.findIndex((r) => activeEl && r.contains(activeEl));
+          const delta = event.shiftKey ? -1 : 1;
+          const nextIdx = currentIdx < 0 ? 0 : (currentIdx + delta + regions.length) % regions.length;
+          const target = regions[nextIdx];
+          if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+          target.focus();
+        }
+        return;
+      }
+      if (!mod) return;
+      const lower = event.key.toLowerCase();
+      if (lower === '\\' && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        setRailOpen((v) => !v);
+      } else if (lower === ',' && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        setScreenAndUrl('settings');
+      } else if (lower === 'n' && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        setScreenAndUrl('chat-empty');
+      } else if (lower === 'o' && event.shiftKey && !event.altKey && isChatRoute) {
+        event.preventDefault();
+        setDrawerAndUrl(previewDrawer === 'observer' ? null : 'observer');
+      } else if (lower === 'i' && event.altKey && !event.shiftKey && isChatRoute && screen !== 'chat-empty') {
+        event.preventDefault();
+        setDrawerAndUrl(previewDrawer === 'details' ? null : 'details');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [avatarOpen, observerWellOpen, isMobile, isChatRoute, screen, previewDrawer, setScreenAndUrl, setDrawerAndUrl, toggleObserverWell]);
 
   // ── Classic Isolation Preview (no `data-luca-shell`, authentic Classic rail) ──
   if (screen === 'classic-chat') {
@@ -906,13 +1398,20 @@ export default function ShellPreviewHarness() {
   }
 
   return (
+    <TooltipProvider delayDuration={500} skipDelayDuration={300}>
     <div
       className="poly-shell app-shell"
       data-desktop-shell="true"
       data-rail-open={railOpen ? 'true' : 'false'}
       data-mobile={isMobile ? 'true' : undefined}
+      data-resizing-split={isDraggingSplit ? 'true' : undefined}
     >
-      {!isMobile ? <ShellBackdrop /> : null}
+      <a href="#poly-main-stage" className="poly-skip-link">
+        Skip to conversation
+      </a>
+      <span className="sr-only" role="status" aria-live="polite">
+        {liveStatus}
+      </span>
       {!isMobile ? (
         <div className="poly-shell-shadows" aria-hidden="true">
           <div className="poly-shell-shadow-main" />
@@ -922,15 +1421,17 @@ export default function ShellPreviewHarness() {
       {/* Top Lip (36px, optical axis y = 22px) on desktop, compact companion header on phone */}
       {!isMobile ? (
         <header className="luca-lip" data-lights="none" data-rail-open={railOpen ? 'true' : 'false'}>
-          <button
-            type="button"
-            className="luca-lip-button luca-lip-toggle"
-            aria-label={railOpen ? 'Hide sidebar' : 'Show sidebar'}
-            aria-pressed={railOpen}
-            onClick={() => setRailOpen((v) => !v)}
-          >
-            <PanelLeft />
-          </button>
+          <ShellTip label={railOpen ? 'Hide sidebar' : 'Show sidebar'} shortcut="⌘\">
+            <button
+              type="button"
+              className="luca-lip-button luca-lip-toggle"
+              aria-label={railOpen ? 'Hide sidebar' : 'Show sidebar'}
+              aria-pressed={railOpen}
+              onClick={() => setRailOpen((v) => !v)}
+            >
+              <PanelLeft aria-hidden="true" />
+            </button>
+          </ShellTip>
 
           <div
             className="luca-lip-card"
@@ -941,77 +1442,111 @@ export default function ShellPreviewHarness() {
           >
             <div className="luca-lip-history">
               <button type="button" className="luca-lip-button" aria-label="Go back" disabled>
-                <ChevronLeft />
+                <ChevronLeft aria-hidden="true" />
               </button>
               <button type="button" className="luca-lip-button" aria-label="Go forward" disabled>
-                <ChevronRight />
+                <ChevronRight aria-hidden="true" />
               </button>
             </div>
 
-            <div
-              className="luca-lip-pane-span"
-              style={
-                screen === 'chat-split'
-                  ? focusedPane === 'secondary'
-                    ? { left: '50%', width: '50%' }
-                    : { left: '0%', width: '50%' }
-                  : undefined
-              }
-            >
-              <div className="luca-lip-name">
-                {lipMeta.parent ? (
-                  <>
-                    <span className="luca-lip-name__parent">{lipMeta.parent}</span>
-                    <span className="luca-lip-name__sep">/</span>
-                  </>
-                ) : null}
-                {lipMeta.title ? <span className="luca-lip-name__text">{lipMeta.title}</span> : null}
-                {lipMeta.picker ? (
-                  <ChevronDown size={13} className="luca-lip-picker-chev" style={{ marginLeft: 4, opacity: 0.65 }} />
-                ) : null}
+            {screen === 'chat-split' ? (
+              <>
+                <div
+                  className="luca-lip-pane-span"
+                  style={{ left: '0%', width: `${splitRatio}%`, pointerEvents: 'none' }}
+                >
+                  <div
+                    className="luca-lip-name"
+                    style={{ opacity: focusedPane === 'primary' ? 1 : 0.62 }}
+                  >
+                    <h1 className="luca-lip-name__text" style={{ margin: 0, font: 'inherit', color: 'inherit' }}>
+                      Luca
+                    </h1>
+                  </div>
+                </div>
+                <div
+                  className="luca-lip-pane-span"
+                  style={{ left: `${splitRatio}%`, width: `${100 - splitRatio}%`, pointerEvents: 'none' }}
+                >
+                  <div
+                    className="luca-lip-name"
+                    style={{ opacity: focusedPane === 'secondary' ? 1 : 0.62 }}
+                  >
+                    <span className="luca-lip-name__text">do octopuses dream?</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="luca-lip-pane-span">
+                <div className="luca-lip-name">
+                  {lipMeta.parent ? (
+                    <>
+                      <span className="luca-lip-name__parent">{lipMeta.parent}</span>
+                      <span className="luca-lip-name__sep">/</span>
+                    </>
+                  ) : null}
+                  {lipMeta.title ? (
+                    screen === 'chat-active' || screen === 'chat-living-ink' ? (
+                      <h1 className="luca-lip-name__text" style={{ margin: 0, font: 'inherit', color: 'inherit' }}>
+                        {lipMeta.title}
+                      </h1>
+                    ) : (
+                      <span className="luca-lip-name__text">{lipMeta.title}</span>
+                    )
+                  ) : null}
+                  {lipMeta.picker ? (
+                    <ChevronDown size={13} className="luca-lip-picker-chev" style={{ marginLeft: 4, opacity: 0.65 }} aria-hidden="true" />
+                  ) : null}
+                </div>
               </div>
+            )}
 
-              {activePlace === 'chats' ? (
-                <div className="luca-lip-actions">
+            {activePlace === 'chats' ? (
+              <div className="luca-lip-actions">
+                <ShellTip label={screen === 'chat-split' ? 'Close split view' : 'Split view'}>
                   <button
                     type="button"
                     className="luca-lip-button"
                     data-active={screen === 'chat-split' ? 'true' : undefined}
                     aria-label="Toggle split view"
-                    title="Split view"
+                    aria-pressed={screen === 'chat-split'}
                     onClick={() =>
                       setScreenAndUrl(screen === 'chat-split' ? 'chat-living-ink' : 'chat-split')
                     }
                   >
-                    <Columns2 />
+                    <Columns2 aria-hidden="true" />
                   </button>
+                </ShellTip>
+                <ShellTip label="Observer" shortcut="⌘⇧O">
                   <button
                     type="button"
                     className="luca-lip-button"
                     data-active={previewDrawer === 'observer' ? 'true' : undefined}
                     aria-expanded={previewDrawer === 'observer'}
                     aria-label="Observer"
-                    title="Observer"
                     onClick={() => setDrawerAndUrl(previewDrawer === 'observer' ? null : 'observer')}
                   >
-                    <Eye />
+                    <Eye aria-hidden="true" />
                   </button>
-                  {screen !== 'chat-empty' ? (
-                    <button
-                      type="button"
-                      className="luca-lip-button"
-                      data-active={previewDrawer === 'details' ? 'true' : undefined}
-                      aria-expanded={previewDrawer === 'details'}
-                      aria-label="Details"
-                      title="Details"
-                      onClick={() => setDrawerAndUrl(previewDrawer === 'details' ? null : 'details')}
-                    >
-                      <PanelRight />
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+                </ShellTip>
+                <ShellTip label="Details" shortcut="⌘⌥I">
+                  <button
+                    type="button"
+                    className="luca-lip-button"
+                    disabled={screen === 'chat-empty'}
+                    data-active={screen !== 'chat-empty' && previewDrawer === 'details' ? 'true' : undefined}
+                    aria-expanded={screen !== 'chat-empty' && previewDrawer === 'details'}
+                    aria-label="Details"
+                    onClick={() => {
+                      if (screen === 'chat-empty') return;
+                      setDrawerAndUrl(previewDrawer === 'details' ? null : 'details');
+                    }}
+                  >
+                    <PanelRight aria-hidden="true" />
+                  </button>
+                </ShellTip>
+              </div>
+            ) : null}
           </div>
         </header>
       ) : (
@@ -1031,7 +1566,7 @@ export default function ShellPreviewHarness() {
             zIndex: 12,
           }}
         >
-          <div style={{ position: 'absolute', left: 6, bottom: 2, display: 'inline-flex' }}>
+          <div style={{ position: 'absolute', left: 4, bottom: 2, display: 'inline-flex' }}>
             <button
               type="button"
               className="luca-lip-button poly-mobile-head-btn"
@@ -1048,17 +1583,34 @@ export default function ShellPreviewHarness() {
                 }
               }}
             >
-              <PanelLeft />
+              <PanelLeft aria-hidden="true" />
             </button>
           </div>
-          {screen === 'chat-empty' || screen === 'agent-room' ? null : (
+          {screen === 'chat-empty' || screen === 'agent-room' ? null : screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-split' ? (
+            <h1
+              style={{
+                margin: 0,
+                maxWidth: '100%',
+                padding: '0 60px',
+                fontSize: 'var(--text-reading, 1.0625rem)',
+                fontWeight: 600,
+                letterSpacing: '-0.01em',
+                color: 'hsl(var(--mn-ink))',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {lipMeta.mobileTitle ?? lipMeta.title}
+            </h1>
+          ) : (
             <div
               style={{
                 maxWidth: '100%',
-                padding: '0 64px',
-                fontSize: '0.875rem',
-                fontWeight: 560,
-                letterSpacing: '-0.006em',
+                padding: '0 60px',
+                fontSize: 'var(--text-reading, 1.0625rem)',
+                fontWeight: 600,
+                letterSpacing: '-0.01em',
                 color: 'hsl(var(--mn-ink))',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -1068,11 +1620,76 @@ export default function ShellPreviewHarness() {
               {lipMeta.mobileTitle ?? lipMeta.title}
             </div>
           )}
-          <div style={{ position: 'absolute', right: 6, bottom: 2, display: 'inline-flex' }}>
-            <button type="button" className="luca-lip-button poly-mobile-head-btn" aria-label="Settings" onClick={() => setScreenAndUrl('settings')}>
-              <Settings />
-            </button>
-          </div>
+          {isChatRoute ? (
+            <div style={{ position: 'absolute', right: 4, bottom: 2, display: 'inline-flex' }}>
+              <Popover open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="luca-lip-button poly-mobile-head-btn"
+                    aria-label="Conversation actions"
+                    aria-expanded={mobileMenuOpen}
+                  >
+                    <MoreHorizontal aria-hidden="true" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="bottom"
+                  align="end"
+                  sideOffset={6}
+                  className="poly-cmp-menu"
+                  style={{ width: 224, padding: 6 }}
+                >
+                  <button
+                    type="button"
+                    className="poly-cmp-menu__item poly-cmp-menu__item--touch"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDrawerAndUrl('observer');
+                    }}
+                  >
+                    <Eye size={16} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Observer</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="poly-cmp-menu__item poly-cmp-menu__item--touch"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      toggleObserverWell();
+                    }}
+                  >
+                    <MessagesSquare size={16} strokeWidth={1.7} aria-hidden="true" />
+                    <span>{observerWellOpen ? 'Hide side note' : 'Observer side note'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="poly-cmp-menu__item poly-cmp-menu__item--touch"
+                    disabled={screen === 'chat-empty'}
+                    onClick={() => {
+                      if (screen === 'chat-empty') return;
+                      setMobileMenuOpen(false);
+                      setDrawerAndUrl('details');
+                    }}
+                  >
+                    <PanelRight size={16} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Details</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="poly-cmp-menu__item poly-cmp-menu__item--touch"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setDrawerAndUrl('activity');
+                    }}
+                  >
+                    <Activity size={16} strokeWidth={1.7} aria-hidden="true" />
+                    <span>Activity</span>
+                  </button>
+                </PopoverContent>
+              </Popover>
+            </div>
+          ) : null}
         </header>
       )}
 
@@ -1083,103 +1700,112 @@ export default function ShellPreviewHarness() {
             <ShellMarksLayer
               selector=".luca-place[data-current='true']"
               pieceClassName="luca-mark luca-mark--place"
-              material={markMaterial}
-              watchKey={`${activePlace}:${frame}:${resolvedDark}:${portraitUnlocked}`}
+              material="plate"
+              watchKey={`${activePlace}:${resolvedDark}:${portraitUnlocked}`}
             />
             <div className="luca-places-group">
-              <button type="button" className="luca-place" aria-label="Search">
-                <Search />
-              </button>
+              <ShellTip label="Search" shortcut="⌘K" side="right">
+                <button type="button" className="luca-place" aria-label="Search">
+                  <Search aria-hidden="true" />
+                </button>
+              </ShellTip>
             </div>
             <div className="luca-places-group">
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="chats"
-                data-current={activePlace === 'chats' ? 'true' : undefined}
-                aria-label="Chats"
-                title="Chats"
-                onClick={() => setScreenAndUrl('chat-empty')}
-              >
-                <MessagesSquare />
-              </button>
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="agents"
-                data-current={activePlace === 'agents' ? 'true' : undefined}
-                aria-label="Agents"
-                title="Agents"
-                onClick={() => setScreenAndUrl('agents-roster')}
-              >
-                <Bot />
-              </button>
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="memory"
-                data-current={activePlace === 'memory' ? 'true' : undefined}
-                aria-label="Memory"
-                title="Memory"
-                onClick={() => setScreenAndUrl('mnemos-glance')}
-              >
-                <NotebookText />
-                <span className="luca-place-dot" aria-hidden="true" />
-              </button>
-              {portraitUnlocked ? (
+              <ShellTip label="Chats" side="right">
                 <button
                   type="button"
                   className="luca-place"
-                  data-mark-id="profile"
-                  data-current={activePlace === 'profile' ? 'true' : undefined}
-                  aria-label="You"
-                  title="You"
-                  onClick={() => setScreenAndUrl('profile')}
+                  data-mark-id="chats"
+                  data-current={activePlace === 'chats' ? 'true' : undefined}
+                  aria-label="Chats"
+                  onClick={() => setScreenAndUrl('chat-empty')}
                 >
-                  <User />
+                  <MessagesSquare aria-hidden="true" />
                 </button>
+              </ShellTip>
+              <ShellTip label="Agents" side="right">
+                <button
+                  type="button"
+                  className="luca-place"
+                  data-mark-id="agents"
+                  data-current={activePlace === 'agents' ? 'true' : undefined}
+                  aria-label="Agents"
+                  onClick={() => setScreenAndUrl('agents-roster')}
+                >
+                  <Bot aria-hidden="true" />
+                </button>
+              </ShellTip>
+              <ShellTip label="Memory" side="right">
+                <button
+                  type="button"
+                  className="luca-place"
+                  data-mark-id="memory"
+                  data-current={activePlace === 'memory' ? 'true' : undefined}
+                  aria-label="Memory"
+                  onClick={() => setScreenAndUrl('mnemos-glance')}
+                >
+                  <NotebookText aria-hidden="true" />
+                  <span className="luca-place-dot" aria-hidden="true" />
+                </button>
+              </ShellTip>
+              {portraitUnlocked ? (
+                <ShellTip label="You" side="right">
+                  <button
+                    type="button"
+                    className="luca-place"
+                    data-mark-id="profile"
+                    data-current={activePlace === 'profile' ? 'true' : undefined}
+                    aria-label="You"
+                    onClick={() => setScreenAndUrl('profile')}
+                  >
+                    <User aria-hidden="true" />
+                  </button>
+                </ShellTip>
               ) : null}
             </div>
             <div className="luca-places-end">
-              <button
-                type="button"
-                className="luca-place"
-                data-guide-id="rail-activity"
-                data-active={previewDrawer === 'activity' || previewDrawer === 'timeline' ? 'true' : undefined}
-                aria-expanded={previewDrawer === 'activity' || previewDrawer === 'timeline'}
-                aria-label="Activity"
-                title="Activity"
-                onClick={() =>
-                  setDrawerAndUrl(
-                    previewDrawer === 'activity' || previewDrawer === 'timeline' ? null : 'activity',
-                  )
-                }
-              >
-                <Activity />
-                <span className="luca-place-dot" />
-              </button>
-              <button
-                type="button"
-                className="luca-place"
-                data-mark-id="settings"
-                data-current={activePlace === 'settings' ? 'true' : undefined}
-                aria-label="Settings"
-                title="Settings"
-                onClick={() => setScreenAndUrl('settings')}
-              >
-                <Settings />
-              </button>
-              <div style={{ position: 'relative' }}>
+              <ShellTip label="Activity" side="right">
                 <button
                   type="button"
-                  className="luca-shell-avatar"
-                  aria-label="Account menu"
-                  aria-expanded={avatarOpen}
-                  onClick={() => setAvatarOpen((v) => !v)}
-                  title="Account & appearance"
+                  className="luca-place"
+                  data-guide-id="rail-activity"
+                  data-active={previewDrawer === 'activity' || previewDrawer === 'timeline' ? 'true' : undefined}
+                  aria-expanded={previewDrawer === 'activity' || previewDrawer === 'timeline'}
+                  aria-label="Activity"
+                  onClick={() =>
+                    setDrawerAndUrl(
+                      previewDrawer === 'activity' || previewDrawer === 'timeline' ? null : 'activity',
+                    )
+                  }
                 >
-                  R
+                  <Activity aria-hidden="true" />
+                  <span className="luca-place-dot" aria-hidden="true" />
                 </button>
+              </ShellTip>
+              <ShellTip label="Settings" shortcut="⌘," side="right">
+                <button
+                  type="button"
+                  className="luca-place"
+                  data-mark-id="settings"
+                  data-current={activePlace === 'settings' ? 'true' : undefined}
+                  aria-label="Settings"
+                  onClick={() => setScreenAndUrl('settings')}
+                >
+                  <Settings aria-hidden="true" />
+                </button>
+              </ShellTip>
+              <div style={{ position: 'relative' }}>
+                <ShellTip label="Account" side="right">
+                  <button
+                    type="button"
+                    className="luca-shell-avatar"
+                    aria-label="Account menu"
+                    aria-expanded={avatarOpen}
+                    onClick={() => setAvatarOpen((v) => !v)}
+                  >
+                    R
+                  </button>
+                </ShellTip>
                 {avatarOpen ? (
                   <div
                     role="dialog"
@@ -1190,24 +1816,20 @@ export default function ShellPreviewHarness() {
                     <div className="luca-avatar-menu__head">
                       <div className="luca-avatar-menu__email">riley@polyphonic.chat</div>
                       <div className="luca-avatar-menu__sub">
-                        {resolvedDark ? 'Black' : 'Paper'} · {frame === 'glass' ? 'Glass frame' : 'Solid frame'}
+                        {resolvedDark ? DARK_PALETTES[darkPalette].label : LIGHT_PALETTES[lightPalette].label}
                       </div>
                     </div>
                     <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('settings'); }}>
-                      <User size={15} strokeWidth={1.7} />
+                      <User size={15} strokeWidth={1.7} aria-hidden="true" />
                       <span>Account</span>
                     </button>
                     <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('profile'); }}>
-                      <Globe size={15} strokeWidth={1.7} />
+                      <Globe size={15} strokeWidth={1.7} aria-hidden="true" />
                       <span>Your portrait ({portraitUnlocked ? 'unlocked' : '11 / 25'})</span>
                     </button>
                     <button type="button" className="luca-avatar-menu__item" onClick={toggleAppearance}>
-                      {resolvedDark ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
+                      {resolvedDark ? <Sun size={15} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={15} strokeWidth={1.7} aria-hidden="true" />}
                       <span>Switch to {resolvedDark ? 'Paper' : 'Black'}</span>
-                    </button>
-                    <button type="button" className="luca-avatar-menu__item" onClick={() => setFrame(frame === 'glass' ? 'solid' : 'glass')}>
-                      <Sparkles size={15} strokeWidth={1.7} />
-                      <span>{frame === 'glass' ? 'Use solid frame' : 'Use glass backdrop'}</span>
                     </button>
                     <button
                       type="button"
@@ -1218,7 +1840,7 @@ export default function ShellPreviewHarness() {
                         setScreenAndUrl('classic-chat');
                       }}
                     >
-                      <RotateCcw size={15} strokeWidth={1.7} />
+                      <RotateCcw size={15} strokeWidth={1.7} aria-hidden="true" />
                       <span>Switch to Classic</span>
                     </button>
                   </div>
@@ -1235,122 +1857,164 @@ export default function ShellPreviewHarness() {
             <aside className="poly-rail-slot" data-open={railOpen ? 'true' : 'false'}>
               <div className="poly-rail-inner">
                 {activePlace === 'chats' ? (
-                  <div className="poly-rail-scroll">
+                  <div className="poly-rail-scroll" onKeyDown={handleRailKeyDown}>
                     <ShellMarksLayer
                       selector=".luca-rail-row[data-active='true'], .luca-rail-session[data-active='true']"
                       pieceClassName="luca-mark"
                       material="plate"
-                      watchKey={`${screen}:${projectOpen}:${animaOpen}`}
+                      watchKey={`${screen}:${lucaOpen}:${projectOpen}:${tidepoolOpen}:${animaOpen}`}
                     />
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Chats</span>
-                        <button
-                          type="button"
-                          className="luca-rail-section-add"
-                          onClick={() => setScreenAndUrl('chat-empty')}
-                          aria-label="New chat"
-                        >
-                          <Plus size={14} strokeWidth={1.75} />
-                        </button>
+                        <ShellTip label="New chat" shortcut="⌘N" side="right">
+                          <button
+                            type="button"
+                            className="luca-rail-section-add"
+                            onClick={() => setScreenAndUrl('chat-empty')}
+                            aria-label="New chat"
+                          >
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </ShellTip>
                       </div>
                       <button
                         type="button"
                         className="luca-rail-row"
                         data-mark-id="luca"
                         data-main="true"
+                        data-expanded={lucaOpen ? 'true' : undefined}
+                        aria-expanded={lucaOpen}
                         data-active={screen === 'chat-empty' || screen === 'chat-split' ? 'true' : undefined}
-                        onClick={() => setScreenAndUrl('chat-empty')}
+                        onClick={() => {
+                          if (screen === 'chat-empty') setLucaOpen((v) => !v);
+                          else setScreenAndUrl('chat-empty');
+                        }}
                       >
                         <span className="luca-rail-face">
                           <AgentDendrite residentKey="luca" size={18} group="rail" />
                         </span>
                         <span className="luca-rail-label">Luca</span>
+                        <ChevronRight className="luca-rail-chev" aria-hidden="true" />
                       </button>
-                      <button
-                        type="button"
-                        className="luca-rail-row"
-                        data-mark-id="ink"
-                        data-active={screen === 'chat-living-ink' ? 'true' : undefined}
-                        onClick={() => setScreenAndUrl('chat-living-ink')}
-                      >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
-                          Living ink study
-                        </span>
-                        <span className="luca-rail-meta">now</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="luca-rail-row"
-                        data-mark-id="t1"
-                        data-active={screen === 'chat-active' ? 'true' : undefined}
-                        onClick={() => setScreenAndUrl('chat-active')}
-                      >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
-                          Field notes — week 49
-                        </span>
-                        <span className="luca-rail-meta">11m</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="luca-rail-row"
-                        data-mark-id="t2"
-                        onClick={() => setScreenAndUrl('chat-active')}
-                      >
-                        <span className="luca-rail-label" style={{ fontSize: '0.8125rem' }}>
-                          Reading list for winter
-                        </span>
-                        <span className="luca-rail-meta">1d</span>
-                      </button>
+                      <RailFold open={lucaOpen} className="luca-rail-children">
+                        {wrapThreadContextMenu(
+                          'ink',
+                          'Living ink study',
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            data-mark-id="ink"
+                            data-active={screen === 'chat-living-ink' ? 'true' : undefined}
+                            onClick={() => setScreenAndUrl('chat-living-ink')}
+                          >
+                            <span className="luca-rail-label">Living ink study</span>
+                            <span className="luca-rail-meta">now</span>
+                          </button>,
+                        )}
+                        {wrapThreadContextMenu(
+                          't1',
+                          previewThreadTitle,
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            data-mark-id="t1"
+                            data-active={screen === 'chat-active' ? 'true' : undefined}
+                            onClick={() => setScreenAndUrl('chat-active')}
+                          >
+                            <span className="luca-rail-label">{previewThreadTitle}</span>
+                            <span className="luca-rail-meta">11m</span>
+                          </button>,
+                          () => setDrawerAndUrl('details'),
+                        )}
+                        {wrapThreadContextMenu(
+                          't2',
+                          'Reading list for winter',
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            data-mark-id="t2"
+                            onClick={() => setScreenAndUrl('chat-active')}
+                          >
+                            <span className="luca-rail-label">Reading list for winter</span>
+                            <span className="luca-rail-meta">1d</span>
+                          </button>,
+                        )}
+                      </RailFold>
                     </div>
 
-                    {/* Projects — UNTHREADED per beta.14 rail grammar, chevron right after name */}
+                    {/* Projects — fixed trailing chevron column, consistent child indent */}
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Projects</span>
-                        <button type="button" className="luca-rail-section-add" aria-label="New project">
-                          <Plus size={14} strokeWidth={1.75} />
-                        </button>
+                        <ShellTip label="New project" side="right">
+                          <button type="button" className="luca-rail-section-add" aria-label="New project">
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </ShellTip>
                       </div>
                       <button
                         type="button"
                         className="luca-rail-row"
                         data-expanded={projectOpen ? 'true' : undefined}
+                        aria-expanded={projectOpen}
                         onClick={() => setProjectOpen((v) => !v)}
                       >
                         <span className="luca-rail-face">
-                          {projectOpen ? <FolderOpen size={15} strokeWidth={1.6} /> : <Folder size={15} strokeWidth={1.6} />}
+                          {projectOpen ? <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> : <Folder size={15} strokeWidth={1.6} aria-hidden="true" />}
                         </span>
-                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Field notes</span>
-                        <ChevronRight className="luca-rail-chev" />
+                        <span className="luca-rail-label">Field notes</span>
+                        <ChevronRight className="luca-rail-chev" aria-hidden="true" />
                       </button>
                       <RailFold open={projectOpen} className="luca-rail-children">
+                        {wrapThreadContextMenu(
+                          'proj-1',
+                          'coastal ink notes',
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-split')}>
                             <span className="luca-rail-label">coastal ink notes</span>
                             <span className="luca-rail-meta">11m</span>
-                          </button>
+                          </button>,
+                        )}
+                        {wrapThreadContextMenu(
+                          'proj-2',
+                          'week 49',
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-active')}>
                             <span className="luca-rail-label">week 49</span>
                             <span className="luca-rail-meta">3h</span>
-                          </button>
+                          </button>,
+                        )}
+                        {wrapThreadContextMenu(
+                          'proj-3',
+                          'reading list',
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-active')}>
                             <span className="luca-rail-label">reading list</span>
                             <span className="luca-rail-meta">1d</span>
-                          </button>
+                          </button>,
+                        )}
                       </RailFold>
-                      <button type="button" className="luca-rail-row">
-                        <span className="luca-rail-face"><Folder size={15} strokeWidth={1.6} /></span>
-                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Tidepool</span>
-                        <ChevronRight className="luca-rail-chev" />
+                      <button
+                        type="button"
+                        className="luca-rail-row"
+                        data-expanded={tidepoolOpen ? 'true' : undefined}
+                        aria-expanded={tidepoolOpen}
+                        onClick={() => setTidepoolOpen((v) => !v)}
+                      >
+                        <span className="luca-rail-face">
+                          {tidepoolOpen ? <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> : <Folder size={15} strokeWidth={1.6} aria-hidden="true" />}
+                        </span>
+                        <span className="luca-rail-label">Tidepool</span>
+                        <ChevronRight className="luca-rail-chev" aria-hidden="true" />
                       </button>
                     </div>
 
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Groups</span>
-                        <button type="button" className="luca-rail-section-add" aria-label="New room">
-                          <Plus size={14} strokeWidth={1.75} />
-                        </button>
+                        <ShellTip label="New room" side="right">
+                          <button type="button" className="luca-rail-section-add" aria-label="New room">
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </ShellTip>
                       </div>
                       <button
                         type="button"
@@ -1359,63 +2023,66 @@ export default function ShellPreviewHarness() {
                         data-secondary={screen === 'chat-split' ? 'true' : undefined}
                         onClick={() => setScreenAndUrl('chat-split')}
                       >
-                        <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} /></span>
+                        <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} aria-hidden="true" /></span>
                         <span className="luca-rail-label">do octopuses dream?</span>
-                        <span className="luca-rail-meta" style={{ fontVariantNumeric: 'tabular-nums' }}>3</span>
+                        <span className="luca-rail-badge" aria-label="3 unread">3</span>
                       </button>
                       <button type="button" className="luca-rail-row" onClick={() => setScreenAndUrl('chat-split')}>
-                        <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} /></span>
+                        <span className="luca-rail-face"><Hash size={14.5} strokeWidth={1.65} aria-hidden="true" /></span>
                         <span className="luca-rail-label">design studio</span>
                         <span className="luca-rail-meta">2h</span>
                       </button>
                     </div>
 
-                    {/* Agents — deterministic DLA dendrite + curved 7px elbow on nested sessions */}
+                    {/* Agents — deterministic DLA dendrite + uniform child indent & fixed chevron column */}
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
                         <span>Agents</span>
-                        <button
-                          type="button"
-                          className="luca-rail-section-add"
-                          onClick={() => setScreenAndUrl('agents-roster')}
-                          aria-label="New agent"
-                        >
-                          <Plus size={14} strokeWidth={1.75} />
-                        </button>
+                        <ShellTip label="New agent" side="right">
+                          <button
+                            type="button"
+                            className="luca-rail-section-add"
+                            onClick={() => setScreenAndUrl('agents-roster')}
+                            aria-label="New agent"
+                          >
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </ShellTip>
                       </div>
                       <button
                         type="button"
                         className="luca-rail-row"
                         data-expanded={animaOpen ? 'true' : undefined}
+                        aria-expanded={animaOpen}
                         onClick={() => setAnimaOpen((v) => !v)}
                       >
                         <span className="luca-rail-face">
                           <AgentDendrite residentKey="anima" size={18} group="rail" working />
                         </span>
-                        <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Anima</span>
-                        <ChevronRight className="luca-rail-chev" />
+                        <span className="luca-rail-label">Anima</span>
+                        <ChevronRight className="luca-rail-chev" aria-hidden="true" />
                       </button>
-                      <RailFold open={animaOpen} className="luca-rail-sessions" data-threaded="true">
-                          <button
-                            type="button"
-                            className="luca-rail-session"
-                            onClick={() => {
-                              setActiveAgentId('anima');
-                              setScreenAndUrl('agent-room', { agent: 'anima' });
-                            }}
-                          >
-                            <span className="luca-rail-label">tide pools sketch</span>
-                            <span className="luca-rail-meta">4m</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="luca-rail-session"
-                            data-last=""
-                            onClick={() => setScreenAndUrl('chat-living-ink')}
-                          >
-                            <span className="luca-rail-label">quiet hour notes</span>
-                            <span className="luca-rail-meta">2h</span>
-                          </button>
+                      <RailFold open={animaOpen} className="luca-rail-children">
+                        <button
+                          type="button"
+                          className="luca-rail-session"
+                          onClick={() => {
+                            setActiveAgentId('anima');
+                            setScreenAndUrl('agent-room', { agent: 'anima' });
+                          }}
+                        >
+                          <span className="luca-rail-label">tide pools sketch</span>
+                          <span className="luca-rail-meta">4m</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="luca-rail-session"
+                          data-last=""
+                          onClick={() => setScreenAndUrl('chat-living-ink')}
+                        >
+                          <span className="luca-rail-label">quiet hour notes</span>
+                          <span className="luca-rail-meta">2h</span>
+                        </button>
                       </RailFold>
                       {['Heron', 'Kestrel', 'Wren'].map((name) => {
                         const slug = name.toLowerCase();
@@ -1447,7 +2114,7 @@ export default function ShellPreviewHarness() {
                     onSelectRoom={(nextRoom) => setScreenAndUrl(screenForMnemosRoom(nextRoom))}
                   />
                 ) : activePlace === 'agents' ? (
-                  <div className="poly-rail-scroll">
+                  <div className="poly-rail-scroll" onKeyDown={handleRailKeyDown}>
                     <ShellMarksLayer
                       selector=".luca-rail-row[data-active='true']"
                       pieceClassName="luca-mark"
@@ -1462,17 +2129,19 @@ export default function ShellPreviewHarness() {
                         data-active={screen === 'agents-roster' ? 'true' : undefined}
                         onClick={() => setScreenAndUrl('agents-roster')}
                       >
-                        <span className="luca-rail-face"><Bot size={15} strokeWidth={1.6} /></span>
+                        <span className="luca-rail-face"><Bot size={15} strokeWidth={1.6} aria-hidden="true" /></span>
                         <span className="luca-rail-label">All agents</span>
                         <span className="luca-rail-meta">{sampleRoster.length}</span>
                       </button>
                     </div>
                     <div className="luca-rail-section">
                       <div className="luca-rail-section-head">
-                        <span>Agents</span>
-                        <button type="button" className="luca-rail-section-add" aria-label="New agent">
-                          <Plus size={14} strokeWidth={1.75} />
-                        </button>
+                        <span>Residents</span>
+                        <ShellTip label="New agent" side="right">
+                          <button type="button" className="luca-rail-section-add" aria-label="New agent">
+                            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                          </button>
+                        </ShellTip>
                       </div>
                       {sampleRoster.map((item) => (
                         <button
@@ -1492,14 +2161,14 @@ export default function ShellPreviewHarness() {
                           </span>
                           <span className="luca-rail-label">{item.name}</span>
                           {item.imessageLinked ? (
-                            <span className="luca-rail-meta">iMessage</span>
+                            <span className="luca-rail-meta luca-rail-meta--text">iMessage</span>
                           ) : null}
                         </button>
                       ))}
                     </div>
                   </div>
                 ) : activePlace === 'profile' ? (
-                  <div className="poly-rail-scroll">
+                  <div className="poly-rail-scroll" onKeyDown={handleRailKeyDown}>
                     <ShellMarksLayer
                       selector=".luca-rail-row[data-active='true']"
                       pieceClassName="luca-mark"
@@ -1518,7 +2187,7 @@ export default function ShellPreviewHarness() {
                             data-mark-id={t.id}
                             data-active={t.id === 'Portrait' ? 'true' : undefined}
                           >
-                            <span className="luca-rail-face"><Icon size={14} strokeWidth={1.6} /></span>
+                            <span className="luca-rail-face"><Icon size={14} strokeWidth={1.6} aria-hidden="true" /></span>
                             <span className="luca-rail-label">{t.label}</span>
                           </button>
                         );
@@ -1526,7 +2195,7 @@ export default function ShellPreviewHarness() {
                     </div>
                   </div>
                 ) : (
-                  <div className="poly-rail-scroll">
+                  <div className="poly-rail-scroll" onKeyDown={handleRailKeyDown}>
                     <ShellMarksLayer
                       selector=".luca-rail-row[data-active='true']"
                       pieceClassName="luca-mark"
@@ -1535,7 +2204,7 @@ export default function ShellPreviewHarness() {
                     />
                     {[
                       {
-                        h: 'Account',
+                        h: 'You',
                         items: [
                           { label: 'Account', icon: User },
                           { label: 'Public profile', icon: Globe },
@@ -1581,7 +2250,7 @@ export default function ShellPreviewHarness() {
                               data-mark-id={item.label}
                               data-active={item.label === 'Appearance' ? 'true' : undefined}
                             >
-                              <span className="luca-rail-face"><Icon size={14.5} strokeWidth={1.6} /></span>
+                              <span className="luca-rail-face"><Icon size={14.5} strokeWidth={1.6} aria-hidden="true" /></span>
                               <span className="luca-rail-label">{item.label}</span>
                             </button>
                           );
@@ -1595,7 +2264,7 @@ export default function ShellPreviewHarness() {
           ) : null}
 
           {/* Main Stage */}
-          <main className="poly-stage">
+          <main id="poly-main-stage" tabIndex={-1} className="poly-stage">
             {screen === 'chat-empty' ? (
               <div
                 className="chat-view chat-view--empty flex flex-col flex-1 min-h-0 overflow-hidden"
@@ -1620,9 +2289,9 @@ export default function ShellPreviewHarness() {
                       alignItems: 'center',
                       gap: 10,
                       padding: '5px 12px',
-                      borderRadius: 999,
+                      borderRadius: 'var(--r-pill, 999px)',
                       background: 'hsl(var(--mn-raised) / 0.82)',
-                      fontSize: '0.75rem',
+                      fontSize: 'var(--text-ui, 0.8125rem)',
                       color: 'hsl(var(--mn-ink-muted))',
                     }}
                   >
@@ -1630,7 +2299,7 @@ export default function ShellPreviewHarness() {
                     <button
                       type="button"
                       onClick={() => setScreenAndUrl('classic-chat')}
-                      style={{ background: 'none', border: 0, color: 'hsl(var(--mn-ink))', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.75rem' }}
+                      style={{ background: 'none', border: 0, color: 'hsl(var(--mn-ink))', textDecoration: 'underline', cursor: 'pointer', fontSize: 'var(--text-ui, 0.8125rem)' }}
                     >
                       Switch to Classic
                     </button>
@@ -1677,111 +2346,82 @@ export default function ShellPreviewHarness() {
                       <h1
                         style={{
                           margin: 0,
-                          fontSize: isMobile ? '1.4375rem' : '1.625rem',
+                          fontSize: 'var(--text-page, 1.75rem)',
                           fontWeight: 600,
-                          letterSpacing: '-0.012em',
-                          lineHeight: isMobile ? '1.875rem' : '2rem',
+                          letterSpacing: '-0.02em',
+                          lineHeight: 1.2,
                           color: 'hsl(var(--mn-ink))',
                         }}
                       >
                         {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name}
                       </h1>
-                      <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: '1.25rem', letterSpacing: '0', color: 'hsl(var(--mn-ink-muted))' }}>
+                      <p style={{ margin: 0, fontSize: 'var(--text-ui, 0.8125rem)', lineHeight: 1.4, letterSpacing: '0', color: 'hsl(var(--mn-ink-muted))' }}>
                         {activeAgentId === 'luca' ? 'Here when you are' : 'Custom companion · Polyphonic'}
                       </p>
                     </div>
                   </div>
 
-                  {/* Frosted 46px capsule composer (beta.14 37rem measure) */}
-                  <div className="poly-composer-wrap poly-observer-dock" style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}>
-                    {renderPreviewObserverWell()}
-                    <div className="cmp-pill" data-has-leading="true">
-                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
-                        <Plus size={16} />
-                      </button>
-                      <input
-                        type="text"
-                        className="cmp-input"
-                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
-                            e.preventDefault();
-                            handleSubmitObserverWell(draft);
-                          }
-                        }}
-                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
-                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
-                      />
-                      <button
-                        type="button"
-                        className="cmp-send"
-                        disabled={!draft.trim()}
-                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send message'}
-                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
-                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <ArrowUp size={18} strokeWidth={2.05} />
-                      </button>
-                    </div>
-                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                        <button
-                          type="button"
-                          className="agent-pill"
-                          aria-pressed={observerWellOpen}
-                          data-active={observerWellOpen ? 'true' : undefined}
-                          onClick={toggleObserverWell}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
-                        >
-                          <Eye size={13} strokeWidth={1.6} /> Observer
-                        </button>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-                        <EffortControl
-                          value={effort}
-                          options={EFFORT_CHOICES}
-                          onChange={setEffort}
-                          agentLabel="Luca"
-                        />
-                        <Mic size={13} strokeWidth={1.6} />
-                        <Volume2 size={13} strokeWidth={1.6} />
-                      </span>
-                    </div>
+                  {/* Single-row frosted capsule composer (37rem measure) */}
+                  <div
+                    className="poly-composer-wrap poly-observer-dock"
+                    data-well-open={observerWellOpen ? 'true' : undefined}
+                    style={{ width: '100%', maxWidth: '37rem', flex: 'none' }}
+                  >
+                    {renderPreviewComposer({
+                      value: draft,
+                      onChange: setDraft,
+                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'Message Luca…',
+                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Message Luca',
+                      sendLabel: observerWellOpen ? 'Send to Observer' : 'Send message',
+                      onSubmit: (text) => {
+                        if (observerWellOpen) handleSubmitObserverWell(text);
+                      },
+                      includeObserverWell: true,
+                      textareaRef: primaryComposerRef,
+                      menuOpen: toolsMenuOpen,
+                      setMenuOpen: setToolsMenuOpen,
+                    })}
                   </div>
                 </div>
               </div>
             ) : screen === 'chat-living-ink' ? (
-              /* REAL Living Ink v2 + ThinkingCells + Sandpile + Phosphor Effort Control */
+              /* REAL Living Ink v2 + single ThinkingCells status row */
               <div
                 className="chat-view flex flex-col flex-1 min-h-0 overflow-hidden"
                 data-luca-top-edge=""
                 style={{ position: 'relative' }}
               >
                 <FiveLayerTopEdge />
-                  <div
-                    data-luca-timeline-viewport=""
-                    className="flex-1 overflow-y-auto"
-                    style={{ padding: isMobile ? '28px 16px 120px' : '32px 28px 124px' }}
-                  >
-                    <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 15 }}>
-                      {/* 1:1 Companion centered 44px DLA Dendrite + name pill */}
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '2px 0 0' }}>
+                <div
+                  data-luca-timeline-viewport=""
+                  className="flex-1 overflow-y-auto"
+                  style={{ padding: isMobile ? '24px 16px 120px' : '28px 28px 124px' }}
+                >
+                  <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    {/* 1:1 Companion centered 44px DLA Dendrite + calm link to Luca's room */}
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '2px 0 0' }}>
                       <AgentDendrite residentKey="luca" size={44} group="companion-head" />
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveAgentId('luca');
+                          setAgentTab('room');
+                          setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
+                        }}
                         style={{
-                          padding: '3px 11px',
-                          borderRadius: 999,
-                          background: 'hsl(var(--mn-ink) / 0.055)',
-                          fontSize: '0.78125rem',
-                          fontWeight: 560,
-                          color: 'hsl(var(--mn-ink))',
+                          background: 'transparent',
+                          border: 0,
+                          padding: '2px 6px',
+                          borderRadius: 'var(--r-chip, 6px)',
+                          fontSize: 'var(--text-ui, 0.8125rem)',
+                          fontWeight: 500,
+                          letterSpacing: '0',
+                          color: 'hsl(var(--mn-ink-muted))',
+                          cursor: 'pointer',
                         }}
                       >
                         Luca
-                      </span>
+                      </button>
                     </div>
 
                     <div className="poly-day-pill-wrap">
@@ -1790,7 +2430,7 @@ export default function ShellPreviewHarness() {
 
                     {/* User message with real `inkHeard` echo highlights */}
                     <div className="poly-msg-bubble-row poly-msg-bubble-row--user" data-message-id="ink-u1">
-                      <span className="poly-msg-time">09:04</span>
+                      <span className="poly-msg-time">9:04 AM</span>
                       <div className="poly-user-bubble luca-reading">
                         <RichBody
                           source={INK_USER_MSG_1}
@@ -1801,183 +2441,114 @@ export default function ShellPreviewHarness() {
                       </div>
                     </div>
 
-                    {/* Assistant message 1 — all 11 paints, ~ blend, hush, land, breathe */}
+                    {/* Assistant message 1 — 1:1 open text on left (no repeated sender header) */}
                     <div
                       ref={inkReplyRef}
-                      className="poly-agent-block"
+                      className="poly-agent-block poly-agent-block--direct"
                       data-message-id="ink-a1"
                     >
-                      <div className="poly-agent-head" style={{ justifyContent: 'space-between' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <span className="poly-agent-name">Luca</span>
-                          <HarnessLogo harness="claude" size={12} decorative />
-                          <span className="poly-msg-time" style={{ marginLeft: 4 }}>09:04</span>
-                        </span>
-                        <button
-                          type="button"
-                          className="poly-ink-hover-action"
-                          onClick={() => replayLivingInk('ink-a1')}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            background: 'transparent',
-                            border: 0,
-                            padding: '2px 6px',
-                            borderRadius: 6,
-                            fontSize: '0.6875rem',
-                            color: 'hsl(var(--mn-ink-faint))',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <RotateCcw size={11} />
-                          <span>Replay ink</span>
-                        </button>
-                      </div>
                       <div className="poly-agent-prose luca-reading">
                         <RichBody source={INK_ASSISTANT_MSG_1} messageId="ink-a1" livingInk />
                       </div>
-                    </div>
-
-                    {/* Assistant message 2 — wet gloss + live dry toggle */}
-                    <div
-                      className="poly-agent-block"
-                      data-message-id="ink-a2"
-                      data-ink-answered={wetAnswered ? 'true' : undefined}
-                    >
-                      <div className="poly-agent-head" style={{ justifyContent: 'space-between' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                          <span className="poly-agent-name">Luca</span>
-                          <HarnessLogo harness="claude" size={12} decorative />
-                          <span className="poly-msg-time" style={{ marginLeft: 4 }}>09:05</span>
-                        </span>
+                      <div className="msg-actions">
                         <button
                           type="button"
-                          className="poly-ink-hover-action"
-                          data-testid="toggle-wet-dry-btn"
-                          onClick={() => setWetAnswered((v) => !v)}
-                          style={{
-                            background: 'transparent',
-                            border: 0,
-                            padding: '2px 6px',
-                            borderRadius: 6,
-                            fontSize: '0.6875rem',
-                            color: 'hsl(var(--mn-ink-faint))',
-                            cursor: 'pointer',
-                          }}
+                          className="msg-trace-button"
+                          onClick={() => handleCopyPreviewTurn('ink-a1')}
                         >
-                          {wetAnswered ? 'Wet again' : 'Answer: let it dry'}
+                          {copiedTurn === 'ink-a1' ? <Check size={12} strokeWidth={1.7} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.7} aria-hidden="true" />}
+                          <span>{copiedTurn === 'ink-a1' ? 'Copied' : 'Copy'}</span>
                         </button>
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          onClick={() => replayLivingInk('ink-a1')}
+                        >
+                          <RotateCcw size={12} strokeWidth={1.7} aria-hidden="true" />
+                          <span>Replay ink</span>
+                        </button>
+                        <span className="poly-msg-time" style={{ marginLeft: 'auto' }}>9:04 AM</span>
                       </div>
+                    </div>
+
+                    {/* Assistant message 2 — wet gloss + live dry toggle in quiet footer actions */}
+                    <div
+                      className="poly-agent-block poly-agent-block--direct"
+                      data-message-id="ink-a2"
+                      data-latest={!wetAnswered ? 'true' : undefined}
+                      data-ink-answered={wetAnswered ? 'true' : undefined}
+                    >
                       <div className="poly-agent-prose luca-reading">
                         <RichBody source={INK_ASSISTANT_MSG_2} messageId="ink-a2" livingInk />
+                      </div>
+                      <div className="msg-actions">
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          onClick={() => handleCopyPreviewTurn('ink-a2')}
+                        >
+                          {copiedTurn === 'ink-a2' ? <Check size={12} strokeWidth={1.7} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.7} aria-hidden="true" />}
+                          <span>{copiedTurn === 'ink-a2' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          data-testid="toggle-wet-dry-btn"
+                          onClick={() => setWetAnswered((v) => !v)}
+                        >
+                          <span>{wetAnswered ? 'Wet again' : 'Answer: let it dry'}</span>
+                        </button>
+                        <span className="poly-msg-time" style={{ marginLeft: 'auto' }}>9:05 AM</span>
                       </div>
                     </div>
 
                     {wetAnswered ? (
                       <div className="poly-msg-bubble-row poly-msg-bubble-row--user" data-message-id="ink-u2">
-                        <span className="poly-msg-time">09:06</span>
+                        <span className="poly-msg-time">9:06 AM</span>
                         <div className="poly-user-bubble luca-reading">
                           Keep the margin quiet — let it dry.
                         </div>
                       </div>
                     ) : null}
 
-                    {/* Live ThinkingCells metaball liquid + Sandpile activity medallion */}
+                    {/* Single active status row */}
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
+                        gap: 8,
                         paddingTop: 4,
                         color: 'hsl(var(--mn-ink-faint))',
-                        fontSize: '0.8125rem',
+                        fontSize: 'var(--text-ui, 0.8125rem)',
+                        letterSpacing: '0',
                       }}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                        <ThinkingCells />
-                        <span>Weighing tone across light and dark…</span>
-                      </span>
-                      <span
-                        title="Sandpile background activity"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.75rem' }}
-                      >
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            borderRadius: 999,
-                            padding: 0,
-                            background: resolvedDark ? 'rgb(255 255 255 / 0.04)' : 'transparent',
-                          }}
-                        >
-                          <SandpileActivityIndicator seed="luca-ink-study" size={20} palette="auto" active />
-                        </span>
-                        <span>Quiet upkeep</span>
-                      </span>
+                      <ThinkingCells />
+                      <span>Weighing tone across light and dark…</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="poly-composer-veil">
                   <FiveLayerBottomEdge />
-                  <div className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock">
-                    {renderPreviewObserverWell()}
-                    <div className="cmp-pill" data-has-leading="true">
-                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools">
-                        <Plus size={16} />
-                      </button>
-                      <input
-                        type="text"
-                        className="cmp-input"
-                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
-                            e.preventDefault();
-                            handleSubmitObserverWell(draft);
-                          }
-                        }}
-                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
-                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
-                      />
-                      <button
-                        type="button"
-                        className="cmp-send"
-                        disabled={!draft.trim()}
-                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send'}
-                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
-                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <ArrowUp size={18} strokeWidth={2.05} />
-                      </button>
-                    </div>
-                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                        <button
-                          type="button"
-                          className="agent-pill"
-                          aria-pressed={observerWellOpen}
-                          data-active={observerWellOpen ? 'true' : undefined}
-                          onClick={toggleObserverWell}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
-                        >
-                          <Eye size={13} strokeWidth={1.6} /> Observer
-                        </button>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-                        <EffortControl
-                          value={effort}
-                          options={EFFORT_CHOICES}
-                          onChange={setEffort}
-                          agentLabel="Luca"
-                        />
-                        <Mic size={13} strokeWidth={1.6} />
-                        <Volume2 size={13} strokeWidth={1.6} />
-                      </span>
-                    </div>
+                  <div
+                    className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock"
+                    data-well-open={observerWellOpen ? 'true' : undefined}
+                  >
+                    {renderPreviewComposer({
+                      value: draft,
+                      onChange: setDraft,
+                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'Message Luca…',
+                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Message Luca',
+                      sendLabel: observerWellOpen ? 'Send to Observer' : 'Send',
+                      onSubmit: (text) => {
+                        if (observerWellOpen) handleSubmitObserverWell(text);
+                      },
+                      includeObserverWell: true,
+                      textareaRef: primaryComposerRef,
+                      menuOpen: toolsMenuOpen,
+                      setMenuOpen: setToolsMenuOpen,
+                    })}
                   </div>
                 </div>
               </div>
@@ -1991,21 +2562,17 @@ export default function ShellPreviewHarness() {
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '14px 16px 110px' : '24px 28px 120px' }}
+                  style={{ padding: isMobile ? '14px 16px 110px' : '24px 28px 124px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 18 : 22 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                     <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
-                      <span className="poly-msg-time">10:14</span>
+                      <span className="poly-msg-time">10:14 AM</span>
                       <div className="poly-user-bubble luca-reading">
                         For the essay: can the room find out if octopuses dream? Real sources only.
                       </div>
                     </div>
-                    <div className="poly-agent-block">
-                      <div className="poly-agent-head">
-                        <span className="poly-agent-name">Luca</span>
-                        <HarnessLogo harness="claude" size={12} decorative />
-                      </div>
+                    <div className="poly-agent-block poly-agent-block--direct">
                       <div className="poly-agent-prose luca-reading">
                         <p>
                           Anima, Heron, and Kestrel pulled the literature together. I’ll keep only what holds up under peer review.
@@ -2018,12 +2585,9 @@ export default function ShellPreviewHarness() {
                         <button
                           type="button"
                           className="msg-trace-button"
-                          onClick={() => {
-                            setCopiedTurn('turn-1');
-                            window.setTimeout(() => setCopiedTurn(null), 1500);
-                          }}
+                          onClick={() => handleCopyPreviewTurn('turn-1')}
                         >
-                          {copiedTurn === 'turn-1' ? <Check size={12} strokeWidth={1.7} /> : <Copy size={12} strokeWidth={1.7} />}
+                          {copiedTurn === 'turn-1' ? <Check size={12} strokeWidth={1.7} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.7} aria-hidden="true" />}
                           <span>{copiedTurn === 'turn-1' ? 'Copied' : 'Copy'}</span>
                         </button>
                         <button
@@ -2041,22 +2605,18 @@ export default function ShellPreviewHarness() {
                             }
                           }}
                         >
-                          <Activity size={12} strokeWidth={1.7} />
+                          <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
                           <span>Trace</span>
                         </button>
                       </div>
                     </div>
                     <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
-                      <span className="poly-msg-time">10:16</span>
+                      <span className="poly-msg-time">10:16 AM</span>
                       <div className="poly-user-bubble luca-reading">
                         Save the Nature citation to Field notes and open the group room beside this chat.
                       </div>
                     </div>
-                    <div className="poly-agent-block" data-latest="true">
-                      <div className="poly-agent-head">
-                        <span className="poly-agent-name">Luca</span>
-                        <HarnessLogo harness="claude" size={12} decorative />
-                      </div>
+                    <div className="poly-agent-block poly-agent-block--direct" data-latest="true">
                       <div className="poly-agent-prose luca-reading">
                         <p>
                           Saved. Nobody can confirm subjective dreaming yet, though the wake-like neural replay is the closest evidence so far. They’re still debating what happens between turns in the room.
@@ -2066,12 +2626,9 @@ export default function ShellPreviewHarness() {
                         <button
                           type="button"
                           className="msg-trace-button"
-                          onClick={() => {
-                            setCopiedTurn('turn-2');
-                            window.setTimeout(() => setCopiedTurn(null), 1500);
-                          }}
+                          onClick={() => handleCopyPreviewTurn('turn-2')}
                         >
-                          {copiedTurn === 'turn-2' ? <Check size={12} strokeWidth={1.7} /> : <Copy size={12} strokeWidth={1.7} />}
+                          {copiedTurn === 'turn-2' ? <Check size={12} strokeWidth={1.7} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.7} aria-hidden="true" />}
                           <span>{copiedTurn === 'turn-2' ? 'Copied' : 'Copy'}</span>
                         </button>
                         <button
@@ -2089,7 +2646,7 @@ export default function ShellPreviewHarness() {
                             }
                           }}
                         >
-                          <Activity size={12} strokeWidth={1.7} />
+                          <Activity size={12} strokeWidth={1.7} aria-hidden="true" />
                           <span>Trace</span>
                         </button>
                       </div>
@@ -2098,78 +2655,38 @@ export default function ShellPreviewHarness() {
                 </div>
                 <div className="poly-composer-veil">
                   <FiveLayerBottomEdge />
-                  <div className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock">
-                    {renderPreviewObserverWell()}
-                    <div className="cmp-pill" data-has-leading="true">
-                      <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach or tools"><Plus size={16} /></button>
-                      <input
-                        type="text"
-                        className="cmp-input"
-                        aria-label={observerWellOpen ? 'Ask the Observer' : 'Message Luca'}
-                        value={draft}
-                        onChange={(e) => setDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && observerWellOpen && draft.trim()) {
-                            e.preventDefault();
-                            handleSubmitObserverWell(draft);
-                          }
-                        }}
-                        placeholder={observerWellOpen ? 'Ask the Observer…' : 'Message Luca…'}
-                        style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%' }}
-                      />
-                      <button
-                        type="button"
-                        className="cmp-send"
-                        disabled={!draft.trim()}
-                        aria-label={observerWellOpen ? 'Send to Observer' : 'Send'}
-                        onClick={() => observerWellOpen && handleSubmitObserverWell(draft)}
-                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                      >
-                        <ArrowUp size={18} strokeWidth={2.05} />
-                      </button>
-                    </div>
-                    <div className="poly-composer-microbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 12px 0', fontSize: '0.75rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                        <button
-                          type="button"
-                          className="agent-pill"
-                          aria-pressed={observerWellOpen}
-                          data-active={observerWellOpen ? 'true' : undefined}
-                          onClick={toggleObserverWell}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginLeft: -8 }}
-                        >
-                          <Eye size={13} strokeWidth={1.6} /> Observer
-                        </button>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={12} strokeWidth={1.6} /></span>
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-                        <EffortControl
-                          value={effort}
-                          options={EFFORT_CHOICES}
-                          onChange={setEffort}
-                          agentLabel="Luca"
-                        />
-                        <Mic size={13} strokeWidth={1.6} />
-                        <Volume2 size={13} strokeWidth={1.6} />
-                      </span>
-                    </div>
+                  <div
+                    className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock"
+                    data-well-open={observerWellOpen ? 'true' : undefined}
+                  >
+                    {renderPreviewComposer({
+                      value: draft,
+                      onChange: setDraft,
+                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'Message Luca…',
+                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Message Luca',
+                      sendLabel: observerWellOpen ? 'Send to Observer' : 'Send',
+                      onSubmit: (text) => {
+                        if (observerWellOpen) handleSubmitObserverWell(text);
+                      },
+                      includeObserverWell: true,
+                      textareaRef: primaryComposerRef,
+                      menuOpen: toolsMenuOpen,
+                      setMenuOpen: setToolsMenuOpen,
+                    })}
                   </div>
                 </div>
               </div>
             ) : screen === 'chat-split' ? (
-              <div className="poly-split-grid">
+              <div ref={splitGridRef} className="poly-split-grid">
                 <div
                   className="poly-split-pane"
-                  style={{ flex: '0 0 50%', position: 'relative' }}
+                  style={{ flex: `0 0 ${splitRatio}%`, minWidth: 0, position: 'relative' }}
                   data-focused={focusedPane === 'primary' ? 'true' : undefined}
                   data-luca-top-edge=""
                   onClick={() => setFocusedPane('primary')}
                 >
                   <FiveLayerTopEdge />
-                  {focusedPane !== 'primary' ? (
-                    <div className="poly-split-pane-label">Luca</div>
-                  ) : null}
-                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 118 }}>
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 112 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                       <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
@@ -2177,62 +2694,59 @@ export default function ShellPreviewHarness() {
                           For the essay: can the room find out if octopuses dream? Real sources only.
                         </div>
                       </div>
-                      <div className="poly-agent-block">
-                        <div className="poly-agent-head">
-                          <span className="poly-agent-name">Luca</span>
-                          <HarnessLogo harness="claude" size={12} decorative />
-                        </div>
+                      <div className="poly-agent-block poly-agent-block--direct">
                         <div className="poly-agent-prose luca-reading">
                           Claude Code, Codex, Kimi and Grok are on it. I’ll bring you what holds up.
                         </div>
                       </div>
-                      <div className="poly-agent-block">
-                        <div className="poly-agent-head">
-                          <span className="poly-agent-name">Luca</span>
-                          <HarnessLogo harness="claude" size={12} decorative />
-                        </div>
+                      <div className="poly-agent-block poly-agent-block--direct">
                         <div className="poly-agent-prose luca-reading">
-                          Two sources hold up: a 2023 sleep study in <em>Nature</em>, and a film of an octopus named Heidi. Nobody can say yet whether it’s dreaming. They also started on a question of their own. I’m letting them finish.
+                          Two sources hold up: a 2023 sleep study in <em>Nature</em>, and a film of an octopus named Heidi. Nobody can say yet whether dreaming happens there. They also started on a question of their own. I’m letting them finish.
                         </div>
                       </div>
                     </div>
                   </div>
                   <div className="poly-composer-veil" style={{ padding: '0 24px 12px' }}>
                     <FiveLayerBottomEdge />
-                    <div className="poly-composer-veil__inner">
-                      <div className="cmp-pill" data-has-leading="true">
-                        <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
-                        <input type="text" className="cmp-input" aria-label="Message Luca" placeholder="Message Luca…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
-                        <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><ArrowUp size={18} strokeWidth={2.05} /></button>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
-                          <Mic size={12.5} strokeWidth={1.6} />
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Modes <ChevronDown size={11.5} strokeWidth={1.6} /></span>
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
-                      </div>
+                    <div className="poly-composer-veil__inner poly-composer-wrap">
+                      {renderPreviewComposer({
+                        value: splitLeftDraft,
+                        onChange: setSplitLeftDraft,
+                        placeholder: 'Message Luca…',
+                        ariaLabel: 'Message Luca',
+                        sendLabel: 'Send message to Luca',
+                        textareaRef: splitLeftComposerRef,
+                        menuOpen: splitLeftToolsOpen,
+                        setMenuOpen: setSplitLeftToolsOpen,
+                      })}
                     </div>
                   </div>
                 </div>
 
                 <div
                   className="poly-split-divider"
-                  style={{ width: 1, flex: 'none', background: 'hsl(var(--mn-ink) / 0.1)' }}
+                  role="separator"
+                  aria-label="Resize split panes"
+                  aria-orientation="vertical"
+                  aria-valuemin={28}
+                  aria-valuemax={72}
+                  aria-valuenow={Math.round(splitRatio)}
+                  tabIndex={0}
+                  data-dragging={isDraggingSplit ? 'true' : undefined}
+                  onPointerDown={handleSplitPointerDown}
+                  onKeyDown={handleSplitDividerKeyDown}
+                  onDoubleClick={() => setSplitRatio(50)}
                 />
 
                 <div
                   className="poly-split-pane poly-split-pane--secondary"
-                  style={{ flex: '1 1 50%', position: 'relative' }}
+                  style={{ flex: '1 1 0%', minWidth: 0, position: 'relative' }}
                   data-focused={focusedPane === 'secondary' ? 'true' : undefined}
                   data-luca-top-edge=""
                   onClick={() => setFocusedPane('secondary')}
                 >
                   <FiveLayerTopEdge />
-                  {focusedPane !== 'secondary' ? (
-                    <div className="poly-split-pane-label">do octopuses dream?</div>
-                  ) : null}
-                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 118 }}>
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 112 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                       {(
@@ -2244,34 +2758,45 @@ export default function ShellPreviewHarness() {
                           { a: 'Grok', h: 'grok', text: 'If we did that. Ran the day back with nobody asking.' },
                           { a: 'Kimi Code', h: 'kimi', text: 'I’ve never been able to check what happens between turns. There’s nothing to look at from in here.' },
                         ] as const
-                      ).map((row, idx) => (
-                        <div key={idx} className="poly-agent-block">
-                          <div className="poly-agent-head">
-                            <span className="poly-agent-name">{row.a}</span>
-                            <HarnessLogo harness={row.h} size={12} decorative />
+                      ).map((row, idx) => {
+                        const dotPalette = resolvedDark ? GROUP_SPEAKER_DOT_DARK : GROUP_SPEAKER_DOT_LIGHT;
+                        return (
+                          <div key={idx} className="poly-agent-block">
+                            <div className="poly-agent-head">
+                              <span
+                                className="poly-speaker-dot"
+                                aria-hidden="true"
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: '50%',
+                                  flex: 'none',
+                                  background: dotPalette[row.h] ?? dotPalette.claude,
+                                }}
+                              />
+                              <span className="poly-agent-name">{row.a}</span>
+                              <HarnessLogo harness={row.h} size={12} decorative />
+                            </div>
+                            <div className="poly-agent-prose luca-reading">{row.text}</div>
                           </div>
-                          <div className="poly-agent-prose luca-reading">{row.text}</div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                   <div className="poly-composer-veil" style={{ padding: '0 24px 12px' }}>
                     <FiveLayerBottomEdge />
-                    <div className="poly-composer-veil__inner">
-                      <div className="cmp-pill" data-has-leading="true">
-                        <button type="button" className="luca-lip-button cmp-lead" style={{ width: 32, height: 32, borderRadius: 999 }} aria-label="Attach"><Plus size={16} /></button>
-                        <input type="text" className="cmp-input" aria-label="Message room" placeholder="Message room…" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
-                        <button type="button" className="cmp-send" disabled aria-label="Send" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <ArrowUp size={18} strokeWidth={2.05} />
-                        </button>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '7px 12px 2px', fontSize: '0.71875rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 11 }}>
-                          <Mic size={12.5} strokeWidth={1.6} />
-                          <span>3 minds listening</span>
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>Thinking <ChevronDown size={11.5} strokeWidth={1.6} /></span>
-                      </div>
+                    <div className="poly-composer-veil__inner poly-composer-wrap">
+                      {renderPreviewComposer({
+                        value: splitRightDraft,
+                        onChange: setSplitRightDraft,
+                        placeholder: 'Message room…',
+                        ariaLabel: 'Message room',
+                        sendLabel: 'Send message to room',
+                        textareaRef: splitRightComposerRef,
+                        menuOpen: splitRightToolsOpen,
+                        setMenuOpen: setSplitRightToolsOpen,
+                        agentLabel: 'Room',
+                      })}
                     </div>
                   </div>
                 </div>
@@ -2337,40 +2862,39 @@ export default function ShellPreviewHarness() {
                   </div>
                   {!portraitUnlocked ? (
                     <div className="luca-place-plate" style={{ padding: '24px 26px', gap: 14 }}>
-                      <div style={{ fontSize: '0.9375rem', fontWeight: 560, color: 'hsl(var(--mn-ink))' }}>
+                      <div style={{ fontSize: 'var(--text-reading, 1rem)', fontWeight: 500, color: 'hsl(var(--mn-ink))' }}>
                         Still gathering material
                       </div>
-                      <p style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.6, color: 'hsl(var(--mn-ink-muted))', maxWidth: '54ch' }}>
+                      <p style={{ margin: 0, fontSize: 'var(--text-ui, 0.8125rem)', lineHeight: 1.6, color: 'hsl(var(--mn-ink-muted))', maxWidth: '54ch' }}>
                         Your portrait stays out of the way until Luca has real conversations to reflect back — 25 kept memories, or an imported chat archive.
                       </p>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 360 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))', fontVariantNumeric: 'tabular-nums' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-meta, 0.6875rem)', color: 'hsl(var(--mn-ink-faint))', fontVariantNumeric: 'tabular-nums' }}>
                           <span>11 / 25 memories</span>
                           <span>44%</span>
                         </div>
-                        <div style={{ height: 5, borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.08)', overflow: 'hidden' }}>
-                          <div style={{ width: '44%', height: '100%', borderRadius: 999, background: 'hsl(var(--mn-ink) / 0.62)' }} />
+                        <div style={{ height: 5, borderRadius: 'var(--r-pill, 999px)', background: 'hsl(var(--mn-ink) / 0.08)', overflow: 'hidden' }}>
+                          <div style={{ width: '44%', height: '100%', borderRadius: 'var(--r-pill, 999px)', background: 'hsl(var(--mn-ink) / 0.62)' }} />
                         </div>
                       </div>
                     </div>
                   ) : (
                     <div className="luca-place-plate" style={{ padding: '22px 24px' }}>
-                      <p className="luca-reading" style={{ margin: 0, fontSize: '0.96875rem', lineHeight: 1.68, color: 'hsl(var(--mn-ink) / 0.9)', maxWidth: '62ch' }}>
-                        You build quiet, exacting instruments where sophisticated engineering feels as natural as light hitting paper or glass. You judge work by real rendered presence rather than theory, and you return again and again to restraint, continuity, and honest companionship.
+                      <p className="luca-reading" style={{ margin: 0, fontSize: 'var(--text-reading, 1rem)', lineHeight: 1.68, color: 'hsl(var(--mn-ink) / 0.9)', maxWidth: '62ch' }}>
+                        You build quiet, exacting instruments where sophisticated engineering feels as natural as light hitting paper. You judge work by real rendered presence rather than theory, and you return again and again to restraint, continuity, and honest companionship.
                       </p>
                     </div>
                   )}
                 </div>
               </div>
             ) : (
-              /* Settings → Appearance preview (with Interface switcher + Empty stage backdrop picker) */
+              /* Settings → Appearance preview (Interface switcher, Mode, Empty stage backdrop, Palettes) */
               <div className="flex-1 overflow-y-auto">
                 <div className="luca-place-page">
                   <div className="luca-place-page-head">
-                    <div className="luca-place-face-tile"><Settings size={19} strokeWidth={1.65} /></div>
+                    <div className="luca-place-face-tile"><Settings size={19} strokeWidth={1.65} aria-hidden="true" /></div>
                     <div>
                       <h1 className="luca-place-title">Appearance</h1>
-                      <p className="luca-place-sub">Interface version, mode, outer frame material, empty stage backdrop, and palettes.</p>
                     </div>
                   </div>
 
@@ -2378,111 +2902,141 @@ export default function ShellPreviewHarness() {
                   <div className="luca-place-plate" style={{ padding: '6px 14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap' }}>
                       <div>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Interface version</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Switch between the new desktop shell and Classic anytime</div>
+                        <div style={{ fontSize: 'var(--text-ui, 0.8125rem)', fontWeight: 500, letterSpacing: '0' }}>Interface version</div>
+                        <div style={{ fontSize: 'var(--text-meta, 0.6875rem)', color: 'hsl(var(--mn-ink-faint))', letterSpacing: '0' }}>Switch between the new shell and Classic anytime.</div>
                       </div>
-                      <SegTrack>
-                        {([['desktop', 'New'], ['classic', 'Classic']] as Array<[ShellVersion, string]>).map(([id, label]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            className="poly-seg-btn"
-                            aria-pressed={id === 'desktop'}
-                            onClick={() => handleShellSwitch(id)}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                      <SegTrack aria-label="Interface version">
+                        {([['desktop', 'New'], ['classic', 'Classic']] as Array<[ShellVersion, string]>).map(([id, label]) => {
+                          const active = id === 'desktop';
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              tabIndex={active ? 0 : -1}
+                              className="poly-seg-btn"
+                              onClick={() => handleShellSwitch(id)}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
                       </SegTrack>
                     </div>
                   </div>
 
-                  <div className="luca-place-section-label">Mode & frame</div>
+                  <div className="luca-place-section-label">Mode</div>
                   <div className="luca-place-plate" style={{ padding: '6px 14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap', borderBottom: '0.5px solid var(--luca-plate-rule)' }}>
                       <div>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Mode</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Black by night, Paper by day</div>
+                        <div style={{ fontSize: 'var(--text-ui, 0.8125rem)', fontWeight: 500, letterSpacing: '0' }}>Appearance</div>
+                        <div style={{ fontSize: 'var(--text-meta, 0.6875rem)', color: 'hsl(var(--mn-ink-faint))', letterSpacing: '0' }}>Black by night, Paper by day.</div>
                       </div>
-                      <SegTrack>
-                        {(['system', 'light', 'dark'] as AppearanceMode[]).map((m) => (
-                          <button key={m} type="button" className="poly-seg-btn" aria-pressed={mode === m} onClick={() => setMode(m)} style={{ textTransform: 'capitalize' }}>
-                            {m}
-                          </button>
-                        ))}
-                      </SegTrack>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap', borderBottom: '0.5px solid var(--luca-plate-rule)' }}>
-                      <div>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Frame</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>
-                          {frame === 'glass' ? 'Translucent glass L-frame over a drifting horizon' : resolvedDark ? 'Solid black frame' : 'Solid paper frame'}
-                        </div>
-                      </div>
-                      <SegTrack>
-                        {([['solid', resolvedDark ? 'Black' : 'Paper'], ['glass', 'Glass']] as Array<[FrameMaterial, string]>).map(([id, label]) => (
-                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={frame === id} onClick={() => setFrame(id)}>
-                            {label}
-                          </button>
-                        ))}
+                      <SegTrack aria-label="Appearance mode">
+                        {(['system', 'light', 'dark'] as AppearanceMode[]).map((m) => {
+                          const active = mode === m;
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              tabIndex={active ? 0 : -1}
+                              className="poly-seg-btn"
+                              onClick={() => setMode(m)}
+                              style={{ textTransform: 'capitalize' }}
+                            >
+                              {m}
+                            </button>
+                          );
+                        })}
                       </SegTrack>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty stage backdrop</div>
-                        <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Smoked-crystal optical horizon behind empty chat</div>
+                        <div style={{ fontSize: 'var(--text-ui, 0.8125rem)', fontWeight: 500, letterSpacing: '0' }}>New chat backdrop</div>
+                        <div style={{ fontSize: 'var(--text-meta, 0.6875rem)', color: 'hsl(var(--mn-ink-faint))', letterSpacing: '0' }}>A soft horizon behind a new chat.</div>
                       </div>
-                      <SegTrack style={{ flex: 'none' }}>
-                        {([['horizon', 'Horizon'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => (
-                          <button key={id} type="button" className="poly-seg-btn" aria-pressed={effectiveStageBg === id} onClick={() => setEmptyStageBg(id)}>
-                            {label}
-                          </button>
-                        ))}
+                      <SegTrack aria-label="New chat backdrop" style={{ flex: 'none' }}>
+                        {([['horizon', 'Horizon'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => {
+                          const active = effectiveStageBg === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              tabIndex={active ? 0 : -1}
+                              className="poly-seg-btn"
+                              onClick={() => setEmptyStageBg(id)}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
                       </SegTrack>
                     </div>
                   </div>
 
-                  {frame === 'glass' ? (
-                    <>
-                      <div className="luca-place-section-label">Glass backdrop</div>
-                      <div className="poly-backdrop-grid">
-                        {GLASS_BACKDROPS.map((b) => (
-                          <button key={b.id} type="button" className="poly-backdrop-chip" aria-pressed={backdrop === b.id} onClick={() => setBackdrop(b.id)}>
-                            <div className="poly-backdrop-swatch" style={{ background: b.swatch }} />
-                            <span className="poly-palette-label">{b.label}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : null}
-
                   <div className="luca-place-section-label">Palettes</div>
-                  <div className={`poly-palette-grid${mode !== 'system' && !resolvedDark ? ' poly-palette-grid--3' : ''}`}>
+                  <div
+                    role="radiogroup"
+                    aria-label="Color palette"
+                    className={`poly-palette-grid${mode !== 'system' && !resolvedDark ? ' poly-palette-grid--3' : ''}`}
+                  >
                     {mode === 'system'
                       ? PAIRED_THEMES.map((pair) => {
                           const d = DARK_PALETTES[pair.dark].preview;
                           const l = LIGHT_PALETTES[pair.light].preview;
                           const active = darkPalette === pair.dark && lightPalette === pair.light;
                           return (
-                            <button key={pair.id} type="button" className="poly-palette-tile" aria-pressed={active} onClick={() => setPairedTheme(pair.dark, pair.light)}>
+                            <button
+                              key={pair.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              className="poly-palette-tile"
+                              onClick={() => setPairedTheme(pair.dark, pair.light)}
+                            >
                               <MiniCardPreview frame={d.frame} card={d.card} ink={d.ink} muted={d.muted} split={l} />
                               <span className="poly-palette-label">{pair.label}</span>
                             </button>
                           );
                         })
                       : resolvedDark
-                        ? Object.values(DARK_PALETTES).map((p) => (
-                            <button key={p.id} type="button" className="poly-palette-tile" aria-pressed={darkPalette === p.id} onClick={() => setDarkPalette(p.id as DarkPaletteId)}>
-                              <MiniCardPreview {...p.preview} />
-                              <span className="poly-palette-label">{p.label}</span>
-                            </button>
-                          ))
-                        : Object.values(LIGHT_PALETTES).map((p) => (
-                            <button key={p.id} type="button" className="poly-palette-tile" aria-pressed={lightPalette === p.id} onClick={() => setLightPalette(p.id as LightPaletteId)}>
-                              <MiniCardPreview {...p.preview} />
-                              <span className="poly-palette-label">{p.label}</span>
-                            </button>
-                          ))}
+                        ? Object.values(DARK_PALETTES).map((p) => {
+                            const active = darkPalette === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                className="poly-palette-tile"
+                                onClick={() => setDarkPalette(p.id as DarkPaletteId)}
+                              >
+                                <MiniCardPreview {...p.preview} />
+                                <span className="poly-palette-label">{p.label}</span>
+                              </button>
+                            );
+                          })
+                        : Object.values(LIGHT_PALETTES).map((p) => {
+                            const active = lightPalette === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                className="poly-palette-tile"
+                                onClick={() => setLightPalette(p.id as LightPaletteId)}
+                              >
+                                <MiniCardPreview {...p.preview} />
+                                <span className="poly-palette-label">{p.label}</span>
+                              </button>
+                            );
+                          })}
                   </div>
                 </div>
               </div>
@@ -2614,5 +3168,6 @@ export default function ShellPreviewHarness() {
 
       {isMobile ? <MobileNavDrawer /> : null}
     </div>
+    </TooltipProvider>
   );
 }

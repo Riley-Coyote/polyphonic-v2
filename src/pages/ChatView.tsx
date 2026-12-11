@@ -32,8 +32,20 @@ import CouncilPanel from '@/components/messages/CouncilPanel';
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
-import { Columns2, Eye, PanelRight } from 'lucide-react';
-import { useShellStore } from '@/stores/shellStore';
+import { Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { formatShortcut, useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
@@ -326,15 +338,12 @@ function ThinkingBlock({
         {/* Shimmer label */}
         <span className="thinking-label">{customLabel || thinkingLabel(state)}</span>
 
-        {/* Duration timer */}
-        {duration != null && duration > 0 && (
-          <span className="thinking-timer">{Math.round(duration)}s</span>
-        )}
-
-        {/* Token estimate (complete only) */}
-        {state === 'complete' && content && (
+        {/* Single status figure (token estimate when complete, duration while running) */}
+        {state === 'complete' && content ? (
           <span className="thinking-timer">{Math.ceil(content.length / 4)} tokens</span>
-        )}
+        ) : duration != null && duration > 0 ? (
+          <span className="thinking-timer">{Math.round(duration)}s</span>
+        ) : null}
 
         {/* Chevron */}
         <span className="thinking-chevron" aria-hidden="true">›</span>
@@ -827,6 +836,7 @@ export default function ChatView() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const uploadBatchIdRef = useRef(crypto.randomUUID());
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
   const landingHandoffStartedAtRef = useRef(new Date().toISOString());
   const pendingAttachments = useAttachmentStore((s) => s.pending);
   const addAttachments = useAttachmentStore((s) => s.add);
@@ -1623,7 +1633,41 @@ export default function ChatView() {
 
   useEffect(() => {
     if (alcoveOpen && attachmentMenuOpen) setAttachmentMenuOpen(false);
-  }, [alcoveOpen, attachmentMenuOpen]);
+    if (alcoveOpen && desktopToolsOpen) setDesktopToolsOpen(false);
+  }, [alcoveOpen, attachmentMenuOpen, desktopToolsOpen]);
+
+  const closeObserverWell = useCallback(() => {
+    setAlcoveOpen(false);
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+  }, []);
+
+  const prevAlcoveOpenRef = useRef(alcoveOpen);
+  useEffect(() => {
+    const wasOpen = prevAlcoveOpenRef.current;
+    prevAlcoveOpenRef.current = alcoveOpen;
+    if (!wasOpen && alcoveOpen) {
+      setFocused(true);
+      requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+    }
+  }, [alcoveOpen]);
+
+  useEffect(() => {
+    if (!alcoveOpen) return undefined;
+    const onEscapeWell = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      closeObserverWell();
+    };
+    window.addEventListener('keydown', onEscapeWell);
+    return () => window.removeEventListener('keydown', onEscapeWell);
+  }, [alcoveOpen, closeObserverWell]);
 
   const handleComposerPaste = useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const images = Array.from(event.clipboardData.files || []).filter((file) => file.type.startsWith('image/'));
@@ -1735,19 +1779,20 @@ export default function ChatView() {
       ? (guardianStreamingContent
           ? (desktopWell ? 'Replying\u2026' : 'replying\u2026')
           : (desktopWell ? 'Thinking\u2026' : 'thinking\u2026'))
-      : (desktopWell ? 'Watching this conversation' : 'observing your conversation');
+      : (desktopWell ? 'Private side note' : 'observing your conversation');
     return (
     <ObserverWell
       open={alcoveOpen}
       streaming={guardianStreaming}
       status={observerStatus}
-      onClose={() => setAlcoveOpen(false)}
+      onClose={closeObserverWell}
+      onEscape={closeObserverWell}
       scrollRef={guardianScrollRef}
     >
       {guardianMessages.length === 0 && !guardianStreaming && (
         <div className="cmp-well-msg observer">
           {desktopWell
-            ? `Watching this conversation. Ask anything about what you and ${currentAgentLabel} have been discussing.`
+            ? `Ask anything about what you and ${currentAgentLabel} have been discussing.`
             : 'observing your conversation. ask me anything about what you and Luca have been discussing.'}
         </div>
       )}
@@ -1932,6 +1977,9 @@ export default function ChatView() {
 
     setInput('');
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    if (!isMobile && useShellVersionStore.getState().version === 'desktop') {
+      requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+    }
 
     // Stream Observer response
     setGuardianStreaming(true);
@@ -2111,6 +2159,9 @@ export default function ChatView() {
       uploadBatchIdRef.current = crypto.randomUUID();
       setAttachmentError(null);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      if (!isMobile && useShellVersionStore.getState().version === 'desktop') {
+        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+      }
     };
     const markOptimisticRowFailed = (detail: string) => {
       if (!useOptimisticRow) return;
@@ -2138,6 +2189,9 @@ export default function ChatView() {
       });
       setInput('');
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      if (!isMobile && useShellVersionStore.getState().version === 'desktop') {
+        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+      }
     } else if (useOptimisticRow) {
       addMessage({
         id: optimisticId,
@@ -2896,7 +2950,10 @@ export default function ChatView() {
         sendMessage();
       }
     }
-    if (e.key === 'Escape' && alcoveOpen) setAlcoveOpen(false);
+    if (e.key === 'Escape' && alcoveOpen) {
+      e.preventDefault();
+      closeObserverWell();
+    }
     if (e.key === 'Escape' && dictationListening) stopDictation();
   };
 
@@ -2987,6 +3044,165 @@ export default function ChatView() {
   const composerCollapsed =
     isMobile && !focused && !input.trim() && pendingAttachments.length === 0 && !attachmentMenuOpen;
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+
+  // Auto-focus desktop composer textarea when opening or switching a thread.
+  useEffect(() => {
+    if (!isDesktopShell || isMobile) return undefined;
+    const raf = requestAnimationFrame(() => {
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]',
+        )
+      ) {
+        return;
+      }
+      textareaRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isDesktopShell, isMobile, threadId, currentThreadId]);
+
+  const normalizedDefaultEffort = normalizeChatModelReasoningEffort(
+    selectedChatModel,
+    defaultEffort || 'medium',
+  );
+  const canAdjustEffort =
+    !connectedChatActive && !reasoningEffortFixed && supportedReasoningEfforts.length >= 2;
+  const showInlineEffortChip =
+    isDesktopShell
+    && !alcoveOpen
+    && canAdjustEffort
+    && effectiveThinkingEffort !== normalizedDefaultEffort;
+  const canToggleEnsemble =
+    !alcoveOpen && !connectedChatActive && byokEnabled && activeAgentId === 'luca';
+
+  const renderDesktopComposerLeading = () => {
+    if (alcoveOpen) {
+      return <span className="poly-cmp-observer-tag">Observer</span>;
+    }
+    if (connectedChatActive || threadMetadataPending) return null;
+    return (
+      <DropdownMenu open={desktopToolsOpen} onOpenChange={setDesktopToolsOpen}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="attach-btn"
+                aria-label="Add files or adjust options"
+              >
+                <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">Add files & options</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent side="top" align="start" sideOffset={10} className="w-52">
+          <DropdownMenuItem onSelect={openAttachmentFilePicker}>
+            <FileUp size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+            <span>Upload files</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={openPhotoPicker}>
+            <ImagePlus size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+            <span>Photo library</span>
+          </DropdownMenuItem>
+          {isMobile ? (
+            <DropdownMenuItem onSelect={openCameraPicker}>
+              <Camera size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+              <span>Take a photo</span>
+            </DropdownMenuItem>
+          ) : null}
+          {canToggleEnsemble ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={ensembleActive}
+                onSelect={(e) => {
+                  e.preventDefault();
+                  if (ensembleLocked) {
+                    setEnsembleLocked(false);
+                    setEnsembleArmed(false);
+                  } else {
+                    setEnsembleArmed((v) => !v);
+                  }
+                }}
+              >
+                {ensembleLocked ? 'Ensemble (locked)' : 'Ensemble'}
+              </DropdownMenuCheckboxItem>
+            </>
+          ) : null}
+          {canAdjustEffort ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
+                Thinking effort
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={effectiveThinkingEffort}
+                onValueChange={(next) => {
+                  if (next !== 'max') setThinkingEffort(next as 'low' | 'medium' | 'high');
+                }}
+              >
+                {supportedReasoningEfforts.map((effortOption) => (
+                  <DropdownMenuRadioItem key={effortOption} value={effortOption}>
+                    {getReasoningEffortLabel(effortOption)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
+  const renderDesktopComposerTrailing = () => {
+    const showEnsembleChip = canToggleEnsemble && ensembleActive;
+    const showMic = dictationSupported;
+    if (!showInlineEffortChip && !showEnsembleChip && !showMic) return undefined;
+    return (
+      <>
+        {showEnsembleChip ? (
+          <button
+            type="button"
+            className="poly-cmp-effort-chip"
+            aria-label="Reply mode: Ensemble"
+            onClick={() => setDesktopToolsOpen(true)}
+          >
+            Ensemble
+          </button>
+        ) : null}
+        {showInlineEffortChip ? (
+          <button
+            type="button"
+            className="poly-cmp-effort-chip"
+            aria-label={`Thinking effort: ${getReasoningEffortLabel(effectiveThinkingEffort)}`}
+            onClick={() => setDesktopToolsOpen(true)}
+          >
+            {getReasoningEffortLabel(effectiveThinkingEffort)}
+          </button>
+        ) : null}
+        <DictationButton
+          isListening={dictationListening}
+          supported={dictationSupported}
+          disabled={modelKeyMissing || isStreaming || guardianStreaming}
+          onClick={toggleDictation}
+        />
+      </>
+    );
+  };
+
+  const isMultiAgentThread = useMemo(() => {
+    const participants = new Set((currentThread?.participating_agent_ids ?? []).filter(Boolean));
+    if (participants.size > 1) return true;
+    const voices = new Set<string>();
+    for (const m of messages) {
+      if (m.role === 'assistant' && m.agent) {
+        voices.add(m.agent);
+        if (voices.size > 1) return true;
+      }
+    }
+    return false;
+  }, [currentThread?.participating_agent_ids, messages]);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg ?? 'horizon');
   const emptyComposerWrapRef = useRef<HTMLDivElement>(null);
   const dockedInputZoneRef = useRef<HTMLDivElement>(null);
@@ -3047,66 +3263,81 @@ export default function ChatView() {
 
   useEffect(() => {
     if (isMobile || !isDesktopShell) return;
-    const companionHeadVisible = !isEmpty && !hasOlderMessages;
+    const observerShortcut = formatShortcut('⌘⇧O', 'Ctrl+Shift+O');
+    const detailsShortcut = formatShortcut('⌘⌥I', 'Ctrl+Alt+I');
+    const detailsDisabled = isEmpty || !currentThreadId;
     setLip({
-      title: companionHeadVisible ? '' : isEmpty ? currentAgentLabel : (threadTitle || currentAgentLabel),
+      title: isEmpty ? currentResponderLabel : (threadTitle || currentResponderLabel),
       parent: undefined,
-      centerNode: companionHeadVisible ? (
-        <span aria-hidden="true" />
-      ) : (
+      centerNode: isEmpty ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
           {renderHeaderAgentSelector()}
         </span>
-      ),
+      ) : undefined,
       actionsNode: (
         <>
-          <button
-            type="button"
-            className="luca-lip-button"
-            data-active={splitEnabled ? 'true' : undefined}
-            aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
-            title={splitEnabled ? 'Close split view' : 'Split view'}
-            onClick={toggleSplit}
-          >
-            <Columns2 />
-          </button>
-          <button
-            type="button"
-            className="luca-lip-button"
-            data-active={activeDrawer === 'observer' ? 'true' : undefined}
-            aria-expanded={activeDrawer === 'observer'}
-            aria-label="Observer notes"
-            title="Observer"
-            onClick={() =>
-              activeDrawer === 'observer'
-                ? closeDrawer()
-                : openDrawer('observer', { threadId: currentThreadId ?? undefined })
-            }
-          >
-            <Eye />
-          </button>
-          {!isEmpty ? (
-            <button
-              type="button"
-              className="luca-lip-button"
-              data-active={activeDrawer === 'thread-detail' ? 'true' : undefined}
-              aria-expanded={activeDrawer === 'thread-detail'}
-              aria-label="Conversation details"
-              title="Details"
-              onClick={() =>
-                activeDrawer === 'thread-detail'
-                  ? closeDrawer()
-                  : openDrawer('thread-detail', { threadId: currentThreadId ?? undefined })
-              }
-            >
-              <PanelRight />
-            </button>
-          ) : null}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                data-active={splitEnabled ? 'true' : undefined}
+                aria-label={splitEnabled ? 'Close split view' : 'Open split view'}
+                onClick={toggleSplit}
+              >
+                <Columns2 aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+              {splitEnabled ? 'Close split view' : 'Split view'}
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                data-active={activeDrawer === 'observer' ? 'true' : undefined}
+                aria-expanded={activeDrawer === 'observer'}
+                aria-label="Observer notes"
+                onClick={() =>
+                  activeDrawer === 'observer'
+                    ? closeDrawer()
+                    : openDrawer('observer', { threadId: currentThreadId ?? undefined })
+                }
+              >
+                <Eye aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Observer {observerShortcut}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span style={{ display: 'inline-flex' }}>
+                <button
+                  type="button"
+                  className="luca-lip-button"
+                  disabled={detailsDisabled}
+                  data-active={!detailsDisabled && activeDrawer === 'thread-detail' ? 'true' : undefined}
+                  aria-expanded={!detailsDisabled && activeDrawer === 'thread-detail'}
+                  aria-label="Conversation details"
+                  onClick={() => {
+                    if (detailsDisabled) return;
+                    if (activeDrawer === 'thread-detail') closeDrawer();
+                    else openDrawer('thread-detail', { threadId: currentThreadId ?? undefined });
+                  }}
+                >
+                  <PanelRight aria-hidden="true" />
+                </button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Details {detailsShortcut}</TooltipContent>
+          </Tooltip>
         </>
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, hasOlderMessages, currentThreadId, currentAgentLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;
@@ -3165,10 +3396,10 @@ export default function ChatView() {
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <h1
                   style={{
-                    fontSize: isMobile ? '1.4375rem' : '1.625rem',
+                    fontSize: 'var(--text-page)',
                     fontWeight: 600,
-                    letterSpacing: '-0.012em',
-                    lineHeight: isMobile ? '1.875rem' : '2rem',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.2,
                     color: 'hsl(var(--mn-ink))',
                     fontFamily: 'var(--font-ui)',
                     margin: 0,
@@ -3178,8 +3409,8 @@ export default function ChatView() {
                 </h1>
                 <div
                   style={{
-                    fontSize: '0.875rem',
-                    lineHeight: '1.25rem',
+                    fontSize: 'var(--text-ui)',
+                    lineHeight: 1.4,
                     letterSpacing: '0',
                     fontFamily: 'var(--font-ui)',
                     color: 'hsl(var(--mn-ink-muted))',
@@ -3289,15 +3520,18 @@ export default function ChatView() {
               onFocusChange={handleComposerFocusChange}
               collapsed={composerCollapsed}
               onBarMouseDown={(e) => { if (isMobile) e.preventDefault(); }}
-              leading={!alcoveOpen && !connectedChatActive && !threadMetadataPending ? (
-                <AttachmentSourceControl
-                  open={attachmentMenuOpen}
-                  onOpenChange={setAttachmentMenuOpen}
-                  onFiles={openAttachmentFilePicker}
-                  onPhotos={openPhotoPicker}
-                  onCamera={openCameraPicker}
-                />
-              ) : null}
+              leading={isDesktopShell ? renderDesktopComposerLeading() : (
+                !alcoveOpen && !connectedChatActive && !threadMetadataPending ? (
+                  <AttachmentSourceControl
+                    open={attachmentMenuOpen}
+                    onOpenChange={setAttachmentMenuOpen}
+                    onFiles={openAttachmentFilePicker}
+                    onPhotos={openPhotoPicker}
+                    onCamera={openCameraPicker}
+                  />
+                ) : null
+              )}
+              trailing={isDesktopShell ? renderDesktopComposerTrailing() : undefined}
               well={!classicChatActive && !connectedChatActive ? renderObserverWell() : null}
               wellOpen={alcoveOpen}
               above={(
@@ -3306,7 +3540,7 @@ export default function ChatView() {
                   {!alcoveOpen && renderPendingAttachments()}
                 </>
               )}
-              barLeft={(
+              barLeft={isDesktopShell ? null : (
                 <div className="agent-pills">
                   {!isMobile && renderGuestStatusChip()}
                   {!isMobile && !classicChatActive && !connectedChatActive && !threadMetadataPending && (
@@ -3329,7 +3563,7 @@ export default function ChatView() {
                   )}
                 </div>
               )}
-              barRight={(
+              barRight={isDesktopShell ? null : (
                 <div className="composer-actions">
                   {!isMobile && !connectedChatActive && (
                     <EffortControl
@@ -3826,21 +4060,23 @@ export default function ChatView() {
               className="msg-row msg-row--streaming"
               style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
             >
-              <div className="msg-sidehead">
-                <div className="msg-time">
-                  {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+              {(!isDesktopShell || isMultiAgentThread) ? (
+                <div className="msg-sidehead">
+                  <div className="msg-time">
+                    {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+                  </div>
+                  <div className="msg-author">
+                    <span>{currentResponderLabel}</span>
+                    {isDesktopShell && harnessHasLogo(activeStreamingHarness) ? (
+                      <HarnessLogo
+                        harness={activeStreamingHarness}
+                        size={12}
+                        className="luca-message-runtime"
+                      />
+                    ) : null}
+                  </div>
                 </div>
-                <div className="msg-author">
-                  <span>{currentResponderLabel}</span>
-                  {isDesktopShell && harnessHasLogo(activeStreamingHarness) ? (
-                    <HarnessLogo
-                      harness={activeStreamingHarness}
-                      size={12}
-                      className="luca-message-runtime"
-                    />
-                  ) : null}
-                </div>
-              </div>
+              ) : null}
 
               <div className="msg-body">
 
@@ -3906,7 +4142,7 @@ export default function ChatView() {
                 <StreamingText
                   content={streamingContent || lingeringStream || ''}
                   isStreaming={isStreaming}
-                  style={{ fontSize: 'var(--type-body-size, 1rem)', lineHeight: isDesktopShell ? 1.72 : 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
+                  style={{ fontSize: 'var(--text-reading, 1rem)', lineHeight: isDesktopShell ? 'var(--type-body-leading, 1.58)' : 1.62, color: 'hsl(var(--mn-ink) / 0.94)' }}
                   onSettled={() => {
                     // Mark typewriter settled — the lingering effect above
                     // clears lingeringStream once a canonical assistant
@@ -3944,7 +4180,7 @@ export default function ChatView() {
           onClick={scrollToBottom}
           aria-label="Scroll to latest"
         >
-          <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+          <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 6l4 4 4-4" />
           </svg>
         </button>
@@ -3986,15 +4222,18 @@ export default function ChatView() {
           onFocusChange={handleComposerFocusChange}
           collapsed={composerCollapsed}
           onBarMouseDown={(e) => { if (isMobile) e.preventDefault(); }}
-          leading={!alcoveOpen && !connectedChatActive && !threadMetadataPending ? (
-            <AttachmentSourceControl
-              open={attachmentMenuOpen}
-              onOpenChange={setAttachmentMenuOpen}
-              onFiles={openAttachmentFilePicker}
-              onPhotos={openPhotoPicker}
-              onCamera={openCameraPicker}
-            />
-          ) : null}
+          leading={isDesktopShell ? renderDesktopComposerLeading() : (
+            !alcoveOpen && !connectedChatActive && !threadMetadataPending ? (
+              <AttachmentSourceControl
+                open={attachmentMenuOpen}
+                onOpenChange={setAttachmentMenuOpen}
+                onFiles={openAttachmentFilePicker}
+                onPhotos={openPhotoPicker}
+                onCamera={openCameraPicker}
+              />
+            ) : null
+          )}
+          trailing={isDesktopShell ? renderDesktopComposerTrailing() : undefined}
           well={!classicChatActive && !connectedChatActive ? renderObserverWell() : null}
           wellOpen={alcoveOpen}
           above={(
@@ -4003,7 +4242,7 @@ export default function ChatView() {
               {!alcoveOpen && renderPendingAttachments()}
             </>
           )}
-          barLeft={(
+          barLeft={isDesktopShell ? null : (
             <div className="agent-pills">
               {!isMobile && renderGuestStatusChip()}
               {!isMobile && !classicChatActive && !connectedChatActive && !threadMetadataPending && (
@@ -4026,7 +4265,7 @@ export default function ChatView() {
               )}
             </div>
           )}
-          barRight={(
+          barRight={isDesktopShell ? null : (
             <div className="composer-actions">
               {!isMobile && !connectedChatActive && (
                 <EffortControl
@@ -4111,7 +4350,7 @@ function ThreadInfoButton() {
   useEffect(() => {
     if (!currentThreadId) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i') {
+      if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'i') {
         e.preventDefault();
         openDrawer('thread-detail', { threadId: currentThreadId });
       }

@@ -13,7 +13,6 @@ import {
   NotebookText,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Upload,
   User,
@@ -40,7 +39,7 @@ interface PlaceDef {
   id: ShellPlaceId;
   label: string;
   path: string;
-  icon: React.ComponentType;
+  icon: React.ComponentType<{ 'aria-hidden'?: React.AriaAttributes['aria-hidden'] }>;
   guideId: string;
   shortcut?: string;
 }
@@ -74,9 +73,7 @@ export function ShellPlaces() {
   const candidateCount = useMemoryCandidatesStore((s) => s.items.length);
 
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
-  const frame = useThemeStore((s) => s.frame);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
-  const setFrame = useThemeStore((s) => s.setFrame);
 
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const setInterfaceMode = useInterfaceModeStore((s) => s.setMode);
@@ -91,7 +88,7 @@ export function ShellPlaces() {
 
   const activePlace = resolveShellPlace(location.pathname);
   const activityOpen = activeDrawer === 'notifications' || activeDrawer === 'activity-timeline';
-  const markMaterial = frame === 'glass' ? 'card' : 'plate';
+  const markMaterial = 'plate';
 
   const initial = (
     user?.user_metadata?.full_name?.[0]
@@ -118,7 +115,7 @@ export function ShellPlaces() {
         selector=".luca-place[data-current='true']"
         pieceClassName="luca-mark luca-mark--place"
         material={markMaterial}
-        watchKey={`${activePlace}:${frame}:${resolvedDark}:${portraitUnlocked}`}
+        watchKey={`${activePlace}:${resolvedDark}:${portraitUnlocked}`}
       />
 
       {/* Top: global Search */}
@@ -132,7 +129,7 @@ export function ShellPlaces() {
               onClick={() => setPaletteOpen(true)}
               data-testid="shell-place-search"
             >
-              <Search />
+              <Search aria-hidden="true" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="right">Search {searchShortcut}</TooltipContent>
@@ -161,7 +158,7 @@ export function ShellPlaces() {
                   onPointerEnter={() => prefetchRoute(place.path)}
                   onFocus={() => prefetchRoute(place.path)}
                 >
-                  <Icon />
+                  <Icon aria-hidden="true" />
                   {badge > 0 ? (
                     <span className="luca-place-dot" aria-hidden="true" />
                   ) : null}
@@ -195,7 +192,7 @@ export function ShellPlaces() {
                 else openDrawer('notifications');
               }}
             >
-              <Activity />
+              <Activity aria-hidden="true" />
               {pendingNotifications > 0 ? (
                 <span className="luca-place-dot" aria-hidden="true" />
               ) : null}
@@ -220,7 +217,7 @@ export function ShellPlaces() {
               onClick={() => navigate('/settings/appearance')}
               onPointerEnter={() => prefetchRoute('/settings/general')}
             >
-              <Settings />
+              <Settings aria-hidden="true" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="right">Settings {settingsShortcut}</TooltipContent>
@@ -248,7 +245,7 @@ export function ShellPlaces() {
                 {user?.email || 'Guest preview'}
               </div>
               <div className="luca-avatar-menu__sub">
-                {resolvedDark ? 'Black' : 'Paper'} · {frame === 'glass' ? 'Glass frame' : 'Solid frame'}
+                {resolvedDark ? 'Black' : 'Paper'}
               </div>
             </div>
 
@@ -259,19 +256,8 @@ export function ShellPlaces() {
                 toggleAppearance();
               }}
             >
-              {resolvedDark ? <Sun size={15} strokeWidth={1.7} /> : <Moon size={15} strokeWidth={1.7} />}
-              <span>Switch to {resolvedDark ? 'Paper (light)' : 'Black (dark)'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="luca-avatar-menu__item"
-              onClick={() => {
-                setFrame(frame === 'glass' ? 'solid' : 'glass');
-              }}
-            >
-              <Sparkles size={15} strokeWidth={1.7} />
-              <span>{frame === 'glass' ? 'Use solid frame' : 'Use glass backdrop'}</span>
+              {resolvedDark ? <Sun size={15} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={15} strokeWidth={1.7} aria-hidden="true" />}
+              <span>Switch to {resolvedDark ? 'Paper' : 'Black'}</span>
             </button>
 
             <div className="luca-avatar-menu__sep" />
@@ -303,7 +289,7 @@ export function ShellPlaces() {
                 navigate('/settings/account');
               }}
             >
-              <UserCog size={15} strokeWidth={1.7} />
+              <UserCog size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Account</span>
             </button>
 
@@ -315,7 +301,7 @@ export function ShellPlaces() {
                 navigate('/settings/public-profile');
               }}
             >
-              <Globe size={15} strokeWidth={1.7} />
+              <Globe size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Public profile</span>
             </button>
 
@@ -327,7 +313,7 @@ export function ShellPlaces() {
                 navigate('/import');
               }}
             >
-              <Upload size={15} strokeWidth={1.7} />
+              <Upload size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Import memories</span>
             </button>
 
@@ -340,7 +326,7 @@ export function ShellPlaces() {
                   navigate('/profile');
                 }}
               >
-                <User size={15} strokeWidth={1.7} />
+                <User size={15} strokeWidth={1.7} aria-hidden="true" />
                 <span>Your portrait</span>
               </button>
             ) : null}
@@ -353,7 +339,7 @@ export function ShellPlaces() {
                 navigate('/link-imessage');
               }}
             >
-              <MessageSquareText size={15} strokeWidth={1.7} />
+              <MessageSquareText size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Link iMessage minds</span>
             </button>
 
@@ -365,7 +351,7 @@ export function ShellPlaces() {
                 navigate('/settings/help');
               }}
             >
-              <HelpCircle size={15} strokeWidth={1.7} />
+              <HelpCircle size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Guide & help</span>
             </button>
 
@@ -378,7 +364,7 @@ export function ShellPlaces() {
                 void setShellVersion('classic');
               }}
             >
-              <History size={15} strokeWidth={1.7} />
+              <History size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Switch to Classic</span>
             </button>
 
@@ -395,7 +381,7 @@ export function ShellPlaces() {
                     navigate('/');
                   }}
                 >
-                  <LogOut size={15} strokeWidth={1.7} />
+                  <LogOut size={15} strokeWidth={1.7} aria-hidden="true" />
                   <span>Sign out</span>
                 </button>
               </>

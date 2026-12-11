@@ -38,6 +38,8 @@ export interface ComposerProps {
   onBarMouseDown?: (e: React.MouseEvent) => void;
   /** The `+` add control — lives inside the pill, left of the text. */
   leading?: ReactNode;
+  /** Compact inline trailing controls rendered directly left of the send circle. */
+  trailing?: ReactNode;
   /** Left group of the naked toolbar beneath the pill. */
   barLeft?: ReactNode;
   /** Right group of the naked toolbar beneath the pill. */
@@ -97,6 +99,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
     collapsed = false,
     onBarMouseDown,
     leading,
+    trailing,
     barLeft,
     barRight,
     above,
@@ -124,7 +127,11 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   const shape = useComposerShape(isDesktopShell, value, localTextareaRef);
 
   return (
-    <div className={`cmp${className ? ` ${className}` : ''}`} ref={ref}>
+    <div
+      className={`cmp${isDesktopShell && well ? ' poly-observer-dock' : ''}${className ? ` ${className}` : ''}`}
+      data-well-open={wellOpen ? 'true' : undefined}
+      ref={ref}
+    >
       {children}
       {above}
       {well}
@@ -135,6 +142,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
         data-disabled={disabled ? 'true' : undefined}
         data-collapsed={collapsed ? 'true' : undefined}
         data-has-leading={leading ? 'true' : undefined}
+        data-has-trailing={trailing ? 'true' : undefined}
         data-composer-open={isDesktopShell && shape.open ? 'true' : undefined}
       >
         {leading && <div className="cmp-lead">{leading}</div>}
@@ -156,6 +164,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           onFocus={() => onFocusChange?.(true)}
           onBlur={() => onFocusChange?.(false)}
         />
+        {trailing && <div className="cmp-trail">{trailing}</div>}
         <button
           type="button"
           className="cmp-send"
@@ -184,10 +193,12 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           )}
         </button>
       </div>
-      <div className="cmp-bar" onMouseDown={onBarMouseDown}>
-        {barLeft}
-        {barRight}
-      </div>
+      {(!isDesktopShell || barLeft || barRight) && (
+        <div className="cmp-bar" onMouseDown={onBarMouseDown}>
+          {barLeft}
+          {barRight}
+        </div>
+      )}
     </div>
   );
 });
@@ -199,6 +210,8 @@ export interface ObserverWellProps {
   /** One line of report — `observing your conversation` / `thinking…` / `replying…`. */
   status: string;
   onClose: () => void;
+  /** Optional Escape handler (defaults to `onClose`). */
+  onEscape?: () => void;
   scrollRef?: RefObject<HTMLDivElement>;
   /** The turns: `.cmp-well-msg.observer` / `.cmp-well-msg.user` elements. */
   children?: ReactNode;
@@ -227,22 +240,32 @@ export function ObserverWell({
   streaming = false,
   status,
   onClose,
+  onEscape,
   scrollRef,
   children,
 }: ObserverWellProps) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   return (
     <div
       className="cmp-well"
+      role={open ? 'region' : undefined}
+      aria-label={open ? 'Observer' : undefined}
       data-open={open ? 'true' : undefined}
       data-streaming={streaming ? 'true' : undefined}
       aria-hidden={open ? undefined : true}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault();
+          (onEscape ?? onClose)();
+        }
+      }}
     >
       <div className="cmp-well-inner">
         <div className="cmp-well-surface">
           <div className="cmp-well-head">
-            <div className="guardian-dot" />
-            <div className="cmp-well-label">observer</div>
-            <div className="cmp-well-sep" />
+            <div className="guardian-dot" aria-hidden="true" />
+            <div className="cmp-well-label">{isDesktopShell ? 'Observer' : 'observer'}</div>
+            <div className="cmp-well-sep" aria-hidden="true" />
             <div className="cmp-well-status">{status}</div>
             <div className="cmp-well-spacer" />
             <button

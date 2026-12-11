@@ -36,7 +36,7 @@
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: var(--r-control);
   background: hsl(var(--mn-ink) / 0.042);
   box-shadow: none;
   color: hsl(var(--mn-ink));
@@ -50,16 +50,18 @@
 :root[data-luca-shell] .luca-place-title {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 1.375rem;
-  font-weight: 600;
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
   line-height: 1.25;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   color: hsl(var(--mn-ink));
 }
 
 :root[data-luca-shell] .luca-place-sub {
   margin: 2px 0 0;
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   color: hsl(var(--mn-ink-muted));
 }
 
@@ -71,15 +73,18 @@
   height: 32px;
   padding: 0 13px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: hsl(var(--mn-ink));
   color: hsl(var(--mn-surface));
   font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 550;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   cursor: pointer;
   white-space: nowrap;
-  transition: opacity 120ms, transform 120ms;
+  transition:
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -89,7 +94,9 @@
 }
 
 :root[data-luca-shell] .luca-place-cta:active {
-  transform: scale(0.975);
+  transform: scale(0.97);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
 }
 
 :root[data-luca-shell] .luca-place-section-label {
@@ -98,16 +105,17 @@
   gap: 7px;
   margin: 26px 0 8px;
   font-family: var(--font-ui);
-  font-size: 0.78125rem;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
   color: hsl(var(--mn-ink-muted));
-  letter-spacing: -0.002em;
+  letter-spacing: 0;
 }
 
 :root[data-luca-shell] .luca-place-section-label .count {
-  font-family: var(--font-mono-shell);
-  font-size: 0.6875rem;
-  font-weight: 400;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mn-ink-faint));
 }
@@ -117,7 +125,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--luca-plate-fill);
   box-shadow: none;
 }
@@ -131,15 +139,18 @@
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 10px 10px;
+  padding: 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: transparent;
   color: hsl(var(--mn-ink));
-  font-size: 0.875rem;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   text-align: left;
   cursor: pointer;
-  transition: background-color 110ms;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
 }
 
 :root[data-luca-shell] .luca-place-row + .luca-place-row::before {
@@ -191,11 +202,12 @@
   padding: 0;
   color: hsl(var(--mn-ink-muted));
   font-family: var(--font-ui);
-  font-size: 0.84375rem;
-  font-weight: 480;
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 120ms;
+  transition: color var(--motion-duration-leave) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -206,7 +218,7 @@
 
 :root[data-luca-shell] .luca-tab[data-active="true"] {
   color: hsl(var(--mn-ink));
-  font-weight: 560;
+  font-weight: var(--w-medium);
 }
 
 :root[data-luca-shell] .luca-tab[data-active="true"]::after {
@@ -280,9 +292,9 @@
 :root[data-luca-shell] .poly-shell .m-hero-title {
   font-family: var(--font-ui) !important;
   font-style: normal !important;
-  font-size: 1.625rem !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.022em !important;
+  font-size: var(--text-page) !important;
+  font-weight: var(--w-semibold) !important;
+  letter-spacing: -0.02em !important;
   color: hsl(var(--mn-ink)) !important;
 }
 
@@ -296,7 +308,7 @@
 :root[data-luca-shell] .poly-shell .s-kpi-band {
   background: var(--luca-plate-fill) !important;
   border: none !important;
-  border-radius: 12px !important;
+  border-radius: var(--r-card) !important;
   box-shadow: none !important;
 }
 
@@ -362,13 +374,13 @@
   touch-action: none;
 }
 
-/* Floating detail card over Mind graph: flat smoked glass (zero border/specular) */
+/* Floating detail card over Mind graph: flat matte elevated card */
 :root[data-luca-shell] .poly-mind-float-card {
   background: color-mix(in srgb, hsl(var(--mn-surface)) 74%, rgb(20 20 20 / 0.26));
   backdrop-filter: blur(22px) saturate(1.16);
   -webkit-backdrop-filter: blur(22px) saturate(1.16);
   border: none;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   box-shadow: 0 12px 34px -8px rgb(0 0 0 / 0.5);
 }
 
@@ -421,7 +433,7 @@
   background: var(--luca-plate-fill) !important;
   border: none !important;
   box-shadow: none !important;
-  border-radius: 12px !important;
+  border-radius: var(--r-card) !important;
 }
 
 :root[data-luca-shell] .poly-shell .profile-split-chat {
@@ -474,10 +486,10 @@
 :root[data-luca-shell] .poly-shell .set-section-head,
 :root[data-luca-shell] .poly-shell .set-section-title {
   font-family: var(--font-ui) !important;
-  font-size: 0.78125rem !important;
-  font-weight: 600 !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-semibold) !important;
   text-transform: none !important;
-  letter-spacing: -0.002em !important;
+  letter-spacing: 0 !important;
   color: hsl(var(--mn-ink-muted)) !important;
   margin-bottom: 10px !important;
 }
@@ -493,7 +505,7 @@
   grid-auto-columns: auto;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: hsl(var(--mn-ink) / 0.06);
 }
 
@@ -505,29 +517,29 @@
   height: 28px;
   padding: 0 13px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: hsl(var(--mn-ink-muted));
   font-family: var(--font-ui);
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 120ms, color 120ms, box-shadow 120ms;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :root[data-luca-shell] .poly-seg-btn:hover:not([aria-pressed="true"]) {
+  :root[data-luca-shell] .poly-seg-btn:hover:not([aria-checked="true"]):not([aria-pressed="true"]) {
     color: hsl(var(--mn-ink));
   }
 }
 
-:root[data-luca-shell] .poly-seg-btn[aria-pressed="true"] {
+:root[data-luca-shell] .poly-seg-btn:is([aria-checked="true"], [aria-pressed="true"]) {
   background: hsl(var(--mn-ink) / 0.14);
   color: hsl(var(--mn-ink));
 }
 
-:root[data-luca-shell]:not(.dark) .poly-seg-btn[aria-pressed="true"] {
+:root[data-luca-shell]:not(.dark) .poly-seg-btn:is([aria-checked="true"], [aria-pressed="true"]) {
   background: hsl(var(--mn-surface));
   color: hsl(var(--mn-ink));
   box-shadow:
@@ -562,14 +574,13 @@
   gap: 7px;
   padding: 0;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
 
-:root[data-luca-shell] .poly-palette-tile:focus-visible,
-:root[data-luca-shell] .poly-backdrop-chip:focus-visible {
+:root[data-luca-shell] .poly-palette-tile:focus-visible {
   outline: 1px solid color-mix(in srgb, hsl(var(--mn-ink)) 55%, transparent) !important;
   outline-offset: 7px !important;
 }
@@ -577,13 +588,13 @@
 :root[data-luca-shell] .poly-palette-preview {
   position: relative;
   height: 64px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   overflow: hidden;
   border: none;
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.28),
     0 4px 12px -4px rgb(0 0 0 / 0.36);
-  transition: box-shadow 140ms ease;
+  transition: box-shadow var(--motion-duration-leave) var(--motion-ease-give);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-palette-preview {
@@ -592,60 +603,22 @@
     0 4px 14px -4px hsl(var(--mn-ink) / 0.12);
 }
 
-:root[data-luca-shell] .poly-palette-tile[aria-pressed="true"] .poly-palette-preview {
+:root[data-luca-shell] .poly-palette-tile:is([aria-checked="true"], [aria-pressed="true"]) .poly-palette-preview {
   box-shadow:
     0 0 0 1.5px hsl(var(--mn-surface)),
     0 0 0 2.5px hsl(var(--mn-ink) / 0.56);
 }
 
 :root[data-luca-shell] .poly-palette-label {
-  font-size: 0.78125rem;
-  font-weight: 500;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   color: hsl(var(--mn-ink-muted));
 }
 
-:root[data-luca-shell] .poly-palette-tile[aria-pressed="true"] .poly-palette-label {
+:root[data-luca-shell] .poly-palette-tile:is([aria-checked="true"], [aria-pressed="true"]) .poly-palette-label {
   color: hsl(var(--mn-ink));
-  font-weight: 600;
-}
-
-/* Backdrop Glass swatch cards */
-:root[data-luca-shell] .poly-backdrop-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 540px) {
-  :root[data-luca-shell] .poly-backdrop-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-:root[data-luca-shell] .poly-backdrop-chip {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-}
-
-:root[data-luca-shell] .poly-backdrop-swatch {
-  height: 46px;
-  border-radius: 9px;
-  border: none;
-  box-shadow: none;
-  transition: box-shadow 140ms ease;
-}
-
-:root[data-luca-shell] .poly-backdrop-chip[aria-pressed="true"] .poly-backdrop-swatch {
-  box-shadow:
-    0 0 0 1.5px hsl(var(--mn-surface)),
-    0 0 0 2.5px hsl(var(--mn-ink) / 0.56);
+  font-weight: var(--w-semibold);
 }
 
 /* ── Mobile Bottom Companion Bar (flat frosted translucent iOS capsule) ─ */
@@ -692,12 +665,14 @@
   background: transparent;
   color: hsl(var(--mn-ink-muted));
   font-family: var(--font-ui);
-  font-size: 0.65625rem;
-  font-weight: 500;
-  letter-spacing: 0.004em;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   line-height: 1.1;
   cursor: pointer;
-  transition: color 120ms ease, background-color 140ms var(--motion-ease-standard);
+  transition:
+    color var(--motion-duration-leave) var(--motion-ease-give),
+    background-color var(--motion-duration-leave) var(--motion-ease-give);
 }
 
 :root[data-luca-shell] .poly-mobile-tabbar__btn::before {
@@ -711,7 +686,7 @@
 :root[data-luca-shell] .poly-mobile-tabbar__btn[data-active="true"] {
   background: rgb(255 255 255 / 0.125);
   color: hsl(var(--mn-ink));
-  font-weight: 560;
+  font-weight: var(--w-semibold);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-mobile-tabbar__btn[data-active="true"] {
@@ -729,13 +704,20 @@
   }
 }
 
-/* Responsive padding tightening */
+/* Responsive padding tightening & mobile 44pt touch guarantees */
 @media (max-width: 767px) {
   :root[data-luca-shell] .poly-shell .s-main,
   :root[data-luca-shell] .poly-shell .m-main,
   :root[data-luca-shell] .luca-place-page,
   :root[data-luca-shell] .poly-shell .set-page-inner {
     padding: 18px 16px 36px !important;
+  }
+  :root[data-luca-shell] .mobile-nav-search,
+  :root[data-luca-shell] input[aria-label="Search chats"],
+  :root[data-luca-shell] .mobile-nav-projects-all,
+  :root[data-luca-shell] [aria-label="All projects"] {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 

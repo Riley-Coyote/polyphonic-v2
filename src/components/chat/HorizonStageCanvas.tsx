@@ -4,7 +4,6 @@ import { useThemeStore } from '@/stores/themeStore';
 type RgbTriplet = [number, number, number];
 
 const LOOP_SECONDS = 32;
-const LENS_ARC_PLATE_SRC = '/beta/assets/stage/optical-horizon-caustic.jpg';
 
 function isUnmockedJsdomCanvas(canvas: HTMLCanvasElement): boolean {
   if (typeof navigator === 'undefined' || !/jsdom/i.test(navigator.userAgent || '')) {
@@ -87,9 +86,7 @@ uniform float uPhase;
 uniform vec2 uTilt;
 uniform float uPulse;
 uniform float uStrength;
-uniform float uTexMix;
 uniform float uHorizonY;
-uniform sampler2D uPlate;
 
 float ign(vec2 p) {
   vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
@@ -113,19 +110,10 @@ float vnoise(vec2 p) {
   );
 }
 
-float microCaustic(vec2 p, vec2 cyc, vec2 cyc2) {
-  float acc = 0.0;
-  float amp = 0.55;
-  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-  vec2 q = p + cyc * vec2(0.38, 0.16);
-  for (int i = 0; i < 3; i++) {
-    float n = vnoise(q);
-    float ridge = 1.0 - abs(n * 2.0 - 1.0);
-    acc += pow(max(ridge, 0.0), 3.0) * amp;
-    q = rot * q * 1.96 + cyc2 * 0.22;
-    amp *= 0.48;
-  }
-  return acc;
+float softCloud(vec2 p, vec2 cyc, vec2 cyc2) {
+  float a = vnoise(p + cyc * vec2(0.28, 0.14));
+  float b = vnoise(p * 1.85 + vec2(4.2, -2.7) + cyc2 * vec2(0.18, 0.12));
+  return a * 0.65 + b * 0.35;
 }
 
 void main() {
@@ -134,122 +122,46 @@ void main() {
   float aspect = max(uRes.x / max(uRes.y, 1.0), 0.40);
   bool isPortrait = aspect < 0.88;
 
-  // Aspect-compensated horizontal span: wide & graceful on both 16:10 desktop and 9:19.5 iPhone
-  float xSpan = isPortrait ? 0.82 : mix(0.95, 1.32, clamp((aspect - 1.0) / 0.85, 0.0, 1.0));
-
-  // Exact 2*PI periodic harmonic phase vectors — zero loop seam forever
+  // Periodic harmonic drift vectors — seamless 32s loop
   vec2 cyc = vec2(cos(uPhase), sin(uPhase));
   vec2 cyc2 = vec2(cos(uPhase * 2.0 + 0.92), sin(uPhase * 2.0 + 0.92));
 
-  // Centered optical space anchored on uHorizonY
-  vec2 p = vec2((uv.x - 0.5) * xSpan, uv.y - uHorizonY);
-  p += uTilt * vec2(0.026, 0.012);
+  vec2 drift = vec2(cyc.x * 0.045, cyc.y * 0.018) + uTilt * vec2(0.032, 0.016);
+  float cx = 0.5 + drift.x;
+  float cy = uHorizonY - 0.04 + drift.y;
 
-  // Smooth C-infinity edge fade so light reaches exact 0 well before all 4 viewport edges
-  float rx = isPortrait ? 0.56 : 0.49;
-  float ry = (uv.y < uHorizonY)
-    ? max(0.20, uHorizonY * 0.82)
-    : max(0.18, (1.0 - uHorizonY) * 0.88);
-  float ellipDist = length(vec2((uv.x - 0.5) / rx, (uv.y - uHorizonY) / ry));
-  float radialEnv = 1.0 - smoothstep(0.42, 0.98, ellipDist);
+  // Smooth edge envelope so atmospheric glow vanishes completely before viewport borders
+  float rx = isPortrait ? 0.52 : 0.46;
+  float ry = isPortrait ? 0.34 : 0.38;
+  vec2 q = vec2((uv.x - cx) / rx, (uv.y - cy) / ry);
+  float d2 = dot(q, q);
+  float radialEnv = 1.0 - smoothstep(0.18, 1.0, sqrt(d2));
   radialEnv *= radialEnv * (3.0 - 2.0 * radialEnv);
 
-  // Precision coated-lens horizon curvature (matches Nano Banana optical-lens-arc crest at y=0.5013)
-  float archCurve = (isPortrait ? 0.145 : 0.125) * p.x * p.x + 0.004 * cyc.y * p.x;
-  float dy = p.y - archCurve;
+  // Broad, organic layered Gaussian dome — zero razor edges or horizontal flare lines
+  float domeWide = exp(-dot(vec2(q.x * 0.92, q.y * 1.08), vec2(q.x * 0.92, q.y * 1.08)) * 1.9);
+  float domeCore = exp(-dot(vec2((q.x - cyc2.x * 0.09) * 1.25, (q.y + 0.10) * 1.45), vec2((q.x - cyc2.x * 0.09) * 1.25, (q.y + 0.10) * 1.45)) * 2.8);
+  float cloud = softCloud(vec2(uv.x * 2.6, uv.y * 2.2), cyc, cyc2);
+  float breath = 0.86 + 0.24 * cloud + uPulse * 0.22;
 
-  // Analytic razor-thin optical bevel & twin gossamer refraction cusps
-  float envX = exp(-dot(p.x, p.x) * (isPortrait ? 1.55 : 1.75));
-  float mainRim = exp(-abs(dy) * 78.0) * envX;
-  float subCusp = exp(-abs(dy - 0.009 - 0.0025 * cyc.x) * 52.0) * exp(-dot(p.x, p.x) * 2.2);
-  float atmoHalo = exp(-(dy * dy) * 145.0) * exp(-dot(p.x, p.x) * 1.45);
-
-  // Subtle living interference microstructure strictly along the bevel
-  float silk = microCaustic(vec2(p.x * 3.1, dy * 18.0), cyc, cyc2);
-
-  // Grazing studio light slowly sweeping along the lens rim + typing ripple outward from center
-  float sweepCenter = 0.24 * cyc.x + uTilt.x * 0.18;
-  float grazingSweep = 0.72 + 0.44 * exp(-pow((p.x - sweepCenter) / 0.34, 2.0));
-  float pulseWave = uPulse * exp(-pow((abs(p.x) - (1.0 - uPulse) * 0.36) / 0.16, 2.0));
-
-  // Sample Nano Banana apochromatic Leica lens arc plate (crest centered at y = 0.5013)
-  vec2 refractWarp = vec2(
-    cyc.x * 0.010 + (silk - 0.35) * 0.008 + uTilt.x * 0.014,
-    cyc2.y * 0.0035 + (silk - 0.35) * 0.0035
-  );
-  vec2 plateUv = vec2(
-    0.5 + (uv.x - 0.5) * (isPortrait ? 0.76 : 0.94),
-    0.5013 + (uv.y - uHorizonY) * (isPortrait ? 1.18 : 1.12)
-  ) + refractWarp;
-
-  vec3 plateRaw = vec3(0.0);
-  if (uTexMix > 0.001) {
-    vec2 clampedUv = clamp(plateUv, vec2(0.004), vec2(0.996));
-    plateRaw = texture(uPlate, clampedUv).rgb;
-  }
-
-  // Crush any residual <3.5% JPEG dark floor to pure 0.0 so the obsidian card never turns smoky grey
-  float rawLum = dot(plateRaw, vec3(0.2126, 0.7152, 0.0722));
-  float cleanMask = smoothstep(0.036, 0.28, rawLum);
-  vec3 plateClean = plateRaw * cleanMask * envX;
-  float plateLum = dot(plateClean, vec3(0.2126, 0.7152, 0.0722));
-
-  // Calm optical well directly behind greeting title AND behind micro-toolbar copy
-  vec2 titleZone = vec2(p.x / 0.32, (uv.y - (uHorizonY - 0.155)) / 0.095);
-  float titleCalm = mix(0.45, 1.0, smoothstep(0.28, 1.15, length(titleZone)));
-  vec2 toolbarZone = vec2(p.x / 0.38, (uv.y - (uHorizonY + 0.078)) / 0.042);
-  float toolbarCalm = mix(0.48, 1.0, smoothstep(0.22, 1.12, length(toolbarZone)));
-
-  float master = radialEnv * titleCalm * toolbarCalm * uStrength;
+  float master = radialEnv * breath * uStrength;
   vec3 col = uGround;
 
   if (uDark > 0.5) {
-    // Cool platinum-white specular filament + delicate Leica ice-sapphire apochromatic dispersion (ZERO brown)
-    vec3 platinum = vec3(0.92, 0.95, 1.0);
-    vec3 sapphire = vec3(0.44, 0.64, 0.98);
-    vec3 analyticRim =
-      platinum * (mainRim * (0.20 + 0.12 * silk)) +
-      sapphire * (subCusp * (0.11 + 0.08 * silk) + atmoHalo * 0.032);
-
-    vec3 plateSpec = pow(max(plateClean, vec3(0.0)), vec3(1.18)) * (0.58 * grazingSweep + 0.34 * pulseWave);
-    // Slight chromatic dispersion along the living sweep edge
-    plateSpec += sapphire * (plateLum * (0.10 + 0.16 * pulseWave) * (0.65 + 0.55 * silk));
-
-    vec3 lightField = mix(
-      analyticRim * (grazingSweep + pulseWave * 0.5),
-      plateSpec + analyticRim * 0.38,
-      uTexMix
-    );
-
-    // Physical screen-light addition capped cleanly so obsidian stays deep & velvety
-    col = 1.0 - (1.0 - uGround) * (1.0 - clamp(lightField * master, 0.0, 0.42));
+    // Quiet monochrome platinum-mist dome that lifts the center softly out of matte black
+    vec3 mistOuter = vec3(0.76, 0.80, 0.86);
+    vec3 mistInner = vec3(0.92, 0.94, 0.97);
+    vec3 glow = mistOuter * (domeWide * 0.055) + mistInner * (domeCore * 0.048);
+    col = 1.0 - (1.0 - uGround) * (1.0 - clamp(glow * master, 0.0, 0.12));
   } else {
-    // Daylight ("Paper"): sunlit crystal lens bevel on cotton rag paper.
-    // Crisp pure-white specular crest paired with a razor-focused cool sapphire-slate refractive shadow line!
-    float arcFocus = mix(
-      mainRim * (0.75 + 0.35 * silk) + subCusp * 0.35,
-      pow(max(plateLum, 0.0), 1.08) * 1.45 + mainRim * 0.42,
-      uTexMix
-    ) * (grazingSweep * 0.92 + pulseWave * 0.45);
-
-    // Offset refractive shadow filament sitting 1.8px beneath the sunlit crystal crest
-    vec2 shadowUv = clamp(plateUv - vec2(0.0, 0.0045), vec2(0.004), vec2(0.996));
-    float shadowPlateLum = (uTexMix > 0.001)
-      ? dot(texture(uPlate, shadowUv).rgb, vec3(0.2126, 0.7152, 0.0722))
-      : 0.0;
-    float shadowClean = smoothstep(0.04, 0.32, shadowPlateLum) * envX;
-    float shadowLine = mix(
-      exp(-abs(dy - 0.0048) * 72.0) * envX,
-      pow(max(shadowClean, 0.0), 1.05) * 1.25 + exp(-abs(dy - 0.0048) * 72.0) * envX * 0.38,
-      uTexMix
-    );
-
-    vec3 archivalSlate = vec3(0.11, 0.17, 0.30);
-    col = mix(uGround, archivalSlate, clamp(shadowLine * 0.095 * master, 0.0, 0.11));
-    col = mix(col, vec3(1.0), clamp(arcFocus * 0.88 * master, 0.0, 0.95));
+    // Daylight Paper: broad, whisper-soft cool-neutral atmospheric shade with gentle airy lift
+    float shadeDome = exp(-dot(vec2(q.x * 0.88, (q.y - 0.14) * 1.15), vec2(q.x * 0.88, (q.y - 0.14) * 1.15)) * 2.1);
+    vec3 coolStone = vec3(0.84, 0.86, 0.89);
+    col = mix(uGround, coolStone, clamp(shadeDome * 0.18 * master, 0.0, 0.06));
+    col = mix(col, vec3(1.0), clamp(domeCore * 0.42 * master, 0.0, 0.42));
   }
 
-  // Triangular PDF IGN Retina dither (+-0.5 LSB) eliminates all 8-bit dark banding
+  // Triangular PDF IGN Retina dither (+-0.5 LSB) prevents 8-bit gradient banding
   float dither = (ign(gl_FragCoord.xy) - ign(gl_FragCoord.xy + vec2(5.588238, 3.14159))) / 255.0;
   col = clamp(col + vec3(dither), 0.0, 1.0);
 
@@ -268,7 +180,6 @@ interface GlHorizonRenderer {
     strength: number;
     horizonY: number;
   }) => void;
-  uploadPlate: (img: HTMLImageElement) => void;
   dispose: () => void;
 }
 
@@ -339,24 +250,6 @@ function createGlHorizonRenderer(canvas: HTMLCanvasElement): GlHorizonRenderer |
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    0,
-    gl.RGBA,
-    1,
-    1,
-    0,
-    gl.RGBA,
-    gl.UNSIGNED_BYTE,
-    new Uint8Array([0, 0, 0, 255]),
-  );
-
   const loc = {
     uRes: gl.getUniformLocation(prog, 'uRes'),
     uGround: gl.getUniformLocation(prog, 'uGround'),
@@ -365,13 +258,8 @@ function createGlHorizonRenderer(canvas: HTMLCanvasElement): GlHorizonRenderer |
     uTilt: gl.getUniformLocation(prog, 'uTilt'),
     uPulse: gl.getUniformLocation(prog, 'uPulse'),
     uStrength: gl.getUniformLocation(prog, 'uStrength'),
-    uTexMix: gl.getUniformLocation(prog, 'uTexMix'),
     uHorizonY: gl.getUniformLocation(prog, 'uHorizonY'),
-    uPlate: gl.getUniformLocation(prog, 'uPlate'),
   };
-
-  let texUploadedAt = 0;
-  let texReady = false;
 
   return {
     resize() {
@@ -385,25 +273,11 @@ function createGlHorizonRenderer(canvas: HTMLCanvasElement): GlHorizonRenderer |
         canvas.height = h;
       }
     },
-    uploadPlate(img: HTMLImageElement) {
-      if (!gl || !tex) return;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      texReady = true;
-      texUploadedAt = performance.now();
-    },
     render({ ground, isDark, phase, tiltX, tiltY, pulse, strength, horizonY }) {
       if (!gl) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(prog);
       gl.bindVertexArray(vao);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-
-      const texMix = texReady
-        ? Math.min(1, (performance.now() - texUploadedAt) / 460)
-        : 0;
 
       gl.uniform2f(loc.uRes, canvas.width, canvas.height);
       gl.uniform3f(loc.uGround, ground[0], ground[1], ground[2]);
@@ -412,15 +286,12 @@ function createGlHorizonRenderer(canvas: HTMLCanvasElement): GlHorizonRenderer |
       gl.uniform2f(loc.uTilt, tiltX, tiltY);
       gl.uniform1f(loc.uPulse, pulse);
       gl.uniform1f(loc.uStrength, strength);
-      gl.uniform1f(loc.uTexMix, texMix);
       gl.uniform1f(loc.uHorizonY, horizonY);
-      gl.uniform1i(loc.uPlate, 0);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     dispose() {
       if (!gl) return;
-      if (tex) gl.deleteTexture(tex);
       if (vbo) gl.deleteBuffer(vbo);
       if (vao) gl.deleteVertexArray(vao);
       gl.deleteProgram(prog);
@@ -435,8 +306,9 @@ export function paintHorizonFallback2D(
   isDark: boolean,
   strength: number,
   horizonY: number,
-  plateImg?: HTMLImageElement | null,
+  _plateImg?: HTMLImageElement | null,
 ) {
+  void _plateImg;
   if (isUnmockedJsdomCanvas(canvas)) return;
   let ctx: CanvasRenderingContext2D | null = null;
   try {
@@ -464,37 +336,30 @@ export function paintHorizonFallback2D(
   ctx.fillStyle = `rgb(${gr}, ${gg}, ${gb})`;
   ctx.fillRect(0, 0, logicalW, logicalH);
 
-  const cy = logicalH * horizonY;
+  // Broad, smooth elliptical radial glow — zero hard lines or clipped bands
+  const cx = logicalW * 0.5;
+  const cy = logicalH * (horizonY - 0.04);
+  const rx = logicalW * 0.44;
+  const ry = logicalH * 0.34;
+  const s = Math.max(0, Math.min(1.5, strength));
 
-  if (plateImg && plateImg.complete && plateImg.naturalWidth > 0) {
-    ctx.save();
-    const drawW = Math.max(logicalW * 1.04, logicalH * 1.32);
-    const drawH = drawW * (plateImg.naturalHeight / plateImg.naturalWidth);
-    const dx = (logicalW - drawW) * 0.5;
-    const dy = cy - drawH * 0.5013;
-    if (isDark) {
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = Math.min(0.62, 0.44 * strength);
-      ctx.drawImage(plateImg, dx, dy, drawW, drawH);
-    } else {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.min(0.45, 0.30 * strength);
-      ctx.drawImage(plateImg, dx, dy, drawW, drawH);
-    }
-    ctx.restore();
-  }
-
-  // Analytic curved lens rim fallback so render is intentional even before plate decode
   ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, ry / Math.max(1, rx));
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  if (isDark) {
+    grad.addColorStop(0, `rgba(228, 232, 238, ${(0.085 * s).toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(202, 208, 218, ${(0.036 * s).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(202, 208, 218, 0)');
+  } else {
+    grad.addColorStop(0, `rgba(255, 255, 255, ${(0.36 * s).toFixed(3)})`);
+    grad.addColorStop(0.5, `rgba(216, 220, 226, ${(0.055 * s).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(216, 220, 226, 0)');
+  }
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  const arcW = logicalW * 0.44;
-  ctx.moveTo(logicalW * 0.5 - arcW, cy + logicalH * 0.06);
-  ctx.quadraticCurveTo(logicalW * 0.5, cy - logicalH * 0.02, logicalW * 0.5 + arcW, cy + logicalH * 0.06);
-  ctx.lineWidth = 1.25;
-  ctx.strokeStyle = isDark
-    ? `rgba(226, 236, 252, ${(0.22 * strength).toFixed(3)})`
-    : `rgba(26, 40, 68, ${(0.085 * strength).toFixed(3)})`;
-  ctx.stroke();
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -543,7 +408,6 @@ export function HorizonStageCanvas({ strength = 1, className }: HorizonStageCanv
     let tiltY = 0;
     let pulse = 0;
     let horizonY = 0.52;
-    let loadedImg: HTMLImageElement | null = null;
 
     let ground = readSurfaceGround(canvas, resolvedDark);
     const glRenderer = createGlHorizonRenderer(canvas);
@@ -598,23 +462,9 @@ export function HorizonStageCanvas({ strength = 1, className }: HorizonStageCanv
           horizonY,
         });
       } else {
-        paintHorizonFallback2D(canvas, ground, resolvedDark, strength, horizonY, loadedImg);
+        paintHorizonFallback2D(canvas, ground, resolvedDark, strength, horizonY);
       }
     };
-
-    if (!isUnmockedJsdomCanvas(canvas) && typeof Image !== 'undefined') {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => {
-        if (disposed) return;
-        loadedImg = img;
-        if (glRenderer) {
-          glRenderer.uploadPlate(img);
-        }
-        if (reduceMotion || !glRenderer) drawStill();
-      };
-      img.src = LENS_ARC_PLATE_SRC;
-    }
 
     const stop = () => {
       if (rafId) {
@@ -655,7 +505,7 @@ export function HorizonStageCanvas({ strength = 1, className }: HorizonStageCanv
           horizonY,
         });
       } else {
-        paintHorizonFallback2D(canvas, ground, resolvedDark, strength, horizonY, loadedImg);
+        paintHorizonFallback2D(canvas, ground, resolvedDark, strength, horizonY);
         return;
       }
 

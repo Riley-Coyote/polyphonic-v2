@@ -5,10 +5,14 @@ import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
 import '@/styles/shell-motion.css';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore } from '@/stores/shellStore';
-import { ShellBackdrop } from './ShellBackdrop';
-import { ShellLip } from './ShellLip';
+import { usePaletteStore } from '@/stores/paletteStore';
+import { useDrawerStore } from '@/stores/drawerStore';
+import { useThreadStore } from '@/stores/threadStore';
+import { useViewTabStore } from '@/stores/viewTabStore';
+import { ShellLip, fallbackTitleForRoute } from './ShellLip';
 import { ShellPlaces } from './ShellPlaces';
 import { ShellContextRail } from './ShellContextRail';
 import { useShellTabSync } from './useShellTabSync';
@@ -44,13 +48,39 @@ export function DesktopShellFrame({
   const setRailVisible = useSidebarStore((s) => s.setVisible);
   const toggleRail = useSidebarStore((s) => s.toggle);
   const splitEnabled = useShellStore((s) => s.split.enabled);
+  const splitFocusedPane = useShellStore((s) => s.split.focusedPane);
+  const splitSecondaryTitle = useShellStore((s) => s.split.secondaryTitle);
+  const lipTitle = useShellStore((s) => s.lip.title);
   const stepHistory = useShellStore((s) => s.stepHistory);
   const historyIndex = useShellStore((s) => s.historyIndex);
   const historyLen = useShellStore((s) => s.historyEntries.length);
+  const memoryTab = useViewTabStore((s) => s.memoryTab);
+  const mnemosMode = useViewTabStore((s) => s.mnemosMode);
+  const mindTab = useViewTabStore((s) => s.mindTab);
+  const profileTab = useViewTabStore((s) => s.profileTab);
   const prevSplitRef = useRef(splitEnabled);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useShellTabSync();
+
+  // Keep browser document.title aligned with the active route / lip title.
+  useEffect(() => {
+    const isSplitRoute =
+      splitEnabled
+      && (location.pathname.startsWith('/chat') || location.pathname.startsWith('/groups'));
+    const fallback = fallbackTitleForRoute(location.pathname, {
+      memoryTab,
+      mnemosMode,
+      mindTab,
+      profileTab,
+    });
+    const raw = (
+      isSplitRoute && splitFocusedPane === 'secondary'
+        ? splitSecondaryTitle
+        : lipTitle
+    )?.trim() || fallback.title;
+    document.title = raw && raw !== 'Polyphonic' ? `${raw} — Polyphonic` : 'Polyphonic';
+  }, [location.pathname, lipTitle, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab]);
 
   // Auto-collapse the 220px context rail when entering desktop split view so
   // both conversation panes keep full reading measure (matching Mac beta.14).
@@ -104,20 +134,88 @@ export function DesktopShellFrame({
 
   // Global shell shortcuts matching desktop (adapted cleanly for browser)
   useEffect(() => {
+    const focusLandmark = (el: HTMLElement) => {
+      if (el.id === 'poly-main-stage') {
+        const preferred = el.querySelector<HTMLElement>('textarea.cmp-input, input.cmp-input');
+        (preferred ?? el).focus();
+        return;
+      }
+      const focusable = el.querySelector<HTMLElement>(
+        '[data-rail-item="true"][tabindex="0"], button:not(:disabled):not([tabindex="-1"]), a[href], input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable) {
+        focusable.focus();
+        return;
+      }
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      el.focus();
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const target = e.target as HTMLElement | null;
+      const mod = e.metaKey || e.ctrlKey;
+      const lowerKey = e.key.toLowerCase();
       const inEditable =
         target?.tagName === 'INPUT'
         || target?.tagName === 'TEXTAREA'
         || target?.tagName === 'SELECT'
         || target?.isContentEditable;
 
-      if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+      if (mod && !e.altKey && !e.shiftKey && lowerKey === 'k') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const ps = usePaletteStore.getState();
+        ps.setOpen(!ps.open);
+        return;
+      }
+      if (mod && !e.altKey && !e.shiftKey && lowerKey === 'n') {
+        e.preventDefault();
+        useThreadStore.getState().setCurrentThread(null);
+        navigate('/chat');
+        return;
+      }
+      if (mod && e.shiftKey && !e.altKey && (lowerKey === 'o' || e.code === 'KeyO')) {
+        e.preventDefault();
+        const ds = useDrawerStore.getState();
+        if (ds.active === 'observer') ds.close();
+        else ds.open('observer', { threadId: useThreadStore.getState().currentThreadId ?? undefined });
+        return;
+      }
+      if (mod && e.altKey && !e.shiftKey && (lowerKey === 'i' || e.code === 'KeyI')) {
+        e.preventDefault();
+        const ds = useDrawerStore.getState();
+        const tid = useThreadStore.getState().currentThreadId ?? undefined;
+        if (ds.active === 'thread-detail') ds.close();
+        else if (tid) ds.open('thread-detail', { threadId: tid });
+        return;
+      }
+      if (e.key === 'F6' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const rail = document.querySelector<HTMLElement>('.poly-rail-inner');
+        const main = document.getElementById('poly-main-stage');
+        const drawer = document.querySelector<HTMLElement>('.drawer[data-open="true"]');
+        const landmarks: HTMLElement[] = [];
+        if (rail && rail.getBoundingClientRect().width > 24) landmarks.push(rail);
+        if (main) landmarks.push(main);
+        if (drawer && drawer.getBoundingClientRect().width > 24) landmarks.push(drawer);
+        if (landmarks.length > 0) {
+          e.preventDefault();
+          const activeEl = document.activeElement as HTMLElement | null;
+          const currentIdx = activeEl ? landmarks.findIndex((node) => node.contains(activeEl)) : -1;
+          const delta = e.shiftKey ? -1 : 1;
+          const nextIdx = currentIdx === -1
+            ? (e.shiftKey ? landmarks.length - 1 : 0)
+            : (currentIdx + delta + landmarks.length) % landmarks.length;
+          focusLandmark(landmarks[nextIdx]);
+        }
+        return;
+      }
+      if (mod && e.key === '\\') {
         e.preventDefault();
         toggleRail();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+      if (mod && e.key === ',') {
         e.preventDefault();
         navigate('/settings/appearance');
         return;
@@ -146,7 +244,6 @@ export function DesktopShellFrame({
       }
       if (
         e.key === 'Escape'
-        && !e.defaultPrevented
         && !inEditable
         && !e.metaKey
         && !e.ctrlKey
@@ -171,39 +268,44 @@ export function DesktopShellFrame({
   }, [toggleRail, navigate, location.pathname, stepHistory, historyIndex, historyLen]);
 
   return (
-    <div
-      ref={shellRef}
-      className="poly-shell app-shell"
-      data-desktop-shell="true"
-      data-rail-open={railOpen ? 'true' : 'false'}
-      data-mobile={isMobile ? 'true' : undefined}
-      data-keyboard-open={isMobile && keyboardOpen ? 'true' : undefined}
-      data-interface-mode={interfaceMode}
-    >
-      {!isMobile ? <ShellBackdrop /> : null}
-      {!isMobile ? (
-        <div className="poly-shell-shadows" aria-hidden="true">
-          <div className="poly-shell-shadow-main" />
-        </div>
-      ) : null}
+    <TooltipProvider delayDuration={500} skipDelayDuration={300}>
+      <div
+        ref={shellRef}
+        className="poly-shell app-shell"
+        data-desktop-shell="true"
+        data-rail-open={railOpen ? 'true' : 'false'}
+        data-mobile={isMobile ? 'true' : undefined}
+        data-keyboard-open={isMobile && keyboardOpen ? 'true' : undefined}
+        data-interface-mode={interfaceMode}
+      >
+        <a href="#poly-main-stage" className="poly-skip-link">
+          Skip to conversation
+        </a>
 
-      {!isMobile ? <ShellLip /> : mobileHeader}
-
-      <div className="poly-shell-row">
-        {!isMobile ? <ShellPlaces /> : null}
-        <div className="poly-one-card" data-luca-one-card="">
-          {!isMobile ? <ShellContextRail /> : null}
-          <main className="poly-stage app-main">
-            {children}
-          </main>
-        </div>
         {!isMobile ? (
-          <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
+          <div className="poly-shell-shadows" aria-hidden="true">
+            <div className="poly-shell-shadow-main" />
+          </div>
         ) : null}
-      </div>
 
-      {isMobile ? mobileFooter : null}
-      {overlays}
-    </div>
+        {!isMobile ? <ShellLip /> : mobileHeader}
+
+        <div className="poly-shell-row">
+          {!isMobile ? <ShellPlaces /> : null}
+          <div className="poly-one-card" data-luca-one-card="">
+            {!isMobile ? <ShellContextRail /> : null}
+            <main id="poly-main-stage" tabIndex={-1} className="poly-stage app-main">
+              {children}
+            </main>
+          </div>
+          {!isMobile ? (
+            <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
+          ) : null}
+        </div>
+
+        {isMobile ? mobileFooter : null}
+        {overlays}
+      </div>
+    </TooltipProvider>
   );
 }

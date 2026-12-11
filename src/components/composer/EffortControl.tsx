@@ -79,6 +79,7 @@ export default function EffortControl({
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const menuItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const fieldRef = useRef<ReturnType<typeof mountPhosphorEffort> | null>(null);
   const lastCommitRef = useRef<ReasoningEffort | null>(null);
 
@@ -177,7 +178,7 @@ export default function EffortControl({
     }
   }, [open]);
 
-  // Outside click closes popover (matching ModesDropdown).
+  // Outside click and document-level Escape close popover cleanly.
   useEffect(() => {
     if (!open) return undefined;
     const onDocMouse = (e: MouseEvent) => {
@@ -186,13 +187,36 @@ export default function EffortControl({
       if (popRef.current?.contains(target)) return;
       setOpen(false);
     };
+    const onDocKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', onDocMouse);
-    return () => document.removeEventListener('mousedown', onDocMouse);
+    document.addEventListener('keydown', onDocKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouse);
+      document.removeEventListener('keydown', onDocKey);
+    };
   }, [open]);
 
   const closeAndReturnFocus = () => {
     setOpen(false);
     triggerRef.current?.focus();
+  };
+
+  const commitChoice = (choice: ReasoningEffort) => {
+    if (!supported) return;
+    const snapped = positionForValue(choice, choices);
+    setPosition(snapped);
+    if (inputRef.current) inputRef.current.value = String(snapped);
+    fieldRef.current?.update();
+    if (choice !== value && choice !== lastCommitRef.current) {
+      lastCommitRef.current = choice;
+      onChange(choice);
+    }
   };
 
   const selectAt = (rawPosition: number) => {
@@ -261,7 +285,7 @@ export default function EffortControl({
             ...(popPos ? { top: popPos.top, left: popPos.left } : { visibility: 'hidden' }),
             width: 'min(260px, calc(100vw - 24px))',
             padding: 12,
-            borderRadius: 14,
+            borderRadius: 'var(--r-card, 16px)',
             background: 'hsl(var(--popover, var(--mn-raised)))',
             borderColor: 'hsl(var(--mn-border))',
           }}
@@ -276,13 +300,13 @@ export default function EffortControl({
           >
             <div
               className="thinking-effort-picker__header"
-              style={{ fontSize: '0.75rem', lineHeight: 1.3 }}
+              style={{ fontSize: 'var(--text-ui, 0.8125rem)', lineHeight: 1.3 }}
             >
               {headerName}
             </div>
             <div
               className="thinking-effort__meta"
-              style={{ fontSize: '0.75rem', lineHeight: 1.3 }}
+              style={{ fontSize: 'var(--text-meta, 0.6875rem)', lineHeight: 1.3 }}
             >
               <span>Thinking effort</span>
               <span style={{ color: 'hsl(var(--foreground))' }}>{selectedLabel}</span>
@@ -316,7 +340,12 @@ export default function EffortControl({
                 }}
                 onPointerUp={commit}
                 onPointerCancel={commit}
-                onBlur={commit}
+                onBlur={(event) => {
+                  if (event.relatedTarget && popRef.current?.contains(event.relatedTarget as Node)) {
+                    return;
+                  }
+                  commit();
+                }}
                 onKeyUp={(event) => {
                   if (ARROW_KEYS.has(event.key)) commit();
                 }}
@@ -352,6 +381,67 @@ export default function EffortControl({
                 }}
               />
             </div>
+            {supported && (
+              <div
+                className="poly-effort-menu"
+                role="menu"
+                aria-label="Thinking effort levels"
+              >
+                {choices.map((choice, idx) => {
+                  const isChecked = choice === selected;
+                  const choiceLabel = getReasoningEffortLabel(choice);
+                  return (
+                    <button
+                      key={choice}
+                      ref={(node) => { menuItemRefs.current[idx] = node; }}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={isChecked}
+                      tabIndex={isChecked ? 0 : -1}
+                      className="poly-effort-menu__item"
+                      onClick={() => {
+                        commitChoice(choice);
+                        closeAndReturnFocus();
+                      }}
+                      onKeyDown={(event) => {
+                        const key = event.key;
+                        if (key === 'Escape') {
+                          event.preventDefault();
+                          closeAndReturnFocus();
+                          return;
+                        }
+                        let nextIdx: number | null = null;
+                        if (key === 'ArrowDown' || key === 'ArrowRight') {
+                          nextIdx = (idx + 1) % choices.length;
+                        } else if (key === 'ArrowUp' || key === 'ArrowLeft') {
+                          nextIdx = (idx - 1 + choices.length) % choices.length;
+                        } else if (key === 'Home') {
+                          nextIdx = 0;
+                        } else if (key === 'End') {
+                          nextIdx = choices.length - 1;
+                        } else if (key === 'Enter' || key === ' ') {
+                          event.preventDefault();
+                          commitChoice(choice);
+                          closeAndReturnFocus();
+                          return;
+                        }
+                        if (nextIdx !== null) {
+                          event.preventDefault();
+                          const nextChoice = choices[nextIdx];
+                          if (nextChoice) {
+                            lastCommitRef.current = null;
+                            selectAt(positionForValue(nextChoice, choices));
+                            menuItemRefs.current[nextIdx]?.focus();
+                          }
+                        }
+                      }}
+                    >
+                      {choiceLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <p
               className="thinking-effort__status"
               role="status"

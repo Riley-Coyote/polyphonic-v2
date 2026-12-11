@@ -4,6 +4,12 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { SecondarySplitPane } from './SecondarySplitPane';
 
 const MIN_SPLIT_CONTAINER_PX = 880;
+const MIN_SPLIT_RATIO = 0.28;
+const MAX_SPLIT_RATIO = 0.72;
+
+function clampSplitRatio(ratio: number): number {
+  return Math.min(MAX_SPLIT_RATIO, Math.max(MIN_SPLIT_RATIO, ratio));
+}
 
 interface SplitChatWrapperProps {
   children: React.ReactNode;
@@ -47,6 +53,8 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
   }
 
   const showSplit = split.enabled && wideEnough;
+  const clampedRatio = clampSplitRatio(split.ratio);
+  const ratioPercent = Math.round(clampedRatio * 100);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -60,7 +68,7 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const next = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const next = clampSplitRatio((e.clientX - rect.left) / Math.max(1, rect.width));
     setSplitRatio(next);
   };
 
@@ -77,7 +85,7 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
       <div
         className="poly-split-pane poly-split-pane--primary"
         style={{
-          flex: showSplit ? `0 0 ${(split.ratio * 100).toFixed(2)}%` : '1 1 100%',
+          flex: showSplit ? `0 0 ${(clampedRatio * 100).toFixed(2)}%` : '1 1 100%',
         }}
         data-split-active={showSplit ? 'true' : undefined}
         data-focused={!showSplit || split.focusedPane === 'primary' ? 'true' : undefined}
@@ -88,9 +96,9 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
           if (showSplit) setSplitFocused('primary');
         }}
       >
-        {showSplit && primaryLabel && split.focusedPane === 'secondary' ? (
-          <div className="poly-split-pane-label" title={primaryLabel}>
-            <span className="poly-split-pane-label__text">{primaryLabel}</span>
+        {showSplit && split.focusedPane === 'secondary' ? (
+          <div className="poly-split-pane-label">
+            <span className="poly-split-pane-label__text">{primaryLabel || 'Conversation'}</span>
           </div>
         ) : null}
         {children}
@@ -103,24 +111,24 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
             tabIndex={0}
             aria-orientation="vertical"
             aria-label="Resize split panes"
-            aria-valuemin={25}
-            aria-valuemax={75}
-            aria-valuenow={Math.round(split.ratio * 100)}
+            aria-valuemin={28}
+            aria-valuemax={72}
+            aria-valuenow={ratioPercent}
             className="poly-split-divider"
-            style={{ left: `${(split.ratio * 100).toFixed(2)}%` }}
             data-dragging={dragging ? 'true' : undefined}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
+            onDoubleClick={() => setSplitRatio(0.5)}
             onKeyDown={(e) => {
-              const step = e.shiftKey ? 0.06 : 0.02;
+              const step = e.shiftKey ? 0.05 : 0.02;
               if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                setSplitRatio(split.ratio - step);
+                setSplitRatio(clampSplitRatio(clampedRatio - step));
               } else if (e.key === 'ArrowRight') {
                 e.preventDefault();
-                setSplitRatio(split.ratio + step);
+                setSplitRatio(clampSplitRatio(clampedRatio + step));
               } else if (e.key === 'Home') {
                 e.preventDefault();
                 setSplitRatio(0.5);
