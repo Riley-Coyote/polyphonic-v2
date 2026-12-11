@@ -113,6 +113,13 @@
       "when": 1797006796079,
       "tag": "0015_topup_1000_pack",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797009202294,
+      "tag": "0016_lock_mnemos_cohort_functions",
+      "breakpoints": true
     }
   ]
 }
