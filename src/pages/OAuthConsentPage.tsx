@@ -3,9 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import LandingParticleField from '@/components/LandingParticleField';
+import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
+import '@/styles/shell-public.css';
 import {
   describeRedirect,
   isKnownApp,
@@ -229,6 +233,7 @@ export function ConsentView({
   onAllow: () => void;
   onDeny: () => void;
 }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const chosenNames =
     state.kind === 'ask' ? state.details.companions.filter((c) => selected.has(c.id)).map((c) => c.name) : [];
   // The names are already on screen above, so a long list is said as a count.
@@ -236,20 +241,31 @@ export function ConsentView({
     chosenNames.length > MANY_NAMED ? `these ${chosenNames.length} companions` : namesList(chosenNames);
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
-      <LandingParticleField state="auth" />
+    <div className="poly-auth-page poly-consent-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
+      {isDesktopShell ? (
+        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      ) : (
+        <LandingParticleField state="auth" />
+      )}
 
-      <header className="absolute top-0 left-0 right-0 px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
-        <a href="/" aria-label="Polyphonic" className="consent-wordmark">
-          POLYPHONIC
+      <header className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
+        <a href="/" aria-label="Polyphonic" className="poly-auth-wordmark-link consent-wordmark">
+          {isDesktopShell ? (
+            <>
+              <PolyphonicMark size={14} strokeWidth={5.5} />
+              <span>Polyphonic</span>
+            </>
+          ) : (
+            'POLYPHONIC'
+          )}
         </a>
       </header>
 
       <main
-        className="relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12 [@media(max-height:820px)]:pb-6"
+        className="poly-auth-main relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12 [@media(max-height:820px)]:pb-6"
         style={{ zIndex: 1 }}
       >
-        <div className="relative w-full" style={{ maxWidth: 440 }}>
+        <div className="poly-auth-frame poly-consent-frame relative w-full" style={{ maxWidth: 440 }}>
           <AuthCard>
             {state.kind === 'loading' &&
               (error ? (
@@ -338,7 +354,25 @@ export function ConsentView({
 
             {state.kind === 'ask' && (
               <>
-                <AuthCardEyebrow>Connect an app</AuthCardEyebrow>
+                {isDesktopShell ? (
+                  <div className="poly-consent-app-header">
+                    <div className="poly-consent-app-pair" aria-hidden="true">
+                      <span className="poly-consent-app-badge">
+                        {state.details.appName.slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="poly-consent-app-link-sep" />
+                      <span className="poly-consent-app-badge">
+                        <PolyphonicMark size={15} strokeWidth={5.5} />
+                      </span>
+                    </div>
+                    <div className="poly-consent-app-identity">
+                      <span className="poly-consent-app-name">{state.details.appName}</span>
+                      <span className="poly-consent-app-host">{state.details.redirect.label}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <AuthCardEyebrow>Connect an app</AuthCardEyebrow>
+                )}
                 <AuthCardTitle>{state.details.appName} wants to talk with your companions</AuthCardTitle>
                 <AuthCardSubtitle>
                   The request came from {state.details.redirect.label}. Choose who {state.details.appName} may

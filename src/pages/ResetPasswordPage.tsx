@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import LandingParticleField, {
   type LandingFieldHandle,
 } from '@/components/LandingParticleField';
+import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import '@/styles/shell-public.css';
 
 /**
  * Public route. Supabase recovery links land here with a `type=recovery`
@@ -17,6 +20,7 @@ import PolyphonicMark from '@/components/PolyphonicMark';
  * reset email lands in the same visual world they left.
  */
 export default function ResetPasswordPage() {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const navigate = useNavigate();
   const fieldRef = useRef<LandingFieldHandle>(null);
   const [ready, setReady] = useState(false);
@@ -67,19 +71,24 @@ export default function ResetPasswordPage() {
 
   return (
     <div
-      className="relative h-screen w-screen overflow-hidden"
+      className="poly-auth-page relative h-screen w-screen overflow-hidden"
       style={{ background: 'var(--floor)' }}
     >
-      <LandingParticleField ref={fieldRef} state="auth" />
+      {isDesktopShell ? (
+        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      ) : (
+        <LandingParticleField ref={fieldRef} state="auth" />
+      )}
 
       {/* Top-left chrome wordmark — matches the rest of the auth flow */}
       <header
-        className="absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
+        className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
         style={{ zIndex: 3 }}
       >
         <a
           href="/"
           aria-label="Polyphonic"
+          className="poly-auth-wordmark-link"
           style={{
             display: 'inline-block',
             padding: '4px 0',
@@ -93,26 +102,36 @@ export default function ResetPasswordPage() {
             transition: 'color 220ms cubic-bezier(0.22,1,0.36,1)',
           }}
           onMouseEnter={(e) => {
+            if (isDesktopShell) return;
             (e.currentTarget as HTMLAnchorElement).style.color =
               'var(--text-primary)';
           }}
           onMouseLeave={(e) => {
+            if (isDesktopShell) return;
             (e.currentTarget as HTMLAnchorElement).style.color =
               'var(--text-body)';
           }}
         >
-          POLYPHONIC
+          {isDesktopShell ? (
+            <>
+              <PolyphonicMark size={14} strokeWidth={5.5} />
+              <span>Polyphonic</span>
+            </>
+          ) : (
+            'POLYPHONIC'
+          )}
         </a>
       </header>
 
       <main
-        className="relative h-full w-full flex items-center justify-center px-6"
+        className="poly-auth-main relative h-full w-full flex items-center justify-center px-6"
         style={{ zIndex: 1 }}
       >
-        <div className="relative w-full" style={{ maxWidth: 420 }}>
+        <div className="poly-auth-frame relative w-full" style={{ maxWidth: 420 }}>
           <Card>
             {!ready ? (
               <p
+                className="poly-auth-quiet"
                 style={{
                   fontFamily: 'var(--font-sans)',
                   fontSize: 13,
@@ -130,22 +149,25 @@ export default function ResetPasswordPage() {
                   It may have expired or already been used. Request a new one
                   from the sign-in page.
                 </CardSubtitle>
-                <div style={{ marginTop: 24 }}>
+                <div style={{ marginTop: 22 }}>
                   <a
                     href="/auth/login"
+                    className="poly-auth-btn poly-auth-btn--primary"
                     style={primaryButtonStyle}
-                    onMouseEnter={(e) =>
+                    onMouseEnter={(e) => {
+                      if (isDesktopShell) return;
                       Object.assign(
                         (e.currentTarget as HTMLAnchorElement).style,
                         primaryButtonHover,
-                      )
-                    }
-                    onMouseLeave={(e) =>
+                      );
+                    }}
+                    onMouseLeave={(e) => {
+                      if (isDesktopShell) return;
                       Object.assign(
                         (e.currentTarget as HTMLAnchorElement).style,
                         primaryButtonStyle,
-                      )
-                    }
+                      );
+                    }}
                   >
                     Back to sign in
                   </a>
@@ -160,10 +182,11 @@ export default function ResetPasswordPage() {
                 </CardSubtitle>
                 <form
                   onSubmit={handleSubmit}
-                  className="flex flex-col gap-3"
+                  className="poly-auth-form flex flex-col gap-3"
                   style={{ marginTop: 22 }}
                 >
                   <FieldInput
+                    isDesktopShell={isDesktopShell}
                     aria-label="New password"
                     type="password"
                     placeholder="New password"
@@ -175,6 +198,7 @@ export default function ResetPasswordPage() {
                     autoFocus
                   />
                   <FieldInput
+                    isDesktopShell={isDesktopShell}
                     aria-label="Confirm new password"
                     type="password"
                     placeholder="Confirm new password"
@@ -187,6 +211,7 @@ export default function ResetPasswordPage() {
                   {error && (
                     <p
                       role="alert"
+                      className="poly-auth-alert poly-auth-alert--error"
                       style={{
                         fontFamily: 'var(--font-sans)',
                         fontSize: 12,
@@ -200,6 +225,8 @@ export default function ResetPasswordPage() {
                   )}
                   {info && (
                     <p
+                      role="status"
+                      className="poly-auth-alert poly-auth-alert--success"
                       style={{
                         fontFamily: 'var(--font-sans)',
                         fontSize: 12,
@@ -214,24 +241,26 @@ export default function ResetPasswordPage() {
                   <button
                     type="submit"
                     disabled={loading}
+                    className="poly-auth-btn poly-auth-btn--primary"
                     style={{
                       ...primaryButtonStyle,
                       opacity: loading ? 0.55 : 1,
                       cursor: loading ? 'default' : 'pointer',
                     }}
                     onMouseEnter={(e) => {
-                      if (loading) return;
+                      if (loading || isDesktopShell) return;
                       Object.assign(
                         (e.currentTarget as HTMLButtonElement).style,
                         primaryButtonHover,
                       );
                     }}
-                    onMouseLeave={(e) =>
+                    onMouseLeave={(e) => {
+                      if (isDesktopShell) return;
                       Object.assign(
                         (e.currentTarget as HTMLButtonElement).style,
                         { ...primaryButtonStyle, opacity: loading ? 0.55 : 1 },
-                      )
-                    }
+                      );
+                    }}
                   >
                     {loading ? 'Updating…' : 'Update password'}
                   </button>
@@ -243,11 +272,11 @@ export default function ResetPasswordPage() {
       </main>
 
       <footer
-        className="absolute bottom-0 left-0 right-0 flex items-center justify-center pb-6"
+        className="poly-auth-footer absolute bottom-0 left-0 right-0 flex items-center justify-center pb-6"
         style={{ zIndex: 3 }}
       >
         <div
-          className="flex items-center gap-3"
+          className="poly-auth-footer__links flex items-center gap-3"
           style={{
             fontFamily: 'var(--font-mono)',
             fontSize: 10,
@@ -274,6 +303,7 @@ export default function ResetPasswordPage() {
 function Card({ children }: { children: React.ReactNode }) {
   return (
     <div
+      className="poly-auth-card"
       style={{
         position: 'relative',
         padding: 6,
@@ -288,6 +318,7 @@ function Card({ children }: { children: React.ReactNode }) {
       }}
     >
       <div
+        className="poly-auth-card__inner"
         style={{
           background:
             'linear-gradient(180deg, rgba(22,22,26,0.92) 0%, rgba(18,18,22,0.96) 50%, rgba(16,16,20,0.96) 100%)',
@@ -299,6 +330,7 @@ function Card({ children }: { children: React.ReactNode }) {
         }}
       >
         <div
+          className="poly-auth-card__brand"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -310,6 +342,7 @@ function Card({ children }: { children: React.ReactNode }) {
         >
           <span
             aria-hidden="true"
+            className="poly-auth-card__sheen"
             style={{
               position: 'absolute',
               left: 24,
@@ -323,6 +356,7 @@ function Card({ children }: { children: React.ReactNode }) {
           />
           <PolyphonicMark size={14} strokeWidth={6} style={{ color: 'var(--text-soft)', marginRight: 9, flexShrink: 0 }} />
           <span
+            className="poly-auth-card__wordmark"
             style={{
               fontFamily:
                 "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
@@ -335,7 +369,7 @@ function Card({ children }: { children: React.ReactNode }) {
             POLYPHONIC
           </span>
         </div>
-        <div style={{ padding: '26px 32px 0' }}>{children}</div>
+        <div className="auth-card-body" style={{ padding: '26px 32px 0' }}>{children}</div>
       </div>
     </div>
   );
@@ -344,6 +378,7 @@ function Card({ children }: { children: React.ReactNode }) {
 function CardEyebrow({ children }: { children: React.ReactNode }) {
   return (
     <div
+      className="poly-auth-eyebrow"
       style={{
         fontFamily: 'var(--font-mono)',
         fontSize: 10,
@@ -362,6 +397,7 @@ function CardEyebrow({ children }: { children: React.ReactNode }) {
 function CardTitle({ children }: { children: React.ReactNode }) {
   return (
     <h1
+      className="poly-auth-title"
       style={{
         fontFamily: 'var(--font-sans)',
         fontSize: 24,
@@ -380,6 +416,7 @@ function CardTitle({ children }: { children: React.ReactNode }) {
 function CardSubtitle({ children }: { children: React.ReactNode }) {
   return (
     <p
+      className="poly-auth-subtitle"
       style={{
         fontFamily: 'var(--font-sans)',
         fontSize: 13.5,
@@ -397,11 +434,14 @@ function CardSubtitle({ children }: { children: React.ReactNode }) {
 
 /* ───── Inputs + button (mirror LandingPage's primitives) ───── */
 
-function FieldInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  const { style, ...rest } = props;
+function FieldInput(
+  props: React.InputHTMLAttributes<HTMLInputElement> & { isDesktopShell: boolean },
+) {
+  const { style, isDesktopShell, ...rest } = props;
   return (
     <input
       {...rest}
+      className="poly-auth-input"
       style={{
         width: '100%',
         height: 44,
@@ -420,18 +460,22 @@ function FieldInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
         ...style,
       }}
       onFocus={(e) => {
-        const el = e.currentTarget as HTMLInputElement;
-        el.style.borderColor = 'rgba(96, 165, 250, 0.32)';
-        el.style.background = 'rgba(20, 20, 24, 0.7)';
-        el.style.boxShadow =
-          '0 0 0 3px rgba(96, 165, 250, 0.06), inset 0 1px 0 rgba(255,255,255,0.025)';
+        if (!isDesktopShell) {
+          const el = e.currentTarget as HTMLInputElement;
+          el.style.borderColor = 'rgba(96, 165, 250, 0.32)';
+          el.style.background = 'rgba(20, 20, 24, 0.7)';
+          el.style.boxShadow =
+            '0 0 0 3px rgba(96, 165, 250, 0.06), inset 0 1px 0 rgba(255,255,255,0.025)';
+        }
         rest.onFocus?.(e);
       }}
       onBlur={(e) => {
-        const el = e.currentTarget as HTMLInputElement;
-        el.style.borderColor = 'rgba(255, 255, 255, 0.07)';
-        el.style.background = 'rgba(10, 10, 13, 0.55)';
-        el.style.boxShadow = 'none';
+        if (!isDesktopShell) {
+          const el = e.currentTarget as HTMLInputElement;
+          el.style.borderColor = 'rgba(255, 255, 255, 0.07)';
+          el.style.background = 'rgba(10, 10, 13, 0.55)';
+          el.style.boxShadow = 'none';
+        }
         rest.onBlur?.(e);
       }}
     />

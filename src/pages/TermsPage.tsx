@@ -1,4 +1,7 @@
 import { Link } from 'react-router-dom';
+import PolyphonicMark from '@/components/PolyphonicMark';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-public.css';
 
 const sections = [
   {
@@ -43,31 +46,45 @@ const sections = [
 ];
 
 export default function TermsPage() {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+
   return (
-    <main className="min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
-      <div className="mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
-        <Link to="/auth/login" className="text-xs underline" style={{ color: 'var(--text-ghost)' }}>
-          Back to sign in
-        </Link>
-        <header className="mt-10 mb-10">
-          <p className="mb-3 text-[11px] uppercase" style={{ color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em' }}>
+    <main className="poly-legal-page min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
+      <div className="poly-legal-inner mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
+        {isDesktopShell ? (
+          <div className="poly-legal-topbar">
+            <Link to="/" className="poly-legal-brand">
+              <PolyphonicMark size={14} strokeWidth={5.5} />
+              <span>Polyphonic</span>
+            </Link>
+            <Link to="/auth/login" className="poly-legal-back">
+              Back to sign in
+            </Link>
+          </div>
+        ) : (
+          <Link to="/auth/login" className="text-xs underline" style={{ color: 'var(--text-ghost)' }}>
+            Back to sign in
+          </Link>
+        )}
+        <header className="poly-legal-header mt-10 mb-10">
+          <p className="poly-legal-eyebrow mb-3 text-[11px] uppercase" style={{ color: 'var(--text-ghost)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em' }}>
             Polyphonic
           </p>
-          <h1 className="text-3xl font-medium tracking-normal sm:text-4xl">Terms of Service</h1>
-          <p className="mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
+          <h1 className="poly-legal-title text-3xl font-medium tracking-normal sm:text-4xl">Terms of Service</h1>
+          <p className="poly-legal-subtitle mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
             Last updated May 5, 2026. These terms describe the basic rules for using Polyphonic.
           </p>
         </header>
 
-        <div className="space-y-8">
+        <div className="poly-legal-body space-y-8">
           {sections.map((section) => (
-            <section key={section.title}>
-              <h2 className="mb-3 text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <section key={section.title} className="poly-legal-section">
+              <h2 className="poly-legal-heading mb-3 text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
                 {section.title}
               </h2>
-              <ul className="space-y-3">
+              <ul className="poly-legal-list space-y-3">
                 {section.body.map((item) => (
-                  <li key={item} className="text-sm leading-7" style={{ color: 'var(--text-tertiary)' }}>
+                  <li key={item} className="poly-legal-item text-sm leading-7" style={{ color: 'var(--text-tertiary)' }}>
                     {item}
                   </li>
                 ))}
@@ -76,8 +93,19 @@ export default function TermsPage() {
           ))}
         </div>
 
-        <footer className="mt-12 border-t pt-6 text-xs leading-6" style={{ borderColor: 'var(--border-faint)', color: 'var(--text-ghost)' }}>
-          These terms are governed by the policies and support process published by Polyphonic.
+        <footer className="poly-legal-footer mt-12 border-t pt-6 text-xs leading-6" style={{ borderColor: 'var(--border-faint)', color: 'var(--text-ghost)' }}>
+          <p className="poly-legal-note m-0">
+            These terms are governed by the policies and support process published by Polyphonic.
+          </p>
+          {isDesktopShell && (
+            <nav className="poly-legal-nav" aria-label="Legal pages">
+              <Link to="/privacy">Privacy</Link>
+              <span aria-hidden="true">·</span>
+              <span aria-current="page">Terms</span>
+              <span aria-hidden="true">·</span>
+              <Link to="/trust">Trust</Link>
+            </nav>
+          )}
         </footer>
       </div>
     </main>

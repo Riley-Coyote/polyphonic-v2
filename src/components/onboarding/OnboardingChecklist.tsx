@@ -1,4 +1,6 @@
 import React from 'react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-public.css';
 
 export interface OnboardingStep {
   key: string;
@@ -11,6 +13,7 @@ interface Props {
 }
 
 export default function OnboardingChecklist({ steps }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const firstActiveIdx = steps.findIndex((s) => !s.done);
 
   return (
@@ -25,7 +28,9 @@ export default function OnboardingChecklist({ steps }: Props) {
             </span>
             <span className="onb-step-label">{s.label}</span>
             <span className="onb-step-status">
-              {s.done ? 'READY' : isActive ? 'IN PROGRESS' : 'PENDING'}
+              {isDesktopShell
+                ? (s.done ? 'Ready' : isActive ? 'In progress' : 'Pending')
+                : (s.done ? 'READY' : isActive ? 'IN PROGRESS' : 'PENDING')}
             </span>
           </div>
         );

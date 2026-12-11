@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import LandingParticleField from '@/components/LandingParticleField';
+import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-public.css';
 import { supabase } from '@/integrations/supabase/client';
 import { isAnonymousUser } from '@/lib/accessTier';
 import {
@@ -40,6 +44,7 @@ async function invokeErrorReason(error: unknown): Promise<string | undefined> {
 }
 
 export default function LinkIMessagePage() {
+  const isDesktopShell = useShellVersionStore((state) => state.version === 'desktop');
   const user = useAuthStore((state) => state.user);
   const [params] = useSearchParams();
   const code = params.get('code')?.trim() ?? '';
@@ -79,17 +84,28 @@ export default function LinkIMessagePage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
-      <LandingParticleField state="auth" />
+    <div className="poly-auth-page poly-imessage-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
+      {isDesktopShell ? (
+        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      ) : (
+        <LandingParticleField state="auth" />
+      )}
 
-      <header className="absolute top-0 left-0 right-0 px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
-        <Link to={user ? '/chat' : '/'} aria-label="Polyphonic" className="consent-wordmark">
-          POLYPHONIC
+      <header className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
+        <Link to={user ? '/chat' : '/'} aria-label="Polyphonic" className="poly-auth-wordmark-link consent-wordmark">
+          {isDesktopShell ? (
+            <>
+              <PolyphonicMark size={14} strokeWidth={5.5} />
+              <span>Polyphonic</span>
+            </>
+          ) : (
+            'POLYPHONIC'
+          )}
         </Link>
       </header>
 
-      <main className="relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12" style={{ zIndex: 1 }}>
-        <div className="relative w-full" style={{ maxWidth: 440 }}>
+      <main className="poly-auth-main relative min-h-screen w-full flex items-center justify-center px-4 sm:px-6 pt-20 pb-12" style={{ zIndex: 1 }}>
+        <div className="poly-auth-frame relative w-full" style={{ maxWidth: 440 }}>
           <AuthCard>
             {guest ? (
               <>
@@ -109,12 +125,13 @@ export default function LinkIMessagePage() {
                 <AuthCardEyebrow>iMessage · Account link</AuthCardEyebrow>
                 <AuthCardTitle>Linked.</AuthCardTitle>
                 <AuthCardSubtitle>Your iMessage minds now belong to this Polyphonic account.</AuthCardSubtitle>
-                <ul aria-label="Linked minds" style={{ listStyle: 'none', padding: 0, margin: '24px 0 0', display: 'grid', gap: 10 }}>
+                <ul aria-label="Linked minds" className="poly-linked-minds" style={{ listStyle: 'none', padding: 0, margin: '24px 0 0', display: 'grid', gap: 10 }}>
                   {linked.minds.map((mind) => {
                     const tint = imessageGlyphTint(mind.glyphSeed);
                     return (
                       <li
                         key={mind.agentId}
+                        className="poly-linked-mind"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -128,19 +145,19 @@ export default function LinkIMessagePage() {
                         <span
                           aria-hidden="true"
                           style={{
-                            width: 14,
-                            height: 14,
+                            width: 12,
+                            height: 12,
                             flexShrink: 0,
                             borderRadius: '50%',
-                            background: `color-mix(in srgb, ${tint} 32%, transparent)`,
-                            border: `1px solid ${tint}`,
+                            background: isDesktopShell ? 'hsl(var(--mn-ink) / 0.16)' : `color-mix(in srgb, ${tint} 32%, transparent)`,
+                            border: isDesktopShell ? `1.5px solid color-mix(in srgb, ${tint} 72%, hsl(var(--mn-ink)))` : `1px solid ${tint}`,
                           }}
                         />
                         <span style={{ minWidth: 0 }}>
-                          <span style={{ display: 'block', color: 'var(--ink)', fontSize: 14, fontWeight: 500 }}>{mind.displayName}</span>
-                          {mind.tagline && <span style={{ display: 'block', color: 'var(--text-tertiary)', fontSize: 12.5, lineHeight: 1.45, marginTop: 2 }}>{mind.tagline}</span>}
+                          <span className="poly-linked-mind__name" style={{ display: 'block', color: 'var(--ink)', fontSize: 14, fontWeight: 500 }}>{mind.displayName}</span>
+                          {mind.tagline && <span className="poly-linked-mind__tagline" style={{ display: 'block', color: 'var(--text-tertiary)', fontSize: 12.5, lineHeight: 1.45, marginTop: 2 }}>{mind.tagline}</span>}
                         </span>
-                        <Check size={15} style={{ marginLeft: 'auto', color: 'var(--green-accent)', flexShrink: 0 }} aria-hidden="true" />
+                        <Check size={15} className="poly-linked-mind__check" style={{ marginLeft: 'auto', color: 'var(--green-accent)', flexShrink: 0 }} aria-hidden="true" />
                       </li>
                     );
                   })}
@@ -156,7 +173,7 @@ export default function LinkIMessagePage() {
                 <AuthCardEyebrow>iMessage · Account link</AuthCardEyebrow>
                 <AuthCardTitle>Start over iMessage.</AuthCardTitle>
                 <AuthCardSubtitle>
-                  Text 'link' to a mind over iMessage. It will reply with a one-time code and a link back to this page.
+                  Text 'link' to a mind over iMessage. They will reply with a one-time code and a link back to this page.
                 </AuthCardSubtitle>
               </>
             ) : (
@@ -164,6 +181,7 @@ export default function LinkIMessagePage() {
                 <AuthCardEyebrow>iMessage · Account link</AuthCardEyebrow>
                 <div
                   aria-label={`Link code ${formatIMessageLinkCode(code)}`}
+                  className="poly-link-code"
                   style={{
                     fontFamily: 'var(--font-mono)',
                     fontSize: 'clamp(27px, 8vw, 36px)',

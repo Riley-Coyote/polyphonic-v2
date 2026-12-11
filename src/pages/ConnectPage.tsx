@@ -1,7 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { CodeBlock } from '@/components/settings/CodeBlock';
 import { CONNECTOR_URL } from '@/lib/connector';
+import '@/styles/shell-public.css';
 
 /**
  * /connect — how to bring your companions into other apps. Public, so the
@@ -61,13 +65,16 @@ const GUIDES: AppGuide[] = [
 ];
 
 export default function ConnectPage() {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const user = useAuthStore((s) => s.user);
 
   return (
-    <main className="connect-page">
+    <main className="poly-connect-page connect-page">
+      {isDesktopShell && <MicroscopyFieldCanvas state="auth" intensity="subtle" />}
       <div className="connect-inner">
-        <Link to={user ? '/chat' : '/'} className="connected-link" style={{ fontSize: 12.5 }}>
-          {user ? 'Back to Polyphonic' : 'Polyphonic'}
+        <Link to={user ? '/chat' : '/'} className="poly-connect-back connected-link" style={{ fontSize: 12.5 }}>
+          {isDesktopShell && <PolyphonicMark size={14} strokeWidth={5.5} />}
+          <span>{user ? 'Back to Polyphonic' : 'Polyphonic'}</span>
         </Link>
 
         <p className="connect-eyebrow">Polyphonic · Connector</p>
@@ -77,13 +84,19 @@ export default function ConnectPage() {
           you in Claude, ChatGPT, Claude Code and Codex, with their memory. What matters comes home with them.
         </p>
 
-        <CodeBlock code={CONNECTOR_URL} prompt="" />
+        <div className="poly-connect-endpoint poly-connect-code">
+          <CodeBlock code={CONNECTOR_URL} prompt="" />
+        </div>
 
         {GUIDES.map((guide) => (
           <section className="connect-app" key={guide.name}>
             <h2>{guide.name}</h2>
             <p className="connect-app-where">{guide.where}</p>
-            {guide.commands?.map((command) => <CodeBlock key={command} code={command} />)}
+            {guide.commands?.map((command) => (
+              <div className="poly-connect-code" key={command}>
+                <CodeBlock code={command} />
+              </div>
+            ))}
             <ol className="connect-steps">
               {guide.steps.map((step, i) => (
                 <li key={i}>{step}</li>

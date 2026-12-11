@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import '@/styles/shell-public.css';
 
 /* ======================================================================
    AuthCard — the glass-tray card the auth flow uses (LandingPage's
@@ -10,6 +11,7 @@ import PolyphonicMark from '@/components/PolyphonicMark';
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <div
+      className="poly-auth-card"
       style={{
         position: 'relative',
         padding: 6,
@@ -24,6 +26,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
       }}
     >
       <div
+        className="poly-auth-card__inner"
         style={{
           background:
             'linear-gradient(180deg, rgba(22,22,26,0.92) 0%, rgba(18,18,22,0.96) 50%, rgba(16,16,20,0.96) 100%)',
@@ -34,6 +37,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
         }}
       >
         <div
+          className="poly-auth-card__brand"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -45,6 +49,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
         >
           <span
             aria-hidden="true"
+            className="poly-auth-card__sheen"
             style={{
               position: 'absolute',
               left: 24,
@@ -58,6 +63,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
           />
           <PolyphonicMark size={14} strokeWidth={6} style={{ color: 'var(--text-soft)', marginRight: 9, flexShrink: 0 }} />
           <span
+            className="poly-auth-card__wordmark"
             style={{
               fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif",
               fontSize: 11.5,
@@ -78,6 +84,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
 export function AuthCardEyebrow({ children }: { children: ReactNode }) {
   return (
     <div
+      className="poly-auth-eyebrow"
       style={{
         fontFamily: 'var(--font-mono)',
         fontSize: 10,
@@ -96,6 +103,7 @@ export function AuthCardEyebrow({ children }: { children: ReactNode }) {
 export function AuthCardTitle({ children }: { children: ReactNode }) {
   return (
     <h1
+      className="poly-auth-title"
       style={{
         fontFamily: 'var(--font-sans)',
         fontSize: 24,
@@ -114,6 +122,7 @@ export function AuthCardTitle({ children }: { children: ReactNode }) {
 export function AuthCardSubtitle({ children, style }: { children: ReactNode; style?: CSSProperties }) {
   return (
     <p
+      className="poly-auth-subtitle"
       style={{
         fontFamily: 'var(--font-sans)',
         fontSize: 13.5,

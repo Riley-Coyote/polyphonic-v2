@@ -7,7 +7,10 @@ import EditToolbar from '@/components/canvas-profile/EditToolbar';
 import StarterLayoutPicker from '@/components/canvas-profile/StarterLayoutPicker';
 import { useAuthStore } from '@/stores/authStore';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { supabase } from '@/integrations/supabase/client';
+import '@/styles/shell-public.css';
 
 interface Props { mode: 'view' | 'edit' }
 
@@ -29,6 +32,7 @@ function coerceViewport(value: unknown): CanvasViewport {
 }
 
 export default function PublicProfileView({ mode }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const { handle: rawHandle } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -87,16 +91,23 @@ export default function PublicProfileView({ mode }: Props) {
   );
 
   if (!handle) {
-    return <ProfileUnavailable title="No handle supplied" body="This profile URL is missing a public handle." />;
+    return (
+      <ProfileUnavailable
+        isDesktopShell={isDesktopShell}
+        title="No handle supplied"
+        body="This profile URL is missing a public handle."
+      />
+    );
   }
 
   if (loading || (mode === 'edit' && ownerLoading)) {
-    return <ProfileLoading handle={handle} />;
+    return <ProfileLoading isDesktopShell={isDesktopShell} handle={handle} />;
   }
 
   if (!profile) {
     return (
       <ProfileUnavailable
+        isDesktopShell={isDesktopShell}
         title="Profile not available"
         body={`@${handle} is either unpublished or has not been claimed yet.`}
       />
@@ -106,6 +117,7 @@ export default function PublicProfileView({ mode }: Props) {
   if (mode === 'edit' && !isOwner) {
     return (
       <ProfileUnavailable
+        isDesktopShell={isDesktopShell}
         title="Owner access required"
         body={`You need to be signed in as @${handle}'s owner to edit this profile.`}
       />
@@ -114,25 +126,29 @@ export default function PublicProfileView({ mode }: Props) {
 
   if (canvasView) {
     return (
-      <div className="frame-canvas-shell">
+      <div className="poly-public-canvas frame-canvas-shell">
         <div className="frame-canvas-topbar">
           <button type="button" className="frame-canvas-chip" onClick={() => navigate(`/u/${handle}`)}>
             <ArrowLeft size={13} />
-            frame
+            {isDesktopShell ? 'Frame' : 'frame'}
           </button>
           <div className="frame-canvas-title">
             <span>@{handle}</span>
-            <span>{mode === 'edit' ? 'canvas editor' : 'public canvas'}</span>
+            <span>
+              {isDesktopShell
+                ? (mode === 'edit' ? 'Canvas editor' : 'Public canvas')
+                : (mode === 'edit' ? 'canvas editor' : 'public canvas')}
+            </span>
           </div>
           {mode !== 'edit' && isOwner ? (
             <button type="button" className="frame-canvas-chip" onClick={() => navigate(`/u/${handle}/edit`)}>
               <LayoutTemplate size={13} />
-              edit
+              {isDesktopShell ? 'Edit' : 'edit'}
             </button>
           ) : (
             <button type="button" className="frame-canvas-chip" onClick={() => void loadByHandle(handle, { includeUnpublished: mode === 'edit' })}>
               <RefreshCw size={13} />
-              sync
+              {isDesktopShell ? 'Sync' : 'sync'}
             </button>
           )}
         </div>
@@ -142,29 +158,41 @@ export default function PublicProfileView({ mode }: Props) {
           initialViewport={homeViewport}
           onViewportChange={mode === 'edit' ? setViewport : undefined}
         />
-        {mode === 'edit' && <EditToolbar onExit={() => navigate(`/u/${handle}`)} viewport={viewport} />}
-        {mode === 'edit' && starterOpen && <StarterLayoutPicker onClose={() => setStarterOpen(false)} />}
+        {mode === 'edit' && (
+          <div className="poly-public-edit-dock">
+            <EditToolbar onExit={() => navigate(`/u/${handle}`)} viewport={viewport} />
+          </div>
+        )}
+        {mode === 'edit' && starterOpen && (
+          <div className="poly-public-starter">
+            <StarterLayoutPicker onClose={() => setStarterOpen(false)} />
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <FrameProfileLayout
-      profile={profile}
-      items={items}
-      isOwner={isOwner}
-      handle={handle}
-    />
+    <div className="poly-public-profile">
+      <FrameProfileLayout
+        profile={profile}
+        items={items}
+        isOwner={isOwner}
+        handle={handle}
+      />
+    </div>
   );
 }
 
-function ProfileLoading({ handle }: { handle: string }) {
+function ProfileLoading({ handle, isDesktopShell }: { handle: string; isDesktopShell: boolean }) {
   return (
-    <div className="frame-system-shell">
+    <div className="poly-public-system frame-system-shell">
       <div className="frame-system-card" role="status" aria-label="Loading public profile">
-        <div className="frame-system-mark">P</div>
+        <div className="frame-system-mark">
+          {isDesktopShell ? <PolyphonicMark size={15} strokeWidth={5.5} /> : 'P'}
+        </div>
         <div>
-          <div className="frame-system-kicker">polyphonic profile</div>
+          <div className="frame-system-kicker">{isDesktopShell ? 'Polyphonic profile' : 'polyphonic profile'}</div>
           <h1>Opening @{handle}</h1>
           <p>Gathering public artifacts, research notes, and project frames.</p>
         </div>
@@ -173,15 +201,15 @@ function ProfileLoading({ handle }: { handle: string }) {
   );
 }
 
-function ProfileUnavailable({ title, body }: { title: string; body: string }) {
+function ProfileUnavailable({ title, body, isDesktopShell }: { title: string; body: string; isDesktopShell: boolean }) {
   return (
-    <div className="frame-system-shell">
+    <div className="poly-public-system frame-system-shell">
       <div className="frame-system-card">
         <div className="frame-system-mark">
-          <Grid3X3 size={18} />
+          <Grid3X3 size={16} />
         </div>
         <div>
-          <div className="frame-system-kicker">polyphonic profile</div>
+          <div className="frame-system-kicker">{isDesktopShell ? 'Polyphonic profile' : 'polyphonic profile'}</div>
           <h1>{title}</h1>
           <p>{body}</p>
           <a className="frame-system-link" href="/">Return to Polyphonic</a>
