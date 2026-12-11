@@ -17,7 +17,7 @@ import {
   AgentDot,
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
-import { CHAT_MODEL_OPTIONS } from '@/lib/chatRuntime';
+import { CHAT_MODEL_OPTIONS, normalizeChatModelId } from '@/lib/chatRuntime';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import '@/styles/shell-secondary.css';
 
@@ -234,7 +234,7 @@ function EnsembleSection() {
   }, [query]);
 
   const selectedSet = useMemo(
-    () => new Set(ensemble_models),
+    () => new Set(ensemble_models.map((id) => normalizeChatModelId(id))),
     [ensemble_models],
   );
 

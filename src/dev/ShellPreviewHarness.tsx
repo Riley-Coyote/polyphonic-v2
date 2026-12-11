@@ -242,8 +242,8 @@ const PREVIEW_MENTION_AGENTS: readonly ComposerMentionAgent[] = [
 const PREVIEW_TARGET_AGENTS: readonly ChatTargetAgentOption[] = [
   { id: 'luca', name: 'Luca', role: 'resident', avatar_color: 'blue', locked: true },
   { id: 'anima', name: 'Anima', role: 'resident', avatar_color: 'violet', locked: false },
-  { id: 'atlas', name: 'Atlas', role: 'resident', avatar_color: 'amber', locked: false },
-  { id: 'heron', name: 'Heron', role: 'resident', avatar_color: 'emerald', locked: false },
+  { id: 'atlas', name: 'Atlas', role: 'resident', avatar_color: 'ochre', locked: false },
+  { id: 'heron', name: 'Heron', role: 'resident', avatar_color: 'sage', locked: false },
 ];
 
 const PREVIEW_CONTEXT_ITEMS: readonly ComposerContextItem[] = [

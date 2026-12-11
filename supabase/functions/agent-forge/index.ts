@@ -84,7 +84,6 @@ const VALID_MODELS = new Set([
   "x-ai/grok-4.6",
   "x-ai/grok-4.5",
   "x-ai/grok-4.3",
-  "x-ai/grok-4.20-multi-agent",
   "x-ai/grok-4.20",
   "moonshotai/kimi-k3.1-pro",
   "moonshotai/kimi-k3",

@@ -100,24 +100,23 @@ export const REASONING_MODELS: Record<string, ModelMeta> = {
   'x-ai/grok-4.6': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.6' },
   'x-ai/grok-4.5': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.5' },
   'x-ai/grok-4.3': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.3' },
+  'x-ai/grok-4.20-multi-agent': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.20 Multi-Agent' },
 
   // DeepSeek — unified OpenRouter reasoning.effort
   'deepseek/deepseek-v4.1-flash': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4.1 Flash' },
   'deepseek/deepseek-v4-pro-0813': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Pro (0813)' },
   'deepseek/deepseek-v4-pro': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Pro' },
   'deepseek/deepseek-v4-flash': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Flash' },
-  'deepseek/deepseek-v3.2': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V3.2' },
-  'deepseek/deepseek-r1-0528': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek R1' },
 
   // Qwen — unified OpenRouter reasoning.effort
   'qwen/qwen4-max': { reasoning: true, paramStyle: 'openai', label: 'Qwen4 Max' },
   'qwen/qwen4-35b-a3b': { reasoning: true, paramStyle: 'openai', label: 'Qwen4 35B A3B' },
   'qwen/qwen3.8-max-prime': { reasoning: true, paramStyle: 'openai', label: 'Qwen3.8 Max Prime' },
-  'qwen/qwen3.7-max': { reasoning: true, paramStyle: 'openai', label: 'Qwen3.7 Max' },
 
   // Meta Muse — unified OpenRouter reasoning.effort
   'meta/muse-wonder': { reasoning: true, paramStyle: 'openai', label: 'Muse Wonder' },
   'meta/muse-spark-1.3': { reasoning: true, paramStyle: 'openai', label: 'Muse Spark 1.3' },
+  'meta/muse-spark-open': { reasoning: true, paramStyle: 'openai', label: 'Muse Spark Open' },
   'meta/muse-ember': { reasoning: true, paramStyle: 'openai', label: 'Muse Ember' },
 
   // Z.ai GLM — unified OpenRouter reasoning.effort
@@ -134,7 +133,6 @@ export const REASONING_MODELS: Record<string, ModelMeta> = {
   // MiniMax — unified OpenRouter reasoning.effort
   'minimax/minimax-m4': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M4' },
   'minimax/minimax-m3.1-flash': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M3.1 Flash' },
-  'minimax/minimax-m3': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M3' },
 };
 
 /** Check if a model supports reasoning/thinking output. */
