@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { SecondarySplitPane } from './SecondarySplitPane';
+
+const SecondarySplitPane = lazy(() =>
+  import('./SecondarySplitPane').then((m) => ({ default: m.SecondarySplitPane })),
+);
 
 const MIN_SPLIT_CONTAINER_PX = 880;
 const MIN_SPLIT_RATIO = 0.28;
@@ -135,7 +138,9 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
               }
             }}
           />
-          <SecondarySplitPane />
+          <Suspense fallback={null}>
+            <SecondarySplitPane />
+          </Suspense>
         </>
       ) : null}
     </div>

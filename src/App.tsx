@@ -14,9 +14,7 @@ import { isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
-import MobileNavDrawer from "./components/mobile/MobileNavDrawer";
 import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
-import CommandPalette from "./components/palette/CommandPalette";
 import ImportProgressBanner from "./components/ImportProgressBanner";
 import { useDrawerStore } from "./stores/drawerStore";
 import { useNotificationStore } from "./stores/notificationStore";
@@ -27,21 +25,24 @@ import { prefetchCoreSettingsRoutes, prefetchPrimaryNavRoutes } from "./lib/rout
 import { isAnonymousUser } from "./lib/accessTier";
 import { readLandingChatTransitionFlag } from "./lib/guestChat";
 import { Drawer, DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from "./components/ui/luca";
-import NotificationsDrawer from "./components/drawers/NotificationsDrawer";
-import ActivityTimelineDrawer from "./components/drawers/ActivityTimelineDrawer";
-import MemoryDetailDrawer from "./components/drawers/MemoryDetailDrawer";
-import ContinuityTraceDrawer from "./components/drawers/ContinuityTraceDrawer";
-import ObserverDrawer from "./components/drawers/ObserverDrawer";
-import AgentDialogueDrawer from "./components/drawers/AgentDialogueDrawer";
-import SubAgentOverlay from "./components/subagents/SubAgentOverlay";
 import UndoToast from "./components/subagents/UndoToast";
 import { useSubagentRealtime } from "./hooks/useSubagentRealtime";
 import ConnectionBanner from "./components/states/ConnectionBanner";
-import PermissionModal from "./components/permissions/PermissionModal";
 import LucaGuideOverlay from "./components/guide/LucaGuideOverlay";
 import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
 import { useIsMobile } from "./hooks/use-mobile";
+
+const MobileNavDrawer = lazy(() => import("./components/mobile/MobileNavDrawer"));
+const CommandPalette = lazy(() => import("./components/palette/CommandPalette"));
+const NotificationsDrawer = lazy(() => import("./components/drawers/NotificationsDrawer"));
+const ActivityTimelineDrawer = lazy(() => import("./components/drawers/ActivityTimelineDrawer"));
+const MemoryDetailDrawer = lazy(() => import("./components/drawers/MemoryDetailDrawer"));
+const ContinuityTraceDrawer = lazy(() => import("./components/drawers/ContinuityTraceDrawer"));
+const ObserverDrawer = lazy(() => import("./components/drawers/ObserverDrawer"));
+const AgentDialogueDrawer = lazy(() => import("./components/drawers/AgentDialogueDrawer"));
+const SubAgentOverlay = lazy(() => import("./components/subagents/SubAgentOverlay"));
+const PermissionModal = lazy(() => import("./components/permissions/PermissionModal"));
 
 const queryClient = new QueryClient();
 
@@ -220,14 +221,7 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     && checking;
 
   if (needsGate) {
-    return (
-      <div
-        className="flex h-screen items-center justify-center"
-        style={{ background: 'var(--bg-deep)', color: 'var(--text-tertiary)' }}
-      >
-        Loading...
-      </div>
-    );
+    return <RouteFallback />;
   }
 
   return <>{children}</>;
@@ -236,7 +230,7 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
 function ProtectedRoute({ children, skipTokenGate: _skipTokenGate = false }: { children: React.ReactNode; skipTokenGate?: boolean }) {
   const { user, loading } = useAuthStore();
   const location = useLocation();
-  if (loading) return <div className="flex h-screen items-center justify-center" style={{ background: 'var(--bg-deep)', color: 'var(--text-tertiary)' }}>Loading...</div>;
+  if (loading) return <RouteFallback />;
   if (!user) {
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={`/auth/login?next=${encodeURIComponent(next)}`} replace />;
@@ -246,6 +240,18 @@ function ProtectedRoute({ children, skipTokenGate: _skipTokenGate = false }: { c
 }
 
 function RouteFallback() {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
+  if (isDesktopShell) {
+    return (
+      <div
+        className="flex h-screen items-center justify-center"
+        style={{ background: 'var(--mn-bg, var(--bg-deep))', color: 'var(--mn-ink-muted, var(--text-tertiary))' }}
+        aria-label="Loading page"
+      >
+        <BusyMark accessibleName="Loading Polyphonic" delayMs={LOADING_REVEAL_DELAY_MS} />
+      </div>
+    );
+  }
   return (
     <div
       className="flex h-screen items-center justify-center"
@@ -398,12 +404,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
   const overlays = (
     <>
-      {isMobile && <MobileNavDrawer />}
-      <CommandPalette />
+      <Suspense fallback={null}>
+        {isMobile && <MobileNavDrawer />}
+        <CommandPalette />
+        <SubAgentOverlay />
+        <PermissionModal />
+      </Suspense>
       <DrawerRouter />
-      <SubAgentOverlay />
       <UndoToast />
-      <PermissionModal />
       <LucaGuideOverlay />
       <AgentCreationShimmer />
       {showClassicNotice ? (
@@ -563,25 +571,23 @@ function DrawerRouter() {
       portalTargetId={portalTargetId}
       ignoreOutsideSelector={ignoreOutsideSelector}
     >
-      {active === 'notifications' && <NotificationsDrawer />}
-      {active === 'activity-timeline' && <ActivityTimelineDrawer />}
-      {active === 'thread-detail' && (
-        <Suspense
-          fallback={
-            <DrawerBody>
-              <div className="drawer-loading">
-                <BusyMark label="Loading details" delayMs={LOADING_REVEAL_DELAY_MS} />
-              </div>
-            </DrawerBody>
-          }
-        >
-          <ThreadDetailDrawer />
-        </Suspense>
-      )}
-      {active === 'memory-detail' && <MemoryDetailDrawer />}
-      {active === 'continuity-trace' && <ContinuityTraceDrawer />}
-      {active === 'observer' && <ObserverDrawer />}
-      {active === 'agent-dialogue' && <AgentDialogueDrawer />}
+      <Suspense
+        fallback={
+          <DrawerBody>
+            <div className="drawer-loading">
+              <BusyMark label="Loading details" delayMs={LOADING_REVEAL_DELAY_MS} />
+            </div>
+          </DrawerBody>
+        }
+      >
+        {active === 'notifications' && <NotificationsDrawer />}
+        {active === 'activity-timeline' && <ActivityTimelineDrawer />}
+        {active === 'thread-detail' && <ThreadDetailDrawer />}
+        {active === 'memory-detail' && <MemoryDetailDrawer />}
+        {active === 'continuity-trace' && <ContinuityTraceDrawer />}
+        {active === 'observer' && <ObserverDrawer />}
+        {active === 'agent-dialogue' && <AgentDialogueDrawer />}
+      </Suspense>
       {active !== null
         && active !== 'notifications'
         && active !== 'activity-timeline'
@@ -599,7 +605,7 @@ function DrawerRouter() {
           <DrawerBody>
             <DrawerSection>
               <p style={{ color: 'var(--text-ghost)', fontSize: 13, lineHeight: 1.6 }}>
-                Content arrives in a later phase.
+                Nothing to show here yet.
               </p>
             </DrawerSection>
           </DrawerBody>
@@ -611,7 +617,7 @@ function DrawerRouter() {
 
 function RootRedirect() {
   const { user, loading } = useAuthStore();
-  if (loading) return <div className="flex h-screen items-center justify-center" style={{ background: 'var(--bg-deep)', color: 'var(--text-tertiary)' }}>Loading...</div>;
+  if (loading) return <RouteFallback />;
   const landingChatTransition = readLandingChatTransitionFlag();
   // Authenticated users go straight to chat. Unauthenticated visitors land
   // on the public landing surface (composer + auth states), not the bare
