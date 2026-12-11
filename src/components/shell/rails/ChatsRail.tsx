@@ -995,6 +995,7 @@ export function ChatsRail() {
                         onArchive={handleArchive}
                         onDelete={handleDelete}
                       >
+                        <SessionPeek title={plainLabel(session.title, 'New conversation')} updatedAt={session.updated_at} summary={session.continuity_summary}>
                         <button
                           type="button"
                           className="luca-rail-session"
@@ -1008,10 +1009,8 @@ export function ChatsRail() {
                           <span className="luca-rail-session-title">
                             {plainLabel(session.title, 'New conversation')}
                           </span>
-                          <span className="luca-rail-session-ago">
-                            {formatAgo(session.updated_at)}
-                          </span>
                         </button>
+                        </SessionPeek>
                       </ThreadContextMenu>
                     );
                   })}

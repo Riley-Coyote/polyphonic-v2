@@ -1,5 +1,7 @@
 # Architecture rules
 
+- Session rail actions use an inset overlay slot, reserving title space only on hover or focus; this avoids empty date columns and keeps nested labels aligned.
+
 - The iMessage memory bridge uses its own scoped read-only continuity loaders and shared-secret authentication; this prevents identity seeding and cross-agent defaults from changing or exposing unrelated data.
 
 - Account exports keep resumable state in private account-portability storage, never credentials in job previews; bounded packaging and offset-checked uploads let retries reuse collected data.

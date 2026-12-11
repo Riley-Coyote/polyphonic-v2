@@ -1137,7 +1137,31 @@
 }
 
 :root[data-luca-shell] .luca-rail-session--split {
-  padding: 0 8px 0 0;
+  padding: 0;
+  gap: 0;
+}
+
+/* Let titles use the old date column; reveal actions inside the row's inset. */
+:root[data-luca-shell] .luca-rail-session--split > .luca-rail-row-end {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 28px;
+  margin-left: 0;
+}
+
+:root[data-luca-shell] .luca-rail-session--split > .luca-rail-row-end > .luca-rail-row-add {
+  right: 0;
+}
+
+:root[data-luca-shell] .luca-rail-session--split:focus-within .luca-rail-session-btn {
+  padding-right: 36px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-session--split:hover .luca-rail-session-btn {
+    padding-right: 36px;
+  }
 }
 
 :root[data-luca-shell] .luca-rail-session-btn {
@@ -1147,7 +1171,7 @@
   flex: 1 1 0%;
   min-width: 0;
   height: 100%;
-  padding: 0 2px 0 8px;
+  padding: 0 8px;
   border: none;
   border-radius: var(--r-control);
   background: transparent;
