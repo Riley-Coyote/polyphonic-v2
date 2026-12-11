@@ -78,9 +78,9 @@ interface NewChatStarterDeckProps {
 }
 
 /**
- * Four tonalist painterly vignette cards positioned calmly beneath the empty
- * chat composer. Selecting a card places an editable starter into the composer
- * without sending an accidental message.
+ * Four hand-inked retro-painterly vignette cards drawn from Polyphonic's promo
+ * scenes, positioned cleanly beneath the empty chat composer. Selecting a card
+ * places an editable starter into the composer without sending an accidental message.
  */
 export function NewChatStarterDeck({ onSelect, disabled = false }: NewChatStarterDeckProps) {
   return (
@@ -108,7 +108,6 @@ export function NewChatStarterDeck({ onSelect, disabled = false }: NewChatStarte
               decoding="async"
               className="poly-newchat-card__img"
             />
-            <span aria-hidden="true" className="poly-newchat-card__grain" />
             <span aria-hidden="true" className="poly-newchat-card__scrim" />
             <span aria-hidden="true" className="poly-newchat-card__arrow">
               <ArrowUpRight size={13} strokeWidth={1.75} />

@@ -360,7 +360,7 @@
   text-shadow: 0 2px 22px hsl(var(--mn-floor) / 0.62);
 }
 
-/* ── Painterly nostalgic vignette starter deck ───────────────────────── */
+/* ── Hand-inked retro-painterly vignette starter deck ────────────────── */
 @keyframes polyStarterRise {
   from {
     opacity: 0;
@@ -403,16 +403,16 @@
   padding: 13px 14px;
   margin: 0;
   border: none;
-  border-radius: 17px;
+  border-radius: 16px;
   overflow: hidden;
-  background: rgb(20 17 14);
-  color: rgb(251 247 239);
+  background: rgb(9 11 19);
+  color: rgb(252 253 255);
   text-align: left;
   cursor: pointer;
   isolation: isolate;
   box-shadow:
-    inset 0 0 0 1px rgb(252 244 230 / 0.11),
-    0 16px 34px -22px rgb(0 0 0 / 0.78);
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 16px 34px -20px rgb(0 0 0 / 0.84);
   animation: polyStarterRise 480ms cubic-bezier(0.22, 1, 0.36, 1) calc(90ms + var(--starter-index, 0) * 55ms) both;
   transition:
     transform 360ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -422,8 +422,8 @@
 
 :root[data-luca-shell]:not(.dark) .poly-newchat-card {
   box-shadow:
-    inset 0 0 0 1px rgb(255 250 242 / 0.24),
-    0 18px 36px -22px rgb(46 37 28 / 0.36);
+    inset 0 0 0 1px rgb(255 255 255 / 0.30),
+    0 18px 38px -20px rgb(16 20 34 / 0.36);
 }
 
 :root[data-luca-shell] .poly-newchat-card:disabled {
@@ -446,9 +446,9 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 42%;
+  object-position: 50% 48%;
   transform: scale(1.015);
-  filter: saturate(0.92) contrast(0.98);
+  filter: saturate(1.08) contrast(1.03);
   transition:
     transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
     filter 520ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -456,18 +456,7 @@
   pointer-events: none;
 }
 
-:root[data-luca-shell] .poly-newchat-card__grain {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0.055;
-  mix-blend-mode: overlay;
-  background-image: radial-gradient(rgb(255 248 236 / 0.65) 0.5px, transparent 0.5px);
-  background-size: 3px 3px;
-}
-
-/* Soft warm umber veil preserves candlelight glazes while anchoring text cleanly */
+/* Tight midnight bottom feather anchors legibility while keeping painted skies untouched */
 :root[data-luca-shell] .poly-newchat-card__scrim {
   position: absolute;
   inset: 0;
@@ -475,10 +464,10 @@
   pointer-events: none;
   background: linear-gradient(
     to top,
-    rgb(16 13 10 / 0.88) 0%,
-    rgb(18 15 12 / 0.48) 38%,
-    rgb(18 15 12 / 0.08) 68%,
-    rgb(16 14 11 / 0.14) 100%
+    rgb(6 8 16 / 0.88) 0%,
+    rgb(6 8 16 / 0.44) 30%,
+    rgb(6 8 16 / 0.06) 52%,
+    transparent 66%
   );
   transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -494,10 +483,10 @@
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: rgb(22 18 14 / 0.44);
+  background: rgb(10 12 22 / 0.48);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  color: rgb(252 247 238 / 0.92);
+  color: rgb(252 253 255 / 0.94);
   opacity: 0;
   transform: translate(-2px, 2px);
   pointer-events: none;
@@ -522,8 +511,8 @@
   font-weight: var(--w-medium, 500);
   letter-spacing: -0.01em;
   line-height: 1.25;
-  color: rgb(252 248 240 / 0.96);
-  text-shadow: 0 1px 10px rgb(12 10 8 / 0.45);
+  color: rgb(252 253 255 / 0.97);
+  text-shadow: 0 1px 10px rgb(4 6 14 / 0.72);
 }
 
 :root[data-luca-shell] .poly-newchat-card__sub {
@@ -532,7 +521,8 @@
   font-weight: var(--w-regular, 400);
   letter-spacing: -0.002em;
   line-height: 1.3;
-  color: rgb(242 235 223 / 0.76);
+  color: rgb(236 240 250 / 0.82);
+  text-shadow: 0 1px 8px rgb(4 6 14 / 0.65);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -540,19 +530,19 @@
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .poly-newchat-card:hover:not(:disabled) {
-    transform: translateY(-2px);
+    transform: translateY(-2.5px);
     box-shadow:
-      inset 0 0 0 1px rgb(254 246 232 / 0.22),
-      0 22px 42px -22px rgb(0 0 0 / 0.86);
+      inset 0 0 0 1px rgb(255 255 255 / 0.28),
+      0 22px 44px -20px rgb(0 0 0 / 0.90);
   }
   :root[data-luca-shell]:not(.dark) .poly-newchat-card:hover:not(:disabled) {
     box-shadow:
-      inset 0 0 0 1px rgb(255 251 244 / 0.36),
-      0 22px 42px -20px rgb(46 37 28 / 0.44);
+      inset 0 0 0 1px rgb(255 255 255 / 0.44),
+      0 24px 44px -20px rgb(16 20 34 / 0.46);
   }
   :root[data-luca-shell] .poly-newchat-card:hover:not(:disabled) .poly-newchat-card__img {
-    transform: scale(1.048);
-    filter: brightness(1.06) saturate(1.02) contrast(0.99);
+    transform: scale(1.055);
+    filter: brightness(1.08) saturate(1.18) contrast(1.04);
   }
   :root[data-luca-shell] .poly-newchat-card:hover:not(:disabled) .poly-newchat-card__arrow {
     opacity: 1;
