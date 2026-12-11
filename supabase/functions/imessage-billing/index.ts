@@ -28,14 +28,14 @@ function db(): SupabaseClient {
   return _db;
 }
 
-const Environment = z.enum(["sandbox", "live"]).default("sandbox");
+const Environment = z.enum(["sandbox", "live"]).default("live");
 const AccountId = z.string().min(1).max(128).refine(isOpaqueIMessageAccountId, "invalid_imessage_account_id");
 const PriceId = z.enum([
   "line_pass_monthly", "line_pass_yearly",
   "starter_monthly", "starter_yearly",
   "plus_monthly", "plus_yearly",
   "pro_monthly", "pro_yearly",
-  "topup_150", "topup_500",
+  "topup_500", "topup_1000",
 ]);
 const Body = z.discriminatedUnion("action", [
   z.object({

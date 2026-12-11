@@ -9,7 +9,7 @@ Authorization: Bearer $IMESSAGE_SYNC_SECRET
 Content-Type: application/json
 ```
 
-`environment` is optional on every action and defaults to `"sandbox"`; use `"live"` only after Stripe go-live. `imessage_account_id` is the opaque account identifier shared by all minds on one phone account, never a phone number or agent ID.
+`environment` is optional on every action and defaults to `"live"` (real money). Send `"sandbox"` explicitly for testing. `imessage_account_id` is the opaque account identifier shared by all minds on one phone account, never a phone number or agent ID.
 
 ## entitlement
 
@@ -96,7 +96,7 @@ Price IDs:
 - `starter_monthly`, `starter_yearly`
 - `plus_monthly`, `plus_yearly`
 - `pro_monthly`, `pro_yearly`
-- `topup_150`, `topup_500`
+- `topup_500` ($15, 500 credits), `topup_1000` ($25, 1,000 credits)
 
 Top-ups require an active paid plan or Line Pass (including Founding 50). A new plan checkout while another plan is active returns 409 `subscription_already_active`; use the portal instead. Annual plans grant their credits monthly, never upfront.
 

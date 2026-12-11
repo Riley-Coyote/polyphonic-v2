@@ -10,8 +10,8 @@ export const PRICE_CATALOG = {
   plus_yearly: { kind: "plan", plan: "plus", credits: 700, interval: "year" },
   pro_monthly: { kind: "plan", plan: "pro", credits: 1800, interval: "month" },
   pro_yearly: { kind: "plan", plan: "pro", credits: 1800, interval: "year" },
-  topup_150: { kind: "topup", plan: null, credits: 150, interval: null },
   topup_500: { kind: "topup", plan: null, credits: 500, interval: null },
+  topup_1000: { kind: "topup", plan: null, credits: 1000, interval: null },
 } as const;
 
 export type BillingPriceId = keyof typeof PRICE_CATALOG;

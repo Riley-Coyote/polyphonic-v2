@@ -13,8 +13,8 @@ export type BillingPriceId =
   | "plus_yearly"
   | "pro_monthly"
   | "pro_yearly"
-  | "topup_150"
-  | "topup_500";
+  | "topup_500"
+  | "topup_1000";
 
 export interface BillingLedgerItem {
   id: string;
@@ -114,8 +114,8 @@ export const BILLING_SHARED_BENEFITS = [
 ] as const;
 
 export const TOPUP_PACKS: readonly { id: BillingPriceId; credits: number; price: string }[] = [
-  { id: "topup_150", credits: 150, price: "$10" },
-  { id: "topup_500", credits: 500, price: "$29" },
+  { id: "topup_500", credits: 500, price: "$15" },
+  { id: "topup_1000", credits: 1000, price: "$25" },
 ] as const;
 
 export function formatPlanLabel(plan: BillingPlanId, foundingByokFree = false): string {

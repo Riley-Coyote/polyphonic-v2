@@ -153,7 +153,7 @@ async function handleUserRedeem(req: Request, token: string, secret: string) {
   if (imessageAccountId) {
     const { data: sourceWalletId, error: walletError } = await admin.rpc("billing_find_or_create_wallet", {
       p_imessage_account_id: imessageAccountId,
-      p_environment: redeemed.data.environment ?? "sandbox",
+      p_environment: redeemed.data.environment ?? "live",
     });
     if (walletError || typeof sourceWalletId !== "string") {
       console.error("iMessage billing wallet lookup failed");

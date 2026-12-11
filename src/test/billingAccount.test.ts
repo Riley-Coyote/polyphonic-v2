@@ -16,8 +16,8 @@ describe("billingAccount catalog and formatting", () => {
       ["pro", "$50/mo", "$500/yr"],
     ]);
     expect(TOPUP_PACKS).toEqual([
-      { id: "topup_150", credits: 150, price: "$10" },
-      { id: "topup_500", credits: 500, price: "$29" },
+      { id: "topup_500", credits: 500, price: "$15" },
+      { id: "topup_1000", credits: 1000, price: "$25" },
     ]);
   });
 
