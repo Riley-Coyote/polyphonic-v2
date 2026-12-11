@@ -2285,20 +2285,26 @@
 :root[data-luca-shell] .cmp-frame[data-well-open="true"] {
   position: relative;
   z-index: 2;
-  background: color-mix(in srgb, hsl(var(--mn-hover)) 94%, hsl(var(--mn-ink)) 6%) !important;
+  background: hsl(var(--mn-raised)) !important;
+  background-color: hsl(var(--mn-raised)) !important;
   border: none !important;
-  box-shadow: 0 -1px 0 rgb(0 0 0 / 0.28) !important;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08) !important;
+  box-shadow: none !important;
 }
 
 :root[data-luca-shell]:not(.dark) .cmp-well[data-open="true"] + .cmp-box,
 :root[data-luca-shell]:not(.dark) .cmp-well[data-open="true"] + .cmp-pill,
 :root[data-luca-shell]:not(.dark) .cmp-well[data-open="true"] + .luca-composer-pill,
 :root[data-luca-shell]:not(.dark) .cmp-frame[data-well-open="true"] {
-  background: hsl(var(--mn-surface)) !important;
-  box-shadow: 0 1px 6px hsl(var(--mn-ink) / 0.1) !important;
+  background: hsl(var(--mn-raised)) !important;
+  background-color: hsl(var(--mn-raised)) !important;
+  border: none !important;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08) !important;
+  box-shadow: none !important;
 }
 
 :root[data-luca-shell] .poly-observer-dock {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
