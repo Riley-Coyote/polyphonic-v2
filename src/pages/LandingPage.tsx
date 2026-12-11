@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { supabase } from '@/integrations/supabase/client';
@@ -15,14 +15,16 @@ import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { useThemeStore } from '@/stores/themeStore';
-import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
-import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
+import MicroscopyFieldCanvas, {
+  type MicroscopyState,
+} from '@/components/biology/MicroscopyFieldCanvas';
+import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
 } from '@/components/LandingParticleField';
-import { ArrowDownToLine, Plus } from 'lucide-react';
+import { ArrowDownToLine, ArrowUp, Plus } from 'lucide-react';
+import '@/styles/shell-frontdoor.css';
 
 /**
  * LandingPage — public, unauthenticated entry surface.
@@ -50,8 +52,13 @@ import { ArrowDownToLine, Plus } from 'lucide-react';
 type Mode = 'idle' | 'composer' | 'signin' | 'signup' | 'forgot' | 'sent';
 
 const PROMPT_HANDOFF_KEY = 'polyphonic_landing_prompt';
-const FADE_MS = 280;
+const FADE_MS = 260;
 const CHAT_HANDOFF_MIN_MS = 1250;
+const DESKTOP_STARTERS = [
+  'How does memory stay alive?',
+  'Help me raise a new mind',
+  'Bring a companion here',
+] as const;
 
 interface LandingPageProps {
   initialMode?: Mode;
@@ -65,7 +72,6 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const sendGuideMessage = useLucaGuideStore((s) => s.send);
   const shellVersion = useShellVersionStore((s) => s.version);
-  const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
   const isDesktopShell = shellVersion === 'desktop';
 
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -74,6 +80,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const [composerLaunching, setComposerLaunching] = useState(false);
 
   const fieldRef = useRef<LandingFieldHandle>(null);
+  const fadeTimerRef = useRef<number | null>(null);
   /** The actual card element on screen — composer or auth card. The
    *  particle field reads its bounding box every frame so the
    *  exclusion rectangle conforms to the card's exact size. */
@@ -89,6 +96,23 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       : mode === 'composer'
       ? 'composer'
       : 'auth';
+
+  const microscopyState: MicroscopyState =
+    composerLaunching
+      ? 'handoff'
+      : mode === 'idle'
+      ? 'idle'
+      : mode === 'composer'
+      ? 'focus'
+      : 'auth';
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+      }
+    };
+  }, []);
 
   // ?mode= URL param — used by /auth/login (signin) and /auth/signup
   // (signup) routes that render this same component.
@@ -110,8 +134,12 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
         (mode !== 'idle' && mode !== 'composer') ||
         (next !== 'idle' && next !== 'composer');
       if (isCardSwap) {
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+        }
         setTransitioning(true);
-        window.setTimeout(() => {
+        fadeTimerRef.current = window.setTimeout(() => {
+          fadeTimerRef.current = null;
           setMode(next);
           requestAnimationFrame(() => setTransitioning(false));
         }, FADE_MS);
@@ -163,25 +191,70 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   // the card holds the auth surfaces.
   const cardKey = isComposerMode ? 'composer-card' : `auth-${mode}`;
 
+  if (isDesktopShell) {
+    return (
+      <div
+        className={`landing-shell poly-fd${composerLaunching ? ' landing-shell--handoff' : ''}`}
+        data-landing-mode={mode}
+        data-field-state={fieldState}
+      >
+        <MicroscopyFieldCanvas state={microscopyState} intensity="full" className="poly-fd-canvas" />
+
+        <Chrome mode={mode} goTo={goTo} desktop />
+
+        <main className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
+          {isComposerMode && (
+            <ComposerHeading
+              transitioning={transitioning}
+              faded={mode === 'idle'}
+              desktop
+            />
+          )}
+
+          <div
+            key={cardKey}
+            ref={cardElRef}
+            className={`poly-fd-stage${
+              isComposerMode
+                ? ''
+                : mode === 'sent'
+                ? ' poly-fd-stage--sent'
+                : ' poly-fd-stage--auth'
+            }${transitioning ? ' poly-fd-stage--transitioning' : ''}`}
+          >
+            {isComposerMode && (
+              <DesktopLandingComposer
+                onFocus={handleComposerFocus}
+                onSubmit={handleComposerSubmit}
+                submitting={composerLaunching}
+                error={composerError}
+              />
+            )}
+            {mode === 'signin' && (
+              <SignInCard goTo={goTo} navigate={navigate} authNextPath={authNextPath} desktop />
+            )}
+            {mode === 'signup' && <SignUpCard goTo={goTo} authNextPath={authNextPath} desktop />}
+            {mode === 'forgot' && <ForgotCard goTo={goTo} desktop />}
+            {mode === 'sent' && <SignupSentCard goTo={goTo} desktop />}
+          </div>
+        </main>
+
+        <FootnoteLinks desktop />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`landing-shell relative h-screen w-screen overflow-hidden${composerLaunching ? ' landing-shell--handoff' : ''}`}
       style={{
-        background: isDesktopShell ? 'hsl(var(--mn-surface))' : 'var(--floor)',
+        background: 'var(--floor)',
         height: '100dvh',
       }}
       data-landing-mode={mode}
       data-field-state={fieldState}
     >
-      {isDesktopShell ? (
-        emptyStageBg === 'horizon' || emptyStageBg === 'liquid' ? (
-          <HorizonStageCanvas />
-        ) : emptyStageBg === 'contours' ? (
-          <TopoContourCanvas strength={1} />
-        ) : null
-      ) : (
-        <LandingParticleField ref={fieldRef} state={fieldState} cardRef={cardElRef} />
-      )}
+      <LandingParticleField ref={fieldRef} state={fieldState} cardRef={cardElRef} />
 
       <Chrome mode={mode} goTo={goTo} />
 
@@ -234,7 +307,15 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
  * Chrome — top-left brand mark, top-right contextual action.
  * ────────────────────────────────────────────────────────────────────── */
 
-function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
+function Chrome({
+  mode,
+  goTo,
+  desktop = false,
+}: {
+  mode: Mode;
+  goTo: (m: Mode) => void;
+  desktop?: boolean;
+}) {
   const rightActionLabel =
     mode === 'idle' || mode === 'composer'
       ? 'Sign in'
@@ -249,6 +330,46 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
     else if (mode === 'signup') goTo('signin');
     else goTo('signup');
   };
+
+  if (desktop) {
+    return (
+      <header className="poly-fd-header">
+        {mode === 'idle' ? (
+          <span aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => goTo('idle')}
+            aria-label="Polyphonic"
+            className="poly-fd-brand"
+          >
+            POLYPHONIC
+          </button>
+        )}
+
+        <div className="poly-fd-actions">
+          {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
+          <a
+            className="poly-fd-download"
+            href="https://polyphonic.chat/beta/"
+            aria-label="Get the Polyphonic beta for Mac"
+          >
+            <ArrowDownToLine size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>Get the Mac beta</span>
+          </a>
+          {rightActionLabel && (
+            <button
+              type="button"
+              onClick={onRight}
+              className="poly-fd-nav-cta"
+            >
+              {rightActionLabel}
+            </button>
+          )}
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header
@@ -340,10 +461,25 @@ function Chrome({ mode, goTo }: { mode: Mode; goTo: (m: Mode) => void }) {
 function ComposerHeading({
   transitioning,
   faded,
+  desktop = false,
 }: {
   transitioning: boolean;
   faded: boolean;
+  desktop?: boolean;
 }) {
+  if (desktop) {
+    return (
+      <div
+        className={`poly-fd-hero${
+          transitioning ? ' poly-fd-hero--hidden' : faded ? '' : ' poly-fd-hero--settled'
+        }`}
+      >
+        <MorphogenesisGlyph stage="seed" size={46} className="poly-fd-seed" />
+        <h1 className="poly-fd-wordmark">POLYPHONIC</h1>
+        <p className="poly-fd-tagline">Minds you raise, not tools you use.</p>
+      </div>
+    );
+  }
   return (
     <div
       className="flex flex-col items-center"
@@ -394,7 +530,30 @@ function ComposerHeading({
   );
 }
 
-function FootnoteLinks() {
+function FootnoteLinks({ desktop = false }: { desktop?: boolean }) {
+  if (desktop) {
+    return (
+      <footer className="poly-fd-footer">
+        <nav className="poly-fd-footer__nav" aria-label="Legal and trust">
+          <Link to="/privacy" className="poly-fd-footer__link">
+            Privacy
+          </Link>
+          <span className="poly-fd-footer__sep" aria-hidden="true">
+            ·
+          </span>
+          <Link to="/terms" className="poly-fd-footer__link">
+            Terms
+          </Link>
+          <span className="poly-fd-footer__sep" aria-hidden="true">
+            ·
+          </span>
+          <Link to="/trust" className="poly-fd-footer__link">
+            Trust
+          </Link>
+        </nav>
+      </footer>
+    );
+  }
   return (
     <footer
       className="absolute bottom-0 left-0 right-0 flex items-center justify-center pb-6"
@@ -428,6 +587,130 @@ function FootnoteLinks() {
  * (visitor isn't authenticated, so no agent picker store etc.); the
  * send button stashes the prompt and triggers the auth transition.
  * ────────────────────────────────────────────────────────────────────── */
+
+function DesktopLandingComposer({
+  onSubmit,
+  onFocus,
+  submitting = false,
+  error = '',
+}: {
+  onSubmit: (text: string) => void | Promise<void>;
+  onFocus?: () => void;
+  submitting?: boolean;
+  error?: string;
+}) {
+  const [text, setText] = useState('');
+  const [multiline, setMultiline] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const nextHeight = Math.min(ta.scrollHeight, 200);
+    ta.style.height = `${nextHeight}px`;
+    setMultiline(nextHeight > 44);
+  }, [text]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit(text);
+  };
+
+  const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      onSubmit(text);
+    }
+  };
+
+  const handleStarterClick = (prompt: string) => {
+    if (submitting) return;
+    setText(prompt);
+    onFocus?.();
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (!ta) return;
+      ta.focus();
+      ta.setSelectionRange(prompt.length, prompt.length);
+    });
+  };
+
+  const hasText = text.trim().length > 0;
+  const sendDisabled = !hasText || submitting;
+
+  return (
+    <form onSubmit={handleSubmit} className="poly-fd-composer">
+      {error && (
+        <p className="poly-fd-error poly-fd-composer__error" role="alert">
+          {error}
+        </p>
+      )}
+      <div
+        className={`poly-fd-composer__pill${multiline ? ' poly-fd-composer__pill--multiline' : ''}`}
+      >
+        <button
+          type="button"
+          className="poly-fd-composer__attach"
+          onClick={(e) => {
+            e.preventDefault();
+            taRef.current?.focus();
+          }}
+          aria-label="Attach files"
+          title="Sign in to attach files"
+          disabled={submitting}
+        >
+          <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
+        </button>
+
+        <textarea
+          ref={taRef}
+          className="poly-fd-composer__input"
+          aria-label="Ask the Polyphonic Guide"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={() => onFocus?.()}
+          onKeyDown={handleKey}
+          rows={1}
+          placeholder={submitting ? 'Opening the Guide…' : 'Ask about Polyphonic…'}
+          spellCheck={false}
+          disabled={submitting}
+        />
+
+        <button
+          type="submit"
+          aria-label={submitting ? 'Opening the Polyphonic Guide' : 'Send message'}
+          className={`poly-fd-composer__send${hasText && !submitting ? ' poly-fd-composer__send--armed' : ''}${submitting ? ' poly-fd-composer__send--launching' : ''}`}
+          disabled={sendDisabled}
+        >
+          <ArrowUp size={16} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      </div>
+
+      {submitting ? (
+        <p className="poly-fd-composer__status" role="status" aria-live="polite">
+          Opening the Polyphonic Guide…
+        </p>
+      ) : (
+        <div
+          className={`poly-fd-starters${hasText ? ' poly-fd-starters--dimmed' : ''}`}
+          aria-label="Suggested prompts"
+        >
+          {DESKTOP_STARTERS.map((prompt) => (
+            <button
+              key={prompt}
+              type="button"
+              className="poly-fd-starter"
+              onClick={() => handleStarterClick(prompt)}
+            >
+              {prompt}
+            </button>
+          ))}
+        </div>
+      )}
+    </form>
+  );
+}
 
 function LandingComposer({
   onSubmit,
@@ -613,13 +896,28 @@ function AuthShell({
   eyebrow,
   title,
   subtitle,
+  desktop = false,
   children,
 }: {
   eyebrow?: string;
   title: string;
   subtitle?: string;
+  desktop?: boolean;
   children: React.ReactNode;
 }) {
+  if (desktop) {
+    return (
+      <div className="poly-fd-auth">
+        <div className="poly-fd-auth__head">
+          <MorphogenesisGlyph stage="seed" size={28} className="poly-fd-auth__glyph" />
+          {eyebrow && <p className="poly-fd-auth__note">{eyebrow}</p>}
+          <h1 className="poly-fd-auth__title">{title}</h1>
+          {subtitle && <p className="poly-fd-auth__subtitle">{subtitle}</p>}
+        </div>
+        <div className="poly-fd-auth__body">{children}</div>
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -741,9 +1039,18 @@ function AuthShell({
 }
 
 function FieldInput(
-  props: React.InputHTMLAttributes<HTMLInputElement> & { hint?: string }
+  props: React.InputHTMLAttributes<HTMLInputElement> & { hint?: string; desktop?: boolean }
 ) {
-  const { hint, style, ...rest } = props;
+  const { hint: _hint, desktop = false, style, className, ...rest } = props;
+  if (desktop) {
+    return (
+      <input
+        {...rest}
+        className={className ? `poly-fd-input ${className}` : 'poly-fd-input'}
+        style={style}
+      />
+    );
+  }
   return (
     <input
       {...rest}
@@ -786,11 +1093,25 @@ function FieldInput(
 function PrimaryButton({
   children,
   loading,
+  desktop = false,
+  className,
   ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; desktop?: boolean }) {
+  if (desktop) {
+    return (
+      <button
+        {...rest}
+        disabled={loading || rest.disabled}
+        className={className ? `poly-fd-submit ${className}` : 'poly-fd-submit'}
+      >
+        {children}
+      </button>
+    );
+  }
   return (
     <button
       {...rest}
+      className={className}
       disabled={loading || rest.disabled}
       style={{
         width: '100%',
@@ -843,13 +1164,34 @@ function OAuthButton({
   label,
   onClick,
   disabled,
+  desktop = false,
 }: {
   glyph: React.ReactNode;
   glyphColor?: string;
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  desktop?: boolean;
 }) {
+  if (desktop) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className="poly-fd-oauth"
+      >
+        <span
+          aria-hidden="true"
+          className="poly-fd-oauth__icon"
+          style={glyphColor ? { color: glyphColor } : undefined}
+        >
+          {glyph}
+        </span>
+        <span>{label}</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -916,7 +1258,16 @@ function OAuthButton({
   );
 }
 
-function Divider({ label = 'or' }: { label?: string }) {
+function Divider({ label = 'or', desktop = false }: { label?: string; desktop?: boolean }) {
+  if (desktop) {
+    return (
+      <div aria-hidden="true" className="poly-fd-divider">
+        <span className="poly-fd-divider__rule" />
+        <span>{label}</span>
+        <span className="poly-fd-divider__rule" />
+      </div>
+    );
+  }
   return (
     <div
       aria-hidden="true"
@@ -952,8 +1303,15 @@ function Divider({ label = 'or' }: { label?: string }) {
   );
 }
 
-function ErrorLine({ children }: { children: React.ReactNode }) {
+function ErrorLine({ children, desktop = false }: { children: React.ReactNode; desktop?: boolean }) {
   if (!children) return null;
+  if (desktop) {
+    return (
+      <p role="alert" className="poly-fd-error">
+        {children}
+      </p>
+    );
+  }
   return (
     <p
       role="alert"
@@ -970,8 +1328,15 @@ function ErrorLine({ children }: { children: React.ReactNode }) {
   );
 }
 
-function InfoLine({ children }: { children: React.ReactNode }) {
+function InfoLine({ children, desktop = false }: { children: React.ReactNode; desktop?: boolean }) {
   if (!children) return null;
+  if (desktop) {
+    return (
+      <p role="status" className="poly-fd-info">
+        {children}
+      </p>
+    );
+  }
   return (
     <p
       style={{
@@ -1037,11 +1402,15 @@ function SignInCard({
   goTo,
   navigate,
   authNextPath,
+  desktop = false,
 }: {
   goTo: (m: Mode) => void;
   navigate: (path: string) => void;
   authNextPath: string;
+  desktop?: boolean;
 }) {
+  const emailId = useId();
+  const passwordId = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -1058,6 +1427,74 @@ function SignInCard({
   };
 
   const oauth = useOAuthHandlers({ setError, setLoading, navigate, authNextPath });
+
+  if (desktop) {
+    return (
+      <AuthShell desktop title="Welcome back" subtitle="Sign in to return to your minds.">
+        <form onSubmit={handleSubmit} className="poly-fd-form">
+          <div className="poly-fd-field">
+            <label htmlFor={emailId} className="poly-fd-label">
+              Email
+            </label>
+            <FieldInput
+              desktop
+              id={emailId}
+              type="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <div className="poly-fd-field">
+            <div className="poly-fd-label-row">
+              <label htmlFor={passwordId} className="poly-fd-label">
+                Password
+              </label>
+              <button
+                type="button"
+                onClick={() => goTo('forgot')}
+                className="poly-fd-forgot-btn"
+              >
+                Forgot password?
+              </button>
+            </div>
+            <FieldInput
+              desktop
+              id={passwordId}
+              type="password"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+          <ErrorLine desktop>{error}</ErrorLine>
+          <PrimaryButton desktop type="submit" loading={loading}>
+            {loading ? 'Signing in…' : 'Sign in'}
+          </PrimaryButton>
+
+          <Divider desktop />
+
+          <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
+          <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+        </form>
+
+        <p className="poly-fd-switch">
+          New here?{' '}
+          <button
+            type="button"
+            onClick={() => goTo('signup')}
+            className="poly-fd-inline-link"
+          >
+            Create an account
+          </button>
+        </p>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell title="Welcome back." subtitle="Sign in to continue.">
@@ -1144,7 +1581,17 @@ function SignInCard({
  * Sign Up
  * ────────────────────────────────────────────────────────────────────── */
 
-function SignUpCard({ goTo, authNextPath }: { goTo: (m: Mode) => void; authNextPath: string }) {
+function SignUpCard({
+  goTo,
+  authNextPath,
+  desktop = false,
+}: {
+  goTo: (m: Mode) => void;
+  authNextPath: string;
+  desktop?: boolean;
+}) {
+  const emailId = useId();
+  const passwordId = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -1193,6 +1640,98 @@ function SignUpCard({ goTo, authNextPath }: { goTo: (m: Mode) => void; authNextP
   const subtitle = stashedPrompt
     ? `We saved your message — finish setup to continue with Luca.`
     : 'A mind that lives on your machine, learns who you are, and tells you the truth about it.';
+
+  if (desktop) {
+    return (
+      <AuthShell
+        desktop
+        eyebrow={stashedPrompt ? 'Picking up where you left off' : undefined}
+        title="Begin the conversation"
+        subtitle={subtitle}
+      >
+        {stashedPrompt && (
+          <div aria-label="Your saved message" className="poly-fd-stashed">
+            “{stashedPrompt}”
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="poly-fd-form">
+          <div className="poly-fd-field">
+            <label htmlFor={emailId} className="poly-fd-label">
+              Email
+            </label>
+            <FieldInput
+              desktop
+              id={emailId}
+              type="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <div className="poly-fd-field">
+            <label htmlFor={passwordId} className="poly-fd-label">
+              Password
+            </label>
+            <FieldInput
+              desktop
+              id={passwordId}
+              type="password"
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              minLength={8}
+              required
+            />
+          </div>
+
+          <label className="poly-fd-terms">
+            <input
+              type="checkbox"
+              className="poly-fd-terms__check"
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+            />
+            <span>
+              I agree to the{' '}
+              <Link to="/terms" className="poly-fd-inline-link">
+                Terms
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="poly-fd-inline-link">
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+
+          <ErrorLine desktop>{error}</ErrorLine>
+          <PrimaryButton desktop type="submit" loading={loading} disabled={!acceptedTerms}>
+            {loading ? 'Creating account…' : 'Create account'}
+          </PrimaryButton>
+
+          <Divider desktop />
+
+          <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
+          <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+        </form>
+
+        <p className="poly-fd-switch">
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={() => goTo('signin')}
+            className="poly-fd-inline-link"
+          >
+            Sign in
+          </button>
+        </p>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -1339,7 +1878,8 @@ function SignUpCard({ goTo, authNextPath }: { goTo: (m: Mode) => void; authNextP
  * Forgot password
  * ────────────────────────────────────────────────────────────────────── */
 
-function ForgotCard({ goTo }: { goTo: (m: Mode) => void }) {
+function ForgotCard({ goTo, desktop = false }: { goTo: (m: Mode) => void; desktop?: boolean }) {
+  const emailId = useId();
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -1361,6 +1901,49 @@ function ForgotCard({ goTo }: { goTo: (m: Mode) => void }) {
     if (error) console.warn('[reset]', error.message);
     setInfo('If that email exists, a reset link is on its way.');
   };
+
+  if (desktop) {
+    return (
+      <AuthShell
+        desktop
+        title="Reset your password"
+        subtitle="Enter your email and we will send you a link to choose a new one."
+      >
+        <form onSubmit={handleSubmit} className="poly-fd-form">
+          <div className="poly-fd-field">
+            <label htmlFor={emailId} className="poly-fd-label">
+              Email
+            </label>
+            <FieldInput
+              desktop
+              id={emailId}
+              type="email"
+              placeholder="you@example.com"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          <ErrorLine desktop>{error}</ErrorLine>
+          <InfoLine desktop>{info}</InfoLine>
+          <PrimaryButton desktop type="submit" loading={loading}>
+            {loading ? 'Sending…' : 'Send reset link'}
+          </PrimaryButton>
+        </form>
+
+        <p className="poly-fd-switch">
+          <button
+            type="button"
+            onClick={() => goTo('signin')}
+            className="poly-fd-inline-link"
+          >
+            Back to sign in
+          </button>
+        </p>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -1413,7 +1996,32 @@ function ForgotCard({ goTo }: { goTo: (m: Mode) => void }) {
   );
 }
 
-function SignupSentCard({ goTo }: { goTo: (m: Mode) => void }) {
+function SignupSentCard({ goTo, desktop = false }: { goTo: (m: Mode) => void; desktop?: boolean }) {
+  if (desktop) {
+    return (
+      <AuthShell
+        desktop
+        eyebrow="Check your email"
+        title="One more step"
+        subtitle="We sent you a verification link. Open it to finish setting up your account."
+      >
+        <p className="poly-fd-sent-copy">
+          Didn't get it? Check your spam folder, or{' '}
+          <button
+            type="button"
+            onClick={() => goTo('signup')}
+            className="poly-fd-inline-link"
+          >
+            try a different email
+          </button>
+          .
+        </p>
+        <PrimaryButton desktop type="button" onClick={() => goTo('signin')}>
+          Already verified — sign in
+        </PrimaryButton>
+      </AuthShell>
+    );
+  }
   return (
     <AuthShell
       eyebrow="Check your email"

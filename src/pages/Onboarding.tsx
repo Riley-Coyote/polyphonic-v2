@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Bot, Brain, CheckCircle2, KeyRound, MessageCircle, NotebookPen, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Brain, Check, CheckCircle2, KeyRound, MessageCircle, NotebookPen, Sparkles, Upload } from 'lucide-react';
 import EchoField from '@/components/EchoField';
 import ConnectOpenRouter from '@/components/ConnectOpenRouter';
+import MicroscopyFieldCanvas from '@/components/biology/MicroscopyFieldCanvas';
+import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { markOnboarded } from '@/lib/firstRun';
 import { stashChatHandoff } from '@/lib/guestChat';
+import '@/styles/shell-frontdoor.css';
 import {
   buildOnboardingHandoffPrompt,
   type OnboardingExpectation,
@@ -81,6 +85,94 @@ const EXPECTATIONS: Array<{
   { id: 'technical', title: 'A technical workspace', body: 'The full studio with diagnostics, substrate views, and fine controls.' },
 ];
 
+const DESKTOP_INTENTS: Array<{
+  id: OnboardingIntent;
+  title: string;
+  body: string;
+}> = [
+  {
+    id: 'create_new',
+    title: 'Create someone new',
+    body: 'Luca helps shape a living mind from the start — voice, boundaries, and how they remember.',
+  },
+  {
+    id: 'bring_existing',
+    title: 'Bring someone with you',
+    body: 'For a companion you know elsewhere. Review and preserve their continuity before memory goes live.',
+  },
+  {
+    id: 'explore_first',
+    title: 'Look around first',
+    body: 'Start quietly with the Polyphonic Guide to see chat, notebook, and memory without connecting a key yet.',
+  },
+];
+
+const DESKTOP_COMFORT: Array<{
+  id: TechnicalComfort;
+  title: string;
+  body: string;
+}> = [
+  {
+    id: 'low',
+    title: 'Keep it simple',
+    body: 'A quiet conversation-first room. Controls stay tucked away until you ask for them.',
+  },
+  {
+    id: 'medium',
+    title: 'Guide me through it',
+    body: 'Keeps the four core spaces close at hand: Chat, Notebook, Memory, and Agents.',
+  },
+  {
+    id: 'high',
+    title: 'Show the full studio',
+    body: 'Opens the complete interface, including Memory, Profile, diagnostics, and deeper controls.',
+  },
+];
+
+const DESKTOP_EXPECTATIONS: Array<{
+  id: OnboardingExpectation;
+  title: string;
+  body: string;
+}> = [
+  { id: 'companion', title: 'A companion', body: 'A steady presence to talk with and return to over time.' },
+  { id: 'creative', title: 'A creative partner', body: 'Writing, pages, images, and quiet experiments in one notebook.' },
+  { id: 'memory', title: 'Deep memory', body: 'A mind that learns who you are through chosen data, profile, and conversation.' },
+  { id: 'migration', title: 'Continuity import', body: 'A careful path for bringing an existing companion into Polyphonic.' },
+  { id: 'technical', title: 'A technical workspace', body: 'The full studio with diagnostics, memory views and fine controls.' },
+];
+
+const STAGE_CAPTIONS: Record<Step, string> = {
+  intent: 'Origin',
+  comfort: 'Depth',
+  expectations: 'What takes root',
+  connect: 'Threshold',
+  handoff: 'Ready to wake',
+};
+
+function handleRadioKeyDown<T extends string>(
+  e: React.KeyboardEvent<HTMLButtonElement>,
+  items: ReadonlyArray<{ id: T }>,
+  currentIndex: number,
+  onSelect: (id: T) => void,
+) {
+  let nextIndex: number | null = null;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+    nextIndex = (currentIndex + 1) % items.length;
+  } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+    nextIndex = (currentIndex - 1 + items.length) % items.length;
+  } else if (e.key === 'Home') {
+    nextIndex = 0;
+  } else if (e.key === 'End') {
+    nextIndex = items.length - 1;
+  }
+  if (nextIndex === null) return;
+  e.preventDefault();
+  onSelect(items[nextIndex].id);
+  const group = e.currentTarget.parentElement;
+  const buttons = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+  buttons?.[nextIndex]?.focus();
+}
+
 function nextStep(step: Step): Step {
   if (step === 'intent') return 'comfort';
   if (step === 'comfort') return 'expectations';
@@ -111,6 +203,7 @@ export default function Onboarding() {
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const applyOnboardingPreferences = useInterfaceModeStore((s) => s.applyOnboardingPreferences);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [step, setStep] = useState<Step>('intent');
   const [intent, setIntent] = useState<OnboardingIntent>('create_new');
   const [comfort, setComfort] = useState<TechnicalComfort>('medium');
@@ -244,6 +337,353 @@ export default function Onboarding() {
       setLoading(false);
     }
   };
+
+  if (isDesktopShell) {
+    const desktopStepNumber =
+      step === 'intent' ? 1 : step === 'comfort' ? 2 : step === 'expectations' ? 3 : 4;
+    const selectedIntent = DESKTOP_INTENTS.find((item) => item.id === intent) ?? DESKTOP_INTENTS[0];
+    const selectedComfort = DESKTOP_COMFORT.find((item) => item.id === comfort) ?? DESKTOP_COMFORT[1];
+    const selectedRoots = DESKTOP_EXPECTATIONS.filter((item) => expectations.includes(item.id)).map(
+      (item) => item.title,
+    );
+    const microscopyState =
+      step === 'connect' ? 'auth' : step === 'handoff' ? 'focus' : 'idle';
+    const openGuideFromConnect = () => {
+      if (!user) {
+        navigate('/chat?guide=1', { replace: true });
+        return;
+      }
+      void continueToGuide();
+    };
+
+    return (
+      <div className="poly-ob" data-onboarding-step={step}>
+        <MicroscopyFieldCanvas state={microscopyState} intensity="subtle" />
+
+        <header className="poly-ob-header">
+          <span className="poly-ob-wordmark">POLYPHONIC</span>
+          <div className="poly-ob-progress" aria-hidden="true">
+            {[1, 2, 3, 4].map((seg) => {
+              const segState =
+                seg < desktopStepNumber
+                  ? 'complete'
+                  : seg === desktopStepNumber
+                  ? step === 'connect'
+                    ? 'partial'
+                    : 'complete'
+                  : 'upcoming';
+              return (
+                <span
+                  key={seg}
+                  className="poly-ob-progress__seg"
+                  data-state={segState}
+                />
+              );
+            })}
+          </div>
+          <span className="poly-ob-step-count">Step {desktopStepNumber} of 4</span>
+        </header>
+
+        <main className="poly-ob-main" aria-labelledby="onboarding-title">
+          <section
+            className="poly-ob-shell"
+            aria-label={`Onboarding step ${desktopStepNumber} of 4`}
+          >
+            <div className="poly-ob-specimen">
+              <MorphogenesisGlyph
+                stage={step}
+                intent={intent}
+                comfort={comfort}
+                branchCount={expectations.length}
+                size={84}
+                className="poly-ob-glyph"
+              />
+              <p className="poly-ob-caption">{STAGE_CAPTIONS[step]}</p>
+            </div>
+
+            <div key={step} className="poly-ob-stage">
+              {step === 'intent' && (
+                <>
+                  <div className="poly-ob-head">
+                    <h1 id="onboarding-title" className="poly-ob-title">
+                      How would you like to begin?
+                    </h1>
+                    <p className="poly-ob-subtitle">
+                      Polyphonic is a place to raise minds with lasting memory. Choose where your first conversation starts.
+                    </p>
+                  </div>
+                  <div
+                    className="poly-ob-list"
+                    role="radiogroup"
+                    aria-labelledby="onboarding-title"
+                  >
+                    {DESKTOP_INTENTS.map((item, idx) => {
+                      const selected = intent === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          tabIndex={selected ? 0 : -1}
+                          data-selected={selected ? 'true' : undefined}
+                          className="poly-ob-option"
+                          onClick={() => setIntent(item.id)}
+                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_INTENTS, idx, setIntent)}
+                        >
+                          <span className="poly-ob-option__copy">
+                            <span className="poly-ob-option__title">{item.title}</span>
+                            <span className="poly-ob-option__body">{item.body}</span>
+                          </span>
+                          <span className="poly-ob-indicator" aria-hidden="true">
+                            <span className="poly-ob-indicator__dot" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {step === 'comfort' && (
+                <>
+                  <div className="poly-ob-head">
+                    <h1 id="onboarding-title" className="poly-ob-title">
+                      How much interface do you want?
+                    </h1>
+                    <p className="poly-ob-subtitle">
+                      You can change depth anytime. Every mind keeps the same continuity underneath.
+                    </p>
+                  </div>
+                  <div
+                    className="poly-ob-list"
+                    role="radiogroup"
+                    aria-labelledby="onboarding-title"
+                  >
+                    {DESKTOP_COMFORT.map((item, idx) => {
+                      const selected = comfort === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          tabIndex={selected ? 0 : -1}
+                          data-selected={selected ? 'true' : undefined}
+                          className="poly-ob-option"
+                          onClick={() => setComfort(item.id)}
+                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_COMFORT, idx, setComfort)}
+                        >
+                          <span className="poly-ob-option__copy">
+                            <span className="poly-ob-option__title">{item.title}</span>
+                            <span className="poly-ob-option__body">{item.body}</span>
+                          </span>
+                          <span className="poly-ob-indicator" aria-hidden="true">
+                            <span className="poly-ob-indicator__dot" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {step === 'expectations' && (
+                <>
+                  <div className="poly-ob-head">
+                    <h1 id="onboarding-title" className="poly-ob-title">
+                      What should take root first?
+                    </h1>
+                    <p className="poly-ob-subtitle">
+                      Select everything that applies. Each shapes how Luca opens your space.
+                    </p>
+                  </div>
+                  <div
+                    className="poly-ob-list"
+                    role="group"
+                    aria-labelledby="onboarding-title"
+                  >
+                    {DESKTOP_EXPECTATIONS.map((item) => {
+                      const selected = expectations.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={selected}
+                          data-selected={selected ? 'true' : undefined}
+                          className="poly-ob-option poly-ob-option--compact"
+                          onClick={() => toggleExpectation(item.id)}
+                        >
+                          <span className="poly-ob-option__copy">
+                            <span className="poly-ob-option__title">{item.title}</span>
+                            <span className="poly-ob-option__body">{item.body}</span>
+                          </span>
+                          <span className="poly-ob-indicator" aria-hidden="true">
+                            {selected && <Check size={11} strokeWidth={2.6} />}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {step === 'connect' && (
+                <>
+                  <div className="poly-ob-head">
+                    <h1 id="onboarding-title" className="poly-ob-title">
+                      Connect OpenRouter before Luca begins.
+                    </h1>
+                    <p className="poly-ob-subtitle">
+                      Your conversations run through your own OpenRouter account, keeping model access under your control.
+                    </p>
+                  </div>
+                  <div className="poly-ob-connect-card">
+                    {checkingKey ? (
+                      <div className="poly-ob-key-status" role="status">
+                        Checking model account…
+                      </div>
+                    ) : openRouterConnected ? (
+                      <div className="poly-ob-key-status poly-ob-key-status--connected" role="status">
+                        <CheckCircle2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                        <span>OpenRouter connected · {keyPreview}</span>
+                      </div>
+                    ) : (
+                      <ConnectOpenRouter
+                        label="Connect OpenRouter"
+                        onConnected={(preview) => {
+                          setKeyPreview(preview || 'connected');
+                          setError(null);
+                        }}
+                      />
+                    )}
+                    <p className="poly-ob-connect-note">
+                      Sign in or create an OpenRouter account in a popup without leaving Polyphonic.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {step === 'handoff' && (
+                <>
+                  <div className="poly-ob-head">
+                    <h1 id="onboarding-title" className="poly-ob-title">
+                      {previewMode} mode is ready
+                    </h1>
+                    <p className="poly-ob-subtitle">
+                      {requiresOpenRouter
+                        ? 'Your first thread carries these choices straight to Luca, so they can begin beside you from the first turn.'
+                        : 'Start exploring without a model account. The Guide can introduce each space until you are ready to connect OpenRouter.'}
+                    </p>
+                  </div>
+                  <dl className="poly-ob-summary">
+                    <div className="poly-ob-summary__row">
+                      <dt className="poly-ob-summary__key">Starting path</dt>
+                      <dd className="poly-ob-summary__val">{selectedIntent.title}</dd>
+                    </div>
+                    <div className="poly-ob-summary__row">
+                      <dt className="poly-ob-summary__key">Pace</dt>
+                      <dd className="poly-ob-summary__val">
+                        {previewMode} · {selectedComfort.title}
+                      </dd>
+                    </div>
+                    <div className="poly-ob-summary__row">
+                      <dt className="poly-ob-summary__key">Taking root</dt>
+                      <dd className="poly-ob-summary__val">{selectedRoots.join(' · ')}</dd>
+                    </div>
+                    <div className="poly-ob-summary__row">
+                      <dt className="poly-ob-summary__key">Opening with</dt>
+                      <dd className="poly-ob-summary__val">
+                        {requiresOpenRouter
+                          ? openRouterConnected
+                            ? `Luca · ${keyPreview}`
+                            : 'Luca'
+                          : 'Polyphonic Guide'}
+                      </dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+            </div>
+
+            {error && (
+              <p className="poly-ob-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="poly-ob-actions">
+              <div className="poly-ob-actions__left">
+                {step !== 'intent' ? (
+                  <button
+                    type="button"
+                    className="poly-ob-ghost"
+                    onClick={goBack}
+                    disabled={loading}
+                  >
+                    <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="poly-ob-ghost"
+                    onClick={skipOnboarding}
+                    disabled={loading}
+                  >
+                    Skip
+                  </button>
+                )}
+              </div>
+
+              <div className="poly-ob-actions__right">
+                {step === 'connect' && (
+                  <button
+                    type="button"
+                    className="poly-ob-guide-link"
+                    onClick={openGuideFromConnect}
+                    disabled={loading}
+                  >
+                    Or look around with Guide
+                  </button>
+                )}
+                {step !== 'handoff' ? (
+                  <button
+                    type="button"
+                    className="poly-ob-cta"
+                    onClick={goForward}
+                    disabled={loading || (step === 'connect' && !openRouterConnected)}
+                  >
+                    <span>Continue</span>
+                    <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="poly-ob-cta"
+                    onClick={requiresOpenRouter ? continueToChat : continueToGuide}
+                    disabled={loading}
+                  >
+                    <span>
+                      {loading
+                        ? requiresOpenRouter
+                          ? 'Opening Luca…'
+                          : 'Opening Guide…'
+                        : requiresOpenRouter
+                        ? 'Begin with Luca'
+                        : 'Explore Polyphonic'}
+                    </span>
+                    <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="onb-shell onb-shell-v2">
