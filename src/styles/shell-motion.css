@@ -1,0 +1,178 @@
+/* ═════════════════════════════════════════════════
+   Polyphonic Desktop Shell — How the controls move
+   One timing for every control in the shell, so the whole app moves alike:
+   - hover arrives at once and leaves softly (150 ms on the give curve), so a
+     pointer sweeping down a list never waits for the row under it;
+   - a press settles in fast (90 ms) and springs back on the press curve;
+   - rows deepen their fill, buttons and chips give a little, cards less.
+   This file owns the transitions of the control families below. Component
+   styles set colours and states; they should not set these families' timing.
+   Panels and popovers move in shell-drawers.css. Tokens: shell-tokens.css.
+   Loaded after every other shell stylesheet.
+   ═════════════════════════════════════════════════ */
+
+/* ── The families ─────────────────────────────────
+   rows     fill deepens on press, nothing moves
+   buttons  icon buttons: fill deepens and the button gives (0.94)
+   chips    text buttons, pills and segments give (0.97)
+   cards    big targets give a touch (0.985)                              */
+
+:root[data-luca-shell] :is(
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
+  .poly-mnemos-rail-mind, .notif-card,
+  .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
+  .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
+  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
+  .poly-agent-room__switch-btn,
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+) {
+  transition:
+    color var(--motion-duration-leave) var(--motion-ease-give),
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    border-color var(--motion-duration-leave) var(--motion-ease-give),
+    box-shadow var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-standard) var(--motion-ease-standard),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+/* Hover arrives at once. Leaving uses the resting rule above. */
+@media (hover: hover) {
+  :root[data-luca-shell] :is(
+    .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
+    .poly-mnemos-rail-mind, .notif-card,
+    .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
+    .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
+    .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+    .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
+    .poly-agent-room__switch-btn,
+    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+  ):hover {
+    transition-duration: 0s, 0s, 0s, 0s, 0s,
+      var(--motion-duration-standard), var(--motion-duration-press);
+  }
+}
+
+/* The press goes in on the give curve. On release the resting or hover rule
+   takes over, and the scale springs back on the press curve. */
+:root[data-luca-shell] :is(
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
+  .poly-mnemos-rail-mind, .notif-card,
+  .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
+  .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
+  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
+  .poly-agent-room__switch-btn,
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+):active {
+  transition-duration: 0s, 0s, 0s, 0s, 0s,
+    var(--motion-duration-give), var(--motion-duration-give);
+  transition-timing-function: linear, linear, linear, linear, linear,
+    var(--motion-ease-give), var(--motion-ease-give);
+}
+
+/* rows */
+:root[data-luca-shell] :is(
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
+  .poly-mnemos-rail-mind, .notif-card
+):not(:disabled, [aria-disabled="true"]):active {
+  background-color: var(--press-fill);
+}
+
+/* buttons */
+:root[data-luca-shell] :is(
+  .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
+  .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin
+):not(:disabled, [aria-disabled="true"]):active {
+  background-color: var(--press-fill);
+  scale: var(--press-scale-icon);
+}
+
+/* chips */
+:root[data-luca-shell] :is(
+  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
+  .poly-agent-room__switch-btn
+):not(:disabled, [aria-disabled="true"]):active {
+  scale: var(--press-scale);
+}
+
+/* cards */
+:root[data-luca-shell] :is(
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+):not(:disabled, [aria-disabled="true"]):active {
+  scale: var(--press-scale-card);
+}
+
+/* Under reduced motion a press still answers, with fill alone. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] :is(
+    .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
+    .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
+    .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+    .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
+    .poly-agent-room__switch-btn,
+    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+  ):active {
+    scale: none;
+  }
+}
+
+/* ── Theme switch ─────────────────────────────────
+   The theme store marks <html> with data-theme-switching while light and
+   dark trade places, so no control fades its own colour while the page
+   changes around it (no half-light, half-dark moment). Where the browser has
+   view transitions, the old page and the new crossfade instead: the light in
+   the room changes, nothing slides. */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ── Selection and caret ──────────────────────────
+   Our blue says "you can act here": it marks the caret where you type and
+   the text you have taken hold of. */
+:where(:root[data-luca-shell]) ::selection {
+  background-color: hsl(var(--mn-act) / 0.36);
+}
+
+:where(:root[data-luca-shell]:not(.dark)) ::selection {
+  background-color: hsl(var(--mn-act) / 0.22);
+}
+
+:root[data-luca-shell] :is(input, textarea, [contenteditable="true"]) {
+  caret-color: hsl(var(--mn-act));
+}
+
+/* ── Popovers that are created open ───────────────
+   The thinking-effort picker mounts already open, so its first frame comes
+   from @starting-style: it rises out of the composer and settles. */
+:root[data-luca-shell] .effort-pop {
+  transform-origin: bottom left;
+  transition:
+    opacity 160ms var(--motion-ease-give),
+    translate var(--motion-duration-standard) var(--motion-ease-drawer),
+    scale var(--motion-duration-standard) var(--motion-ease-drawer);
+}
+
+@starting-style {
+  :root[data-luca-shell] .effort-pop {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .effort-pop {
+    transition: none;
+  }
+}

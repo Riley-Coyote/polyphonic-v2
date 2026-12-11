@@ -2,6 +2,7 @@ import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
+import '@/styles/shell-motion.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,

@@ -203,7 +203,6 @@
 
 :root[data-luca-shell] .luca-lip-button:active:not(:disabled) {
   background: hsl(var(--mn-ink) / 0.11);
-  transform: scale(0.95);
 }
 
 :root[data-luca-shell] .luca-lip-button:disabled {

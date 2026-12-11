@@ -4,6 +4,7 @@ import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
+import '@/styles/shell-motion.css';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore } from '@/stores/shellStore';
 import { ShellBackdrop } from './ShellBackdrop';

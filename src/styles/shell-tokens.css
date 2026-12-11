@@ -115,6 +115,17 @@
     1.008, 1.007, 1.006, 1.005, 1.004, 1.003, 1.003, 1.002, 1.001, 1.001, 1
   );
 
+  /* Interaction timing, used by shell-motion.css. Hover arrives at once and
+   * leaves softly; a press settles in on the give curve and springs back on
+   * the press curve; anything leaving goes quicker than it came. */
+  --motion-duration-leave: 150ms;
+  --motion-duration-exit: 200ms;
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --press-scale: 0.97;
+  --press-scale-icon: 0.94;
+  --press-scale-card: 0.985;
+  --press-fill: hsl(var(--mn-ink) / 0.1);
+
   /* shadcn semantic mapping */
   --background: var(--mn-surface);
   --foreground: var(--mn-ink);

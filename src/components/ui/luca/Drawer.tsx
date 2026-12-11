@@ -24,6 +24,24 @@ interface DrawerProps {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** How long a closing drawer stays on screen to finish leaving (shell-drawers.css). */
+const EXIT_MS = 220;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+interface DrawerView {
+  placement: DrawerPlacement;
+  children: React.ReactNode;
+  width?: number;
+  ariaLabel?: string;
+}
+
 export function Drawer({
   open,
   onClose,
@@ -39,6 +57,29 @@ export function Drawer({
 }: DrawerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+
+  // A closing drawer stays on screen for EXIT_MS so it can leave the way it
+  // came. The parent may already have moved on (a new placement, no content),
+  // so the last open view is kept and shown while it leaves.
+  const lastOpenView = useRef<DrawerView | null>(null);
+  if (open) lastOpenView.current = { placement, children, width, ariaLabel };
+  // Decided during render, so the very frame in which `open` turns false
+  // already shows the drawer leaving; an effect would let one empty frame paint.
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [leaving, setLeaving] = useState(false);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setLeaving(!open && lastOpenView.current !== null && !prefersReducedMotion());
+  }
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  const view: DrawerView =
+    !open && leaving && lastOpenView.current
+      ? lastOpenView.current
+      : { placement, children, width, ariaLabel };
   const [portalEl, setPortalEl] = useState<HTMLElement | null>(() => {
     if (typeof document === 'undefined' || placement !== 'docked-right' || !portalTargetId) {
       return null;
@@ -69,8 +110,8 @@ export function Drawer({
     return () => observer.disconnect();
   }, [open, placement, portalTargetId]);
 
-  const isDocked = placement === 'docked-right' && portalEl !== null;
-  const isLeftPopover = placement === 'left-popover';
+  const isDocked = view.placement === 'docked-right' && portalEl !== null;
+  const isLeftPopover = view.placement === 'left-popover';
   const effectiveBackdrop = isDocked || isLeftPopover ? false : showBackdrop;
 
   useEffect(() => {
@@ -154,18 +195,24 @@ export function Drawer({
   }, [open, closeOnEsc, closeOnBackdropClick, effectiveBackdrop, isDocked, ignoreOutsideSelector, onClose]);
 
   if (isDocked) {
-    if (!open) return null;
+    if (!open && !leaving) return null;
     return createPortal(
       <aside
         ref={containerRef}
         className="drawer drawer--docked-right poly-right-card"
         data-open="true"
+        data-state={open ? 'open' : 'closing'}
         role="complementary"
-        aria-label={ariaLabel}
+        aria-label={view.ariaLabel}
+        aria-hidden={open ? undefined : 'true'}
         tabIndex={-1}
-        style={width ? { width: `${width}px` } : undefined}
+        style={
+          view.width
+            ? ({ width: `${view.width}px`, '--dock-w': `${view.width}px` } as React.CSSProperties)
+            : undefined
+        }
       >
-        {children}
+        {view.children}
       </aside>,
       portalEl,
     );
@@ -196,11 +243,11 @@ export function Drawer({
         role="dialog"
         aria-modal={effectiveBackdrop ? 'true' : undefined}
         aria-hidden={!open ? 'true' : undefined}
-        aria-label={ariaLabel}
+        aria-label={view.ariaLabel}
         tabIndex={-1}
-        style={width ? { width: `min(${width}px, calc(100vw - (var(--inset-gap) * 2)))` } : undefined}
+        style={view.width ? { width: `min(${view.width}px, calc(100vw - (var(--inset-gap) * 2)))` } : undefined}
       >
-        {children}
+        {view.children}
       </div>
     </>,
     document.body,

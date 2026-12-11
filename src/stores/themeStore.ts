@@ -409,6 +409,44 @@ export function resolveActivePalette(
   return isDark ? DARK_PALETTES[state.darkPalette] : LIGHT_PALETTES[state.lightPalette];
 }
 
+type ViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void) => { finished: Promise<void> };
+};
+
+/**
+ * Changes the theme the way the light in a room changes. Where the browser has
+ * view transitions, the old page and the new crossfade (shell-motion.css sets
+ * the timing); elsewhere, and under reduced motion, the page changes in one
+ * frame. Either way <html> carries data-theme-switching until the change has
+ * landed, so no control runs its own colour transition halfway through it.
+ */
+function changeThemeGently(apply: () => void): void {
+  if (typeof document === 'undefined') {
+    apply();
+    return;
+  }
+  const root = document.documentElement;
+  const nextFrame =
+    typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb: FrameRequestCallback) => window.setTimeout(() => cb(performance.now()), 16);
+  const settle = () => {
+    nextFrame(() => nextFrame(() => root.removeAttribute('data-theme-switching')));
+  };
+  const reduceMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const doc = document as ViewTransitionDocument;
+
+  root.setAttribute('data-theme-switching', '');
+  if (reduceMotion || typeof doc.startViewTransition !== 'function') {
+    apply();
+    settle();
+    return;
+  }
+  doc.startViewTransition(apply).finished.then(settle, settle);
+}
+
 export function applyThemeToDom(state: PersistedTheme): PaletteDefinition {
   const palette = resolveActivePalette(state);
   if (typeof document === 'undefined') return palette;
@@ -495,11 +533,13 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => {
       emptyCenterpiece: patch.emptyCenterpiece ?? cur.emptyCenterpiece,
       emptyStageBg: patch.emptyStageBg ?? cur.emptyStageBg,
     };
-    const palette = applyThemeToDom(next);
-    set({
-      ...next,
-      resolvedDark: palette.isDark,
-      activePaletteId: palette.id,
+    changeThemeGently(() => {
+      const palette = applyThemeToDom(next);
+      set({
+        ...next,
+        resolvedDark: palette.isDark,
+        activePaletteId: palette.id,
+      });
     });
   };
 
@@ -534,9 +574,10 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => {
       const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
       const transMq = window.matchMedia('(prefers-reduced-transparency: reduce)');
       const onChange = () => {
-        const s = get();
-        const p = applyThemeToDom(s);
-        set({ resolvedDark: p.isDark, activePaletteId: p.id });
+        changeThemeGently(() => {
+          const p = applyThemeToDom(get());
+          set({ resolvedDark: p.isDark, activePaletteId: p.id });
+        });
       };
       darkMq.addEventListener?.('change', onChange);
       transMq.addEventListener?.('change', onChange);

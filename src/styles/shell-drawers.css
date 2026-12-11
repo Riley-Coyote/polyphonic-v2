@@ -51,14 +51,25 @@
   max-height: 100% !important;
   margin-left: var(--luca-frame-gap, 4px) !important;
   border-radius: var(--luca-card-radius, 10px) !important;
-  transform: none !important;
-  opacity: 1 !important;
+  /* Not !important: the dock animations below move these two. */
+  transform: none;
+  opacity: 1;
   visibility: visible !important;
   pointer-events: auto !important;
   box-shadow:
     0 1px 2px rgb(0 0 0 / 0.14),
     0 8px 24px rgb(0 0 0 / 0.12) !important;
-  animation: polyInspectorDockIn 220ms var(--motion-ease-drawer, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  animation:
+    polyInspectorDockIn var(--motion-duration-drawer, 260ms) var(--motion-ease-drawer) both,
+    polyInspectorDockFade 180ms var(--motion-ease-give) both;
+}
+
+/* Leaving: the card slides back under the frame's edge and the conversation
+   takes its room back on the same curve. Drawer.tsx keeps it mounted until
+   this has played. */
+:root[data-luca-shell] .drawer.drawer--docked-right[data-state="closing"] {
+  pointer-events: none !important;
+  animation: polyInspectorDockOut var(--motion-duration-exit, 200ms) var(--motion-ease-drawer) both;
 }
 
 :root[data-luca-shell].dark .drawer.drawer--docked-right {
@@ -79,14 +90,35 @@
     0 18px 44px rgb(0 0 0 / 0.32) !important;
 }
 
+/* The card arrives from under the frame's right edge and pushes the
+   conversation over to make room: its right margin runs from minus its own
+   width to zero, so the main card narrows in step, on the same curve. */
 @keyframes polyInspectorDockIn {
   from {
+    margin-right: calc(-1 * (var(--dock-w, 380px) + var(--luca-frame-gap, 4px)));
+  }
+  to {
+    margin-right: 0;
+  }
+}
+
+@keyframes polyInspectorDockFade {
+  from {
     opacity: 0;
-    transform: translate3d(12px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes polyInspectorDockOut {
+  from {
+    margin-right: 0;
+    opacity: 1;
+  }
+  to {
+    margin-right: calc(-1 * (var(--dock-w, 380px) + var(--luca-frame-gap, 4px)));
+    opacity: 0;
   }
 }
 
@@ -148,14 +180,15 @@
   border-radius: 14px !important;
   z-index: 60 !important;
   transform-origin: bottom left;
-  transform: translate3d(-4px, 10px, 0) scale(0.985) !important;
+  transform: translate3d(-4px, 10px, 0) scale(0.97) !important;
   opacity: 0 !important;
   visibility: hidden;
   pointer-events: none !important;
+  /* Leaving: it falls back toward the Activity button, quicker than it came. */
   transition:
-    transform 220ms var(--motion-ease-drawer, cubic-bezier(0.22, 1, 0.36, 1)),
-    opacity 160ms ease,
-    visibility 0s linear 220ms !important;
+    transform var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
+    opacity var(--motion-duration-exit, 200ms) var(--motion-ease-exit),
+    visibility 0s linear var(--motion-duration-exit, 200ms) !important;
 }
 
 :root[data-luca-shell].dark .drawer.drawer--left-popover {
@@ -178,9 +211,18 @@
   visibility: visible;
   pointer-events: auto !important;
   transition:
-    transform 220ms var(--motion-ease-drawer, cubic-bezier(0.22, 1, 0.36, 1)),
-    opacity 150ms ease,
+    transform var(--motion-duration-standard, 240ms) var(--motion-ease-drawer),
+    opacity 160ms var(--motion-ease-give),
     visibility 0s linear 0s !important;
+}
+
+/* The popover is created already open, so its first frame comes from here:
+   it grows out of the Activity button instead of appearing. */
+@starting-style {
+  :root[data-luca-shell] .drawer.drawer--left-popover[data-open="true"] {
+    transform: translate3d(-4px, 10px, 0) scale(0.97) !important;
+    opacity: 0 !important;
+  }
 }
 
 /* Smoked translucency when Backdrop Glass frame is explicitly chosen */
@@ -300,11 +342,6 @@
 :root[data-luca-shell] .poly-drawer-back-btn:hover {
   background: hsl(var(--mn-hover));
   color: hsl(var(--mn-ink));
-}
-
-:root[data-luca-shell] .drawer-close-btn:active,
-:root[data-luca-shell] .poly-drawer-back-btn:active {
-  transform: scale(0.94);
 }
 
 :root[data-luca-shell] .drawer-close-btn:focus-visible,
