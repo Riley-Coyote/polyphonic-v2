@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { resolveShellPlace, useShellStore } from '@/stores/shellStore';
@@ -8,6 +8,21 @@ import { MemoryRail } from './rails/MemoryRail';
 import { ResearchRail } from './rails/ResearchRail';
 import { ProfileRail } from './rails/ProfileRail';
 import { SettingsRail } from './rails/SettingsRail';
+
+const RAIL_WIDTH_KEY = 'polyphonic:railWidth';
+const RAIL_DEFAULT = 220;
+const RAIL_MIN = 180;
+const RAIL_MAX = 420;
+const clampRail = (w: number) => Math.round(Math.min(RAIL_MAX, Math.max(RAIL_MIN, w)));
+
+function loadRailWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(RAIL_WIDTH_KEY));
+    return Number.isFinite(raw) && raw > 0 ? clampRail(raw) : RAIL_DEFAULT;
+  } catch {
+    return RAIL_DEFAULT;
+  }
+}
 
 function renderRailForPlace(pathname: string) {
   const place = resolveShellPlace(pathname);
@@ -41,6 +56,39 @@ export function ShellContextRail() {
   const leaveTimer = useRef<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const hidden = !open && !peeking;
+  const [railWidth, setRailWidth] = useState(loadRailWidth);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--luca-frame-rail', `${railWidth}px`);
+    try { localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth)); } catch { /* ignore */ }
+  }, [railWidth]);
+
+  const onHandlePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = asideRef.current?.getBoundingClientRect().width ?? railWidth;
+    setDragging(true);
+    document.body.dataset.railResizing = '';
+    const move = (ev: PointerEvent) => setRailWidth(clampRail(startW + ev.clientX - startX));
+    const up = () => {
+      setDragging(false);
+      delete document.body.dataset.railResizing;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }, [railWidth]);
+
+  const onHandleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 40 : 12;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setRailWidth((w) => clampRail(w - step)); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); setRailWidth((w) => clampRail(w + step)); }
+  };
 
   useEffect(() => {
     const el = asideRef.current;
@@ -97,6 +145,22 @@ export function ShellContextRail() {
         <div className="poly-rail-inner">
           {renderRailForPlace(location.pathname)}
         </div>
+        {open ? (
+          <div
+            className="poly-rail-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+            aria-valuemin={RAIL_MIN}
+            aria-valuemax={RAIL_MAX}
+            aria-valuenow={railWidth}
+            tabIndex={0}
+            data-dragging={dragging ? 'true' : undefined}
+            onPointerDown={onHandlePointerDown}
+            onKeyDown={onHandleKeyDown}
+            onDoubleClick={() => setRailWidth(RAIL_DEFAULT)}
+          />
+        ) : null}
       </aside>
     </>
   );

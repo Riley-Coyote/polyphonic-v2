@@ -2100,3 +2100,98 @@
     transition: none !important;
   }
 }
+
+/* ── Rail resize handle: glow pours from the middle toward both ends ───── */
+:root[data-luca-shell] .poly-rail-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 45;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+:root[data-luca-shell] .poly-rail-resize::before,
+:root[data-luca-shell] .poly-rail-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  pointer-events: none;
+  transform: scaleY(0);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  transition:
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease;
+}
+
+/* crisp core line */
+:root[data-luca-shell] .poly-rail-resize::after {
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-ink) / 0) 0%,
+    hsl(var(--mn-ink) / 0.55) 30%,
+    hsl(var(--mn-ink) / 0.85) 50%,
+    hsl(var(--mn-ink) / 0.55) 70%,
+    hsl(var(--mn-ink) / 0) 100%
+  );
+}
+
+/* soft bloom around it */
+:root[data-luca-shell] .poly-rail-resize::before {
+  width: 6px;
+  right: -2.5px;
+  filter: blur(4px);
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-ink) / 0) 0%,
+    hsl(var(--mn-ink) / 0.18) 35%,
+    hsl(var(--mn-ink) / 0.32) 50%,
+    hsl(var(--mn-ink) / 0.18) 65%,
+    hsl(var(--mn-ink) / 0) 100%
+  );
+}
+
+:root[data-luca-shell] .poly-rail-resize:hover::before,
+:root[data-luca-shell] .poly-rail-resize:hover::after,
+:root[data-luca-shell] .poly-rail-resize:focus-visible::before,
+:root[data-luca-shell] .poly-rail-resize:focus-visible::after,
+:root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::before,
+:root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+:root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-ink) / 0.1) 0%,
+    hsl(var(--mn-ink) / 0.7) 30%,
+    hsl(var(--mn-ink) / 1) 50%,
+    hsl(var(--mn-ink) / 0.7) 70%,
+    hsl(var(--mn-ink) / 0.1) 100%
+  );
+}
+
+/* No width easing while dragging; keep the cursor steady across the page */
+body[data-rail-resizing] {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+:root[data-luca-shell] body[data-rail-resizing] .poly-rail-slot {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-rail-resize::before,
+  :root[data-luca-shell] .poly-rail-resize::after {
+    transition: opacity 120ms ease;
+  }
+}
