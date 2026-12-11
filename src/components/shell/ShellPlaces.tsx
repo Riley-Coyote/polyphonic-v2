@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bot,
+  CreditCard,
   Globe,
   HelpCircle,
   History,
@@ -291,6 +292,18 @@ export function ShellPlaces() {
             >
               <UserCog size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Account</span>
+            </button>
+
+            <button
+              type="button"
+              className="luca-avatar-menu__item"
+              onClick={() => {
+                setMenuOpen(false);
+                navigate('/settings/account');
+              }}
+            >
+              <CreditCard size={15} strokeWidth={1.7} aria-hidden="true" />
+              <span>Manage subscription</span>
             </button>
 
             <button
