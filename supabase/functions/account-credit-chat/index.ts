@@ -4,6 +4,8 @@ import { z } from "npm:zod@3";
 import { ACCOUNT_CREDIT_MODELS, completedCreditReply } from "../_shared/account-credit-models.ts";
 import { billingReturnOrigin } from "../_shared/billing-lifecycle.ts";
 import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.ts";
+import { buildLucaPromptPartsFromContinuity, encodeMnemosExchange, loadContinuityPacket } from "../_shared/continuity/index.ts";
+import { buildLucaSystemPrompt } from "../_shared/agents/luca-soul.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const Body = z.discriminatedUnion("action", [
@@ -28,7 +30,7 @@ Deno.serve(async req => {
     if (body.action === "create") {
       const { data: walletId, error: walletError } = await db.rpc("billing_find_or_create_user_wallet", { p_user_id: user.id, p_environment: body.environment });
       if (walletError || !walletId) throw walletError ?? new Error("no_credit_wallet");
-      const { data: thread, error } = await db.from("threads").insert({ user_id: user.id, agent_id: "luca", primary_agent_id: "luca", participating_agent_ids: ["luca"], runtime_mode: "classic", funding_mode: "account_credits", funding_environment: body.environment, memory_enabled: false, title: "Credit chat" }).select("id").single();
+      const { data: thread, error } = await db.from("threads").insert({ user_id: user.id, agent_id: "luca", primary_agent_id: "luca", participating_agent_ids: ["luca"], runtime_mode: "classic", funding_mode: "account_credits", funding_environment: body.environment, memory_enabled: true, title: "Credit chat" }).select("id").single();
       if (error) throw error;
       return json({ ok: true, thread_id: thread.id });
     }
@@ -47,13 +49,33 @@ Deno.serve(async req => {
     if (reserveError) throw reserveError;
     if (reservation.completed) return json({ ok: true, content: reservation.content, charged: reservation.cost, replayed: true });
     reserved = true;
-    // Bounded text chat: no hidden tool, ensemble, title, or memory model calls.
+    // Memory is part of the free experience: read Luca's full continuity and save each exchange
+    // to Mnemos. Costly background work (reflection, dialectic, distillation, autonomy) stays off.
+    const { data: memorySettings } = await db.from("memory_settings").select("memory_location").eq("user_id", user.id).maybeSingle();
+    const macMemory = (memorySettings as { memory_location?: string } | null)?.memory_location === "mac";
+    let systemPrompt = macMemory
+      ? "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. This person keeps their memory on their own Mac, which isn't reachable right now, so you have no memory of past conversations this turn. Say so plainly if it matters; never pretend to remember. You have no tools in this chat."
+      : "";
+    if (!macMemory) {
+      try {
+        const continuity = await loadContinuityPacket(db, {
+          userId: user.id, agentId: "luca", threadId: thread.id, userMessage: body.content, apiKey: key,
+          includeHistory: false, includePendingRevisions: false, includeSkills: false,
+        });
+        systemPrompt = buildLucaSystemPrompt(buildLucaPromptPartsFromContinuity(continuity)) +
+          "\n\nThis chat runs on account credits: you can remember and learn from conversations, but you have no tools, web access, or autonomous actions here. Never claim to perform actions outside this chat.";
+      } catch (memoryError) {
+        console.warn("Credit chat memory unavailable", memoryError instanceof Error ? memoryError.message : "unknown");
+        systemPrompt = "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. Your memory couldn't be loaded this turn; don't pretend to remember. You have no tools in this chat.";
+      }
+    }
+    if (systemPrompt.length > 60000) systemPrompt = systemPrompt.slice(0, 60000);
     const context = history.filter(row => ["user", "assistant"].includes(row.role));
     while (context.reduce((sum, row) => sum + row.content.length, 0) > 32000) context.shift();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://polyphonic.chat", "X-Title": "Polyphonic account credits" },
       signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({ model: ACCOUNT_CREDIT_MODELS[body.model].id, stream: false, max_tokens: 1024, reasoning: { effort: "low" }, messages: [{ role: "system", content: "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. This conversation has no memory or tools; never claim to remember or perform actions outside this chat." }, ...context.map(row => ({ role: row.role, content: row.content })), { role: "user", content: body.content }] }),
+      body: JSON.stringify({ model: ACCOUNT_CREDIT_MODELS[body.model].id, stream: false, max_tokens: 1024, reasoning: { effort: "low" }, messages: [{ role: "system", content: systemPrompt }, ...context.map(row => ({ role: row.role, content: row.content })), { role: "user", content: body.content }] }),
     });
     if (!response.ok) {
       const failure = await response.json().catch(() => null);
@@ -64,6 +86,14 @@ Deno.serve(async req => {
     if (!content) throw new Error("credit_reply_incomplete");
     const { data: result, error: completionError } = await db.rpc("billing_complete_web_turn", { p_user_id: user.id, p_turn_id: body.turn_id, p_response: content });
     if (completionError) throw completionError;
+    if (!macMemory) {
+      const { data: saved } = await db.from("messages").select("id").eq("thread_id", thread.id).eq("role", "assistant").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const encode = encodeMnemosExchange(db, user.id, "luca", body.content, content, key, context.slice(-6).map(row => ({ role: row.role, content: row.content })), saved?.id ?? null, thread.id)
+        .catch(err => console.warn("Credit chat memory save failed", err instanceof Error ? err.message : "unknown"));
+      // deno-lint-ignore no-explicit-any
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(encode); else await encode;
+    }
     return json({ ok: true, ...result });
   } catch (error) {
     if (reserved && body.action === "send") await db.from("billing_credit_turns").update({ status: "failed" }).eq("id", body.turn_id).eq("user_id", user.id).eq("status", "pending");
