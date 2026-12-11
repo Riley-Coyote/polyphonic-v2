@@ -6,7 +6,7 @@ import { PaymentTestModeBanner } from "@/components/PaymentTestModeBanner";
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { messagesConnectUrl } from "@/lib/imessageBilling";
+import { imessageHomeUrl, messagesConnectUrl } from "@/lib/imessageBilling";
 import { receiptState } from "../../supabase/functions/_shared/billing-lifecycle";
 import "@/styles/shell-billing.css";
 
@@ -75,9 +75,10 @@ export default function BillingReturnPage() {
         <AuthCardEyebrow>Polyphonic · Billing</AuthCardEyebrow><AuthCardTitle>{title}</AuthCardTitle><AuthCardSubtitle>{subtitle}</AuthCardSubtitle>
         {complete && <div className="consent-actions"><span className="consent-meta"><Check size={14} aria-hidden="true" /> Plan and credits updated</span></div>}
         {(error || waiting) && token && <div className="consent-actions"><Button variant="outline" className="rounded-full" onClick={() => setRetry(value => value + 1)}><RefreshCw size={14} /> Check again</Button></div>}
-        {complete && linePass && <div className="consent-actions flex-col items-stretch"><a href={messagesConnectUrl()} className="consent-allow"><MessageSquare size={14} aria-hidden="true" /> Back to Messages to add your key</a><p className="consent-quiet text-center">Or text CONNECT in your Polyphonic thread to add your API key.</p></div>}
+        {complete && linePass && <div className="consent-actions flex-col items-stretch"><a href={imessageHomeUrl("keys")} className="consent-allow">Open iMessage Home to add your key <ArrowRight size={14} aria-hidden="true" /></a><a href={messagesConnectUrl()} className="consent-quiet text-center underline inline-flex items-center justify-center gap-1.5"><MessageSquare size={13} aria-hidden="true" /> Or text CONNECT in Messages</a><p className="consent-quiet text-center">You can add a chat model key and an optional separate image/video key anytime.</p></div>}
+        {complete && macPurchase && !linePass && <div className="consent-actions"><a href={imessageHomeUrl("plan")} className="consent-allow">Return to iMessage Home <ArrowRight size={14} aria-hidden="true" /></a></div>}
         {complete && status?.account_link_required && <><p className="consent-quiet mt-5">This email already has a Polyphonic account. Nothing was merged automatically. Sign in and link iMessage to combine your plan and credits.</p><div className="consent-actions"><Link to="/link-imessage" className="consent-allow">Sign in and link iMessage <ArrowRight size={14} /></Link></div></>}
-        <div className="consent-actions mt-3"><Link to="/settings/account" className="consent-quiet underline">View plan &amp; balance in Account Settings</Link></div>
+        <div className="consent-actions mt-3 flex-col items-center gap-2"><Link to="/settings/account" className="consent-quiet underline">View plan &amp; balance in Account Settings</Link>{portal && <a href={imessageHomeUrl("plan")} className="consent-quiet underline">Return to iMessage Home</a>}</div>
       </AuthCard></div>
     </main>
   </div>;

@@ -180,15 +180,26 @@ export function ConnectedAppsView({
           number="01"
           name="iMessage"
           title="Link iMessage minds"
-          desc="Text “link” to Polyphonic on iMessage to get a one-time code, then connect Anima, Luca, and your forged minds to this web account."
+          desc="Text “link” to Polyphonic on iMessage (or text “home” to open your saved library, routines, and chat/media keys) to get a one-time code connecting your minds to this web account."
         >
-          <Link
-            to="/link-imessage"
-            className="luca-place-cta"
-            style={{ marginLeft: 0, textDecoration: 'none' }}
-          >
-            Link an iMessage code
-          </Link>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <Link
+              to="/link-imessage"
+              className="luca-place-cta"
+              style={{ marginLeft: 0, textDecoration: 'none' }}
+            >
+              Link an iMessage code
+            </Link>
+            <a
+              href="https://msg.mnemos.chat/home"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="set-btn compact"
+              style={{ textDecoration: 'none' }}
+            >
+              Open iMessage Home ↗
+            </a>
+          </div>
         </Section>
 
         <Section

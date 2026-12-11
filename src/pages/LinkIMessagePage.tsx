@@ -9,6 +9,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import '@/styles/shell-public.css';
 import { supabase } from '@/integrations/supabase/client';
 import { isAnonymousUser } from '@/lib/accessTier';
+import { imessageHomeUrl } from '@/lib/imessageBilling';
 import {
   formatIMessageLinkCode,
   IMESSAGE_LINK_CODE_PATTERN,
@@ -162,10 +163,13 @@ export default function LinkIMessagePage() {
                     );
                   })}
                 </ul>
-                <div className="consent-actions">
+                <div className="consent-actions flex-col items-center gap-2">
                   <Link to="/chat" className="consent-allow">
                     Open in Polyphonic <ArrowRight size={14} aria-hidden="true" />
                   </Link>
+                  <a href={imessageHomeUrl('keys')} className="consent-quiet underline">
+                    Return to iMessage Home
+                  </a>
                 </div>
               </>
             ) : !code ? (
@@ -173,8 +177,13 @@ export default function LinkIMessagePage() {
                 <AuthCardEyebrow>iMessage · Account link</AuthCardEyebrow>
                 <AuthCardTitle>Start over iMessage.</AuthCardTitle>
                 <AuthCardSubtitle>
-                  Text 'link' to a mind over iMessage. They will reply with a one-time code and a link back to this page.
+                  Text 'link' to Polyphonic in Messages — or generate a one-time code under Keys in your iMessage Home — and tap the link back here.
                 </AuthCardSubtitle>
+                <div className="consent-actions">
+                  <a href={imessageHomeUrl('keys')} className="consent-quiet underline">
+                    Open iMessage Home <ArrowRight size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle' }} />
+                  </a>
+                </div>
               </>
             ) : (
               <>
