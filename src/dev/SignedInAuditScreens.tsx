@@ -891,7 +891,7 @@ export function CreditChatAuditScreen({
           </Button>
           <div>
             <h1 className="text-base font-medium">Luca</h1>
-            <p className="text-xs text-muted-foreground">Account credits · Memory off</p>
+            <p className="text-xs text-muted-foreground">Account credits · Memory on</p>
           </div>
         </div>
         <div className="poly-credit-chat__controls flex items-center gap-3">
