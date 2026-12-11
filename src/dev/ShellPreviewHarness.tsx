@@ -92,7 +92,13 @@ const LazyAlpinePaintingCanvas = lazy(() => import('@/components/frontdoor/Alpin
 import ExpressiveField from '@/components/ExpressiveField';
 import RichBody from '@/components/rich/RichBody';
 import EffortControl from '@/components/composer/EffortControl';
+import {
+  ChatTargetPicker,
+  type ChatTarget,
+  type ChatTargetAgentOption,
+} from '@/components/composer/ChatTargetPicker';
 import { ObserverWell } from '@/components/composer/Composer';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import { Drawer } from '@/components/ui/luca';
 import {
   Tooltip,
@@ -231,6 +237,13 @@ const PREVIEW_MENTION_AGENTS: readonly ComposerMentionAgent[] = [
   { id: 'anima', name: 'Anima', role: 'Resident', model: 'Claude Sonnet 4.6', working: true },
   { id: 'atlas', name: 'Atlas', role: 'Resident', model: 'GPT-5.4' },
   { id: 'heron', name: 'Heron', role: 'Resident', model: 'Gemini 3.1 Pro' },
+];
+
+const PREVIEW_TARGET_AGENTS: readonly ChatTargetAgentOption[] = [
+  { id: 'luca', name: 'Luca', role: 'resident', avatar_color: 'blue', locked: true },
+  { id: 'anima', name: 'Anima', role: 'resident', avatar_color: 'violet', locked: false },
+  { id: 'atlas', name: 'Atlas', role: 'resident', avatar_color: 'amber', locked: false },
+  { id: 'heron', name: 'Heron', role: 'resident', avatar_color: 'emerald', locked: false },
 ];
 
 const PREVIEW_CONTEXT_ITEMS: readonly ComposerContextItem[] = [
@@ -765,6 +778,7 @@ export default function ShellPreviewHarness() {
   const [splitRightToolsOpen, setSplitRightToolsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>('Standard');
+  const [previewTarget, setPreviewTarget] = useState<ChatTarget>({ kind: 'agent', id: 'luca' });
   const [pinnedRailIds, setPinnedRailIds] = useState<Record<string, boolean>>({ t1: true });
   const [liveStatus, setLiveStatus] = useState('');
   const [splitRatio, setSplitRatio] = useState(50);
@@ -1048,6 +1062,7 @@ export default function ShellPreviewHarness() {
     menuOpen,
     setMenuOpen,
     agentLabel = 'Luca',
+    showTargetPicker = agentLabel !== 'Room',
   }: {
     value: string;
     onChange: (next: string) => void;
@@ -1061,6 +1076,7 @@ export default function ShellPreviewHarness() {
     menuOpen: boolean;
     setMenuOpen: (open: boolean) => void;
     agentLabel?: string;
+    showTargetPicker?: boolean;
   }) => {
     const wellActive = includeObserverWell && observerWellOpen;
     const rawTrigger = enableTokens && !wellActive ? detectComposerTrigger(value, draftCaret) : null;
@@ -1427,6 +1443,25 @@ export default function ShellPreviewHarness() {
                 {EFFORT_CHIP_LABELS[effort]}
               </button>
             ) : null}
+            {!wellActive && showTargetPicker ? (
+              <ChatTargetPicker
+                activeTarget={previewTarget}
+                agentsOverride={PREVIEW_TARGET_AGENTS}
+                variant="composer"
+                align="end"
+                preferredSide={hasThread ? 'top' : 'bottom'}
+                startsNewChat={hasThread}
+                onSelectAgent={(id) => {
+                  setPreviewTarget({ kind: 'agent', id });
+                  const picked = PREVIEW_TARGET_AGENTS.find((a) => a.id === id);
+                  announce(`Switched target to ${picked?.name ?? id}`);
+                }}
+                onSelectModel={(id) => {
+                  setPreviewTarget({ kind: 'model', id });
+                  announce(`Switched model to ${getChatModelLabel(id)}`);
+                }}
+              />
+            ) : null}
             <button
               type="button"
               className="mic-btn"
@@ -1698,7 +1733,7 @@ export default function ShellPreviewHarness() {
       return { title: 'Polyphonic' };
     }
     switch (screen) {
-      case 'chat-empty': return { title: 'New chat', picker: true };
+      case 'chat-empty': return { title: 'New chat' };
       case 'chat-living-ink': return { title: 'Living ink study' };
       case 'chat-active': return { title: previewThreadTitle };
       case 'chat-media': return { title: 'Coastal photo studies' };
@@ -2988,7 +3023,13 @@ export default function ShellPreviewHarness() {
                     {renderPreviewComposer({
                       value: draft,
                       onChange: setDraft,
-                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'What’s on your mind?',
+                      placeholder: observerWellOpen
+                        ? 'Ask the Observer…'
+                        : previewTarget.kind === 'model'
+                          ? `Message ${getChatModelLabel(previewTarget.id)}…`
+                          : previewTarget.id !== 'luca'
+                            ? `Message ${PREVIEW_TARGET_AGENTS.find((a) => a.id === previewTarget.id)?.name ?? previewTarget.id}…`
+                            : 'What’s on your mind?',
                       ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Start a new conversation',
                       sendLabel: observerWellOpen ? 'Send to Observer' : 'Send message',
                       onSubmit: (text) => {

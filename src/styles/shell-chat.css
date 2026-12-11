@@ -1416,6 +1416,244 @@
   cursor: default;
 }
 
+/* Quiet frameless agent & model switcher sitting inside the trailing end of the capsule */
+:root[data-luca-shell] .poly-shell .poly-cmp-target-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-shell .poly-cmp-target-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  max-width: 164px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--motion-duration-leave) var(--motion-ease-give),
+    background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-shell .poly-cmp-target-label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-shell .poly-cmp-target-chev {
+  flex-shrink: 0;
+  opacity: 0.68;
+  transition: transform 160ms var(--motion-ease-give), opacity 160ms var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-shell .poly-cmp-target-trigger.open .poly-cmp-target-chev {
+  transform: rotate(180deg);
+  opacity: 0.95;
+}
+
+:root[data-luca-shell] .poly-shell .poly-cmp-target-trigger.open {
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell .poly-cmp-target-trigger:hover {
+    background: hsl(var(--mn-ink) / 0.06);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .poly-shell .poly-cmp-target-trigger:hover .poly-cmp-target-chev {
+    opacity: 0.9;
+  }
+}
+
+:root[data-luca-shell] .poly-shell .poly-split-pane .poly-cmp-target-trigger {
+  max-width: 118px;
+  padding: 0 7px;
+}
+
+/* Desktop shell agent & model picker dropdown menu */
+:root[data-luca-shell] .poly-target-menu {
+  max-height: var(--picker-max-h, min(420px, calc(100vh - 72px))) !important;
+  padding: 6px;
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12);
+  border-radius: 14px;
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  letter-spacing: 0;
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.24),
+    0 18px 44px -10px rgb(0 0 0 / 0.54);
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--mn-ink) / 0.16) transparent;
+  scroll-padding-bottom: 38px;
+  overscroll-behavior: contain;
+  animation: polyTargetMenuInTop 130ms var(--motion-ease-give) both;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-target-menu {
+  border-color: hsl(var(--mn-ink) / 0.1);
+  box-shadow:
+    0 4px 12px rgb(0 0 0 / 0.08),
+    0 16px 36px -10px rgb(0 0 0 / 0.16);
+}
+
+:root[data-luca-shell] .poly-target-menu[data-side="top"] {
+  transform-origin: bottom right;
+}
+
+:root[data-luca-shell] .poly-target-menu[data-side="bottom"] {
+  transform-origin: top right;
+  animation-name: polyTargetMenuInBottom;
+}
+
+@keyframes polyTargetMenuInTop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes polyTargetMenuInBottom {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+:root[data-luca-shell] .poly-target-menu__section {
+  padding: 10px 10px 4px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: var(--w-medium);
+  line-height: 1.1;
+  color: hsl(var(--mn-ink-faint));
+  letter-spacing: 0.005em;
+}
+
+:root[data-luca-shell] .poly-target-menu__section:first-child {
+  padding-top: 6px;
+}
+
+:root[data-luca-shell] .poly-target-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: hsl(var(--mn-ink) / 0.84);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+:root[data-luca-shell] .poly-target-menu__item:hover,
+:root[data-luca-shell] .poly-target-menu__item:focus-visible {
+  background: hsl(var(--mn-ink) / 0.07);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-target-menu__item[data-active="true"] {
+  background: hsl(var(--mn-ink) / 0.085);
+  color: hsl(var(--mn-ink));
+  font-weight: var(--w-medium);
+}
+
+:root[data-luca-shell] .poly-target-menu__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+:root[data-luca-shell] .poly-target-menu__pill {
+  padding: 2px 7px;
+  border: none;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.085);
+  color: hsl(var(--mn-ink) / 0.82);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: var(--w-medium);
+  letter-spacing: 0.005em;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+
+:root[data-luca-shell] .poly-target-menu__check-slot {
+  width: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-luca-shell] .poly-target-menu__check {
+  color: hsl(var(--mn-ink));
+  flex-shrink: 0;
+}
+
+:root[data-luca-shell] .poly-target-menu__rule {
+  height: 0.5px;
+  margin: 6px 8px 2px;
+  background: hsl(var(--mn-ink) / 0.09);
+}
+
+:root[data-luca-shell] .poly-target-menu__hint {
+  position: sticky;
+  bottom: -6px;
+  margin: 6px -6px -6px;
+  padding: 7px 14px 8px;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08);
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-shell .poly-cmp-target-chev,
+  :root[data-luca-shell] .poly-target-menu,
+  :root[data-luca-shell] .poly-target-menu__item {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /* Quiet compact chip inside the pill shown only when effort or mode differs from default */
 :root[data-luca-shell] .poly-cmp-effort-chip {
   display: inline-flex;
@@ -2300,6 +2538,50 @@
     height: 44px !important;
     min-width: 44px !important;
     min-height: 44px !important;
+  }
+  /* Roomy native two-row rounded capsule on mobile whenever the target switcher is present */
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap),
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap):hover,
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap):focus-within {
+    border-radius: 24px !important;
+    padding: 8px 8px 6px 8px !important;
+    row-gap: 2px !important;
+    align-items: center !important;
+    grid-template-areas:
+      "field field field"
+      "add trail send" !important;
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap):not([data-has-leading="true"]) {
+    grid-template-areas:
+      "field field"
+      "trail send" !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap) .cmp-input,
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap) textarea.cmp-input {
+    min-height: 30px !important;
+    padding: 4px 10px 2px !important;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap) .cmp-lead {
+    width: 44px;
+    height: 44px;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-pill:has(.poly-cmp-target-wrap) .cmp-send {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  :root[data-luca-shell] .poly-shell .cmp-trail {
+    gap: 2px;
+  }
+  :root[data-luca-shell] .poly-shell .poly-cmp-target-trigger {
+    height: 44px;
+    min-height: 44px;
+    max-width: 196px;
+    padding: 0 9px;
+    font-size: 13px;
   }
   :root[data-luca-shell] .poly-shell .cmp-trail .mic-btn {
     width: 44px !important;

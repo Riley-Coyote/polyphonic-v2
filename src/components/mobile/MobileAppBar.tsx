@@ -110,10 +110,11 @@ export default function MobileAppBar() {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isEmptyNewChat = isChatSurface && !routeThreadId && messages.length === 0;
   const isAgentRoomDetail = location.pathname.startsWith('/agents/') && location.pathname.length > '/agents/'.length;
-  const isActiveDesktopChat = isDesktopShell && isChatSurface && !isEmptyNewChat && !threadMetadataPending;
+  const isActiveDesktopChat = isDesktopShell && isChatSurface && messages.length > 0 && !threadMetadataPending;
   const cleanThreadTitle = threadTitle?.trim() || '';
+  const activeResponderName = classicChatActive ? getChatModelLabel(selectedChatModel) : activeAgentName;
   const hasDistinctChatTitle =
-    Boolean(cleanThreadTitle) && cleanThreadTitle.toLowerCase() !== activeAgentName.trim().toLowerCase();
+    Boolean(cleanThreadTitle) && cleanThreadTitle.toLowerCase() !== activeResponderName.trim().toLowerCase();
   const suppressTitleInDesktopShell =
     isDesktopShell && (isEmptyNewChat || isAgentRoomDetail || (isActiveDesktopChat && !hasDistinctChatTitle));
   const title = threadMetadataPending

@@ -3726,9 +3726,11 @@ export default function ChatView() {
   };
 
   const renderDesktopComposerTrailing = () => {
+    const showTargetPicker =
+      byokEnabled && !connectedChatActive && !threadMetadataPending && !alcoveOpen;
     const showEnsembleChip = canToggleEnsemble && ensembleActive;
     const showMic = dictationSupported;
-    if (!showInlineEffortChip && !showEnsembleChip && !showMic) return undefined;
+    if (!showTargetPicker && !showInlineEffortChip && !showEnsembleChip && !showMic) return undefined;
     return (
       <>
         {showEnsembleChip ? (
@@ -3750,6 +3752,17 @@ export default function ChatView() {
           >
             {getReasoningEffortLabel(effectiveThinkingEffort)}
           </button>
+        ) : null}
+        {showTargetPicker ? (
+          <ChatTargetPicker
+            activeTarget={activeChatTarget}
+            onSelectAgent={(id) => { void handleAgentChange(id); }}
+            onSelectModel={(id) => { void handleModelChange(id); }}
+            variant="composer"
+            align="end"
+            preferredSide={isEmpty ? 'bottom' : 'top'}
+            startsNewChat={messages.length > 0}
+          />
         ) : null}
         <DictationButton
           isListening={dictationListening}
@@ -3836,24 +3849,16 @@ export default function ChatView() {
     const observerShortcut = formatShortcut('⌘⇧O', 'Ctrl+Shift+O');
     const detailsShortcut = formatShortcut('⌘⌥I', 'Ctrl+Alt+I');
     const detailsDisabled = isEmpty || !currentThreadId;
-    const neutralEmptyTargetLabel =
-      isDesktopShell && isEmpty && activeChatTarget.kind === 'agent' && activeChatTarget.id === 'luca'
-        ? 'New chat'
-        : undefined;
     const normalizedThreadTitle = threadTitle?.trim() || '';
     const hasDistinctThreadTitle =
       Boolean(normalizedThreadTitle)
       && normalizedThreadTitle.toLowerCase() !== currentResponderLabel.trim().toLowerCase();
     setLip({
       title: isEmpty
-        ? (neutralEmptyTargetLabel ? 'Polyphonic' : currentResponderLabel)
+        ? 'New chat'
         : (hasDistinctThreadTitle ? normalizedThreadTitle : ''),
       parent: undefined,
-      centerNode: isEmpty && (byokEnabled && !connectedChatActive && !threadMetadataPending || !neutralEmptyTargetLabel) ? (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
-          {renderHeaderAgentSelector(neutralEmptyTargetLabel)}
-        </span>
-      ) : undefined,
+      centerNode: undefined,
       actionsNode: (
         <>
           <Tooltip>
@@ -3917,7 +3922,7 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;
@@ -4066,7 +4071,7 @@ export default function ChatView() {
               disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
               ariaLabel={alcoveOpen ? 'Ask Observer' : isDesktopShell ? 'Start a new conversation' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
               sendLabel={composerSendLabel}
-              placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : isDesktopShell ? 'What’s on your mind?' : dynamicPlaceholder}
+              placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : isDesktopShell ? (classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : 'What’s on your mind?') : dynamicPlaceholder}
               textareaRef={textareaRef}
               onKeyDown={handleKeyDown}
               onPaste={handleComposerPaste}
@@ -4259,7 +4264,7 @@ export default function ChatView() {
           </div>
           <CompanionOrbDock
             residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
-            name={currentAgentLabel}
+            name={currentResponderLabel}
             working={isStreaming}
             compact={isMobile}
             onOpenRoom={
