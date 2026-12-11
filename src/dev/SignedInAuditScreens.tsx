@@ -146,7 +146,17 @@ export type AuditScreenId =
   | 'group-room'
   | 'settings-suite'
   | 'rich-overlays'
-  | 'empty-states';
+  | 'empty-states'
+  | 'frontdoor'
+  | 'onboarding'
+  | 'oauth-consent'
+  | 'link-imessage'
+  | 'access-gate'
+  | 'reset-password'
+  | 'connect'
+  | 'legal-privacy'
+  | 'legal-terms'
+  | 'legal-trust';
 
 export type AccountSubTab = 'overview' | 'plans' | 'activity' | 'account';
 export type GroupSideTab = 'members' | 'agents' | 'memory' | 'settings';
@@ -173,6 +183,8 @@ export const AUDIT_SCREENS: readonly AuditScreenId[] = [
 ];
 
 export const AUDIT_MENU_ITEMS: ReadonlyArray<{ id: AuditScreenId; label: string; sub?: string }> = [
+  { id: 'frontdoor', label: 'Front door' },
+  { id: 'onboarding', label: 'Onboarding' },
   { id: 'account-billing', label: 'Account & billing', sub: 'overview' },
   { id: 'credit-chat', label: 'Credit chat' },
   { id: 'billing-checkout', label: 'Checkout (standalone)' },
@@ -1250,10 +1262,10 @@ const GROUP_PREVIEW_SKILLS: readonly ComposerSkillItem[] = [
 ];
 
 const GROUP_MENTION_TARGETS: readonly ComposerMentionAgent[] = [
-  { id: 'luca', name: 'Luca', role: 'Agent', model: 'Claude Opus 4.7', working: true },
-  { id: 'anima', name: 'Anima', role: 'Agent', model: 'Claude Sonnet 4.6', working: true },
-  { id: 'sam', name: 'Sam', role: 'Member' },
-  { id: 'maya', name: 'Maya', role: 'Member' },
+  { id: 'luca', name: 'Luca', role: 'Agent', model: 'Claude Opus 4.7', working: true, kind: 'agent' },
+  { id: 'anima', name: 'Anima', role: 'Agent', model: 'Claude Sonnet 4.6', working: true, kind: 'agent' },
+  { id: 'sam', name: 'Sam', role: 'Member', kind: 'member' },
+  { id: 'maya', name: 'Maya Lin', role: 'Member', kind: 'member' },
 ];
 
 interface GroupPreviewMessage {

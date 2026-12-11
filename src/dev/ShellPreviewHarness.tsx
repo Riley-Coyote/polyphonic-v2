@@ -122,6 +122,10 @@ import {
   PREVIEW_TRACE_BY_TURN,
 } from '@/dev/drawerPreviewFixtures';
 import {
+  PUBLIC_AUDIT_SCREENS,
+  renderPublicAuditScreen,
+} from '@/dev/PublicAuditScreens';
+import {
   AccountBillingAuditScreen,
   AUDIT_MENU_ITEMS,
   AUDIT_SCREENS,
@@ -415,6 +419,7 @@ const VALID_SCREENS: readonly PreviewScreen[] = [
   'profile',
   'classic-chat',
   ...AUDIT_SCREENS,
+  ...PUBLIC_AUDIT_SCREENS,
 ];
 
 function mnemosRoomOf(screen: PreviewScreen): MnemosShellRoom | null {
@@ -1685,6 +1690,9 @@ export default function ShellPreviewHarness() {
     if (isAuditScreen(screen)) {
       return { title: auditLipTitle(screen, sub) };
     }
+    if ((PUBLIC_AUDIT_SCREENS as readonly string[]).includes(screen)) {
+      return { title: 'Polyphonic' };
+    }
     switch (screen) {
       case 'chat-empty': return { title: 'Luca', picker: true };
       case 'chat-living-ink': return { title: 'Living ink study' };
@@ -1920,6 +1928,9 @@ export default function ShellPreviewHarness() {
       </div>
     );
   }
+
+  const publicView = renderPublicAuditScreen(screen, sub, () => setScreenAndUrl('chat-empty'));
+  if (publicView) return publicView;
 
   // ── Standalone billing routes (full viewport with `html[data-luca-shell]` active) ──
   if (screen === 'billing-checkout') {
