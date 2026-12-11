@@ -55,7 +55,7 @@ import CouncilPanel from '@/components/messages/CouncilPanel';
 import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components/messages/MediaGeneratingCard';
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
-import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
+import WelcomeBackCard, { type WelcomeBackData } from '@/components/chat/WelcomeBackCard';
 import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -916,7 +916,7 @@ export default function ChatView() {
   const [streamingMediaGen, setStreamingMediaGen] = useState<StreamingMediaGenState | null>(null);
   const pendingMediaRetryRef = useRef<string | null>(null);
   // Alive-feeling features
-  const [welcomeBack, setWelcomeBack] = useState<{ type: 'journal' | 'thought' | 'initiation'; content: string } | null>(null);
+  const [welcomeBack, setWelcomeBack] = useState<WelcomeBackData | null>(null);
   const [dynamicPlaceholder, setDynamicPlaceholder] = useState('Message Luca...');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1514,7 +1514,7 @@ export default function ChatView() {
       // Highest priority: explicit thought initiation queued for the user
       const { data: initiations } = await supabase
         .from('thought_initiations')
-        .select('message, created_at, content_integrity_status, content_hidden_at')
+        .select('id, message, created_at, content_integrity_status, content_hidden_at')
         .eq('user_id', user.id)
         .eq('agent_id', activeAgentId)
         .eq('status', 'pending')
@@ -1526,7 +1526,11 @@ export default function ChatView() {
         (item) => !item.content_hidden_at && item.content_integrity_status !== 'rejected',
       ) ?? [];
       if (visibleInitiations.length > 0) {
-        setWelcomeBack({ type: 'initiation', content: visibleInitiations[0].message });
+        setWelcomeBack({
+          id: visibleInitiations[0].id,
+          type: 'initiation',
+          content: visibleInitiations[0].message,
+        });
         setDynamicPlaceholder("What's on your mind?");
         return;
       }
@@ -4103,6 +4107,30 @@ export default function ChatView() {
               wellOpen={alcoveOpen}
               above={(
                 <>
+                  {!alcoveOpen && !modelKeyMissing && !classicChatActive && !connectedChatActive && welcomeBack && (
+                    <WelcomeBackCard
+                      data={welcomeBack}
+                      agentLabel={currentAgentLabel}
+                      onUseAsInput={(text, initiationId) => {
+                        setInput(text);
+                        setWelcomeBack(null);
+                        requestAnimationFrame(() => textareaRef.current?.focus());
+                        if (initiationId) {
+                          void import('@/stores/notificationStore').then(({ useNotificationStore }) =>
+                            useNotificationStore.getState().updateInitiationStatus(initiationId, 'delivered'),
+                          );
+                        }
+                      }}
+                      onDismiss={(initiationId) => {
+                        setWelcomeBack(null);
+                        if (initiationId) {
+                          void import('@/stores/notificationStore').then(({ useNotificationStore }) =>
+                            useNotificationStore.getState().updateInitiationStatus(initiationId, 'dismissed'),
+                          );
+                        }
+                      }}
+                    />
+                  )}
                   {!alcoveOpen && renderModelKeyNotice()}
                   {!alcoveOpen && renderPendingAttachments()}
                 </>

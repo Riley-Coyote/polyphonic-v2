@@ -574,7 +574,7 @@ export function adaptCloudNotebook(input: CloudNotebookInput): NotebookBundle {
   for (const entry of input.journal_entries ?? []) {
     if (!entry.content || isHiddenOrRejected(entry as unknown as Loose)) continue;
     const trigger = str(entry.trigger_type);
-    const written = /dream|consolidat|quiet|autonom|cron|schedul|between/i.test(
+    const written = /dream|consolidat|quiet|autonom|periodic|cron|schedul|between/i.test(
       trigger,
     )
       ? 'between_sessions'

@@ -40,6 +40,68 @@ import { useMemoryStore } from '@/stores/memoryStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 
+interface CloudThoughtStreamRow {
+  id: string;
+  content: string;
+  type?: string | null;
+  source?: string | null;
+  trigger?: string | null;
+  created_at?: string | null;
+  content_hidden_at?: string | null;
+  content_integrity_status?: string | null;
+}
+
+function mapThoughtMood(type?: string | null): string {
+  switch ((type ?? '').toLowerCase()) {
+    case 'wander':
+      return 'wandering';
+    case 'reflect':
+    case 'reflection':
+      return 'reflective';
+    case 'dream':
+      return 'dreaming';
+    case 'observe':
+    case 'observation':
+      return 'observing';
+    default:
+      return 'thinking';
+  }
+}
+
+export function mergeJournalAndThoughtStream(
+  journals: CloudJournalRow[],
+  thoughts: CloudThoughtStreamRow[],
+): CloudJournalRow[] {
+  if (thoughts.length === 0) return journals;
+  const seenText = new Set(
+    journals
+      .map((j) => j.content.replace(/\s+/g, ' ').trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const extras: CloudJournalRow[] = [];
+  for (const row of thoughts) {
+    if (!row.id || !row.content) continue;
+    if (row.content_hidden_at || row.content_integrity_status === 'rejected') continue;
+    const normalized = row.content.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!normalized || seenText.has(normalized)) continue;
+    seenText.add(normalized);
+    extras.push({
+      id: `thought:${row.id}`,
+      content: row.content,
+      mood: mapThoughtMood(row.type),
+      trigger_type: 'autonomous_thought',
+      source_context: row.source ? { source: row.source } : undefined,
+      created_at: row.created_at ?? null,
+      content_hidden_at: row.content_hidden_at ?? null,
+      content_integrity_status: row.content_integrity_status ?? null,
+    });
+  }
+  if (extras.length === 0) return journals;
+  return [...journals, ...extras].sort(
+    (a, b) => (Date.parse(b.created_at ?? '') || 0) - (Date.parse(a.created_at ?? '') || 0),
+  );
+}
+
 interface ExtraCloudTables {
   archivedCount: number;
   softening: CloudSofteningProposalRow[];
@@ -55,6 +117,7 @@ interface ExtraCloudTables {
   macStatus: MacStatus | null;
   importCount: number | null;
   journalExtras: CloudJournalRow[] | null;
+  thoughtStream: CloudThoughtStreamRow[];
   fetchedAt: number;
 }
 
@@ -73,6 +136,7 @@ const EMPTY_EXTRAS: ExtraCloudTables = {
   macStatus: null,
   importCount: null,
   journalExtras: null,
+  thoughtStream: [],
   fetchedAt: 0,
 };
 
@@ -198,6 +262,13 @@ export const useNotebookExtrasStore = create<NotebookExtrasStore>((set, get) => 
           .eq('agent_id', agentId)
           .order('created_at', { ascending: false })
           .limit(120),
+        supabase
+          .from('thought_stream')
+          .select('id, content, type, source, trigger, created_at, content_hidden_at, content_integrity_status')
+          .eq('user_id', userId)
+          .eq('agent_id', agentId)
+          .order('created_at', { ascending: false })
+          .limit(80),
       ]);
 
       const dataOf = <T,>(idx: number, fallback: T): T => {
@@ -236,6 +307,7 @@ export const useNotebookExtrasStore = create<NotebookExtrasStore>((set, get) => 
         macStatus,
         importCount: countOf(12) ?? prev.importCount,
         journalExtras: dataOf<CloudJournalRow[] | null>(13, prev.journalExtras),
+        thoughtStream: dataOf<CloudThoughtStreamRow[]>(14, prev.thoughtStream),
         fetchedAt: Date.now(),
       };
 
@@ -465,7 +537,7 @@ export function useNotebookData({
       };
     });
 
-    const rawJournal: CloudJournalRow[] =
+    const baseJournal: CloudJournalRow[] =
       extras.journalExtras && extras.journalExtras.length >= journalEntries.length
         ? extras.journalExtras
         : journalEntries.map((j) => ({
@@ -477,6 +549,7 @@ export function useNotebookData({
             content_hidden_at: j.content_hidden_at ?? null,
             content_integrity_status: j.content_integrity_status ?? null,
           }));
+    const rawJournal = mergeJournalAndThoughtStream(baseJournal, extras.thoughtStream);
 
     const rawActivity: CloudActivityLogRow[] = activityLog.map((a) => ({
       id: a.id,
