@@ -15,10 +15,9 @@ import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import MicroscopyFieldCanvas, {
-  type MicroscopyState,
-} from '@/components/biology/MicroscopyFieldCanvas';
-import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
+import AlpinePaintingCanvas, {
+  type PaintingStageState,
+} from '@/components/frontdoor/AlpinePaintingCanvas';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
@@ -97,7 +96,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       ? 'composer'
       : 'auth';
 
-  const microscopyState: MicroscopyState =
+  const paintingState: PaintingStageState =
     composerLaunching
       ? 'handoff'
       : mode === 'idle'
@@ -198,7 +197,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
         data-landing-mode={mode}
         data-field-state={fieldState}
       >
-        <MicroscopyFieldCanvas state={microscopyState} intensity="full" className="poly-fd-canvas" />
+        <AlpinePaintingCanvas state={paintingState} intensity="full" className="poly-fd-canvas" />
 
         <Chrome mode={mode} goTo={goTo} desktop />
 
@@ -474,7 +473,6 @@ function ComposerHeading({
           transitioning ? ' poly-fd-hero--hidden' : faded ? '' : ' poly-fd-hero--settled'
         }`}
       >
-        <MorphogenesisGlyph stage="seed" size={46} className="poly-fd-seed" />
         <h1 className="poly-fd-wordmark">POLYPHONIC</h1>
         <p className="poly-fd-tagline">Minds you raise, not tools you use.</p>
       </div>
@@ -909,7 +907,6 @@ function AuthShell({
     return (
       <div className="poly-fd-auth">
         <div className="poly-fd-auth__head">
-          <MorphogenesisGlyph stage="seed" size={28} className="poly-fd-auth__glyph" />
           {eyebrow && <p className="poly-fd-auth__note">{eyebrow}</p>}
           <h1 className="poly-fd-auth__title">{title}</h1>
           {subtitle && <p className="poly-fd-auth__subtitle">{subtitle}</p>}

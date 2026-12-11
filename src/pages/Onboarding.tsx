@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Bot, Brain, Check, CheckCircle2, KeyRound, MessageCircle, NotebookPen, Sparkles, Upload } from 'lucide-react';
 import EchoField from '@/components/EchoField';
 import ConnectOpenRouter from '@/components/ConnectOpenRouter';
-import MicroscopyFieldCanvas from '@/components/biology/MicroscopyFieldCanvas';
+import AlpinePaintingCanvas from '@/components/frontdoor/AlpinePaintingCanvas';
 import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
@@ -346,7 +346,7 @@ export default function Onboarding() {
     const selectedRoots = DESKTOP_EXPECTATIONS.filter((item) => expectations.includes(item.id)).map(
       (item) => item.title,
     );
-    const microscopyState =
+    const paintingState =
       step === 'connect' ? 'auth' : step === 'handoff' ? 'focus' : 'idle';
     const openGuideFromConnect = () => {
       if (!user) {
@@ -358,7 +358,7 @@ export default function Onboarding() {
 
     return (
       <div className="poly-ob" data-onboarding-step={step}>
-        <MicroscopyFieldCanvas state={microscopyState} intensity="subtle" />
+        <AlpinePaintingCanvas state={paintingState} intensity="subtle" />
 
         <header className="poly-ob-header">
           <span className="poly-ob-wordmark">POLYPHONIC</span>

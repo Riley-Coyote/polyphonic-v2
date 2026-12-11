@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Check } from 'lucide-react';
 import LandingParticleField from '@/components/LandingParticleField';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
@@ -86,7 +86,7 @@ export default function LinkIMessagePage() {
   return (
     <div className="poly-auth-page poly-imessage-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
       {isDesktopShell ? (
-        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+        <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
         <LandingParticleField state="auth" />
       )}

@@ -5,7 +5,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import LandingParticleField, {
   type LandingFieldHandle,
 } from '@/components/LandingParticleField';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import '@/styles/shell-public.css';
 
@@ -75,7 +75,7 @@ export default function ResetPasswordPage() {
       style={{ background: 'var(--floor)' }}
     >
       {isDesktopShell ? (
-        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+        <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
         <LandingParticleField ref={fieldRef} state="auth" />
       )}

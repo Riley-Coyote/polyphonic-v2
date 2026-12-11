@@ -6,7 +6,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import LandingParticleField from '@/components/LandingParticleField';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
 import '@/styles/shell-public.css';
@@ -243,7 +243,7 @@ export function ConsentView({
   return (
     <div className="poly-auth-page poly-consent-page relative min-h-screen w-full overflow-x-hidden" style={{ background: 'var(--floor)' }}>
       {isDesktopShell ? (
-        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+        <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
         <LandingParticleField state="auth" />
       )}

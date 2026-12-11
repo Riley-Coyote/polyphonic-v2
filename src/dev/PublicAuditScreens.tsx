@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
 import '@/styles/shell-public.css';
 import '@/components/canvas-profile/canvas.css';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import {
   AuthCard,
   AuthCardEyebrow,
@@ -84,7 +84,7 @@ function OAuthConsentPreview({ onBack }: { onBack: () => void }) {
       className="poly-auth-page poly-consent-page relative min-h-screen w-full overflow-x-hidden"
       style={{ background: 'var(--floor)' }}
     >
-      <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      <AlpinePaintingCanvas state="auth" intensity="subtle" />
       <header
         className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
         style={{ zIndex: 3 }}
@@ -194,7 +194,7 @@ function LinkIMessagePreview({ sub, onBack }: { sub: string | null; onBack: () =
       className="poly-auth-page relative min-h-screen w-full overflow-x-hidden"
       style={{ background: 'var(--floor)' }}
     >
-      <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      <AlpinePaintingCanvas state="auth" intensity="subtle" />
       <header
         className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
         style={{ zIndex: 3 }}
@@ -286,7 +286,7 @@ function AccessGatePreview({ onBack }: { onBack: () => void }) {
       className="poly-auth-page relative min-h-screen w-full overflow-x-hidden"
       style={{ background: 'var(--floor)' }}
     >
-      <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+      <AlpinePaintingCanvas state="auth" intensity="subtle" />
       <header
         className="poly-auth-header absolute top-0 left-0 right-0 px-6 md:px-10 py-5"
         style={{ zIndex: 3 }}

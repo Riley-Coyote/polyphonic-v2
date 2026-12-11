@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { CodeBlock } from '@/components/settings/CodeBlock';
 import { CONNECTOR_URL } from '@/lib/connector';
@@ -70,7 +70,7 @@ export default function ConnectPage() {
 
   return (
     <main className="poly-connect-page connect-page">
-      {isDesktopShell && <MicroscopyFieldCanvas state="auth" intensity="subtle" />}
+      {isDesktopShell && <AlpinePaintingCanvas state="auth" intensity="subtle" />}
       <div className="connect-inner">
         <Link to={user ? '/chat' : '/'} className="poly-connect-back connected-link" style={{ fontSize: 12.5 }}>
           {isDesktopShell && <PolyphonicMark size={14} strokeWidth={5.5} />}

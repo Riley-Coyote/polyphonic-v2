@@ -1,19 +1,9 @@
 /* ==========================================================================
  * POLYPHONIC DESKTOP SHELL — FRONT DOOR & FIRST-TIME ONBOARDING
- * Museum-quiet achromatic dark-field / phase-contrast layout layer rendered
- * outside .poly-shell. Every selector is strictly scoped to
- * :root[data-luca-shell] so the Classic shell remains untouched.
+ * Atmospheric painterly alpine layout layer rendered outside .poly-shell.
+ * Every selector is strictly scoped to :root[data-luca-shell] so the
+ * Classic shell remains untouched.
  * ========================================================================== */
-
-@keyframes polySeedBreath {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.035);
-  }
-}
 
 @keyframes polyMorphBreath {
   0%,
@@ -94,26 +84,26 @@
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   --poly-fd-error-ink: color-mix(in srgb, hsl(var(--destructive)) 86%, hsl(var(--mn-ink)));
-  --poly-fd-pill-bg: hsl(var(--mn-raised));
-  --poly-fd-pill-hover: color-mix(in srgb, hsl(var(--mn-raised)) 55%, hsl(var(--mn-hover)));
-  --poly-fd-pill-focus: hsl(var(--mn-hover));
-  --poly-fd-starter-bg: hsl(var(--mn-ink) / 0.048);
-  --poly-fd-starter-hover: hsl(var(--mn-ink) / 0.09);
-  --poly-fd-card-bg: hsl(var(--mn-raised));
-  --poly-fd-input-bg: hsl(var(--mn-surface));
-  --poly-fd-oauth-bg: hsl(var(--mn-ink) / 0.048);
-  --poly-fd-oauth-hover: hsl(var(--mn-ink) / 0.092);
+  --poly-fd-pill-bg: color-mix(in srgb, hsl(var(--mn-raised)) 76%, transparent);
+  --poly-fd-pill-hover: color-mix(in srgb, hsl(var(--mn-hover)) 84%, transparent);
+  --poly-fd-pill-focus: color-mix(in srgb, hsl(var(--mn-hover)) 92%, transparent);
+  --poly-fd-starter-bg: color-mix(in srgb, hsl(var(--mn-floor)) 44%, hsl(var(--mn-ink) / 0.08));
+  --poly-fd-starter-hover: color-mix(in srgb, hsl(var(--mn-floor)) 36%, hsl(var(--mn-ink) / 0.14));
+  --poly-fd-card-bg: color-mix(in srgb, hsl(var(--mn-raised)) 88%, transparent);
+  --poly-fd-input-bg: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
+  --poly-fd-oauth-bg: hsl(var(--mn-ink) / 0.058);
+  --poly-fd-oauth-hover: hsl(var(--mn-ink) / 0.105);
 }
 
 :root[data-luca-shell]:not(.dark) .poly-fd {
   --poly-fd-error-ink: hsl(var(--destructive));
-  --poly-fd-pill-bg: color-mix(in srgb, hsl(var(--mn-surface)) 76%, hsl(var(--mn-raised)));
-  --poly-fd-pill-hover: color-mix(in srgb, hsl(var(--mn-surface)) 89%, hsl(var(--mn-raised)));
-  --poly-fd-pill-focus: hsl(var(--mn-surface));
-  --poly-fd-starter-bg: color-mix(in srgb, hsl(var(--mn-surface)) 54%, transparent);
-  --poly-fd-starter-hover: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
-  --poly-fd-card-bg: hsl(var(--mn-surface));
-  --poly-fd-input-bg: hsl(var(--mn-raised));
+  --poly-fd-pill-bg: color-mix(in srgb, hsl(var(--mn-surface)) 78%, transparent);
+  --poly-fd-pill-hover: color-mix(in srgb, hsl(var(--mn-surface)) 90%, transparent);
+  --poly-fd-pill-focus: color-mix(in srgb, hsl(var(--mn-surface)) 96%, transparent);
+  --poly-fd-starter-bg: color-mix(in srgb, hsl(var(--mn-surface)) 66%, transparent);
+  --poly-fd-starter-hover: color-mix(in srgb, hsl(var(--mn-surface)) 88%, transparent);
+  --poly-fd-card-bg: color-mix(in srgb, hsl(var(--mn-surface)) 90%, transparent);
+  --poly-fd-input-bg: color-mix(in srgb, hsl(var(--mn-raised)) 88%, transparent);
   --poly-fd-oauth-bg: hsl(var(--mn-raised));
   --poly-fd-oauth-hover: hsl(var(--mn-hover));
 }
@@ -264,7 +254,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 20px 24px clamp(28px, 6vh, 64px);
+  padding: 20px 24px clamp(44px, 9vh, 96px);
 }
 
 :root[data-luca-shell] .poly-fd-main--auth {
@@ -292,13 +282,6 @@
 :root[data-luca-shell] .poly-fd-hero--hidden {
   opacity: 0;
   transform: translateY(-6px);
-}
-
-:root[data-luca-shell] .poly-fd-seed {
-  margin-bottom: 20px;
-  color: hsl(var(--mn-ink));
-  opacity: 0.9;
-  animation: polySeedBreath 18s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 :root[data-luca-shell] .poly-fd-wordmark {
@@ -376,6 +359,8 @@
   padding: 9px 9px 9px 10px;
   border-radius: var(--r-pill);
   background: var(--poly-fd-pill-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   transition:
     background-color var(--motion-duration-fast) var(--motion-ease-standard),
     border-radius var(--motion-duration-fast) var(--motion-ease-standard);
@@ -559,7 +544,9 @@
   border: none;
   border-radius: var(--r-pill);
   background: var(--poly-fd-starter-bg);
-  color: hsl(var(--mn-ink-muted));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: hsl(var(--mn-ink) / 0.8);
   font-family: var(--font-ui);
   font-size: var(--text-ui);
   font-weight: var(--w-regular);
@@ -594,6 +581,8 @@
   padding: 30px 28px 26px;
   border-radius: var(--r-card);
   background: var(--poly-fd-card-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 0.5px solid var(--luca-plate-edge);
   box-shadow: var(--mn-card-edge);
 }
@@ -605,19 +594,13 @@
   text-align: center;
 }
 
-:root[data-luca-shell] .poly-fd-auth__glyph {
-  margin-bottom: 16px;
-  opacity: 0.88;
-  animation: polySeedBreath 18s cubic-bezier(0.37, 0, 0.63, 1) infinite;
-}
-
 :root[data-luca-shell] .poly-fd-auth__note {
   margin: 0 0 6px;
   font-family: var(--font-ui);
   font-size: 0.75rem;
   font-weight: var(--w-medium);
   letter-spacing: -0.002em;
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink) / 0.64);
 }
 
 :root[data-luca-shell] .poly-fd-auth__title {
@@ -952,7 +935,7 @@
   font-size: 0.75rem;
   font-weight: var(--w-regular);
   letter-spacing: -0.002em;
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink) / 0.64);
 }
 
 :root[data-luca-shell] .poly-fd-footer__link {
@@ -1630,8 +1613,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-luca-shell] .poly-morph-glyph,
-  :root[data-luca-shell] .poly-fd-seed,
-  :root[data-luca-shell] .poly-fd-auth__glyph,
   :root[data-luca-shell] .poly-fd-composer,
   :root[data-luca-shell] .poly-fd-composer__send--launching,
   :root[data-luca-shell] .poly-ob-stage {

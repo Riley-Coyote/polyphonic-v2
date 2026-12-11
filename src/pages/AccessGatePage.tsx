@@ -5,7 +5,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import LandingParticleField from '@/components/LandingParticleField';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import '@/styles/shell-public.css';
 import {
@@ -124,7 +124,7 @@ export default function AccessGatePage() {
       style={{ background: 'var(--floor)' }}
     >
       {isDesktopShell ? (
-        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+        <AlpinePaintingCanvas state="auth" intensity="subtle" />
       ) : (
         <LandingParticleField state="auth" cardRef={cardElRef} />
       )}

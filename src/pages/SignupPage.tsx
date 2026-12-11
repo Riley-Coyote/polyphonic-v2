@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { authRedirectTo, safeAuthNextPath, signInWithGoogle, signInWithApple } from '@/lib/authFlow';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { MicroscopyFieldCanvas } from '@/components/biology/MicroscopyFieldCanvas';
+import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from '@/components/auth/AuthCard';
 import '@/styles/shell-public.css';
@@ -77,7 +77,7 @@ export default function SignupPage() {
     if (isDesktopShell) {
       return (
         <div className="poly-auth-page">
-          <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+          <AlpinePaintingCanvas state="auth" intensity="subtle" />
           <header className="poly-auth-header">
             <Link to="/" aria-label="Polyphonic" className="poly-auth-wordmark-link">
               <PolyphonicMark size={14} strokeWidth={5.5} />
@@ -126,7 +126,7 @@ export default function SignupPage() {
   if (isDesktopShell) {
     return (
       <div className="poly-auth-page">
-        <MicroscopyFieldCanvas state="auth" intensity="subtle" />
+        <AlpinePaintingCanvas state="auth" intensity="subtle" />
 
         <header className="poly-auth-header">
           <Link to="/" aria-label="Polyphonic" className="poly-auth-wordmark-link">
