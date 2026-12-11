@@ -79,7 +79,13 @@ vi.mock('@/integrations/supabase/client', () => ({
   },
 }));
 
-import { readBootShellVersion, useShellVersionStore } from '@/stores/shellVersionStore';
+import {
+  hasExplicitChoiceForUser,
+  isExistingAccountForRollout,
+  NEW_SHELL_ROLLOUT_AT,
+  readBootShellVersion,
+  useShellVersionStore,
+} from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import {
   evaluatePortraitGate,
@@ -122,7 +128,13 @@ describe('shellVersionStore & Classic/Desktop DOM isolation', () => {
     mockState.selectCalls = [];
     mockState.throwTables.clear();
     mockState.errorTables.clear();
-    useShellVersionStore.setState({ version: 'desktop', noticeDismissed: false });
+    useShellVersionStore.setState({
+      version: 'desktop',
+      hasExplicitChoice: false,
+      serverHydratedForUserId: null,
+      noticeDismissed: false,
+    });
+    readBootShellVersion();
     useThemeStore.setState({
       mode: 'dark',
       darkPalette: 'vitesse-black',
@@ -134,8 +146,122 @@ describe('shellVersionStore & Classic/Desktop DOM isolation', () => {
     });
   });
 
-  it('defaults to desktop for both new and existing users when unset', () => {
+  it('defaults to desktop for signed-out visitors, anonymous guests, and post-rollout sessions', () => {
     expect(readBootShellVersion()).toBe('desktop');
+
+    const postRollout = new Date(Date.parse(NEW_SHELL_ROLLOUT_AT) + 60_000).toISOString();
+    localStorage.setItem(
+      'sb-kknchdnrujzheulqzowv-auth-token',
+      JSON.stringify({ access_token: 'tok', user: { id: 'new-1', created_at: postRollout } }),
+    );
+    expect(readBootShellVersion()).toBe('desktop');
+
+    localStorage.setItem(
+      'sb-kknchdnrujzheulqzowv-auth-token',
+      JSON.stringify({ access_token: 'tok', user: { id: 'anon-1', is_anonymous: true, created_at: '2026-01-01T00:00:00Z' } }),
+    );
+    expect(readBootShellVersion()).toBe('desktop');
+  });
+
+  it('boots persisted pre-rollout signed-in sessions straight into Classic without locking an explicit choice', () => {
+    localStorage.setItem(
+      'sb-kknchdnrujzheulqzowv-auth-token',
+      JSON.stringify({ access_token: 'tok', user: { id: 'old-1', created_at: '2026-10-15T12:00:00Z' } }),
+    );
+    useShellVersionStore.getState().init();
+    expect(useShellVersionStore.getState().version).toBe('classic');
+    expect(useShellVersionStore.getState().hasExplicitChoice).toBe(false);
+    expect(document.documentElement.getAttribute('data-shell')).toBe('classic');
+    expect(document.documentElement.hasAttribute('data-luca-shell')).toBe(false);
+    expect(localStorage.getItem('polyphonic:shellVersion')).toBeNull();
+  });
+
+  it('keeps undecided pre-rollout users on Classic on fresh or shared browsers and persists explicit opt-in or opt-out', async () => {
+    mockState.user = { id: 'old-user' };
+    // Another user previously picked desktop on this shared browser.
+    localStorage.setItem('polyphonic:shellVersion', 'desktop');
+    localStorage.setItem('polyphonic:shellVersionUser', 'other-user');
+    expect(hasExplicitChoiceForUser('old-user')).toBe(false);
+
+    useShellVersionStore.getState().resolveForUser({
+      userId: 'old-user',
+      rawPrefs: { intent: 'companion' },
+      settingsLoaded: true,
+      userCreatedAt: '2026-09-01T00:00:00Z',
+    });
+    expect(useShellVersionStore.getState().version).toBe('classic');
+    expect(useShellVersionStore.getState().hasExplicitChoice).toBe(false);
+    expect(useShellVersionStore.getState().serverHydratedForUserId).toBe('old-user');
+    expect(document.documentElement.getAttribute('data-shell')).toBe('classic');
+
+    // Explicit opt-in switches immediately and syncs to account settings.
+    await useShellVersionStore.getState().setVersion('desktop', { userId: 'old-user' });
+    expect(useShellVersionStore.getState().version).toBe('desktop');
+    expect(useShellVersionStore.getState().hasExplicitChoice).toBe(true);
+    expect(localStorage.getItem('polyphonic:shellVersion')).toBe('desktop');
+    expect(localStorage.getItem('polyphonic:shellVersionUser')).toBe('old-user');
+    expect(mockState.updateCalls.length + mockState.upsertCalls.length).toBe(1);
+
+    // Server-saved choice hides the prompt on another device.
+    localStorage.clear();
+    useShellVersionStore.setState({ version: 'classic', hasExplicitChoice: false, serverHydratedForUserId: null });
+    useShellVersionStore.getState().resolveForUser({
+      userId: 'old-user',
+      rawPrefs: { shell_version: 'classic' },
+      settingsLoaded: true,
+      userCreatedAt: '2026-09-01T00:00:00Z',
+    });
+    expect(useShellVersionStore.getState().version).toBe('classic');
+    expect(useShellVersionStore.getState().hasExplicitChoice).toBe(true);
+  });
+
+  it('keeps brand-new post-rollout accounts on desktop and persists their default once settings load', async () => {
+    const postRollout = new Date(Date.parse(NEW_SHELL_ROLLOUT_AT) + 120_000).toISOString();
+    useShellVersionStore.getState().resolveForUser({
+      userId: 'brand-new-user',
+      rawPrefs: {},
+      settingsLoaded: true,
+      userCreatedAt: postRollout,
+    });
+    expect(useShellVersionStore.getState().version).toBe('desktop');
+    expect(useShellVersionStore.getState().serverHydratedForUserId).toBe('brand-new-user');
+    await Promise.resolve();
+    expect(localStorage.getItem('polyphonic:shellVersion')).toBe('desktop');
+    expect(localStorage.getItem('polyphonic:shellVersionUser')).toBe('brand-new-user');
+  });
+
+  it('honors ?ui=new for pre-rollout accounts and restores desktop when an undecided Classic user signs out', () => {
+    window.history.replaceState(null, '', '/chat?ui=new');
+    useShellVersionStore.getState().init();
+    useShellVersionStore.getState().resolveForUser({
+      userId: 'old-user-2',
+      rawPrefs: {},
+      settingsLoaded: true,
+      userCreatedAt: '2026-08-01T00:00:00Z',
+    });
+    expect(useShellVersionStore.getState().version).toBe('desktop');
+    expect(useShellVersionStore.getState().hasExplicitChoice).toBe(true);
+
+    // Undecided Classic user signing out returns the public front door to desktop.
+    localStorage.clear();
+    readBootShellVersion();
+    useShellVersionStore.getState().resolveForUser({
+      userId: 'old-user-3',
+      rawPrefs: {},
+      settingsLoaded: true,
+      userCreatedAt: '2026-08-01T00:00:00Z',
+    });
+    expect(useShellVersionStore.getState().version).toBe('classic');
+    useShellVersionStore.getState().resetForSignedOut();
+    expect(useShellVersionStore.getState().version).toBe('desktop');
+    expect(useShellVersionStore.getState().serverHydratedForUserId).toBeNull();
+  });
+
+  it('classifies existing accounts safely when created_at is absent or user is anonymous', () => {
+    expect(isExistingAccountForRollout({ isAnonymous: true, userCreatedAt: '2025-01-01T00:00:00Z' })).toBe(false);
+    expect(isExistingAccountForRollout({ onboardingCompletedAt: '2026-10-01T00:00:00Z' })).toBe(true);
+    expect(isExistingAccountForRollout({ threadCount: 2 })).toBe(true);
+    expect(isExistingAccountForRollout({ threadCount: 0 })).toBe(false);
   });
 
   it('reads ?ui=classic, writes localStorage, and strips only the ui param', () => {
@@ -394,7 +520,13 @@ describe('paletteSearch & lucaGuide profile gates', () => {
     navigated.length = 0;
     useThreadStore.setState({ threads: [] });
     useMemoryStore.setState({ memories: [] });
-    useShellVersionStore.setState({ version: 'desktop', noticeDismissed: false });
+    useShellVersionStore.setState({
+      version: 'desktop',
+      hasExplicitChoice: false,
+      serverHydratedForUserId: null,
+      noticeDismissed: false,
+    });
+    readBootShellVersion();
     usePortraitGateStore.getState().reset();
   });
 

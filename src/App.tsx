@@ -7,7 +7,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { useShellVersionStore } from "@/stores/shellVersionStore";
+import {
+  hasExplicitChoiceForUser,
+  isExistingAccountForRollout,
+  useShellVersionStore,
+} from "@/stores/shellVersionStore";
 import { usePortraitGateStore } from "@/stores/portraitGateStore";
 import { useThreadStore } from "@/stores/threadStore";
 import { isFirstRun } from "./lib/firstRun";
@@ -130,10 +134,20 @@ const AccessGatePage = lazy(() => import("./pages/AccessGatePage"));
 
 function AuthInit({ children }: { children: React.ReactNode }) {
   const initialize = useAuthStore((s) => s.initialize);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const prevUserIdRef = useRef<string | null>(null);
   useEffect(() => {
     const unsub = initialize();
     return unsub;
   }, [initialize]);
+  useEffect(() => {
+    // Only reset on a genuine sign-out transition so initial auth hydration
+    // never flips an already signed-in pre-rollout Classic session to desktop.
+    if (prevUserIdRef.current && !userId) {
+      useShellVersionStore.getState().resetForSignedOut();
+    }
+    prevUserIdRef.current = userId;
+  }, [userId]);
   return <>{children}</>;
 }
 
@@ -334,7 +348,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const hydrateTokenGate = useTokenGateStore((s) => s.hydrate);
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const shellVersion = useShellVersionStore((s) => s.version);
+  const hasExplicitShellChoice = useShellVersionStore((s) => s.hasExplicitChoice);
+  const serverHydratedForUserId = useShellVersionStore((s) => s.serverHydratedForUserId);
   const setShellVersion = useShellVersionStore((s) => s.setVersion);
+  const resolveShellForUser = useShellVersionStore((s) => s.resolveForUser);
   const noticeDismissed = useShellVersionStore((s) => s.noticeDismissed);
   const dismissNotice = useShellVersionStore((s) => s.dismissNotice);
   const checkPortraitGate = usePortraitGateStore((s) => s.check);
@@ -346,20 +363,34 @@ function AppShell({ children }: { children: React.ReactNode }) {
     if (!user) return;
     let cancelled = false;
     void (async () => {
-      // Load settings first so the adopted landing agent is known, then seed
-      // the cross-surface agent scope (Memory / Mind / Journal) from it — so
-      // those surfaces default to the same agent the chat hero shows instead
-      // of falling back to Luca. Deterministic: no render race.
-      await loadSettings(user.id);
+      // Load settings first so both shell opt-in status and the adopted landing
+      // agent are known before revealing the shell frame or seeding scopes.
+      let loadedOk = false;
+      try {
+        await loadSettings(user.id);
+        loadedOk = true;
+      } catch {
+        loadedOk = false;
+      }
       if (cancelled) return;
       const settings = useSettingsStore.getState();
+      resolveShellForUser({
+        userId: user.id,
+        rawPrefs: loadedOk ? settings.onboarding_preferences : null,
+        settingsLoaded: loadedOk && settings.loaded,
+        userCreatedAt: user.created_at,
+        onboardingCompletedAt: loadedOk ? settings.onboarding_completed_at : null,
+        threadCount: useThreadStore.getState().threads.length,
+        isAnonymous: isAnonymousUser(user),
+      });
+      if (!loadedOk) return;
       const scopedAgent = settings.last_chat_target_kind === 'agent'
         ? settings.last_chat_target_id
         : settings.landing_agent_id;
       await loadAgentScopes(user.id, scopedAgent);
     })();
     return () => { cancelled = true; };
-  }, [user, loadSettings, loadAgentScopes]);
+  }, [user, loadSettings, loadAgentScopes, resolveShellForUser]);
 
   useEffect(() => {
     if (!user) {
@@ -396,11 +427,25 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
   useSubagentRealtime();
 
-  const isReturningUser =
-    Boolean(user?.created_at)
-    && ((settingsLoaded && Boolean(onboardingCompletedAt)) || threadCount > 0);
-  const showClassicNotice =
-    shellVersion === 'desktop' && !noticeDismissed && isReturningUser;
+  const awaitingShellResolution =
+    Boolean(user)
+    && !isAnonymousUser(user)
+    && serverHydratedForUserId !== user?.id
+    && !hasExplicitChoiceForUser(user?.id);
+
+  const isExistingUser = isExistingAccountForRollout({
+    userCreatedAt: user?.created_at,
+    onboardingCompletedAt: settingsLoaded ? onboardingCompletedAt : null,
+    threadCount,
+    isAnonymous: Boolean(user && isAnonymousUser(user)),
+  });
+  const showNewShellPrompt =
+    shellVersion === 'classic'
+    && !hasExplicitShellChoice
+    && !noticeDismissed
+    && Boolean(user)
+    && serverHydratedForUserId === user?.id
+    && isExistingUser;
 
   const overlays = (
     <>
@@ -414,29 +459,42 @@ function AppShell({ children }: { children: React.ReactNode }) {
       <UndoToast />
       <LucaGuideOverlay />
       <AgentCreationShimmer />
-      {showClassicNotice ? (
+      {showNewShellPrompt ? (
         <div
-          className="poly-shell-notice"
-          role="status"
-          aria-live="polite"
+          className="classic-shell-prompt"
+          role="region"
+          aria-label="New Polyphonic design available"
           data-testid="shell-version-notice"
         >
-          <span>New Polyphonic</span>
-          <span className="poly-shell-notice__sep" aria-hidden="true">·</span>
+          <span className="classic-shell-prompt__copy">A new Polyphonic look is ready</span>
           <button
             type="button"
-            className="poly-shell-notice__action"
+            className="classic-shell-prompt__primary"
+            aria-label="Switch to the new Polyphonic design"
             onClick={() => {
-              void setShellVersion('classic');
+              void setShellVersion('desktop', { userId: user?.id });
             }}
           >
-            Switch to Classic
+            Switch
           </button>
           <button
             type="button"
-            className="poly-shell-notice__dismiss"
-            aria-label="Dismiss notice"
-            onClick={dismissNotice}
+            className="classic-shell-prompt__secondary"
+            onClick={() => {
+              dismissNotice();
+              void setShellVersion('classic', { userId: user?.id });
+            }}
+          >
+            Stay on Classic
+          </button>
+          <button
+            type="button"
+            className="classic-shell-prompt__dismiss"
+            aria-label="Dismiss prompt"
+            onClick={() => {
+              dismissNotice();
+              void setShellVersion('classic', { userId: user?.id });
+            }}
           >
             <X size={12} strokeWidth={1.8} />
           </button>
@@ -444,6 +502,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
     </>
   );
+
+  if (awaitingShellResolution) {
+    return <RouteFallback />;
+  }
 
   const stage = (
     <>

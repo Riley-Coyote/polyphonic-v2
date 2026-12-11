@@ -154,11 +154,32 @@
           var localVer = null;
           try { sessVer = sessionStorage.getItem('polyphonic:shellVersion'); } catch (e) {}
           try { localVer = localStorage.getItem('polyphonic:shellVersion'); } catch (e) {}
+          var hasPreRolloutSession = false;
+          if (!uiMatch && sessVer !== 'classic' && sessVer !== 'desktop' && localVer !== 'classic' && localVer !== 'desktop') {
+            try {
+              var rolloutMs = Date.parse('2026-12-11T14:50:00Z');
+              for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (!k || !/^sb-[a-z0-9]+-auth-token$/i.test(k)) continue;
+                var tok = JSON.parse(localStorage.getItem(k) || 'null');
+                var sess = (tok && tok.currentSession) || tok;
+                if (!sess || !sess.access_token) continue;
+                if (sess.user && sess.user.is_anonymous === true) continue;
+                var createdMs = sess.user && typeof sess.user.created_at === 'string' ? Date.parse(sess.user.created_at) : NaN;
+                if (!isFinite(createdMs) || createdMs < rolloutMs) {
+                  hasPreRolloutSession = true;
+                  break;
+                }
+              }
+            } catch (e) {}
+          }
           var shellVer = uiMatch
             ? (uiMatch[1] === 'classic' ? 'classic' : 'desktop')
             : (sessVer === 'classic' || sessVer === 'desktop'
                 ? sessVer
-                : (localVer === 'classic' ? 'classic' : 'desktop'));
+                : (localVer === 'classic' || localVer === 'desktop'
+                    ? localVer
+                    : (hasPreRolloutSession ? 'classic' : 'desktop')));
           if (shellVer === 'classic') {
             root.setAttribute('data-shell', 'classic');
             root.classList.add('dark');

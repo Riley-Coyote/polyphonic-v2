@@ -818,6 +818,133 @@ html[data-luca-shell] {
   }
 }
 
+/* Quiet floating opt-in prompt shown inside Classic for pre-rollout accounts */
+:root[data-shell="classic"] .classic-shell-prompt {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 32px);
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: rgba(18, 18, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+  color: rgba(242, 243, 245, 0.86);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+  animation: lucaStageSettle 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__copy {
+  color: rgba(242, 243, 245, 0.84);
+  letter-spacing: -0.005em;
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__primary {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: #f2f2f2;
+  color: #08080a;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__primary:hover {
+  opacity: 0.88;
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__secondary {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(242, 243, 245, 0.6);
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__secondary:hover {
+  color: rgba(242, 243, 245, 0.92);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__dismiss {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(242, 243, 245, 0.48);
+  cursor: pointer;
+  transition: color 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__dismiss:hover {
+  color: rgba(242, 243, 245, 0.9);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-shell="classic"] .classic-shell-prompt__primary:focus-visible,
+:root[data-shell="classic"] .classic-shell-prompt__secondary:focus-visible,
+:root[data-shell="classic"] .classic-shell-prompt__dismiss:focus-visible {
+  outline: 1.5px solid rgba(242, 243, 245, 0.65);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  :root[data-shell="classic"] .classic-shell-prompt {
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    padding: 6px 6px 6px 12px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  :root[data-shell="classic"] .classic-shell-prompt__copy {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  :root[data-shell="classic"] .classic-shell-prompt__secondary {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell="classic"] .classic-shell-prompt {
+    animation: none;
+  }
+  :root[data-shell="classic"] .classic-shell-prompt__primary,
+  :root[data-shell="classic"] .classic-shell-prompt__secondary,
+  :root[data-shell="classic"] .classic-shell-prompt__dismiss {
+    transition: none;
+  }
+}
+
 /* Crisp native opacity settle — strips legacy SPA translateY bob and permanent will-change */
 @keyframes lucaStageSettle {
   from { opacity: 0.92; }
