@@ -319,7 +319,7 @@ export function AccountBillingAuditScreen({
 }: AuditCommonProps) {
   const tab = normalizeAccountSub(sub);
   const [interval, setInterval] = useState<BillingInterval>('year');
-  const [pack, setPack] = useState<'topup_150' | 'topup_500'>('topup_500');
+  const [pack, setPack] = useState<'topup_500' | 'topup_1000'>('topup_1000');
   const [quantity, setQuantity] = useState(2);
   const [securityNotice, setSecurityNotice] = useState(
     'Security updates and sign-in confirmations are sent to riley@polyphonic.chat.',
@@ -713,7 +713,7 @@ export function AccountBillingAuditScreen({
             </DialogDescription>
             <div className="account-topup-selection">
               <div className="account-segment" role="group" aria-label="Credit pack size">
-                {(['topup_150', 'topup_500'] as const).map((id) => (
+                {(['topup_500', 'topup_1000'] as const).map((id) => (
                   <Button
                     key={id}
                     variant="ghost"
@@ -724,7 +724,7 @@ export function AccountBillingAuditScreen({
                       setQuantity(1);
                     }}
                   >
-                    {id === 'topup_500' ? '500-credit increments' : '150-credit increments'}
+                    {id === 'topup_1000' ? '1,000-credit packs' : '500-credit packs'}
                   </Button>
                 ))}
               </div>
@@ -757,7 +757,7 @@ export function AccountBillingAuditScreen({
                 ))}
               </div>
               <p className="account-small">
-                {pack === 'topup_500' ? '$29 per 500 credits' : '$10 per 150 credits'} · one-time purchase. Taxes calculated at checkout.
+                {pack === 'topup_1000' ? '$25 per 1,000 credits' : '$15 per 500 credits'} · one-time purchase. Taxes calculated at checkout.
               </p>
             </div>
             <div className="flex justify-end gap-3">
@@ -1089,7 +1089,7 @@ export function BillingCheckoutAuditScreen({
                       Plus annual subscription
                     </span>
                     <span style={{ fontSize: 'var(--text-reading)', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: 'hsl(var(--mn-ink))' }}>
-                      $190.00
+                      $200.00
                     </span>
                   </div>
                   <div style={{ borderTop: '0.5px solid var(--luca-plate-rule)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>

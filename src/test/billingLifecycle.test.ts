@@ -4,8 +4,8 @@ import { PORTAL_POLICY } from "../../supabase/functions/_shared/billing-portal-p
 
 describe("billing lifecycle safeguards", () => {
   it("grants the full 550-credit difference for a paid Plus-to-Pro upgrade", () => {
-    expect(upgradeCreditDifference(300, 850)).toBe(550);
-    expect(upgradeCreditDifference(850, 300)).toBe(0);
+    expect(upgradeCreditDifference(700, 1800)).toBe(1100);
+    expect(upgradeCreditDifference(1800, 700)).toBe(0);
   });
   it("invoices upgrades immediately and schedules decreasing-price downgrades", () => {
     expect(PORTAL_POLICY.subscription_update.proration_behavior).toBe("always_invoice");

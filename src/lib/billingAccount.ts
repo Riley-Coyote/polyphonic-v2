@@ -13,8 +13,8 @@ export type BillingPriceId =
   | "plus_yearly"
   | "pro_monthly"
   | "pro_yearly"
-  | "topup_150"
-  | "topup_500";
+  | "topup_500"
+  | "topup_1000";
 
 export interface BillingLedgerItem {
   id: string;
@@ -77,31 +77,31 @@ export const BILLING_PLANS: readonly PlanOption[] = [
   {
     id: "starter",
     name: "Starter",
-    monthlyPrice: "$9/mo",
-    yearlyPrice: "$90/yr",
+    monthlyPrice: "$10/mo",
+    yearlyPrice: "$100/yr",
     monthlyPriceId: "starter_monthly",
     yearlyPriceId: "starter_yearly",
-    creditsLabel: "120 credits / mo",
+    creditsLabel: "300 credits / mo",
     detail: "Frontier intelligence for a thoughtful start. Included credits for conversations across Polyphonic and iMessage, with no key needed.",
   },
   {
     id: "plus",
     name: "Plus",
-    monthlyPrice: "$19/mo",
-    yearlyPrice: "$190/yr",
+    monthlyPrice: "$20/mo",
+    yearlyPrice: "$200/yr",
     monthlyPriceId: "plus_monthly",
     yearlyPriceId: "plus_yearly",
-    creditsLabel: "300 credits / mo",
+    creditsLabel: "700 credits / mo",
     detail: "Frontier intelligence for everyday thinking. More included credits for ongoing conversations across Polyphonic and iMessage, with no key needed.",
   },
   {
     id: "pro",
     name: "Pro",
-    monthlyPrice: "$49/mo",
-    yearlyPrice: "$490/yr",
+    monthlyPrice: "$50/mo",
+    yearlyPrice: "$500/yr",
     monthlyPriceId: "pro_monthly",
     yearlyPriceId: "pro_yearly",
-    creditsLabel: "850 credits / mo",
+    creditsLabel: "1,800 credits / mo",
     detail: "Frontier intelligence with our largest credit allowance. More room for deeper conversations across Polyphonic and iMessage, with no key needed.",
   },
 ] as const;
@@ -114,8 +114,8 @@ export const BILLING_SHARED_BENEFITS = [
 ] as const;
 
 export const TOPUP_PACKS: readonly { id: BillingPriceId; credits: number; price: string }[] = [
-  { id: "topup_150", credits: 150, price: "$10" },
-  { id: "topup_500", credits: 500, price: "$29" },
+  { id: "topup_500", credits: 500, price: "$15" },
+  { id: "topup_1000", credits: 1000, price: "$25" },
 ] as const;
 
 export function formatPlanLabel(plan: BillingPlanId, foundingByokFree = false): string {

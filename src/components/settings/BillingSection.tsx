@@ -18,7 +18,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
   const [actionError, setActionError] = useState('');
   const [topupOpen, setTopupOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [pack, setPack] = useState<'topup_150' | 'topup_500'>('topup_500');
+  const [pack, setPack] = useState<'topup_500' | 'topup_1000'>('topup_1000');
   const quote = topupQuote(pack, quantity);
   const [older, setOlder] = useState<BillingLedgerItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -101,11 +101,11 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
       {tab === 'activity' && cursor && <Button variant="ghost" className="account-button account-button-ghost" disabled={!!busy} onClick={loadOlder}>{busy === 'activity' ? 'Loading…' : 'Load older activity'}</Button>}
     </div>}
     <Dialog open={topupOpen} onOpenChange={setTopupOpen}><DialogContent className="account-topup-dialog"><DialogTitle>Add credits</DialogTitle><DialogDescription>Choose how much room you need. Your subscription stays the same.</DialogDescription>
-      <div className="account-topup-selection"><div className="account-segment">{(['topup_150','topup_500'] as const).map(id => <Button key={id} variant="ghost" className="account-button" aria-pressed={pack === id} onClick={() => { setPack(id); setQuantity(1); }}>{id === 'topup_500' ? '500-credit increments' : '150-credit increments'}</Button>)}</div>
+      <div className="account-topup-selection"><div className="account-segment">{(['topup_500','topup_1000'] as const).map(id => <Button key={id} variant="ghost" className="account-button" aria-pressed={pack === id} onClick={() => { setPack(id); setQuantity(1); }}>{id === 'topup_1000' ? '1,000-credit packs' : '500-credit packs'}</Button>)}</div>
         <div className="account-topup-total"><div><strong>{quote.credits.toLocaleString()}</strong><span className="account-small"> credits</span></div><strong>${(quote.cents / 100).toLocaleString()}</strong></div>
         <Slider aria-label="Credit quantity" value={[quantity]} onValueChange={values => setQuantity(values[0] ?? 1)} min={1} max={10} step={1} />
         <div className="account-topup-presets">{[1,2,5,10].map(count => <Button key={count} variant="outline" className="account-button" aria-pressed={quantity === count} onClick={() => setQuantity(count)}>{topupQuote(pack, count).credits.toLocaleString()}</Button>)}</div>
-        <p className="account-small">{pack === 'topup_500' ? '$29 per 500 credits' : '$10 per 150 credits'} · one-time purchase. Taxes calculated at checkout.</p>
+        <p className="account-small">{pack === 'topup_1000' ? '$25 per 1,000 credits' : '$15 per 500 credits'} · one-time purchase. Taxes calculated at checkout.</p>
       </div>
       {actionError && <p role="alert" className="account-error">{actionError}</p>}
       <Button className="account-button account-button-primary" onClick={() => checkout(pack, quantity)} disabled={!!busy || !summary?.can_buy_topups}>{busy ? 'Opening checkout…' : `Continue · $${quote.cents / 100}`}<ArrowUpRight /></Button><p className="account-small">Top-up credits do not expire while a plan or Line Pass is active.</p>

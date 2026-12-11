@@ -13,11 +13,11 @@ begin
 
   perform public.billing_record_paid_period(w,'sandbox','sub_audit_test','plus_yearly',start_at,start_at+interval '1 year','in_audit_test');
   select monthly_balance into balance from public.billing_wallets where id=w;
-  if balance <> 300 then raise exception 'annual Plus must initially grant 300, not 3600'; end if;
+  if balance <> 700 then raise exception 'annual Plus must initially grant 700, not 8400'; end if;
   update public.billing_wallets set monthly_balance=17 where id=w;
   perform public.billing_refresh_wallet(w);
   select monthly_balance into balance from public.billing_wallets where id=w;
-  if balance <> 300 then raise exception 'annual Plus must refill monthly to 300'; end if;
+  if balance <> 700 then raise exception 'annual Plus must refill monthly to 700'; end if;
   select count(*) into grants from public.billing_ledger where wallet_id=w and entry_kind='monthly_grant';
   if grants <> 3 then raise exception 'expected three calendar-month allocations, got %',grants; end if;
   update public.billing_wallets set monthly_balance=17 where id=w;

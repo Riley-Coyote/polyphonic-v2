@@ -44,11 +44,11 @@ begin
   exception when others then rejected:=sqlerrm='credit_turn_not_completed'; end;
   if not rejected then raise exception 'failed turn could be charged'; end if;
   w2:=public.billing_find_or_create_wallet(account_id,'sandbox');
-  update public.billing_wallets set plan='plus',status='canceled',current_period_end=now()+interval '1 day',monthly_balance=300,stripe_subscription_id='sub_credit_test' where id=w2;
-  perform public.billing_grant_upgrade(w2,'sandbox','sub_credit_test','in_credit_test',550,'pro_monthly');
-  perform public.billing_grant_upgrade(w2,'sandbox','sub_credit_test','in_credit_test',550,'pro_monthly');
+  update public.billing_wallets set plan='plus',status='canceled',current_period_end=now()+interval '1 day',monthly_balance=700,stripe_subscription_id='sub_credit_test' where id=w2;
+  perform public.billing_grant_upgrade(w2,'sandbox','sub_credit_test','in_credit_test',1100,'pro_monthly');
+  perform public.billing_grant_upgrade(w2,'sandbox','sub_credit_test','in_credit_test',1100,'pro_monthly');
   select monthly_balance into balance from public.billing_wallets where id=w2;
-  if balance<>850 then raise exception 'Plus to Pro must add 550 once'; end if;
+  if balance<>1800 then raise exception 'Plus to Pro must add 1100 once'; end if;
   select to_jsonb(d) into result from public.billing_debit(account_id,'sandbox','audit:'||gen_random_uuid(),1,false) d;
   if not (result->>'ok')::boolean or (result->>'charged')::integer<>1 then raise exception 'canceled plan lost access before paid period end'; end if;
   if has_table_privilege('authenticated','public.billing_credit_turns','select') or has_table_privilege('anon','public.billing_credit_turns','select') then raise exception 'private credit turns exposed'; end if;
