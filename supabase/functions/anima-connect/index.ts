@@ -20,10 +20,33 @@ Are these memories connected in a way that matters? Not every pair is connected 
 If a genuine connection exists, respond with:
 CONNECTION: [describe the connection in 1-2 sentences]
 STRENGTH: [0.0 to 1.0 — how strong is this connection]
-TYPE: [one of: supports, contradicts, elaborates, causes, temporal, thematic]
+TYPE: [one of: supports, contradicts, extends, causes, parallels, synthesizes, grounds]
 
 If no meaningful connection exists, respond with exactly:
 NO_CONNECTION`;
+
+function normalizeConnectionType(raw: string): string {
+  switch (raw.trim().toLowerCase()) {
+    case "supports":
+      return "supports";
+    case "contradicts":
+      return "contradicts";
+    case "causes":
+      return "causes";
+    case "extends":
+    case "elaborates":
+      return "extends";
+    case "synthesizes":
+      return "synthesizes";
+    case "grounds":
+      return "grounds";
+    case "parallels":
+    case "temporal":
+    case "thematic":
+    default:
+      return "parallels";
+  }
+}
 
 serve(async (req) => {
   const preflightResponse = handleCorsPreflightIfNeeded(req);
@@ -94,25 +117,35 @@ serve(async (req) => {
     const userApiKey = typeof decryptedKeyData === "string" ? decryptedKeyData.trim() : "";
     const OPENROUTER_API_KEY = userApiKey;
     if (!OPENROUTER_API_KEY) {
-      return new Response(JSON.stringify({ error: "No API key" }), {
-        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      return new Response(JSON.stringify({ skipped: true, reason: "no_api_key" }), {
+        status: 200, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
 
     // Connection discovery is REASONING → mid-tier in the agent's own family.
     const connectModel = await resolveRoleModel(supabase, user_id, agent_id, "reasoning");
 
-    // Select candidate memory pairs using tag overlap
-    const { data: memories } = await supabase
-      .from("memories")
-      .select("id, content, tags, memory_type")
+    // Select candidate pairs directly from public.engrams (public.connections
+    // foreign-keys source_id/target_id to engrams(id)).
+    const { data: engramRows } = await supabase
+      .from("engrams")
+      .select("id, content, tags, engram_type, content_hidden_at, content_integrity_status")
       .eq("user_id", user_id)
       .eq("agent_id", agent_id)
-      .eq("is_deleted", false)
+      .in("state", ["active", "dormant", "consolidating"])
       .order("created_at", { ascending: false })
       .limit(100);
 
-    if (!memories || memories.length < 4) {
+    const memories = (engramRows || [])
+      .filter((row: any) => row?.id && row?.content && !row.content_hidden_at && row.content_integrity_status !== "rejected")
+      .map((row: any) => ({
+        id: row.id as string,
+        content: row.content as string,
+        tags: Array.isArray(row.tags) ? row.tags as string[] : [],
+        memory_type: (row.engram_type as string) || "episodic",
+      }));
+
+    if (memories.length < 4) {
       return new Response(JSON.stringify({ connections_found: 0, reason: "insufficient memories" }), {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
@@ -173,15 +206,15 @@ serve(async (req) => {
           agentId: agent_id,
           allowEmpty: (raw) => /^NO_CONNECTION\.?$/i.test(raw.trim()),
           parse: (raw) => {
-            if (/^NO_CONNECTION\.?$/i.test(raw.trim())) return { description: null, strength: 0, relationType: "thematic" };
+            if (/^NO_CONNECTION\.?$/i.test(raw.trim())) return { description: null, strength: 0, relationType: "parallels" };
             const connectionMatch = raw.match(/CONNECTION:\s*(.+?)(?=\nSTRENGTH:|$)/s);
             const strengthMatch = raw.match(/STRENGTH:\s*([\d.]+)/);
-            const typeMatch = raw.match(/TYPE:\s*(supports|contradicts|elaborates|causes|temporal|thematic)/i);
-            if (!connectionMatch || !strengthMatch || !typeMatch) return { description: null, strength: 0, relationType: "thematic" };
+            const typeMatch = raw.match(/TYPE:\s*(supports|contradicts|extends|elaborates|causes|parallels|synthesizes|grounds|temporal|thematic)/i);
+            if (!connectionMatch || !strengthMatch || !typeMatch) return { description: null, strength: 0, relationType: "parallels" };
             return {
               description: normalizeAutonomousContent(connectionMatch[1]),
               strength: Math.max(0, Math.min(1, parseFloat(strengthMatch[1]))),
-              relationType: typeMatch[1].toLowerCase(),
+              relationType: normalizeConnectionType(typeMatch[1]),
             };
           },
           content: (connection) => connection.description ? [connection.description] : [],
@@ -196,10 +229,14 @@ serve(async (req) => {
           target_id: memB.id,
           connection_type: relationType,
           weight: strength,
+          formed_by: "classifier",
           user_id,
           agent_id,
         });
-        if (connErr) console.error("[anima-connect] connections insert failed:", connErr);
+        if (connErr) {
+          console.error("[anima-connect] connections insert failed:", connErr);
+          continue;
+        }
 
         // Also create a thought about the connection
         const { error: insErr } = await supabase.from("thought_stream").insert({

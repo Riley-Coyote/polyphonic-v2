@@ -31,7 +31,7 @@ interface MemorySettings {
 
 const DEFAULTS: MemorySettings = {
   mnemos_enabled: true,
-  full_cognition_enabled: false,
+  full_cognition_enabled: true,
   decay_rate: 50,
   dream_frequency: 'daily',
   consolidation_enabled: true,
@@ -202,7 +202,7 @@ export default function MemorySettingsPanel() {
 
       <SettingRow
         label="Full cognition"
-        description="Opt in to background Mnemos cognition: dreaming, rehearsal, digest review, and belief maintenance"
+        description="Background Mnemos cognition: dreaming, rehearsal, digest review, and belief maintenance (on by default; turn off anytime)"
       >
         <Toggle
           on={settings.full_cognition_enabled}

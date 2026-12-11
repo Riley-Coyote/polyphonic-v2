@@ -120,7 +120,7 @@ serve(async (req) => {
         .maybeSingle();
       validConversationId = convCheck ? conversation_id : null;
     }
-    const sourceContext = {
+    const sourceContext: Record<string, unknown> = {
       type: "journal_write",
       agent_id: agentId,
       agent_name: agentName,
@@ -131,15 +131,78 @@ serve(async (req) => {
       source_conversation_valid: Boolean(validConversationId),
     };
 
-    // Decrypt user's API key from encrypted storage
+    // Decrypt user's API key from encrypted storage.
+    // Keyless accounts stay strictly excluded from heavy autonomy, except for a
+    // tightly capped welcome-back periodic Luca journal (at most 1 per 24h, up
+    // to 3 total per account, requiring >= 2 user messages in the last 24h,
+    // routed to a low-cost model with bounded output tokens).
+    const FREE_JOURNAL_MODEL = "moonshotai/kimi-k2.6";
+    const FREE_JOURNAL_MAX_TOKENS = 600;
+    const FREE_JOURNAL_TOTAL_CAP = 3;
+    const FREE_JOURNAL_MIN_USER_MESSAGES_24H = 2;
+
     const { data: decryptedKeyData } = await supabase.rpc("decrypt_user_api_key", { p_user_id: user_id });
     const userApiKey = typeof decryptedKeyData === "string" ? decryptedKeyData.trim() : "";
-    const OPENROUTER_API_KEY = userApiKey;
+    let usingFreeStarterJournal = false;
+    let OPENROUTER_API_KEY = userApiKey;
+
     if (!OPENROUTER_API_KEY) {
-      return new Response(JSON.stringify({ error: "OpenRouter API key not configured" }), {
-        status: 500,
-        headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
-      });
+      const platformKey = (Deno.env.get("OPENROUTER_API_KEY") || "").trim();
+      if (trigger_type !== "periodic" || agentId !== "luca" || !platformKey) {
+        return new Response(
+          JSON.stringify(
+            trigger_type === "periodic"
+              ? { skipped: true, reason: "no_api_key" }
+              : { error: "OpenRouter API key not configured" },
+          ),
+          {
+            status: trigger_type === "periodic" ? 200 : 500,
+            headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+          },
+        );
+      }
+
+      const { data: memSettings } = await supabase
+        .from("memory_settings")
+        .select("mnemos_enabled, full_cognition_enabled, memory_location")
+        .eq("user_id", user_id)
+        .maybeSingle();
+      if (
+        memSettings?.mnemos_enabled === false ||
+        memSettings?.full_cognition_enabled === false ||
+        memSettings?.memory_location === "mac"
+      ) {
+        return new Response(JSON.stringify({ skipped: true, reason: "cognition_disabled_or_mac" }), {
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+
+      const last24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [{ count: totalPeriodicCount }, { count: recentPeriodicCount }] = await Promise.all([
+        supabase
+          .from("journal_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user_id)
+          .eq("agent_id", "luca")
+          .eq("trigger_type", "periodic"),
+        supabase
+          .from("journal_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user_id)
+          .eq("agent_id", "luca")
+          .eq("trigger_type", "periodic")
+          .gte("created_at", last24hIso),
+      ]);
+
+      if ((totalPeriodicCount ?? 0) >= FREE_JOURNAL_TOTAL_CAP || (recentPeriodicCount ?? 0) > 0) {
+        return new Response(JSON.stringify({ skipped: true, reason: "free_journal_cap_reached" }), {
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+
+      OPENROUTER_API_KEY = platformKey;
+      usingFreeStarterJournal = true;
+      sourceContext.billing_tier = "free_starter_journal";
     }
 
     // Fetch admin-configured system prompt for journal (or use default)
@@ -153,7 +216,9 @@ serve(async (req) => {
     // Fetch admin-configured model for journal
     // Journaling is VOICE → the agent's own full model. journal_model override
     // wins; otherwise the agent's primary (agent-aware via resolveRoleModel).
-    const journalModel = await resolveRoleModel(supabase, user_id, agentId, "voice", { overrideColumn: "journal_model" });
+    const journalModel = usingFreeStarterJournal
+      ? FREE_JOURNAL_MODEL
+      : await resolveRoleModel(supabase, user_id, agentId, "voice", { overrideColumn: "journal_model" });
 
     const { data: identityDocs } = await supabase
       .from("agent_identity")
@@ -165,15 +230,41 @@ serve(async (req) => {
       .map((doc: { doc_type: string; content: string }) => `--- ${doc.doc_type} ---\n${doc.content}`)
       .join("\n\n");
 
-    // Gather context: recent memories
-    const { data: memories } = await supabase
-      .from("memories")
-      .select("content, memory_type, confidence, emotional_valence, tags, created_at")
-      .eq("user_id", user_id)
-      .eq("agent_id", agentId)
-      .eq("is_deleted", false)
-      .order("created_at", { ascending: false })
-      .limit(40);
+    // Gather context: recent live Mnemos engrams first, supplemented with legacy memories.
+    const [{ data: engramRows }, { data: legacyMemories }] = await Promise.all([
+      supabase
+        .from("engrams")
+        .select("content, engram_type, strength, emotional_valence, tags, created_at, content_hidden_at, content_integrity_status")
+        .eq("user_id", user_id)
+        .eq("agent_id", agentId)
+        .in("state", ["active", "dormant", "consolidating"])
+        .order("created_at", { ascending: false })
+        .limit(40),
+      supabase
+        .from("memories")
+        .select("content, memory_type, confidence, emotional_valence, tags, created_at")
+        .eq("user_id", user_id)
+        .eq("agent_id", agentId)
+        .eq("is_deleted", false)
+        .order("created_at", { ascending: false })
+        .limit(40),
+    ]);
+    const memories: Array<{ content: string; memory_type: string }> = [];
+    const seenMemoryText = new Set<string>();
+    for (const e of engramRows || []) {
+      if (!e?.content || e.content_hidden_at || e.content_integrity_status === "rejected") continue;
+      const key = String(e.content).trim().toLowerCase();
+      if (!key || seenMemoryText.has(key)) continue;
+      seenMemoryText.add(key);
+      memories.push({ content: e.content, memory_type: e.engram_type || "episodic" });
+    }
+    for (const m of legacyMemories || []) {
+      if (memories.length >= 40) break;
+      const key = String(m?.content || "").trim().toLowerCase();
+      if (!key || seenMemoryText.has(key)) continue;
+      seenMemoryText.add(key);
+      memories.push({ content: m.content, memory_type: m.memory_type || "episodic" });
+    }
 
     // Gather context: recent conversations (last 24h for periodic, specific for post-conversation)
     let recentMessages: any[] = [];
@@ -291,6 +382,16 @@ Example mood words: contemplative, curious, warm, restless, settled, wondering, 
 
     const systemPrompt = agentIdentityPrompt + "\n\n" + (promptConfig?.prompt || defaultPrompt) + dateContext + contextBlock;
 
+    // Require meaningful conversation before spending a free starter journal turn.
+    if (usingFreeStarterJournal) {
+      const userMessageCount = recentMessages.filter((m) => m.role === "user" && typeof m.content === "string" && m.content.trim().length > 0).length;
+      if (userMessageCount < FREE_JOURNAL_MIN_USER_MESSAGES_24H) {
+        return new Response(JSON.stringify({ skipped: true, reason: "insufficient_recent_user_messages" }), {
+          headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // Don't write if there's nothing to reflect on
     if (recentMessages.length === 0 && (!memories || memories.length === 0)) {
       return new Response(JSON.stringify({ skipped: true, reason: "No context to reflect on" }), {
@@ -310,7 +411,7 @@ Example mood words: contemplative, curious, warm, restless, settled, wondering, 
         },
       ],
       temperature: 0.85,
-      maxTokens: 4_096,
+      maxTokens: usingFreeStarterJournal ? FREE_JOURNAL_MAX_TOKENS : 4_096,
       timeoutMs: 90_000,
       supabase,
       userId: user_id,

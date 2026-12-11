@@ -80,17 +80,61 @@ serve(async (req) => {
       });
     }
 
-    // Fetch random memory pairs from different tag domains
-    const { data: memories } = await supabase
-      .from("memories")
-      .select("id, content, tags, memory_type, emotional_intensity")
+    // Fetch candidate memories from live Mnemos engrams first; fall back to
+    // legacy memories when an account has fewer than 4 engrams so dreaming runs
+    // for both current and historical users.
+    const { data: engramRows } = await supabase
+      .from("engrams")
+      .select("id, content, tags, engram_type, emotional_intensity, content_hidden_at, content_integrity_status")
       .eq("user_id", user_id)
       .eq("agent_id", agent_id)
-      .eq("is_deleted", false)
+      .in("state", ["active", "dormant", "consolidating"])
       .order("created_at", { ascending: false })
       .limit(100);
 
-    if (!memories || memories.length < 4) {
+    type DreamMemory = {
+      id: string;
+      content: string;
+      tags: string[] | null;
+      memory_type: string;
+      emotional_intensity?: number | null;
+    };
+
+    const memories: DreamMemory[] = (engramRows || [])
+      .filter((row: any) => row?.id && row?.content && !row.content_hidden_at && row.content_integrity_status !== "rejected")
+      .map((row: any) => ({
+        id: row.id as string,
+        content: row.content as string,
+        tags: Array.isArray(row.tags) ? row.tags : [],
+        memory_type: (row.engram_type as string) || "episodic",
+        emotional_intensity: row.emotional_intensity ?? null,
+      }));
+
+    if (memories.length < 4) {
+      const { data: legacyMemories } = await supabase
+        .from("memories")
+        .select("id, content, tags, memory_type, emotional_intensity")
+        .eq("user_id", user_id)
+        .eq("agent_id", agent_id)
+        .eq("is_deleted", false)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      const seen = new Set(memories.map((m) => m.content.trim().toLowerCase()));
+      for (const row of legacyMemories || []) {
+        const key = String(row.content || "").trim().toLowerCase();
+        if (!row.id || !key || seen.has(key)) continue;
+        seen.add(key);
+        memories.push({
+          id: row.id,
+          content: row.content,
+          tags: Array.isArray(row.tags) ? row.tags : [],
+          memory_type: row.memory_type || "episodic",
+          emotional_intensity: row.emotional_intensity ?? null,
+        });
+      }
+    }
+
+    if (memories.length < 4) {
       return new Response(JSON.stringify({ dreams: 0, reason: "insufficient memories" }), {
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
@@ -138,8 +182,8 @@ serve(async (req) => {
     const userApiKey = typeof decryptedKeyData === "string" ? decryptedKeyData.trim() : "";
     const OPENROUTER_API_KEY = userApiKey;
     if (!OPENROUTER_API_KEY) {
-      return new Response(JSON.stringify({ error: "No API key" }), {
-        status: 500, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
+      return new Response(JSON.stringify({ skipped: true, reason: "no_api_key" }), {
+        status: 200, headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
     }
 

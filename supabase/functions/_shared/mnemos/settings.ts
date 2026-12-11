@@ -3,7 +3,7 @@
  *
  * Cron edge functions fetch these to gate processing and tune behavior:
  * - mnemos_enabled: master switch — skip user entirely when false
- * - full_cognition_enabled: explicit opt-in for background cognition jobs
+ * - full_cognition_enabled: background cognition jobs (default on; opt out anytime)
  * - decay_rate (0–100): multiplier on elapsed hours during decay (50 = 1.0×)
  * - dream_frequency: hourly | 6h | daily | weekly — gates consolidation cadence
  * - consolidation_enabled: skip consolidation when false (decay still runs)
@@ -27,7 +27,7 @@ export interface MemorySettings {
 
 export const DEFAULT_SETTINGS: MemorySettings = {
   mnemos_enabled: true,
-  full_cognition_enabled: false,
+  full_cognition_enabled: true,
   decay_rate: 50,
   dream_frequency: "daily",
   consolidation_enabled: true,
