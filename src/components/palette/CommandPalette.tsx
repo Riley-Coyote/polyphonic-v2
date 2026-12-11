@@ -108,19 +108,20 @@ export default function CommandPaletteV2() {
 
   // Groups for body: if empty query show quick actions (+ recents above handled separately), else group results by scope
   const groups = useMemo(() => {
+    const labelFor = (key: string) =>
+      SCOPE_TABS.find((t) => t.value === key)?.label ?? (key.charAt(0).toUpperCase() + key.slice(1));
     if (emptyQuery) {
-      return [{ label: 'QUICK ACTIONS', items: quickActions }];
+      return [{ label: 'Quick actions', items: quickActions }];
     }
     if (scope !== 'all') {
-      const label = scope.toUpperCase();
-      return [{ label, items: results }];
+      return results.length > 0 ? [{ label: labelFor(scope), items: results }] : [];
     }
     const byScope: Record<string, PaletteResult[]> = {};
     results.forEach((r) => {
       if (!byScope[r.scope]) byScope[r.scope] = [];
       byScope[r.scope].push(r);
     });
-    return Object.entries(byScope).map(([k, items]) => ({ label: k.toUpperCase(), items }));
+    return Object.entries(byScope).map(([k, items]) => ({ label: labelFor(k), items }));
   }, [emptyQuery, quickActions, results, scope]);
 
   const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
@@ -174,15 +175,16 @@ export default function CommandPaletteV2() {
             placeholder="Search threads, memory, settings…"
             aria-label="Search"
           />
-          <span className="palette-esc-chip">ESC</span>
+          <span className="palette-esc-chip">Esc</span>
         </div>
 
-        <div className="palette-scopes" role="tablist">
+        <div className="palette-scopes" role="tablist" aria-label="Filter results">
           {SCOPE_TABS.map((t) => (
             <button
               key={t.value}
               type="button"
               role="tab"
+              aria-selected={scope === t.value}
               className="palette-scope"
               data-active={scope === t.value ? 'true' : undefined}
               onClick={() => setScope(t.value)}
@@ -209,11 +211,11 @@ export default function CommandPaletteV2() {
             ))}
             <button
               type="button"
-              className="palette-recent-chip"
+              className="palette-recent-chip palette-recent-clear"
               onClick={clearRecent}
               style={{ marginLeft: 'auto' }}
             >
-              clear
+              Clear
             </button>
           </div>
         )}
@@ -221,6 +223,7 @@ export default function CommandPaletteV2() {
         <PaletteResults
           groups={groups}
           highlightedId={highlighted?.id ?? null}
+          query={query}
           onHover={(id) => {
             const idx = flatItems.findIndex((r) => r.id === id);
             if (idx >= 0) setHighlightedIndex(idx);
@@ -229,13 +232,13 @@ export default function CommandPaletteV2() {
         />
 
         <footer className="palette-footer">
-          <div className="palette-footer-group">
-            <span><span className="palette-footer-kbd">↑↓</span> NAVIGATE</span>
-            <span><span className="palette-footer-kbd">↵</span> SELECT</span>
-            <span><span className="palette-footer-kbd">⌘1-5</span> SCOPE</span>
+          <div className="palette-footer-group palette-footer-hints">
+            <span><span className="palette-footer-kbd">↑↓</span> Navigate</span>
+            <span><span className="palette-footer-kbd">↵</span> Select</span>
+            <span><span className="palette-footer-kbd">⌘1–5</span> Scope</span>
           </div>
-          <div className="palette-footer-group">
-            <span>{flatItems.length} RESULTS</span>
+          <div className="palette-footer-group palette-footer-count">
+            <span>{flatItems.length} {flatItems.length === 1 ? 'result' : 'results'}</span>
           </div>
         </footer>
       </div>

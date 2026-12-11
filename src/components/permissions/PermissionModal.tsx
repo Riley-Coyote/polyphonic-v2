@@ -19,6 +19,7 @@ export default function PermissionModal() {
     });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
         dismiss(true);
       }

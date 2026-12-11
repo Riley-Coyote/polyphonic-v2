@@ -1,6 +1,12 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useSubAgentStore } from '@/stores/subAgentStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+
+function formatAgentName(name: string): string {
+  if (!name) return name;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 function formatTime(ts: number): string {
   const diff = Math.max(0, Date.now() - ts);
@@ -30,6 +36,7 @@ export default function SubAgentOverlay() {
   const select = useSubAgentStore((s) => s.select);
   const close = useSubAgentStore((s) => s.closeOverlay);
   const cancel = useSubAgentStore((s) => s.cancel);
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const panelRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const handleEscape = useCallback(() => close(), [close]);
@@ -63,7 +70,9 @@ export default function SubAgentOverlay() {
       tabIndex={-1}
     >
       <header className="overlay-header">
-        <span className="overlay-crumb">SUB-AGENTS / {parentAgent.toUpperCase()}</span>
+        <span className="overlay-crumb">
+          {isDesktopShell ? `Sub-agents · ${formatAgentName(parentAgent)}` : `SUB-AGENTS / ${parentAgent.toUpperCase()}`}
+        </span>
         <button ref={closeButtonRef} type="button" className="overlay-close-btn" onClick={close} aria-label="Close overlay">
           ×
         </button>
@@ -72,7 +81,7 @@ export default function SubAgentOverlay() {
       <section className="overlay-section">
         <h3 className="overlay-section-title">Lanes</h3>
         <div className="overlay-gantt">
-          {children.length === 0 && <div style={{ fontSize: 10, color: 'var(--text-ghost)' }}>No sub-agents active.</div>}
+          {children.length === 0 && <div className="overlay-empty" style={{ fontSize: 10, color: 'var(--text-ghost)' }}>No sub-agents active.</div>}
           {children.map((a) => (
             <button
               key={a.id}
@@ -124,7 +133,7 @@ export default function SubAgentOverlay() {
       <section className="overlay-section">
         <h3 className="overlay-section-title">Selected</h3>
         {!selected ? (
-          <div style={{ fontSize: 10, color: 'var(--text-ghost)' }}>Pick a lane to see detail.</div>
+          <div className="overlay-empty" style={{ fontSize: 10, color: 'var(--text-ghost)' }}>Pick a lane to see detail.</div>
         ) : (
           <div className="overlay-detail">
             <div className="overlay-detail__row"><span className="overlay-detail__k">family</span><span className="overlay-detail__v">{selected.family}</span></div>

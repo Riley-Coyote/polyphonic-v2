@@ -9,7 +9,7 @@ interface Props {
 
 export default function BrowserCard({ session }: Props) {
   return (
-    <div className="browser-card" role="group" aria-label={`Browser session — ${session.url}`}>
+    <div className="browser-card" data-status={session.status} role="group" aria-label={`Browser session — ${session.url}`}>
       <header className="bc-header">
         <span className={`bc-status-dot ${session.status}`} aria-hidden="true" />
         <span className="bc-status-label">{session.status}</span>

@@ -49,8 +49,14 @@ export function VoicePicker({ value, onChange }: Props) {
             className={`voice-picker-row${selected ? ' selected' : ''}`}
             onClick={() => onChange(v.id)}
             role="button"
+            aria-pressed={selected}
             tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onChange(v.id); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onChange(v.id);
+              }
+            }}
           >
             <div className="voice-picker-info">
               <div className="voice-picker-name">{v.name}</div>
@@ -59,6 +65,7 @@ export function VoicePicker({ value, onChange }: Props) {
             <button
               type="button"
               className="voice-picker-test"
+              aria-label={`Preview ${v.name} voice`}
               onClick={(e) => { e.stopPropagation(); void handleTest(v.id); }}
               disabled={testing !== null}
             >

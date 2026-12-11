@@ -116,6 +116,7 @@ function RankBadge({
   const insetHighlight = !isDesktopShell && rank === 1 ? 'inset 0 0.5px 0 rgba(255,255,255,0.06)' : 'none';
   return (
     <span
+      className="council-rank-badge"
       aria-label={`rank ${rank}`}
       style={{
         display: 'inline-flex',
@@ -128,6 +129,7 @@ function RankBadge({
         border: isDesktopShell ? 'none' : `1px solid rgba(232,230,224,${borderAlpha})`,
         boxShadow: insetHighlight,
         fontFamily: 'var(--font-mono)',
+        fontVariantNumeric: 'tabular-nums',
         fontSize: 9.5,
         fontWeight: 500,
         color: ink,
@@ -154,6 +156,7 @@ function ViewToggle({
 }) {
   return (
     <div
+      className="council-view-toggle"
       role="tablist"
       aria-label="Council view mode"
       style={{
@@ -168,7 +171,9 @@ function ViewToggle({
       {(['tabs', 'compare'] as ViewMode[]).map((m) => (
         <button
           key={m}
+          type="button"
           role="tab"
+          className="council-view-btn"
           aria-selected={mode === m}
           onClick={() => onChange(m)}
           style={{
@@ -202,19 +207,23 @@ function ViewToggle({
 function VariantCard({
   model,
   rank,
+  avgRank,
   content,
   thinking,
   isDesktopShell = false,
 }: {
   model: string;
   rank: number | null;
+  avgRank?: number | null;
   content: string;
   thinking?: string | null;
   isDesktopShell?: boolean;
 }) {
   const isFavorite = rank === 1;
+  const formattedAvg = typeof avgRank === 'number' && Number.isFinite(avgRank) ? avgRank.toFixed(1) : null;
   return (
     <div
+      className={`council-card${isFavorite ? ' council-card--favored' : ''}`}
       style={{
         position: 'relative',
         background: isDesktopShell
@@ -239,6 +248,7 @@ function VariantCard({
       }}
     >
       <div
+        className="council-card-head"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -248,6 +258,7 @@ function VariantCard({
       >
         <RankBadge rank={rank} isDesktopShell={isDesktopShell} />
         <span
+          className="council-card-model"
           style={{
             fontFamily: 'var(--font-mono)',
             fontSize: isDesktopShell ? 11 : 9,
@@ -259,20 +270,26 @@ function VariantCard({
         >
           {model}
         </span>
-        {isFavorite && (
+        {(isFavorite || (isDesktopShell && formattedAvg)) && (
           <span
-            aria-hidden="true"
+            className="council-card-metric"
+            aria-label={formattedAvg ? `Average rank ${formattedAvg}` : undefined}
+            aria-hidden={formattedAvg ? undefined : true}
             style={{
               marginLeft: 'auto',
               fontFamily: isDesktopShell ? 'var(--font-ui)' : 'var(--font-mono)',
+              fontVariantNumeric: 'tabular-nums',
               fontSize: isDesktopShell ? 11 : 8,
               letterSpacing: isDesktopShell ? '0' : '0.18em',
               color: 'var(--text-ghost)',
               textTransform: isDesktopShell ? 'none' : 'uppercase',
-              opacity: 0.7,
+              opacity: isDesktopShell ? 1 : 0.7,
+              textAlign: 'right',
             }}
           >
-            · favored
+            {isDesktopShell
+              ? [isFavorite ? 'Favored' : null, formattedAvg ? `Avg ${formattedAvg}` : null].filter(Boolean).join(' · ')
+              : '· favored'}
           </span>
         )}
       </div>
@@ -430,6 +447,7 @@ function CharacterDraftCard({
 }) {
   return (
     <div
+      className="council-card council-card--character"
       style={{
         position: 'relative',
         background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'rgba(220,219,216,0.012)',
@@ -542,6 +560,7 @@ function CouncilVoiceGrid({
   return (
     <div
       data-testid={testId}
+      className="council-voice-grid"
       style={{
         ...councilVoiceGridWidthStyle,
         ...councilVoiceGridStyle,
@@ -564,6 +583,7 @@ function CritiqueRow({
   const drift = critique.voice_drift_detected;
   return (
     <div
+      className="council-critique"
       style={{
         marginTop: 14,
         padding: '12px 16px 14px',
@@ -687,8 +707,10 @@ function CouncilV2Panel({ trace, isDesktopShell }: { trace: CouncilTrace; isDesk
   const subtitle = `${drafts.length} ${drafts.length === 1 ? 'voice' : 'voices'}`;
 
   return (
-    <div style={{ marginTop: 10 }}>
+    <div className="council-panel council-panel--v2" style={{ marginTop: 10 }}>
       <button
+        type="button"
+        className="council-disclosure"
         onClick={() => setExpanded(!expanded)}
         style={{
           display: 'inline-flex',
@@ -780,9 +802,12 @@ function CouncilV2Panel({ trace, isDesktopShell }: { trace: CouncilTrace; isDesk
             {proposers.length > 0 && crosstalk.length > 0 && (
               <div
                 data-testid="council-first-drafts-lane"
+                className="council-first-drafts-lane"
                 style={{ marginTop: 14, ...councilVoiceGridWidthStyle }}
               >
                 <button
+                  type="button"
+                  className="council-subtoggle"
                   onClick={() => setShowProposers(!showProposers)}
                   style={{
                     display: 'inline-flex',
@@ -884,6 +909,12 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
     return map;
   }, [aggregate]);
 
+  const avgRankByModel = useMemo(() => {
+    const map = new Map<string, number>();
+    aggregate.forEach((a) => map.set(a.model, a.avg_rank));
+    return map;
+  }, [aggregate]);
+
   const ordered = useMemo(() => {
     return [...variants].sort((a, b) => {
       const ra = rankByModel.get(a.model) ?? 999;
@@ -900,10 +931,29 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
     ? `${variants.length} voices · ranked`
     : `${variants.length} responses`;
 
+  const handleModelTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (ordered.length < 2) return;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveTab((prev) => (prev + 1) % ordered.length);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveTab((prev) => (prev - 1 + ordered.length) % ordered.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveTab(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveTab(ordered.length - 1);
+    }
+  };
+
   return (
-    <div style={{ marginTop: 10 }}>
+    <div className="council-panel council-panel--legacy" style={{ marginTop: 10 }}>
       {/* Disclosure header — distinctive COUNCIL eyebrow + meta in one row */}
       <button
+        type="button"
+        className="council-disclosure"
         onClick={() => setExpanded(!expanded)}
         style={{
           display: 'inline-flex',
@@ -976,6 +1026,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
           <div style={{ paddingTop: 12 }}>
             {/* Toolbar: view toggle + show-ranking sub-toggle */}
             <div
+              className="council-toolbar"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -990,6 +1041,9 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
               <ViewToggle mode={mode} onChange={setMode} isDesktopShell={isDesktopShell} />
               {hasRankings && (
                 <button
+                  type="button"
+                  className="council-subtoggle"
+                  aria-expanded={showRanking}
                   onClick={() => setShowRanking(!showRanking)}
                   style={{
                     background: 'none',
@@ -1014,6 +1068,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
             {/* Optional ranking strip */}
             {hasRankings && showRanking && (
               <div
+                className="council-ranking"
                 style={{
                   marginBottom: 14,
                   padding: '12px 16px 14px',
@@ -1079,8 +1134,10 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
             {mode === 'tabs' && (
               <>
                 <div
+                  className="council-tablist"
                   role="tablist"
                   aria-label="Model voices"
+                  onKeyDown={handleModelTabKeyDown}
                   style={{
                     display: 'flex',
                     flexWrap: 'wrap',
@@ -1095,8 +1152,11 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                     return (
                       <button
                         key={`${v.model}-${i}`}
+                        type="button"
                         role="tab"
+                        className={`council-tab${isActive ? ' is-active' : ''}`}
                         aria-selected={isActive}
+                        tabIndex={isActive ? 0 : -1}
                         onClick={() => setActiveTab(i)}
                         style={{
                           display: 'inline-flex',
@@ -1153,13 +1213,16 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                   })}
                 </div>
                 {ordered[activeTab] && (
-                  <VariantCard
-                    model={ordered[activeTab].model}
-                    rank={rankByModel.get(ordered[activeTab].model) ?? null}
-                    content={ordered[activeTab].content}
-                    thinking={ordered[activeTab].thinking}
-                    isDesktopShell={isDesktopShell}
-                  />
+                  <div role="tabpanel" className="council-tabpanel">
+                    <VariantCard
+                      model={ordered[activeTab].model}
+                      rank={rankByModel.get(ordered[activeTab].model) ?? null}
+                      avgRank={avgRankByModel.get(ordered[activeTab].model) ?? null}
+                      content={ordered[activeTab].content}
+                      thinking={ordered[activeTab].thinking}
+                      isDesktopShell={isDesktopShell}
+                    />
+                  </div>
                 )}
               </>
             )}
@@ -1181,6 +1244,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
               const shift = `min(48px, ${ext})`;
               return (
               <div
+                className="council-compare-grid"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: `repeat(auto-fit, minmax(280px, 1fr))`,
@@ -1194,6 +1258,7 @@ function CouncilLegacyPanel({ trace, isDesktopShell }: Props & { isDesktopShell:
                     key={`${v.model}-${i}`}
                     model={v.model}
                     rank={rankByModel.get(v.model) ?? null}
+                    avgRank={avgRankByModel.get(v.model) ?? null}
                     content={v.content}
                     thinking={v.thinking}
                     isDesktopShell={isDesktopShell}

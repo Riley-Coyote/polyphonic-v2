@@ -142,6 +142,7 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
                   onClick={() => setWrap((v) => !v)}
                   title={wrap ? 'Disable word wrap' : 'Word wrap'}
                   aria-label="Toggle word wrap"
+                  aria-pressed={wrap}
                 >
                   <WrapText size={13} />
                 </button>
@@ -166,13 +167,13 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
               </button>
               <button
                 type="button"
-                className="code-icon-btn code-copy"
+                className={`code-icon-btn code-copy${copied ? ' is-copied' : ''}`}
                 onClick={copy}
                 title={copied ? 'Copied' : 'Copy'}
-                aria-label="Copy"
+                aria-label={copied ? 'Copied' : 'Copy'}
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />}
-                <span className="code-copy-label">{copied ? 'copied' : 'copy'}</span>
+                <span className="code-copy-label">{copied ? 'Copied' : 'Copy'}</span>
               </button>
             </>
           )}
@@ -206,6 +207,7 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
         className="code-fullscreen-overlay"
         role="dialog"
         aria-modal="true"
+        aria-label={`${headerLabel} code`}
         onClick={(e) => { if (e.target === e.currentTarget) setFullscreen(false); }}
       >
         <div ref={fullscreenRef} className="code-fullscreen-shell" tabIndex={-1}>
@@ -213,7 +215,7 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
             <div className="code-block-title">
               <span className="code-block-dot" aria-hidden />
               <span className="code-block-lang">{headerLabel}</span>
-              <span className="code-block-lang" style={{ opacity: 0.5, marginLeft: 8 }}>· {lineCount} lines</span>
+              <span className="code-block-lang code-block-meta" style={{ opacity: 0.5, marginLeft: 8 }}>· {lineCount} lines</span>
             </div>
             <div className="code-block-actions">
               {!isArt && (
@@ -223,6 +225,7 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
                   onClick={() => setWrap((v) => !v)}
                   title={wrap ? 'Disable word wrap' : 'Word wrap'}
                   aria-label="Toggle word wrap"
+                  aria-pressed={wrap}
                 >
                   <WrapText size={13} />
                 </button>
@@ -230,9 +233,9 @@ export default function CodeBlock({ lang, source, streaming = false }: Props) {
               <button type="button" className="code-icon-btn" onClick={download} title="Download" aria-label="Download">
                 <Download size={13} />
               </button>
-              <button type="button" className="code-icon-btn code-copy" onClick={copy} title={copied ? 'Copied' : 'Copy'} aria-label="Copy">
+              <button type="button" className={`code-icon-btn code-copy${copied ? ' is-copied' : ''}`} onClick={copy} title={copied ? 'Copied' : 'Copy'} aria-label={copied ? 'Copied' : 'Copy'}>
                 {copied ? <Check size={13} /> : <Copy size={13} />}
-                <span className="code-copy-label">{copied ? 'copied' : 'copy'}</span>
+                <span className="code-copy-label">{copied ? 'Copied' : 'Copy'}</span>
               </button>
               <button ref={fullscreenCloseRef} type="button" className="code-icon-btn" onClick={closeFullscreen} title="Close (Esc)" aria-label="Close fullscreen">
                 <X size={13} />

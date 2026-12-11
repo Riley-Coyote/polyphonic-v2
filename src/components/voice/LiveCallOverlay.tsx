@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConversationProvider, useConversation } from '@elevenlabs/react';
+import { Mic, MicOff, PhoneOff, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 interface Props {
   open: boolean;
@@ -15,13 +18,17 @@ interface TranscriptLine {
 }
 
 function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string | null; onClose: () => void }) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [muted, setMuted] = useState(false);
   const transcriptRef = useRef<TranscriptLine[]>([]);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
   const startedRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const endButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const conversation = useConversation();
+  const conversation = useConversation({ micMuted: muted });
 
   const handleStart = useCallback(async () => {
     setError(null);
@@ -53,6 +60,17 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
     onClose();
   }, [conversation, onClose]);
 
+  const handleEscape = useCallback(() => {
+    void handleEnd();
+  }, [handleEnd]);
+
+  useDialogFocus({
+    active: true,
+    containerRef: dialogRef,
+    initialFocusRef: endButtonRef,
+    onEscape: handleEscape,
+  });
+
   useEffect(() => {
     if (!startedRef.current) {
       startedRef.current = true;
@@ -64,9 +82,132 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
 
   const status = conversation.status;
   const isSpeaking = conversation.isSpeaking;
+  const isMuted = muted || conversation.isMuted;
+
+  const voiceState = error
+    ? 'error'
+    : connecting
+      ? 'connecting'
+      : status === 'connected'
+        ? (isSpeaking ? 'speaking' : isMuted ? 'muted' : 'listening')
+        : 'idle';
+
+  const statusLabel = error
+    ? 'Connection error'
+    : connecting
+      ? 'Connecting…'
+      : status === 'connected'
+        ? (isSpeaking ? 'Speaking' : isMuted ? 'Muted' : 'Listening')
+        : 'Ready';
+
+  if (isDesktopShell) {
+    return (
+      <div
+        ref={dialogRef}
+        className="poly-voice-overlay"
+        data-state={voiceState}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Live voice call"
+        tabIndex={-1}
+      >
+        <header className="poly-voice-header">
+          <span className="poly-voice-eyebrow">Live voice</span>
+          <button
+            type="button"
+            className="poly-voice-close"
+            onClick={() => void handleEnd()}
+            aria-label="Close voice call"
+            title="Close (Esc)"
+          >
+            <X size={16} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="poly-voice-stage">
+          <div className="poly-voice-presence" data-state={voiceState} aria-hidden="true">
+            <span className="poly-voice-ring poly-voice-ring--outer" />
+            <span className="poly-voice-ring poly-voice-ring--inner" />
+            <span className="poly-voice-core" />
+          </div>
+
+          <div className="poly-voice-status" role="status" aria-live="polite">
+            {statusLabel}
+          </div>
+
+          {error ? (
+            <div className="poly-voice-error" role="alert">
+              {error}
+            </div>
+          ) : null}
+
+          {transcript.length > 0 ? (
+            <div className="poly-voice-transcript" aria-live="polite">
+              {transcript.map((line, i) => (
+                <div
+                  key={`${line.ts}-${i}`}
+                  className={`poly-voice-line poly-voice-line--${line.role}`}
+                >
+                  <span className="poly-voice-speaker">
+                    {line.role === 'user' ? 'You' : 'Luca'}
+                  </span>
+                  <span className="poly-voice-text">{line.text}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="poly-voice-controls">
+          <div className="poly-voice-control-wrap">
+            <button
+              type="button"
+              className="poly-voice-btn poly-voice-btn--mute"
+              aria-pressed={isMuted}
+              aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+              onClick={() => setMuted((prev) => !prev)}
+            >
+              {isMuted ? (
+                <MicOff size={20} strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Mic size={20} strokeWidth={1.75} aria-hidden="true" />
+              )}
+            </button>
+            <span className="poly-voice-control-label" aria-hidden="true">
+              {isMuted ? 'Unmute' : 'Mute'}
+            </span>
+          </div>
+
+          <div className="poly-voice-control-wrap">
+            <button
+              ref={endButtonRef}
+              type="button"
+              className="poly-voice-btn poly-voice-btn--end"
+              aria-label="End call"
+              onClick={() => void handleEnd()}
+            >
+              <PhoneOff size={20} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <span className="poly-voice-control-label" aria-hidden="true">
+              End call
+            </span>
+          </div>
+        </footer>
+
+        {/* Hidden hook to capture transcript via onMessage callbacks */}
+        <TranscriptCapture
+          onLine={(line) => {
+            transcriptRef.current = [...transcriptRef.current, line];
+            setTranscript(transcriptRef.current);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Live voice call"
@@ -134,6 +275,7 @@ function LiveCallInner({ agentIdOverride, onClose }: { agentIdOverride?: string 
         </div>
 
         <button
+          ref={endButtonRef}
           type="button"
           onClick={() => void handleEnd()}
           style={{

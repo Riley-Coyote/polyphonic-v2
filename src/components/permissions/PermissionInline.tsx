@@ -42,9 +42,18 @@ export default function PermissionInline({ agent, title, body, details, status =
           <>
             <label
               className={`perm-inline-remember${remember ? ' checked' : ''}`}
+              role="checkbox"
+              aria-checked={remember}
+              tabIndex={0}
               onClick={(e) => {
                 e.preventDefault();
                 setRemember((r) => !r);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === ' ' || e.key === 'Enter') {
+                  e.preventDefault();
+                  setRemember((r) => !r);
+                }
               }}
             >
               <span className="checkbox" aria-hidden="true" />

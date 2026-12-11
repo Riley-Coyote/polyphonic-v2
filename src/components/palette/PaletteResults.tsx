@@ -4,13 +4,14 @@ import type { PaletteResult, Glyph } from '@/stores/paletteStore';
 interface Props {
   groups: { label: string; items: PaletteResult[] }[];
   highlightedId: string | null;
+  query?: string;
   onHover: (id: string) => void;
   onActivate: (r: PaletteResult) => void;
 }
 
 function renderGlyph(g: Glyph | undefined) {
   return (
-    <svg className="palette-glyph" data-glyph={g} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+    <svg className="palette-glyph" data-glyph={g} aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
       {g === 'thread' && <path d="M3 4h10v6H6l-3 2V4z" />}
       {g === 'memory' && (<><circle cx="8" cy="8" r="2" /><circle cx="3" cy="4.5" r="1" /><circle cx="13" cy="4.5" r="1" /><path d="M6.5 7L4 5M9.5 7l2.5-2" /></>)}
       {g === 'file' && <path d="M4 2h6l3 3v9H4V2z" />}
@@ -34,16 +35,35 @@ function renderTitleWithMatches(title: string, matches: [number, number][] | und
   return out;
 }
 
-export default function PaletteResults({ groups, highlightedId, onHover, onActivate }: Props) {
+export default function PaletteResults({ groups, highlightedId, query, onHover, onActivate }: Props) {
+  const visibleGroups = groups.filter((g) => g.items.length > 0);
+  if (visibleGroups.length === 0) {
+    const trimmed = query?.trim();
+    return (
+      <div className="palette-body palette-body--empty" role="status" aria-live="polite">
+        <div className="palette-empty">
+          <div className="palette-empty-title">
+            {trimmed ? `No results for “${trimmed}”` : 'No results'}
+          </div>
+          <div className="palette-empty-sub">
+            Try a different term or switch scope.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="palette-body">
-      {groups.map((g) => (
-        <div key={g.label}>
+    <div className="palette-body" role="listbox" aria-label="Search results">
+      {visibleGroups.map((g) => (
+        <div key={g.label} className="palette-group">
           <div className="palette-group-label">{g.label}</div>
           {g.items.map((r) => (
             <button
               key={r.id}
               type="button"
+              role="option"
+              aria-selected={r.id === highlightedId}
               className="palette-item"
               data-highlighted={r.id === highlightedId ? 'true' : undefined}
               data-glyph={r.glyph}

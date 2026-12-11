@@ -6,14 +6,16 @@ interface Props {
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export default function BrowserActionLog({ actions }: Props) {
   if (actions.length === 0) {
     return (
       <div className="bc-log">
-        <div className="bc-log-row" style={{ color: 'var(--text-ghost)', fontSize: 11 }}>
+        <div className="bc-log-row bc-log-row--empty" style={{ color: 'var(--text-ghost)', fontSize: 11 }}>
           <span />
           <span />
           <span>Awaiting actions…</span>
