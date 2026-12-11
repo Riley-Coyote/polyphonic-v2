@@ -1,7 +1,7 @@
 {
   "name": "Polyphonic",
   "short_name": "Polyphonic",
-  "description": "A private AI workspace for continuous conversation, memory, and agent collaboration.",
+  "description": "Minds you raise, not tools you use. A private place for lasting conversation and memory.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,6 +12,18 @@
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
