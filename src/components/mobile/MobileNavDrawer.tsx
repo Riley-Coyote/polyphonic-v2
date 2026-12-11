@@ -594,7 +594,7 @@ export default function MobileNavDrawer() {
               <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Files</span>
             </button>
-            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/link-imessage')}>
+            <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/imessage')}>
               <span className="luca-rail-face"><MessageSquareText size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">iMessage</span>
             </button>

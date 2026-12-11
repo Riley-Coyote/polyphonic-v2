@@ -9,6 +9,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import '@/styles/shell-public.css';
 import { supabase } from '@/integrations/supabase/client';
 import { isAnonymousUser } from '@/lib/accessTier';
+import { imessageHomeUrl, imessageWebUrl } from '@/lib/imessageBilling';
 import {
   formatIMessageLinkCode,
   IMESSAGE_LINK_CODE_PATTERN,
@@ -162,10 +163,16 @@ export default function LinkIMessagePage() {
                     );
                   })}
                 </ul>
-                <div className="consent-actions">
-                  <Link to="/chat" className="consent-allow">
-                    Open in Polyphonic <ArrowRight size={14} aria-hidden="true" />
+                <div className="consent-actions flex-col items-center gap-2">
+                  <Link to={imessageWebUrl()} className="consent-allow">
+                    Open iMessage in Polyphonic <ArrowRight size={14} aria-hidden="true" />
                   </Link>
+                  <Link to="/chat" className="consent-quiet underline">
+                    Start chatting
+                  </Link>
+                  <a href={imessageHomeUrl('keys')} className="consent-quiet underline">
+                    Open standalone mobile Home
+                  </a>
                 </div>
               </>
             ) : !code ? (
@@ -173,8 +180,13 @@ export default function LinkIMessagePage() {
                 <AuthCardEyebrow>iMessage · Account link</AuthCardEyebrow>
                 <AuthCardTitle>Start over iMessage.</AuthCardTitle>
                 <AuthCardSubtitle>
-                  Text 'link' to a mind over iMessage. They will reply with a one-time code and a link back to this page.
+                  Text 'link' to Polyphonic in Messages — or generate a one-time code under Keys in iMessage Home — then tap the link back here or enter the code in your iMessage hub.
                 </AuthCardSubtitle>
+                <div className="consent-actions">
+                  <Link to={imessageWebUrl()} className="consent-allow">
+                    Open iMessage hub <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
               </>
             ) : (
               <>

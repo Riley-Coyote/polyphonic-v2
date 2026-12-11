@@ -39,6 +39,7 @@ export function fallbackTitleForRoute(
   if (pathname === '/settings/public-profile') return { parent: 'Settings', title: 'Public profile' };
   if (pathname.startsWith('/profile/identity')) return { parent: 'Agents', title: 'Identity' };
   if (pathname.startsWith('/profile/revisions')) return { parent: 'Agents', title: 'Revisions' };
+  if (pathname.startsWith('/imessage')) return { title: 'iMessage' };
   if (pathname.startsWith('/agents') || pathname.startsWith('/settings/agents')) {
     return { title: 'Agents' };
   }

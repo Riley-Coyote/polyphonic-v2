@@ -8,6 +8,7 @@ import { CodeBlock } from '@/components/settings/CodeBlock';
 import { ConfirmDialog } from '@/components/settings/FormControls';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { IMESSAGE_HOME_URL, IMESSAGE_WEB_ROUTE } from '@/lib/imessageBilling';
 import {
   CONNECTOR_URL,
   deleteGrant,
@@ -179,16 +180,27 @@ export function ConnectedAppsView({
         <Section
           number="01"
           name="iMessage"
-          title="Link iMessage minds"
-          desc="Text “link” to Polyphonic on iMessage to get a one-time code, then connect Anima, Luca, and your forged minds to this web account."
+          title="iMessage"
+          desc="View your saved iMessage library, routines, minds, and keys right inside Polyphonic — or text “home” on your phone anytime."
         >
-          <Link
-            to="/link-imessage"
-            className="luca-place-cta"
-            style={{ marginLeft: 0, textDecoration: 'none' }}
-          >
-            Link an iMessage code
-          </Link>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <Link
+              to={IMESSAGE_WEB_ROUTE}
+              className="luca-place-cta"
+              style={{ marginLeft: 0, textDecoration: 'none' }}
+            >
+              Open iMessage
+            </Link>
+            <a
+              href={IMESSAGE_HOME_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="set-btn compact"
+              style={{ textDecoration: 'none' }}
+            >
+              Mobile Home ↗
+            </a>
+          </div>
         </Section>
 
         <Section
