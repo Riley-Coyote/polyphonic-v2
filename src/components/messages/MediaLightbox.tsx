@@ -39,6 +39,8 @@ export interface MediaLightboxItem {
   agentName?: string;
   durationHint?: number;
   storagePath?: string;
+  canEdit?: boolean;
+  onEdit?: (instruction: string) => void;
 }
 
 export interface MediaLightboxProps {
@@ -341,6 +343,15 @@ function DesktopMediaLightbox({
   zoomRef.current = zoom;
   panRef.current = pan;
 
+  const isItemEditable = useCallback(
+    (entry: MediaLightboxItem | undefined): boolean => {
+      if (!entry || entry.kind !== 'image') return false;
+      if (entry.canEdit === false) return false;
+      return Boolean(entry.onEdit || onEditItem || onEditWithPrompt);
+    },
+    [onEditItem, onEditWithPrompt],
+  );
+
   useEffect(() => {
     const opening = open && !wasOpenRef.current;
     wasOpenRef.current = open;
@@ -351,7 +362,7 @@ function DesktopMediaLightbox({
       setPan({ x: 0, y: 0 });
       setDragging(false);
       setInfoOpen(initialInfoOpen);
-      setEditOpen(initialEditOpen);
+      setEditOpen(initialEditOpen && isItemEditable(list[safeInitial]));
       setPrompt('');
       setCopiedLink(false);
       setCopiedPrompt(false);
@@ -359,7 +370,7 @@ function DesktopMediaLightbox({
         dialogRef.current?.focus({ preventScroll: true });
       });
     }
-  }, [open, safeInitial, initialInfoOpen, initialEditOpen]);
+  }, [open, safeInitial, initialInfoOpen, initialEditOpen, isItemEditable, list]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -381,7 +392,11 @@ function DesktopMediaLightbox({
   const item = list[currentIndex];
   const itemKey = item.id || `${currentIndex}:${item.src}`;
   const isZoomable = item.kind === 'image' || item.kind === 'svg';
-  const canEdit = item.kind === 'image' && Boolean(onEditItem || onEditWithPrompt);
+  const canEdit = isItemEditable(item);
+
+  useEffect(() => {
+    if (editOpen && !canEdit) setEditOpen(false);
+  }, [editOpen, canEdit]);
 
   const dims = item.width && item.height
     ? { width: item.width, height: item.height }
@@ -441,14 +456,14 @@ function DesktopMediaLightbox({
     setDragging(false);
     setCopiedLink(false);
     setCopiedPrompt(false);
-    if (list[clamped]?.kind !== 'image') setEditOpen(false);
+    if (!isItemEditable(list[clamped])) setEditOpen(false);
     onIndexChange?.(clamped);
     thumbRefs.current[clamped]?.scrollIntoView?.({
       block: 'nearest',
       inline: 'center',
       behavior: 'smooth',
     });
-  }, [currentIndex, list, onIndexChange]);
+  }, [currentIndex, isItemEditable, list, onIndexChange]);
 
   // Smooth wheel & trackpad-pinch zooming attached non-passively so the page stays steady.
   useEffect(() => {
@@ -585,7 +600,8 @@ function DesktopMediaLightbox({
     e.preventDefault();
     const trimmed = prompt.trim();
     if (!trimmed || !canEdit) return;
-    if (onEditItem) onEditItem(item, trimmed);
+    if (item.onEdit) item.onEdit(trimmed);
+    else if (onEditItem) onEditItem(item, trimmed);
     else onEditWithPrompt?.(trimmed);
     setPrompt('');
     setEditOpen(false);

@@ -77,6 +77,33 @@ describe('Desktop shell media gallery, lightbox, generating card, and players', 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('shows Edit only on editable slides in a mixed gallery and collapses the edit input on step', () => {
+    const onEditItem = vi.fn();
+    const mixed: MediaLightboxItem[] = [
+      { ...sampleImages(1)[0], id: 'editable-1', title: 'Generated study', alt: 'Generated study', storagePath: 'generated/study-1.png' },
+      { ...sampleImages(2)[1], id: 'readonly-2', title: 'Uploaded snapshot', alt: 'Uploaded snapshot' },
+    ];
+    render(<MediaGalleryGrid items={mixed} onEditItem={onEditItem} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Generated study' }));
+    const dialog = screen.getByRole('dialog');
+    const editBtn = within(dialog).getByRole('button', { name: 'Edit' });
+    expect(editBtn).toBeInTheDocument();
+
+    fireEvent.click(editBtn);
+    expect(within(dialog).getByLabelText('Describe the change')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Next item' }));
+    expect(within(dialog).getByText(/2 of 2/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Describe the change')).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Previous item' }));
+    expect(within(dialog).getByText(/1 of 2/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Describe the change')).not.toBeInTheDocument();
+  });
+
   it('renders MediaGeneratingCard active details and invokes onRetry on error', () => {
     const onRetry = vi.fn();
     const { rerender } = render(

@@ -189,6 +189,17 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
 export function MediaGalleryGrid({ items, onEditItem, className }: MediaGalleryGridProps) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxVideoTime, setLightboxVideoTime] = useState(0);
+  const lightboxItems = useMemo<MediaLightboxItem[]>(
+    () =>
+      items.map((item) => ({
+        ...item,
+        canEdit:
+          item.canEdit === false
+            ? false
+            : Boolean(item.kind === 'image' && (item.onEdit || (item.storagePath && onEditItem))),
+      })),
+    [items, onEditItem],
+  );
 
   const count = items.length;
   if (count === 0) return null;
@@ -236,7 +247,7 @@ export function MediaGalleryGrid({ items, onEditItem, className }: MediaGalleryG
       <MediaLightbox
         open={lightboxIndex !== null}
         onClose={() => setLightboxIndex(null)}
-        items={items}
+        items={lightboxItems}
         initialIndex={lightboxIndex ?? 0}
         initialTime={lightboxVideoTime}
         onEditItem={onEditItem}

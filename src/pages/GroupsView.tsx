@@ -3,13 +3,18 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowUp,
+  AtSign,
   Bell,
   BellOff,
   Bot,
   Brain,
+  Camera,
   Check,
   Columns2,
   Copy,
+  FileUp,
+  ImagePlus,
   Link as LinkIcon,
   LogOut,
   MessageSquarePlus,
@@ -21,15 +26,47 @@ import {
   RotateCcw,
   Send,
   Shield,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
+import '@/styles/shell-groups.css';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import type { Attachment } from '@/stores/attachmentStore';
+import { useAgentSkills } from '@/hooks/useAgentSkills';
+import { useIsMobile } from '@/hooks/use-mobile';
+import {
+  ComposerTokenPalette,
+  ComposerTokenTray,
+  buildPaletteEntries,
+  paletteOptionId,
+  type ComposerPaletteEntry,
+} from '@/components/composer/ComposerTokenPalette';
+import {
+  BUILT_IN_SLASH_COMMANDS,
+  buildPromptWithTokens,
+  detectComposerTrigger,
+  replaceTriggerRange,
+  type ComposerAttachedToken,
+  type ComposerMentionAgent,
+  type ComposerSkillItem,
+  type ComposerSlashCommand,
+} from '@/lib/composerTokens';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import AttachmentChip from '@/components/attachments/AttachmentChip';
+import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverlay';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
 import AttachmentSourceControl from '@/components/attachments/AttachmentSourceControl';
 import { cancelChatAttachment, retryChatAttachment, uploadChatAttachment } from '@/lib/attachmentApi';
@@ -37,6 +74,7 @@ import { CHAT_ATTACHMENT_ACCEPT, MAX_CHAT_ATTACHMENTS, MAX_CHAT_ATTACHMENT_BYTES
 import { isCanonicalAttachment, type AttachmentDescriptor, type AttachmentStatus } from '@/types/attachments';
 import {
   groupAgentDisplayLabel,
+  groupAgentMentionKey,
   groupMemberDisplayName,
   shouldShowGroupJobUnderMessage,
   type GroupAgentJob,
@@ -46,6 +84,47 @@ import {
 } from '@/lib/groupRooms';
 
 type RightPanel = 'members' | 'agents' | 'memory' | 'settings';
+
+const PANEL_LABELS: Record<RightPanel, string> = {
+  members: 'Members',
+  agents: 'Agents',
+  memory: 'Memory',
+  settings: 'Settings',
+};
+
+const GROUP_SLASH_COMMAND_IDS = new Set(['image', 'edit', 'search', 'remember', 'details', 'clear']);
+
+const GROUP_SLASH_COMMANDS: readonly ComposerSlashCommand[] = BUILT_IN_SLASH_COMMANDS
+  .filter((cmd) => GROUP_SLASH_COMMAND_IDS.has(cmd.id))
+  .map((cmd) => (
+    cmd.id === 'details'
+      ? { ...cmd, description: 'Toggle room details', shortcut: undefined }
+      : cmd
+  ));
+
+const EMPTY_MEMBERS: GroupRoomMember[] = [];
+const EMPTY_AGENTS: GroupRoomAgent[] = [];
+const EMPTY_MESSAGES: GroupMessage[] = [];
+const EMPTY_JOBS: GroupAgentJob[] = [];
+
+function capitalizeLabel(value: string): string {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+}
+
+function toChipAttachment(item: GroupPendingAttachment): Attachment {
+  return {
+    id: item.localId,
+    name: item.file.name,
+    size: item.file.size,
+    mime: item.file.type || item.descriptor?.mimeType || 'application/octet-stream',
+    status: item.status,
+    file: item.file,
+    url: item.descriptor?.preview?.url ?? undefined,
+    error: item.error,
+    progress: item.progress,
+    descriptor: item.descriptor,
+  };
+}
 
 interface GroupPendingAttachment {
   localId: string;
@@ -93,8 +172,16 @@ export default function GroupsView() {
     clearError,
   } = useGroupRoomStore();
 
+  const isDesktopShell = useShellVersionStore((s) => s.version !== 'classic');
+  const isMobile = useIsMobile();
+
   const [newRoomTitle, setNewRoomTitle] = useState('');
   const [composer, setComposer] = useState('');
+  const [composerCaret, setComposerCaret] = useState(0);
+  const [composerMultiline, setComposerMultiline] = useState(false);
+  const [attachedTokens, setAttachedTokens] = useState<ComposerAttachedToken[]>([]);
+  const [paletteDismissedAt, setPaletteDismissedAt] = useState<number | null>(null);
+  const [paletteIndex, setPaletteIndex] = useState(0);
   const [pendingAttachments, setPendingAttachments] = useState<GroupPendingAttachment[]>([]);
   const [sending, setSending] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -107,15 +194,18 @@ export default function GroupsView() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingTriggerFocusRef = useRef<number | null>(null);
+  const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadBatchIdRef = useRef(crypto.randomUUID());
 
-  const members = roomId ? (membersByRoom[roomId] ?? []) : [];
-  const roomAgents = roomId ? (agentsByRoom[roomId] ?? []) : [];
-  const messages = roomId ? (messagesByRoom[roomId] ?? []) : [];
-  const jobs = roomId ? (jobsByRoom[roomId] ?? []) : [];
+  const members = roomId ? (membersByRoom[roomId] ?? EMPTY_MEMBERS) : EMPTY_MEMBERS;
+  const roomAgents = roomId ? (agentsByRoom[roomId] ?? EMPTY_AGENTS) : EMPTY_AGENTS;
+  const messages = roomId ? (messagesByRoom[roomId] ?? EMPTY_MESSAGES) : EMPTY_MESSAGES;
+  const jobs = roomId ? (jobsByRoom[roomId] ?? EMPTY_JOBS) : EMPTY_JOBS;
   const memoryCandidates = roomId ? (memoryByRoom[roomId] ?? []) : [];
   const room = roomId ? rooms.find((item) => item.id === roomId) ?? null : null;
   const selfMember = user && roomId ? members.find((member) => member.user_id === user.id) : null;
@@ -161,8 +251,30 @@ export default function GroupsView() {
     });
     setFileError(null);
     setAttachmentMenuOpen(false);
+    setAttachedTokens([]);
+    setPaletteDismissedAt(null);
+    setComposerCaret(0);
+    setComposerMultiline(false);
+    setDraggingFiles(false);
+    dragDepthRef.current = 0;
     uploadBatchIdRef.current = crypto.randomUUID();
   }, [roomId]);
+
+  const resetDragState = useCallback(() => {
+    dragDepthRef.current = 0;
+    setDraggingFiles(false);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('dragend', resetDragState);
+    window.addEventListener('drop', resetDragState);
+    window.addEventListener('blur', resetDragState);
+    return () => {
+      window.removeEventListener('dragend', resetDragState);
+      window.removeEventListener('drop', resetDragState);
+      window.removeEventListener('blur', resetDragState);
+    };
+  }, [resetDragState]);
 
   useEffect(() => {
     if (!roomId || !user) return;
@@ -294,7 +406,10 @@ export default function GroupsView() {
 
   const handleSend = async () => {
     if (!roomId) return;
-    const content = composer.trim();
+    const rawComposer = composer;
+    const sentTokens = isDesktopShell ? attachedTokens : [];
+    const built = sentTokens.length > 0 ? buildPromptWithTokens(rawComposer, sentTokens) : rawComposer;
+    const content = built.trim();
     const descriptors = pendingAttachments.map((attachment) => attachment.descriptor);
     if ((!content && pendingAttachments.length === 0) || sending) return;
     if (descriptors.some((descriptor) => !descriptor || descriptor.status !== 'ready')) {
@@ -302,13 +417,32 @@ export default function GroupsView() {
       return;
     }
     setSending(true);
-    const message = await sendMessage(roomId, content, descriptors as AttachmentDescriptor[]);
-    setSending(false);
-    if (message) {
-      setComposer('');
-      setPendingAttachments([]);
-      setFileError(null);
-      uploadBatchIdRef.current = crypto.randomUUID();
+    setPaletteDismissedAt(null);
+    try {
+      const message = await sendMessage(roomId, content, descriptors as AttachmentDescriptor[]);
+      if (message) {
+        setComposer('');
+        setComposerCaret(0);
+        setComposerMultiline(false);
+        setAttachedTokens([]);
+        setPendingAttachments([]);
+        setFileError(null);
+        uploadBatchIdRef.current = crypto.randomUUID();
+        if (textareaRef.current) {
+          textareaRef.current.style.height = 'auto';
+          if (isDesktopShell && !isMobile) {
+            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+          }
+        }
+      } else {
+        setComposer(rawComposer);
+        if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+      }
+    } catch {
+      setComposer(rawComposer);
+      if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -329,13 +463,272 @@ export default function GroupsView() {
     await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
   };
 
-  const activeMembers = members.filter((member) => member.state === 'active');
-  const activeAgents = roomAgents.filter((agent) => agent.state === 'active');
+  const activeMembers = useMemo(() => members.filter((member) => member.state === 'active'), [members]);
+  const activeAgents = useMemo(() => roomAgents.filter((agent) => agent.state === 'active'), [roomAgents]);
   const muted = selfMember?.muted === true;
   const setLip = useShellStore((s) => s.setLip);
   const splitEnabled = useShellStore((s) => s.split.enabled);
   const toggleSplit = useShellStore((s) => s.toggleSplit);
   const [desktopSideOpen, setDesktopSideOpen] = useState(true);
+
+  const toggleRoomPanel = useCallback(() => {
+    if (isMobile) setMobilePanelOpen((v) => !v);
+    else setDesktopSideOpen((v) => !v);
+  }, [isMobile]);
+
+  const paletteListboxId = 'groups-composer-token-palette';
+  const paletteEnabled = isDesktopShell && Boolean(roomId);
+  const agentSkills = useAgentSkills(paletteEnabled);
+
+  const { mentionEntries, mentionTokenById } = useMemo(() => {
+    const runningAgents = new Set(
+      jobs
+        .filter((job) => job.status === 'queued' || job.status === 'running')
+        .map((job) => `${job.agent_owner_user_id}:${job.agent_id}`),
+    );
+    const slugCounts = new Map<string, number>();
+    activeAgents.forEach((agent) => {
+      slugCounts.set(agent.agent_id, (slugCounts.get(agent.agent_id) ?? 0) + 1);
+    });
+
+    const entries: ComposerMentionAgent[] = [];
+    const tokenMap = new Map<string, string>();
+
+    activeAgents.forEach((agent) => {
+      const id = (slugCounts.get(agent.agent_id) ?? 0) > 1
+        ? `${agent.agent_id}-${agent.owner_user_id.slice(0, 6)}`
+        : agent.agent_id;
+      const displayName = agent.display_name?.trim() || agent.agent_id;
+      const mentionKey = groupAgentMentionKey(agent);
+      const owner = membersByUser.get(agent.owner_user_id);
+      entries.push({
+        id,
+        name: displayName,
+        role: owner ? `Agent · ${groupMemberDisplayName(owner)}` : 'Agent',
+        model: mentionKey,
+        working: runningAgents.has(`${agent.owner_user_id}:${agent.agent_id}`),
+      });
+      tokenMap.set(id, /\s/.test(displayName) ? mentionKey : displayName);
+    });
+
+    activeMembers.forEach((member) => {
+      const id = `member:${member.user_id}`;
+      const displayName = groupMemberDisplayName(member).replace(/^@/, '');
+      const handle = member.display_snapshot?.handle?.trim().replace(/^@/, '') || '';
+      const roleLabel = capitalizeLabel(member.role);
+      entries.push({
+        id,
+        name: displayName,
+        role: member.user_id === user?.id ? `${roleLabel} · you` : roleLabel,
+        model: handle ? `@${handle}` : undefined,
+        working: onlineUserIds.has(member.user_id),
+      });
+      tokenMap.set(id, /\s/.test(displayName) && handle ? handle : displayName);
+    });
+
+    return { mentionEntries: entries, mentionTokenById: tokenMap };
+  }, [activeAgents, activeMembers, jobs, membersByUser, onlineUserIds, user?.id]);
+
+  const detectedTrigger = useMemo(
+    () => (paletteEnabled ? detectComposerTrigger(composer, composerCaret) : null),
+    [paletteEnabled, composer, composerCaret],
+  );
+
+  useEffect(() => {
+    if (paletteDismissedAt !== null && (!detectedTrigger || detectedTrigger.start !== paletteDismissedAt)) {
+      setPaletteDismissedAt(null);
+    }
+  }, [detectedTrigger, paletteDismissedAt]);
+
+  const activeTrigger = detectedTrigger && paletteDismissedAt !== detectedTrigger.start
+    ? detectedTrigger
+    : null;
+
+  const paletteEntries = useMemo(
+    () => (activeTrigger
+      ? buildPaletteEntries({
+          kind: activeTrigger.kind,
+          query: activeTrigger.query,
+          commands: GROUP_SLASH_COMMANDS,
+          skills: agentSkills,
+          agents: mentionEntries,
+          hasTokens: attachedTokens.length > 0,
+          hasThread: Boolean(roomId),
+        })
+      : []),
+    [activeTrigger, agentSkills, mentionEntries, attachedTokens.length, roomId],
+  );
+
+  const paletteOpen = activeTrigger !== null;
+  const safePaletteIndex = paletteEntries.length > 0
+    ? Math.min(paletteIndex, paletteEntries.length - 1)
+    : 0;
+
+  useEffect(() => {
+    setPaletteIndex(0);
+  }, [activeTrigger?.kind, activeTrigger?.query, activeTrigger?.start]);
+
+  const syncTextareaHeight = useCallback((node?: HTMLTextAreaElement | null) => {
+    const ta = node ?? textareaRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const nextHeight = Math.min(160, ta.scrollHeight);
+    ta.style.height = `${nextHeight}px`;
+    setComposerMultiline(nextHeight > 44 || ta.value.includes('\n'));
+  }, []);
+
+  const applyComposerWithCaret = useCallback((nextValue: string, nextCaret: number) => {
+    setComposer(nextValue);
+    setComposerCaret(nextCaret);
+    setPaletteDismissedAt(null);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(nextCaret, nextCaret);
+        syncTextareaHeight(ta);
+      }
+    });
+  }, [syncTextareaHeight]);
+
+  const appendUniqueToken = useCallback((token: ComposerAttachedToken) => {
+    setAttachedTokens((prev) => (prev.some((existing) => existing.id === token.id) ? prev : [...prev, token]));
+  }, []);
+
+  const handleRemoveToken = useCallback((id: string) => {
+    setAttachedTokens((prev) => prev.filter((token) => token.id !== id));
+  }, []);
+
+  const handleSelectSlashCommand = (cmd: ComposerSlashCommand) => {
+    if (!activeTrigger) return;
+    const replacement = cmd.mode === 'prefill' ? (cmd.prefill ?? '') : '';
+    const updated = replaceTriggerRange(composer, activeTrigger, replacement);
+    applyComposerWithCaret(updated.value, updated.caret);
+
+    if (cmd.mode === 'token') {
+      appendUniqueToken({
+        id: `command:${cmd.id}`,
+        kind: 'command',
+        label: cmd.label,
+        subtitle: cmd.hint,
+        value: cmd.id,
+      });
+      return;
+    }
+
+    if (cmd.mode === 'action') {
+      if (cmd.id === 'details') {
+        toggleRoomPanel();
+      } else if (cmd.id === 'clear') {
+        setAttachedTokens([]);
+      }
+    }
+  };
+
+  const handleSelectSkill = (skill: ComposerSkillItem) => {
+    if (!activeTrigger) return;
+    const updated = replaceTriggerRange(composer, activeTrigger, '');
+    applyComposerWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `skill:${skill.id}`,
+      kind: 'skill',
+      label: skill.name,
+      value: skill.name,
+      content: skill.content,
+    });
+  };
+
+  const handleSelectMention = (entry: ComposerMentionAgent) => {
+    if (!activeTrigger) return;
+    const tokenText = mentionTokenById.get(entry.id) ?? entry.name;
+    const updated = replaceTriggerRange(composer, activeTrigger, `@${tokenText} `);
+    applyComposerWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `agent:${entry.id}`,
+      kind: 'agent',
+      label: tokenText,
+      value: tokenText,
+      agentId: entry.id,
+    });
+  };
+
+  const handleSelectPaletteEntry = (entry: ComposerPaletteEntry) => {
+    if (entry.type === 'command') handleSelectSlashCommand(entry.command);
+    else if (entry.type === 'skill') handleSelectSkill(entry.skill);
+    else if (entry.type === 'agent') handleSelectMention(entry.agent);
+  };
+
+  const insertComposerTrigger = (sigil: '/' | '@') => {
+    const ta = textareaRef.current;
+    const start = ta ? (ta.selectionStart ?? composer.length) : composer.length;
+    const end = ta ? (ta.selectionEnd ?? start) : start;
+    const needsLeadingSpace = start > 0 && !/\s/.test(composer[start - 1]);
+    const insertion = `${needsLeadingSpace ? ' ' : ''}${sigil}`;
+    const nextValue = `${composer.slice(0, start)}${insertion}${composer.slice(end)}`;
+    const nextCaret = start + insertion.length;
+    pendingTriggerFocusRef.current = nextCaret;
+    applyComposerWithCaret(nextValue, nextCaret);
+  };
+
+  const handleComposerKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const native = event.nativeEvent;
+    if (native.isComposing || native.keyCode === 229) return;
+    if (paletteOpen && activeTrigger) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setPaletteDismissedAt(activeTrigger.start);
+        return;
+      }
+      if (paletteEntries.length > 0) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setPaletteIndex((i) => (i + 1) % paletteEntries.length);
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setPaletteIndex((i) => (i - 1 + paletteEntries.length) % paletteEntries.length);
+          return;
+        }
+        if (event.key === 'Home') {
+          event.preventDefault();
+          setPaletteIndex(0);
+          return;
+        }
+        if (event.key === 'End') {
+          event.preventDefault();
+          setPaletteIndex(paletteEntries.length - 1);
+          return;
+        }
+        if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+          event.preventDefault();
+          const chosen = paletteEntries[safePaletteIndex];
+          if (chosen) handleSelectPaletteEntry(chosen);
+          return;
+        }
+      }
+    }
+    if (event.key === 'Backspace' && paletteEnabled && attachedTokens.length > 0) {
+      const target = event.currentTarget;
+      if (composer === '' || (target.selectionStart === 0 && target.selectionEnd === 0)) {
+        event.preventDefault();
+        setAttachedTokens((prev) => prev.slice(0, -1));
+        return;
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void handleSend();
+    }
+  };
+
+  const composerActiveDescendant = paletteOpen && paletteEntries.length > 0
+    ? paletteOptionId(paletteListboxId, safePaletteIndex)
+    : undefined;
+  const canSend = !sending
+    && attachmentsReady
+    && (Boolean(composer.trim()) || (isDesktopShell && attachedTokens.length > 0) || pendingAttachments.length > 0);
+  const atAttachmentLimit = pendingAttachments.length >= MAX_CHAT_ATTACHMENTS;
 
   useEffect(() => {
     setLip({
@@ -435,7 +828,35 @@ export default function GroupsView() {
         </div>
       </section>
 
-      <section className="groups-room">
+      <section
+        className="groups-room"
+        onDragEnter={(event) => {
+          if (!roomId || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          dragDepthRef.current += 1;
+          setDraggingFiles(true);
+        }}
+        onDragOver={(event) => {
+          if (!roomId || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }}
+        onDragLeave={(event) => {
+          if (!roomId || !event.dataTransfer.types.includes('Files')) return;
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) setDraggingFiles(false);
+        }}
+        onDrop={(event) => {
+          if (!roomId) return;
+          event.preventDefault();
+          resetDragState();
+          const dropped = Array.from(event.dataTransfer.files);
+          if (dropped.length) addFiles(dropped);
+        }}
+      >
+        {isDesktopShell && roomId && (
+          <AttachmentDropOverlay visible={draggingFiles} text="Drop files to share with the room" />
+        )}
         {!roomId && (
           <div className="groups-room__blank" style={{ gap: 12 }}>
             <MessagesSquare size={26} strokeWidth={1.5} style={{ color: 'hsl(var(--mn-ink-faint))' }} />
@@ -469,7 +890,7 @@ export default function GroupsView() {
         {roomId && (
           <>
             <header className="groups-room__header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="groups-room__heading" style={isDesktopShell ? undefined : { display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button
                   type="button"
                   className="groups-mobile-back"
@@ -478,7 +899,7 @@ export default function GroupsView() {
                 >
                   <ArrowLeft size={15} />
                 </button>
-                <div>
+                <div className="groups-room__title-group">
                   <div className="groups-kicker">Invite-only</div>
                   <h2>{room?.title || 'Group room'}</h2>
                 </div>
@@ -487,36 +908,37 @@ export default function GroupsView() {
                 <button
                   type="button"
                   className="groups-chip-button"
+                  data-active={(isMobile ? mobilePanelOpen : desktopSideOpen) && rightPanel === 'members' ? 'true' : undefined}
+                  aria-label={`${activeMembers.length} ${activeMembers.length === 1 ? 'member' : 'members'}`}
                   onClick={() => {
                     setRightPanel('members');
-                    setDesktopSideOpen(true);
-                    setMobilePanelOpen(true);
+                    if (isMobile) setMobilePanelOpen(true);
+                    else setDesktopSideOpen(true);
                   }}
                 >
-                  <Users size={14} /> {activeMembers.length}
+                  <Users size={14} aria-hidden="true" /> {activeMembers.length}
                 </button>
                 <button
                   type="button"
                   className="groups-chip-button"
+                  data-active={(isMobile ? mobilePanelOpen : desktopSideOpen) && rightPanel === 'agents' ? 'true' : undefined}
+                  aria-label={`${activeAgents.length} ${activeAgents.length === 1 ? 'agent' : 'agents'}`}
                   onClick={() => {
                     setRightPanel('agents');
-                    setDesktopSideOpen(true);
-                    setMobilePanelOpen(true);
+                    if (isMobile) setMobilePanelOpen(true);
+                    else setDesktopSideOpen(true);
                   }}
                 >
-                  <Bot size={14} /> {activeAgents.length}
+                  <Bot size={14} aria-hidden="true" /> {activeAgents.length}
                 </button>
                 <button
                   type="button"
                   className="groups-icon-button"
-                  onClick={() => {
-                    const next = !(desktopSideOpen || mobilePanelOpen);
-                    setDesktopSideOpen(next);
-                    setMobilePanelOpen(next);
-                  }}
+                  aria-expanded={isMobile ? mobilePanelOpen : desktopSideOpen}
+                  onClick={toggleRoomPanel}
                   aria-label="Toggle room panel"
                 >
-                  <PanelRightOpen size={15} />
+                  <PanelRightOpen size={15} aria-hidden="true" />
                 </button>
               </div>
             </header>
@@ -541,6 +963,7 @@ export default function GroupsView() {
                   <MessageRow
                     key={message.id}
                     message={message}
+                    isDesktopShell={isDesktopShell}
                     selfUserId={user?.id ?? ''}
                     membersByUser={membersByUser}
                     agentsByOwnerAndId={agentsByOwnerAndId}
@@ -556,22 +979,6 @@ export default function GroupsView() {
             <footer
               className="groups-composer"
               data-dragging={draggingFiles ? 'true' : undefined}
-              onDragEnter={(event) => {
-                if (event.dataTransfer.types.includes('Files')) setDraggingFiles(true);
-              }}
-              onDragOver={(event) => {
-                if (!event.dataTransfer.types.includes('Files')) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'copy';
-              }}
-              onDragLeave={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDraggingFiles(false);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDraggingFiles(false);
-                addFiles(Array.from(event.dataTransfer.files));
-              }}
               onPaste={(event) => {
                 const pasted = Array.from(event.clipboardData.files);
                 if (pasted.length) {
@@ -616,76 +1023,211 @@ export default function GroupsView() {
                   event.currentTarget.value = '';
                 }}
               />
-              {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
-              {pendingAttachments.length > 0 && (
-                <div className="groups-file-strip" aria-live="polite">
-                  {pendingAttachments.map((attachment) => (
-                    <span
-                      key={attachment.localId}
-                      className="groups-file-pill"
-                      data-status={attachment.status}
-                      title={attachment.error || attachment.file.name}
-                    >
-                      <span className="groups-file-pill__copy">
-                        <strong>{attachment.file.name}</strong>
-                        <small>
-                          {attachment.status === 'ready'
-                            ? 'Ready'
-                            : attachment.status === 'failed' || attachment.status === 'rejected'
-                              ? attachment.error || 'Processing failed'
-                              : `${attachment.status} · ${Math.round(attachment.progress)}%`}
-                        </small>
-                      </span>
-                      {attachment.status === 'failed' && (
+              {isDesktopShell ? (
+                <div className="groups-cmp-anchor">
+                  {activeTrigger && (
+                    <ComposerTokenPalette
+                      open={paletteOpen}
+                      kind={activeTrigger.kind}
+                      query={activeTrigger.query}
+                      commands={GROUP_SLASH_COMMANDS}
+                      skills={agentSkills}
+                      agents={mentionEntries}
+                      hasTokens={attachedTokens.length > 0}
+                      hasThread={Boolean(roomId)}
+                      highlightedIndex={safePaletteIndex}
+                      onHighlightChange={setPaletteIndex}
+                      onSelectCommand={handleSelectSlashCommand}
+                      onSelectSkill={handleSelectSkill}
+                      onSelectAgent={handleSelectMention}
+                      onSelectContext={() => undefined}
+                      listboxId={paletteListboxId}
+                    />
+                  )}
+                  {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
+                  {pendingAttachments.length > 0 && (
+                    <div className="att-chips-row groups-att-row" aria-live="polite">
+                      {pendingAttachments.map((attachment) => (
+                        <AttachmentChip
+                          key={attachment.localId}
+                          attachment={toChipAttachment(attachment)}
+                          onRemove={() => removeGroupAttachment(attachment)}
+                          onRetry={() => retryGroupAttachment(attachment)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {attachedTokens.length > 0 && (
+                    <ComposerTokenTray tokens={attachedTokens} onRemove={handleRemoveToken} />
+                  )}
+                  <div className="groups-cmp-pill" data-multiline={composerMultiline ? 'true' : undefined}>
+                    <DropdownMenu open={attachmentMenuOpen} onOpenChange={setAttachmentMenuOpen}>
+                      <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          aria-label={`Retry ${attachment.file.name}`}
-                          title="Retry"
-                          onClick={() => retryGroupAttachment(attachment)}
+                          className="groups-cmp-add"
+                          aria-label="Add files, commands, or mentions"
+                          title="Add files & options"
                         >
-                          <RotateCcw size={12} />
+                          <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${attachment.file.name}`}
-                        onClick={() => removeGroupAttachment(attachment)}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        side="top"
+                        align="start"
+                        sideOffset={10}
+                        className="groups-cmp-menu"
+                        onCloseAutoFocus={(event) => {
+                          const pendingCaret = pendingTriggerFocusRef.current;
+                          if (pendingCaret === null) return;
+                          pendingTriggerFocusRef.current = null;
+                          event.preventDefault();
+                          const ta = textareaRef.current;
+                          if (ta) {
+                            ta.focus({ preventScroll: true });
+                            ta.setSelectionRange(pendingCaret, pendingCaret);
+                          }
+                        }}
                       >
-                        <X size={12} />
-                      </button>
-                      {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
-                        <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
-                      )}
-                    </span>
-                  ))}
+                        <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => fileInputRef.current?.click()}>
+                          <FileUp size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                          <span>Upload files</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => photoInputRef.current?.click()}>
+                          <ImagePlus size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                          <span>Photo library</span>
+                        </DropdownMenuItem>
+                        {isMobile ? (
+                          <DropdownMenuItem disabled={atAttachmentLimit} onSelect={() => cameraInputRef.current?.click()}>
+                            <Camera size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                            <span>Take a photo</span>
+                          </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => insertComposerTrigger('/')}>
+                          <Sparkles size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                          <span>Commands &amp; skills</span>
+                          <span className="groups-cmp-menu__hint" aria-hidden="true">/</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => insertComposerTrigger('@')}>
+                          <AtSign size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+                          <span>Mention agent or member</span>
+                          <span className="groups-cmp-menu__hint" aria-hidden="true">@</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <textarea
+                      ref={textareaRef}
+                      value={composer}
+                      onChange={(event) => {
+                        setComposer(event.target.value);
+                        setComposerCaret(event.currentTarget.selectionStart ?? event.target.value.length);
+                        syncTextareaHeight(event.currentTarget);
+                      }}
+                      onSelect={(event) => {
+                        setComposerCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+                      }}
+                      placeholder="Message the room… type / or @"
+                      aria-label="Message the room"
+                      aria-expanded={paletteOpen}
+                      aria-controls={paletteOpen ? paletteListboxId : undefined}
+                      aria-activedescendant={composerActiveDescendant}
+                      aria-autocomplete="list"
+                      rows={1}
+                      onKeyDown={handleComposerKeyDown}
+                    />
+                    <button
+                      type="button"
+                      className="groups-cmp-send"
+                      onClick={() => void handleSend()}
+                      aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
+                      disabled={!canSend}
+                    >
+                      <ArrowUp size={16} strokeWidth={2.1} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
+              ) : (
+                <>
+                  {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
+                  {pendingAttachments.length > 0 && (
+                    <div className="groups-file-strip" aria-live="polite">
+                      {pendingAttachments.map((attachment) => (
+                        <span
+                          key={attachment.localId}
+                          className="groups-file-pill"
+                          data-status={attachment.status}
+                          title={attachment.error || attachment.file.name}
+                        >
+                          <span className="groups-file-pill__copy">
+                            <strong>{attachment.file.name}</strong>
+                            <small>
+                              {attachment.status === 'ready'
+                                ? 'Ready'
+                                : attachment.status === 'failed' || attachment.status === 'rejected'
+                                  ? attachment.error || 'Processing failed'
+                                  : `${attachment.status} · ${Math.round(attachment.progress)}%`}
+                            </small>
+                          </span>
+                          {attachment.status === 'failed' && (
+                            <button
+                              type="button"
+                              aria-label={`Retry ${attachment.file.name}`}
+                              title="Retry"
+                              onClick={() => retryGroupAttachment(attachment)}
+                            >
+                              <RotateCcw size={12} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${attachment.file.name}`}
+                            onClick={() => removeGroupAttachment(attachment)}
+                          >
+                            <X size={12} />
+                          </button>
+                          {attachment.status !== 'ready' && attachment.status !== 'failed' && attachment.status !== 'rejected' && (
+                            <i aria-hidden="true" style={{ width: `${Math.max(3, attachment.progress)}%` }} />
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="groups-composer__row">
+                    <AttachmentSourceControl
+                      open={attachmentMenuOpen}
+                      onOpenChange={setAttachmentMenuOpen}
+                      onFiles={() => fileInputRef.current?.click()}
+                      onPhotos={() => photoInputRef.current?.click()}
+                      onCamera={() => cameraInputRef.current?.click()}
+                      disabled={atAttachmentLimit}
+                    />
+                    <textarea
+                      ref={textareaRef}
+                      value={composer}
+                      onChange={(event) => setComposer(event.target.value)}
+                      placeholder="Message the room"
+                      aria-label="Message the room"
+                      rows={1}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.shiftKey) {
+                          event.preventDefault();
+                          void handleSend();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="groups-icon-button groups-icon-button--primary"
+                      onClick={() => void handleSend()}
+                      aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'}
+                      disabled={!canSend}
+                    >
+                      <Send size={15} />
+                    </button>
+                  </div>
+                </>
               )}
-              <div className="groups-composer__row">
-                <AttachmentSourceControl
-                  open={attachmentMenuOpen}
-                  onOpenChange={setAttachmentMenuOpen}
-                  onFiles={() => fileInputRef.current?.click()}
-                  onPhotos={() => photoInputRef.current?.click()}
-                  onCamera={() => cameraInputRef.current?.click()}
-                  disabled={pendingAttachments.length >= MAX_CHAT_ATTACHMENTS}
-                />
-                <textarea
-                  value={composer}
-                  onChange={(event) => setComposer(event.target.value)}
-                  placeholder="Message the room"
-                  aria-label="Message the room"
-                  rows={1}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      void handleSend();
-                    }
-                  }}
-                />
-                <button type="button" className="groups-icon-button groups-icon-button--primary" onClick={() => void handleSend()} aria-label={sending ? 'Sending message' : !attachmentsReady ? 'Wait for attachments to finish' : 'Send message'} disabled={sending || !attachmentsReady || (!composer.trim() && pendingAttachments.length === 0)}>
-                  <Send size={15} />
-                </button>
-              </div>
             </footer>
           </>
         )}
@@ -707,7 +1249,7 @@ export default function GroupsView() {
                 data-active={rightPanel === panel ? 'true' : undefined}
                 onClick={() => setRightPanel(panel)}
               >
-                {panel}
+                {PANEL_LABELS[panel]}
               </button>
             ))}
             <button
@@ -779,6 +1321,7 @@ export default function GroupsView() {
 
 function MessageRow({
   message,
+  isDesktopShell,
   selfUserId,
   membersByUser,
   agentsByOwnerAndId,
@@ -788,6 +1331,7 @@ function MessageRow({
   onRemember,
 }: {
   message: GroupMessage;
+  isDesktopShell: boolean;
   selfUserId: string;
   membersByUser: Map<string, GroupRoomMember>;
   agentsByOwnerAndId: Map<string, GroupRoomAgent>;
@@ -800,10 +1344,21 @@ function MessageRow({
   const label = getMessageLabel(message, membersByUser, agentsByOwnerAndId);
   const isAssistant = message.role === 'assistant';
   const isSystem = message.role === 'system';
+  const senderAgent = isAssistant
+    ? agentsByOwnerAndId.get(`${message.sender_agent_owner_user_id}:${message.sender_agent_id}`)
+    : undefined;
 
   return (
     <article className="groups-message" data-self={isSelf ? 'true' : undefined} data-system={isSystem ? 'true' : undefined}>
       <div className="groups-message__meta">
+        {isDesktopShell && !isSelf && !isSystem && (
+          <span
+            className="groups-author-dot"
+            data-kind={isAssistant ? 'agent' : 'member'}
+            data-color={senderAgent?.avatar_color || 'neutral'}
+            aria-hidden="true"
+          />
+        )}
         <span>{label}</span>
         <time>{formatTime(message.created_at)}</time>
       </div>
@@ -826,9 +1381,9 @@ function MessageRow({
       ))}
       {!isSystem && message.state === 'visible' && (
         <div className="groups-message__actions">
-          <button type="button" onClick={() => onRemember('private')}><Brain size={12} /> private</button>
-          <button type="button" onClick={() => onRemember('room')}><Users size={12} /> room</button>
-          {canDelete && <button type="button" onClick={onDelete}><Trash2 size={12} /> delete</button>}
+          <button type="button" onClick={() => onRemember('private')}><Brain size={12} aria-hidden="true" /> Private</button>
+          <button type="button" onClick={() => onRemember('room')}><Users size={12} aria-hidden="true" /> Room</button>
+          {canDelete && <button type="button" onClick={onDelete}><Trash2 size={12} aria-hidden="true" /> Delete</button>}
         </div>
       )}
     </article>
@@ -878,7 +1433,7 @@ function MembersPanel({
           <span className="groups-presence" data-online={onlineUserIds.has(member.user_id) ? 'true' : undefined} />
           <div>
             <strong>{groupMemberDisplayName(member)}</strong>
-            <small>{member.role}{member.state !== 'active' ? ` · ${member.state}` : ''}</small>
+            <small>{capitalizeLabel(member.role)}{member.state !== 'active' ? ` · ${member.state}` : ''}</small>
           </div>
           {isManager && member.user_id !== selfUserId && member.state === 'active' && (
             <div className="groups-row-actions">
@@ -942,7 +1497,7 @@ function AgentsPanel({
           <div className="groups-agent-dot" data-color={agent.avatar_color || 'cream'} />
           <div>
             <strong>{groupAgentDisplayLabel(agent, membersByUser.get(agent.owner_user_id))}</strong>
-            <small>{agent.mention_policy === 'members' ? 'members may mention' : agent.mention_policy === 'blocked' ? 'blocked' : 'owner only'}</small>
+            <small>{agent.mention_policy === 'members' ? 'Members may mention' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}</small>
           </div>
           {agent.owner_user_id === userId && (
             <button type="button" onClick={() => onRemove(agent)} aria-label="Remove agent">
@@ -968,7 +1523,7 @@ function MemoryPanel({
       {candidates.length === 0 && <div className="groups-panel-empty">No memory candidates</div>}
       {candidates.map((candidate) => (
         <div key={candidate.id} className="groups-memory-row" data-status={candidate.status}>
-          <small>{candidate.visibility} · {candidate.status}</small>
+          <small>{capitalizeLabel(candidate.visibility)} · {candidate.status}</small>
           <p>{candidate.content}</p>
           {candidate.status === 'pending' && (
             <div className="groups-row-actions">

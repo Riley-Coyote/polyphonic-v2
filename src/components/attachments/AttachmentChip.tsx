@@ -136,28 +136,40 @@ export default function AttachmentChip({ attachment, onRemove, onRetry }: Props)
             <img src={previewUrl} alt={attachment.name} className="att-thumb__img" />
           </button>
           {busy && (
-            <svg className="att-thumb__ring" viewBox="0 0 28 28" aria-hidden="true">
-              <circle
-                className="att-thumb__ring-track"
-                cx="14"
-                cy="14"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="2.5"
-              />
-              <circle
-                className="att-thumb__ring-fill"
-                cx="14"
-                cy="14"
-                r={RING_RADIUS}
-                fill="none"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={dashOffset}
-                transform="rotate(-90 14 14)"
-              />
-            </svg>
+            <span
+              className="att-thumb__ring"
+              style={{ background: 'rgba(0, 0, 0, 0.42)' }}
+              aria-hidden="true"
+            >
+              <svg
+                width={28}
+                height={28}
+                viewBox="0 0 28 28"
+                style={{ width: 28, height: 28, display: 'block', transform: 'rotate(-90deg)' }}
+              >
+                <circle
+                  className="att-thumb__ring-track"
+                  cx="14"
+                  cy="14"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.28)"
+                  strokeWidth={2.25}
+                />
+                <circle
+                  className="att-thumb__ring-fill"
+                  cx="14"
+                  cy="14"
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={dashOffset}
+                />
+              </svg>
+            </span>
           )}
           {failed && onRetry && attachment.status === 'failed' && (
             <button

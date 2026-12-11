@@ -135,11 +135,11 @@ function highlightMatch(text: string, query: string): ReactNode {
   const idx = text.toLowerCase().indexOf(clean.toLowerCase());
   if (idx === -1) return text;
   return (
-    <>
+    <span>
       {text.slice(0, idx)}
       <mark className="poly-cmp-palette__match">{text.slice(idx, idx + clean.length)}</mark>
       {text.slice(idx + clean.length)}
-    </>
+    </span>
   );
 }
 

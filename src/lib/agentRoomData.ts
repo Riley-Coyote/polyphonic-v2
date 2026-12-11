@@ -2613,7 +2613,7 @@ export function buildSampleAgentRoomData(agentId = 'luca'): AgentRoomData {
         {
           id: 'ask-1',
           question: "Prod is still on UTC. Apply Heron's fix at 9:05, after the backup?",
-          context: 'rollout',
+          context: 'timing',
           createdAt: new Date(now - 30_000).toISOString(),
           score: 0.9,
         },

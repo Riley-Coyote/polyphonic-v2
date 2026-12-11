@@ -102,6 +102,29 @@ describe('filterSlashCommands', () => {
     const ranked = filterSlashCommands(sample, 'im', { hasTokens: false, hasThread: false });
     expect(ranked.map((c) => c.id)).toEqual(['image', 'reimage']);
   });
+
+  it('excludes /video and its aliases while keeping active commands and /img intact', () => {
+    const opts = { hasTokens: true, hasThread: true };
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, '/video', opts)).toEqual([]);
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, '/vid', opts)).toEqual([]);
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, 'clip', opts)).toEqual([]);
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, 'movie', opts)).toEqual([]);
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, 'motion', opts)).toEqual([]);
+
+    const ids = filterSlashCommands(BUILT_IN_SLASH_COMMANDS, '', opts).map((c) => c.id);
+    expect(ids).toEqual([
+      'image',
+      'edit',
+      'search',
+      'remember',
+      'observer',
+      'details',
+      'split',
+      'new',
+      'clear',
+    ]);
+    expect(filterSlashCommands(BUILT_IN_SLASH_COMMANDS, '/img', opts).map((c) => c.id)).toEqual(['image']);
+  });
 });
 
 describe('buildPromptWithTokens', () => {

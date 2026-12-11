@@ -50,6 +50,7 @@ import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverla
 import AttachmentChip from '@/components/attachments/AttachmentChip';
 import AttachmentSourceControl from '@/components/attachments/AttachmentSourceControl';
 import CouncilPanel from '@/components/messages/CouncilPanel';
+import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components/messages/MediaGeneratingCard';
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
@@ -295,6 +296,82 @@ function compactTraceValue(value: unknown, max = 180): string {
 
 function humanToolName(tool: unknown): string {
   return String(tool || 'tool').replace(/_/g, ' ');
+}
+
+const IMAGE_GENERATION_TOOLS = new Set([
+  'generate_image',
+  'edit_image',
+  'anima-image-create',
+  'anima-image-edit',
+]);
+
+type MediaGenAspectRatio = NonNullable<MediaGeneratingCardProps['aspectRatio']>;
+
+type StreamingMediaGenState = {
+  id: string;
+  threadId: string;
+  mode: 'create' | 'edit';
+  status: 'generating' | 'error';
+  prompt?: string;
+  aspectRatio: MediaGenAspectRatio;
+  errorMessage?: string;
+  retryPrompt: string;
+};
+
+function isImageGenerationTool(tool: unknown): tool is string {
+  return typeof tool === 'string' && IMAGE_GENERATION_TOOLS.has(tool);
+}
+
+function isImageEditTool(tool: string): boolean {
+  return tool === 'edit_image' || tool === 'anima-image-edit';
+}
+
+function mapImageAspectRatio(raw: unknown): MediaGenAspectRatio {
+  if (typeof raw !== 'string') return '4 / 3';
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'square' || normalized === '1:1' || normalized === '1 / 1') return '1 / 1';
+  if (
+    normalized === 'portrait'
+    || normalized === '3:4'
+    || normalized === '3 / 4'
+    || normalized === '2:3'
+    || normalized === '9:16'
+  ) {
+    return '3 / 4';
+  }
+  if (normalized === 'landscape' || normalized === '16:9' || normalized === '16 / 9') return '16 / 9';
+  return '4 / 3';
+}
+
+function parseImageToolError(output: unknown, explicitError?: unknown): string | null {
+  if (typeof explicitError === 'string' && explicitError.trim()) {
+    return explicitError.trim();
+  }
+  if (output && typeof output === 'object') {
+    const record = output as { ok?: unknown; error?: unknown; message?: unknown };
+    if (typeof record.error === 'string' && record.error.trim()) return record.error.trim();
+    if (record.ok === false) {
+      return typeof record.message === 'string' && record.message.trim()
+        ? record.message.trim()
+        : 'Couldn’t generate image.';
+    }
+    return null;
+  }
+  if (typeof output === 'string') {
+    const trimmed = output.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        return parseImageToolError(parsed);
+      }
+    } catch {
+      const errorMatch = /^\{\s*(?:"ok"\s*:\s*false\s*,\s*)?"error"\s*:\s*"([^"]+)"/.exec(trimmed);
+      if (errorMatch?.[1]) return errorMatch[1];
+      if (/^\{\s*"ok"\s*:\s*false\b/.test(trimmed)) return 'Couldn’t generate image.';
+    }
+  }
+  return null;
 }
 
 function agentTraceLine(data: any): string | null {
@@ -852,6 +929,8 @@ export default function ChatView() {
   const [streamingRevised, setStreamingRevised] = useState<string | null>(null);
   type CouncilPhase = 'idle' | 'voices' | 'deliberating' | 'speaking' | 'critiquing';
   const [councilPhase, setCouncilPhase] = useState<CouncilPhase>('idle');
+  const [streamingMediaGen, setStreamingMediaGen] = useState<StreamingMediaGenState | null>(null);
+  const pendingMediaRetryRef = useRef<string | null>(null);
   // Alive-feeling features
   const [welcomeBack, setWelcomeBack] = useState<{ type: 'journal' | 'thought' | 'initiation'; content: string } | null>(null);
   const [dynamicPlaceholder, setDynamicPlaceholder] = useState('Message Luca...');
@@ -2276,6 +2355,7 @@ export default function ChatView() {
       setStreamingThinking('');
       setStreamingVariants([]);
       setIsSynthesizing(false);
+      setStreamingMediaGen(null);
     }
 
     let tid = currentThreadId;
@@ -2465,6 +2545,7 @@ export default function ChatView() {
       setStreamingThinking('');
       setStreamingVariants([]);
       setIsSynthesizing(false);
+      setStreamingMediaGen(null);
     }
 
     const controller = connectedAbort ?? new AbortController();
@@ -2605,6 +2686,69 @@ export default function ChatView() {
             data.type === 'tool_result'
           ) {
             appendAgentTrace(agentTraceLine(data));
+          }
+          if (isImageGenerationTool(data.tool) && tid) {
+            const mode: 'create' | 'edit' = isImageEditTool(data.tool) ? 'edit' : 'create';
+            if (data.type === 'tool_start') {
+              const toolInput = data.input && typeof data.input === 'object'
+                ? (data.input as Record<string, unknown>)
+                : null;
+              const prompt = typeof toolInput?.prompt === 'string' && toolInput.prompt.trim()
+                ? toolInput.prompt.trim()
+                : undefined;
+              const aspectRatio = mapImageAspectRatio(toolInput?.aspect_ratio ?? toolInput?.aspectRatio);
+              setStreamingMediaGen({
+                id: crypto.randomUUID(),
+                threadId: tid,
+                mode,
+                status: 'generating',
+                prompt,
+                aspectRatio,
+                retryPrompt: messageText,
+              });
+            } else if (data.type === 'tool_progress') {
+              setStreamingMediaGen((prev) => (
+                prev && prev.status === 'generating' && prev.threadId === tid
+                  ? prev
+                  : {
+                      id: crypto.randomUUID(),
+                      threadId: tid,
+                      mode,
+                      status: 'generating',
+                      aspectRatio: '4 / 3',
+                      retryPrompt: messageText,
+                    }
+              ));
+            } else if (data.type === 'tool_result') {
+              const toolErr = parseImageToolError(data.output, data.error);
+              if (toolErr) {
+                setStreamingMediaGen((prev) => ({
+                  id: prev?.id ?? crypto.randomUUID(),
+                  threadId: tid,
+                  mode: prev?.mode ?? mode,
+                  status: 'error',
+                  prompt: prev?.prompt,
+                  aspectRatio: prev?.aspectRatio ?? '4 / 3',
+                  errorMessage: toolErr,
+                  retryPrompt: prev?.retryPrompt ?? messageText,
+                }));
+              } else {
+                setStreamingMediaGen(null);
+              }
+            } else if (data.type === 'tool_error' || data.type === 'agent_tool_error') {
+              const fallbackErr = mode === 'edit' ? 'Couldn’t edit image' : 'Couldn’t create image';
+              const toolErr = parseImageToolError(data.output, data.error ?? data.text) ?? fallbackErr;
+              setStreamingMediaGen((prev) => ({
+                id: prev?.id ?? crypto.randomUUID(),
+                threadId: tid,
+                mode: prev?.mode ?? mode,
+                status: 'error',
+                prompt: prev?.prompt,
+                aspectRatio: prev?.aspectRatio ?? '4 / 3',
+                errorMessage: toolErr,
+                retryPrompt: prev?.retryPrompt ?? messageText,
+              }));
+            }
           }
           if (data.type === 'variant') {
                 // Council v2 keys variants by character; legacy by model.
@@ -2749,6 +2893,9 @@ export default function ChatView() {
                 }
                 const assistantMessageId = typeof data.message_id === 'string' ? data.message_id : crypto.randomUUID();
                 completedStreamMessageIdRef.current = assistantMessageId;
+                const assistantAttachments = Array.isArray(data.attachments) ? data.attachments : null;
+                const hasGeneratedImage = Boolean(assistantAttachments?.some((att: any) => att?.type === 'image'));
+                setStreamingMediaGen((prev) => (hasGeneratedImage || prev?.status !== 'error' ? null : prev));
                 addMessage({
                   id: assistantMessageId,
                   thread_id: tid!, user_id: user.id, role: 'assistant',
@@ -2756,7 +2903,7 @@ export default function ChatView() {
                   thinking_content: fullThinking || null,
                   tokens_used: data.tokens_used || null,
                   bookmarked: false,
-                  attachments: Array.isArray(data.attachments) ? data.attachments : null,
+                  attachments: assistantAttachments,
                   // Store variants as extra metadata on the message object (legacy convenience)
                   ...(collectedVariants.length > 0 ? { variants: collectedVariants } : {}),
                   metadata: {
@@ -2781,6 +2928,7 @@ export default function ChatView() {
                 justStreamedRef.current = true;
                 if (tid) loadArtifacts(tid);
               } else if (data.type === 'error') {
+                setStreamingMediaGen(null);
                 void persistChatError(
                   data.text || 'The model stream failed mid-response.',
                   {
@@ -2812,6 +2960,7 @@ export default function ChatView() {
         if (tail.trim()) handleSseBlock(tail);
       }
     } catch (e: any) {
+      setStreamingMediaGen(null);
       if (connectedChatActive || e.name !== 'AbortError') {
         const interruptedMessage = connectedChatActive ? 'The answer was interrupted. Refresh history before retrying.' : 'Connection lost while streaming.';
         await persistChatError(interruptedMessage, {
@@ -2837,6 +2986,7 @@ export default function ChatView() {
       setStreamingRevised(null);
       setCouncilPhase('idle');
       setIsSynthesizing(false);
+      setStreamingMediaGen((prev) => (prev?.status === 'error' ? prev : null));
       abortRef.current = null;
       sendInFlightRef.current = false;
       activeClientTurnIdRef.current = null;
@@ -2848,6 +2998,31 @@ export default function ChatView() {
   }, [isDesktopShell, attachedTokens, connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
   // Keep the prefill listener pointed at the latest sendMessage closure.
   useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
+
+  useEffect(() => {
+    setStreamingMediaGen((prev) => (prev && prev.threadId !== (currentThreadId ?? '') ? null : prev));
+    pendingMediaRetryRef.current = null;
+  }, [currentThreadId]);
+
+  const handleRetryMediaGen = useCallback(() => {
+    const promptToRetry = streamingMediaGen?.retryPrompt?.trim();
+    setStreamingMediaGen(null);
+    if (!promptToRetry) return;
+    if (isStreaming || sendInFlightRef.current) {
+      pendingMediaRetryRef.current = promptToRetry;
+      abortRef.current?.abort();
+      return;
+    }
+    void sendMessageRef.current?.({ text: promptToRetry });
+  }, [isStreaming, streamingMediaGen?.retryPrompt]);
+
+  useEffect(() => {
+    if (isStreaming || sendInFlightRef.current) return;
+    const queued = pendingMediaRetryRef.current;
+    if (!queued) return;
+    pendingMediaRetryRef.current = null;
+    void sendMessageRef.current?.({ text: queued });
+  }, [isStreaming]);
 
   const landingAutosendConsumedRef = useRef(false);
   useEffect(() => {
@@ -4507,6 +4682,22 @@ export default function ChatView() {
                 );
               })()}
 
+              {/* Live image generation / editing placeholder inside the active assistant turn */}
+              {isDesktopShell && streamingMediaGen && (!currentThreadId || streamingMediaGen.threadId === currentThreadId) && (
+                <div style={{ margin: '6px 0 10px' }}>
+                  <MediaGeneratingCard
+                    key={streamingMediaGen.id}
+                    kind="image"
+                    status={streamingMediaGen.status}
+                    label={streamingMediaGen.mode === 'edit' ? 'Editing image…' : 'Creating image…'}
+                    prompt={streamingMediaGen.prompt}
+                    aspectRatio={streamingMediaGen.aspectRatio}
+                    errorMessage={streamingMediaGen.errorMessage}
+                    onRetry={streamingMediaGen.status === 'error' ? handleRetryMediaGen : undefined}
+                  />
+                </div>
+              )}
+
               {/* Streaming content with typewriter — keep rendering through the catch-up phase.
                   Color uses --text-body (matching .msg-body persisted color) to avoid the
                   bright-white flash when stream completes and the persisted message takes over. */}
@@ -4533,6 +4724,23 @@ export default function ChatView() {
                   userId={user.id}
                 />
               )}
+              </div>
+            </div>
+          )}
+
+          {isDesktopShell && !isStreaming && !lingeringStream && streamingMediaGen?.status === 'error' && streamingMediaGen.threadId === currentThreadId && (
+            <div className="msg-row">
+              <div className="msg-body">
+                <MediaGeneratingCard
+                  key={streamingMediaGen.id}
+                  kind="image"
+                  status="error"
+                  label={streamingMediaGen.mode === 'edit' ? 'Editing image…' : 'Creating image…'}
+                  prompt={streamingMediaGen.prompt}
+                  aspectRatio={streamingMediaGen.aspectRatio}
+                  errorMessage={streamingMediaGen.errorMessage}
+                  onRetry={handleRetryMediaGen}
+                />
               </div>
             </div>
           )}

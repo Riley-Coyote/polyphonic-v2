@@ -68,7 +68,6 @@ const MAX_TRIGGER_QUERY_LENGTH = 40;
 const COMMAND_PROMPT_PREFIXES: Record<string, string> = {
   image: 'Generate an image:',
   edit: 'Edit the previous image:',
-  video: 'Create a short video clip:',
   search: 'Search the web:',
 };
 
@@ -92,16 +91,7 @@ export const BUILT_IN_SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
     icon: 'edit',
     mode: 'token',
   },
-  {
-    id: 'video',
-    command: '/video',
-    label: '/video',
-    description: 'Create a short video clip',
-    hint: 'Create',
-    icon: 'video',
-    mode: 'token',
-    aliases: ['vid', 'clip', 'movie', 'motion'],
-  },
+  // Re-enable /video (aliases: vid, clip, movie, motion) once backend video generation exists.
   {
     id: 'search',
     command: '/search',
