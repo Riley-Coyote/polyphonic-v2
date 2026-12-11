@@ -38,6 +38,14 @@ describe('Kimi K3 ecosystem registration', () => {
 
   it.each(SURFACES)('registers both models in %s', (path) => {
     const file = source(path);
+    const reusesCanonicalCatalog =
+      file.includes("from '@/lib/chatRuntime'") && file.includes('CHAT_MODEL_SELECT_OPTIONS');
+    if (reusesCanonicalCatalog) {
+      const ids = CHAT_MODEL_OPTIONS.map((model) => model.id);
+      expect(ids).toContain(K3);
+      expect(ids).toContain(K27_CODE);
+      return;
+    }
     expect(file).toContain(K3);
     expect(file).toContain(K27_CODE);
   });

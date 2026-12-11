@@ -11,40 +11,10 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { RadioGroup } from '@/components/settings/FormControls';
+import { CHAT_MODEL_SELECT_OPTIONS } from '@/lib/chatRuntime';
 import '@/styles/shell-secondary.css';
 
-const MODEL_OPTIONS = [
-  { label: 'Kimi K3', value: 'moonshotai/kimi-k3' },
-  { label: 'Kimi K2.7 Code', value: 'moonshotai/kimi-k2.7-code' },
-  { label: 'Kimi K2.6', value: 'moonshotai/kimi-k2.6' },
-  { label: 'Claude Opus 4.8', value: 'anthropic/claude-opus-4.8' },
-  { label: 'Claude Opus 4.7', value: 'anthropic/claude-opus-4-7' },
-  { label: 'Claude Opus 4.6', value: 'anthropic/claude-opus-4.6' },
-  { label: 'Claude Opus 4.5', value: 'anthropic/claude-opus-4.5' },
-  { label: 'Claude Opus 4.1', value: 'anthropic/claude-opus-4.1' },
-  { label: 'Claude Sonnet 4.6', value: 'anthropic/claude-sonnet-4.6' },
-  { label: 'Claude Sonnet 4.5', value: 'anthropic/claude-sonnet-4.5' },
-  { label: 'Claude Haiku 4.5', value: 'anthropic/claude-haiku-4.5' },
-  { label: 'GPT-5.5', value: 'openai/gpt-5.5' },
-  { label: 'GPT-5.4', value: 'openai/gpt-5.4' },
-  { label: 'GPT-5.4 Mini', value: 'openai/gpt-5.4-mini' },
-  { label: 'GPT-5.4 Pro', value: 'openai/gpt-5.4-pro' },
-  { label: 'GPT-5.3 Chat', value: 'openai/gpt-5.3-chat' },
-  { label: 'GPT-5.2', value: 'openai/gpt-5.2' },
-  { label: 'GPT-5.1', value: 'openai/gpt-5.1' },
-  { label: 'Gemini 3.1 Pro', value: 'google/gemini-3.1-pro-preview' },
-  { label: 'Gemini 3 Flash', value: 'google/gemini-3-flash-preview' },
-  { label: 'Gemini 2.5 Pro', value: 'google/gemini-2.5-pro' },
-  { label: 'Gemini 2.5 Flash', value: 'google/gemini-2.5-flash' },
-  { label: 'Grok 4.20', value: 'x-ai/grok-4.20' },
-  { label: 'Grok 4.1 Fast', value: 'x-ai/grok-4.1-fast' },
-  { label: 'DeepSeek V4 Pro', value: 'deepseek/deepseek-v4-pro' },
-  { label: 'DeepSeek V4 Flash', value: 'deepseek/deepseek-v4-flash' },
-  { label: 'DeepSeek V3.2', value: 'deepseek/deepseek-v3.2' },
-  { label: 'Kimi K2.5', value: 'moonshotai/kimi-k2.5' },
-  { label: 'Llama 4 Maverick', value: 'meta-llama/llama-4-maverick' },
-  { label: 'Qwen3 Max', value: 'qwen/qwen3-max' },
-];
+const MODEL_OPTIONS = [...CHAT_MODEL_SELECT_OPTIONS];
 
 const SYNTHESIS_OPTIONS = [
   {

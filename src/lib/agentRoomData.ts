@@ -20,6 +20,7 @@
 
 import type { CompanionRoleBadge } from '@/lib/identity';
 import { fingerprintFromSeed } from '@/lib/identity';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import type { SketchbookLineageRef } from '@/components/agents/SketchbookLightbox';
 
 /* --------------------------------------------------------------------------
@@ -247,6 +248,8 @@ const MODEL_LABEL_MAP: Record<string, string> = {
 export function formatModelDisplay(model?: string | null): string {
   const raw = (model || '').trim();
   if (!raw) return 'Default model';
+  const catalogLabel = getChatModelLabel(raw);
+  if (catalogLabel && catalogLabel !== raw) return catalogLabel;
   if (MODEL_LABEL_MAP[raw]) return MODEL_LABEL_MAP[raw];
   const tail = raw.includes('/') ? raw.slice(raw.indexOf('/') + 1) : raw;
   return tail

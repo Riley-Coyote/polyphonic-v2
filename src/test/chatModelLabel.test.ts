@@ -24,10 +24,12 @@ describe('getChatModelLabel', () => {
     expect(getChatModelLabel('moonshotai/kimi-k2.7-code')).toBe('Kimi K2.7 Code');
   });
 
-  it('normalizes alternative Claude Opus 4.7 aliases', () => {
+  it('normalizes alternative Claude Opus 4.7 aliases to OpenRouter canonical dot id', () => {
     expect(getChatModelLabel('anthropic/claude-opus-4.7')).toBe('Claude Opus 4.7');
+    expect(getChatModelLabel('anthropic/claude-opus-4-7')).toBe('Claude Opus 4.7');
     expect(getChatModelLabel('anthropic/claude-4.7-opus-20260416')).toBe('Claude Opus 4.7');
-    expect(normalizeChatModelId('anthropic/claude-4.7-opus-20260416')).toBe('anthropic/claude-opus-4-7');
+    expect(normalizeChatModelId('anthropic/claude-opus-4-7')).toBe('anthropic/claude-opus-4.7');
+    expect(normalizeChatModelId('anthropic/claude-4.7-opus-20260416')).toBe('anthropic/claude-opus-4.7');
   });
 
   it('keeps unknown ids fully visible until the user replaces them', () => {

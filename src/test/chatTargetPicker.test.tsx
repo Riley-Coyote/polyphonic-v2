@@ -17,6 +17,7 @@ vi.mock('@/stores/shellVersionStore', () => ({
     select({ version: 'desktop' }),
 }));
 
+import { CHAT_MODEL_OPTIONS } from '@/lib/chatRuntime';
 import { ChatTargetPicker, type ChatTargetAgentOption } from '@/components/composer/ChatTargetPicker';
 
 const SAMPLE_AGENTS: readonly ChatTargetAgentOption[] = [
@@ -34,7 +35,7 @@ afterEach(() => {
 });
 
 describe('ChatTargetPicker desktop composer placement', () => {
-  it('opens the unified agents and models menu upward and switches targets cleanly', () => {
+  it('opens the unified agents and models menu and switches targets cleanly', () => {
     const onSelectAgent = vi.fn();
     const onSelectModel = vi.fn();
 
@@ -64,26 +65,50 @@ describe('ChatTargetPicker desktop composer placement', () => {
 
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Claude Opus 4\.7/i }));
-    expect(onSelectModel).toHaveBeenCalledWith('anthropic/claude-opus-4-7');
+    expect(onSelectModel).toHaveBeenCalledWith('anthropic/claude-opus-4.7');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('omits the new-chat hint on blank threads and supports Escape focus return and ArrowDown', () => {
+  it('filters by provider tab and search query, clearing search before closing on Escape', () => {
+    const onSelectModel = vi.fn();
     render(
       <ChatTargetPicker
-        activeTarget={{ kind: 'model', id: 'anthropic/claude-opus-4-7' }}
+        activeTarget={{ kind: 'model', id: 'anthropic/claude-fable-5.2' }}
         agentsOverride={SAMPLE_AGENTS}
         variant="composer"
         onSelectAgent={vi.fn()}
-        onSelectModel={vi.fn()}
+        onSelectModel={onSelectModel}
       />,
     );
 
     const trigger = screen.getByRole('button', { name: 'Choose chat target' });
-    expect(trigger).toHaveTextContent('Claude Opus 4.7');
+    expect(trigger).toHaveTextContent('Claude Fable 5.2');
 
     fireEvent.click(trigger);
     expect(screen.queryByText('Switching starts a new chat')).not.toBeInTheDocument();
+
+    // Filter straight to Google models
+    fireEvent.click(screen.getByRole('tab', { name: 'Google' }));
+    expect(screen.getByRole('menuitemradio', { name: /Gemini 4 Neon/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio', { name: /Anima/i })).not.toBeInTheDocument();
+
+    // Switch back to All and search across providers
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+    const search = screen.getByRole('textbox', { name: 'Search agents or models' });
+    fireEvent.change(search, { target: { value: 'qwen4 max' } });
+    expect(screen.getByRole('menuitemradio', { name: /Qwen4 Max/i })).toBeInTheDocument();
+
+    // No-match empty state resets cleanly
+    fireEvent.change(search, { target: { value: 'definitely-not-a-model' } });
+    expect(screen.getByText('No matching agents or models')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(search).toHaveValue('');
+
+    // First Escape clears active search; second closes and returns focus to trigger
+    fireEvent.change(search, { target: { value: 'grok 4.7' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(search).toHaveValue('');
 
     fireEvent.keyDown(document, { key: 'ArrowDown' });
     expect(document.activeElement).toHaveAttribute('role', 'menuitemradio');
@@ -91,6 +116,35 @@ describe('ChatTargetPicker desktop composer placement', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps CHAT_MODEL_OPTIONS free of duplicate ids and includes the latest frontier families', () => {
+    const ids = CHAT_MODEL_OPTIONS.map((m) => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const expected of [
+      'anthropic/claude-fable-5.2',
+      'anthropic/claude-opus-5.5',
+      'anthropic/claude-sonnet-5.5',
+      'anthropic/claude-haiku-5.5',
+      'openai/gpt-6.2-astra-pro',
+      'openai/gpt-6.2-astra',
+      'openai/gpt-6.2-sol',
+      'google/gemini-4-neon',
+      'google/gemini-4-carbon',
+      'google/gemini-4-argon',
+      'google/gemini-4-hydrogen',
+      'x-ai/grok-4.7',
+      'moonshotai/kimi-k3.1-pro',
+      'moonshotai/kimi-k3',
+      'deepseek/deepseek-v4.1-flash',
+      'qwen/qwen4-max',
+      'meta/muse-wonder',
+      'z-ai/glm-5.4',
+      'mistralai/mistral-large-4-0',
+      'minimax/minimax-m4',
+    ]) {
+      expect(ids).toContain(expected);
+    }
   });
 
   it('mounts the composer picker inside renderDesktopComposerTrailing without duplicating the top bar trigger', () => {

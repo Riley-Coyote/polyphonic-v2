@@ -7,39 +7,16 @@ import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useToast } from '@/hooks/use-toast';
 import { AVATAR_COLOR_OPTIONS, resolveAgentColor } from '@/lib/agentColors';
+import { CHAT_MODEL_SELECT_OPTIONS } from '@/lib/chatRuntime';
 
 interface Props {
   open: boolean;
   onClose: () => void;
 }
 
-const MODELS = [
-  { value: 'moonshotai/kimi-k3', label: 'Kimi K3' },
-  { value: 'moonshotai/kimi-k2.7-code', label: 'Kimi K2.7 Code' },
-  { value: 'anthropic/claude-opus-4.8', label: 'Claude Opus 4.8' },
-  { value: 'anthropic/claude-opus-4-7', label: 'Claude Opus 4.7' },
-  { value: 'anthropic/claude-opus-4.6', label: 'Claude Opus 4.6' },
-  { value: 'anthropic/claude-opus-4.5', label: 'Claude Opus 4.5' },
-  { value: 'anthropic/claude-opus-4.1', label: 'Claude Opus 4.1' },
-  { value: 'anthropic/claude-sonnet-4.6', label: 'Claude Sonnet 4.6' },
-  { value: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
-  { value: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5' },
-  { value: 'openai/gpt-5.5', label: 'GPT-5.5' },
-  { value: 'openai/gpt-5.4', label: 'GPT-5.4' },
-  { value: 'openai/gpt-5.4-mini', label: 'GPT-5.4 Mini' },
-  { value: 'openai/gpt-5.1', label: 'GPT-5.1' },
-  { value: 'google/gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro' },
-  { value: 'google/gemini-3-flash-preview', label: 'Gemini 3 Flash' },
-  { value: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-  { value: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { value: 'x-ai/grok-4.20', label: 'Grok 4.20' },
-  { value: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
-  { value: 'deepseek/deepseek-v4-flash', label: 'DeepSeek V4 Flash' },
-  { value: 'moonshotai/kimi-k2.6', label: 'Kimi K2.6' },
-  { value: 'moonshotai/kimi-k2.5', label: 'Kimi K2.5' },
-];
+const MODELS = [...CHAT_MODEL_SELECT_OPTIONS];
 
-const DEFAULT_NEW_AGENT_MODEL = 'anthropic/claude-opus-4-7';
+const DEFAULT_NEW_AGENT_MODEL = 'anthropic/claude-opus-5.5';
 
 const ROLE_HINTS = ['custom', 'analyst', 'researcher', 'writer', 'coach', 'planner'];
 

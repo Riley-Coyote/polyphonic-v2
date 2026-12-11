@@ -26,6 +26,14 @@ interface ModelMeta {
 
 export const REASONING_MODELS: Record<string, ModelMeta> = {
   // Anthropic — uses thinking.type + budget_tokens
+  'anthropic/claude-fable-5.2': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Fable 5.2' },
+  'anthropic/claude-fable-5.1': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Fable 5.1' },
+  'anthropic/claude-fable-5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Fable 5' },
+  'anthropic/claude-opus-5.5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Opus 5.5' },
+  'anthropic/claude-opus-5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Opus 5' },
+  'anthropic/claude-sonnet-5.5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Sonnet 5.5' },
+  'anthropic/claude-sonnet-5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Sonnet 5' },
+  'anthropic/claude-haiku-5.5': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Haiku 5.5' },
   'anthropic/claude-opus-4.8': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Opus 4.8' },
   'anthropic/claude-4.8-opus-20260528': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Opus 4.8' },
   'anthropic/claude-opus-4-7': { reasoning: true, paramStyle: 'anthropic', label: 'Claude Opus 4.7' },
@@ -45,7 +53,18 @@ export const REASONING_MODELS: Record<string, ModelMeta> = {
   'anthropic/claude-3.7-sonnet': { reasoning: true, paramStyle: 'anthropic', label: 'Claude 3.7 Sonnet' },
   'anthropic/claude-3.7-sonnet:thinking': { reasoning: true, paramStyle: 'anthropic', label: 'Claude 3.7 Sonnet (thinking)' },
 
-  // OpenAI GPT-5 series — uses reasoning.effort + reasoning_details in response
+  // OpenAI GPT-5 / GPT-6 series — uses reasoning.effort + reasoning_details in response
+  'openai/gpt-6.2-astra-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Astra Pro' },
+  'openai/gpt-6.2-astra': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Astra' },
+  'openai/gpt-6.2-sol-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Sol Pro' },
+  'openai/gpt-6.2-sol': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Sol' },
+  'openai/gpt-6.1-terra-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.1 Terra Pro' },
+  'openai/gpt-6.1-terra': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.1 Terra' },
+  'openai/gpt-6.1-sol': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.1 Sol' },
+  'openai/gpt-6-astra': { reasoning: true, paramStyle: 'openai', label: 'GPT-6 Astra' },
+  'openai/gpt-6-luna': { reasoning: true, paramStyle: 'openai', label: 'GPT-6 Luna' },
+  'openai/gpt-5.5-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-5.5 Pro' },
+  'openai/gpt-5.5': { reasoning: true, paramStyle: 'openai', label: 'GPT-5.5' },
   'openai/gpt-5.4': { reasoning: true, paramStyle: 'openai', label: 'GPT-5.4' },
   'openai/gpt-5.4-mini': { reasoning: true, paramStyle: 'openai', label: 'GPT-5.4 Mini' },
   'openai/gpt-5.4-nano': { reasoning: true, paramStyle: 'openai', label: 'GPT-5.4 Nano' },
@@ -57,16 +76,65 @@ export const REASONING_MODELS: Record<string, ModelMeta> = {
   'openai/gpt-5-mini': { reasoning: true, paramStyle: 'openai', label: 'GPT-5 Mini' },
   'openai/gpt-5-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-5 Pro' },
 
+  // Moonshot Kimi
+  'moonshotai/kimi-k3.1-pro': { reasoning: true, paramStyle: 'openai', label: 'Kimi K3.1 Pro' },
   // Moonshot Kimi K3 — OpenRouter exposes reasoning.effort and reasoning details.
   'moonshotai/kimi-k3': { reasoning: true, paramStyle: 'kimi-k3', label: 'Kimi K3' },
 
-  // Google Gemini 3.x — uses thinking.thinkingLevel
+  // Google Gemini 4 & 3.x — uses thinking.thinkingLevel
+  'google/gemini-4-neon': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 4 Neon' },
+  'google/gemini-4-carbon': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 4 Carbon' },
+  'google/gemini-4-argon': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 4 Argon' },
+  'google/gemini-4-hydrogen': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 4 Hydrogen' },
+  'google/gemini-3.8-flash': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 3.8 Flash' },
+  'google/gemini-3.5-flash-lite': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 3.5 Flash Lite' },
   'google/gemini-3.1-pro-preview': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 3.1 Pro' },
   'google/gemini-3-flash-preview': { reasoning: true, paramStyle: 'google-v3', label: 'Gemini 3 Flash' },
 
   // Google Gemini 2.5 — uses thinking.enabled + budget_tokens
   'google/gemini-2.5-pro': { reasoning: true, paramStyle: 'google-v2', label: 'Gemini 2.5 Pro' },
   'google/gemini-2.5-flash': { reasoning: true, paramStyle: 'google-v2', label: 'Gemini 2.5 Flash' },
+
+  // xAI Grok — unified OpenRouter reasoning.effort
+  'x-ai/grok-4.7': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.7' },
+  'x-ai/grok-4.6': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.6' },
+  'x-ai/grok-4.5': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.5' },
+  'x-ai/grok-4.3': { reasoning: true, paramStyle: 'openai', label: 'Grok 4.3' },
+
+  // DeepSeek — unified OpenRouter reasoning.effort
+  'deepseek/deepseek-v4.1-flash': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4.1 Flash' },
+  'deepseek/deepseek-v4-pro-0813': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Pro (0813)' },
+  'deepseek/deepseek-v4-pro': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Pro' },
+  'deepseek/deepseek-v4-flash': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V4 Flash' },
+  'deepseek/deepseek-v3.2': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek V3.2' },
+  'deepseek/deepseek-r1-0528': { reasoning: true, paramStyle: 'openai', label: 'DeepSeek R1' },
+
+  // Qwen — unified OpenRouter reasoning.effort
+  'qwen/qwen4-max': { reasoning: true, paramStyle: 'openai', label: 'Qwen4 Max' },
+  'qwen/qwen4-35b-a3b': { reasoning: true, paramStyle: 'openai', label: 'Qwen4 35B A3B' },
+  'qwen/qwen3.8-max-prime': { reasoning: true, paramStyle: 'openai', label: 'Qwen3.8 Max Prime' },
+  'qwen/qwen3.7-max': { reasoning: true, paramStyle: 'openai', label: 'Qwen3.7 Max' },
+
+  // Meta Muse — unified OpenRouter reasoning.effort
+  'meta/muse-wonder': { reasoning: true, paramStyle: 'openai', label: 'Muse Wonder' },
+  'meta/muse-spark-1.3': { reasoning: true, paramStyle: 'openai', label: 'Muse Spark 1.3' },
+  'meta/muse-ember': { reasoning: true, paramStyle: 'openai', label: 'Muse Ember' },
+
+  // Z.ai GLM — unified OpenRouter reasoning.effort
+  'z-ai/glm-5.4': { reasoning: true, paramStyle: 'openai', label: 'GLM 5.4' },
+  'z-ai/glm-5.3-prime': { reasoning: true, paramStyle: 'openai', label: 'GLM 5.3 Prime' },
+  'z-ai/glm-5.3-flashx': { reasoning: true, paramStyle: 'openai', label: 'GLM 5.3 FlashX' },
+  'z-ai/glm-5.3': { reasoning: true, paramStyle: 'openai', label: 'GLM 5.3' },
+
+  // Mistral — unified OpenRouter reasoning.effort
+  'mistralai/mistral-large-4-0': { reasoning: true, paramStyle: 'openai', label: 'Mistral Large 4' },
+  'mistralai/mistral-medium-3-5': { reasoning: true, paramStyle: 'openai', label: 'Mistral Medium 3.5' },
+  'mistralai/mistral-small-2603': { reasoning: true, paramStyle: 'openai', label: 'Mistral Small 4' },
+
+  // MiniMax — unified OpenRouter reasoning.effort
+  'minimax/minimax-m4': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M4' },
+  'minimax/minimax-m3.1-flash': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M3.1 Flash' },
+  'minimax/minimax-m3': { reasoning: true, paramStyle: 'openai', label: 'MiniMax M3' },
 };
 
 /** Check if a model supports reasoning/thinking output. */
