@@ -3038,7 +3038,7 @@ export default function ShellPreviewHarness() {
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '86px 16px 120px' : '98px 28px 124px' }}
+                  style={{ padding: isMobile ? '66px 16px 120px' : '76px 28px 124px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
                     <div className="poly-day-pill-wrap">
@@ -3190,7 +3190,7 @@ export default function ShellPreviewHarness() {
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '86px 16px 110px' : '98px 28px 124px' }}
+                  style={{ padding: isMobile ? '66px 16px 110px' : '76px 28px 124px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 18 : 22 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
@@ -3340,7 +3340,7 @@ export default function ShellPreviewHarness() {
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '86px 16px 124px' : '98px 28px 136px' }}
+                  style={{ padding: isMobile ? '66px 16px 124px' : '76px 28px 136px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 20 : 24 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
@@ -3496,13 +3496,14 @@ export default function ShellPreviewHarness() {
                     residentKey="luca"
                     name="Luca"
                     compact
+                    hideLabel
                     onOpenRoom={() => {
                       setActiveAgentId('luca');
                       setAgentTab('room');
                       setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
                     }}
                   />
-                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 86, paddingBottom: 112 }}>
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 58, paddingBottom: 112 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                       <div className="poly-msg-bubble-row poly-msg-bubble-row--user">

@@ -202,9 +202,12 @@ export function ShellLip() {
 
   const hasActions = showingSecondaryTitle || Boolean(lip.presenceNode || lip.actionsNode);
   const useHeadingTag =
-    location.pathname.startsWith('/chat/')
-    || location.pathname.startsWith('/groups')
-    || location.pathname.startsWith('/canvas');
+    Boolean(titleText || (!showingSecondaryTitle && lip.centerNode))
+    && (
+      location.pathname.startsWith('/chat/')
+      || location.pathname.startsWith('/groups')
+      || location.pathname.startsWith('/canvas')
+    );
   const TitleTag = useHeadingTag ? 'h1' : 'div';
 
   const actionsContent = hasActions ? (

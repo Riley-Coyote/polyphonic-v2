@@ -3840,8 +3840,14 @@ export default function ChatView() {
       isDesktopShell && isEmpty && activeChatTarget.kind === 'agent' && activeChatTarget.id === 'luca'
         ? 'New chat'
         : undefined;
+    const normalizedThreadTitle = threadTitle?.trim() || '';
+    const hasDistinctThreadTitle =
+      Boolean(normalizedThreadTitle)
+      && normalizedThreadTitle.toLowerCase() !== currentResponderLabel.trim().toLowerCase();
     setLip({
-      title: isEmpty ? (neutralEmptyTargetLabel ? 'Polyphonic' : currentResponderLabel) : (threadTitle || currentResponderLabel),
+      title: isEmpty
+        ? (neutralEmptyTargetLabel ? 'Polyphonic' : currentResponderLabel)
+        : (hasDistinctThreadTitle ? normalizedThreadTitle : ''),
       parent: undefined,
       centerNode: isEmpty && (byokEnabled && !connectedChatActive && !threadMetadataPending || !neutralEmptyTargetLabel) ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
@@ -4255,6 +4261,7 @@ export default function ChatView() {
             residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
             name={currentAgentLabel}
             working={isStreaming}
+            compact={isMobile}
             onOpenRoom={
               !classicChatActive && activeAgentId
                 ? () => navigate(`/agents/${activeAgentId}`)

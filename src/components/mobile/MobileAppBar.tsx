@@ -110,8 +110,19 @@ export default function MobileAppBar() {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isEmptyNewChat = isChatSurface && !routeThreadId && messages.length === 0;
   const isAgentRoomDetail = location.pathname.startsWith('/agents/') && location.pathname.length > '/agents/'.length;
-  const suppressTitleInDesktopShell = isDesktopShell && (isEmptyNewChat || isAgentRoomDetail);
-  const title = threadMetadataPending ? 'Loading conversation…' : isChatSurface ? (classicChatActive ? getChatModelLabel(selectedChatModel) : activeAgentName) : meta.title;
+  const isActiveDesktopChat = isDesktopShell && isChatSurface && !isEmptyNewChat && !threadMetadataPending;
+  const cleanThreadTitle = threadTitle?.trim() || '';
+  const hasDistinctChatTitle =
+    Boolean(cleanThreadTitle) && cleanThreadTitle.toLowerCase() !== activeAgentName.trim().toLowerCase();
+  const suppressTitleInDesktopShell =
+    isDesktopShell && (isEmptyNewChat || isAgentRoomDetail || (isActiveDesktopChat && !hasDistinctChatTitle));
+  const title = threadMetadataPending
+    ? 'Loading conversation…'
+    : isActiveDesktopChat
+      ? cleanThreadTitle
+      : isChatSurface
+        ? (classicChatActive ? getChatModelLabel(selectedChatModel) : activeAgentName)
+        : meta.title;
   const subtitle = connectedChatActive
     ? `${selectedChatModel} · connected account`
     : isDesktopShell
@@ -119,7 +130,12 @@ export default function MobileAppBar() {
       : isChatSurface
         ? (threadTitle || 'new chat')
         : meta.subtitle;
-  const showAgentPicker = !suppressTitleInDesktopShell && !!user && !targetLocked && isAgentScopedSurface(location.pathname);
+  const showAgentPicker =
+    !suppressTitleInDesktopShell
+    && !isActiveDesktopChat
+    && !!user
+    && !targetLocked
+    && isAgentScopedSurface(location.pathname);
 
   const handleAgentChange = useCallback(async (id: string) => {
     if (targetLocked) return;

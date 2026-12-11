@@ -18,9 +18,10 @@
   --motion-duration-land: 160ms;
 }
 
-/* ── Dissolve inner Chat header on desktop (now carried by 36px ShellLip) ─ */
-:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-header,
-:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-agent-selector-corner {
+/* ── Dissolve inner Chat header in the new shell (carried by ShellLip / MobileAppBar) ─ */
+:root[data-luca-shell] .poly-shell .chat-header,
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-agent-selector-corner,
+:root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-agent-selector-mobile {
   display: none !important;
 }
 
@@ -704,21 +705,25 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 16px 26px;
+  padding: 2px 16px 16px;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   background: linear-gradient(
     to bottom,
     hsl(var(--mn-surface) / 0.96) 0%,
-    hsl(var(--mn-surface) / 0.88) 48%,
-    hsl(var(--mn-surface) / 0.56) 74%,
+    hsl(var(--mn-surface) / 0.88) 46%,
+    hsl(var(--mn-surface) / 0.52) 74%,
     hsl(var(--mn-surface) / 0) 100%
   );
 }
 
 :root[data-luca-shell] .poly-companion-dock--compact {
-  padding: 10px 12px 22px;
+  padding: 0 12px 14px;
+}
+
+:root[data-luca-shell] .poly-companion-dock--orb-only {
+  padding-bottom: 12px;
 }
 
 :root[data-luca-shell] .poly-companion-dock__trigger {
@@ -726,8 +731,8 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
+  gap: 4px;
+  padding: 0 8px;
   margin: 0;
   border: 0;
   border-radius: var(--r-chip, 10px);
@@ -766,27 +771,31 @@
 }
 
 :root[data-luca-shell] [data-luca-top-edge]:has(> .poly-companion-dock) {
-  --luca-top-edge-depth: 98px;
+  --luca-top-edge-depth: 78px;
 }
 
 :root[data-luca-shell] [data-luca-top-edge]:has(> .poly-companion-dock--compact) {
-  --luca-top-edge-depth: 86px;
+  --luca-top-edge-depth: 68px;
+}
+
+:root[data-luca-shell] [data-luca-top-edge]:has(> .poly-companion-dock--orb-only) {
+  --luca-top-edge-depth: 54px;
 }
 
 :root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
-  padding-top: 98px !important;
+  padding-top: 76px !important;
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) {
-  --luca-top-edge-depth: 86px;
+  --luca-top-edge-depth: 68px;
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-companion-dock {
-  padding: 6px 14px 20px;
+  padding: 0 14px 12px;
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
-  padding-top: 86px !important;
+  padding-top: 66px !important;
 }
 
 /* ── True 37rem Reading Measure & Unified 16px Scale ─────────────────── */

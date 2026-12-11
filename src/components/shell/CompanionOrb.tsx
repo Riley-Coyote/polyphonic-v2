@@ -149,6 +149,8 @@ export interface CompanionOrbDockProps {
   name: string;
   working?: boolean;
   compact?: boolean;
+  /** Suppress the caption underneath the orb when the bar directly above already shows the same name. */
+  hideLabel?: boolean;
   onOpenRoom?: () => void;
 }
 
@@ -161,19 +163,20 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
   name,
   working = false,
   compact = false,
+  hideLabel = false,
   onOpenRoom,
 }: CompanionOrbDockProps) {
-  const size = compact ? 38 : 44;
+  const size = compact ? 38 : 42;
   const content = (
     <>
       <CompanionOrb residentKey={residentKey} size={size} working={working} />
-      <span className="poly-companion-dock__name">{name}</span>
+      {hideLabel ? null : <span className="poly-companion-dock__name">{name}</span>}
     </>
   );
 
   return (
     <div
-      className={`poly-companion-dock${compact ? ' poly-companion-dock--compact' : ''}`}
+      className={`poly-companion-dock${compact ? ' poly-companion-dock--compact' : ''}${hideLabel ? ' poly-companion-dock--orb-only' : ''}`}
       data-testid="companion-header"
     >
       {onOpenRoom ? (
