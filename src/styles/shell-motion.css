@@ -114,7 +114,7 @@
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
     .poly-agent-room__switch-btn,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
-  ):active {
+  ):not(:disabled, [aria-disabled="true"]):active {
     scale: none;
   }
 }
@@ -174,5 +174,126 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-luca-shell] .effort-pop {
     transition: none;
+  }
+}
+
+/* ── Folding groups (RailFold) ────────────────────
+   A project's threads or an agent's sessions unfold like a curtain: the
+   group is revealed from the top while the rows below move down with it, on
+   the drawer curve, and fold back up the same way, a little quicker. The
+   margins take the group's room from nothing to its full height, and the
+   clip shows only as much of it as there is room for, so both edges travel
+   together. Rows are 28 px, so RailFold's --fold-rows gives the distance.
+   Under reduced motion the group simply appears and disappears. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] [data-fold] {
+    --fold-h: calc(var(--fold-rows, 0) * 28px);
+    clip-path: inset(-8px -24px -8px -24px);
+    transition:
+      margin-top var(--motion-duration-standard) var(--motion-ease-drawer),
+      margin-bottom var(--motion-duration-standard) var(--motion-ease-drawer),
+      clip-path var(--motion-duration-standard) var(--motion-ease-drawer);
+  }
+
+  @starting-style {
+    :root[data-luca-shell] [data-fold="opening"] {
+      margin-top: 0;
+      margin-bottom: calc(-1 * var(--fold-h));
+      clip-path: inset(0 -24px 100% -24px);
+    }
+  }
+
+  :root[data-luca-shell] [data-fold="closing"] {
+    margin-top: 0;
+    margin-bottom: calc(-1 * var(--fold-h));
+    clip-path: inset(0 -24px 100% -24px);
+    pointer-events: none;
+    transition-duration: var(--motion-duration-exit);
+  }
+}
+
+/* ── One mark that slides (useSlidingMark) ────────
+   A segmented control's thumb and the line under a row of tabs are one mark
+   that travels to the chosen option on the line spring, instead of each
+   option lighting its own. The hook measures the chosen option into
+   --mark-x and --mark-w. "set" lays the mark down in place on the first
+   frame, with the options' own transitions held so nothing fades in twice;
+   "live" lets it move. Pressing the chosen segment presses the thumb too. */
+:root[data-luca-shell] .poly-seg-track,
+:root[data-luca-shell] .poly-agent-room__tabs {
+  position: relative;
+}
+:root[data-luca-shell] [data-mark="set"] > * {
+  transition: none !important; /* one frame only: the hook flips to "live" */
+}
+
+:root[data-luca-shell] .poly-seg-track[data-mark] {
+  isolation: isolate;
+}
+:root[data-luca-shell] .poly-seg-track[data-mark]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: var(--mark-w);
+  translate: var(--mark-x) 0;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.14);
+  pointer-events: none;
+}
+:root[data-luca-shell]:not(.dark) .poly-seg-track[data-mark]::before {
+  background: hsl(var(--mn-surface));
+  box-shadow:
+    0 0.5px 1px hsl(var(--mn-ink) / 0.22),
+    0 1px 3px hsl(var(--mn-ink) / 0.1);
+}
+:root[data-luca-shell] .poly-seg-track[data-mark] > .poly-seg-btn[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-agent-room__tabs[data-mark] > .poly-agent-room__tab::after {
+  content: none;
+}
+:root[data-luca-shell] .poly-agent-room__tabs[data-mark]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--mark-w);
+  height: 1.25px;
+  translate: var(--mark-x) 0;
+  background: hsl(var(--mn-ink) / 0.92);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] .poly-seg-track[data-mark="live"]::before,
+  :root[data-luca-shell] .poly-agent-room__tabs[data-mark="live"]::after {
+    transition:
+      translate var(--motion-duration-line) var(--motion-ease-line),
+      width var(--motion-duration-line) var(--motion-ease-line),
+      scale var(--motion-duration-press) var(--motion-ease-press);
+  }
+  :root[data-luca-shell] .poly-seg-track[data-mark="live"]:has(> [aria-pressed="true"]:active)::before {
+    scale: var(--press-scale);
+    transition:
+      translate var(--motion-duration-line) var(--motion-ease-line),
+      width var(--motion-duration-line) var(--motion-ease-line),
+      scale var(--motion-duration-give) var(--motion-ease-give);
+  }
+}
+
+/* Appearance changes crossfade with every transition held (above), and most
+   segmented controls live in Appearance. A sliding mark only moves, it never
+   changes colour, so it keeps travelling while the light changes around it. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell][data-theme-switching] .poly-seg-track[data-mark="live"]::before,
+  :root[data-luca-shell][data-theme-switching] .poly-agent-room__tabs[data-mark="live"]::after {
+    transition:
+      translate var(--motion-duration-line) var(--motion-ease-line),
+      width var(--motion-duration-line) var(--motion-ease-line) !important;
   }
 }

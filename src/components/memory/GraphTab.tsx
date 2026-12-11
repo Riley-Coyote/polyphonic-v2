@@ -22,6 +22,7 @@ import { useMemoryRealtime } from '@/hooks/useMemoryRealtime';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { generateMockGraph } from '@/lib/mockGraphData';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { SegTrack } from '@/components/ui/luca/SegTrack';
 
 // ── Visual tokens ───────────────────────────────────────────────────────────
 // GRAPH INTENSITY — toggle between the two tuned looks. 'restrained' is the
@@ -802,7 +803,7 @@ export default function GraphTab() {
             </span>
           </span>
           <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div className="poly-seg-track" role="group" aria-label="Filter engram types">
+            <SegTrack role="group" aria-label="Filter engram types">
               {filterOptions.map((opt) => {
                 const active = filterRef.current === opt.key;
                 return (
@@ -817,7 +818,7 @@ export default function GraphTab() {
                   </button>
                 );
               })}
-            </div>
+            </SegTrack>
             {import.meta.env.DEV && (
               <button
                 type="button"

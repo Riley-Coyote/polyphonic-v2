@@ -2572,6 +2572,11 @@ html {
     opacity var(--dur-micro) linear 60ms,
     transform var(--cmp-well-open) var(--ease-out) 60ms;
 }
+/* Reduced motion makes these instant (the global rule shortens durations,
+   not delays), so the contents shouldn't still wait 60 ms for the plane. */
+@media (prefers-reduced-motion: reduce) {
+  .cmp-well[data-open="true"] .cmp-well-surface { transition-delay: 0s; }
+}
 
 /* ── Head ── */
 .cmp-well-head {

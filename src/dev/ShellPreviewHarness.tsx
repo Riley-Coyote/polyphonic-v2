@@ -112,6 +112,8 @@ import {
 } from '@/lib/ink';
 import type { ReasoningEffort } from '@/lib/chatRuntime';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { RailFold } from '@/components/shell/rails/RailFold';
+import { SegTrack } from '@/components/ui/luca/SegTrack';
 
 type PreviewScreen =
   | 'chat-empty'
@@ -1322,8 +1324,7 @@ export default function ShellPreviewHarness() {
                         <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Field notes</span>
                         <ChevronRight className="luca-rail-chev" />
                       </button>
-                      {projectOpen ? (
-                        <div className="luca-rail-children">
+                      <RailFold open={projectOpen} className="luca-rail-children">
                           <button type="button" className="luca-rail-session" onClick={() => setScreenAndUrl('chat-split')}>
                             <span className="luca-rail-label">coastal ink notes</span>
                             <span className="luca-rail-meta">11m</span>
@@ -1336,8 +1337,7 @@ export default function ShellPreviewHarness() {
                             <span className="luca-rail-label">reading list</span>
                             <span className="luca-rail-meta">1d</span>
                           </button>
-                        </div>
-                      ) : null}
+                      </RailFold>
                       <button type="button" className="luca-rail-row">
                         <span className="luca-rail-face"><Folder size={15} strokeWidth={1.6} /></span>
                         <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Tidepool</span>
@@ -1395,8 +1395,7 @@ export default function ShellPreviewHarness() {
                         <span className="luca-rail-label" style={{ flex: '0 1 auto' }}>Anima</span>
                         <ChevronRight className="luca-rail-chev" />
                       </button>
-                      {animaOpen ? (
-                        <div className="luca-rail-sessions" data-threaded="true">
+                      <RailFold open={animaOpen} className="luca-rail-sessions" data-threaded="true">
                           <button
                             type="button"
                             className="luca-rail-session"
@@ -1417,8 +1416,7 @@ export default function ShellPreviewHarness() {
                             <span className="luca-rail-label">quiet hour notes</span>
                             <span className="luca-rail-meta">2h</span>
                           </button>
-                        </div>
-                      ) : null}
+                      </RailFold>
                       {['Heron', 'Kestrel', 'Wren'].map((name) => {
                         const slug = name.toLowerCase();
                         return (
@@ -2383,7 +2381,7 @@ export default function ShellPreviewHarness() {
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Interface version</div>
                         <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Switch between the new desktop shell and Classic anytime</div>
                       </div>
-                      <div className="poly-seg-track">
+                      <SegTrack>
                         {([['desktop', 'New'], ['classic', 'Classic']] as Array<[ShellVersion, string]>).map(([id, label]) => (
                           <button
                             key={id}
@@ -2395,7 +2393,7 @@ export default function ShellPreviewHarness() {
                             {label}
                           </button>
                         ))}
-                      </div>
+                      </SegTrack>
                     </div>
                   </div>
 
@@ -2406,13 +2404,13 @@ export default function ShellPreviewHarness() {
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Mode</div>
                         <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Black by night, Paper by day</div>
                       </div>
-                      <div className="poly-seg-track">
+                      <SegTrack>
                         {(['system', 'light', 'dark'] as AppearanceMode[]).map((m) => (
                           <button key={m} type="button" className="poly-seg-btn" aria-pressed={mode === m} onClick={() => setMode(m)} style={{ textTransform: 'capitalize' }}>
                             {m}
                           </button>
                         ))}
-                      </div>
+                      </SegTrack>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: 'wrap', borderBottom: '0.5px solid var(--luca-plate-rule)' }}>
                       <div>
@@ -2421,26 +2419,26 @@ export default function ShellPreviewHarness() {
                           {frame === 'glass' ? 'Translucent glass L-frame over a drifting horizon' : resolvedDark ? 'Solid black frame' : 'Solid paper frame'}
                         </div>
                       </div>
-                      <div className="poly-seg-track">
+                      <SegTrack>
                         {([['solid', resolvedDark ? 'Black' : 'Paper'], ['glass', 'Glass']] as Array<[FrameMaterial, string]>).map(([id, label]) => (
                           <button key={id} type="button" className="poly-seg-btn" aria-pressed={frame === id} onClick={() => setFrame(id)}>
                             {label}
                           </button>
                         ))}
-                      </div>
+                      </SegTrack>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '12px 0', flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: '0.875rem', fontWeight: 520 }}>Empty stage backdrop</div>
                         <div style={{ fontSize: '0.78125rem', color: 'hsl(var(--mn-ink-faint))' }}>Smoked-crystal optical horizon behind empty chat</div>
                       </div>
-                      <div className="poly-seg-track" style={{ flex: 'none' }}>
+                      <SegTrack style={{ flex: 'none' }}>
                         {([['horizon', 'Horizon'], ['contours', 'Contours'], ['quiet', 'Quiet']] as Array<[EmptyStageBg, string]>).map(([id, label]) => (
                           <button key={id} type="button" className="poly-seg-btn" aria-pressed={effectiveStageBg === id} onClick={() => setEmptyStageBg(id)}>
                             {label}
                           </button>
                         ))}
-                      </div>
+                      </SegTrack>
                     </div>
                   </div>
 

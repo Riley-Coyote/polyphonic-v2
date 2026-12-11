@@ -42,6 +42,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useSlidingMark } from '@/hooks/useSlidingMark';
 import '@/styles/agent-room.css';
 
 const AgentDetail = lazy(() => import('@/pages/settings/AgentDetail'));
@@ -1185,6 +1186,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     [data, setActiveTab],
   );
 
+  const tabsMark = useSlidingMark<HTMLElement>(':scope > [role="tab"][aria-selected="true"]');
+
   const roomLoading = loading && !data;
   const roomSkeleton = (
     <div className="poly-agent-room__skeleton" role="status" aria-label="Loading agent room">
@@ -1343,6 +1346,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
         {/* ── Clean Hairline Tabs ──────────────────────────────────────── */}
         <nav
+          ref={tabsMark}
           className="poly-agent-room__tabs"
           role="tablist"
           aria-label={`${data.name} sections`}

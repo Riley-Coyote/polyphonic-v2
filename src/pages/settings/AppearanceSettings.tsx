@@ -22,6 +22,7 @@ import { Slider } from '@/components/settings/Slider';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import type { InterfaceMode } from '@/lib/interfaceMode';
+import { SegTrack } from '@/components/ui/luca/SegTrack';
 
 const DENSITY_OPTIONS = [
   {
@@ -244,7 +245,7 @@ export default function AppearanceSettings() {
               </div>
             </div>
             <div className="set-row-control">
-              <div className="poly-seg-track" role="group" aria-label="Interface version">
+              <SegTrack role="group" aria-label="Interface version">
                 {([
                   { id: 'desktop', label: 'New (Desktop shell)' },
                   { id: 'classic', label: 'Classic' },
@@ -262,7 +263,7 @@ export default function AppearanceSettings() {
                     {opt.label}
                   </button>
                 ))}
-              </div>
+              </SegTrack>
             </div>
           </div>
         </Section>
@@ -286,7 +287,7 @@ export default function AppearanceSettings() {
               </div>
             </div>
             <div className="set-row-control">
-              <div className="poly-seg-track" role="group" aria-label="Color mode">
+              <SegTrack role="group" aria-label="Color mode">
                 {([
                   { id: 'system', label: 'System', icon: Monitor },
                   { id: 'light', label: 'Light', icon: Sun },
@@ -307,7 +308,7 @@ export default function AppearanceSettings() {
                     </button>
                   );
                 })}
-              </div>
+              </SegTrack>
             </div>
           </div>
 
@@ -323,7 +324,7 @@ export default function AppearanceSettings() {
               </div>
             </div>
             <div className="set-row-control">
-              <div className="poly-seg-track" role="group" aria-label="Outer frame material">
+              <SegTrack role="group" aria-label="Outer frame material">
                 {([
                   { id: 'solid', label: resolvedDark ? 'Black' : 'Paper' },
                   { id: 'glass', label: 'Glass' },
@@ -339,7 +340,7 @@ export default function AppearanceSettings() {
                     {opt.label}
                   </button>
                 ))}
-              </div>
+              </SegTrack>
             </div>
           </div>
 
@@ -443,7 +444,7 @@ export default function AppearanceSettings() {
                 </div>
               </div>
               <div className="set-row-control">
-                <div className="poly-seg-track" role="group" aria-label="Empty stage backdrop">
+                <SegTrack role="group" aria-label="Empty stage backdrop">
                   {([
                     { id: 'horizon', label: 'Horizon' },
                     { id: 'contours', label: 'Contours' },
@@ -460,7 +461,7 @@ export default function AppearanceSettings() {
                       {opt.label}
                     </button>
                   ))}
-                </div>
+                </SegTrack>
               </div>
             </div>
           </Section>

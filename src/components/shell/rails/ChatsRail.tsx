@@ -23,6 +23,7 @@ import { useShellStore } from '@/stores/shellStore';
 import { plainExpressionTail, plainExpressionText } from '@/lib/ink';
 import { AgentDendrite } from '../AgentDendrite';
 import { ShellMarksLayer } from '../ShellMarks';
+import { RailFold } from '@/components/shell/rails/RailFold';
 
 function plainLabel(raw: string | null | undefined, fallback: string): string {
   const trimmed = raw?.trim();
@@ -441,8 +442,11 @@ export function ChatsRail() {
                   </div>
                 </div>
 
-                {isExpanded && pThreads.length > 0 ? (
-                  <div className="luca-rail-sessions" data-rooms="">
+                <RailFold
+                  open={isExpanded && pThreads.length > 0}
+                  className="luca-rail-sessions"
+                  data-rooms=""
+                >
                     {pThreads.map((t) => {
                       const active = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
                       return (
@@ -463,8 +467,7 @@ export function ChatsRail() {
                         </button>
                       );
                     })}
-                  </div>
-                ) : null}
+                </RailFold>
               </div>
             );
           })
@@ -664,8 +667,11 @@ export function ChatsRail() {
                   </div>
                 </div>
 
-                {isExpanded ? (
-                  <div className="luca-rail-sessions" data-threaded="true">
+                <RailFold
+                  open={isExpanded}
+                  className="luca-rail-sessions"
+                  data-threaded="true"
+                >
                     {agentSessions.map((session, idx) => {
                       const active =
                         location.pathname.startsWith('/chat/') && activeThreadFromPath === session.id;
@@ -689,8 +695,7 @@ export function ChatsRail() {
                         </button>
                       );
                     })}
-                  </div>
-                ) : null}
+                </RailFold>
               </div>
             );
           })}
