@@ -36,7 +36,9 @@ Deno.serve(async req => {
     if (threadError || !thread) return json({ ok: false, reason: "invalid_credit_thread" }, 404);
     const { data: rows, error: historyError } = await db.from("messages").select("id,role,content,created_at").eq("thread_id", thread.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
     if (historyError) throw historyError;
-    const history = (rows ?? []).reverse();
+    // A completed turn saves both messages in one transaction with the same timestamp; keep the user's message first.
+    const roleRank = (role: string) => (role === "user" ? 0 : 1);
+    const history = (rows ?? []).slice().sort((a, b) => a.created_at === b.created_at ? roleRank(a.role) - roleRank(b.role) : a.created_at < b.created_at ? -1 : 1);
     if (body.action === "history") return json({ ok: true, messages: history });
     const key = Deno.env.get("OPENROUTER_API_KEY")?.trim();
     if (!key) return json({ ok: false, reason: "credit_chat_not_configured" }, 503);

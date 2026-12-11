@@ -13,6 +13,8 @@ import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { markOnboarded } from '@/lib/firstRun';
+import { useQuery } from '@tanstack/react-query';
+import { fetchBillingSummary } from '@/lib/billingAccount';
 import { stashChatHandoff } from '@/lib/guestChat';
 import '@/styles/shell-frontdoor.css';
 import {
@@ -277,6 +279,14 @@ export default function Onboarding() {
     setStep(nextStep(step));
   };
 
+  const { data: freeSummary } = useQuery({
+    queryKey: ['billing-summary', user?.id],
+    queryFn: fetchBillingSummary,
+    enabled: Boolean(user),
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const continueToChat = async () => {
     if (!user) return;
     if (requiresOpenRouter && !openRouterConnected) {
@@ -317,6 +327,22 @@ export default function Onboarding() {
     }
   };
 
+  const continueToFreeCredits = async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const mode = applyOnboardingPreferences(preferences);
+      setSidebarVisible(mode === 'studio');
+      await markOnboarded(user.id, undefined, { interfaceMode: mode, preferences });
+      navigate('/chat/credits', { replace: true });
+    } catch (err) {
+      console.error('[Onboarding] free credit handoff failed', err);
+      setError(err instanceof Error ? err.message : 'Could not open free chat.');
+      setLoading(false);
+    }
+  };
+
   const skipOnboarding = async () => {
     if (!user) {
       navigate('/chat?guide=1', { replace: true });
@@ -348,6 +374,7 @@ export default function Onboarding() {
     );
     const paintingState =
       step === 'connect' ? 'auth' : step === 'handoff' ? 'focus' : 'idle';
+    const freeCreditsReady = Boolean(freeSummary?.credit_chat_available && (freeSummary?.total_balance ?? 0) > 0);
     const openGuideFromConnect = () => {
       if (!user) {
         navigate('/chat?guide=1', { replace: true });
@@ -638,6 +665,16 @@ export default function Onboarding() {
               </div>
 
               <div className="poly-ob-actions__right">
+                {step === 'connect' && !openRouterConnected && freeCreditsReady && (
+                  <button
+                    type="button"
+                    className="poly-ob-guide-link"
+                    onClick={() => void continueToFreeCredits()}
+                    disabled={loading}
+                  >
+                    Start free with {freeSummary?.total_balance} credits
+                  </button>
+                )}
                 {step === 'connect' && (
                   <button
                     type="button"

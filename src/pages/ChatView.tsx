@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { arrivalRef, useMessageArrivals } from '@/hooks/useMessageArrival';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { fetchBillingSummary } from '@/lib/billingAccount';
 import { useThreadStore } from '@/stores/threadStore';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
 import { ObserverEyeChip } from '@/components/composer/ObserverEyeChip';
@@ -1836,6 +1838,14 @@ export default function ChatView() {
     );
   };
 
+  const { data: freeCreditSummary } = useQuery({
+    queryKey: ['billing-summary', 'free-chat-offer'],
+    queryFn: fetchBillingSummary,
+    enabled: showFreeTierUpsell,
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const renderModelKeyNotice = () => {
     if (!showFreeTierUpsell) return null;
     return (
@@ -1854,6 +1864,14 @@ export default function ChatView() {
             label="Connect OpenRouter"
             onConnected={() => setModelKeyStatus('present')}
           />
+          {freeCreditSummary?.credit_chat_available && (freeCreditSummary?.total_balance ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate('/chat/credits')}
+            >
+              Chat free ({freeCreditSummary.total_balance} credits)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigate('/settings/models')}
