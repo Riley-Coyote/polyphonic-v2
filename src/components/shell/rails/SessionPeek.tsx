@@ -24,10 +24,16 @@ export function SessionPeek({ title, updatedAt, summary, children }: SessionPeek
   return (
     <HoverCard openDelay={450} closeDelay={80}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
-      <HoverCardContent side="right" align="start" sideOffset={14} collisionPadding={12} className="w-72 rounded-xl p-3.5">
-        <p className="truncate text-[13px] font-medium text-foreground">{title}</p>
-        {when ? <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">{when}</p> : null}
-        <p className="mt-2 line-clamp-4 text-[12px] leading-relaxed text-muted-foreground">
+      <HoverCardContent
+        side="right"
+        align="start"
+        sideOffset={16}
+        collisionPadding={12}
+        className="poly-session-peek"
+      >
+        <p className="poly-session-peek__title truncate">{title}</p>
+        {when ? <p className="poly-session-peek__meta truncate">{when}</p> : null}
+        <p className={`poly-session-peek__body line-clamp-3${text ? '' : ' poly-session-peek__body--empty'}`}>
           {text || 'No summary yet — it appears after a few exchanges.'}
         </p>
       </HoverCardContent>

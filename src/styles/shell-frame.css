@@ -2179,6 +2179,48 @@
   );
 }
 
+/* ── Session hover peek: borderless floating card ─────────────────────── */
+:root[data-luca-shell] .poly-session-peek {
+  width: 264px;
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 13px 12px;
+  background: hsl(var(--mn-raised) / 0.94);
+  backdrop-filter: blur(22px) saturate(1.14);
+  -webkit-backdrop-filter: blur(22px) saturate(1.14);
+  box-shadow:
+    inset 0 1px 0 hsl(var(--mn-ink) / 0.05),
+    inset 0 0 0 1px hsl(var(--mn-ink) / 0.045),
+    var(--mn-card-edge);
+}
+
+:root[data-luca-shell] .poly-session-peek__title {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.006em;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-session-peek__meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-ghost));
+}
+
+:root[data-luca-shell] .poly-session-peek__body {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-session-peek__body--empty {
+  color: hsl(var(--mn-ink-ghost));
+}
+
 /* No width easing while dragging; keep the cursor steady across the page */
 body[data-rail-resizing] {
   cursor: col-resize !important;
