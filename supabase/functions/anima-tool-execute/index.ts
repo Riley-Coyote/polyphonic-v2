@@ -634,12 +634,8 @@ serve(async (req) => {
       looksLikeResearchTeamRequest(latestContent) || looksLikeComplexResearchNeed(latestContent)
     );
 
-    if (!forceForgeOnly && looksLikeDirectImageGenerationRequest(latestContent)) {
-      return await executeDeterministicImageGeneration(supabaseUrl, serviceRoleKey, userId, latestContent, jsonHeaders);
-    }
-
-    // Get the user's API key. Tool planning and Forge both require BYOK now;
-    // the free platform model is reserved for the non-agent Polyphonic Guide.
+    // Get the user's API key. Tool planning, image generation, and Forge all
+    // require BYOK so keyless callers cannot bill the platform key.
     const supabase = createClient(supabaseUrl, serviceRoleKey);
     let openrouterKey = "";
     if (userId) {
@@ -651,6 +647,10 @@ serve(async (req) => {
         JSON.stringify({ used_tools: false, error: forceForgeOnly ? "missing_api_key" : "planning_failed" }),
         { status: 200, headers: jsonHeaders }
       );
+    }
+
+    if (!forceForgeOnly && looksLikeDirectImageGenerationRequest(latestContent)) {
+      return await executeDeterministicImageGeneration(supabaseUrl, serviceRoleKey, userId, latestContent, jsonHeaders);
     }
 
     const mcpTools = !forceForgeOnly && userId ? await loadMcpToolRegistrations(supabase, userId, "luca") : [];

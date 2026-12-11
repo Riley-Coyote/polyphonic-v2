@@ -55,13 +55,22 @@ export function isSafePublicUrl(raw: string): boolean {
   const host = u.hostname.toLowerCase();
   if (!host) return false;
 
-  if (host === "localhost" || host.endsWith(".localhost") || host === "0.0.0.0") return false;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal" ||
+    host === "metadata.goog" ||
+    host === "0.0.0.0"
+  ) return false;
 
   const ipv6 = host.replace(/^\[|\]$/g, "");
   if (host.includes(":")) {
     if (
       ipv6 === "::" ||
       ipv6 === "::1" ||
+      ipv6.startsWith("::ffff:") ||
       ipv6.startsWith("fe80:") ||
       ipv6.startsWith("fc") ||
       ipv6.startsWith("fd")

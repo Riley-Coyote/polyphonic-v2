@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { isSafePublicUrl } from "../_shared/direct-url-read.ts";
 
 const MAX_SESSION_SECONDS = 600;
 const MAX_ACTIONS = 50;
@@ -28,8 +29,8 @@ serve(async (req) => {
     const startingUrl = String(body.starting_url || "");
     const maxSteps = Math.min(Math.max(Number(body.max_steps || 10), 1), MAX_ACTIONS);
     const waitMs = Math.min(Math.max(Number(body.wait_ms || DEFAULT_WAIT_MS), 500), MAX_WAIT_MS);
-    if (!goal || !isHttpUrl(startingUrl)) {
-      return json({ error: "goal and a valid starting_url are required" }, 400, corsHeaders);
+    if (!goal || !isSafePublicUrl(startingUrl)) {
+      return json({ error: "goal and a valid public http(s) starting_url are required" }, 400, corsHeaders);
     }
 
     const projectId = Deno.env.get("BROWSERBASE_PROJECT_ID") || undefined;
@@ -59,8 +60,14 @@ serve(async (req) => {
 
     let page: Partial<BrowserPageInspection> = {};
     try {
-      page = await inspectPage(session.connectUrl, startingUrl, waitMs);
-      actions.push({ status: "success", text: `Opened ${page.url || startingUrl}` });
+      const inspected = await inspectPage(session.connectUrl, startingUrl, waitMs);
+      if (inspected.url && !isSafePublicUrl(inspected.url)) {
+        actions.push({ status: "error", text: "Blocked redirect to a non-public address" });
+        page = {};
+      } else {
+        page = inspected;
+        actions.push({ status: "success", text: `Opened ${page.url || startingUrl}` });
+      }
     } catch (err) {
       actions.push({ status: "error", text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -230,15 +237,6 @@ async function resolveUserId(
   const supabaseAuth = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } });
   const { data: { user } } = await supabaseAuth.auth.getUser();
   return user?.id || null;
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 function delay(ms: number) {
