@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/compone
 import { Slider } from '@/components/ui/slider';
 import { topupQuote } from '@/lib/topupQuantity';
 import { BILLING_PLANS, fetchBillingActivity, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId, type BillingLedgerItem } from '@/lib/billingAccount';
+import '@/styles/shell-billing.css';
 
 export type AccountTab = 'overview' | 'plans' | 'activity' | 'account';
 interface BillingSectionProps { summary: BillingAccountSummary | null; loading: boolean; error: string; onRefresh: () => void; tab: AccountTab; onTabChange: (tab: AccountTab) => void; }
@@ -54,17 +55,17 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
   const unavailable = !summary || loading;
 
   return <>
-    {summary?.environment === 'sandbox' && <div className="account-note"><ShieldCheck size={15} /><span>Test environment. Explore plans and checkout without being charged.</span></div>}
+    {summary?.environment === 'sandbox' && <div className="account-note account-note--warning"><ShieldCheck size={15} /><span>Test environment. Explore plans and checkout without being charged.</span></div>}
     {(error || actionError) && <div role="alert" className="account-error">{actionError || error}</div>}
-    {summary?.status === 'past_due' && <div className="account-note"><CreditCard size={16} /><span>Your payment needs attention. Update your card in Manage subscription.</span></div>}
+    {summary?.status === 'past_due' && <div className="account-note account-note--warning"><CreditCard size={16} /><span>Your payment needs attention. Update your card in Manage subscription.</span></div>}
 
     {tab === 'overview' && <>
-      <div className="account-heading"><div><h2>Your subscription</h2><p>A clear view of your plan and available credits.</p></div><Button variant="ghost" size="icon" className="account-button" aria-label="Refresh balance" title="Refresh balance" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></Button></div>
+      <div className="account-heading"><div><h2>Your subscription</h2><p>A clear view of your plan and available credits.</p></div><Button variant="ghost" size="icon" className="account-button account-button-ghost account-button-icon" aria-label="Refresh balance" title="Refresh balance" onClick={onRefresh} disabled={loading}><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></Button></div>
       <div className="account-overview">
         <div><span className="account-small">Available balance</span><div className="account-balance-number">{summary ? summary.total_balance.toLocaleString() : '—'}<small>credits</small></div><p className="account-small">Across all your linked minds.</p>
           <div className="account-meter" role="progressbar" aria-label="Monthly credits remaining" aria-valuemin={0} aria-valuemax={allowance} aria-valuenow={Math.min(allowance, summary?.monthly_balance ?? 0)}><div className="account-meter-fill" style={{ width: `${monthlyWidth}%` }} /></div>
           <div className="account-breakdown"><span>Monthly credits <strong>{summary?.monthly_balance.toLocaleString() ?? '—'}</strong></span><span>Top-up credits <strong>{summary?.topup_balance.toLocaleString() ?? '—'}</strong></span></div>
-          <div className="account-actions"><Button className="account-button" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
+          <div className="account-actions"><Button className="account-button account-button-primary" onClick={() => setTopupOpen(true)} disabled={unavailable || !summary?.can_buy_topups}><Plus size={14} /> Add credits</Button><Button variant="outline" className="account-button account-button-muted" onClick={() => navigate('/chat/credits')} disabled={unavailable || !summary?.credit_chat_available} title={summary?.credit_chat_available ? undefined : 'Credit chat is temporarily unavailable'}><ArrowUpRight size={14} /> Chat with credits</Button></div>
         </div>
         <div className="account-plan-summary"><div className="account-plan-title"><strong>{label}</strong>{summary && <span className="account-tag">{formatStatusLabel(summary.status, summary.cancel_at_period_end)}</span>}</div>
           <div className="account-definition"><span>Monthly allowance</span><span>{summary?.plan === 'line_pass' ? 'Bring your own key' : summary?.has_active_subscription ? `${allowance.toLocaleString()} credits` : summary?.has_wallet ? 'Starter credits' : 'No subscription'}</span></div>
@@ -86,15 +87,15 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
           <div className="account-small">{current ? 'Your current plan' : plan.id === 'plus' ? 'For everyday conversations' : plan.id === 'line_pass' ? 'Your key. Your models.' : plan.id === 'pro' ? 'More room to explore' : 'A thoughtful start'}</div><h3>{plan.name}</h3>
           <div className="account-plan-price">{price.split('/')[0]}<small> / {interval === 'month' ? 'month' : 'year'}</small></div>
           <p>{plan.detail}</p><div className="account-plan-benefit"><Check size={13} />{plan.creditsLabel}</div><div className="account-plan-benefit"><Check size={13} />Flexible credit top-ups</div><div className="account-plan-benefit"><Check size={13} />{plan.id === 'line_pass' ? 'Bring your own API key' : 'No API key required'}</div>
-          <Button variant={plan.id === 'plus' ? 'default' : 'outline'} className={`account-button ${plan.id === 'plus' ? '' : 'account-button-muted'}`} onClick={() => summary?.has_active_subscription ? portal() : checkout(priceId)} disabled={!!busy || unavailable}>{busy === priceId ? 'Opening…' : current ? 'Manage plan' : summary?.has_active_subscription ? 'Switch plan' : `Choose ${plan.name}`}<ArrowUpRight /></Button>
+          <Button variant={plan.id === 'plus' ? 'default' : 'outline'} className={`account-button ${plan.id === 'plus' ? 'account-button-primary' : 'account-button-muted'}`} onClick={() => summary?.has_active_subscription ? portal() : checkout(priceId)} disabled={!!busy || unavailable}>{busy === priceId ? 'Opening…' : current ? 'Manage plan' : summary?.has_active_subscription ? 'Switch plan' : `Choose ${plan.name}`}<ArrowUpRight /></Button>
         </article>;
       })}</div>
       <p className="account-small" style={{ marginTop: 22 }}>Monthly credits reset each cycle. Top-ups stay available while your plan or Line Pass is active. Taxes, if applicable, appear at checkout.</p>
     </>}
 
-    {(tab === 'overview' || tab === 'activity') && <div className="account-activity"><div className="account-heading"><div><h2>{tab === 'activity' ? 'Credit activity' : 'Recent activity'}</h2><p>Grants, top-ups and completed replies.</p></div>{tab === 'overview' && <Button variant="ghost" className="account-button" onClick={() => onTabChange('activity')}>View activity <ArrowUpRight /></Button>}</div>
-      {entries.length ? entries.map(item => { const delta = item.entry_kind === 'debit' ? -Math.abs(item.credits) : item.credits; return <div className="account-activity-row" key={item.id}><div className="account-activity-title">{formatLedgerLabel(item)}<div className="account-activity-meta">{formatBillingDate(item.created_at)} · {item.entry_kind === 'debit' ? 'Usage' : 'Credits added'}</div></div><span className="account-activity-delta">{delta >= 0 ? '+' : ''}{delta.toLocaleString()}</span></div>; }) : <div className="account-empty"><Layers size={24} /><strong>{loading ? 'Loading activity…' : 'A fresh start'}</strong><p>{error ? 'Activity is temporarily unavailable.' : 'Your credit history will appear here as you use Polyphonic.'}</p></div>}
-      {tab === 'activity' && cursor && <Button variant="ghost" className="account-button" disabled={!!busy} onClick={loadOlder}>{busy === 'activity' ? 'Loading…' : 'Load older activity'}</Button>}
+    {(tab === 'overview' || tab === 'activity') && <div className="account-activity"><div className="account-heading"><div><h2>{tab === 'activity' ? 'Credit activity' : 'Recent activity'}</h2><p>Grants, top-ups and completed replies.</p></div>{tab === 'overview' && <Button variant="ghost" className="account-button account-button-ghost" onClick={() => onTabChange('activity')}>View activity <ArrowUpRight /></Button>}</div>
+      {entries.length ? entries.map(item => { const delta = item.entry_kind === 'debit' ? -Math.abs(item.credits) : item.credits; return <div className="account-activity-row" key={item.id}><div className="account-activity-title">{formatLedgerLabel(item)}<div className="account-activity-meta">{formatBillingDate(item.created_at)} · {item.entry_kind === 'debit' ? 'Usage' : 'Credits added'}</div></div><span className={`account-activity-delta ${item.entry_kind === 'debit' ? 'account-activity-delta--debit' : 'account-activity-delta--credit'}`}>{delta >= 0 ? '+' : ''}{delta.toLocaleString()}</span></div>; }) : <div className="account-empty"><Layers size={24} /><strong>{loading ? 'Loading activity…' : 'A fresh start'}</strong><p>{error ? 'Activity is temporarily unavailable.' : 'Your credit history will appear here as you use Polyphonic.'}</p></div>}
+      {tab === 'activity' && cursor && <Button variant="ghost" className="account-button account-button-ghost" disabled={!!busy} onClick={loadOlder}>{busy === 'activity' ? 'Loading…' : 'Load older activity'}</Button>}
     </div>}
     <Dialog open={topupOpen} onOpenChange={setTopupOpen}><DialogContent className="account-topup-dialog"><DialogTitle>Add credits</DialogTitle><DialogDescription>Choose how much room you need. Your subscription stays the same.</DialogDescription>
       <div className="account-topup-selection"><div className="account-segment">{(['topup_150','topup_500'] as const).map(id => <Button key={id} variant="ghost" className="account-button" aria-pressed={pack === id} onClick={() => { setPack(id); setQuantity(1); }}>{id === 'topup_500' ? '500-credit increments' : '150-credit increments'}</Button>)}</div>
@@ -104,7 +105,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
         <p className="account-small">{pack === 'topup_500' ? '$29 per 500 credits' : '$10 per 150 credits'} · one-time purchase. Taxes calculated at checkout.</p>
       </div>
       {actionError && <p role="alert" className="account-error">{actionError}</p>}
-      <Button className="account-button" onClick={() => checkout(pack, quantity)} disabled={!!busy || !summary?.can_buy_topups}>{busy ? 'Opening checkout…' : `Continue · $${quote.cents / 100}`}<ArrowUpRight /></Button><p className="account-small">Top-up credits do not expire while a plan or Line Pass is active.</p>
+      <Button className="account-button account-button-primary" onClick={() => checkout(pack, quantity)} disabled={!!busy || !summary?.can_buy_topups}>{busy ? 'Opening checkout…' : `Continue · $${quote.cents / 100}`}<ArrowUpRight /></Button><p className="account-small">Top-up credits do not expire while a plan or Line Pass is active.</p>
     </DialogContent></Dialog>
   </>;
 }

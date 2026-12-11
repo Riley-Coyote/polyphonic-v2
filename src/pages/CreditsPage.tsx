@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import '@/styles/shell-billing.css';
 
 /**
  * /credits — Open-source attributions.
@@ -73,14 +74,14 @@ const groups: DepGroup[] = [
 export default function CreditsPage() {
   useDocumentTitle('Credits');
   return (
-    <main className="min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
-      <div className="mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
-        <Link to="/auth/login" className="text-xs underline" style={{ color: 'var(--text-ghost)' }}>
+    <main className="poly-credits-page min-h-screen" style={{ background: 'var(--bg-deep)', color: 'var(--text-primary)' }}>
+      <div className="poly-credits-page__inner mx-auto w-full max-w-3xl px-6 py-12 sm:py-16">
+        <Link to="/auth/login" className="poly-credits-page__back text-xs underline" style={{ color: 'var(--text-ghost)' }}>
           Back to sign in
         </Link>
-        <header className="mt-10 mb-10">
+        <header className="poly-credits-page__header mt-10 mb-10">
           <p
-            className="mb-3 text-[11px] uppercase"
+            className="poly-credits-page__eyebrow mb-3 text-[11px] uppercase"
             style={{
               color: 'var(--text-ghost)',
               fontFamily: 'var(--font-mono)',
@@ -89,19 +90,19 @@ export default function CreditsPage() {
           >
             Polyphonic
           </p>
-          <h1 className="text-3xl font-medium tracking-normal sm:text-4xl">Open-source credits</h1>
-          <p className="mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
+          <h1 className="poly-credits-page__title text-3xl font-medium tracking-normal sm:text-4xl">Open-source credits</h1>
+          <p className="poly-credits-page__subtitle mt-3 text-sm leading-6" style={{ color: 'var(--text-tertiary)' }}>
             Polyphonic is built on a stack of open-source software. Most of the
             libraries below ship under permissive licenses; this page acknowledges
             the work behind the surface.
           </p>
         </header>
 
-        <div className="space-y-10">
+        <div className="poly-credits-page__groups space-y-10">
           {groups.map((group) => (
-            <section key={group.title}>
+            <section key={group.title} className="poly-credits-page__group">
               <h2
-                className="mb-4 text-[11px] uppercase"
+                className="poly-credits-page__group-title mb-4 text-[11px] uppercase"
                 style={{
                   color: 'var(--text-soft)',
                   fontFamily: 'var(--font-mono)',
@@ -110,26 +111,27 @@ export default function CreditsPage() {
               >
                 {group.title}
               </h2>
-              <ul className="space-y-2">
+              <ul className="poly-credits-page__list space-y-2">
                 {group.items.map((item) => (
                   <li
                     key={item.name}
-                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
+                    className="poly-credits-page__row flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
                   >
                     {item.href === '#' ? (
-                      <span style={{ color: 'var(--text-primary)' }}>{item.name}</span>
+                      <span className="poly-credits-page__name" style={{ color: 'var(--text-primary)' }}>{item.name}</span>
                     ) : (
                       <a
                         href={item.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline"
+                        className="poly-credits-page__name underline"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         {item.name}
                       </a>
                     )}
                     <span
+                      className="poly-credits-page__license"
                       style={{
                         fontFamily: 'var(--font-mono)',
                         fontSize: 11,
@@ -140,7 +142,7 @@ export default function CreditsPage() {
                       {item.license}
                     </span>
                     {item.note && (
-                      <span style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>· {item.note}</span>
+                      <span className="poly-credits-page__note" style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>· {item.note}</span>
                     )}
                   </li>
                 ))}
@@ -150,7 +152,7 @@ export default function CreditsPage() {
         </div>
 
         <p
-          className="mt-12 text-xs leading-relaxed"
+          className="poly-credits-page__colophon mt-12 text-xs leading-relaxed"
           style={{ color: 'var(--text-ghost)' }}
         >
           This list covers the major dependencies shipped with the application
@@ -159,7 +161,7 @@ export default function CreditsPage() {
           issue or contact the operator.
         </p>
 
-        <p className="mt-8 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
+        <p className="poly-credits-page__footer mt-8 text-[11px] text-center" style={{ color: 'var(--text-ghost)' }}>
           <Link to="/privacy" className="underline" style={{ color: 'var(--text-ghost)' }}>Privacy</Link>
           <span aria-hidden="true" className="mx-2">/</span>
           <Link to="/terms" className="underline" style={{ color: 'var(--text-ghost)' }}>Terms</Link>

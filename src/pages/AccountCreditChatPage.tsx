@@ -10,6 +10,7 @@ import { billingErrorReason } from "@/lib/billingErrors";
 import { fetchBillingSummary } from "@/lib/billingAccount";
 import { useThreadStore } from "@/stores/threadStore";
 import { ACCOUNT_CREDIT_MODELS, type AccountCreditModel } from "../../supabase/functions/_shared/account-credit-models";
+import "@/styles/shell-billing.css";
 
 type ChatMessage = { id: string; role: string; content: string };
 const reasons: Record<string, string> = {
@@ -72,21 +73,21 @@ export default function AccountCreditChatPage() {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not send this message."); }
     finally { setBusy(false); }
   };
-  return <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-      <div className="flex items-center gap-3"><Button asChild variant="ghost" size="icon" className="rounded-full" title="Account Settings"><Link to="/settings/account"><ArrowLeft size={16} /><span className="sr-only">Account Settings</span></Link></Button><div><h1 className="text-base font-medium">Luca</h1><p className="text-xs text-muted-foreground">Account credits · Memory off</p></div></div>
-      <div className="flex items-center gap-3"><Link to="/settings/account" className="flex items-center gap-2 text-sm"><Wallet size={14} />{balance === null ? "Balance" : `${balance.toLocaleString()} credits`}</Link><Button variant="ghost" size="icon" className="rounded-full" title="New credit chat" disabled={busy} onClick={() => navigate("/chat/credits")}><Plus size={16} /><span className="sr-only">New credit chat</span></Button></div>
+  return <div className="poly-credit-chat flex h-full min-h-0 flex-col bg-background text-foreground">
+    <header className="poly-credit-chat__header flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
+      <div className="poly-credit-chat__identity flex items-center gap-3"><Button asChild variant="ghost" size="icon" className="poly-credit-chat__icon-btn rounded-full" title="Account Settings"><Link to="/settings/account"><ArrowLeft size={16} /><span className="sr-only">Account Settings</span></Link></Button><div><h1 className="text-base font-medium">Luca</h1><p className="text-xs text-muted-foreground">Account credits · Memory off</p></div></div>
+      <div className="poly-credit-chat__controls flex items-center gap-3"><Link to="/settings/account" className="poly-credit-chat__balance flex items-center gap-2 text-sm"><Wallet size={14} />{balance === null ? "Balance" : `${balance.toLocaleString()} credits`}</Link><Button variant="ghost" size="icon" className="poly-credit-chat__icon-btn rounded-full" title="New credit chat" disabled={busy} onClick={() => navigate("/chat/credits")}><Plus size={16} /><span className="sr-only">New credit chat</span></Button></div>
     </header>
-    <main className="min-h-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-3xl px-5 py-8">
-      {!messages.length && !loading && <div className="py-16"><h2 className="text-3xl font-medium">What’s on your mind?</h2></div>}
-      {loading && <Loader2 aria-label="Loading conversation" className="animate-spin" />}
-      {messages.map(message => <article key={message.id} className="mb-8"><h2 className="mb-2 text-xs text-muted-foreground">{message.role === "user" ? "You" : "Luca"}</h2><p className="whitespace-pre-wrap break-words text-sm leading-7">{message.content}</p></article>)}
-      {busy && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={15} className="animate-spin" />Luca is thinking…</div>}<div ref={bottom} />
+    <main className="poly-credit-chat__main min-h-0 flex-1 overflow-y-auto"><div className="poly-credit-chat__stream mx-auto max-w-3xl px-5 py-8">
+      {!messages.length && !loading && <div className="poly-credit-chat__empty py-16"><h2 className="text-3xl font-medium">What’s on your mind?</h2></div>}
+      {loading && <Loader2 aria-label="Loading conversation" className="poly-credit-chat__loader animate-spin" />}
+      {messages.map(message => <article key={message.id} className={`poly-credit-chat__turn ${message.role === "user" ? "poly-credit-chat__turn--user" : "poly-credit-chat__turn--assistant"} mb-8`}><h2 className="poly-credit-chat__author mb-2 text-xs text-muted-foreground">{message.role === "user" ? "You" : "Luca"}</h2><p className="poly-credit-chat__body whitespace-pre-wrap break-words text-sm leading-7">{message.content}</p></article>)}
+      {busy && <div role="status" className="poly-credit-chat__thinking flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={15} className="animate-spin" />Luca is thinking…</div>}<div ref={bottom} />
     </div></main>
-    <form className="mx-auto w-full max-w-3xl px-5 pb-6" onSubmit={event => { event.preventDefault(); void send(); }}>
-      {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
-      <div className="mb-3 flex items-center gap-3"><Select value={model} onValueChange={value => setModel(value as AccountCreditModel)} disabled={busy}><SelectTrigger className="w-44 rounded-full" aria-label="Credit chat model"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(ACCOUNT_CREDIT_MODELS).map(([key, value]) => <SelectItem key={key} value={key}>{value.name}</SelectItem>)}</SelectContent></Select><span className="text-xs text-muted-foreground">{ACCOUNT_CREDIT_MODELS[model].credits} {model === "sonnet-5.5" ? "credit" : "credits"} / reply</span></div>
-      <div className="flex items-end gap-3"><Textarea aria-label="Message Luca" placeholder="Message Luca…" value={text} maxLength={8000} onChange={event => setText(event.target.value)} disabled={busy || loading} className="min-h-24 resize-none" /><Button type="submit" size="icon" className="mb-1 shrink-0 rounded-full" aria-label="Send message" disabled={!ready || busy || loading || !text.trim()}><ArrowUp size={18} /></Button></div>
+    <form className="poly-credit-chat__dock mx-auto w-full max-w-3xl px-5 pb-6" onSubmit={event => { event.preventDefault(); void send(); }}>
+      {error && <p role="alert" className="poly-credit-chat__error mb-3 text-sm text-destructive">{error}</p>}
+      <div className="poly-credit-chat__meta mb-3 flex items-center gap-3"><Select value={model} onValueChange={value => setModel(value as AccountCreditModel)} disabled={busy}><SelectTrigger className="poly-credit-chat__model-trigger w-44 rounded-full" aria-label="Credit chat model"><SelectValue /></SelectTrigger><SelectContent className="poly-credit-chat__model-menu">{Object.entries(ACCOUNT_CREDIT_MODELS).map(([key, value]) => <SelectItem key={key} value={key}>{value.name}</SelectItem>)}</SelectContent></Select><span className="poly-credit-chat__rate text-xs text-muted-foreground">{ACCOUNT_CREDIT_MODELS[model].credits} {model === "sonnet-5.5" ? "credit" : "credits"} / reply</span></div>
+      <div className="poly-credit-chat__composer flex items-end gap-3"><Textarea rows={1} aria-label="Message Luca" placeholder="Message Luca…" value={text} maxLength={8000} onChange={event => setText(event.target.value)} disabled={busy || loading} className="min-h-24 resize-none" /><Button type="submit" size="icon" className="poly-credit-chat__send mb-1 shrink-0 rounded-full" aria-label="Send message" disabled={!ready || busy || loading || !text.trim()}><ArrowUp size={18} /></Button></div>
     </form>
   </div>;
 }

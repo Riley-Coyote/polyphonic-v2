@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { messagesConnectUrl } from "@/lib/imessageBilling";
 import { receiptState } from "../../supabase/functions/_shared/billing-lifecycle";
+import "@/styles/shell-billing.css";
 
 interface CheckoutStatus {
   ok: true; status: string; payment_status: string; checkout_status: string;
@@ -66,11 +67,11 @@ export default function BillingReturnPage() {
     : state === "fulfilling" ? "Your payment is confirmed. We're waiting for your plan and credits to finish updating."
     : waiting ? "Some payment methods take longer to settle. Check again later; there is no need to pay twice."
     : "This usually takes a few seconds. You can keep this page open.";
-  return <div className="relative min-h-screen w-full overflow-x-hidden bg-background">
+  return <div className="poly-billing-standalone poly-billing-standalone--return relative min-h-screen w-full overflow-x-hidden bg-background">
     <LandingParticleField state="auth" /><PaymentTestModeBanner />
-    <header className="relative z-10 px-6 py-5 md:px-10"><Link to="/" aria-label="Polyphonic" className="consent-wordmark">POLYPHONIC</Link></header>
-    <main className="relative z-10 flex min-h-[calc(100vh-90px)] w-full items-center justify-center px-4 pb-12 sm:px-6">
-      <div className="w-full max-w-md"><AuthCard>
+    <header className="poly-billing-standalone__header relative z-10 px-6 py-5 md:px-10"><Link to="/" aria-label="Polyphonic" className="consent-wordmark">POLYPHONIC</Link></header>
+    <main className="poly-billing-standalone__main relative z-10 flex min-h-[calc(100vh-90px)] w-full items-center justify-center px-4 pb-12 sm:px-6">
+      <div className="poly-billing-card w-full max-w-md"><AuthCard>
         <AuthCardEyebrow>Polyphonic · Billing</AuthCardEyebrow><AuthCardTitle>{title}</AuthCardTitle><AuthCardSubtitle>{subtitle}</AuthCardSubtitle>
         {complete && <div className="consent-actions"><span className="consent-meta"><Check size={14} aria-hidden="true" /> Plan and credits updated</span></div>}
         {(error || waiting) && token && <div className="consent-actions"><Button variant="outline" className="rounded-full" onClick={() => setRetry(value => value + 1)}><RefreshCw size={14} /> Check again</Button></div>}

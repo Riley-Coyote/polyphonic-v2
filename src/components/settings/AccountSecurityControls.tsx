@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import "@/styles/shell-billing.css";
 
 export function AccountSecurityControls({ email }: { email: string | undefined }) {
   const [nextEmail, setNextEmail] = useState("");
@@ -38,7 +39,7 @@ export function AccountSecurityControls({ email }: { email: string | undefined }
       if (error) throw error;
       setNotice("Other sessions signed out. Already-issued access tokens remain valid briefly until they expire.");
     })}><MonitorX />{busy === "sessions" ? "Signing out…" : "Sign out other devices"}</Button></div>
-    {notice && <p role="status" className="account-small py-4">{notice}</p>}
+    {notice && <p role="status" className="account-small account-notice py-4">{notice}</p>}
     {error && <p role="alert" className="account-error">{error}</p>}
   </>;
 }

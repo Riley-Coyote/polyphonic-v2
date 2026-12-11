@@ -7,6 +7,7 @@ import { AuthCard, AuthCardEyebrow, AuthCardSubtitle, AuthCardTitle } from "@/co
 import { supabase } from "@/integrations/supabase/client";
 import { getStripe, getStripeEnvironment } from "@/lib/stripe";
 import { billingErrorReason } from "@/lib/billingErrors";
+import "@/styles/shell-billing.css";
 
 export default function BillingCheckoutPage() {
   const [params] = useSearchParams();
@@ -52,15 +53,15 @@ export default function BillingCheckoutPage() {
   const options = useMemo(() => clientSecret ? { clientSecret } : null, [clientSecret]);
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden" style={{ background: "var(--floor)" }}>
+    <div className="poly-billing-standalone poly-billing-standalone--checkout relative min-h-screen w-full overflow-x-hidden" style={{ background: "var(--floor)" }}>
       <LandingParticleField state="auth" />
       <PaymentTestModeBanner />
-      <header className="relative px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
+      <header className="poly-billing-standalone__header relative px-6 md:px-10 py-5" style={{ zIndex: 3 }}>
         <Link to="/" aria-label="Polyphonic" className="consent-wordmark">POLYPHONIC</Link>
       </header>
-      <main className="relative mx-auto w-full px-4 sm:px-6 pb-12" style={{ zIndex: 1, maxWidth: 760 }}>
+      <main className="poly-billing-standalone__main relative mx-auto w-full px-4 sm:px-6 pb-12" style={{ zIndex: 1, maxWidth: 760 }}>
         {!clientSecret ? (
-          <div className="mx-auto pt-8" style={{ maxWidth: 440 }}>
+          <div className="poly-billing-card mx-auto pt-8" style={{ maxWidth: 440 }}>
             <AuthCard>
               <AuthCardEyebrow>Polyphonic · Subscription</AuthCardEyebrow>
               <AuthCardTitle>{error ? "This link needs a refresh." : "Opening secure checkout…"}</AuthCardTitle>
@@ -69,7 +70,7 @@ export default function BillingCheckoutPage() {
             </AuthCard>
           </div>
         ) : options ? (
-          <div id="checkout" className="rounded-2xl overflow-hidden" style={{ background: "var(--surface-1)", border: "1px solid var(--border-subtle)" }}>
+          <div id="checkout" className="poly-billing-checkout-frame rounded-2xl overflow-hidden" style={{ background: "var(--surface-1)", border: "1px solid var(--border-subtle)" }}>
             <EmbeddedCheckoutProvider stripe={getStripe()} options={options}>
               <EmbeddedCheckout />
             </EmbeddedCheckoutProvider>
