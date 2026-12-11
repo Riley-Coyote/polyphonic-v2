@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { FileCode2, FileText, Film, Music, RotateCw, X } from 'lucide-react';
 import type { Attachment } from '@/stores/attachmentStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+
+const MediaLightbox = lazy(() => import('@/components/messages/MediaLightbox'));
 
 interface Props {
   attachment: Attachment;
@@ -7,42 +11,231 @@ interface Props {
   onRetry?: () => void;
 }
 
+const CODE_EXTENSIONS = new Set([
+  'c', 'cc', 'cpp', 'css', 'go', 'h', 'hpp', 'html', 'java', 'js', 'json',
+  'jsx', 'kt', 'md', 'mjs', 'py', 'rb', 'rs', 'scss', 'sh', 'sql', 'svelte',
+  'swift', 'toml', 'ts', 'tsx', 'vue', 'xml', 'yaml', 'yml', 'zsh',
+]);
+
+const RING_RADIUS = 10;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)}KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
 }
 
+function formatDesktopSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatDesktopStatus(attachment: Attachment): string {
+  const label = attachment.status.charAt(0).toUpperCase() + attachment.status.slice(1);
+  if (attachment.status === 'uploading' && typeof attachment.progress === 'number') {
+    return `${label} ${Math.round(attachment.progress)}%`;
+  }
+  return label;
+}
+
+function renderFileIcon(attachment: Attachment): React.ReactNode {
+  const mime = (attachment.mime || attachment.file?.type || '').toLowerCase();
+  const ext = attachment.name.split('.').pop()?.toLowerCase() ?? '';
+  const iconProps = { size: 16, strokeWidth: 1.7, 'aria-hidden': true as const };
+
+  if (mime.startsWith('video/')) return <Film {...iconProps} />;
+  if (mime.startsWith('audio/')) return <Music {...iconProps} />;
+  if (
+    mime.includes('javascript')
+    || mime.includes('typescript')
+    || mime.includes('json')
+    || mime.includes('xml')
+    || mime.startsWith('text/x-')
+    || CODE_EXTENSIONS.has(ext)
+  ) {
+    return <FileCode2 {...iconProps} />;
+  }
+  return <FileText {...iconProps} />;
+}
+
 export default function AttachmentChip({ attachment, onRemove, onRetry }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const busy = ['uploading', 'quarantined', 'scanning', 'extracting'].includes(attachment.status);
   const failed = attachment.status === 'failed' || attachment.status === 'rejected';
-  return (
-    <span className="att-chip" data-status={attachment.status} aria-busy={busy || undefined} title={attachment.error}>
-      <svg className="att-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 2h6l3 3v9H4V2z" />
-        <path d="M10 2v3h3" />
-      </svg>
-      <span className="att-chip-name">{attachment.name}</span>
-      <span className="att-chip-size">{formatSize(attachment.size)}</span>
-      <span className="att-chip-state" aria-live="polite">
-        {busy ? `${attachment.status}${typeof attachment.progress === 'number' ? ` ${attachment.progress}%` : ''}` : failed ? attachment.status : ''}
+  const isImage = Boolean(
+    attachment.mime?.startsWith('image/') || attachment.file?.type?.startsWith('image/'),
+  );
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isDesktopShell || !isImage || attachment.url || !attachment.file) {
+      setObjectUrl(null);
+      return undefined;
+    }
+    const created = URL.createObjectURL(attachment.file);
+    setObjectUrl(created);
+    return () => {
+      URL.revokeObjectURL(created);
+    };
+  }, [isDesktopShell, isImage, attachment.url, attachment.file]);
+
+  if (!isDesktopShell) {
+    return (
+      <span className="att-chip" data-status={attachment.status} aria-busy={busy || undefined} title={attachment.error}>
+        <svg className="att-chip-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 2h6l3 3v9H4V2z" />
+          <path d="M10 2v3h3" />
+        </svg>
+        <span className="att-chip-name">{attachment.name}</span>
+        <span className="att-chip-size">{formatSize(attachment.size)}</span>
+        <span className="att-chip-state" aria-live="polite">
+          {busy ? `${attachment.status}${typeof attachment.progress === 'number' ? ` ${attachment.progress}%` : ''}` : failed ? attachment.status : ''}
+        </span>
+        {busy && <span className="att-chip-progress" style={{ width: `${attachment.progress || 4}%` }} aria-hidden="true" />}
+        {failed && onRetry && attachment.status === 'failed' && (
+          <button type="button" className="att-chip-retry" onClick={onRetry} aria-label={`Retry ${attachment.name}`}>
+            retry
+          </button>
+        )}
+        <button
+          type="button"
+          className="att-chip-remove"
+          onClick={onRemove}
+          aria-label={`Remove ${attachment.name}`}
+        >
+          <svg viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+            <path d="M1 1 L8 8 M8 1 L1 8" />
+          </svg>
+        </button>
       </span>
-      {busy && <span className="att-chip-progress" style={{ width: `${attachment.progress || 4}%` }} aria-hidden="true" />}
+    );
+  }
+
+  const previewUrl = attachment.url || objectUrl;
+
+  if (isImage && previewUrl) {
+    const pct = Math.max(4, Math.min(100, attachment.progress ?? 18));
+    const dashOffset = RING_CIRCUMFERENCE * (1 - pct / 100);
+    return (
+      <>
+        <div
+          className="att-thumb"
+          data-status={attachment.status}
+          aria-busy={busy || undefined}
+          title={attachment.error || attachment.name}
+        >
+          <button
+            type="button"
+            className="att-thumb__btn"
+            onClick={() => setPreviewOpen(true)}
+            aria-label={`Preview ${attachment.name}`}
+          >
+            <img src={previewUrl} alt={attachment.name} className="att-thumb__img" />
+          </button>
+          {busy && (
+            <svg className="att-thumb__ring" viewBox="0 0 28 28" aria-hidden="true">
+              <circle
+                className="att-thumb__ring-track"
+                cx="14"
+                cy="14"
+                r={RING_RADIUS}
+                fill="none"
+                strokeWidth="2.5"
+              />
+              <circle
+                className="att-thumb__ring-fill"
+                cx="14"
+                cy="14"
+                r={RING_RADIUS}
+                fill="none"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={dashOffset}
+                transform="rotate(-90 14 14)"
+              />
+            </svg>
+          )}
+          {failed && onRetry && attachment.status === 'failed' && (
+            <button
+              type="button"
+              className="att-thumb__retry"
+              onClick={onRetry}
+              aria-label={`Retry ${attachment.name}`}
+            >
+              <RotateCw size={12} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="att-thumb__remove"
+            onClick={onRemove}
+            aria-label={`Remove ${attachment.name}`}
+          >
+            <X size={11} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
+        {previewOpen && (
+          <Suspense fallback={null}>
+            <MediaLightbox
+              open={previewOpen}
+              onClose={() => setPreviewOpen(false)}
+              src={previewUrl}
+              alt={attachment.name}
+              filename={attachment.name}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
+  const metaText = busy || failed ? formatDesktopStatus(attachment) : formatDesktopSize(attachment.size);
+
+  return (
+    <div
+      className="att-card"
+      data-status={attachment.status}
+      aria-busy={busy || undefined}
+      title={attachment.error || attachment.name}
+    >
+      <span className="att-card__icon" aria-hidden="true">
+        {renderFileIcon(attachment)}
+      </span>
+      <span className="att-card__body">
+        <span className="att-card__name">{attachment.name}</span>
+        <span className="att-card__meta" aria-live={busy || failed ? 'polite' : undefined}>
+          {metaText}
+        </span>
+      </span>
       {failed && onRetry && attachment.status === 'failed' && (
-        <button type="button" className="att-chip-retry" onClick={onRetry} aria-label={`Retry ${attachment.name}`}>
-          retry
+        <button
+          type="button"
+          className="att-card__retry"
+          onClick={onRetry}
+          aria-label={`Retry ${attachment.name}`}
+        >
+          <RotateCw size={12} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
       <button
         type="button"
-        className="att-chip-remove"
+        className="att-card__remove"
         onClick={onRemove}
         aria-label={`Remove ${attachment.name}`}
       >
-        <svg viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-          <path d="M1 1 L8 8 M8 1 L1 8" />
-        </svg>
+        <X size={11} strokeWidth={2.2} aria-hidden="true" />
       </button>
-    </span>
+      {busy && (
+        <span
+          className="att-card__bar"
+          style={{ width: `${Math.max(4, Math.min(100, attachment.progress ?? 12))}%` }}
+          aria-hidden="true"
+        />
+      )}
+    </div>
   );
 }

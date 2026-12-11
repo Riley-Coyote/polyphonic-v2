@@ -31,7 +31,15 @@ export interface ComposerProps {
   textareaRef?: RefObject<HTMLTextAreaElement>;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onPaste?: (e: React.ClipboardEvent<HTMLTextAreaElement>) => void;
+  onSelect?: (e: React.SyntheticEvent<HTMLTextAreaElement>) => void;
   onFocusChange?: (focused: boolean) => void;
+  ariaControls?: string;
+  ariaActiveDescendant?: string;
+  ariaExpanded?: boolean;
+  /** Floating token / slash palette anchored directly above the composer. */
+  palette?: ReactNode;
+  /** Attached desktop skill, agent, context, and command tokens above the pill. */
+  tokens?: ReactNode;
   /** Mobile rest state: unfocused + empty collapses the bar away. */
   collapsed?: boolean;
   /** Suppress pointer-down default on the bar (mobile keyboard retention). */
@@ -95,7 +103,13 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
     textareaRef,
     onKeyDown,
     onPaste,
+    onSelect,
     onFocusChange,
+    ariaControls,
+    ariaActiveDescendant,
+    ariaExpanded,
+    palette,
+    tokens,
     collapsed = false,
     onBarMouseDown,
     leading,
@@ -126,18 +140,24 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   );
   const shape = useComposerShape(isDesktopShell, value, localTextareaRef);
 
+  const hasDesktopTokens = isDesktopShell && Boolean(tokens);
+
   return (
     <div
       className={`cmp${isDesktopShell && well ? ' poly-observer-dock' : ''}${className ? ` ${className}` : ''}`}
       data-well-open={wellOpen ? 'true' : undefined}
+      data-has-tokens={hasDesktopTokens ? 'true' : undefined}
       ref={ref}
     >
       {children}
+      {palette}
       {above}
       {well}
+      {hasDesktopTokens && <div className="cmp-tokens">{tokens}</div>}
       <div
         className="cmp-pill"
         data-well-open={wellOpen ? 'true' : undefined}
+        data-has-tokens={hasDesktopTokens ? 'true' : undefined}
         data-sending={sending ? 'true' : undefined}
         data-disabled={disabled ? 'true' : undefined}
         data-collapsed={collapsed ? 'true' : undefined}
@@ -153,6 +173,9 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           rows={1}
           value={value}
           aria-label={ariaLabel}
+          aria-controls={ariaControls}
+          aria-activedescendant={ariaActiveDescendant}
+          aria-expanded={ariaExpanded}
           placeholder={placeholder}
           enterKeyHint="send"
           autoCapitalize="sentences"
@@ -161,6 +184,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
+          onSelect={onSelect}
           onFocus={() => onFocusChange?.(true)}
           onBlur={() => onFocusChange?.(false)}
         />

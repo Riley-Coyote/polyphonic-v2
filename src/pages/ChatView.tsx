@@ -7,6 +7,25 @@ import { ObserverEyeChip } from '@/components/composer/ObserverEyeChip';
 import ModesDropdown from '@/components/composer/ModesDropdown';
 import DictationButton from '@/components/composer/DictationButton';
 import Composer, { ObserverWell } from '@/components/composer/Composer';
+import {
+  ComposerTokenPalette,
+  ComposerTokenTray,
+  buildPaletteEntries,
+  paletteOptionId,
+  type ComposerPaletteEntry,
+} from '@/components/composer/ComposerTokenPalette';
+import {
+  BUILT_IN_SLASH_COMMANDS,
+  buildPromptWithTokens,
+  detectComposerTrigger,
+  replaceTriggerRange,
+  type ComposerAttachedToken,
+  type ComposerContextItem,
+  type ComposerMentionAgent,
+  type ComposerSkillItem,
+  type ComposerSlashCommand,
+} from '@/lib/composerTokens';
+import { useAgentSkills } from '@/hooks/useAgentSkills';
 import MacMemoryNotice from '@/components/memory/MacMemoryNotice';
 import EffortControl from '@/components/composer/EffortControl';
 import VoiceModeButton from '@/components/voice/VoiceModeButton';
@@ -14,6 +33,8 @@ import { LiveCallOverlay } from '@/components/voice/LiveCallOverlay';
 import { speak, stopSpeaking } from '@/lib/voicePlayback';
 import { useDictation } from '@/hooks/useDictation';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { sortProjects, useProjectStore } from '@/stores/projectStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useDrawerStore } from '@/stores/drawerStore';
@@ -32,7 +53,7 @@ import CouncilPanel from '@/components/messages/CouncilPanel';
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard from '@/components/chat/WelcomeBackCard';
-import { Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus } from 'lucide-react';
+import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
@@ -662,7 +683,10 @@ export default function ChatView() {
     () => currentThreadId ? (artifactsByThread[currentThreadId] || []) : [],
     [artifactsByThread, currentThreadId],
   );
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const agents = useAgentSettingsStore((s) => s.agents);
+  const availableScopeAgents = useAgentScopeStore((s) => s.availableAgents);
+  const projects = useProjectStore((s) => s.projects);
   const agentsLoading = useAgentSettingsStore((s) => s.loading);
   const loadAgentSettings = useAgentSettingsStore((s) => s.load);
   const currentThread = threads.find((t) => t.id === currentThreadId);
@@ -716,6 +740,14 @@ export default function ChatView() {
   const [liveCallOpen, setLiveCallOpen] = useState(false);
   const lastSpokenIdRef = useRef<string | null>(null);
   const [alcoveOpen, setAlcoveOpen] = useState(false);
+  const [composerCaret, setComposerCaret] = useState(0);
+  const [attachedTokens, setAttachedTokens] = useState<ComposerAttachedToken[]>([]);
+  const [paletteDismissedAt, setPaletteDismissedAt] = useState<number | null>(null);
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const pendingTriggerFocusRef = useRef<number | null>(null);
+  const paletteListboxId = 'poly-composer-token-palette';
+  const paletteEnabled = isDesktopShell && !alcoveOpen && !connectedChatActive;
+  const agentSkills = useAgentSkills(isDesktopShell && !alcoveOpen);
   const [thinkingEffort, setThinkingEffort] = useState<'low' | 'medium' | 'high'>(defaultEffort || 'medium');
   // Ensemble skill: armed = next message only; locked = persistent until toggled off
   const [ensembleArmed, setEnsembleArmed] = useState(false);
@@ -2100,7 +2132,17 @@ export default function ChatView() {
     const connectedAbort = connectedChatActive ? new AbortController() : null;
     if (connectedAbort) abortRef.current = connectedAbort;
     cancelRequestedTurnIdRef.current = null;
-    const messageText = sourceText.trim() || 'Attached files.';
+    const rawTrimmed = sourceText.trim();
+    const isComposerTextSend = !connectedRetryMessage
+      && !hiddenHandoff
+      && (typeof options?.text !== 'string' || options.text === input);
+    const sentTokens = isDesktopShell && isComposerTextSend && attachedTokens.length > 0
+      ? attachedTokens
+      : [];
+    const baseMessageText = rawTrimmed || 'Attached files.';
+    const messageText = sentTokens.length > 0
+      ? buildPromptWithTokens(baseMessageText, sentTokens)
+      : baseMessageText;
     const requestRuntimeMode = connectedChatActive ? effectiveRuntimeMode : options?.target?.runtimeMode ?? effectiveRuntimeMode;
     const requestModel = connectedChatActive ? currentThread!.selected_model! : options?.target?.modelId ?? selectedChatModel;
     const requestAgentId = connectedChatActive ? activeAgentId : options?.target?.agentId ?? activeAgentId;
@@ -2155,6 +2197,9 @@ export default function ChatView() {
     const shouldClearComposer = hiddenHandoff || !options?.text || options.text === input;
     const clearComposer = () => {
       setInput('');
+      setComposerCaret(0);
+      setAttachedTokens([]);
+      setPaletteDismissedAt(null);
       clearAttachments();
       uploadBatchIdRef.current = crypto.randomUUID();
       setAttachmentError(null);
@@ -2188,6 +2233,9 @@ export default function ChatView() {
         startedAt: new Date().toISOString(),
       });
       setInput('');
+      setComposerCaret(0);
+      setAttachedTokens([]);
+      setPaletteDismissedAt(null);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
       if (!isMobile && useShellVersionStore.getState().version === 'desktop') {
         requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
@@ -2246,7 +2294,10 @@ export default function ChatView() {
         setFirstTurnHandoff(null);
         setComposerSending(false);
         setStreaming(false);
-        if (isFirstTurn && !options?.text) setInput(sourceText);
+        if (isFirstTurn && !options?.text) {
+          setInput(sourceText);
+          if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+        }
         setAttachmentError(err instanceof Error ? err.message : 'Could not start a new conversation');
         return;
       }
@@ -2343,7 +2394,10 @@ export default function ChatView() {
         setFirstTurnHandoff(null);
         setComposerSending(false);
         setStreaming(false);
-        if (isFirstTurn && !options?.text) setInput(sourceText);
+        if (isFirstTurn && !options?.text) {
+          setInput(sourceText);
+          if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+        }
         const detail = insertUserError instanceof Error ? insertUserError.message : String(insertUserError);
         // The row stays where it is, marked — the retry card below carries
         // `retry_text`, so nothing the person wrote is ever lost. The composer
@@ -2788,7 +2842,7 @@ export default function ChatView() {
       activeSendTargetRef.current = null;
       loadThreads();
     }
-  }, [connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
+  }, [isDesktopShell, attachedTokens, connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
   // Keep the prefill listener pointed at the latest sendMessage closure.
   useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
 
@@ -2924,6 +2978,246 @@ export default function ChatView() {
     }
   }, [guardianStreaming, streamingContent, streamingThinking, currentThreadId, user, activeMessageAgent, addMessage]);
 
+  useEffect(() => {
+    setAttachedTokens([]);
+    setPaletteDismissedAt(null);
+    setPaletteIndex(0);
+  }, [currentThreadId, threadId]);
+
+  const mentionAgents = useMemo<ComposerMentionAgent[]>(() => {
+    const roleById = new Map(agents.map((a) => [a.id, a.role]));
+    return availableScopeAgents.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      role: roleById.get(agent.id) || undefined,
+      working: isStreaming && activeAgentId === agent.id,
+    }));
+  }, [agents, availableScopeAgents, isStreaming, activeAgentId]);
+
+  const contextItems = useMemo<ComposerContextItem[]>(() => {
+    const projectEntries: ComposerContextItem[] = sortProjects(projects.filter((p) => !p.archived))
+      .slice(0, 4)
+      .map((project) => ({
+        id: project.id,
+        kind: 'project',
+        label: project.name,
+        meta: 'Project',
+      }));
+    const threadEntries: ComposerContextItem[] = [...threads]
+      .filter((t) => !t.archived && t.id !== currentThreadId)
+      .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+      .slice(0, 3)
+      .map((t) => ({
+        id: t.id,
+        kind: 'thread',
+        label: (t.title ? plainExpressionTail(plainExpressionText(t.title)) : '') || 'Untitled chat',
+        meta: 'Recent chat',
+      }));
+    return [...projectEntries, ...threadEntries];
+  }, [projects, threads, currentThreadId]);
+
+  const detectedTrigger = useMemo(
+    () => (paletteEnabled ? detectComposerTrigger(input, composerCaret) : null),
+    [paletteEnabled, input, composerCaret],
+  );
+
+  useEffect(() => {
+    if (paletteDismissedAt !== null && (!detectedTrigger || detectedTrigger.start !== paletteDismissedAt)) {
+      setPaletteDismissedAt(null);
+    }
+  }, [detectedTrigger, paletteDismissedAt]);
+
+  const activeTrigger = detectedTrigger && paletteDismissedAt !== detectedTrigger.start
+    ? detectedTrigger
+    : null;
+  const hasActiveThread = Boolean(currentThreadId);
+  const paletteEntries = useMemo(
+    () => (activeTrigger
+      ? buildPaletteEntries({
+          kind: activeTrigger.kind,
+          query: activeTrigger.query,
+          commands: BUILT_IN_SLASH_COMMANDS,
+          skills: agentSkills,
+          agents: mentionAgents,
+          contextItems,
+          hasTokens: attachedTokens.length > 0,
+          hasThread: hasActiveThread,
+        })
+      : []),
+    [activeTrigger, agentSkills, mentionAgents, contextItems, attachedTokens.length, hasActiveThread],
+  );
+  const paletteOpen = activeTrigger !== null;
+  const safePaletteIndex = paletteEntries.length > 0
+    ? Math.min(paletteIndex, paletteEntries.length - 1)
+    : 0;
+
+  useEffect(() => {
+    setPaletteIndex(0);
+  }, [activeTrigger?.kind, activeTrigger?.query, activeTrigger?.start]);
+
+  const applyInputWithCaret = (nextValue: string, nextCaret: number) => {
+    setInput(nextValue);
+    setComposerCaret(nextCaret);
+    setPaletteDismissedAt(null);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(nextCaret, nextCaret);
+      }
+      handleTextareaInput();
+    });
+  };
+
+  const appendUniqueToken = (token: ComposerAttachedToken) => {
+    setAttachedTokens((prev) => (prev.some((existing) => existing.id === token.id) ? prev : [...prev, token]));
+  };
+
+  const handleRemoveToken = (id: string) => {
+    setAttachedTokens((prev) => prev.filter((token) => token.id !== id));
+  };
+
+  const handleSelectSlashCommand = (cmd: ComposerSlashCommand) => {
+    if (!activeTrigger) return;
+    const replacement = cmd.mode === 'prefill' ? (cmd.prefill ?? '') : '';
+    const updated = replaceTriggerRange(input, activeTrigger, replacement);
+    applyInputWithCaret(updated.value, updated.caret);
+
+    if (cmd.mode === 'token') {
+      appendUniqueToken({
+        id: `command:${cmd.id}`,
+        kind: 'command',
+        label: cmd.label,
+        subtitle: cmd.hint,
+        value: cmd.id,
+      });
+      return;
+    }
+
+    if (cmd.mode === 'action') {
+      switch (cmd.id) {
+        case 'observer':
+          setAlcoveOpen((v) => !v);
+          break;
+        case 'details':
+          if (currentThreadId) {
+            useDrawerStore.getState().open('thread-detail', { threadId: currentThreadId });
+          }
+          break;
+        case 'split':
+          useShellStore.getState().toggleSplit();
+          break;
+        case 'new':
+          setAttachedTokens([]);
+          setCurrentThread(null);
+          navigate('/chat');
+          break;
+        case 'clear':
+          setAttachedTokens([]);
+          break;
+        default:
+          break;
+      }
+    }
+  };
+
+  const handleSelectSkill = (skill: ComposerSkillItem) => {
+    if (!activeTrigger) return;
+    const updated = replaceTriggerRange(input, activeTrigger, '');
+    applyInputWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `skill:${skill.id}`,
+      kind: 'skill',
+      label: skill.name,
+      value: skill.name,
+      content: skill.content,
+    });
+  };
+
+  const handleSelectMentionAgent = (agent: ComposerMentionAgent) => {
+    if (!activeTrigger) return;
+    const updated = replaceTriggerRange(input, activeTrigger, `@${agent.name} `);
+    applyInputWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `agent:${agent.id}`,
+      kind: 'agent',
+      label: agent.name,
+      value: agent.name,
+      agentId: agent.id,
+    });
+  };
+
+  const handleSelectContextItem = (item: ComposerContextItem) => {
+    if (!activeTrigger) return;
+    const updated = replaceTriggerRange(input, activeTrigger, '');
+    applyInputWithCaret(updated.value, updated.caret);
+    appendUniqueToken({
+      id: `context:${item.kind}:${item.id}`,
+      kind: 'context',
+      label: item.label,
+      subtitle: item.kind,
+      value: item.id,
+    });
+  };
+
+  const handleSelectPaletteEntry = (entry: ComposerPaletteEntry) => {
+    if (entry.type === 'command') handleSelectSlashCommand(entry.command);
+    else if (entry.type === 'skill') handleSelectSkill(entry.skill);
+    else if (entry.type === 'agent') handleSelectMentionAgent(entry.agent);
+    else handleSelectContextItem(entry.item);
+  };
+
+  const insertComposerTrigger = (sigil: '/' | '@') => {
+    const ta = textareaRef.current;
+    const start = ta ? (ta.selectionStart ?? input.length) : input.length;
+    const end = ta ? (ta.selectionEnd ?? start) : start;
+    const needsLeadingSpace = start > 0 && !/\s/.test(input[start - 1]);
+    const insertion = `${needsLeadingSpace ? ' ' : ''}${sigil}`;
+    const nextValue = `${input.slice(0, start)}${insertion}${input.slice(end)}`;
+    const nextCaret = start + insertion.length;
+    pendingTriggerFocusRef.current = nextCaret;
+    applyInputWithCaret(nextValue, nextCaret);
+  };
+
+  const desktopComposerPalette = activeTrigger ? (
+    <ComposerTokenPalette
+      open={paletteOpen}
+      kind={activeTrigger.kind}
+      query={activeTrigger.query}
+      commands={BUILT_IN_SLASH_COMMANDS}
+      skills={agentSkills}
+      agents={mentionAgents}
+      contextItems={contextItems}
+      hasTokens={attachedTokens.length > 0}
+      hasThread={hasActiveThread}
+      highlightedIndex={safePaletteIndex}
+      onHighlightChange={setPaletteIndex}
+      onSelectCommand={handleSelectSlashCommand}
+      onSelectSkill={handleSelectSkill}
+      onSelectAgent={handleSelectMentionAgent}
+      onSelectContext={handleSelectContextItem}
+      listboxId={paletteListboxId}
+    />
+  ) : null;
+
+  const desktopComposerTokens = paletteEnabled && attachedTokens.length > 0 ? (
+    <ComposerTokenTray tokens={attachedTokens} onRemove={handleRemoveToken} />
+  ) : null;
+
+  const composerActiveDescendant = paletteOpen && paletteEntries.length > 0
+    ? paletteOptionId(paletteListboxId, safePaletteIndex)
+    : undefined;
+
+  const handleComposerChange = (next: string) => {
+    setInput(next);
+    setComposerCaret(textareaRef.current?.selectionStart ?? next.length);
+    handleTextareaInput();
+  };
+
+  const handleComposerSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    setComposerCaret(e.currentTarget.selectionStart ?? e.currentTarget.value.length);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     // IME guard. While an input method is composing, Enter commits the
     // candidate — it is not a send. Without this a Japanese/Chinese/Korean
@@ -2931,6 +3225,49 @@ export default function ChatView() {
     // covers the browsers that do not set `isComposing`.
     const native = e.nativeEvent as KeyboardEvent;
     if (native?.isComposing || native?.keyCode === 229) return;
+    if (paletteOpen && activeTrigger) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPaletteDismissedAt(activeTrigger.start);
+        return;
+      }
+      if (paletteEntries.length > 0) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setPaletteIndex((i) => (i + 1) % paletteEntries.length);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setPaletteIndex((i) => (i - 1 + paletteEntries.length) % paletteEntries.length);
+          return;
+        }
+        if (e.key === 'Home') {
+          e.preventDefault();
+          setPaletteIndex(0);
+          return;
+        }
+        if (e.key === 'End') {
+          e.preventDefault();
+          setPaletteIndex(paletteEntries.length - 1);
+          return;
+        }
+        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          e.preventDefault();
+          const chosen = paletteEntries[safePaletteIndex];
+          if (chosen) handleSelectPaletteEntry(chosen);
+          return;
+        }
+      }
+    }
+    if (e.key === 'Backspace' && paletteEnabled && attachedTokens.length > 0) {
+      const target = e.currentTarget as HTMLTextAreaElement;
+      if (input === '' || (target.selectionStart === 0 && target.selectionEnd === 0)) {
+        e.preventDefault();
+        setAttachedTokens((prev) => prev.slice(0, -1));
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       // Stop dictation cleanly when the message goes out so the next
@@ -3043,7 +3380,6 @@ export default function ChatView() {
         : 'Send message';
   const composerCollapsed =
     isMobile && !focused && !input.trim() && pendingAttachments.length === 0 && !attachmentMenuOpen;
-  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
 
   // Auto-focus desktop composer textarea when opening or switching a thread.
   useEffect(() => {
@@ -3096,7 +3432,23 @@ export default function ChatView() {
           </TooltipTrigger>
           <TooltipContent side="top">Add files & options</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent side="top" align="start" sideOffset={10} className="w-52">
+        <DropdownMenuContent
+          side="top"
+          align="start"
+          sideOffset={10}
+          className="w-60"
+          onCloseAutoFocus={(e) => {
+            const pendingCaret = pendingTriggerFocusRef.current;
+            if (pendingCaret === null) return;
+            pendingTriggerFocusRef.current = null;
+            e.preventDefault();
+            const ta = textareaRef.current;
+            if (ta) {
+              ta.focus({ preventScroll: true });
+              ta.setSelectionRange(pendingCaret, pendingCaret);
+            }
+          }}
+        >
           <DropdownMenuItem onSelect={openAttachmentFilePicker}>
             <FileUp size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
             <span>Upload files</span>
@@ -3111,6 +3463,17 @@ export default function ChatView() {
               <span>Take a photo</span>
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => insertComposerTrigger('/')}>
+            <Sparkles size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+            <span>Commands &amp; skills</span>
+            <span className="ml-auto text-xs text-muted-foreground" aria-hidden="true">/</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => insertComposerTrigger('@')}>
+            <AtSign size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
+            <span>Mention agent or project</span>
+            <span className="ml-auto text-xs text-muted-foreground" aria-hidden="true">@</span>
+          </DropdownMenuItem>
           {canToggleEnsemble ? (
             <>
               <DropdownMenuSeparator />
@@ -3503,8 +3866,14 @@ export default function ChatView() {
           <div ref={emptyComposerWrapRef} className="chat-empty-composer" style={{ animation: isDesktopShell ? 'viewFadeIn 180ms var(--ease-out) both' : 'viewFadeIn 0.6s var(--ease-out) 0.2s both', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
             <Composer
               value={input}
-              onChange={(next) => { setInput(next); handleTextareaInput(); }}
+              onChange={handleComposerChange}
+              onSelect={handleComposerSelect}
               onSend={handleComposerSend}
+              ariaControls={paletteOpen ? paletteListboxId : undefined}
+              ariaActiveDescendant={composerActiveDescendant}
+              ariaExpanded={paletteEnabled ? paletteOpen : undefined}
+              palette={desktopComposerPalette}
+              tokens={desktopComposerTokens}
               onStop={() => { void stopStreaming(); }}
               streaming={composerStreaming}
               sending={composerSending}
@@ -4205,8 +4574,14 @@ export default function ChatView() {
         <MacMemoryNotice />
         <Composer
           value={input}
-          onChange={(next) => { setInput(next); handleTextareaInput(); }}
+          onChange={handleComposerChange}
+          onSelect={handleComposerSelect}
           onSend={handleComposerSend}
+          ariaControls={paletteOpen ? paletteListboxId : undefined}
+          ariaActiveDescendant={composerActiveDescendant}
+          ariaExpanded={paletteEnabled ? paletteOpen : undefined}
+          palette={desktopComposerPalette}
+          tokens={desktopComposerTokens}
           onStop={() => { void stopStreaming(); }}
           streaming={composerStreaming}
           sending={composerSending}
