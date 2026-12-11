@@ -11933,13 +11933,20 @@ a.luca-download-trigger {
 }
 
 .composer-key-warning--compact {
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.5;
+}
+.composer-key-warning--compact > span {
+  width: 100%;
 }
 
 .composer-key-warning--compact > div {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   flex: 0 0 auto;
 }
 
