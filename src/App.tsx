@@ -181,7 +181,8 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     isPublicRoute
     || !user
     || (user && isAnonymousUser(user))
-    || location.pathname === '/onboarding';
+    || location.pathname === '/onboarding'
+    || location.pathname === '/imessage';
 
   useEffect(() => {
     if (exemptFromGate || !user) return;

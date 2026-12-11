@@ -608,6 +608,7 @@
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--imsg-ink-muted);
+  white-space: pre-line;
   display: -webkit-box;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;

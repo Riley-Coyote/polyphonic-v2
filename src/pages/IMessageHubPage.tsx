@@ -1905,9 +1905,10 @@ export default function IMessageHubPage() {
                   type="button"
                   className="poly-imsg__btn poly-imsg__btn--sm poly-imsg__btn--quiet"
                   aria-label={`Remove ${title}`}
+                  title="Remove"
                   onClick={() => setArmedDeleteKey(key)}
                 >
-                  <Trash2 size={12} aria-hidden="true" /> Remove
+                  <Trash2 size={13} aria-hidden="true" />
                 </button>
               )}
             </>

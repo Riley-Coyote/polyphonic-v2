@@ -40,11 +40,12 @@ export function SettingsPage({ folio, children, footer }: SettingsPageProps) {
     (it.match ?? [it.path]).some((p) => path === p || path.startsWith(`${p}/`)),
   );
 
-  const isAgentRoute = path.startsWith('/agents') || path.startsWith('/settings/agents/');
+  const isStandalonePlace =
+    path.startsWith('/agents') || path.startsWith('/settings/agents/') || path.startsWith('/imessage');
 
   return (
     <div className="set-page">
-      {!isAgentRoute && (
+      {!isStandalonePlace && (
         <MobileSubTabs
           ariaLabel="Settings sections"
           items={ALL_SETTINGS_ITEMS.map((it) => ({ id: it.path, label: it.label }))}
