@@ -1,3 +1,15 @@
 # Architecture rules
 
-- Account exports keep resumable state in private account-portability storage, never credentials in job previews; bounded packaging and offset-checked uploads let retries reuse collected data.- Memory location (memory_settings.memory_location): in "mac" mode chat-multi must skip every cloud memory read/write and tell the model memory is unavailable — never fall back to cloud. All connector pairing/status/revoke calls live only in src/lib/mnemosMacBridge.ts; connector OAuth tokens stay server-only in mnemos_connector_tokens.
+- The iMessage memory bridge uses its own scoped read-only continuity loaders and shared-secret authentication; this prevents identity seeding and cross-agent defaults from changing or exposing unrelated data.
+
+- Account exports keep resumable state in private account-portability storage, never credentials in job previews; bounded packaging and offset-checked uploads let retries reuse collected data.
+- iMessage billing uses server-only opaque-account wallets and an idempotent provider-agnostic ledger; annual subscriptions grant credits monthly, and checkout emails never auto-link an existing auth account.
+- Memory location (memory_settings.memory_location): in "mac" mode chat-multi must skip every cloud memory read/write and tell the model memory is unavailable — never fall back to cloud. All connector pairing/status/revoke calls live only in src/lib/mnemosMacBridge.ts; connector OAuth tokens stay server-only in mnemos_connector_tokens.
+
+- Web account billing keeps quantity and price on server-owned checkout intents; fulfillment locks the intent and deduplicates by checkout session so repeated delivery cannot grant twice.
+- Account visual styles are scoped to the account workspace to avoid changing sibling settings pages.
+- Billing allocates monthly credits from verified paid invoice coverage with period-key deduplication; subscription state updates never grant credits, preventing unpaid renewals and duplicate refills.
+- Checkout reserves subscription creation per wallet, records its entry origin and allowlisted return origin, and confirms wallet fulfillment separately from payment; this prevents duplicate plans and misleading receipts.
+- Account deletion verifies external subscriptions are terminal before deleting identity; device sign-out uses local scope so billing cannot continue unnoticed and other devices remain signed in.
+- Credit-funded text chat has an explicit thread funding discriminator and isolated handler; reserve wallet credits before inference and atomically save completed replies with one debit, leaving existing BYOK and connected-provider chats unchanged.
+- Messages link redemption saves an expiring server-only receipt bound to the user and hashed code before local linking; retries reuse the receipt without redeeming a consumed upstream code or retaining credentials.

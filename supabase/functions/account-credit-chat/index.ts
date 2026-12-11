@@ -1,0 +1,73 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+import { ACCOUNT_CREDIT_MODELS, completedCreditReply } from "../_shared/account-credit-models.ts";
+import { billingReturnOrigin } from "../_shared/billing-lifecycle.ts";
+import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.ts";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+const Body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("history"), thread_id: z.string().uuid() }),
+  z.object({ action: z.literal("create"), environment: z.enum(["sandbox", "live"]) }),
+  z.object({ action: z.literal("send"), environment: z.enum(["sandbox", "live"]), thread_id: z.string().uuid(), turn_id: z.string().uuid(), content: z.string().trim().min(1).max(8000), model: z.enum(["sonnet-5.5", "opus-5.5"]) }),
+]);
+
+Deno.serve(async req => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ ok: false, reason: "method_not_allowed" }, 405);
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const token = req.headers.get("Authorization")?.replace(/^Bearer /, "");
+  const { data: { user }, error: authError } = await db.auth.getUser(token);
+  if (authError || !user || user.is_anonymous) return json({ ok: false, reason: "unauthorized" }, 401);
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return json({ ok: false, reason: "invalid_request" }, 400);
+  const body = parsed.data;
+  let reserved = false;
+  try {
+    if (body.action !== "history") billingReturnOrigin(req.headers.get("Origin") ?? undefined, body.environment);
+    if (body.action === "create") {
+      const { data: walletId, error: walletError } = await db.rpc("billing_find_or_create_user_wallet", { p_user_id: user.id, p_environment: body.environment });
+      if (walletError || !walletId) throw walletError ?? new Error("no_credit_wallet");
+      const { data: thread, error } = await db.from("threads").insert({ user_id: user.id, agent_id: "luca", primary_agent_id: "luca", participating_agent_ids: ["luca"], runtime_mode: "classic", funding_mode: "account_credits", funding_environment: body.environment, memory_enabled: false, title: "Credit chat" }).select("id").single();
+      if (error) throw error;
+      return json({ ok: true, thread_id: thread.id });
+    }
+    const { data: thread, error: threadError } = await db.from("threads").select("id").eq("id", body.thread_id).eq("user_id", user.id).eq("funding_mode", "account_credits").is("provider_connection_id", null).maybeSingle();
+    if (threadError || !thread) return json({ ok: false, reason: "invalid_credit_thread" }, 404);
+    const { data: rows, error: historyError } = await db.from("messages").select("id,role,content,created_at").eq("thread_id", thread.id).eq("user_id", user.id).order("created_at", { ascending: false }).limit(30);
+    if (historyError) throw historyError;
+    const history = (rows ?? []).reverse();
+    if (body.action === "history") return json({ ok: true, messages: history });
+    const key = Deno.env.get("OPENROUTER_API_KEY")?.trim();
+    if (!key) return json({ ok: false, reason: "credit_chat_not_configured" }, 503);
+    if (!await accountCreditChatAvailable()) return json({ ok: false, reason: "credit_provider_unavailable" }, 503);
+    const { data: reservation, error: reserveError } = await db.rpc("billing_reserve_web_turn", { p_user_id: user.id, p_thread_id: thread.id, p_environment: body.environment, p_turn_id: body.turn_id, p_model: body.model, p_input: body.content });
+    if (reserveError) throw reserveError;
+    if (reservation.completed) return json({ ok: true, content: reservation.content, charged: reservation.cost, replayed: true });
+    reserved = true;
+    // Bounded text chat: no hidden tool, ensemble, title, or memory model calls.
+    const context = history.filter(row => ["user", "assistant"].includes(row.role));
+    while (context.reduce((sum, row) => sum + row.content.length, 0) > 32000) context.shift();
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}`, "HTTP-Referer": "https://polyphonic.chat", "X-Title": "Polyphonic account credits" },
+      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ model: ACCOUNT_CREDIT_MODELS[body.model].id, stream: false, max_tokens: 1024, reasoning: { effort: "low" }, messages: [{ role: "system", content: "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. This conversation has no memory or tools; never claim to remember or perform actions outside this chat." }, ...context.map(row => ({ role: row.role, content: row.content })), { role: "user", content: body.content }] }),
+    });
+    if (!response.ok) {
+      const failure = await response.json().catch(() => null);
+      console.warn("Credit model request rejected", response.status, typeof failure?.error?.code === "number" ? failure.error.code : "provider_error");
+      throw new Error("credit_model_unavailable");
+    }
+    const content = completedCreditReply(await response.json());
+    if (!content) throw new Error("credit_reply_incomplete");
+    const { data: result, error: completionError } = await db.rpc("billing_complete_web_turn", { p_user_id: user.id, p_turn_id: body.turn_id, p_response: content });
+    if (completionError) throw completionError;
+    return json({ ok: true, ...result });
+  } catch (error) {
+    if (reserved && body.action === "send") await db.from("billing_credit_turns").update({ status: "failed" }).eq("id", body.turn_id).eq("user_id", user.id).eq("status", "pending");
+    const reason = error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String(error.message) : "credit_chat_unavailable";
+    const safe = ["insufficient_credits", "credit_turn_in_progress", "active_plan_required", "no_credit_wallet", "unsupported_credit_model", "credit_model_unavailable", "credit_reply_incomplete", "credit_turn_retry_requires_new_id"].includes(reason) ? reason : "credit_chat_unavailable";
+    console.warn("Credit chat request ended", safe);
+    return json({ ok: false, reason: safe }, safe === "insufficient_credits" ? 402 : 409);
+  }
+});

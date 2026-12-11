@@ -690,6 +690,9 @@ export default function ChatView() {
   const agentsLoading = useAgentSettingsStore((s) => s.loading);
   const loadAgentSettings = useAgentSettingsStore((s) => s.load);
   const currentThread = threads.find((t) => t.id === currentThreadId);
+  useEffect(() => {
+    if (currentThread?.funding_mode === 'account_credits') navigate(`/chat/credits/${currentThread.id}`, { replace: true });
+  }, [currentThread?.id, currentThread?.funding_mode, navigate]);
   const connectedChatActive = isConnectedChat(currentThread);
   const threadMetadataPending = !!currentThreadId && !currentThread;
   const showThinking = useSettingsStore((s) => s.show_thinking);

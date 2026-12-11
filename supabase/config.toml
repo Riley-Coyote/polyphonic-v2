@@ -181,3 +181,21 @@ project_id = "kknchdnrujzheulqzowv"
 
 [functions.imessage-account-link]
     verify_jwt = false
+
+[functions.imessage-polyphonic-bridge]
+    verify_jwt = false
+
+[functions.payments-webhook]
+verify_jwt = false
+
+[functions.imessage-billing]
+verify_jwt = false
+
+[functions.billing-checkout]
+verify_jwt = false
+
+[functions.billing-account]
+verify_jwt = false
+
+[functions.account-credit-chat]
+verify_jwt = false
