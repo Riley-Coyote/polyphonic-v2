@@ -1137,7 +1137,31 @@
 }
 
 :root[data-luca-shell] .luca-rail-session--split {
-  padding: 0 8px 0 0;
+  padding: 0;
+  gap: 0;
+}
+
+/* Let titles use the old date column; reveal actions inside the row's inset. */
+:root[data-luca-shell] .luca-rail-session--split > .luca-rail-row-end {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 28px;
+  margin-left: 0;
+}
+
+:root[data-luca-shell] .luca-rail-session--split > .luca-rail-row-end > .luca-rail-row-add {
+  right: 0;
+}
+
+:root[data-luca-shell] .luca-rail-session--split:focus-within .luca-rail-session-btn {
+  padding-right: 36px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-rail-session--split:hover .luca-rail-session-btn {
+    padding-right: 36px;
+  }
 }
 
 :root[data-luca-shell] .luca-rail-session-btn {
@@ -1147,7 +1171,7 @@
   flex: 1 1 0%;
   min-width: 0;
   height: 100%;
-  padding: 0 2px 0 8px;
+  padding: 0 8px;
   border: none;
   border-radius: var(--r-control);
   background: transparent;
@@ -2165,7 +2189,7 @@
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::before,
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
   transform: scaleY(1);
-  opacity: 1;
+  opacity: 0.7;
 }
 
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
@@ -2177,6 +2201,23 @@
     hsl(var(--mn-ink) / 0.7) 70%,
     hsl(var(--mn-ink) / 0.1) 100%
   );
+}
+
+/* ── Hover labels: borderless floating tooltips ───────────────────────── */
+:root[data-luca-shell] .poly-tooltip-surface {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  letter-spacing: -0.004em;
+  background: hsl(var(--mn-raised) / 0.94);
+  backdrop-filter: blur(22px) saturate(1.14);
+  -webkit-backdrop-filter: blur(22px) saturate(1.14);
+  box-shadow:
+    inset 0 1px 0 hsl(var(--mn-ink) / 0.05),
+    inset 0 0 0 1px hsl(var(--mn-ink) / 0.045),
+    var(--mn-card-edge);
 }
 
 /* ── Session hover peek: borderless floating card ─────────────────────── */
