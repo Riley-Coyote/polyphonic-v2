@@ -74,6 +74,10 @@ import {
   isOpenRouterAgentRuntimeEnabled,
   openRouterAgentSdkStream,
 } from "../_shared/agent-runtime/openrouter-agent.ts";
+import {
+  extractCitationsFromToolMessages,
+  extractObserversFromToolMessages,
+} from "../_shared/agent-runtime/tool-metadata.ts";
 import { loadMcpToolRegistrations } from "../_shared/mcp/client.ts";
 import { formatProjectContextPrompt, loadProjectContextForThread } from "../_shared/projects/context.ts";
 import { formatPolyphonicAppContext } from "../_shared/agents/polyphonic-app-context.ts";
@@ -900,7 +904,7 @@ serve(async (req) => {
     const toolCapabilityNote = shouldRunLegacyToolPlanner
       ? forceForgeRequest
         ? "\n\nTool available on this turn: forge_agent (draft complete custom-agent blueprints as inline approval cards). Use it only for the explicitly requested custom-agent creation or revision; never alter Luca or another resident agent."
-        : "\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis), research_team (persistent Research Team evidence/provenance support, not a custom agent), dispatch_subagent, and consult_anima/vektor. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent."
+        : "\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis), dispatch_subagent, and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent."
       : "";
     // Renderable artifacts are authored by the model itself, directly in its
     // reply, as fenced code blocks — never via a tool. Advertised on every turn
@@ -972,9 +976,13 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         autonomousMemory: autonomousMemoryResult,
         userMessageId: typeof sourceMessageId === "string" ? sourceMessageId : null,
         attachmentIds,
+        allowMemoryWrites: backend.allowMemoryWrites,
       });
     }
 
+    const legacyCallerModel = normalizeModelId(
+      settings?.default_model || agentModel || DEFAULT_ENSEMBLE[0],
+    ) || DEFAULT_ENSEMBLE[0];
     const toolPlannerResult = shouldRunLegacyToolPlanner
       ? await runToolPlanner(
           thread_id,
@@ -983,6 +991,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         typeof sourceMessageId === "string" ? sourceMessageId : null,
         forceForgeRequest,
         classicK3ToolsEnabled ? selectedClassicModel : null,
+        legacyCallerModel,
       )
       : { toolMessages: [] };
     const toolMessages = toolPlannerResult.toolMessages;
@@ -1946,33 +1955,9 @@ async function commitForgeProposalFromChat(
 function collectObservers(opts: {
   primaryAgentId: string;
   councilDrafts?: Array<{ character: string; content: string }>;
-  toolMessages?: Array<{ tool?: string; output?: { from_agent?: string; to_agent?: string; response?: string } }>;
+  toolMessages?: unknown[];
 }): Array<{ agentId: string; contribution: string }> {
-  const observers = new Map<string, string>();
-
-  if (opts.councilDrafts?.length) {
-    for (const draft of opts.councilDrafts) {
-      if (draft.character !== opts.primaryAgentId && draft.content) {
-        observers.set(draft.character, draft.content);
-      }
-    }
-  }
-
-  if (opts.toolMessages?.length) {
-    for (const tm of opts.toolMessages) {
-      const tool = tm?.tool;
-      if (typeof tool !== "string" || !tool.startsWith("consult_")) continue;
-      const consultedAgent = tm?.output?.to_agent || tool.replace(/^consult_/, "");
-      const response = tm?.output?.response;
-      if (consultedAgent && consultedAgent !== opts.primaryAgentId && typeof response === "string" && response) {
-        // If the same agent already has a council draft, prefer it (richer context);
-        // otherwise use the consultation response.
-        if (!observers.has(consultedAgent)) observers.set(consultedAgent, response);
-      }
-    }
-  }
-
-  return [...observers.entries()].map(([agentId, contribution]) => ({ agentId, contribution }));
+  return extractObserversFromToolMessages(opts);
 }
 
 function findForgeProposalResult(toolMessages: any[]): null | {
@@ -2023,6 +2008,7 @@ async function runToolPlanner(
   sourceMessageId: string | null,
   forceForgeOnly = false,
   plannerModel: string | null = null,
+  callerModel: string | null = null,
 ): Promise<ToolPlannerResult> {
   try {
     const controller = new AbortController();
@@ -2041,6 +2027,7 @@ async function runToolPlanner(
         source_message_id: sourceMessageId,
         force_forge_only: forceForgeOnly,
         planner_model: plannerModel,
+        caller_model: callerModel,
         messages,
       }),
       signal: controller.signal,
@@ -2116,48 +2103,7 @@ function buildAttachmentsFromToolMessages(toolMessages: any[]): Array<{ type: st
  * frontend can render them as a SearchCitationsCard.
  */
 function buildCitationsFromToolMessages(toolMessages: any[]): { citations: Array<{ url: string; title?: string; snippet?: string }>; query?: string } {
-  const citations: Array<{ url: string; title?: string; snippet?: string }> = [];
-  let query: string | undefined;
-  if (!Array.isArray(toolMessages)) return { citations };
-  const toolCallById = new Map<string, { name: string; args: any }>();
-  for (const m of toolMessages) {
-    if (m?.role === "assistant" && Array.isArray(m.tool_calls)) {
-      for (const tc of m.tool_calls) {
-        if (!tc?.id || !tc?.function?.name) continue;
-        let args: any = {};
-        try { args = tc.function.arguments ? JSON.parse(tc.function.arguments) : {}; } catch {
-          args = {};
-        }
-        toolCallById.set(tc.id, { name: tc.function.name, args });
-      }
-    }
-  }
-  for (const m of toolMessages) {
-    if (m?.role !== "tool" || !m.tool_call_id) continue;
-    const meta = toolCallById.get(m.tool_call_id);
-    if (!meta) continue;
-    if (meta.name !== "web_search" && meta.name !== "read_url") continue;
-    if (meta.name === "web_search" && typeof meta.args?.query === "string") query = meta.args.query;
-    let parsed: any;
-    try { parsed = typeof m.content === "string" ? JSON.parse(m.content) : m.content; } catch { continue; }
-    const items = Array.isArray(parsed?.citations) ? parsed.citations
-      : Array.isArray(parsed?.sources) ? parsed.sources
-      : Array.isArray(parsed?.results) ? parsed.results
-      : [];
-    for (const it of items) {
-      const url = typeof it === "string" ? it : (it?.url || it?.link);
-      if (typeof url !== "string" || !/^https?:\/\//.test(url)) continue;
-      citations.push({
-        url,
-        title: typeof it === "object" ? (it?.title || it?.name) : undefined,
-        snippet: typeof it === "object" ? (it?.snippet || it?.description || it?.text) : undefined,
-      });
-    }
-  }
-  // Dedupe by url
-  const seen = new Set<string>();
-  const dedup = citations.filter((c) => { if (seen.has(c.url)) return false; seen.add(c.url); return true; });
-  return { citations: dedup, query };
+  return extractCitationsFromToolMessages(toolMessages);
 }
 
 

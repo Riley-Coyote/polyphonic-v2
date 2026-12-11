@@ -147,31 +147,6 @@ const TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
-      name: "research_team",
-      description:
-        "Convene Luca's persistent Research Team for complex research, evidence evaluation, source synthesis, The Well grounding, claim testing, and truth-card work. This does not create or modify custom agents.",
-      parameters: {
-        type: "object",
-        properties: {
-          query: { type: "string", description: "Research question, claim, or evidence task." },
-          mode: { type: "string", enum: ["smart_auto", "explicit", "manual"], default: "smart_auto" },
-          trigger: {
-            type: "string",
-            enum: ["smart_auto", "explicit_user_request", "simulation", "truth_card", "research_lab"],
-            default: "smart_auto",
-          },
-          focus: { type: "string", description: "Optional focus for the team." },
-          research_brief: { type: "string", description: "Optional longer brief or constraints." },
-          deliverable: { type: "string", description: "Optional desired output format." },
-          constraints: { type: "string", description: "Optional exclusions, timeframe, or source standards." },
-        },
-        required: ["query"],
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "update_soul",
       description: "Update your own SOUL.md. Use rarely, only when a sustained reflection has surfaced an identity-level change worth recording.",
       parameters: {
@@ -325,7 +300,6 @@ Available tools:
 - read_url: Directly fetch a specific public URL and return source content/metadata without model synthesis. It can read HTML text, raw HTML, JSON, and plain text. Use format="raw" when the user needs exact markup/source.
 - browse: Open a public URL in a Browserbase browser, wait for JavaScript rendering, and return DOM text plus page structure (headings, links, buttons, forms). Use this when read_url cannot see browser-rendered state.
 - the_well_research: Query The Well physics-simulation registry for datasets, access names, fields, measurements, and truth-card plans. Does not download raw tensors.
-- research_team: Start a persistent ${RESEARCH_TEAM_LABEL} run with Scout, Methodologist, Skeptic, and Synthesist. Use for complex evidence work; it is not Forge and does not create a custom agent.
 - generate_image: Generate a high-quality raster image using the user's configured image model. Use for photographic, painterly, or illustrative imagery.
 - edit_image: Iterate on the most recently generated image (e.g. "make it darker", "swap the background"). Pass the storage_path from the prior image.
 - workspace_file: Read, write, list, or delete persistent workspace files.
@@ -339,8 +313,7 @@ Rules:
 - If the user provides a URL or asks to read/summarize a link, use read_url. Trust read_url over web_search for what a specific page actually says.
 - If the task needs browser-rendered page state or JavaScript output, use browse. If it needs multi-step clicking, logins, forms, or authenticated state, explain the limitation unless a dedicated interactive browser workflow is available.
 - If the user asks about The Well, physics simulations, simulated evidence, which dataset can test a physical claim, a physics truth card, or to show/model/compare turbulence, cooling, waves, MHD, field lines, reaction-diffusion, shocks, or other physical phenomena, use the_well_research before answering. Be explicit that The Well provides simulated evidence under stated equations/solvers, not direct observation.
-- If the user explicitly asks for a research team or requests complex literature review, source synthesis, evidence evaluation, claim testing, or truth-card work, call research_team. Never route a Research Team request to forge_agent.
-- Do not call research_team for ordinary questions, simple lookups, image requests, or custom-agent creation.
+- For complex literature review, source synthesis, or multi-source verification, combine web_search, read_url, browse, or dispatch_subagent — never route a research request to forge_agent.
 - If the user asks for an image, picture, drawing, photo, illustration, or "show me" something visual that should look like a real image, use generate_image. For follow-up tweaks like "make it nighttime" or "more vibrant", use edit_image with the previous image's storage_path.
 - Do NOT use any tool to build HTML pages, web apps, SVG graphics, React components, Mermaid diagrams, charts, or code/markup. The assistant writes those itself, directly in its reply, as live artifacts — there is no artifact tool here. Only reach for generate_image when the user wants raster imagery that should look like a real photo or illustration.
 - If the user asks Luca to keep, retrieve, or modify a workspace file, use workspace_file.
@@ -637,6 +610,7 @@ serve(async (req) => {
       user_id: bodyUserId,
       force_forge_only,
       planner_model,
+      caller_model,
     } = await req.json();
     // When invoked with the service role (internal call from chat-multi), the
     // caller MUST pass user_id in the body so we can resolve their API key.
@@ -739,7 +713,7 @@ serve(async (req) => {
           anchoredForgeContext +
           lastImageHint +
           (likelyResearchTeamRequest
-            ? "\n\nRouting hint: this is a strong Research Team request. Prefer research_team and never forge_agent."
+            ? "\n\nRouting hint: this is a deep research request. Combine web_search, read_url, browse, or dispatch_subagent and never call forge_agent."
             : "") +
           (custom_instructions
             ? `\n\nAdditional context about the user's preferences:\n${custom_instructions}`
@@ -915,11 +889,11 @@ serve(async (req) => {
         // Image gen on gpt-image-2 high quality can take 60-100s.
         const toolTimeoutMs = (fnName === "generate_image" || fnName === "edit_image")
           ? 110_000
-          : fnName === "research_team"
-          ? 180_000
           : fnName === "forge_agent"
           ? 60_000
-          : 20_000;
+          : fnName === "consult_anima"
+          ? 50_000
+          : 35_000;
         const timeout = setTimeout(() => controller.abort(), toolTimeoutMs);
 
         try {
@@ -954,21 +928,14 @@ serve(async (req) => {
               limit: args.limit,
             };
           } else if (fnName === "research_team") {
-            edgeFn = "research-team-run";
-            body = {
-              user_id: userId,
-              thread_id,
-              source_message_id,
-              query: args.query,
-              task: args.focus || args.research_brief,
-              mode: args.mode || (looksLikeResearchTeamRequest(latestContent) ? "explicit" : "smart_auto"),
-              trigger: args.trigger || (looksLikeResearchTeamRequest(latestContent) ? "explicit_user_request" : "smart_auto"),
-              metadata: {
-                focus: args.focus || null,
-                research_brief: args.research_brief || null,
-                deliverable: args.deliverable || null,
-                constraints: args.constraints || null,
-                planner: "anima-tool-execute",
+            clearTimeout(timeout);
+            return {
+              tool_call_id: tc.id,
+              tool: fnName,
+              input: args,
+              output: {
+                ok: false,
+                error: "research_team is unavailable; use web_search, read_url, browse, or dispatch_subagent instead.",
               },
             };
           } else if (fnName === "generate_image") {
@@ -1049,6 +1016,7 @@ serve(async (req) => {
               typeof thread_id === "string" ? thread_id : null,
               typeof source_message_id === "string" ? source_message_id : null,
               args,
+              typeof caller_model === "string" ? caller_model : null,
             );
             return {
               tool_call_id: tc.id,
@@ -1237,6 +1205,7 @@ async function executeAgentConsult(
   threadId: string | null,
   sourceMessageId: string | null,
   args: any,
+  callerModel: string | null = null,
 ) {
   if (!userId) return { error: "Missing user context" };
 
@@ -1259,6 +1228,7 @@ async function executeAgentConsult(
         user_id: userId,
         from_agent: "luca",
         to_agent: toAgent,
+        caller_model: callerModel,
         question,
         conversation_context: conversationContext,
         parent_thread_id: threadId,

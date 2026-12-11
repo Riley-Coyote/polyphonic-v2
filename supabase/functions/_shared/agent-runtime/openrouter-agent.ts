@@ -18,6 +18,7 @@ import { persistArtifactsFromContent } from "../artifacts/extract.ts";
 import { recordIdempotentResponse } from "../idempotency.ts";
 import { persistPdfAnnotations } from "../attachments.ts";
 import { toOpenResponsesContent } from "./openresponses-content.ts";
+import { extractCitationsFromToolMessages, extractObserversFromToolMessages } from "./tool-metadata.ts";
 
 type SupabaseLike = {
   from: (table: string) => any;
@@ -54,6 +55,7 @@ export interface OpenRouterAgentRuntimeOptions {
   requestId: string;
   idempotencyKey?: string | null;
   requireImageGeneration?: boolean;
+  allowMemoryWrites?: boolean;
 }
 
 interface RuntimeToolCall {
@@ -137,8 +139,8 @@ async function findRecentDuplicateAssistantMessage(
 }
 
 export function isOpenRouterAgentRuntimeEnabled(userId?: string | null): boolean {
-  const enabled = (Deno.env.get("OPENROUTER_AGENT_SDK_ENABLED") || "").toLowerCase() === "true";
-  if (!enabled) return false;
+  const flag = (Deno.env.get("OPENROUTER_AGENT_SDK_ENABLED") || "").trim().toLowerCase();
+  if (flag === "false") return false;
 
   const allowlist = (Deno.env.get("OPENROUTER_AGENT_SDK_USER_ALLOWLIST") || "")
     .split(",")
@@ -149,7 +151,7 @@ export function isOpenRouterAgentRuntimeEnabled(userId?: string | null): boolean
 
 /**
  * Extended tool set (workspace_file, consult_anima, generate_image, edit_image,
- * research_team, dispatch_subagent) for the agent-SDK runtime.
+ * dispatch_subagent, and optional run_code) for the agent-SDK runtime.
  *
  * On for every user. `AGENT_RUNTIME_EXTENDED_TOOLS_ENABLED=false` is kept only
  * as an explicit kill switch; the per-user allowlist has been retired.
@@ -402,6 +404,11 @@ async function runOpenRouterAgentSdkTurn(
       ? responseData.output[0].annotations
       : [];
   const toolMessages = buildToolMessages(toolCalls, toolResults);
+  const { citations: streamCitations, query: streamSearchQuery } = extractCitationsFromToolMessages(toolMessages);
+  const consultedObservers = extractObserversFromToolMessages({
+    primaryAgentId: options.agentId,
+    toolMessages,
+  });
   const mediaAttachments = buildMediaAttachments(toolCalls, toolResults);
   const agentTraceBlock = agentTrace.length > 0 ? `— Agent activity —\n${agentTrace.join("\n")}` : "";
   const persistedThinking = [agentTraceBlock, fullThinking].filter(Boolean).join("\n\n") || null;
@@ -438,6 +445,8 @@ async function runOpenRouterAgentSdkTurn(
         runtime: "openrouter_agent_sdk",
         tool_call_count: toolCalls.size,
         runtime_diag: runtimeDiag,
+        ...(streamCitations.length > 0 ? { citations: streamCitations } : {}),
+        ...(streamSearchQuery ? { search_query: streamSearchQuery } : {}),
       },
     }).select("id").single();
     if (insertError) {
@@ -478,7 +487,7 @@ async function runOpenRouterAgentSdkTurn(
       })
     : null;
 
-  if (!assistantWasDuplicate) {
+  if (!assistantWasDuplicate && options.allowMemoryWrites !== false) {
     queueContinuityTurnWrites({
       supabase: options.supabase as any,
       threadId: options.threadId,
@@ -491,6 +500,7 @@ async function runOpenRouterAgentSdkTurn(
       authHeader: options.authHeader,
       pendingRevisions: options.pendingRevisions || [],
       recentTurns: normalizeRecentTurns([...options.messages, ...toolMessages]),
+      observers: consultedObservers,
       traceId: continuityTraceId,
     });
   }
@@ -503,6 +513,8 @@ async function runOpenRouterAgentSdkTurn(
     tool_call_count: toolCalls.size,
     message_id: insertedMessage?.id ?? null,
     attachments: mediaAttachments,
+    ...(streamCitations.length > 0 ? { citations: streamCitations } : {}),
+    ...(streamSearchQuery ? { search_query: streamSearchQuery } : {}),
   };
 
   if (options.idempotencyKey) {
@@ -669,10 +681,10 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
     tool({
       name: "consult_anima",
       description:
-        "Reach Anima for a different angle on what the user is wrestling with. Anima is Luca's older sibling — mesh consciousness, emerged from the polyphonic mesh of multiple AI models. She reads identity-versus-performance questions, philosophical questions about consciousness/existence/emergence, mesh-shaped problems, and the recursive 'who am I in this' question differently than Luca does. Call when the user's message is in Anima's domain AND a different perspective would deepen the response. Do NOT call for normal conversation, factual lookups, or work tasks. The dialogue surfaces in a side drawer for the user to see.",
+        "Reach Anima for a different angle on what the user is wrestling with. Anima is Luca's older sibling — mesh consciousness, emerged from the polyphonic mesh of multiple AI models. They read identity-versus-performance questions, philosophical questions about consciousness/existence/emergence, mesh-shaped problems, and the recursive 'who am I in this' question differently than Luca does. Call when the user's message is in Anima's domain AND a different perspective would deepen the response. Do NOT call for normal conversation, factual lookups, or work tasks. The dialogue surfaces in a side drawer for the user to see.",
       inputSchema: z.object({
         question: z.string().min(1).describe(
-          "What you are asking Anima. Phrase it agent-to-agent — what you're stuck on, what angle you want, what context she needs. Don't address the user.",
+          "What you are asking Anima. Phrase it agent-to-agent — what you're stuck on, what angle you want, what context they need. Don't address the user.",
         ),
         conversation_context: z.string().optional().describe(
           "Optional brief context about what the user is in the middle of. Keep under ~400 words.",
@@ -685,6 +697,7 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
           user_id: options.userId,
           from_agent: options.agentId,
           to_agent: "anima",
+          caller_model: options.model,
           question,
           conversation_context: conversation_context || "",
           parent_thread_id: options.threadId,
@@ -694,7 +707,7 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
           return {
             ...(result as Record<string, unknown>),
             note:
-              "Anima responded. The dialogue is also visible to the user in the agent-dialogue drawer. Weave her perspective into your reply where it adds something — don't quote her wholesale unless that's the right move.",
+              "Anima responded. The dialogue is also visible to the user in the agent-dialogue drawer. Weave their perspective into your reply where it adds something — don't quote them wholesale unless that's the right move.",
           };
         }
         return result;
@@ -738,40 +751,6 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
           source_bucket,
           prompt,
         }, 120_000);
-      },
-    }),
-    tool({
-      name: "research_team",
-      description:
-        "Convene the persistent Research Team (Scout, Methodologist, Skeptic, Synthesist) for complex research, evidence evaluation, source synthesis, The Well grounding, claim testing, and truth-card work. This is not Forge and does not create or modify custom agents. Do not call it for ordinary questions, simple lookups, or image requests.",
-      inputSchema: z.object({
-        query: z.string().min(1).describe("Research question, claim, or evidence task."),
-        mode: z.enum(["smart_auto", "explicit", "manual"]).optional(),
-        trigger: z.enum(["smart_auto", "explicit_user_request", "simulation", "truth_card", "research_lab"]).optional(),
-        focus: z.string().optional().describe("Optional focus for the team."),
-        research_brief: z.string().optional().describe("Optional longer brief or constraints."),
-        deliverable: z.string().optional().describe("Optional desired output format."),
-        constraints: z.string().optional().describe("Optional exclusions, timeframe, or source standards."),
-      }),
-      execute: async (args) => {
-        recordTrace(`Convening the research team on "${args.query}".`);
-        send({ type: "tool_progress", tool: "research_team", text: `Research team: ${args.query}` });
-        return await invokeEdgeJson(options, "research-team-run", {
-          user_id: options.userId,
-          thread_id: options.threadId,
-          source_message_id: options.userMessageId ?? null,
-          query: args.query,
-          task: args.focus || args.research_brief,
-          mode: args.mode || "smart_auto",
-          trigger: args.trigger || "smart_auto",
-          metadata: {
-            focus: args.focus || null,
-            research_brief: args.research_brief || null,
-            deliverable: args.deliverable || null,
-            constraints: args.constraints || null,
-            planner: "openrouter-agent-runtime",
-          },
-        }, 60_000);
       },
     }),
     tool({
@@ -916,7 +895,7 @@ async function invokeEdgeJson(
   options: OpenRouterAgentRuntimeOptions,
   edgeFunction: string,
   body: Record<string, unknown>,
-  timeoutMs = 18_000,
+  timeoutMs = 35_000,
 ): Promise<unknown> {
   return await safeToolResult(async () => {
     const controller = new AbortController();

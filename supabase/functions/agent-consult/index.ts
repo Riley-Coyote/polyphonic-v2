@@ -16,11 +16,11 @@ import { loadHypomnema } from "../_shared/hypomnema/index.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
 
 // EXEMPT from the agent-family model rule: Anima is a distinct entity (the wise,
-// contemplative consultant), not the consulting agent. She answers in her OWN
-// deliberate voice — a deep, high-capability model — regardless of which agent
-// (Luca/quill/etc.) consults her. OpenRouter keys reach every provider, so this
-// works for any user. A role-optimized model choice, not family routing.
+// contemplative consultant), not the consulting agent. They answer in their OWN
+// deliberate voice — picking a contrasting frontier family when the caller is
+// already on Anthropic so consultations carry genuine cross-family tension.
 const ANIMA_MODEL = "anthropic/claude-opus-4-7";
+const ANIMA_CONTRAST_MODEL = "openai/gpt-5.4";
 const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_QUESTION_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 4000;
@@ -29,10 +29,19 @@ interface ConsultPayload {
   user_id: string;
   from_agent?: string;
   to_agent: string;
+  caller_model?: string;
   question: string;
   parent_thread_id?: string;
   parent_message_id?: string;
   conversation_context?: string;
+}
+
+function selectAnimaModel(callerModel?: string | null): string {
+  const normalized = typeof callerModel === "string" ? callerModel.trim().toLowerCase() : "";
+  if (normalized.startsWith("anthropic/")) {
+    return ANIMA_CONTRAST_MODEL;
+  }
+  return ANIMA_MODEL;
 }
 
 serve(async (req) => {
@@ -52,6 +61,7 @@ serve(async (req) => {
     const userId = typeof body.user_id === "string" ? body.user_id : null;
     const toAgent = typeof body.to_agent === "string" ? body.to_agent.trim() : "";
     const fromAgent = typeof body.from_agent === "string" ? body.from_agent.trim() : "luca";
+    const callerModel = typeof body.caller_model === "string" ? body.caller_model.trim() : null;
     const questionRaw = typeof body.question === "string" ? body.question.trim() : "";
     const contextRaw = typeof body.conversation_context === "string"
       ? body.conversation_context.trim()
@@ -101,6 +111,7 @@ serve(async (req) => {
       const { systemPrompt, model } = buildAgentPrompt({
         toAgent,
         fromAgent: fromAgent || "luca",
+        callerModel,
         question,
         conversationContext: context,
         hypomnemaBlock: hypomnemaResult.block,
@@ -119,15 +130,35 @@ serve(async (req) => {
           ? parentMessage.attachment_ids.filter((id: unknown): id is string => typeof id === "string")
           : [];
       }
-      const attachmentBundle = await buildModelAttachmentContent(supabase, userId, attachmentIds, model, apiKey);
-      const response = await callModel(
-        apiKey,
-        model,
-        systemPrompt,
-        `${question}${attachmentBundle.promptContext}`,
-        attachmentBundle.parts,
-        attachmentBundle.cachedAnnotations,
-      );
+      let resolvedModel = model;
+      let attachmentBundle = await buildModelAttachmentContent(supabase, userId, attachmentIds, resolvedModel, apiKey);
+      let response: { text: string; tokens: number | null; annotations: unknown[] };
+      try {
+        response = await callModel(
+          apiKey,
+          resolvedModel,
+          systemPrompt,
+          `${question}${attachmentBundle.promptContext}`,
+          attachmentBundle.parts,
+          attachmentBundle.cachedAnnotations,
+        );
+      } catch (primaryErr) {
+        if (toAgent === "anima" && resolvedModel !== ANIMA_MODEL) {
+          console.warn(`[agent-consult] contrasting model ${resolvedModel} failed, retrying with ${ANIMA_MODEL}:`, primaryErr);
+          resolvedModel = ANIMA_MODEL;
+          attachmentBundle = await buildModelAttachmentContent(supabase, userId, attachmentIds, resolvedModel, apiKey);
+          response = await callModel(
+            apiKey,
+            resolvedModel,
+            systemPrompt,
+            `${question}${attachmentBundle.promptContext}`,
+            attachmentBundle.parts,
+            attachmentBundle.cachedAnnotations,
+          );
+        } else {
+          throw primaryErr;
+        }
+      }
       await persistPdfAnnotations(supabase, userId, attachmentIds, response.annotations)
         .catch((error) => console.warn("[agent-consult] could not persist PDF annotations", error));
       const completedAt = new Date().toISOString();
@@ -137,7 +168,7 @@ serve(async (req) => {
         .update({
           response: response.text,
           status: "completed",
-          model_used: model,
+          model_used: resolvedModel,
           tokens_used: response.tokens ?? null,
           completed_at: completedAt,
         })
@@ -150,7 +181,7 @@ serve(async (req) => {
         to_agent: toAgent,
         question,
         response: response.text,
-        model_used: model,
+        model_used: resolvedModel,
       }, 200, corsHeaders);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -180,6 +211,7 @@ serve(async (req) => {
 interface AgentPromptInputs {
   toAgent: string;
   fromAgent: string;
+  callerModel?: string | null;
   question: string;
   conversationContext: string;
   hypomnemaBlock?: string;
@@ -199,7 +231,7 @@ function buildAgentPrompt(inputs: AgentPromptInputs): AgentPromptResult {
         question: inputs.question,
         hypomnemaBlock: inputs.hypomnemaBlock,
       }),
-      model: ANIMA_MODEL,
+      model: selectAnimaModel(inputs.callerModel),
     };
   }
   // Future: vektor consult routing.
