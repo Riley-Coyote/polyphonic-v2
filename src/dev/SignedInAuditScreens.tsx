@@ -1711,7 +1711,7 @@ export function GroupRoomAuditScreen({
                   setPaletteIndex(0);
                 }}
                 onSelect={(event) => {
-                  setCaret(event.currentTarget.selectionStart ?? event.target.value.length);
+                  setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
                 }}
                 onKeyDown={handleComposerKeyDown}
                 placeholder="Message the room… type / or @"

@@ -429,7 +429,7 @@ export default function Onboarding() {
                           data-selected={selected ? 'true' : undefined}
                           className="poly-ob-option"
                           onClick={() => setIntent(item.id)}
-                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_INTENTS, idx, setIntent)}
+                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_INTENTS, idx, (id) => setIntent(id as OnboardingIntent))}
                         >
                           <span className="poly-ob-option__copy">
                             <span className="poly-ob-option__title">{item.title}</span>
@@ -472,7 +472,7 @@ export default function Onboarding() {
                           data-selected={selected ? 'true' : undefined}
                           className="poly-ob-option"
                           onClick={() => setComfort(item.id)}
-                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_COMFORT, idx, setComfort)}
+                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_COMFORT, idx, (id) => setComfort(id as TechnicalComfort))}
                         >
                           <span className="poly-ob-option__copy">
                             <span className="poly-ob-option__title">{item.title}</span>
