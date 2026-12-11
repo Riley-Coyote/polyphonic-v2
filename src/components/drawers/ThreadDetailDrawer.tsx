@@ -15,6 +15,7 @@ import {
   Pill,
 } from '@/components/ui/luca';
 import { SkeletonBar } from '@/components/shell/LoadingLanguage';
+import { AgentFace } from '@/components/shell/AgentFace';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -22,6 +23,7 @@ import { supabase } from '@/integrations/supabase/client';
 import ActivityTimeline, { activityLogToTimeline } from '@/components/timeline/ActivityTimeline';
 import { activityReferencesThread } from '@/lib/threadActivity';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
+import { formatMonthDayTime, formatRelativeWords } from '@/lib/formatTime';
 
 interface ThreadDetailPayload {
   threadId?: string;
@@ -368,6 +370,40 @@ function friendlyDiagnosticStatus(status: ContinuityDiagnosticRow['status']): st
   return 'Empty';
 }
 
+function friendlyDiagnosticLayer(layer: string): string {
+  const key = layer.toLowerCase();
+  if (key === 'thread_history') return 'Earlier in this chat';
+  if (key === 'hypomnema') return 'Journal notes';
+  if (key === 'functional_memory') return 'Reliable facts';
+  if (key === 'mnemos_recall') return 'Recalled memories';
+  if (key === 'autonomous_context') return 'Background context';
+  if (key === 'beliefs') return 'Standing beliefs';
+  return layerLabel(layer);
+}
+
+function friendlyHeat(heat: string | null | undefined): string {
+  if (!heat) return '—';
+  const key = heat.toLowerCase().trim();
+  if (key === 'warm') return 'Active recently';
+  if (key === 'hot') return 'Very active';
+  if (key === 'cold') return 'Quiet lately';
+  return heat.charAt(0).toUpperCase() + heat.slice(1);
+}
+
+function friendlyRuntimeMode(mode: string | null | undefined): string {
+  if (!mode) return '—';
+  const key = mode.toLowerCase().trim();
+  if (key === 'agent' || key === 'agent_sdk' || key === 'openrouter_agent_sdk') return 'Agent';
+  if (key === 'classic' || key === 'chat') return 'Direct chat';
+  return mode.charAt(0).toUpperCase() + mode.slice(1);
+}
+
+function stripThreadRef(content: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!content) return null;
+  const { thread_id: _threadId, source_thread: _sourceThread, threadId: _camelThreadId, ...rest } = content;
+  return rest;
+}
+
 export default function ThreadDetailDrawer({
   previewData,
   onCloseOverride,
@@ -525,7 +561,9 @@ export default function ThreadDetailDrawer({
         </DrawerHeader>
         <DrawerBody>
           <DrawerSection>
-            <p style={{ color: 'var(--text-ghost)' }}>Thread not found.</p>
+            <p className={isDesktopShell ? 'poly-inspector-empty-line' : undefined} style={isDesktopShell ? { margin: 0 } : { color: 'var(--text-ghost)' }}>
+              Thread not found.
+            </p>
           </DrawerSection>
         </DrawerBody>
       </>
@@ -537,6 +575,7 @@ export default function ThreadDetailDrawer({
     isDesktopShell
       ? activityRows.map((row) => ({
           ...row,
+          content: stripThreadRef(row.content),
           source:
             row.source === 'mnemos_consolidate'
               ? 'Memory'
@@ -545,7 +584,7 @@ export default function ThreadDetailDrawer({
                 : row.source === 'quiet_hour'
                   ? 'Quiet hour'
                   : row.source === 'autonomous'
-                    ? 'On its own'
+                    ? 'On their own'
                     : row.source === 'luca'
                       ? 'Luca'
                       : row.source,
@@ -619,7 +658,11 @@ export default function ThreadDetailDrawer({
     <>
       <DrawerHeader>
         <div className="drawer-header-col">
-          <DrawerCrumb num={threadNumber} label={renaming ? 'Renaming' : 'Thread'} />
+          {isDesktopShell ? (
+            renaming && <DrawerCrumb label="Renaming" />
+          ) : (
+            <DrawerCrumb num={threadNumber} label={renaming ? 'Renaming' : 'Thread'} />
+          )}
           {renaming ? (
             <input
               className="drawer-title-input"
@@ -636,7 +679,9 @@ export default function ThreadDetailDrawer({
             <DrawerTitle>{thread.title || 'Untitled thread'}</DrawerTitle>
           )}
           {renaming && (
-            <span className="drawer-rename-hint">↵ save · esc cancel</span>
+            <span className="drawer-rename-hint">
+              {isDesktopShell ? 'Enter to save · Esc to cancel' : '↵ save · esc cancel'}
+            </span>
           )}
         </div>
         <DrawerEscChip />
@@ -646,8 +691,22 @@ export default function ThreadDetailDrawer({
         <DrawerSection>
           <DrawerSectionLabel>METADATA</DrawerSectionLabel>
           <div className="meta-kv">
-            <div className="meta-kv__row"><span className="meta-kv__k">created</span><span className="meta-kv__v">{absTime(thread.created_at)} · {relativeTime(thread.created_at)}</span></div>
-            <div className="meta-kv__row"><span className="meta-kv__k">updated</span><span className="meta-kv__v">{absTime(thread.updated_at)} · {relativeTime(thread.updated_at)}</span></div>
+            <div className="meta-kv__row">
+              <span className="meta-kv__k">created</span>
+              <span className="meta-kv__v">
+                {isDesktopShell
+                  ? `${formatMonthDayTime(thread.created_at)} · ${formatRelativeWords(thread.created_at)}`
+                  : `${absTime(thread.created_at)} · ${relativeTime(thread.created_at)}`}
+              </span>
+            </div>
+            <div className="meta-kv__row">
+              <span className="meta-kv__k">updated</span>
+              <span className="meta-kv__v">
+                {isDesktopShell
+                  ? `${formatMonthDayTime(thread.updated_at)} · ${formatRelativeWords(thread.updated_at)}`
+                  : `${absTime(thread.updated_at)} · ${relativeTime(thread.updated_at)}`}
+              </span>
+            </div>
             <div className="meta-kv__row"><span className="meta-kv__k">turns</span><span className="meta-kv__v">{loading ? '—' : turns}</span></div>
             <div className="meta-kv__row"><span className="meta-kv__k">tokens</span><span className="meta-kv__v">{loading ? '—' : tokens?.toLocaleString() ?? '0'}</span></div>
             <div className="meta-kv__row">
@@ -657,8 +716,8 @@ export default function ThreadDetailDrawer({
               </span>
             </div>
             <div className="meta-kv__row">
-              <span className="meta-kv__k">heat</span>
-              <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{thread.heat}</span>
+              <span className="meta-kv__k">{isDesktopShell ? 'Activity' : 'heat'}</span>
+              <span className="meta-kv__v">{isDesktopShell ? friendlyHeat(thread.heat) : thread.heat}</span>
             </div>
           </div>
         </DrawerSection>
@@ -668,7 +727,11 @@ export default function ThreadDetailDrawer({
           <div className="participant-list">
             {participants.map((participant) => (
               <div key={participant.id} className="participant">
-                <div className={`participant__avatar${agentAvatarClass(participant.id)}`}>{participantInitial(participant)}</div>
+                {isDesktopShell ? (
+                  <AgentFace id={participant.id} name={participant.label} size={28} variant="rail" />
+                ) : (
+                  <div className={`participant__avatar${agentAvatarClass(participant.id)}`}>{participantInitial(participant)}</div>
+                )}
                 <div className="participant__body">
                   <div className="participant__name">{participant.label}</div>
                   <div className="participant__role" title={participant.model || undefined}>
@@ -676,8 +739,12 @@ export default function ThreadDetailDrawer({
                   </div>
                 </div>
                 <div className="participant__stats">
-                  <span>{formatCount(participant.turns, 'turn')}</span>
-                  <span>{participant.tokens ? participant.tokens.toLocaleString() : '—'} tok</span>
+                  <span>{formatCount(participant.turns, isDesktopShell ? 'exchange' : 'turn')}</span>
+                  <span>
+                    {isDesktopShell
+                      ? (participant.tokens ? `${participant.tokens.toLocaleString()} tokens` : '—')
+                      : `${participant.tokens ? participant.tokens.toLocaleString() : '—'} tok`}
+                  </span>
                 </div>
               </div>
             ))}
@@ -707,13 +774,15 @@ export default function ThreadDetailDrawer({
               <div className="meta-kv">
                 <div className="meta-kv__row">
                   <span className="meta-kv__k">mode</span>
-                  <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{continuity?.runtime_mode || '—'}</span>
+                  <span className="meta-kv__v">{isDesktopShell ? friendlyRuntimeMode(continuity?.runtime_mode) : (continuity?.runtime_mode || '—')}</span>
                 </div>
                 <div className="meta-kv__row">
                   <span className="meta-kv__k">memory</span>
-                  <span className="meta-kv__v" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{continuity?.memory_enabled === false ? 'off' : 'on'}</span>
+                  <span className="meta-kv__v">{isDesktopShell ? (continuity?.memory_enabled === false ? 'Off' : 'On') : (continuity?.memory_enabled === false ? 'off' : 'on')}</span>
                 </div>
-                <div className="meta-kv__row"><span className="meta-kv__k">updated</span><span className="meta-kv__v">{continuity?.generated_at ? absTime(continuity.generated_at) : '—'}</span></div>
+                {!isDesktopShell && (
+                  <div className="meta-kv__row"><span className="meta-kv__k">updated</span><span className="meta-kv__v">{continuity?.generated_at ? absTime(continuity.generated_at) : '—'}</span></div>
+                )}
               </div>
 
               {bridgeText && (
@@ -742,9 +811,9 @@ export default function ThreadDetailDrawer({
               )}
 
               <ContinuityList
-                title={`Hypomnema · ${continuity?.hypomnema?.rendered ?? 0}`}
+                title={`${isDesktopShell ? 'Journal notes' : 'Hypomnema'} · ${continuity?.hypomnema?.rendered ?? 0}`}
                 items={Array.isArray(continuity?.hypomnema?.items) ? continuity!.hypomnema!.items : []}
-                empty="No interior notes loaded."
+                empty={isDesktopShell ? 'No journal notes loaded.' : 'No interior notes loaded.'}
                 desktop={isDesktopShell}
               />
               <ContinuityList
@@ -754,9 +823,9 @@ export default function ThreadDetailDrawer({
                 desktop={isDesktopShell}
               />
               <ContinuityList
-                title={`Mnemos · ${Array.isArray(continuity?.mnemos) ? continuity!.mnemos!.length : 0}`}
+                title={`${isDesktopShell ? 'Recalled memories' : 'Mnemos'} · ${Array.isArray(continuity?.mnemos) ? continuity!.mnemos!.length : 0}`}
                 items={Array.isArray(continuity?.mnemos) ? continuity!.mnemos! : []}
-                empty="No associative memories matched this focus."
+                empty={isDesktopShell ? 'No recalled memories matched this thread.' : 'No associative memories matched this focus.'}
                 desktop={isDesktopShell}
               />
 
@@ -782,9 +851,11 @@ export default function ThreadDetailDrawer({
                       <div className="poly-health-list">
                         {continuity.diagnostics.map((diagnostic) => (
                           <div key={diagnostic.layer} className="poly-health-row">
-                            <span className="poly-health-name">{layerLabel(diagnostic.layer)}</span>
+                            <span className="poly-health-name">{friendlyDiagnosticLayer(diagnostic.layer)}</span>
                             <span className="poly-health-status">
-                              <span className={`poly-status-dot poly-status-dot--${diagnostic.status}`} aria-hidden="true" />
+                              {diagnostic.status === 'error' && (
+                                <span className="poly-status-dot poly-status-dot--failed" aria-hidden="true" />
+                              )}
                               <span>
                                 {friendlyDiagnosticStatus(diagnostic.status)}
                                 {diagnostic.rendered != null ? ` · ${diagnostic.rendered}` : ''}
@@ -826,7 +897,7 @@ export default function ThreadDetailDrawer({
       </DrawerBody>
       <DrawerFooter>
         <Pill variant="ghost" size="xs" onClick={() => setRenaming(true)}>Rename</Pill>
-        <Pill variant="ghost" size="xs" active={thread.pinned} onClick={togglePin}>
+        <Pill variant="ghost" size="xs" active={isDesktopShell ? false : thread.pinned} onClick={togglePin}>
           {thread.pinned ? 'Unpin' : 'Pin'}
         </Pill>
         <Pill variant="ghost" size="xs" onClick={exportJSON}>Export</Pill>

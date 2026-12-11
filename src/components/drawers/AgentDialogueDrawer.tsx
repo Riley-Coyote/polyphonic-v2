@@ -1,6 +1,6 @@
-// Side drawer showing the back-and-forth between Luca and the agent she's
+// Side drawer showing the back-and-forth between Luca and the agent they're
 // consulting (currently Anima; later Vektor + others). Each consultation
-// renders as a question card from Luca paired with the response card from
+// renders as a question from Luca paired with the response from
 // the consulted agent. Live as the consultation streams in via realtime.
 
 import { useMemo } from 'react';
@@ -14,6 +14,8 @@ import {
   DrawerSection,
   DrawerSectionLabel,
 } from '@/components/ui/luca';
+import { AgentFace } from '@/components/shell/AgentFace';
+import { formatClockTime, formatMonthDayTime } from '@/lib/formatTime';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -75,32 +77,38 @@ function StatusPill({ status }: { status: AgentConsultation['status'] }) {
 
 function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; desktop: boolean }) {
   if (desktop) {
-    const dotStatus =
-      consult.status === 'completed' ? 'ok' : consult.status === 'failed' ? 'error' : 'queued';
     const labelText =
       consult.status === 'pending' ? 'Asking…' : consult.status === 'completed' ? 'Replied' : 'Failed';
+    const fromName = agentLabel(consult.from_agent);
+    const toName = agentLabel(consult.to_agent);
     return (
-      <article className="poly-drawer-card" style={{ gap: 12 }}>
+      <article className="poly-consult-item">
         <div className="poly-drawer-card__meta">
-          <span>
-            <strong style={{ fontWeight: 560, color: 'hsl(var(--mn-ink) / 0.9)' }}>{agentLabel(consult.from_agent)}</strong>
-            {' → '}
-            <strong style={{ fontWeight: 560, color: 'hsl(var(--mn-ink) / 0.9)' }}>{agentLabel(consult.to_agent)}</strong>
-            {' · '}
-            {formatTime(consult.created_at)}
+          <span className="poly-consult-pair">
+            <AgentFace id={consult.from_agent} name={fromName} size={18} variant="rail" />
+            <strong className="poly-consult-name">{fromName}</strong>
+            <span aria-hidden="true">→</span>
+            <AgentFace id={consult.to_agent} name={toName} size={18} variant="rail" />
+            <strong className="poly-consult-name">{toName}</strong>
+            <span aria-hidden="true">·</span>
+            <time dateTime={consult.created_at} title={formatMonthDayTime(consult.created_at)}>
+              {formatClockTime(consult.created_at)}
+            </time>
           </span>
           <span className="poly-trace-item-status">
-            <span className={`poly-status-dot poly-status-dot--${dotStatus}`} aria-hidden="true" />
+            {consult.status === 'failed' && (
+              <span className="poly-status-dot poly-status-dot--failed" aria-hidden="true" />
+            )}
             <span>{labelText}</span>
           </span>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div className="poly-obs-msg__meta">{agentLabel(consult.from_agent)} asked</div>
-          <p style={{ margin: 0, fontSize: '0.8125rem', lineHeight: 1.5 }}>{consult.question}</p>
+        <div className="poly-consult-turn">
+          <div className="poly-obs-msg__meta">{fromName} asked</div>
+          <p className="poly-consult-body">{consult.question}</p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingTop: 8, borderTop: '0.5px solid hsl(var(--mn-ink) / 0.06)' }}>
+        <div className="poly-consult-turn poly-consult-turn--reply">
           <div className="poly-obs-msg__meta">
-            {agentLabel(consult.to_agent)} {consult.status === 'pending' ? 'is thinking' : 'replied'}
+            {toName} {consult.status === 'pending' ? 'is thinking' : 'replied'}
           </div>
           {consult.response ? (
             <RichBody source={consult.response} className="rich-body--compact" />
@@ -110,7 +118,7 @@ function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; de
             </p>
           ) : (
             <p className="poly-inspector-empty-line" style={{ margin: 0 }}>
-              Waiting for {agentLabel(consult.to_agent)}…
+              Waiting for {toName}…
             </p>
           )}
         </div>
@@ -223,23 +231,37 @@ export default function AgentDialogueDrawer() {
     <>
       <DrawerHeader>
         <div className="drawer-header-col">
-          <DrawerCrumb num={counts.pending || counts.total || '—'} label={counts.pending ? 'asking now' : counts.total ? 'consultations' : 'no consultations yet'} />
-          <DrawerTitle>Agent dialogue</DrawerTitle>
+          {isDesktopShell ? (
+            <div className="poly-drawer-title-row">
+              <DrawerTitle>Agent dialogue</DrawerTitle>
+              {counts.total > 0 && (
+                <span className="poly-drawer-title-count">{counts.total}</span>
+              )}
+            </div>
+          ) : (
+            <>
+              <DrawerCrumb num={counts.pending || counts.total || '—'} label={counts.pending ? 'asking now' : counts.total ? 'consultations' : 'no consultations yet'} />
+              <DrawerTitle>Agent dialogue</DrawerTitle>
+            </>
+          )}
         </div>
         <DrawerEscChip />
-        <DrawerCloseBtn onClick={close} />
+        <DrawerCloseBtn onClick={close} ariaLabel="Close agent dialogue" />
       </DrawerHeader>
       <DrawerBody>
         {consultations.length === 0 ? (
           <DrawerSection>
-            <p style={{ color: 'var(--text-ghost)', fontSize: 13, lineHeight: 1.7 }}>
+            <p
+              className={isDesktopShell ? 'poly-inspector-empty-line' : undefined}
+              style={isDesktopShell ? { margin: 0 } : { color: 'var(--text-ghost)', fontSize: 13, lineHeight: 1.7 }}
+            >
               When Luca reaches out to Anima or Vektor for a perspective during this conversation, the back-and-forth shows up here.
             </p>
           </DrawerSection>
         ) : (
           <DrawerSection>
             <DrawerSectionLabel>This thread</DrawerSectionLabel>
-            <div className={isDesktopShell ? 'poly-inspector-notes' : undefined}>
+            <div className={isDesktopShell ? 'poly-consult-list' : undefined}>
               {consultations.map((c) => (
                 <ConsultationItem key={c.id} consult={c} desktop={isDesktopShell} />
               ))}

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronRight, Copy } from 'lucide-react';
 import {
   DrawerBody,
   DrawerCloseBtn,
@@ -13,6 +13,7 @@ import {
 import { SkeletonBar } from '@/components/shell/LoadingLanguage';
 import { supabase } from '@/integrations/supabase/client';
 import { getChatModelLabel } from '@/lib/chatRuntime';
+import { formatMonthDayTime, formatRelativeWords } from '@/lib/formatTime';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
@@ -216,6 +217,81 @@ function friendlyWriteName(name: string): string {
   return name.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
+function friendlyLayerLabel(layer: TraceLayer): string {
+  const key = layer.key.toLowerCase();
+  if (key === 'hypomnema') return 'Journal notes';
+  if (key === 'mnemos_recall') return 'Recalled memories';
+  if (key === 'thread_history') return 'Earlier in this chat';
+  if (key === 'functional_memory') return 'Reliable facts';
+  if (key === 'autonomous_context') return 'Background context';
+  if (key === 'beliefs') return 'Standing beliefs';
+  return layer.label;
+}
+
+function desktopStatusLabel(status: TraceStatus | string | undefined, agentId?: string | null): string {
+  if (status === 'available') return `Available to ${friendlyAgentName(agentId)}`;
+  return statusLabel(status, agentId);
+}
+
+interface TraceFigure {
+  label: string;
+  value: string;
+}
+
+function TraceFiguresColumn({ figures }: { figures: TraceFigure[] }) {
+  if (figures.length === 0) return null;
+  return (
+    <div className="poly-trace-figures">
+      {figures.map((fig) => (
+        <div key={fig.label} className="poly-trace-figure">
+          <span className="poly-trace-figure__label">{fig.label}</span>
+          <span className="poly-trace-figure__value">{fig.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CopyIdButton({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard?.writeText(id);
+      setCopied(true);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard may be unavailable in restricted contexts.
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="poly-trace-copy-id"
+      data-copied={copied ? 'true' : undefined}
+      aria-label="Copy item ID"
+      title={copied ? 'Copied' : 'Copy ID'}
+      onClick={() => { void handleCopy(); }}
+    >
+      {copied ? (
+        <Check size={11} strokeWidth={2} aria-hidden="true" />
+      ) : (
+        <Copy size={11} strokeWidth={1.75} aria-hidden="true" />
+      )}
+      <span aria-live="polite">{copied ? 'Copied' : 'Copy ID'}</span>
+    </button>
+  );
+}
+
 function TraceItemRow({
   item,
   agentId,
@@ -226,31 +302,37 @@ function TraceItemRow({
   desktop: boolean;
 }) {
   const tags = metadataTags(item.metadata);
-  const values = [
-    item.activation != null ? `Activation ${metric(item.activation)}` : null,
-    item.score != null ? `Match ${metric(item.score)}` : null,
-    item.confidence != null ? `Confidence ${metric(item.confidence)}` : null,
-  ].filter(Boolean);
+  const figures: TraceFigure[] = [
+    item.activation != null ? { label: 'Activation', value: metric(item.activation) ?? '' } : null,
+    item.score != null ? { label: 'Match', value: metric(item.score) ?? '' } : null,
+    item.confidence != null ? { label: 'Confidence', value: metric(item.confidence) ?? '' } : null,
+  ].filter((entry): entry is TraceFigure => Boolean(entry && entry.value));
+  const values = figures.map((entry) => `${entry.label} ${entry.value}`);
 
   if (desktop) {
-    const age = relativeAge(item.timestamp);
+    const age = item.timestamp ? formatRelativeWords(item.timestamp) : null;
     const status = item.status || 'available';
+    const isFailed = status === 'failed';
     return (
       <div className="continuity-trace-item">
-        {item.excerpt && <div className="continuity-trace-excerpt">{item.excerpt}</div>}
-        {(values.length > 0 || tags.length > 0) && (
-          <div className="continuity-trace-chips">
-            {values.map((value) => <span key={value} className="continuity-trace-chip">{value}</span>)}
-            {tags.map((tag) => <span key={tag} className="continuity-trace-chip">{tag}</span>)}
+        <div className="poly-trace-item-row">
+          <div className="poly-trace-item-main">
+            {item.excerpt && <div className="continuity-trace-excerpt">{item.excerpt}</div>}
+            {tags.length > 0 && (
+              <div className="continuity-trace-chips">
+                {tags.map((tag) => <span key={tag} className="continuity-trace-chip">{tag}</span>)}
+              </div>
+            )}
           </div>
-        )}
-        <div className="poly-trace-item-foot" title={formatTime(item.timestamp) || undefined}>
+          <TraceFiguresColumn figures={figures} />
+        </div>
+        <div className="poly-trace-item-foot" title={item.timestamp ? formatMonthDayTime(item.timestamp) : undefined}>
           <span className="poly-trace-item-status">
-            <span className={`poly-status-dot poly-status-dot--${status}`} aria-hidden="true" />
-            <span>{statusLabel(status, agentId)}</span>
-            {age && <span>· {age === 'now' ? 'just now' : `${age} ago`}</span>}
+            {isFailed && <span className="poly-status-dot poly-status-dot--failed" aria-hidden="true" />}
+            <span>{desktopStatusLabel(status, agentId)}</span>
+            {age && age !== '—' && <span>· {age}</span>}
           </span>
-          {item.id && <span className="poly-trace-item-id">{shortId(item.id)}</span>}
+          {item.id && <CopyIdButton id={item.id} />}
         </div>
       </div>
     );
@@ -307,10 +389,15 @@ function TraceLayerSection({
               data-open={expanded ? 'true' : undefined}
               aria-hidden="true"
             />
-            <span className="poly-trace-layer-title">{layer.label}</span>
+            <span className="poly-trace-layer-title">{friendlyLayerLabel(layer)}</span>
           </span>
           <span className="poly-trace-layer-right">
-            <span className={`poly-status-dot poly-status-dot--${layer.status || 'empty'}`} aria-hidden="true" />
+            {layer.status === 'failed' && (
+              <>
+                <span className="poly-status-dot poly-status-dot--failed" aria-hidden="true" />
+                <span>Failed ·</span>
+              </>
+            )}
             <span>{countLabel}</span>
           </span>
         </button>
@@ -377,21 +464,40 @@ function WriteOperationRow({
   ].filter(Boolean);
 
   if (desktop) {
+    const salienceVal = typeof detail.salience === 'number' ? metric(detail.salience) : null;
+    const writeFigures: TraceFigure[] = salienceVal ? [{ label: 'Salience', value: salienceVal }] : [];
+    const writeTags = [
+      typeof detail.skip_reason === 'string' ? `Skipped: ${detail.skip_reason.replace(/_/g, ' ')}` : null,
+      typeof detail.force_reason === 'string' ? detail.force_reason.replace(/_/g, ' ') : null,
+    ].filter((value): value is string => Boolean(value));
+    const writeItemId =
+      Array.isArray(detail.engram_ids) && detail.engram_ids.length > 0
+        ? String(detail.engram_ids[0])
+        : null;
+    const isFailed = operation.status === 'failed';
+    const recordedLabel = operation.recorded_at ? formatMonthDayTime(operation.recorded_at) : null;
+
     return (
       <div className="continuity-trace-item">
-        <div className="poly-trace-write-title">{friendlyWriteName(operation.name)}</div>
-        {operation.reason && <div className="continuity-trace-excerpt">{operation.reason}</div>}
-        {detailValues.length > 0 && (
-          <div className="continuity-trace-chips">
-            {detailValues.map((value) => <span key={value} className="continuity-trace-chip">{value}</span>)}
+        <div className="poly-trace-item-row">
+          <div className="poly-trace-item-main">
+            <div className="poly-trace-write-title">{friendlyWriteName(operation.name)}</div>
+            {operation.reason && <div className="continuity-trace-excerpt">{operation.reason}</div>}
+            {writeTags.length > 0 && (
+              <div className="continuity-trace-chips">
+                {writeTags.map((value) => <span key={value} className="continuity-trace-chip">{value}</span>)}
+              </div>
+            )}
           </div>
-        )}
+          <TraceFiguresColumn figures={writeFigures} />
+        </div>
         <div className="poly-trace-item-foot">
           <span className="poly-trace-item-status">
-            <span className={`poly-status-dot poly-status-dot--${operation.status || 'empty'}`} aria-hidden="true" />
-            <span>{statusLabel(operation.status, agentId)}</span>
+            {isFailed && <span className="poly-status-dot poly-status-dot--failed" aria-hidden="true" />}
+            <span>{desktopStatusLabel(operation.status, agentId)}</span>
+            {recordedLabel && recordedLabel !== '—' && <span>· {recordedLabel}</span>}
           </span>
-          {operation.recorded_at && <span>{formatTime(operation.recorded_at)}</span>}
+          {writeItemId && <CopyIdButton id={writeItemId} />}
         </div>
       </div>
     );
@@ -494,13 +600,15 @@ export default function ContinuityTraceDrawer({
   const agentId = trace?.agent_id || context?.agent_id || null;
   const modelLabel = trace?.model ? getChatModelLabel(trace.model) : null;
   const runtimeLabel = friendlyRuntimeLabel(trace?.runtime_mode);
-  const createdLabel = formatTime(trace?.created_at);
+  const createdLabel = trace?.created_at
+    ? (isDesktopShell ? formatMonthDayTime(trace.created_at) : formatTime(trace.created_at))
+    : null;
 
   return (
     <>
       <DrawerHeader>
         <div className="drawer-header-col">
-          <DrawerCrumb label="Continuity" />
+          {!isDesktopShell && <DrawerCrumb label="Continuity" />}
           <DrawerTitle>Continuity Trace</DrawerTitle>
         </div>
         <DrawerEscChip />
@@ -509,8 +617,9 @@ export default function ContinuityTraceDrawer({
       <DrawerBody>
         <DrawerSection className="continuity-trace-intro">
           <p>
-            Shows sanitized continuity context available for this response and memory writes recorded after the turn.
-            It does not show private reasoning, raw prompts, hidden instructions, or API keys.
+            {isDesktopShell
+              ? `What ${friendlyAgentName(agentId)} drew on to write this reply. It does not show private reasoning.`
+              : 'Shows sanitized continuity context available for this response and memory writes recorded after the turn. It does not show private reasoning, raw prompts, hidden instructions, or API keys.'}
           </p>
           {trace && (
             isDesktopShell ? (
@@ -570,7 +679,7 @@ export default function ContinuityTraceDrawer({
           <DrawerSection className="continuity-trace-section">
             {isDesktopShell ? (
               <>
-                <div className="poly-trace-layer-trigger" style={{ cursor: 'default' }}>
+                <div className="poly-trace-layer-heading">
                   <span className="poly-trace-layer-title">After-turn writes</span>
                   <span className="poly-trace-layer-right">{writes.length}</span>
                 </div>

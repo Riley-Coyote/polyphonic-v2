@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Pin } from 'lucide-react';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useObserverStore, type ObserverChatMessage, type ObserverNote } from '@/stores/observerStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
-import { DrawerHeader, DrawerCrumb, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection, DrawerSectionLabel } from '@/components/ui/luca';
+import { formatMonthDayTime, formatRelativeCompact } from '@/lib/formatTime';
+import { DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection, DrawerSectionLabel } from '@/components/ui/luca';
 
 const KIND_COLOR: Record<ObserverNote['kind'], string> = {
   concern: 'rgba(192, 132, 65, 0.85)',   // ochre
@@ -73,6 +74,14 @@ export default function ObserverDrawer({
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    if (!isDesktopShell) return;
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [input, isDesktopShell]);
+
+  useEffect(() => {
     if (previewData || !user || !threadId) return;
     loadThread(user.id, threadId);
     const unsub = subscribeThread(user.id, threadId);
@@ -100,7 +109,6 @@ export default function ObserverDrawer({
       <>
         <DrawerHeader>
           <div className="drawer-header-col">
-            <DrawerCrumb label={threadId ? 'Watching this thread' : 'Idle'} />
             <DrawerTitle>Observer</DrawerTitle>
           </div>
           <DrawerEscChip />
@@ -119,18 +127,31 @@ export default function ObserverDrawer({
                   <div key={n.id} className="poly-obs-note">
                     <div className="poly-obs-note__head">
                       <span className="poly-obs-note__kind">
-                        <span className={`poly-status-dot poly-status-dot--${n.kind}`} aria-hidden="true" />
                         <span>{friendlyNoteKind(n.kind)}</span>
-                        <span style={{ opacity: 0.68, fontWeight: 400 }}>· {timeAgo(n.created_at)}</span>
+                        <span aria-hidden="true">·</span>
+                        <time
+                          className="poly-obs-note__time"
+                          dateTime={n.created_at}
+                          title={formatMonthDayTime(n.created_at)}
+                        >
+                          {formatRelativeCompact(n.created_at)}
+                        </time>
                       </span>
                       <button
                         type="button"
                         className="poly-obs-note__pin"
                         data-pinned={n.pinned ? 'true' : undefined}
+                        aria-label={n.pinned ? 'Unpin note' : 'Pin note'}
                         aria-pressed={n.pinned}
+                        title={n.pinned ? 'Unpin note' : 'Pin note'}
                         onClick={() => togglePin(n.id)}
                       >
-                        {n.pinned ? 'Pinned' : 'Pin'}
+                        <Pin
+                          size={13}
+                          strokeWidth={1.75}
+                          fill={n.pinned ? 'currentColor' : 'none'}
+                          aria-hidden="true"
+                        />
                       </button>
                     </div>
                     <div className="poly-obs-note__body">{n.content}</div>
@@ -150,17 +171,26 @@ export default function ObserverDrawer({
                     : 'Start a conversation to talk with the Observer about it.'}
                 </p>
               )}
-              {chat.map((m) => (
-                <div
-                  key={m.id}
-                  className={`poly-obs-msg ${m.role === 'user' ? 'poly-obs-msg--user' : 'poly-obs-msg--observer'}`}
-                >
-                  <div>{m.content}</div>
-                  <span className="poly-obs-msg__meta">
-                    {m.role === 'user' ? 'You' : 'Observer'} · {timeAgo(m.created_at)}
-                  </span>
-                </div>
-              ))}
+              {chat.map((m) => {
+                const isUser = m.role === 'user';
+                return (
+                  <div
+                    key={m.id}
+                    className={`poly-obs-turn ${isUser ? 'poly-obs-turn--user' : 'poly-obs-turn--observer'}`}
+                  >
+                    <div className={`poly-obs-msg ${isUser ? 'poly-obs-msg--user' : 'poly-obs-msg--observer'}`}>
+                      {m.content}
+                    </div>
+                    <time
+                      className="poly-obs-msg__time"
+                      dateTime={m.created_at}
+                      title={formatMonthDayTime(m.created_at)}
+                    >
+                      {formatRelativeCompact(m.created_at)}
+                    </time>
+                  </div>
+                );
+              })}
               {asking && (
                 <div className="poly-inspector-empty-line">Observer is thinking…</div>
               )}
@@ -190,7 +220,7 @@ export default function ObserverDrawer({
               aria-label="Send message to Observer"
               disabled={asking || !input.trim() || !threadId}
             >
-              <ArrowUp size={15} strokeWidth={2.1} aria-hidden="true" />
+              <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
             </button>
           </form>
         </div>

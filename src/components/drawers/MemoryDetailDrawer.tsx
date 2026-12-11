@@ -10,7 +10,7 @@
 import { useEffect, useMemo } from 'react';
 import {
   DrawerHeader,
-  DrawerCrumb,
+  DrawerTitle,
   DrawerEscChip,
   DrawerCloseBtn,
   DrawerBody,
@@ -20,6 +20,8 @@ import {
   DrawerFooterSep,
   Pill,
 } from '@/components/ui/luca';
+import { AgentFace } from '@/components/shell/AgentFace';
+import { formatMonthDayTime, formatRelativeWords } from '@/lib/formatTime';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useMemoryStore, type Engram } from '@/stores/memoryStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
@@ -86,17 +88,25 @@ export default function MemoryDetailDrawer() {
     return (
       <>
         <DrawerHeader>
-          <span className="drawer-crumb">
-            <span>Memory</span>
-            <span className="drawer-crumb-sep"> / </span>
-            <span className="drawer-crumb-num">—</span>
-          </span>
+          {isDesktopShell ? (
+            <div className="drawer-header-col">
+              <DrawerTitle>Memory</DrawerTitle>
+            </div>
+          ) : (
+            <span className="drawer-crumb">
+              <span>Memory</span>
+              <span className="drawer-crumb-sep"> / </span>
+              <span className="drawer-crumb-num">—</span>
+            </span>
+          )}
           <DrawerEscChip />
-          <DrawerCloseBtn onClick={() => { setSelectedEngram(null); close(); }} />
+          <DrawerCloseBtn onClick={() => { setSelectedEngram(null); close(); }} ariaLabel="Close memory details" />
         </DrawerHeader>
         <DrawerBody>
           <DrawerSection>
-            <p style={{ color: 'var(--text-ghost)', fontSize: 13 }}>Engram not found.</p>
+            <p className={isDesktopShell ? 'poly-inspector-empty-line' : undefined} style={isDesktopShell ? { margin: 0 } : { color: 'var(--text-ghost)', fontSize: 13 }}>
+              {isDesktopShell ? 'Memory not found.' : 'Engram not found.'}
+            </p>
           </DrawerSection>
         </DrawerBody>
       </>
@@ -135,92 +145,127 @@ export default function MemoryDetailDrawer() {
     <>
       {/* ─── Drawer chrome header (matches thread-detail artifact) ─── */}
       <DrawerHeader>
-        <span className="drawer-crumb">
-          <span>Memory</span>
-          <span className="drawer-crumb-sep"> / </span>
-          <span className="drawer-crumb-num">№ {id6}</span>
-        </span>
+        {isDesktopShell ? (
+          <div className="drawer-header-col">
+            <DrawerTitle>Memory</DrawerTitle>
+          </div>
+        ) : (
+          <span className="drawer-crumb">
+            <span>Memory</span>
+            <span className="drawer-crumb-sep"> / </span>
+            <span className="drawer-crumb-num">№ {id6}</span>
+          </span>
+        )}
         <DrawerEscChip />
-        <DrawerCloseBtn onClick={handleClose} />
+        <DrawerCloseBtn onClick={handleClose} ariaLabel="Close memory details" />
       </DrawerHeader>
 
-      {/* ─── Title section: eyebrow + large title + status pills ─── */}
-      <div className="drawer-title-section">
-        <div className="drawer-eyebrow">
-          <span className="drawer-eyebrow-num">№ {id6}</span>
-          <span className="sep">/</span>
-          <span>Memory</span>
-          <span className="sep">/</span>
-          <span>{engram.engram_type}</span>
+      {/* ─── Title section ─── */}
+      {isDesktopShell ? (
+        <div className="drawer-title-section">
+          <div className="poly-memory-body">{engram.content}</div>
+          <div className="drawer-status-row">
+            <span className="status-pill">{engram.state}</span>
+            <span className="status-pill">{engram.engram_type}</span>
+            {linked.length > 0 && (
+              <span className="status-pill">
+                {linked.length} connection{linked.length === 1 ? '' : 's'}
+              </span>
+            )}
+            {engram.content_integrity_status === 'suspect' && (
+              <span
+                className="status-pill integrity-suspect"
+                title={engram.content_integrity_reason || 'This legacy entry may end mid-sentence.'}
+              >
+                Review legacy text
+              </span>
+            )}
+          </div>
         </div>
-        <h2 className="drawer-title">{titleText}</h2>
-        <div className="drawer-status-row">
-          <span className={`status-pill primary${engram.state === 'active' ? ' active' : ''}`}>
-            <span className="pill-dot" />
-            {engram.state}
-          </span>
-          <span className="status-pill secondary">
-            <span className="pill-dot" />
-            {engram.engram_type}
-          </span>
-          {linked.length > 0 && (
+      ) : (
+        <div className="drawer-title-section">
+          <div className="drawer-eyebrow">
+            <span className="drawer-eyebrow-num">№ {id6}</span>
+            <span className="sep">/</span>
+            <span>Memory</span>
+            <span className="sep">/</span>
+            <span>{engram.engram_type}</span>
+          </div>
+          <h2 className="drawer-title">{titleText}</h2>
+          <div className="drawer-status-row">
+            <span className={`status-pill primary${engram.state === 'active' ? ' active' : ''}`}>
+              <span className="pill-dot" />
+              {engram.state}
+            </span>
             <span className="status-pill secondary">
               <span className="pill-dot" />
-              {linked.length} connection{linked.length === 1 ? '' : 's'}
+              {engram.engram_type}
             </span>
-          )}
-          {engram.content_integrity_status === 'suspect' && (
-            <span
-              className="status-pill secondary integrity-suspect"
-              title={engram.content_integrity_reason || 'This legacy entry may end mid-sentence.'}
-            >
-              <span className="pill-dot" />
-              review legacy text
-            </span>
-          )}
+            {linked.length > 0 && (
+              <span className="status-pill secondary">
+                <span className="pill-dot" />
+                {linked.length} connection{linked.length === 1 ? '' : 's'}
+              </span>
+            )}
+            {engram.content_integrity_status === 'suspect' && (
+              <span
+                className="status-pill secondary integrity-suspect"
+                title={engram.content_integrity_reason || 'This legacy entry may end mid-sentence.'}
+              >
+                <span className="pill-dot" />
+                review legacy text
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ─── Body sections ─── */}
       <DrawerBody>
-        <DrawerSection>
-          <DrawerSectionLabel>CONTENT</DrawerSectionLabel>
-          <div
-            style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: 13,
-              lineHeight: 1.65,
-              color: 'var(--text-body)',
-              whiteSpace: 'pre-wrap',
-              letterSpacing: 'var(--track-body)',
-            }}
-          >
-            {engram.content}
-          </div>
-        </DrawerSection>
+        {!isDesktopShell && (
+          <DrawerSection>
+            <DrawerSectionLabel>CONTENT</DrawerSectionLabel>
+            <div
+              style={{
+                fontFamily: 'var(--font-sans)',
+                fontSize: 13,
+                lineHeight: 1.65,
+                color: 'var(--text-body)',
+                whiteSpace: 'pre-wrap',
+                letterSpacing: 'var(--track-body)',
+              }}
+            >
+              {engram.content}
+            </div>
+          </DrawerSection>
+        )}
 
         <DrawerSection>
           <DrawerSectionLabel>METADATA</DrawerSectionLabel>
           <div className="kv-list">
             <div className="kv-row">
               <span className="kv-label">Type</span>
-              <span className="kv-value ink">{engram.engram_type}</span>
+              <span className="kv-value ink" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{engram.engram_type}</span>
             </div>
             <div className="kv-row">
               <span className="kv-label">State</span>
-              <span className="kv-value">{engram.state}</span>
+              <span className="kv-value" style={isDesktopShell ? { textTransform: 'capitalize' } : undefined}>{engram.state}</span>
             </div>
             <div className="kv-row">
               <span className="kv-label">Created</span>
               <span className="kv-value">
-                {absTime(engram.created_at)}
-                <span className="kv-value-rel">{relativeTime(engram.created_at)}</span>
+                {isDesktopShell ? formatMonthDayTime(engram.created_at) : absTime(engram.created_at)}
+                <span className="kv-value-rel">
+                  {isDesktopShell ? formatRelativeWords(engram.created_at) : relativeTime(engram.created_at)}
+                </span>
               </span>
             </div>
             {engram.last_accessed_at && (
               <div className="kv-row">
-                <span className="kv-label">Accessed</span>
-                <span className="kv-value">{relativeTime(engram.last_accessed_at)}</span>
+                <span className="kv-label">{isDesktopShell ? 'Last recalled' : 'Accessed'}</span>
+                <span className="kv-value" title={isDesktopShell ? formatMonthDayTime(engram.last_accessed_at) : undefined}>
+                  {isDesktopShell ? formatRelativeWords(engram.last_accessed_at) : relativeTime(engram.last_accessed_at)}
+                </span>
               </div>
             )}
             <div className="kv-row">
@@ -236,8 +281,8 @@ export default function MemoryDetailDrawer() {
               <span className="kv-value">{(engram.accessibility ?? 0).toFixed(2)}</span>
             </div>
             <div className="kv-row">
-              <span className="kv-label">Accessed</span>
-              <span className="kv-value">{engram.access_count ?? 0}×</span>
+              <span className="kv-label">{isDesktopShell ? 'Times recalled' : 'Accessed'}</span>
+              <span className="kv-value">{isDesktopShell ? (engram.access_count ?? 0) : `${engram.access_count ?? 0}×`}</span>
             </div>
             {engram.content_integrity_status === 'suspect' && (
               <div className="kv-row">
@@ -254,12 +299,23 @@ export default function MemoryDetailDrawer() {
             <div className="kv-row">
               <span className="kv-label">Source</span>
               <span className="kv-value">
-                {sourceThread ? `thread · ${shortId(sourceThread)}` : <span style={{ color: 'var(--text-whisper)' }}>—</span>}
+                {sourceThread
+                  ? (isDesktopShell ? 'Conversation' : `thread · ${shortId(sourceThread)}`)
+                  : <span style={isDesktopShell ? { color: 'hsl(var(--mn-ink-faint))' } : { color: 'var(--text-whisper)' }}>—</span>}
               </span>
             </div>
             <div className="kv-row">
               <span className="kv-label">Agent</span>
-              <span className="kv-value">{agent}</span>
+              <span className="kv-value">
+                {isDesktopShell ? (
+                  <span className="poly-kv-agent">
+                    <AgentFace id={agentId} name={agent} size={18} variant="rail" />
+                    <span>{agent}</span>
+                  </span>
+                ) : (
+                  agent
+                )}
+              </span>
             </div>
             {typeof ctx.encoding_depth === 'number' && (
               <div className="kv-row">
@@ -296,7 +352,7 @@ export default function MemoryDetailDrawer() {
                   >
                     <div className="poly-drawer-card__meta">
                       <span style={{ textTransform: 'capitalize' }}>{e.engram_type}</span>
-                      <span className="poly-trace-item-id">{shortId(e.id)}</span>
+                      <span>{formatRelativeWords(e.created_at)}</span>
                     </div>
                     <div style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {e.content}

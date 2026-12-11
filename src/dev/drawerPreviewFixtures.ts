@@ -90,7 +90,9 @@ export const PREVIEW_TRACE_BY_TURN: Record<'turn-1' | 'turn-2', TraceRow> = {
               id: 'hyp-3109e7a1',
               status: 'available',
               excerpt: 'Week 49 focus is crisp prose and verified citations, nothing speculative passed off as settled fact.',
+              confidence: 0.94,
               timestamp: daysAgo(1),
+              metadata: { tags: ['field notes'] },
             },
           ],
         },
@@ -171,6 +173,7 @@ export const PREVIEW_TRACE_BY_TURN: Record<'turn-1' | 'turn-2', TraceRow> = {
               excerpt: 'Field notes — week 49 is the active holding notebook for essay references.',
               confidence: 0.94,
               timestamp: hoursAgo(5),
+              metadata: { tags: ['field notes'] },
             },
           ],
         },
@@ -314,7 +317,7 @@ export const PREVIEW_ACTIVITY_ENTRIES: ActivityEntry[] = [
   {
     id: 'act-1',
     agent_id: 'luca',
-    activity_type: 'mnemos_insight',
+    activity_type: 'memory_insight',
     title: 'Connected two reading notes',
     summary: 'Your tide pool sketch note and the cephalopod sleep paper circle the same idea: surface state changing in stillness.',
     content: {
@@ -340,7 +343,7 @@ export const PREVIEW_ACTIVITY_ENTRIES: ActivityEntry[] = [
   {
     id: 'act-3',
     agent_id: 'luca',
-    activity_type: 'belief_challenged',
+    activity_type: 'memory_consolidation',
     title: 'Revisited an earlier assumption',
     summary: 'Tightened an old framing about active sleep in cephalopods to distinguish neural replay from confirmed dreaming.',
     content: {

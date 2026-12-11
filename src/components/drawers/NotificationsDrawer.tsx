@@ -15,6 +15,8 @@ import {
   Pill,
   EmptyState,
 } from '@/components/ui/luca';
+import { AgentFace } from '@/components/shell/AgentFace';
+import { formatMonthDayTime, formatRelativeCompact } from '@/lib/formatTime';
 import {
   useNotificationStore,
   filterActivityForAgent,
@@ -121,7 +123,7 @@ function extractRationale(item: NormalItem): string | null {
 
 function friendlyActivityVerb(rawType: string): string {
   const key = (rawType || '').toLowerCase().trim();
-  if (key === 'mnemos_insight') return 'shared a memory insight';
+  if (key === 'mnemos_insight' || key === 'memory_insight') return 'shared a memory insight';
   if (key === 'mnemos_consolidate' || key === 'memory_consolidation') return 'consolidated memories';
   if (key === 'belief_challenged') return 'revisited a belief';
   if (key === 'thought_deepened') return 'reflected further';
@@ -135,7 +137,7 @@ function friendlyActivitySource(rawSource: string | null): string | null {
   if (!rawSource) return null;
   const key = rawSource.toLowerCase().trim();
   if (key === 'mnemos_consolidate') return 'Memory consolidation';
-  if (key === 'autonomous') return 'On its own';
+  if (key === 'autonomous') return 'On their own';
   if (key === 'group-room') return 'Group room';
   if (key === 'quiet-hour' || key === 'quiet_hour') return 'Quiet hour';
   if (key === 'imessage') return 'iMessage';
@@ -226,6 +228,117 @@ function NotifGlyph({ agent, label, permission }: { agent: string; label: string
     <div className={dotClass} aria-hidden="true">
       <span>{initial}</span>
     </div>
+  );
+}
+
+function DesktopNotifCard({
+  item,
+  isRead,
+  rationale,
+  onOpenThread,
+  onDismiss,
+}: {
+  item: NormalItem;
+  isRead: boolean;
+  rationale: string | null;
+  onOpenThread: (item: NormalItem) => void;
+  onDismiss: (item: NormalItem) => void;
+}) {
+  const [rationaleOpen, setRationaleOpen] = useState(false);
+  const isPermission = item.category === 'permissions';
+  const showDismiss = !isPermission && item.kind === 'initiation' && item.status !== 'delivered';
+  const metaText = item.meta && item.kind !== 'initiation' ? item.meta : null;
+  const hasFoot = Boolean(metaText || rationale || showDismiss);
+
+  return (
+    <article
+      className={`notif-card${isRead ? ' notif-card--read' : ''}${rationaleOpen ? ' notif-card--expanded' : ''}`}
+      tabIndex={0}
+      onClick={() => onOpenThread(item)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenThread(item);
+        }
+      }}
+    >
+      <span className="poly-unread-col" aria-hidden="true">
+        {!isRead && <span className="poly-unread-dot" />}
+      </span>
+      {isPermission ? (
+        <NotifGlyph agent={item.agentId} label={item.actor} permission />
+      ) : (
+        <span className="notif-face-wrap" aria-hidden="true">
+          <AgentFace id={item.agentId} name={item.actor} size={26} variant="rail" />
+        </span>
+      )}
+      <div className="notif-main">
+        <div className="notif-headline">
+          <span className="notif-actor">{item.actor}</span>
+          <span className="notif-verb">{item.verb}</span>
+          {item.target && <span className="notif-target">{item.target}</span>}
+          <time
+            className="notif-time"
+            dateTime={item.time}
+            title={formatMonthDayTime(item.time)}
+          >
+            {formatRelativeCompact(item.time)}
+          </time>
+        </div>
+        {item.snippet && <div className="notif-snippet">{item.snippet}</div>}
+        {hasFoot && (
+          <div className="poly-notif-foot" data-open={rationaleOpen ? 'true' : undefined}>
+            {metaText && <span className="notif-meta-row">{metaText}</span>}
+            {rationale && (
+              <button
+                type="button"
+                className="poly-rationale-btn"
+                data-open={rationaleOpen ? 'true' : undefined}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRationaleOpen((prev) => !prev);
+                }}
+                aria-expanded={rationaleOpen}
+              >
+                <ChevronRight
+                  size={12}
+                  strokeWidth={1.75}
+                  className="poly-chevron"
+                  data-open={rationaleOpen ? 'true' : undefined}
+                  aria-hidden="true"
+                />
+                <span>{rationaleOpen ? 'Hide reason' : 'Why this appeared'}</span>
+              </button>
+            )}
+            {showDismiss && (
+              <button
+                type="button"
+                className="poly-notif-dismiss"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss(item);
+                }}
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
+        {rationale && rationaleOpen && (
+          <div className="poly-rationale-panel" onClick={(e) => e.stopPropagation()}>
+            {rationale}
+          </div>
+        )}
+        {isPermission && (
+          <div className="notif-actions" onClick={(e) => e.stopPropagation()}>
+            <Pill variant="primary" size="xs">Approve</Pill>
+            <Pill variant="secondary" size="xs">Always for thread</Pill>
+            <Pill variant="ghost" size="xs" onClick={() => onDismiss(item)}>Deny</Pill>
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -351,15 +464,18 @@ export default function NotificationsDrawer({
   }, [items, readIds]);
   const unreadCount = isPreview ? counts.unread : storeUnreadCount;
 
+  const activeFilter: NotificationFilter =
+    isDesktopShell && filter !== 'all' && counts[filter] === 0 ? 'all' : filter;
+
   const filtered = useMemo(() => {
-    switch (filter) {
+    switch (activeFilter) {
       case 'unread': return items.filter((i) => !readIds.has(i.id) && i.status !== 'delivered');
       case 'agents': return items.filter((i) => i.category === 'agents');
       case 'permissions': return items.filter((i) => i.category === 'permissions');
       case 'memory': return items.filter((i) => i.category === 'memory');
       default: return items;
     }
-  }, [items, filter, readIds]);
+  }, [items, activeFilter, readIds]);
 
   const grouped = useMemo(() => {
     const buckets: Record<'today' | 'yesterday' | 'earlier', NormalItem[]> = {
@@ -433,10 +549,27 @@ export default function NotificationsDrawer({
     { value: 'memory', label: 'Memory', count: counts.memory },
   ];
 
+  const visibleFilterChips = isDesktopShell
+    ? filterChips.filter((c) => c.value === 'all' || c.count > 0)
+    : filterChips;
+
   const renderCard = (item: NormalItem) => {
     const isPermission = item.category === 'permissions';
     const isRead = readIds.has(item.id) || item.status === 'delivered';
     const rationale = extractRationale(item);
+
+    if (isDesktopShell) {
+      return (
+        <DesktopNotifCard
+          key={item.id}
+          item={item}
+          isRead={isRead}
+          rationale={rationale}
+          onOpenThread={handleOpenThread}
+          onDismiss={handleDismiss}
+        />
+      );
+    }
 
     return (
       <article
@@ -444,14 +577,7 @@ export default function NotificationsDrawer({
         className={`notif-card${isRead ? ' notif-card--read' : ''}`}
         onClick={() => markRead(item.id)}
       >
-        {isDesktopShell ? (
-          <div className="notif-glyph-wrap">
-            <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
-            {!isRead && <span className="poly-unread-dot" aria-hidden="true" />}
-          </div>
-        ) : (
-          <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
-        )}
+        <NotifGlyph agent={item.agentId} label={item.actor} permission={isPermission} />
         <div className="notif-main">
           <div className="notif-headline">
             <span className="notif-actor">{item.actor}</span>
@@ -460,10 +586,10 @@ export default function NotificationsDrawer({
             <span className="notif-time">{formatRelativeTime(item.time)}</span>
           </div>
           {item.snippet && <div className="notif-snippet">{item.snippet}</div>}
-          {item.meta && !(isDesktopShell && item.kind === 'initiation') && (
+          {item.meta && (
             <div className="notif-meta-row">{item.meta}</div>
           )}
-          {rationale && <RationaleToggle rationale={rationale} desktop={isDesktopShell} />}
+          {rationale && <RationaleToggle rationale={rationale} desktop={false} />}
           {isPermission ? (
             <div className="notif-actions">
               <Pill variant="primary" size="xs">Approve</Pill>
@@ -488,27 +614,50 @@ export default function NotificationsDrawer({
       <DrawerHeader>
         <div className="drawer-header-col">
           {isDesktopShell ? (
-            <DrawerCrumb label={unreadCount ? `${unreadCount} unread` : 'Caught up'} />
+            <div className="poly-drawer-title-row">
+              <DrawerTitle>{activeAgentName} activity</DrawerTitle>
+              {unreadCount > 0 && (
+                <span className="poly-drawer-title-count" aria-label={`${unreadCount} unread`}>
+                  {unreadCount}
+                </span>
+              )}
+            </div>
           ) : (
-            <DrawerCrumb num={unreadCount || '—'} label={unreadCount ? `new for ${activeAgentName}` : `${activeAgentName} caught up`} />
+            <>
+              <DrawerCrumb num={unreadCount || '—'} label={unreadCount ? `new for ${activeAgentName}` : `${activeAgentName} caught up`} />
+              <DrawerTitle>{activeAgentName} activity</DrawerTitle>
+            </>
           )}
-          <DrawerTitle>{activeAgentName} activity</DrawerTitle>
         </div>
         <DrawerEscChip />
         <DrawerCloseBtn onClick={close} ariaLabel="Close activity" />
       </DrawerHeader>
       <DrawerBody>
         <div className="notif-filter-row">
-          {filterChips.map((c) => (
-            <Pill
-              key={c.value}
-              variant="secondary"
-              size="xs"
-              active={filter === c.value}
-              onClick={() => setFilter(c.value)}
-            >
-              {c.label} <span className="filter-count">{c.count}</span>
-            </Pill>
+          {visibleFilterChips.map((c) => (
+            isDesktopShell ? (
+              <button
+                key={c.value}
+                type="button"
+                className="notif-filter-pill"
+                data-active={activeFilter === c.value ? 'true' : undefined}
+                aria-pressed={activeFilter === c.value}
+                onClick={() => setFilter(c.value)}
+              >
+                <span>{c.label}</span>
+                <span className="notif-filter-count">{c.count}</span>
+              </button>
+            ) : (
+              <Pill
+                key={c.value}
+                variant="secondary"
+                size="xs"
+                active={activeFilter === c.value}
+                onClick={() => setFilter(c.value)}
+              >
+                {c.label} <span className="filter-count">{c.count}</span>
+              </Pill>
+            )
           ))}
         </div>
 
@@ -516,7 +665,7 @@ export default function NotificationsDrawer({
           <DrawerSection>
             <EmptyState
               text="Nothing new."
-              hint={`${activeAgentName} will reach out when something is on its mind.`}
+              hint={`${activeAgentName} will reach out when something is on their mind.`}
             />
           </DrawerSection>
         )}
