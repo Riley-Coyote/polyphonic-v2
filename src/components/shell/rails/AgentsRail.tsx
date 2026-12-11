@@ -29,7 +29,7 @@ interface LinkedIMessageMind {
   created_at: string;
 }
 
-function RailGlyphMark({ seed }: { seed: string }) {
+export function RailGlyphMark({ seed }: { seed: string }) {
   const path = useMemo(() => glyphToSvgPath(identityGlyph(seed || 'mind'), 0.28), [seed]);
   return (
     <span
@@ -228,8 +228,8 @@ export function AgentsRail() {
             <button
               type="button"
               className="luca-rail-section-add"
-              aria-label="Link another iMessage mind"
-              onClick={() => navigate('/link-imessage')}
+              aria-label="Open iMessage hub"
+              onClick={() => navigate('/imessage')}
             >
               <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -324,12 +324,14 @@ export function AgentsRail() {
         <button
           type="button"
           className="luca-rail-row"
-          onClick={() => navigate('/link-imessage')}
+          data-mark-id="imessage"
+          data-active={path.startsWith('/imessage') ? 'true' : undefined}
+          onClick={() => navigate('/imessage')}
         >
           <span className="luca-rail-face">
             <MessageSquareText size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
-          <span className="luca-rail-label">Link iMessage</span>
+          <span className="luca-rail-label">iMessage</span>
         </button>
         <button
           type="button"

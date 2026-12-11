@@ -68,6 +68,7 @@ const TrustPage = lazy(() => import("./pages/TrustPage"));
 const ConnectPage = lazy(() => import("./pages/ConnectPage"));
 const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
 const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
+const IMessageHubPage = lazy(() => import("./pages/IMessageHubPage"));
 const BillingCheckoutPage = lazy(() => import("./pages/BillingCheckoutPage"));
 const BillingReturnPage = lazy(() => import("./pages/BillingReturnPage"));
 const AccountCreditChatPage = lazy(() => import("./pages/AccountCreditChatPage"));
@@ -180,7 +181,8 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     isPublicRoute
     || !user
     || (user && isAnonymousUser(user))
-    || location.pathname === '/onboarding';
+    || location.pathname === '/onboarding'
+    || location.pathname === '/imessage';
 
   useEffect(() => {
     if (exemptFromGate || !user) return;
@@ -710,6 +712,7 @@ const App = () => (
                 <Route path="/connect" element={<ConnectPage />} />
                 <Route path="/oauth/consent" element={<ProtectedRoute skipTokenGate><OAuthConsentPage /></ProtectedRoute>} />
                 <Route path="/link-imessage" element={<ProtectedRoute skipTokenGate><LinkIMessagePage /></ProtectedRoute>} />
+                <Route path="/imessage" element={<ProtectedRoute skipTokenGate><AppShell><IMessageHubPage /></AppShell></ProtectedRoute>} />
                 <Route path="/billing/checkout" element={<BillingCheckoutPage />} />
                 <Route path="/billing/return" element={<BillingReturnPage />} />
                 <Route path="/credits" element={<CreditsPage />} />

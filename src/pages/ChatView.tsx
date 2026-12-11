@@ -88,6 +88,7 @@ import SubAgentRow from '@/components/subagents/SubAgentRow';
 import { useSubAgentStore } from '@/stores/subAgentStore';
 import { useAgentConsultRealtime } from '@/hooks/useAgentConsultRealtime';
 import AgentDialogueChip from '@/components/agents/AgentDialogueChip';
+import { consumeQueuedChatPrefill } from '@/lib/imessageHub';
 import AgentForgeCard from '@/components/agents/AgentForgeCard';
 import { shapeForAgent, GENESIS_POOL } from '@/lib/genesisShapes';
 import { useAgentConsultStore, selectByThread as selectConsultsByThread } from '@/stores/agentConsultStore';
@@ -875,6 +876,8 @@ export default function ChatView() {
   // from MediaLightbox/ImageCard.
   const sendMessageRef = useRef<((opts?: SendMessageOptions) => void) | null>(null);
   useEffect(() => {
+    const queued = consumeQueuedChatPrefill();
+    if (queued) setInput(queued);
     const onPrefill = (e: Event) => {
       const detail = (e as CustomEvent).detail || {};
       const text: string = detail.text || '';

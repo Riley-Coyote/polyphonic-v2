@@ -349,11 +349,11 @@ export function ShellPlaces() {
               className="luca-avatar-menu__item"
               onClick={() => {
                 setMenuOpen(false);
-                navigate('/link-imessage');
+                navigate('/imessage');
               }}
             >
               <MessageSquareText size={15} strokeWidth={1.7} aria-hidden="true" />
-              <span>Link iMessage minds</span>
+              <span>iMessage</span>
             </button>
 
             <button
