@@ -4274,19 +4274,17 @@ a.luca-download-trigger {
   overflow-anchor: none;
 }
 
-/* Entry animation only on a row's first mount. <FreshMsgRow> sets the
-   data-fresh flag once via useFirstMount(); after that the row is inert
-   so streaming-token re-renders never re-trigger the keyframes. */
-.msg-row[data-fresh="true"] {
+/* Entry animation only for a message that arrives while you're here.
+   useMessageArrival sets data-arrive once when the row mounts and takes it
+   away when the motion ends; history, an older page and a reply that
+   finished streaming are simply there. */
+.msg-row[data-arrive] {
   animation: msgEnter var(--dur-settle, 240ms) var(--ease-premium, cubic-bezier(0.22, 1, 0.36, 1)) both;
   will-change: opacity, transform;
 }
-.msg-row--user[data-fresh="true"] {
+.msg-row--user[data-arrive="own"] {
   animation: userMessageSendIn 720ms var(--ease-premium, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
-.msg-row[data-fresh="true"]:nth-child(2) { animation-delay: 30ms; }
-.msg-row[data-fresh="true"]:nth-child(3) { animation-delay: 60ms; }
-.msg-row[data-fresh="true"]:nth-child(n+4) { animation-delay: 90ms; }
 
 /* Floating scroll-to-bottom pill */
 .scroll-to-bottom-pill {

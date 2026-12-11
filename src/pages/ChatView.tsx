@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { useFirstMount } from '@/lib/useFirstMount';
+import { arrivalRef, useMessageArrivals } from '@/hooks/useMessageArrival';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useThreadStore } from '@/stores/threadStore';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
@@ -591,24 +591,6 @@ function StickyDayDivider({
   );
 }
 
-/* ─── Animated row wrapper ───
- * Plays the entry animation only on the row's first mount, so re-renders
- * triggered by streaming tokens (or any list reflow) don't re-pop existing
- * rows. CSS handles the actual keyframes via the [data-fresh] selector.
- */
-function FreshMsgRow({ children, className = 'msg-row', style }: {
-  children: React.ReactNode;
-  className?: string;
-  style?: React.CSSProperties;
-}) {
-  const fresh = useFirstMount();
-  return (
-    <div className={className} data-fresh={fresh ? 'true' : undefined} style={style}>
-      {children}
-    </div>
-  );
-}
-
 /* ─── Main ChatView ─── */
 
 /**
@@ -1086,6 +1068,8 @@ export default function ChatView() {
   // (where the bubble unmounted before the canonical row was visible).
   const [lingeringStream, setLingeringStream] = useState<string | null>(null);
   const typewriterSettledRef = useRef(false);
+  // Bumped when the words settle, so the handover check below runs again then.
+  const [settleTick, setSettleTick] = useState(0);
   const completedStreamMessageIdRef = useRef<string | null>(null);
   const agentNameById = useMemo(
     () => new Map(agents.map((agent) => [agent.id, agent.name])),
@@ -1237,7 +1221,7 @@ export default function ChatView() {
     if (recentAssistant) {
       setLingeringStream(null);
     }
-  }, [lingeringStream, messages, activeMessageAgent]);
+  }, [lingeringStream, messages, activeMessageAgent, settleTick]);
 
   // Hard safety net independent of the typewriter callback. If the settle
   // signal is missed, do not leave a dim streaming shell beside the saved row.
@@ -1301,6 +1285,8 @@ export default function ChatView() {
   }, [isStreaming, messages.length]);
 
   const scrollRafRef = useRef(0);
+  // Set after each commit by the arrival check further down (layout effects run first).
+  const liveArrivalRef = useRef(false);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1316,7 +1302,12 @@ export default function ChatView() {
         if (node) node.scrollTop = node.scrollHeight;
       });
     } else {
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      // Only a message arriving now glides into view, and not under Reduce
+      // Motion. History filling in as a chat opens, or a saved row replacing
+      // its copy, stays put at the bottom instead of sweeping through the
+      // whole conversation.
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollTo({ top: el.scrollHeight, behavior: liveArrivalRef.current && !still ? 'smooth' : 'instant' });
     }
     return () => {
       if (scrollRafRef.current) {
@@ -3532,6 +3523,17 @@ export default function ChatView() {
         }
       : null
   );
+
+  // Only what arrives while you're here moves; what was already there is simply there.
+  const arrivals = useMessageArrivals(messages, {
+    threadId: currentThreadId,
+    streamAgent: activeMessageAgent,
+    streamActive: isStreaming || lingeringStream != null,
+    ownStandIn: displayFirstTurnHandoff !== null,
+  });
+  useLayoutEffect(() => {
+    liveArrivalRef.current = arrivals.size > 0;
+  });
   const isFirstTurnHandoff = !!displayFirstTurnHandoff && messages.length === 0 && !isStreaming;
   const landingHandoffPending = landingThreadEnter && messages.length === 0 && !isStreaming;
   const isEmpty = !threadId && messages.length === 0 && !isStreaming && !displayFirstTurnHandoff && !landingHandoffPending;
@@ -4289,8 +4291,9 @@ export default function ChatView() {
                   scrollRootRef={scrollRef}
                 />
               ) : null}
-              <FreshMsgRow
+              <div
                 className="msg-row msg-row--user first-turn-handoff-row"
+                ref={arrivalRef('own')}
                 style={isDesktopShell ? undefined : { animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}
               >
               <div className="msg-sidehead">
@@ -4313,7 +4316,7 @@ export default function ChatView() {
                   Opening the conversation with {displayFirstTurnHandoff.agentLabel}
                 </div>
               </div>
-            </FreshMsgRow>
+            </div>
             </>
           )}
 
@@ -4340,7 +4343,7 @@ export default function ChatView() {
             const forgeProposal = getForgeProposalMetadata(msg);
             if (forgeProposal) {
               return (
-                <div key={msg.id} className="msg-row" style={{ animation: `msgEnter var(--dur-settle) var(--ease-premium) both`, animationDelay: `${Math.min(Math.max(i - Math.max(0, messages.length - 6), 0) * 30, 90)}ms` }}>
+                <div key={msg.id} className="msg-row" ref={arrivalRef(arrivals.get(msg.id))}>
                   <div className="msg-sidehead">
                     {showTimestamps && (
                       <div className="msg-time">
@@ -4372,7 +4375,7 @@ export default function ChatView() {
               const md = (msg.metadata as any) || {};
               const agent = (md.agent || msg.agent || 'luca') as 'luca' | 'vektor' | 'anima';
               return (
-                <div key={msg.id} className="msg-row" style={{ animation: `msgEnter var(--dur-settle) var(--ease-premium) both`, animationDelay: `${Math.min(Math.max(i - Math.max(0, messages.length - 6), 0) * 30, 90)}ms` }}>
+                <div key={msg.id} className="msg-row" ref={arrivalRef(arrivals.get(msg.id))}>
                   <div className="msg-sidehead">
                     {showTimestamps && (
                       <div className="msg-time">
@@ -4429,7 +4432,7 @@ export default function ChatView() {
                 }
               };
               return (
-                <div key={msg.id} className="msg-row" style={{ animation: `msgEnter var(--dur-settle) var(--ease-premium) both`, animationDelay: `${Math.min(Math.max(i - Math.max(0, messages.length - 6), 0) * 30, 90)}ms` }}>
+                <div key={msg.id} className="msg-row" ref={arrivalRef(arrivals.get(msg.id))}>
                   <div className="msg-sidehead">
                     {showTimestamps && (
                       <div className="msg-time">
@@ -4516,7 +4519,7 @@ export default function ChatView() {
               const md = (msg.metadata as any) || {};
               const toolCalls = typeof md.tool_calls_used === 'number' ? md.tool_calls_used : null;
               return (
-                <div key={msg.id} className="msg-row" style={{ animation: `msgEnter var(--dur-settle) var(--ease-premium) both`, animationDelay: `${Math.min(Math.max(i - Math.max(0, messages.length - 6), 0) * 30, 90)}ms` }}>
+                <div key={msg.id} className="msg-row" ref={arrivalRef(arrivals.get(msg.id))}>
                   <div className="msg-sidehead">
                     {showTimestamps && (
                       <div className="msg-time">
@@ -4572,6 +4575,7 @@ export default function ChatView() {
                 ) : null}
                 <MessageItem
                   messageId={msg.id}
+                  arrival={arrivals.get(msg.id) ?? null}
                   nextCreatedAt={next ? next.created_at : null}
                   isLast={i === messages.length - 1}
                   inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
@@ -4590,7 +4594,7 @@ export default function ChatView() {
               return new Date(artifact.created_at).getTime() < firstT;
             })
             .map((artifact) => (
-              <div key={artifact.id} className="msg-row" style={{ animation: 'msgEnter var(--dur-settle) var(--ease-premium) both' }}>
+              <div key={artifact.id} className="msg-row">
                 <div className="msg-sidehead">
                   <div className="msg-author">Luca</div>
                 </div>
@@ -4712,7 +4716,9 @@ export default function ChatView() {
                     // message also exists. Don't clear here directly to
                     // avoid the flicker race.
                     typewriterSettledRef.current = true;
-                    setLingeringStream((v) => v); // trigger effect re-run
+                    // Re-run the handover check. Setting lingeringStream to
+                    // itself would be skipped, leaving the swap to the safety net.
+                    setSettleTick((n) => n + 1);
                   }}
                 />
               )}
@@ -4724,6 +4730,12 @@ export default function ChatView() {
                   userId={user.id}
                 />
               )}
+              {/* The room the saved reply's actions will take, so handing over moves nothing. */}
+              {isDesktopShell && (streamingContent || lingeringStream) ? (
+                <div className="msg-actions msg-actions--room" aria-hidden="true">
+                  <span className="msg-trace-button">&nbsp;</span>
+                </div>
+              ) : null}
               </div>
             </div>
           )}
