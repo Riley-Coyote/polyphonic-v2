@@ -248,7 +248,9 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     expect(appearance).toContain("{ id: 'horizon', label: 'Horizon' }");
 
     const chatView = readFileSync(join(process.cwd(), 'src/pages/ChatView.tsx'), 'utf8');
-    expect(chatView).toContain('<HorizonStageCanvas />');
+    expect(chatView).toContain('<LazyAlpinePaintingCanvas');
+    expect(chatView).toContain('<NewChatHero');
+    expect(chatView).toContain('<NewChatStarterDeck');
     expect(chatView).not.toContain('<TuringStageCanvas');
 
     // Verify optical horizon plate asset exists and stays compact (< 40 KB).

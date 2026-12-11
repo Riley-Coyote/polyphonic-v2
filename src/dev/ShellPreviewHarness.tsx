@@ -5,6 +5,8 @@ import '@/styles/shell-drawers.css';
 import '@/styles/shell-media.css';
 import '@/styles/shell-motion.css';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -77,14 +79,14 @@ import { useProjectStore } from '@/stores/projectStore';
 import { useThreadStore, type Thread } from '@/stores/threadStore';
 import MobileNavDrawer from '@/components/mobile/MobileNavDrawer';
 import { ShellMarksLayer } from '@/components/shell/ShellMarks';
-import { AgentFace } from '@/components/shell/AgentFace';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { NewChatHero, NewChatStarterDeck } from '@/components/chat/NewChatStage';
 import { HarnessLogo } from '@/components/shell/HarnessLogo';
 import { MemoryRail } from '@/components/shell/rails/MemoryRail';
 import { PROFILE_TABS } from '@/components/shell/rails/ProfileRail';
 import { MiniCardPreview } from '@/pages/settings/AppearanceSettings';
-import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
+const LazyAlpinePaintingCanvas = lazy(() => import('@/components/frontdoor/AlpinePaintingCanvas'));
 import ExpressiveField from '@/components/ExpressiveField';
 import RichBody from '@/components/rich/RichBody';
 import EffortControl from '@/components/composer/EffortControl';
@@ -1694,7 +1696,7 @@ export default function ShellPreviewHarness() {
       return { title: 'Polyphonic' };
     }
     switch (screen) {
-      case 'chat-empty': return { title: 'Luca', picker: true };
+      case 'chat-empty': return { title: 'New chat', picker: true };
       case 'chat-living-ink': return { title: 'Living ink study' };
       case 'chat-active': return { title: previewThreadTitle };
       case 'chat-media': return { title: 'Coastal photo studies' };
@@ -2883,11 +2885,22 @@ export default function ShellPreviewHarness() {
             {screen === 'chat-empty' ? (
               <div
                 className="chat-view chat-view--empty flex flex-col flex-1 min-h-0 overflow-hidden"
+                data-has-painting={effectiveStageBg === 'horizon' ? 'true' : undefined}
                 data-composing={draft.trim() ? 'true' : undefined}
                 style={{ position: 'relative' }}
               >
                 {effectiveStageBg === 'horizon' ? (
-                  <HorizonStageCanvas />
+                  <>
+                    <Suspense fallback={null}>
+                      <LazyAlpinePaintingCanvas
+                        state={draft.trim() ? 'focus' : 'idle'}
+                        intensity="full"
+                        contained
+                        className="poly-chat-painting"
+                      />
+                    </Suspense>
+                    <div aria-hidden="true" className="poly-chat-painting-veil" />
+                  </>
                 ) : effectiveStageBg === 'contours' ? (
                   <TopoContourCanvas strength={1.08} />
                 ) : null}
@@ -2934,47 +2947,11 @@ export default function ShellPreviewHarness() {
                   style={{
                     position: 'relative',
                     zIndex: 2,
-                    padding: isMobile ? '0 16px 14px' : '2vh 28px 7vh',
-                    gap: isMobile ? 0 : 24,
+                    padding: isMobile ? '20px 16px 28px' : 'clamp(28px, 6vh, 64px) 28px clamp(28px, 6vh, 60px)',
+                    gap: isMobile ? 20 : 26,
                   }}
                 >
-                  <div
-                    className="chat-empty-hero"
-                    style={{
-                      flex: isMobile ? 1 : undefined,
-                      textAlign: 'center',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 14,
-                      paddingBottom: isMobile ? '4vh' : 0,
-                    }}
-                  >
-                    <AgentFace
-                      id={activeAgentId}
-                      name={activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name}
-                      size={isMobile ? 64 : 72}
-                      variant="hero"
-                    />
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                      <h1
-                        style={{
-                          margin: 0,
-                          fontSize: 'var(--text-page, 1.75rem)',
-                          fontWeight: 600,
-                          letterSpacing: '-0.02em',
-                          lineHeight: 1.2,
-                          color: 'hsl(var(--mn-ink))',
-                        }}
-                      >
-                        {activeAgentId === 'luca' ? 'Luca' : sampleAgentRoom.name}
-                      </h1>
-                      <p style={{ margin: 0, fontSize: 'var(--text-ui, 0.8125rem)', lineHeight: 1.4, letterSpacing: '0', color: 'hsl(var(--mn-ink-muted))' }}>
-                        {activeAgentId === 'luca' ? 'Here when you are' : 'Custom companion · Polyphonic'}
-                      </p>
-                    </div>
-                  </div>
+                  <NewChatHero settled={draft.trim().length > 0} />
 
                   {/* Single-row frosted capsule composer (37rem measure) */}
                   <div
@@ -2985,8 +2962,8 @@ export default function ShellPreviewHarness() {
                     {renderPreviewComposer({
                       value: draft,
                       onChange: setDraft,
-                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'Message Luca…',
-                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Message Luca',
+                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'What’s on your mind?',
+                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Start a new conversation',
                       sendLabel: observerWellOpen ? 'Send to Observer' : 'Send message',
                       onSubmit: (text) => {
                         if (observerWellOpen) handleSubmitObserverWell(text);
@@ -2998,6 +2975,20 @@ export default function ShellPreviewHarness() {
                       setMenuOpen: setToolsMenuOpen,
                     })}
                   </div>
+
+                  {!observerWellOpen && (
+                    <NewChatStarterDeck
+                      onSelect={(prompt) => {
+                        setDraft(prompt);
+                        requestAnimationFrame(() => {
+                          const el = primaryComposerRef.current;
+                          if (!el) return;
+                          el.focus();
+                          el.setSelectionRange(prompt.length, prompt.length);
+                        });
+                      }}
+                    />
+                  )}
                 </div>
               </div>
             ) : screen === 'chat-living-ink' ? (

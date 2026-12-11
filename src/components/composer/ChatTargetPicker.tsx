@@ -22,6 +22,8 @@ interface ChatTargetPickerProps {
   onSelectAgent: (agentId: string) => void;
   onSelectModel: (modelId: string) => void;
   variant?: 'composer' | 'header';
+  /** Neutral trigger text when on a fresh blank canvas while keeping the full picker menu. */
+  neutralLabel?: string;
 }
 
 const LUCA_AGENT: Pick<AgentConfig, 'id' | 'name' | 'role' | 'avatar_color' | 'locked'> = {
@@ -77,6 +79,7 @@ export function ChatTargetPicker({
   onSelectAgent,
   onSelectModel,
   variant = 'composer',
+  neutralLabel,
 }: ChatTargetPickerProps) {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const user = useAuthStore((s) => s.user);
@@ -215,7 +218,7 @@ export function ChatTargetPicker({
           maxWidth: variant === 'header' ? 220 : undefined,
         }}
       >
-        {activeTarget.kind === 'agent' && activeTarget.id === 'luca' ? (
+        {neutralLabel ? null : activeTarget.kind === 'agent' && activeTarget.id === 'luca' ? (
           <Ghost size={14} strokeWidth={1.5} style={{ color: activeIconColor, flexShrink: 0 }} aria-hidden="true" />
         ) : activeTarget.kind === 'agent' ? (
           <span
@@ -233,7 +236,7 @@ export function ChatTargetPicker({
           <Bot size={14} strokeWidth={1.55} style={{ color: activeIconColor, flexShrink: 0 }} aria-hidden="true" />
         )}
         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {activeName}
+          {neutralLabel ?? activeName}
         </span>
         <ChevronDown size={11} strokeWidth={1.6} style={{ flexShrink: 0, opacity: 0.65 }} aria-hidden="true" />
       </button>

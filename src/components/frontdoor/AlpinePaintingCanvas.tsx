@@ -14,6 +14,8 @@ export interface AlpinePaintingCanvasProps {
   state?: PaintingStageState;
   /** `full` for the public front door; `subtle` for onboarding and secondary auth sheets. */
   intensity?: 'full' | 'subtle';
+  /** Render inside a positioned pane (e.g. empty chat stage) instead of fixed to the full viewport. */
+  contained?: boolean;
   className?: string;
 }
 
@@ -789,14 +791,18 @@ const THEME_ATTRS = [
 export function AlpinePaintingCanvas({
   state = 'idle',
   intensity = 'full',
+  contained = false,
   className = '',
 }: AlpinePaintingCanvasProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const containedRef = useRef<boolean>(contained);
   const renderNowRef = useRef<(() => void) | null>(null);
   const stateRef = useRef<PaintingStageState>(state);
   const intensityRef = useRef<'full' | 'subtle'>(intensity);
   stateRef.current = state;
   intensityRef.current = intensity;
+  containedRef.current = contained;
 
   useEffect(() => {
     renderNowRef.current?.();
@@ -1163,8 +1169,11 @@ export function AlpinePaintingCanvas({
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
-      canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+      const host = containedRef.current ? stageRef.current : null;
+      const w = host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth;
+      const h = host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight;
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
       render(performance.now());
     };
 
@@ -1222,6 +1231,14 @@ export function AlpinePaintingCanvas({
     resize();
     start();
 
+    const resizeObserver =
+      containedRef.current && typeof ResizeObserver !== 'undefined' && stageRef.current
+        ? new ResizeObserver(() => resize())
+        : null;
+    if (resizeObserver && stageRef.current) {
+      resizeObserver.observe(stageRef.current);
+    }
+
     window.addEventListener('resize', resize, { passive: true });
     document.addEventListener('visibilitychange', onVisibility);
     reducedMq.addEventListener('change', onReducedChange);
@@ -1231,6 +1248,7 @@ export function AlpinePaintingCanvas({
       disposed = true;
       renderNowRef.current = null;
       stop();
+      resizeObserver?.disconnect();
       themeObserver.disconnect();
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -1258,12 +1276,13 @@ export function AlpinePaintingCanvas({
 
   return (
     <div
+      ref={stageRef}
       aria-hidden="true"
       className={`poly-alpine-stage ${className}`.trim()}
       data-painting-state={state}
       data-painting-intensity={intensity}
       style={{
-        position: 'fixed',
+        position: contained ? 'absolute' : 'fixed',
         inset: 0,
         width: '100%',
         height: '100%',

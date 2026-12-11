@@ -73,9 +73,9 @@ import { formatShortcut, useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
-import { HorizonStageCanvas } from '@/components/chat/HorizonStageCanvas';
-import { AgentFace } from '@/components/shell/AgentFace';
+import { NewChatHero, NewChatStarterDeck } from '@/components/chat/NewChatStage';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
+const LazyAlpinePaintingCanvas = React.lazy(() => import('@/components/frontdoor/AlpinePaintingCanvas'));
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import LandingAmbient from '@/components/chat/LandingAmbient';
 import AgentErroredCard from '@/components/states/AgentErroredCard';
@@ -1176,15 +1176,16 @@ export default function ChatView() {
   const activeChatTarget: ChatTarget = classicChatActive
     ? { kind: 'model', id: selectedChatModel }
     : { kind: 'agent', id: activeAgentId };
-  const renderHeaderAgentSelector = () => (
+  const renderHeaderAgentSelector = (neutralLabel?: string) => (
     byokEnabled && !connectedChatActive && !threadMetadataPending ? (
       <ChatTargetPicker
         activeTarget={activeChatTarget}
         onSelectAgent={(id) => { void handleAgentChange(id); }}
         onSelectModel={(id) => { void handleModelChange(id); }}
         variant="header"
+        neutralLabel={neutralLabel}
       />
-    ) : (
+    ) : neutralLabel ? null : (
       <LucaOnlyPill label={readonlyAgentPillLabel} title={readonlyAgentPillTitle} />
     )
   );
@@ -3832,12 +3833,16 @@ export default function ChatView() {
     const observerShortcut = formatShortcut('⌘⇧O', 'Ctrl+Shift+O');
     const detailsShortcut = formatShortcut('⌘⌥I', 'Ctrl+Alt+I');
     const detailsDisabled = isEmpty || !currentThreadId;
+    const neutralEmptyTargetLabel =
+      isDesktopShell && isEmpty && activeChatTarget.kind === 'agent' && activeChatTarget.id === 'luca'
+        ? 'New chat'
+        : undefined;
     setLip({
-      title: isEmpty ? currentResponderLabel : (threadTitle || currentResponderLabel),
+      title: isEmpty ? (neutralEmptyTargetLabel ? 'Polyphonic' : currentResponderLabel) : (threadTitle || currentResponderLabel),
       parent: undefined,
-      centerNode: isEmpty ? (
+      centerNode: isEmpty && (byokEnabled && !connectedChatActive && !threadMetadataPending || !neutralEmptyTargetLabel) ? (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 0, maxWidth: '100%' }}>
-          {renderHeaderAgentSelector()}
+          {renderHeaderAgentSelector(neutralEmptyTargetLabel)}
         </span>
       ) : undefined,
       actionsNode: (
@@ -3908,10 +3913,17 @@ export default function ChatView() {
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;
 
+  const neutralEmptyTargetLabel =
+    isDesktopShell && isEmpty && activeChatTarget.kind === 'agent' && activeChatTarget.id === 'luca'
+      ? 'New chat'
+      : undefined;
+  const showEmptyPainting = isDesktopShell && (emptyStageBg === 'horizon' || emptyStageBg === 'liquid');
+
   return isEmpty ? (
       /* ═══ LANDING STATE — centered, minimal, alive ═══ */
       <div
         className="chat-view chat-view--empty flex flex-col flex-1 min-h-0 overflow-hidden"
+        data-has-painting={showEmptyPainting ? 'true' : undefined}
         style={{ animation: skipMountFade ? undefined : 'viewFadeIn var(--dur-normal) var(--ease-out) both', position: 'relative' }}
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
@@ -3919,77 +3931,37 @@ export default function ChatView() {
         onDrop={handleDrop}
       >
         {isDesktopShell ? (
-          emptyStageBg === 'horizon' || emptyStageBg === 'liquid' ? (
-            <HorizonStageCanvas />
+          showEmptyPainting ? (
+            <>
+              <React.Suspense fallback={null}>
+                <LazyAlpinePaintingCanvas
+                  state={focused || input.trim().length > 0 ? 'focus' : 'idle'}
+                  intensity="full"
+                  contained
+                  className="poly-chat-painting"
+                />
+              </React.Suspense>
+              <div aria-hidden="true" className="poly-chat-painting-veil" />
+            </>
           ) : emptyStageBg === 'contours' ? (
             <TopoContourCanvas strength={1} />
           ) : null
         ) : null}
         <div className="chat-agent-selector-corner">
-          {renderHeaderAgentSelector()}
+          {renderHeaderAgentSelector(neutralEmptyTargetLabel)}
         </div>
         <div
           className="chat-empty-center flex-1 flex flex-col items-center"
           style={{
             justifyContent: !isDesktopShell && isMobile ? 'flex-end' : 'center',
-            paddingTop: isMobile ? 0 : isDesktopShell ? '2vh' : '5vh',
-            paddingBottom: isMobile ? (isDesktopShell ? 18 : 34) : isDesktopShell ? '7vh' : '5vh',
+            paddingTop: isMobile ? 20 : isDesktopShell ? 'clamp(28px, 6vh, 64px)' : '5vh',
+            paddingBottom: isMobile ? (isDesktopShell ? 28 : 34) : isDesktopShell ? 'clamp(28px, 6vh, 60px)' : '5vh',
             paddingInline: isDesktopShell ? (isMobile ? 16 : 28) : undefined,
-            gap: !isDesktopShell && isMobile ? 0 : isDesktopShell ? 24 : 22,
+            gap: !isDesktopShell && isMobile ? 0 : isDesktopShell ? 26 : 22,
           }}
         >
           {isDesktopShell ? (
-            <div
-              className="chat-empty-hero"
-              style={{
-                flex: isMobile ? 1 : undefined,
-                textAlign: 'center',
-                animation: 'viewFadeIn 180ms var(--ease-out) both',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 14,
-                paddingBottom: isMobile ? '4vh' : 0,
-              }}
-            >
-              <AgentFace
-                id={classicChatActive ? selectedChatModel : activeAgentId}
-                name={currentResponderLabel}
-                size={isMobile ? 64 : 72}
-                variant="hero"
-              />
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <h1
-                  style={{
-                    fontSize: 'var(--text-page)',
-                    fontWeight: 600,
-                    letterSpacing: '-0.02em',
-                    lineHeight: 1.2,
-                    color: 'hsl(var(--mn-ink))',
-                    fontFamily: 'var(--font-ui)',
-                    margin: 0,
-                  }}
-                >
-                  {currentResponderLabel}
-                </h1>
-                <div
-                  style={{
-                    fontSize: 'var(--text-ui)',
-                    lineHeight: 1.4,
-                    letterSpacing: '0',
-                    fontFamily: 'var(--font-ui)',
-                    color: 'hsl(var(--mn-ink-muted))',
-                  }}
-                >
-                  {classicChatActive
-                    ? 'Direct model conversation'
-                    : isCustomAgent
-                      ? 'Custom companion · Polyphonic'
-                      : 'Here when you are'}
-                </div>
-              </div>
-            </div>
+            <NewChatHero settled={focused || input.trim().length > 0} />
           ) : isMobile ? (
             <div
               className="chat-empty-hero"
@@ -4083,9 +4055,9 @@ export default function ChatView() {
               armed={composerSendArmed}
               disabled={modelKeyMissing}
               disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
-              ariaLabel={alcoveOpen ? 'Ask Observer' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
+              ariaLabel={alcoveOpen ? 'Ask Observer' : isDesktopShell ? 'Start a new conversation' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
               sendLabel={composerSendLabel}
-              placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? 'Message Luca (ensemble)\u2026' : dynamicPlaceholder}
+              placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : isDesktopShell ? 'What’s on your mind?' : dynamicPlaceholder}
               textareaRef={textareaRef}
               onKeyDown={handleKeyDown}
               onPaste={handleComposerPaste}
@@ -4228,8 +4200,22 @@ export default function ChatView() {
             </Composer>
           </div>
 
-          {/* Quiet landing footer — retained only in Classic shell mode.
-              Desktop shell matches desktop FirstMessageView's calm single-focus stage. */}
+          {isDesktopShell && !alcoveOpen && (
+            <NewChatStarterDeck
+              disabled={modelKeyMissing}
+              onSelect={(prompt) => {
+                setInput(prompt);
+                requestAnimationFrame(() => {
+                  const el = textareaRef.current;
+                  if (!el) return;
+                  el.focus();
+                  el.setSelectionRange(prompt.length, prompt.length);
+                });
+              }}
+            />
+          )}
+
+          {/* Quiet landing footer — retained only in Classic shell mode. */}
           {!isDesktopShell && !isMobile && (
             <div style={{ marginTop: 24, display: 'flex', justifyContent: 'center', maxWidth: 720, width: '100%' }}>
               <LandingAmbient agentId={activeAgentId} />
