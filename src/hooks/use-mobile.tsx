@@ -16,13 +16,17 @@ export function useIsMobile() {
   const [isMobile, setIsMobile] = React.useState<boolean>(readIsMobile);
 
   React.useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
     const onChange = () => {
       setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
     };
-    mql.addEventListener("change", onChange);
     // Re-sync once in case the viewport changed between module eval and mount.
-    setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
+    onChange();
+    if (typeof window.matchMedia !== "function") {
+      window.addEventListener("resize", onChange);
+      return () => window.removeEventListener("resize", onChange);
+    }
+    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
+    mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
   }, []);
 

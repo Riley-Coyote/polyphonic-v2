@@ -29,14 +29,14 @@
     <link rel="prefetch" as="script" crossorigin href="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js" />
 
     <title>Polyphonic</title>
-    <meta name="description" content="A private AI workspace for continuous conversation, memory, and agent collaboration." />
+    <meta name="description" content="Minds you raise, not tools you use. A private place for lasting conversation and memory." />
     <meta name="author" content="Polyphonic" />
 
     <meta property="og:site_name" content="Polyphonic" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://polyphonic.chat/" />
     <meta property="og:title" content="Polyphonic" />
-    <meta property="og:description" content="A private AI workspace for continuous conversation, memory, and agent collaboration." />
+    <meta property="og:description" content="Minds you raise, not tools you use. A private place for lasting conversation and memory." />
     <meta property="og:image" content="https://polyphonic.chat/favicon.png" />
     <meta property="og:image:width" content="512" />
     <meta property="og:image:height" content="512" />
@@ -44,7 +44,7 @@
 
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Polyphonic" />
-    <meta name="twitter:description" content="A private AI workspace for continuous conversation, memory, and agent collaboration." />
+    <meta name="twitter:description" content="Minds you raise, not tools you use. A private place for lasting conversation and memory." />
     <meta name="twitter:image" content="https://polyphonic.chat/favicon.png" />
 
     <!--
@@ -92,7 +92,7 @@
         pointer-events: none;
       }
       html.light .boot-shell { background: #eceae6; }
-      html[data-luca-shell].light .boot-shell { background: #ececec; }
+      html[data-luca-shell] .boot-shell { background: transparent; }
       .boot-mark {
         font-size: 38px;
         font-weight: 500;
@@ -104,13 +104,14 @@
       }
       html[data-luca-shell] .boot-mark {
         font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
-        font-size: 28px;
-        font-weight: 600;
-        letter-spacing: -0.028em;
-        text-indent: 0;
-        text-transform: capitalize;
-        margin-bottom: 8px;
+        font-size: clamp(2rem, 4.4vw, 3.15rem);
+        font-weight: 100;
+        letter-spacing: 0.22em;
+        text-indent: 0.22em;
+        text-transform: uppercase;
+        margin-bottom: 15px;
       }
+      html[data-luca-shell].light .boot-mark { font-weight: 200; }
       .boot-tagline {
         font-family: 'Fragment Mono', 'SF Mono', Menlo, monospace;
         font-size: 11px;
@@ -121,20 +122,27 @@
       }
       html[data-luca-shell] .boot-tagline {
         font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
-        font-size: 13px;
-        letter-spacing: -0.006em;
+        font-size: 0.9375rem;
+        line-height: 1.45;
+        letter-spacing: -0.005em;
         text-transform: none;
-        color: rgba(242, 242, 242, 0.52);
+        margin: 0;
+        color: rgba(242, 242, 242, 0.56);
       }
       html.light .boot-tagline { color: rgba(21, 22, 27, 0.54); }
-      html[data-luca-shell].light .boot-tagline { color: rgba(20, 20, 20, 0.54); }
+      html[data-luca-shell].light .boot-tagline { color: rgba(20, 20, 20, 0.56); }
       @keyframes bootFadeIn {
         from { opacity: 0; transform: translateY(2px); }
         to   { opacity: 1; transform: translateY(0); }
       }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-shell { animation: none; }
+      }
       @media (max-width: 540px) {
         .boot-mark { font-size: 28px; }
         .boot-tagline { font-size: 10px; }
+        html[data-luca-shell] .boot-mark { font-size: 2rem; }
+        html[data-luca-shell] .boot-tagline { font-size: 0.9375rem; }
       }
     </style>
     <script>
@@ -195,10 +203,8 @@
       <script>
         (function () {
           if (document.documentElement.hasAttribute('data-luca-shell')) {
-            var m = document.querySelector('.boot-mark');
             var t = document.querySelector('.boot-tagline');
-            if (m) m.textContent = 'Polyphonic';
-            if (t) t.textContent = 'Where many minds meet';
+            if (t) t.textContent = 'Minds you raise, not tools you use.';
           }
         })();
       </script>
