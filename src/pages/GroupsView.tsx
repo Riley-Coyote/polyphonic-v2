@@ -504,6 +504,7 @@ export default function GroupsView() {
       entries.push({
         id,
         name: displayName,
+        kind: 'agent',
         role: owner ? `Agent · ${groupMemberDisplayName(owner)}` : 'Agent',
         model: mentionKey,
         working: runningAgents.has(`${agent.owner_user_id}:${agent.agent_id}`),
@@ -519,6 +520,7 @@ export default function GroupsView() {
       entries.push({
         id,
         name: displayName,
+        kind: 'member',
         role: member.user_id === user?.id ? `${roleLabel} · you` : roleLabel,
         model: handle ? `@${handle}` : undefined,
         working: onlineUserIds.has(member.user_id),

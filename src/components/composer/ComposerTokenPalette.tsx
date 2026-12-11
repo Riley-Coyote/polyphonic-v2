@@ -74,10 +74,17 @@ export function buildPaletteEntries({
     ];
   }
 
-  const matchedAgents = filterMentionAgents(agents, query);
+  const matchedMentions = filterMentionAgents(agents, query);
+  const matchedAgents = matchedMentions.filter((entry) => entry.kind !== 'member');
+  const matchedMembers = matchedMentions.filter((entry) => entry.kind === 'member');
   const matchedContext = filterContextItems(contextItems, query);
   return [
     ...matchedAgents.map((agent): ComposerPaletteEntry => ({
+      type: 'agent',
+      key: `agent:${agent.id}`,
+      agent,
+    })),
+    ...matchedMembers.map((agent): ComposerPaletteEntry => ({
       type: 'agent',
       key: `agent:${agent.id}`,
       agent,
@@ -127,6 +134,18 @@ function renderContextIcon(kind: string | undefined, size = 14): ReactNode {
   if (kind === 'project') return <Folder {...props} />;
   if (kind === 'thread') return <MessageSquare {...props} />;
   return <FileText {...props} />;
+}
+
+function initialsOf(name: string): string {
+  const cleaned = name.trim().replace(/^@+/, '');
+  if (!cleaned) return '?';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return Array.from(parts[0])[0]?.toUpperCase() ?? '?';
+  }
+  const first = Array.from(parts[0])[0] ?? '';
+  const second = Array.from(parts[1])[0] ?? '';
+  return `${first}${second}`.toUpperCase();
 }
 
 function highlightMatch(text: string, query: string): ReactNode {
@@ -200,8 +219,9 @@ export function ComposerTokenPalette({
     entries.forEach((entry, flatIndex) => {
       if (entry.type === 'command') pushTo('Commands', entry, flatIndex);
       else if (entry.type === 'skill') pushTo('Skills', entry, flatIndex);
-      else if (entry.type === 'agent') pushTo('Agents', entry, flatIndex);
-      else pushTo('Context', entry, flatIndex);
+      else if (entry.type === 'agent') {
+        pushTo(entry.agent.kind === 'member' ? 'Members' : 'Agents', entry, flatIndex);
+      } else pushTo('Context', entry, flatIndex);
     });
     return groups;
   }, [entries]);
@@ -263,14 +283,19 @@ export function ComposerTokenPalette({
                   desc = entry.skill.description;
                   hint = 'Skill';
                 } else if (entry.type === 'agent') {
-                  icon = (
-                    <AgentDendrite
-                      residentKey={entry.agent.id}
-                      size={20}
-                      group="palette"
-                      working={entry.agent.working}
-                    />
-                  );
+                  icon =
+                    entry.agent.kind === 'member' ? (
+                      <span className="poly-cmp-palette__member-avatar" aria-hidden="true">
+                        {initialsOf(entry.agent.name)}
+                      </span>
+                    ) : (
+                      <AgentDendrite
+                        residentKey={entry.agent.id}
+                        size={20}
+                        group="palette"
+                        working={entry.agent.working}
+                      />
+                    );
                   title = highlightMatch(entry.agent.name, query);
                   desc = entry.agent.role || entry.agent.model || '';
                   working = Boolean(entry.agent.working);

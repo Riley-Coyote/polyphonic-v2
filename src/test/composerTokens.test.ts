@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildPaletteEntries } from '@/components/composer/ComposerTokenPalette';
 import {
   BUILT_IN_SLASH_COMMANDS,
   buildPromptWithTokens,
@@ -6,6 +7,7 @@ import {
   filterSlashCommands,
   replaceTriggerRange,
   type ComposerAttachedToken,
+  type ComposerMentionAgent,
 } from '@/lib/composerTokens';
 
 describe('detectComposerTrigger', () => {
@@ -151,5 +153,75 @@ describe('buildPromptWithTokens', () => {
       { id: 'agent:mira', kind: 'agent', label: 'Mira', value: 'Mira', agentId: 'mira' },
     ];
     expect(buildPromptWithTokens('check the pacing', tokens)).toBe('@Mira check the pacing');
+  });
+});
+
+describe('buildPaletteEntries', () => {
+  it('orders agents ahead of members when mixed, preserving relative order before context items', () => {
+    const mixed: ComposerMentionAgent[] = [
+      { id: 'member:sam', name: 'Sam', kind: 'member', role: 'Member' },
+      { id: 'luca', name: 'Luca', kind: 'agent', role: 'Agent' },
+      { id: 'member:maya', name: 'Maya Lin', kind: 'member', role: 'Owner' },
+      { id: 'anima', name: 'Anima', role: 'Agent' },
+    ];
+    const entries = buildPaletteEntries({
+      kind: 'mention',
+      query: '',
+      agents: mixed,
+      contextItems: [{ id: 'p1', kind: 'project', label: 'Launch Film' }],
+    });
+    expect(entries.map((entry) => entry.key)).toEqual([
+      'agent:luca',
+      'agent:anima',
+      'agent:member:sam',
+      'agent:member:maya',
+      'context:project:p1',
+    ]);
+    expect(
+      entries
+        .filter((entry): entry is Extract<typeof entry, { type: 'agent' }> => entry.type === 'agent')
+        .map((entry) => entry.agent.kind ?? 'agent'),
+    ).toEqual(['agent', 'agent', 'member', 'member']);
+  });
+
+  it('keeps agents-only mention lists unchanged with no members', () => {
+    const agentsOnly: ComposerMentionAgent[] = [
+      { id: 'luca', name: 'Luca', role: 'Resident' },
+      { id: 'mira', name: 'Mira', kind: 'agent', role: 'Resident' },
+    ];
+    const entries = buildPaletteEntries({
+      kind: 'mention',
+      query: '',
+      agents: agentsOnly,
+    });
+    expect(entries.map((entry) => entry.key)).toEqual(['agent:luca', 'agent:mira']);
+    expect(entries.some((entry) => entry.type === 'agent' && entry.agent.kind === 'member')).toBe(false);
+  });
+
+  it('matches both agents and members by query while keeping agents ordered first', () => {
+    const mixed: ComposerMentionAgent[] = [
+      { id: 'member:maya', name: 'Maya Lin', kind: 'member', role: 'Member' },
+      { id: 'anima', name: 'Anima', kind: 'agent', role: 'Agent' },
+      { id: 'luca', name: 'Luca', kind: 'agent', role: 'Agent' },
+      { id: 'member:sam', name: 'Sam', kind: 'member', role: 'Member' },
+    ];
+    const entries = buildPaletteEntries({
+      kind: 'mention',
+      query: 'ma',
+      agents: mixed,
+    });
+    expect(entries.map((entry) => (entry.type === 'agent' ? entry.agent.id : entry.key))).toEqual([
+      'anima',
+      'member:maya',
+    ]);
+
+    const memberOnly = buildPaletteEntries({
+      kind: 'mention',
+      query: 'sam',
+      agents: mixed,
+    });
+    expect(memberOnly.map((entry) => (entry.type === 'agent' ? entry.agent.id : entry.key))).toEqual([
+      'member:sam',
+    ]);
   });
 });

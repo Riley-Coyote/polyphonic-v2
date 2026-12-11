@@ -41,6 +41,7 @@ export type ComposerSkillItem = {
 export type ComposerMentionAgent = {
   id: string;
   name: string;
+  kind?: 'agent' | 'member';
   role?: string;
   model?: string;
   working?: boolean;

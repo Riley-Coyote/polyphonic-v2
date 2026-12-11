@@ -2035,6 +2035,23 @@
   color: hsl(var(--mn-ink));
 }
 
+:root[data-luca-shell] .poly-cmp-palette__member-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: var(--mn-plate-strong);
+  color: hsl(var(--mn-ink-muted));
+  border: 0.5px solid var(--luca-plate-edge);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: var(--w-medium);
+  line-height: 1;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+}
+
 :root[data-luca-shell] .poly-cmp-palette__body {
   min-width: 0;
   flex: 1 1 0%;
