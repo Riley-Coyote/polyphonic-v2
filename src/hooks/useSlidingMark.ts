@@ -57,7 +57,7 @@ export function useSlidingMark<T extends HTMLElement>(selector: string) {
         childList: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ['aria-pressed', 'aria-selected'],
+        attributeFilter: ['aria-checked', 'aria-pressed', 'aria-selected'],
       });
       stop.current = () => {
         cancelAnimationFrame(frame);

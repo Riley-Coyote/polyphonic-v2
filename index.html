@@ -168,7 +168,7 @@
             return;
           }
           var cached = JSON.parse(raw);
-          if (!cached || cached.version !== 3) {
+          if (!cached || cached.version !== 4) {
             localStorage.removeItem('polyphonic-theme-cache');
             root.classList.add('dark');
             return;
@@ -178,13 +178,6 @@
           root.style.colorScheme = isDark ? 'dark' : 'light';
           if (cached.theme) root.setAttribute('data-luca-theme', cached.theme);
           if (cached.bg) root.style.backgroundColor = 'hsl(' + cached.bg + ')';
-          if (
-            cached.frame === 'glass' &&
-            !window.matchMedia('(prefers-reduced-transparency: reduce)').matches
-          ) {
-            root.setAttribute('data-luca-frame-glass', 'backdrop');
-            if (cached.backdrop) root.setAttribute('data-luca-backdrop', cached.backdrop);
-          }
         } catch (e) {
           document.documentElement.classList.add('dark');
         }

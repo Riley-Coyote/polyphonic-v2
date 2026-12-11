@@ -15,11 +15,11 @@
   --mn-glass: 0 0% 0%;
   --mn-border: 0 0% 10%;
   --mn-border-strong: 0 0% 15%;
-  --mn-ink: 0 0% 94.9%;
-  --mn-ink-muted: 0 0% 68%;
-  --mn-ink-faint: 0 0% 50%;
-  --mn-ink-ghost: 0 0% 34%;
-  --mn-focus: 0 0% 50%;
+  --mn-ink: 0 0% 93.5%;
+  --mn-ink-muted: 0 0% 71%;
+  --mn-ink-faint: 0 0% 53.5%;
+  --mn-ink-ghost: 0 0% 38.7%;
+  --mn-focus: 0 0% 53.5%;
 
   /* Action blue & quiet unread slate */
   --mn-act: 210.1 100% 52%;
@@ -56,7 +56,12 @@
   --luca-frame-edge: 6px;
   --luca-frame-gap: 4px;
   --luca-frame-slide: 240ms cubic-bezier(0.32, 0.72, 0, 1);
-  --luca-card-radius: 10px;
+  /* Four-step radius scale (6 / 10 / 16 / capsule) */
+  --r-chip: 6px;
+  --r-control: 10px;
+  --r-card: 16px;
+  --r-pill: 999px;
+  --luca-card-radius: var(--r-card);
   --radius: 0.625rem;
   --mn-reading-measure: 37rem;
   --mn-timeline-measure: 48rem;
@@ -76,20 +81,33 @@
   --font-serif: var(--font-ui);
   --font-mono: var(--font-mono-shell);
 
-  /* Type ramp */
-  --type-micro-size: 0.6875rem;
-  --type-label-size: 0.75rem;
-  --type-author-size: 0.8125rem;
-  --type-lip-size: 0.8125rem;
-  --type-ui-size: 0.875rem;
-  --type-body-size: 1rem;
-  --type-body-leading: 1.6;
+  /* Six-step type scale (11 / 13 / 16 / 20 / 28 / 48 px) · three weights (400 / 500 / 600) */
+  --text-meta: 0.6875rem;    /* 11px — timestamps, counts, captions, section labels */
+  --text-ui: 0.8125rem;      /* 13px — sidebar rows, buttons, tabs, panel rows, chips */
+  --text-reading: 1rem;      /* 16px desktop (17px phone) — chat, notes, journal body */
+  --text-title: 1.25rem;     /* 20px — panel titles, card titles */
+  --text-page: 1.75rem;      /* 28px — agent name, Settings page title */
+  --text-hero: 3rem;         /* 48px — rare roster hero heading */
+
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semibold: 600;
+
+  --type-micro-size: var(--text-meta);
+  --type-label-size: var(--text-meta);
+  --type-author-size: var(--text-ui);
+  --type-lip-size: var(--text-ui);
+  --type-ui-size: var(--text-ui);
+  --type-body-size: var(--text-reading);
+  --type-body-leading: 1.58;
   --type-body-tracking: 0em;
-  --type-title-size: 1.25rem;
-  --type-heading-size: 1.75rem;
-  --type-display-size: 2.5rem;
-  --type-eyebrow-tracking: 0.14em;
-  --type-caps-tracking: 0.09em;
+  --type-title-size: var(--text-title);
+  --type-title-tracking: -0.01em;
+  --type-heading-size: var(--text-page);
+  --type-heading-tracking: -0.02em;
+  --type-display-size: var(--text-hero);
+  --type-eyebrow-tracking: 0em;
+  --type-caps-tracking: 0em;
 
   /* Desktop spring motion system */
   --motion-duration-instant: 120ms;
@@ -168,15 +186,15 @@
   --surface-shadow: hsl(var(--mn-recess));
 
   --ink: hsl(var(--mn-ink));
-  --text-primary: hsl(var(--mn-ink) / 0.94);
-  --text-body: hsl(var(--mn-ink) / 0.84);
+  --text-primary: hsl(var(--mn-ink));
+  --text-body: hsl(var(--mn-ink));
   --text-mid: hsl(var(--mn-ink-muted));
   --text-secondary: hsl(var(--mn-ink-muted));
   --text-soft: hsl(var(--mn-ink-faint));
   --text-tertiary: hsl(var(--mn-ink-faint));
-  --text-faint: hsl(var(--mn-ink-faint) / 0.82);
+  --text-faint: hsl(var(--mn-ink-faint));
   --text-ghost: hsl(var(--mn-ink-ghost));
-  --text-whisper: hsl(var(--mn-ink-ghost) / 0.78);
+  --text-whisper: hsl(var(--mn-ink-ghost));
   --text: var(--text-primary);
 
   /* Psychological profile dossier scale follows active palette */
@@ -248,11 +266,12 @@
   --cmp-well-lip: hsl(var(--mn-ink) / 0.07);
   --cmp-radius: 23px;
 
-  /* Radii & measures aligned to desktop shell */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  /* Four-step radius aliases */
+  --radius-sm: var(--r-chip);
+  --radius-md: var(--r-control);
+  --radius-lg: var(--r-card);
+  --radius-xl: var(--r-card);
+  --radius-pill: var(--r-pill);
   --radius-inset: var(--luca-card-radius);
   --inset-gap: var(--luca-frame-edge);
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 0.14), 0 8px 24px rgb(0 0 0 / 0.12);
@@ -414,12 +433,12 @@
   transition: background 140ms ease, color 140ms ease;
 }
 
-:root[data-shell="classic"] .poly-seg-btn:hover:not([aria-pressed="true"]) {
+:root[data-shell="classic"] .poly-seg-btn:hover:not([aria-checked="true"]):not([aria-pressed="true"]) {
   color: var(--text-primary, rgba(244, 243, 240, 0.9));
   background: rgba(255, 255, 255, 0.03);
 }
 
-:root[data-shell="classic"] .poly-seg-btn[aria-pressed="true"] {
+:root[data-shell="classic"] .poly-seg-btn:is([aria-checked="true"], [aria-pressed="true"]) {
   background: var(--surface-3, #17171a);
   color: var(--ink, rgba(244, 243, 240, 0.93));
   font-weight: 500;
@@ -455,14 +474,69 @@ html[data-luca-shell] {
   font-family: var(--font-ui);
 }
 
-/* Reading prose uses native SF Pro Text (Inter fallback keeps crisp legibility) */
+/* Reading prose uses native SF Pro Text with natural system tracking (0 up to 16px) */
 :root[data-luca-shell] .luca-reading,
 :root[data-luca-shell] .msg-content,
 :root[data-luca-shell] .cmp-input,
 :root[data-luca-shell] .groups-msg__body,
 :root[data-luca-shell] .groups-message__body {
   font-family: var(--font-reading);
-  letter-spacing: -0.008em;
+  font-size: var(--text-reading);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+}
+
+/* iOS reading text sits at 17px on phone widths */
+@media (max-width: 767px) {
+  :root[data-luca-shell] {
+    --text-reading: 1.0625rem;
+  }
+}
+
+/* Contain scroll chaining inside independent regions and reserve scrollbar gutter */
+:root[data-luca-shell] :is(
+  .poly-rail-inner,
+  .poly-rail-scroll,
+  .drawer,
+  .drawer-body,
+  [data-luca-timeline-viewport],
+  .poly-agent-room,
+  .poly-agents-roster,
+  .poly-mnemos-main,
+  .poly-mnemos-list,
+  .poly-mnemos-detail,
+  .cmp-well-msgs
+) {
+  overscroll-behavior: contain;
+}
+
+:root[data-luca-shell] :is(
+  .drawer-body,
+  [data-luca-timeline-viewport],
+  .poly-agent-room,
+  .poly-agents-roster
+) {
+  scrollbar-gutter: stable;
+}
+
+/* Visually hidden keyboard skip link */
+:root[data-luca-shell] .poly-skip-link {
+  position: fixed;
+  top: -64px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  text-decoration: none;
+}
+
+:root[data-luca-shell] .poly-skip-link:focus-visible {
+  top: 8px;
 }
 
 /* Desktop utility type classes — normal human capitalization */

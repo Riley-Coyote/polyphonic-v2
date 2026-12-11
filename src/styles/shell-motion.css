@@ -18,14 +18,17 @@
    cards    big targets give a touch (0.985)                              */
 
 :root[data-luca-shell] :is(
-  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
-  .poly-mnemos-rail-mind, .notif-card,
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
+  .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
-  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .poly-trace-copy-id, .poly-mobile-head-btn,
+  .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
-  .poly-agent-room__switch-btn,
-  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+  .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
+  .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
+  .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ) {
   transition:
     color var(--motion-duration-leave) var(--motion-ease-give),
@@ -40,14 +43,17 @@
 /* Hover arrives at once. Leaving uses the resting rule above. */
 @media (hover: hover) {
   :root[data-luca-shell] :is(
-    .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
-    .poly-mnemos-rail-mind, .notif-card,
+    .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
+    .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
-    .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+    .poly-trace-copy-id, .poly-mobile-head-btn,
+    .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
-    .poly-agent-room__switch-btn,
-    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+    .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
+    .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
+    .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):hover {
     transition-duration: 0s, 0s, 0s, 0s, 0s,
       var(--motion-duration-standard), var(--motion-duration-press);
@@ -57,14 +63,17 @@
 /* The press goes in on the give curve. On release the resting or hover rule
    takes over, and the scale springs back on the press curve. */
 :root[data-luca-shell] :is(
-  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
-  .poly-mnemos-rail-mind, .notif-card,
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
+  .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
-  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .poly-trace-copy-id, .poly-mobile-head-btn,
+  .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
-  .poly-agent-room__switch-btn,
-  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+  .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
+  .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
+  .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ):active {
   transition-duration: 0s, 0s, 0s, 0s, 0s,
     var(--motion-duration-give), var(--motion-duration-give);
@@ -74,8 +83,8 @@
 
 /* rows */
 :root[data-luca-shell] :is(
-  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-mnemos-day-item,
-  .poly-mnemos-rail-mind, .notif-card
+  .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
+  .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
 }
@@ -83,7 +92,8 @@
 /* buttons */
 :root[data-luca-shell] :is(
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
-  .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin
+  .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
+  .poly-trace-copy-id, .poly-mobile-head-btn
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
   scale: var(--press-scale-icon);
@@ -91,16 +101,18 @@
 
 /* chips */
 :root[data-luca-shell] :is(
-  .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+  .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
-  .poly-agent-room__switch-btn
+  .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
+  .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
+  .poly-cmp-effort-chip
 ):not(:disabled, [aria-disabled="true"]):active {
   scale: var(--press-scale);
 }
 
 /* cards */
 :root[data-luca-shell] :is(
-  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+  .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ):not(:disabled, [aria-disabled="true"]):active {
   scale: var(--press-scale-card);
 }
@@ -110,10 +122,13 @@
   :root[data-luca-shell] :is(
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
-    .pill, .msg-trace-button, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
+    .poly-trace-copy-id, .poly-mobile-head-btn,
+    .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
-    .poly-agent-room__switch-btn,
-    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile
+    .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
+    .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
+    .poly-cmp-effort-chip,
+    .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):not(:disabled, [aria-disabled="true"]):active {
     scale: none;
   }
@@ -249,7 +264,7 @@
     0 0.5px 1px hsl(var(--mn-ink) / 0.22),
     0 1px 3px hsl(var(--mn-ink) / 0.1);
 }
-:root[data-luca-shell] .poly-seg-track[data-mark] > .poly-seg-btn[aria-pressed="true"] {
+:root[data-luca-shell] .poly-seg-track[data-mark] > .poly-seg-btn:is([aria-checked="true"], [aria-pressed="true"]) {
   background: transparent;
   box-shadow: none;
 }
@@ -277,7 +292,7 @@
       width var(--motion-duration-line) var(--motion-ease-line),
       scale var(--motion-duration-press) var(--motion-ease-press);
   }
-  :root[data-luca-shell] .poly-seg-track[data-mark="live"]:has(> [aria-pressed="true"]:active)::before {
+  :root[data-luca-shell] .poly-seg-track[data-mark="live"]:has(> :is([aria-checked="true"], [aria-pressed="true"]):active)::before {
     scale: var(--press-scale);
     transition:
       translate var(--motion-duration-line) var(--motion-ease-line),

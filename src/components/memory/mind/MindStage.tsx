@@ -218,8 +218,6 @@ function useLookKey(): string {
           'data-theme',
           'data-luca-theme',
           'data-luca-shell',
-          'data-luca-frame-glass',
-          'data-luca-backdrop',
           'style',
         ],
       });

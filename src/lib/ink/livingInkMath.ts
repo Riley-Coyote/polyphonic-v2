@@ -172,31 +172,56 @@ function toScreen(lab: RGB): RGB {
   return fromLab([lab[0], lab[1] * lo, lab[2] * lo]);
 }
 
-/** Keep the hue, lifting on dark / lowering on light only as far as reading needs. */
+/** Keep the hue, giving daylight pigments natural optical value above the 4.5:1 floor
+ *  instead of flattening every ink (especially gold) to muddy equal-luminance 4.50. */
 export function legibleInk(lab: RGB, ground: RGB, opacity = 1): RGB {
   const original = toScreen(lab);
-  if (inkContrast(original, ground, opacity) >= 4.5) return original;
   const low = toScreen([0, lab[1], lab[2]]);
   const high = toScreen([1, lab[1], lab[2]]);
-  const target =
-    inkContrast(low, ground, opacity) > inkContrast(high, ground, opacity)
-      ? 0
-      : 1;
+  const darkening = inkContrast(low, ground, opacity) > inkContrast(high, ground, opacity);
+
+  let workingLab: RGB = lab;
+  let floor = 4.5;
+  if (darkening) {
+    const chroma = Math.hypot(lab[1], lab[2]);
+    if (chroma > 0.04) {
+      const h = Math.atan2(lab[2], lab[1]);
+      // Yellow/gold darkens greenish-olive in straight OKLab attenuation; nudge
+      // warmly toward burnished ochre while stepping deeper pigments naturally darker.
+      if (h > 1.15 && h < 2.05) {
+        const ochreShift = -0.3;
+        workingLab = [lab[0], chroma * Math.cos(h + ochreShift), chroma * Math.sin(h + ochreShift)];
+        floor = 5.5;
+      } else if ((h >= 2.05 && h <= 3.15) || h < -2.2) {
+        floor = 4.75;
+      } else if (h >= -2.2 && h < -0.55) {
+        floor = 6.2;
+      } else {
+        floor = 5.4;
+      }
+    }
+  }
+
+  const candidate = toScreen(workingLab);
+  if (inkContrast(candidate, ground, opacity) >= floor) {
+    return darkening ? candidate : original;
+  }
+  const target = darkening ? 0 : 1;
   let lo = 0;
   let hi = 1;
   for (let i = 0; i < 16; i++) {
     const t = (lo + hi) / 2;
     if (
       inkContrast(
-        toScreen([mix(lab[0], target, t), lab[1], lab[2]]),
+        toScreen([mix(workingLab[0], target, t), workingLab[1], workingLab[2]]),
         ground,
         opacity,
-      ) >= 4.5
+      ) >= floor
     )
       hi = t;
     else lo = t;
   }
-  return toScreen([mix(lab[0], target, hi), lab[1], lab[2]]);
+  return toScreen([mix(workingLab[0], target, hi), workingLab[1], workingLab[2]]);
 }
 
 /** Native pigment and bleeding fronts. Inputs are normalized paint, never CSS. */

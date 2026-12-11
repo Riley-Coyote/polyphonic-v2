@@ -127,8 +127,6 @@ describe('shellVersionStore & Classic/Desktop DOM isolation', () => {
       mode: 'dark',
       darkPalette: 'vitesse-black',
       lightPalette: 'paper',
-      frame: 'solid',
-      backdrop: 'dusk',
       emptyCenterpiece: 'orb',
       emptyStageBg: 'liquid',
       resolvedDark: true,
@@ -173,7 +171,8 @@ describe('shellVersionStore & Classic/Desktop DOM isolation', () => {
 
   it('strips desktop attributes and --mn-* inline vars and lazy-loads classic fonts in Classic', async () => {
     useThemeStore.getState().setMode('light');
-    useThemeStore.getState().setFrame('glass');
+    document.documentElement.setAttribute('data-luca-frame-glass', 'backdrop');
+    document.documentElement.setAttribute('data-luca-backdrop', 'orbital');
     document.documentElement.style.setProperty('--mn-custom-leak', '1 2% 3%');
     expect(document.documentElement.hasAttribute('data-luca-shell')).toBe(true);
     expect(document.documentElement.classList.contains('light')).toBe(true);

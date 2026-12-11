@@ -6,7 +6,6 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { resolveShellPlace, useShellStore } from '@/stores/shellStore';
 import {
   DARK_PALETTES,
-  GLASS_BACKDROPS,
   LEGACY_THEME_STORAGE_KEY,
   LIGHT_PALETTES,
   THEME_STORAGE_KEY,
@@ -151,9 +150,8 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     useThemeStore.getState().toggleAppearance();
     expect(useThemeStore.getState().mode).toBe('light');
     expect(useThemeStore.getState().resolvedDark).toBe(false);
-    useThemeStore.getState().setFrame('glass');
-    expect(useThemeStore.getState().frame).toBe('glass');
-    useThemeStore.getState().setFrame('solid');
+    expect(document.documentElement.hasAttribute('data-luca-frame-glass')).toBe(false);
+    expect(document.documentElement.hasAttribute('data-luca-backdrop')).toBe(false);
     useThemeStore.getState().setMode('dark');
   });
 
@@ -174,37 +172,15 @@ describe('Desktop L-frame shell navigation & theme store', () => {
       tokensCss.indexOf(':root[data-luca-shell]:not(.dark)'),
     );
     expect(desktopRootBlock).not.toMatch(/--mn-(?:ink|border|surface|raised|hover)[^;]*\b4[0-9]\s+/);
-    expect(GLASS_BACKDROPS[0]?.id).toBe('orbital');
   });
 
-  it('defaults empty stage to Horizon + companion eyes and migrates legacy persisted orb/liquid', () => {
+  it('defaults empty stage to Horizon + companion eyes and migrates legacy persisted glass/orb/liquid', () => {
     localStorage.clear();
     const fresh = readPersistedTheme();
     expect(fresh.emptyStageBg).toBe('horizon');
     expect(fresh.emptyCenterpiece).toBe('eyes');
-    expect(fresh.backdrop).toBe('orbital');
 
-    // Unversioned pre-v3 THEME_STORAGE_KEY migrates dusk -> orbital, orb -> eyes, liquid -> horizon
-    localStorage.setItem(
-      THEME_STORAGE_KEY,
-      JSON.stringify({
-        mode: 'dark',
-        darkPalette: 'vitesse-black',
-        lightPalette: 'paper',
-        frame: 'solid',
-        backdrop: 'dusk',
-        emptyCenterpiece: 'orb',
-        emptyStageBg: 'liquid',
-      }),
-    );
-    localStorage.setItem('polyphonic:emptyStageBg', 'liquid');
-    const migrated = readPersistedTheme();
-    expect(migrated.emptyCenterpiece).toBe('eyes');
-    expect(migrated.emptyStageBg).toBe('horizon');
-    expect(migrated.backdrop).toBe('orbital');
-
-    // Explicit v3 dusk selection is preserved when user deliberately chose Twilight
-    localStorage.removeItem('polyphonic:emptyStageBg');
+    // Legacy persisted glass/dusk/orb/liquid entries migrate cleanly to solid + eyes + horizon
     localStorage.setItem(
       THEME_STORAGE_KEY,
       JSON.stringify({
@@ -213,14 +189,24 @@ describe('Desktop L-frame shell navigation & theme store', () => {
         lightPalette: 'paper',
         frame: 'glass',
         backdrop: 'dusk',
-        emptyCenterpiece: 'eyes',
-        emptyStageBg: 'horizon',
+        emptyCenterpiece: 'orb',
+        emptyStageBg: 'liquid',
         schemaVersion: 3,
       }),
     );
-    expect(readPersistedTheme().backdrop).toBe('dusk');
+    localStorage.setItem('polyphonic:emptyStageBg', 'liquid');
+    const migrated = readPersistedTheme();
+    expect(migrated.emptyCenterpiece).toBe('eyes');
+    expect(migrated.emptyStageBg).toBe('horizon');
+    expect('frame' in migrated).toBe(false);
+    expect('backdrop' in migrated).toBe(false);
+
+    // Distinct light palettes preserve visibly different surface/frame previews
+    expect(LIGHT_PALETTES.paper.preview.card).not.toBe(LIGHT_PALETTES.alabaster.preview.card);
+    expect(LIGHT_PALETTES.alabaster.preview.card).not.toBe(LIGHT_PALETTES['warm-paper'].preview.card);
 
     // Legacy v1 storage key also migrates cleanly when v2 key is absent
+    localStorage.removeItem('polyphonic:emptyStageBg');
     localStorage.removeItem(THEME_STORAGE_KEY);
     localStorage.setItem(
       LEGACY_THEME_STORAGE_KEY,
@@ -237,7 +223,8 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     const fromLegacy = readPersistedTheme();
     expect(fromLegacy.emptyCenterpiece).toBe('eyes');
     expect(fromLegacy.emptyStageBg).toBe('horizon');
-    expect(fromLegacy.backdrop).toBe('orbital');
+    expect('frame' in fromLegacy).toBe(false);
+    expect('backdrop' in fromLegacy).toBe(false);
 
     // Explicit contours / quiet preferences are preserved intact.
     localStorage.setItem('polyphonic:emptyStageBg', 'contours');

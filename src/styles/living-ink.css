@@ -39,6 +39,42 @@
 [data-expression-color="emerald"] {
   --expression-fill: #18bd79;
 }
+
+/* Daylight mineral pigments keep distinct natural value above the 4.5:1 floor
+   instead of collapsing to equal luminance (so gold stays warm ochre, not olive). */
+:root:not(.dark) [data-expression-color="amber"] {
+  --expression-fill: #9c4a00;
+}
+:root:not(.dark) [data-expression-color="gold"] {
+  --expression-fill: #945600;
+}
+:root:not(.dark) [data-expression-color="rose"] {
+  --expression-fill: #b01e58;
+}
+:root:not(.dark) [data-expression-color="violet"] {
+  --expression-fill: #5f2ec0;
+}
+:root:not(.dark) [data-expression-color="magenta"] {
+  --expression-fill: #8f1b88;
+}
+:root:not(.dark) [data-expression-color="cyan"] {
+  --expression-fill: #006c82;
+}
+:root:not(.dark) [data-expression-color="blue"] {
+  --expression-fill: #174ec4;
+}
+:root:not(.dark) [data-expression-color="orange"] {
+  --expression-fill: #ad3900;
+}
+:root:not(.dark) [data-expression-color="slate"] {
+  --expression-fill: #374a66;
+}
+:root:not(.dark) [data-expression-color="red"] {
+  --expression-fill: #b51c2c;
+}
+:root:not(.dark) [data-expression-color="emerald"] {
+  --expression-fill: #0e6b44;
+}
 [data-expression-color],
 [data-expression-color] strong,
 [data-expression-color] em {
