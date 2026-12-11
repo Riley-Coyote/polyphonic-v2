@@ -74,7 +74,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { TopoContourCanvas } from '@/components/chat/TopoContourCanvas';
 import { NewChatHero, NewChatStarterDeck } from '@/components/chat/NewChatStage';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { CompanionOrbDock } from '@/components/shell/CompanionOrb';
 const LazyAlpinePaintingCanvas = React.lazy(() => import('@/components/frontdoor/AlpinePaintingCanvas'));
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import LandingAmbient from '@/components/chat/LandingAmbient';
@@ -4240,13 +4240,25 @@ export default function ChatView() {
     >
       <CanvasPane />
       {showDesktopThreadChrome ? (
-        <div className="luca-top-edge" aria-hidden="true">
-          <span className="luca-top-edge-blur" />
-          <span className="luca-top-edge-blur" />
-          <span className="luca-top-edge-blur" />
-          <span className="luca-top-edge-blur" />
-          <span className="luca-top-edge-blur" />
-        </div>
+        <>
+          <div className="luca-top-edge" aria-hidden="true">
+            <span className="luca-top-edge-blur" />
+            <span className="luca-top-edge-blur" />
+            <span className="luca-top-edge-blur" />
+            <span className="luca-top-edge-blur" />
+            <span className="luca-top-edge-blur" />
+          </div>
+          <CompanionOrbDock
+            residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
+            name={currentAgentLabel}
+            working={isStreaming}
+            onOpenRoom={
+              !classicChatActive && activeAgentId
+                ? () => navigate(`/agents/${activeAgentId}`)
+                : undefined
+            }
+          />
+        </>
       ) : null}
       {/* Header — participant dot + title + subtle meta */}
       <div className="chat-header flex items-center flex-shrink-0">
@@ -4283,18 +4295,6 @@ export default function ChatView() {
         }}
       >
         <div className="chat-message-column">
-
-          {/* 1:1 Companion header (beta.14 g-luca.webp): centered 44px circular dendrite + compact name pill */}
-          {showDesktopThreadChrome && !hasOlderMessages ? (
-            <div className="poly-companion-head" data-testid="companion-header">
-              <AgentDendrite
-                residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
-                size={44}
-                working={isStreaming}
-              />
-              <span className="poly-companion-head__pill">{currentAgentLabel}</span>
-            </div>
-          ) : null}
 
           {hasOlderMessages && (
             <div className="chat-history-loader">

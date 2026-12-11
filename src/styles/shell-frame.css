@@ -109,33 +109,74 @@
   color: var(--luca-frame-ink);
 }
 
-/* Browser rule (no macOS traffic lights): 28px toggle centered on 44px places axis */
-:root[data-luca-shell] .luca-lip-toggle {
+/* Top-left brand lockup: 20px pulled-ring mark anchored on the 44px rail axis (x = 22px) */
+:root[data-luca-shell] .luca-lip-brand {
+  appearance: none;
   position: absolute;
   left: 8px;
-  top: 4px;
-}
-
-:root[data-luca-shell] .luca-lip-brand {
-  position: absolute;
-  left: 44px;
   top: 4px;
   height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 6px;
-  font-size: var(--text-meta);
-  font-weight: var(--w-medium);
-  letter-spacing: 0;
-  color: var(--luca-frame-muted);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-duration-standard) var(--motion-ease-standard);
+  gap: 7px;
+  padding: 0 7px 0 4px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 0.84375rem;
+  font-weight: var(--w-semibold, 600);
+  letter-spacing: -0.018em;
+  line-height: 1;
+  color: var(--luca-frame-ink);
+  cursor: pointer;
+  z-index: 2;
+  transition: background var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
-:root[data-luca-shell] .luca-lip[data-rail-open="true"] .luca-lip-brand {
-  opacity: 1;
+:root[data-luca-shell] .luca-lip-brand:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus, var(--mn-ink)));
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-lip-brand:hover {
+    background: var(--luca-frame-plate);
+  }
+}
+
+:root[data-luca-shell] .luca-lip-brand__word {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 112px;
+  opacity: 0.94;
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-standard),
+    max-width var(--luca-frame-slide);
+}
+
+:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-brand {
+  padding: 0 4px;
+  gap: 0;
+}
+
+:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-brand__word {
+  opacity: 0;
+  max-width: 0;
+}
+
+/* Sidebar toggle sits at the sidebar's right edge when open, beside back/forward when collapsed */
+:root[data-luca-shell] .luca-lip-toggle {
+  position: absolute;
+  left: calc(var(--card-left, 264px) - 34px);
+  top: 4px;
+  z-index: 2;
+  transition: left var(--luca-frame-slide);
+}
+
+:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-toggle {
+  left: calc(var(--card-left, 44px) + 4px);
 }
 
 :root[data-luca-shell] .luca-lip-card {
@@ -156,6 +197,26 @@
   align-items: center;
   gap: 2px;
   pointer-events: auto;
+  transition: left var(--luca-frame-slide);
+}
+
+:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-history {
+  left: 36px;
+}
+
+:root[data-luca-shell] .poly-mobile-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  font-weight: var(--w-semibold, 600);
+  letter-spacing: -0.018em;
+  line-height: 1;
+  color: hsl(var(--mn-ink) / 0.94);
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 :root[data-luca-shell] .luca-lip-pane-span {
@@ -1617,6 +1678,10 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-luca-shell] .poly-rail-slot,
   :root[data-luca-shell] .luca-lip-card,
+  :root[data-luca-shell] .luca-lip-toggle,
+  :root[data-luca-shell] .luca-lip-history,
+  :root[data-luca-shell] .luca-lip-brand,
+  :root[data-luca-shell] .luca-lip-brand__word,
   :root[data-luca-shell] .luca-rail-chevron svg,
   :root[data-luca-shell] .luca-rail-chev,
   :root[data-luca-shell] .luca-rail-row,

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -80,6 +81,7 @@ export function ShellLip() {
   const setSplitFocused = useShellStore((s) => s.setSplitFocused);
 
   const threads = useThreadStore((s) => s.threads);
+  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const rooms = useGroupRoomStore((s) => s.rooms);
 
   const memoryTab = useViewTabStore((s) => s.memoryTab);
@@ -118,12 +120,12 @@ export function ShellLip() {
   const showingSecondaryTitle =
     isSplitRoute && split.focusedPane === 'secondary';
 
-  // Measure left (history) and right (actions) slots so centered title always clears both cleanly.
+  // Measure left (history + collapsed toggle) and right (actions) slots so centered title clears both cleanly.
   useEffect(() => {
     const measure = () => {
       const leftWidth = showingSecondaryTitle
         ? 0
-        : (historyRef.current?.getBoundingClientRect().width ?? 0);
+        : (historyRef.current?.getBoundingClientRect().width ?? 0) + (railOpen ? 0 : 32);
       const rightWidth = actionsRef.current?.getBoundingClientRect().width ?? 0;
       const slotWidth = Math.max(leftWidth, rightWidth);
       const nextRoom = Math.max(100, Math.ceil(slotWidth + 20));
@@ -134,7 +136,7 @@ export function ShellLip() {
     if (historyRef.current) ro.observe(historyRef.current);
     if (actionsRef.current) ro.observe(actionsRef.current);
     return () => ro.disconnect();
-  }, [showingSecondaryTitle, lip.presenceNode, lip.actionsNode, split.secondaryKind, split.secondaryId]);
+  }, [railOpen, showingSecondaryTitle, lip.presenceNode, lip.actionsNode, split.secondaryKind, split.secondaryId]);
 
   const handleOpenSecondaryFull = useCallback(() => {
     if (split.secondaryKind === 'thread' && split.secondaryId) {
@@ -279,8 +281,28 @@ export function ShellLip() {
       className="luca-lip"
       data-lights="none"
       data-rail-open={railOpen ? 'true' : 'false'}
+      style={{ ['--card-left' as string]: `${cardLeft}px` }}
       aria-label="Workspace navigation bar"
     >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="luca-lip-brand"
+            aria-label="Polyphonic — New chat"
+            onClick={() => {
+              setCurrentThread(null);
+              navigate('/chat');
+            }}
+            data-testid="shell-lip-brand"
+          >
+            <PolyphonicMark size={20} />
+            <span className="luca-lip-brand__word">Polyphonic</span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">New chat</TooltipContent>
+      </Tooltip>
+
       <Tooltip>
         <TooltipTrigger asChild>
           <button

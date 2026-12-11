@@ -80,6 +80,8 @@ import { useThreadStore, type Thread } from '@/stores/threadStore';
 import MobileNavDrawer from '@/components/mobile/MobileNavDrawer';
 import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { CompanionOrbDock } from '@/components/shell/CompanionOrb';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import { NewChatHero, NewChatStarterDeck } from '@/components/chat/NewChatStage';
 import { HarnessLogo } from '@/components/shell/HarnessLogo';
 import { MemoryRail } from '@/components/shell/rails/MemoryRail';
@@ -1974,13 +1976,32 @@ export default function ShellPreviewHarness() {
 
       {/* Top Lip (36px, optical axis y = 22px) on desktop, compact companion header on phone */}
       {!isMobile ? (
-        <header className="luca-lip" data-lights="none" data-rail-open={railOpen ? 'true' : 'false'}>
+        <header
+          className="luca-lip"
+          data-lights="none"
+          data-rail-open={railOpen ? 'true' : 'false'}
+          style={{ ['--card-left' as string]: `${cardLeft}px` }}
+        >
+          <ShellTip label="New chat">
+            <button
+              type="button"
+              className="luca-lip-brand"
+              aria-label="Polyphonic — New chat"
+              data-testid="shell-lip-brand"
+              onClick={() => setScreenAndUrl('chat-empty', { sub: null, agent: null, tab: null })}
+            >
+              <PolyphonicMark size={20} />
+              <span className="luca-lip-brand__word">Polyphonic</span>
+            </button>
+          </ShellTip>
+
           <ShellTip label={railOpen ? 'Hide sidebar' : 'Show sidebar'} shortcut="⌘\">
             <button
               type="button"
               className="luca-lip-button luca-lip-toggle"
               aria-label={railOpen ? 'Hide sidebar' : 'Show sidebar'}
               aria-pressed={railOpen}
+              data-testid="shell-lip-toggle"
               onClick={() => setRailOpen((v) => !v)}
             >
               <PanelLeft aria-hidden="true" />
@@ -2140,7 +2161,12 @@ export default function ShellPreviewHarness() {
               <PanelLeft aria-hidden="true" />
             </button>
           </div>
-          {screen === 'chat-empty' || screen === 'agent-room' ? null : screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-media' || screen === 'chat-split' ? (
+          {screen === 'chat-empty' ? (
+            <span className="poly-mobile-brand-lockup" aria-label="Polyphonic">
+              <PolyphonicMark size={18} />
+              <span>Polyphonic</span>
+            </span>
+          ) : screen === 'agent-room' ? null : screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-media' || screen === 'chat-split' ? (
             <h1
               style={{
                 margin: 0,
@@ -2999,38 +3025,22 @@ export default function ShellPreviewHarness() {
                 style={{ position: 'relative' }}
               >
                 <FiveLayerTopEdge />
+                <CompanionOrbDock
+                  residentKey="luca"
+                  name="Luca"
+                  compact={isMobile}
+                  onOpenRoom={() => {
+                    setActiveAgentId('luca');
+                    setAgentTab('room');
+                    setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
+                  }}
+                />
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '24px 16px 120px' : '28px 28px 124px' }}
+                  style={{ padding: isMobile ? '86px 16px 120px' : '98px 28px 124px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-                    {/* 1:1 Companion centered 44px DLA Dendrite + calm link to Luca's room */}
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '2px 0 0' }}>
-                      <AgentDendrite residentKey="luca" size={44} group="companion-head" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveAgentId('luca');
-                          setAgentTab('room');
-                          setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
-                        }}
-                        style={{
-                          background: 'transparent',
-                          border: 0,
-                          padding: '2px 6px',
-                          borderRadius: 'var(--r-chip, 6px)',
-                          fontSize: 'var(--text-ui, 0.8125rem)',
-                          fontWeight: 500,
-                          letterSpacing: '0',
-                          color: 'hsl(var(--mn-ink-muted))',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Luca
-                      </button>
-                    </div>
-
                     <div className="poly-day-pill-wrap">
                       <span className="poly-day-pill">Today</span>
                     </div>
@@ -3167,10 +3177,20 @@ export default function ShellPreviewHarness() {
                 style={{ position: 'relative' }}
               >
                 <FiveLayerTopEdge />
+                <CompanionOrbDock
+                  residentKey="luca"
+                  name="Luca"
+                  compact={isMobile}
+                  onOpenRoom={() => {
+                    setActiveAgentId('luca');
+                    setAgentTab('room');
+                    setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
+                  }}
+                />
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '14px 16px 110px' : '24px 28px 124px' }}
+                  style={{ padding: isMobile ? '86px 16px 110px' : '98px 28px 124px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 18 : 22 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
@@ -3306,11 +3326,21 @@ export default function ShellPreviewHarness() {
                 }}
               >
                 <FiveLayerTopEdge />
+                <CompanionOrbDock
+                  residentKey="luca"
+                  name="Luca"
+                  compact={isMobile}
+                  onOpenRoom={() => {
+                    setActiveAgentId('luca');
+                    setAgentTab('room');
+                    setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
+                  }}
+                />
                 <AttachmentDropOverlay visible={showDropOverlay} text="Drop photos, videos, or files" />
                 <div
                   data-luca-timeline-viewport=""
                   className="flex-1 overflow-y-auto"
-                  style={{ padding: isMobile ? '14px 16px 124px' : '24px 28px 136px' }}
+                  style={{ padding: isMobile ? '86px 16px 124px' : '98px 28px 136px' }}
                 >
                   <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 20 : 24 }}>
                     <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
@@ -3462,7 +3492,17 @@ export default function ShellPreviewHarness() {
                   onClick={() => setFocusedPane('primary')}
                 >
                   <FiveLayerTopEdge />
-                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 28, paddingBottom: 112 }}>
+                  <CompanionOrbDock
+                    residentKey="luca"
+                    name="Luca"
+                    compact
+                    onOpenRoom={() => {
+                      setActiveAgentId('luca');
+                      setAgentTab('room');
+                      setScreenAndUrl('agent-room', { agent: 'luca', tab: null });
+                    }}
+                  />
+                  <div data-luca-timeline-viewport="" className="flex-1 overflow-y-auto px-7" style={{ paddingTop: 86, paddingBottom: 112 }}>
                     <div style={{ maxWidth: '34rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 22 }}>
                       <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
                       <div className="poly-msg-bubble-row poly-msg-bubble-row--user">

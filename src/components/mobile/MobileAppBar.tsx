@@ -2,6 +2,7 @@ import { Activity, Eye, Info, Menu, MoreHorizontal, PanelRight } from 'lucide-re
 import { useCallback, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -221,7 +222,12 @@ export default function MobileAppBar() {
       </button>
 
       <div className="mobile-bar-title" aria-live="polite">
-        {suppressTitleInDesktopShell ? null : showAgentPicker ? (
+        {isDesktopShell && isEmptyNewChat ? (
+          <span className="poly-mobile-brand-lockup" aria-label="Polyphonic">
+            <PolyphonicMark size={18} />
+            <span>Polyphonic</span>
+          </span>
+        ) : suppressTitleInDesktopShell ? null : showAgentPicker ? (
           <div className="mobile-bar-agent-stack">
             <div className="mobile-bar-agent-picker">
               <ChatTargetPicker

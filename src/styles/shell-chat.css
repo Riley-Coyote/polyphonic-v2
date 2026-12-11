@@ -607,7 +607,9 @@
   :root[data-luca-shell] .poly-newchat-card,
   :root[data-luca-shell] .poly-newchat-card__img,
   :root[data-luca-shell] .poly-newchat-card__arrow,
-  :root[data-luca-shell] .poly-newchat-hero {
+  :root[data-luca-shell] .poly-newchat-hero,
+  :root[data-luca-shell] .poly-companion-orb,
+  :root[data-luca-shell] .poly-companion-dock__trigger {
     transition: none;
   }
 }
@@ -666,32 +668,125 @@
   }
 }
 
-/* ── 1:1 Companion Header (g-luca.webp: centered 44px dendrite + pill) ─ */
-:root[data-luca-shell] .poly-companion-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 0 10px;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-:root[data-luca-shell] .poly-companion-head__pill {
+/* ── Pinned 1:1 Companion Orb (canonical backlit water + black ink) ──── */
+:root[data-luca-shell] .poly-companion-orb {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: var(--r-pill);
-  background: var(--mn-plate-strong);
-  color: hsl(var(--mn-ink));
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 3px 12px -4px rgb(0 0 0 / 0.72);
+  transition: transform 280ms var(--motion-ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:root[data-luca-shell]:not(.dark) .poly-companion-orb {
+  box-shadow:
+    0 0 0 0.5px rgb(15 16 20 / 0.14),
+    0 4px 12px -5px rgb(15 16 20 / 0.18);
+}
+
+:root[data-luca-shell] .poly-companion-orb__canvas,
+:root[data-luca-shell] .poly-companion-orb__fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+:root[data-luca-shell] .poly-companion-dock {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 16px 26px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--mn-surface) / 0.96) 0%,
+    hsl(var(--mn-surface) / 0.88) 48%,
+    hsl(var(--mn-surface) / 0.56) 74%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
+}
+
+:root[data-luca-shell] .poly-companion-dock--compact {
+  padding: 10px 12px 22px;
+}
+
+:root[data-luca-shell] .poly-companion-dock__trigger {
+  appearance: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--r-chip, 10px);
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  color: hsl(var(--mn-ink) / 0.86);
+  transition: color 180ms var(--motion-ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:root[data-luca-shell] .poly-companion-dock__trigger--static {
+  cursor: default;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-companion-dock__trigger:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus, var(--mn-ink)));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-companion-dock__trigger:not(.poly-companion-dock__trigger--static):hover {
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .poly-companion-dock__trigger:not(.poly-companion-dock__trigger--static):hover .poly-companion-orb {
+    transform: scale(1.045);
+  }
+}
+
+:root[data-luca-shell] .poly-companion-dock__name {
   font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  font-weight: var(--w-medium);
-  letter-spacing: 0;
-  line-height: 1;
+  font-size: var(--text-meta, 0.78125rem);
+  font-weight: var(--w-medium, 500);
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+}
+
+:root[data-luca-shell] [data-luca-top-edge]:has(> .poly-companion-dock) {
+  --luca-top-edge-depth: 98px;
+}
+
+:root[data-luca-shell] [data-luca-top-edge]:has(> .poly-companion-dock--compact) {
+  --luca-top-edge-depth: 86px;
+}
+
+:root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
+  padding-top: 98px !important;
+}
+
+:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) {
+  --luca-top-edge-depth: 86px;
+}
+
+:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-companion-dock {
+  padding: 6px 14px 20px;
+}
+
+:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
+  padding-top: 86px !important;
 }
 
 /* ── True 37rem Reading Measure & Unified 16px Scale ─────────────────── */
@@ -701,10 +796,6 @@
   margin: 0 auto;
   padding: 36px 28px 128px !important;
   box-sizing: border-box;
-}
-
-:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .chat-message-column:has(> .poly-companion-head) {
-  padding-top: 32px !important;
 }
 
 :root[data-luca-shell] .poly-shell .cmp {

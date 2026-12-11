@@ -342,7 +342,8 @@ function Chrome({
             aria-label="Polyphonic"
             className="poly-fd-brand"
           >
-            POLYPHONIC
+            <PolyphonicMark size={20} />
+            <span>Polyphonic</span>
           </button>
         )}
 
