@@ -71,8 +71,8 @@ export const BILLING_PLANS: readonly PlanOption[] = [
     yearlyPrice: "$49/yr",
     monthlyPriceId: "line_pass_monthly",
     yearlyPriceId: "line_pass_yearly",
-    creditsLabel: "Bring your own key",
-    detail: "iMessage line access with your own API key. Unlock top-ups anytime.",
+    creditsLabel: "No monthly credits included",
+    detail: "Your own key, with memory and conversations across Polyphonic and iMessage. Pay your AI provider directly for usage.",
   },
   {
     id: "starter",
@@ -82,7 +82,7 @@ export const BILLING_PLANS: readonly PlanOption[] = [
     monthlyPriceId: "starter_monthly",
     yearlyPriceId: "starter_yearly",
     creditsLabel: "120 credits / mo",
-    detail: "Sonnet 5.5 default, Opus 5.5 one tap away. Credits refresh monthly.",
+    detail: "Frontier intelligence for a thoughtful start. Included credits for conversations across Polyphonic and iMessage, with no key needed.",
   },
   {
     id: "plus",
@@ -92,7 +92,7 @@ export const BILLING_PLANS: readonly PlanOption[] = [
     monthlyPriceId: "plus_monthly",
     yearlyPriceId: "plus_yearly",
     creditsLabel: "300 credits / mo",
-    detail: "More monthly allowance for daily chats, voice, and images.",
+    detail: "Frontier intelligence for everyday thinking. More included credits for ongoing conversations across Polyphonic and iMessage, with no key needed.",
   },
   {
     id: "pro",
@@ -102,8 +102,15 @@ export const BILLING_PLANS: readonly PlanOption[] = [
     monthlyPriceId: "pro_monthly",
     yearlyPriceId: "pro_yearly",
     creditsLabel: "850 credits / mo",
-    detail: "Opus 5.5 default with our highest monthly allowance.",
+    detail: "Frontier intelligence with our largest credit allowance. More room for deeper conversations across Polyphonic and iMessage, with no key needed.",
   },
+] as const;
+
+export const BILLING_SHARED_BENEFITS = [
+  "Polyphonic web + iMessage",
+  "Mnemos long-term memory",
+  "Bring your own key on any plan",
+  "Flexible credit top-ups",
 ] as const;
 
 export const TOPUP_PACKS: readonly { id: BillingPriceId; credits: number; price: string }[] = [
