@@ -320,7 +320,7 @@ export function MnemosNotebookShell({
               <div style={{ minWidth: 0 }}>
                 <h1 className="poly-mnemos-head-title">{displayName}</h1>
                 <p className="poly-mnemos-head-sub">
-                  {plural(reachCount, 'memory', 'memories')} it can reach
+                  {plural(reachCount, 'memory', 'memories')} they can reach
                   {newestLabel ? ` · ${newestLabel}` : ''}
                   {life.identity.onlyReadIn ? ` · read-only` : ''}
                 </p>

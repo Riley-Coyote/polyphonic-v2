@@ -727,7 +727,7 @@ export default function ProfileView() {
                   color: chatOpen ? 'var(--text-primary)' : 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
-                title="Chat with the AI about your profile — it can pull memories that informed each insight"
+                title="Chat with Luca about your profile — they can pull memories that informed each insight"
               >
                 {chatOpen ? 'Close chat' : 'Ask about profile'}
               </button>

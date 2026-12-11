@@ -45,7 +45,7 @@ export function JournalRoom({ bundle, selectedItemId }: JournalRoomProps) {
   if (entries.length === 0) {
     return (
       <p className="poly-mnemos-empty" data-testid="mnemos-journal-empty">
-        It hasn&rsquo;t written in its journal yet.
+        They haven&rsquo;t written in their journal yet.
       </p>
     );
   }

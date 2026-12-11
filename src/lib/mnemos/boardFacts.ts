@@ -302,7 +302,7 @@ export function latestHandoff(
 /** Who left a handoff note: itself, or a colleague model. */
 export function carriedBy(h: NotebookHandoff, ownModel: string): string {
   return !h.model || !ownModel || modelName(h.model) === modelName(ownModel)
-    ? 'The note it left itself'
+    ? 'The note they left for later'
     : `Left by ${modelName(h.model)}, a colleague`;
 }
 

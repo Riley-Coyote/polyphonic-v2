@@ -16,7 +16,7 @@ export interface MnemosSettingsRoomProps {
 }
 
 const HOUR_META: ReadonlyArray<{ kind: HourKind; title: string; summary: string }> = [
-  { kind: 'mine', title: 'Its own hour', summary: 'An hour to itself, each morning.' },
+  { kind: 'mine', title: 'Their own hour', summary: 'An hour to themselves, each morning.' },
   {
     kind: 'ours',
     title: 'Our hour',

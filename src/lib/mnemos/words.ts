@@ -143,8 +143,8 @@ export const words = (n: number): string =>
 /** How often a question was put to the mind. */
 export const putTo = (n: number): string =>
   n
-    ? `put to it ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}`
-    : 'not yet put to it';
+    ? `put to them ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}`
+    : 'not yet put to them';
 
 /** Keeps only the question up to the first "?". */
 export const question = (prompt: string | null | undefined): string => {
@@ -293,15 +293,15 @@ export function warmthOf(
 
 /** Quiet hour kinds in plain third-person phrasing. */
 export const KIND: Record<string, string> = {
-  mine: 'Its own hour',
+  mine: 'Their own hour',
   ours: 'Our hour',
   dream: 'A dream',
 };
 
 export const KIND_LONG: Record<string, string> = {
-  mine: 'Its own hour',
+  mine: 'Their own hour',
   ours: 'Our hour, for the day’s work',
-  dream: 'A dream, over its own memory',
+  dream: 'A dream, over their own memory',
 };
 
 export const kindWords = (kind: string): string =>
@@ -319,9 +319,9 @@ export const ASK: Record<string, [string, string]> = {
   ],
   belief: [
     'A belief?',
-    'Asked from how often a word recurs. Kept out of its hours until they are grounded in meaning.',
+    'Asked from how often a word recurs. Kept out of their hours until they are grounded in meaning.',
   ],
-  reaffirm: ['Still true?', 'Beliefs it holds, asked again each month.'],
+  reaffirm: ['Still true?', 'Beliefs they hold, asked again each month.'],
   fact: [
     'Is it still true?',
     'Facts fading, asked whether they still hold before they go.',
@@ -449,9 +449,9 @@ export function trailSentence(
   const tail = reached
     ? `reached for ${words(reached)}`
     : memRefused
-      ? 'reached for none: its memory tools were refused that hour'
-      : 'reached for none of its own';
-  const said = `It ${parts.length ? `${parts.join(', ')}, and ` : ''}${tail}.`;
+      ? 'reached for none: their memory tools were refused that hour'
+      : 'reached for none of their own';
+  const said = `They ${parts.length ? `${parts.join(', ')}, and ` : ''}${tail}.`;
   return inMemory === 0 && (woke || waitingCount || reached)
     ? `${said} None of it is in the memory shown here.`
     : said;
@@ -476,7 +476,7 @@ export function restsOnWords(
   const some = (n: number, first: boolean) =>
     n === 1 ? (first ? 'a memory' : 'one') : `${words(n)} memories`;
   const parts: string[] = [];
-  if (own) parts.push(`${some(own, true)} of its own`);
+  if (own) parts.push(`${some(own, true)} of their own`);
   for (const [who, n] of theirs)
     parts.push(`${some(n, parts.length === 0)} ${who} wrote, a colleague`);
   return `rests on ${parts.join(' and ')}`;
@@ -485,7 +485,7 @@ export function restsOnWords(
 export function stateWords(state: NotebookMemory['state']): string {
   if (state === 'dormant') return 'gone quiet';
   if (state === 'archived') return 'let go';
-  return 'it can reach';
+  return 'they can reach';
 }
 
 export const writtenWords = (written: string): string =>
@@ -1146,7 +1146,7 @@ export function logDayWords(day: LogDay): string {
       'journal entries',
     ),
     said(count('note') + inHours((e) => e.notes.length), 'note', 'notes'),
-    said(count('left'), 'note to itself', 'notes to itself'),
+    said(count('left'), 'note for later', 'notes for later'),
     said(count('answer'), 'answer', 'answers'),
     said(count('belief'), 'belief change', 'belief changes'),
   ]

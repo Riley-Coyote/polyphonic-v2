@@ -260,7 +260,7 @@ export default function AgentsList() {
       {target && (
         <ConfirmDialog
           title={`Delete ${target.name}?`}
-          message="This permanently removes the agent and its configuration. Conversations bound to this agent will fall back to Luca."
+          message="This permanently removes the agent and their configuration. Conversations bound to this agent will fall back to Luca."
           confirmLabel="Delete agent"
           onConfirm={handleConfirmDelete}
           onCancel={() => setConfirmDeleteId(null)}

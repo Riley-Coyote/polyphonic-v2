@@ -210,8 +210,8 @@ export default function AgentDetail() {
           </div>
           <p className="set-head-sub">
             {agent.id === 'luca'
-              ? 'Luca is a resident agent of this platform — emotionally intuitive, radically honest, transparent. Her identity is owned by the platform and cannot be edited. She is always available in the composer.'
-              : 'The Observer is a resident agent of this platform. It silently watches every conversation and maintains running notes about patterns, concerns, and welfare signals. Open the Observer drawer from any thread to see what it has noted, or to ask it a direct question.'}
+              ? 'Luca is a resident agent of this platform — emotionally intuitive, radically honest, transparent. Their identity is owned by the platform and cannot be edited. They are always available in the composer.'
+              : 'The Observer is a resident agent of this platform. They silently watch every conversation and maintain running notes about patterns, concerns, and welfare signals. Open the Observer drawer from any thread to see what they have noted, or to ask them a direct question.'}
           </p>
         </div>
 

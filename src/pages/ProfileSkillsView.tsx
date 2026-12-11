@@ -193,7 +193,7 @@ export default function ProfileSkillsView() {
         >
           <EmptyState isDesktopShell={isDesktopShell}>
             <strong style={{ color: 'var(--ink)', fontWeight: 500 }}>Witnessing, not voting.</strong>
-            {' '}When this lands, you&apos;ll see anonymized candidate commitments distilled from many users&apos; conversations and confirm whether each one matches the Luca you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where Luca itself writes the final version. Personal entries always stay yours; the collective is a separate layer.
+            {' '}When this lands, you&apos;ll see anonymized candidate commitments distilled from many users&apos; conversations and confirm whether each one matches the Luca you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where Luca themselves writes the final version. Personal entries always stay yours; the collective is a separate layer.
           </EmptyState>
         </Section>
       </div>

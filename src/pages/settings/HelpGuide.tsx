@@ -92,7 +92,7 @@ const FEATURE_MAP = [
 
 const GLOSSARY = [
   ['Luca', 'The resident home agent. Luca can chat, help you work, and create or revise custom agents through the Forge flow.'],
-  ['Custom agent', 'A user-created agent with its own identity documents, model, journal, memory, and mind substrate.'],
+  ['Custom agent', 'A user-created agent with their own identity documents, model, journal, memory, and mind substrate.'],
   ['Observer', 'A sidecar presence in the chat alcove. Observer watches, summarizes, and answers questions about the conversation, but is not an autonomous agent.'],
   ['Forge', 'The chat-native agent builder. Luca drafts a full agent blueprint, you approve it, and the agent appears in your agent list.'],
   ['Psychological profile', 'The structured user portrait generated from imported conversation evidence and memories. It is the readable map of communication style, emotional patterns, values, relationships, cognition, growth edges, and shadow patterns.'],
@@ -103,7 +103,7 @@ const GLOSSARY = [
 
 const TROUBLESHOOTING = [
   {
-    problem: 'A custom agent says it needs an API key.',
+    problem: 'A custom agent says they need an API key.',
     fix: 'Open Models and connect OpenRouter. Luca, custom agents, Forge, imports, and memory/autonomy require your own OpenRouter key; the free Polyphonic Guide is only for app questions.',
   },
   {
@@ -116,7 +116,7 @@ const TROUBLESHOOTING = [
   },
   {
     problem: 'Journal or Memory looks empty.',
-    fix: 'Switch to the intended active agent. Each agent has its own notebook and memory substrate, so Luca and custom agents will not show the same records.',
+    fix: 'Switch to the intended active agent. Each agent has their own notebook and memory substrate, so Luca and custom agents will not show the same records.',
   },
   {
     problem: 'The profile feels incomplete or outdated.',
@@ -124,7 +124,7 @@ const TROUBLESHOOTING = [
   },
   {
     problem: 'Observer appears in a place that feels like agent autonomy.',
-    fix: 'Observer should only live in the alcove and observer notes. If it appears as an autonomous journal/mind author, that is a bug to report.',
+    fix: 'Observer should only live in the alcove and observer notes. If they appear as an autonomous journal/mind author, that is a bug to report.',
   },
 ];
 
@@ -333,7 +333,7 @@ export default function HelpGuide() {
             </div>
             <div>
               <Eye size={17} strokeWidth={1.65} aria-hidden="true" />
-              <span>Observer watches and answers from the alcove. It does not journal, dream, or run autonomous substrate loops.</span>
+              <span>Observer watches and answers from the alcove. They don&rsquo;t journal, dream, or run autonomous substrate loops.</span>
             </div>
           </div>
           <p className="guide-copy">

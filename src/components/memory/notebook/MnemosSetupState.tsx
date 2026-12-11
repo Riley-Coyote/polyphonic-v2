@@ -94,9 +94,9 @@ export function MnemosSetupState({
       <span className="poly-mnemos-mark">MNEMOS</span>
       <h2 className="poly-mnemos-setup-title">Nothing kept yet</h2>
       <p className="poly-mnemos-setup-body">
-        As {agentName} talks with you, learns what matters, and writes in its
-        journal, its memories, links, and beliefs gather here. You can also bring
-        in past conversations to give it a head start.
+        As {agentName} talks with you, learns what matters, and writes in their
+        journal, their memories, links, and beliefs gather here. You can also bring
+        in past conversations to give them a head start.
       </p>
       <div className="poly-mnemos-acts" style={{ marginTop: 4 }}>
         {onOpenImports ? (

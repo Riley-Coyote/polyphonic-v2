@@ -53,7 +53,7 @@ export function CarryingForwardRoom({
   return (
     <div data-testid="mnemos-carrying">
       <p className="poly-mnemos-note-k">
-        Notes {life.identity.name || 'the mind'} left itself to carry into the next
+        Notes {life.identity.name || 'the mind'} left themselves to carry into the next
         conversation.
       </p>
       <div className="poly-mnemos-entries">
