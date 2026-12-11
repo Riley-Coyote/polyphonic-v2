@@ -12,6 +12,8 @@ import MessageAttachment from '@/components/attachments/MessageAttachment';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
 import ImagePreview from '@/components/attachments/ImagePreview';
 import ImageCard from '@/components/messages/ImageCard';
+import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
+import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
 import SearchCitationsCard, { type Citation } from '@/components/messages/SearchCitationsCard';
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
@@ -226,6 +228,14 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
     [agents],
   );
 
+  const handleEditMediaItem = useCallback((item: MediaLightboxItem, prompt: string) => {
+    if (!item.storagePath) return;
+    const text = `Edit the previous image (source storage_path: ${item.storagePath}): ${prompt}`;
+    try {
+      window.dispatchEvent(new CustomEvent('luca:prefill-composer', { detail: { text, autoSend: true } }));
+    } catch { /* no-op */ }
+  }, []);
+
   if (!msg) return null;
 
   const threadRuntimeMode = normalizeThreadRuntimeMode(currentThread?.runtime_mode, 'agent');
@@ -327,29 +337,142 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
 
         {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
           <div className="msg-attachments">
-            {msg.attachments.map((att, idx) => {
-              const meta = (att.meta || {}) as any;
-              if (att.descriptor) {
-                return <DurableAttachment key={att.descriptor.id || idx} initial={att.descriptor} />;
-              }
-              if (att.type === 'image') {
-                if (meta.kind === 'generate_image' || meta.kind === 'edit_image') {
-                  return (
-                    <ImageCard
-                      key={idx}
-                      src={att.url}
-                      alt={meta.revised_prompt || meta.alt}
-                      agent={meta.agent}
-                      storagePath={meta.storage_path}
-                      revisedPrompt={meta.revised_prompt}
-                    />
-                  );
-                }
-                return <ImagePreview key={idx} src={att.url} alt={meta.alt} agent={meta.agent} />;
-              }
-              if (att.type === 'code') return <CodePreviewCard key={idx} code={meta.code || ''} lang={meta.lang} label={meta.label} />;
-              return <MessageAttachment key={idx} name={meta.name || 'file'} size={meta.size} mime={meta.mime} url={att.url} />;
-            })}
+            {isDesktopShell
+              ? (() => {
+                  type AttachmentEntry = NonNullable<typeof msg.attachments>[number];
+                  type AttachmentRun =
+                    | { kind: 'gallery'; key: string; items: MediaLightboxItem[] }
+                    | { kind: 'single'; key: string; att: AttachmentEntry; idx: number };
+
+                  const toVisualItem = (att: AttachmentEntry, idx: number): MediaLightboxItem | null => {
+                    const meta = (att.meta || {}) as Record<string, unknown>;
+                    if (att.descriptor) {
+                      const d = att.descriptor;
+                      if ((d.kind === 'image' || d.kind === 'video') && d.preview?.url) {
+                        const rawDuration = d.metadata?.duration ?? d.metadata?.durationSeconds ?? d.metadata?.duration_seconds;
+                        return {
+                          id: d.id,
+                          kind: d.kind,
+                          src: d.preview.url,
+                          poster: d.preview.thumbnailUrl,
+                          alt: d.name,
+                          title: d.name,
+                          filename: d.name,
+                          sizeBytes: d.sizeBytes,
+                          mimeType: d.mimeType,
+                          createdAt: msg.created_at,
+                          width: typeof d.metadata?.width === 'number' ? d.metadata.width : undefined,
+                          height: typeof d.metadata?.height === 'number' ? d.metadata.height : undefined,
+                          durationHint: typeof rawDuration === 'number' && rawDuration > 0 ? rawDuration : undefined,
+                          storagePath: typeof meta.storage_path === 'string' ? meta.storage_path : undefined,
+                        };
+                      }
+                      return null;
+                    }
+                    if (att.type === 'image' && att.url) {
+                      const revisedPrompt = typeof meta.revised_prompt === 'string' ? meta.revised_prompt : undefined;
+                      const altText = revisedPrompt || (typeof meta.alt === 'string' ? meta.alt : undefined);
+                      const agentId = typeof meta.agent === 'string' ? meta.agent : undefined;
+                      return {
+                        id: `${msg.id}-att-${idx}`,
+                        kind: 'image',
+                        src: att.url,
+                        alt: altText || '',
+                        title:
+                          (typeof meta.title === 'string' && meta.title)
+                          || (typeof meta.alt === 'string' && meta.alt)
+                          || (revisedPrompt ? 'Generated image' : undefined),
+                        filename:
+                          (typeof meta.filename === 'string' && meta.filename)
+                          || (typeof meta.name === 'string' && meta.name)
+                          || (typeof meta.alt === 'string' && meta.alt)
+                          || undefined,
+                        revisedPrompt,
+                        agentName: agentId ? getAgentDisplayName(agentId, agentNameById) : undefined,
+                        storagePath: typeof meta.storage_path === 'string' ? meta.storage_path : undefined,
+                        createdAt: msg.created_at,
+                        width: typeof meta.width === 'number' ? meta.width : undefined,
+                        height: typeof meta.height === 'number' ? meta.height : undefined,
+                        sizeBytes: typeof meta.size === 'number' ? meta.size : undefined,
+                        mimeType: typeof meta.mime === 'string' ? meta.mime : undefined,
+                      };
+                    }
+                    return null;
+                  };
+
+                  const runs: AttachmentRun[] = [];
+                  msg.attachments.forEach((att, idx) => {
+                    const visual = toVisualItem(att, idx);
+                    if (visual) {
+                      const prev = runs[runs.length - 1];
+                      if (prev && prev.kind === 'gallery') {
+                        prev.items.push(visual);
+                      } else {
+                        runs.push({ kind: 'gallery', key: `gallery-${visual.id || idx}`, items: [visual] });
+                      }
+                      return;
+                    }
+                    runs.push({ kind: 'single', key: att.descriptor?.id || `att-${idx}`, att, idx });
+                  });
+
+                  return runs.map((run) => {
+                    if (run.kind === 'gallery') {
+                      const hasEditable = run.items.some((item) => Boolean(item.storagePath));
+                      return (
+                        <MediaGalleryGrid
+                          key={run.key}
+                          items={run.items}
+                          onEditItem={hasEditable ? handleEditMediaItem : undefined}
+                        />
+                      );
+                    }
+                    const { att, idx } = run;
+                    const meta = (att.meta || {}) as any;
+                    if (att.descriptor) {
+                      return <DurableAttachment key={run.key} initial={att.descriptor} />;
+                    }
+                    if (att.type === 'image') {
+                      if (meta.kind === 'generate_image' || meta.kind === 'edit_image') {
+                        return (
+                          <ImageCard
+                            key={idx}
+                            src={att.url}
+                            alt={meta.revised_prompt || meta.alt}
+                            agent={meta.agent}
+                            storagePath={meta.storage_path}
+                            revisedPrompt={meta.revised_prompt}
+                          />
+                        );
+                      }
+                      return <ImagePreview key={idx} src={att.url} alt={meta.alt} agent={meta.agent} />;
+                    }
+                    if (att.type === 'code') return <CodePreviewCard key={idx} code={meta.code || ''} lang={meta.lang} label={meta.label} />;
+                    return <MessageAttachment key={idx} name={meta.name || 'file'} size={meta.size} mime={meta.mime} url={att.url} />;
+                  });
+                })()
+              : msg.attachments.map((att, idx) => {
+                  const meta = (att.meta || {}) as any;
+                  if (att.descriptor) {
+                    return <DurableAttachment key={att.descriptor.id || idx} initial={att.descriptor} />;
+                  }
+                  if (att.type === 'image') {
+                    if (meta.kind === 'generate_image' || meta.kind === 'edit_image') {
+                      return (
+                        <ImageCard
+                          key={idx}
+                          src={att.url}
+                          alt={meta.revised_prompt || meta.alt}
+                          agent={meta.agent}
+                          storagePath={meta.storage_path}
+                          revisedPrompt={meta.revised_prompt}
+                        />
+                      );
+                    }
+                    return <ImagePreview key={idx} src={att.url} alt={meta.alt} agent={meta.agent} />;
+                  }
+                  if (att.type === 'code') return <CodePreviewCard key={idx} code={meta.code || ''} lang={meta.lang} label={meta.label} />;
+                  return <MessageAttachment key={idx} name={meta.name || 'file'} size={meta.size} mime={meta.mime} url={att.url} />;
+                })}
           </div>
         )}
 

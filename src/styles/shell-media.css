@@ -1,0 +1,2346 @@
+/* ==========================================================================
+ * POLYPHONIC DESKTOP SHELL — MEDIA, PLAYERS & LIGHTBOX
+ * Scoped strictly under `:root[data-luca-shell]` so zero rules leak into
+ * the Classic shell (`data-shell="classic"`). Pure achromatic neutrals,
+ * native SF Pro ramp, tokenized radii (6 / 10 / 16 / pill), tokenized motion.
+ * ========================================================================== */
+
+:root[data-luca-shell] {
+  --poly-media-plate: hsl(var(--mn-raised));
+  --poly-media-plate-subtle: hsl(var(--mn-ink) / 0.036);
+  --poly-media-edge: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.11);
+  --poly-media-shadow: 0 2px 10px -4px rgb(0 0 0 / 0.34);
+  /* Pure neutral smoked glass over imagery/video: >= 7.4:1 for light ink even over #fff */
+  --poly-media-glass: rgb(12 12 12 / 0.72);
+  --poly-media-glass-hover: rgb(12 12 12 / 0.86);
+  --poly-media-glass-active: rgb(246 246 246);
+  --poly-media-glass-active-ink: rgb(12 12 12);
+  --poly-media-glass-ink: rgb(246 246 246);
+  --poly-media-glass-muted: rgb(246 246 246 / 0.84);
+  --poly-media-glass-rim: inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+  --poly-media-glass-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 6px 20px -6px rgb(0 0 0 / 0.44);
+  --poly-lb-backdrop: rgb(7 7 7 / 0.93);
+  --poly-lb-ink: rgb(242 242 242);
+  --poly-lb-ink-muted: rgb(242 242 242 / 0.68);
+  --poly-lb-ink-faint: rgb(242 242 242 / 0.52);
+  --poly-lb-ctrl: rgb(255 255 255 / 0.09);
+  --poly-lb-ctrl-hover: rgb(255 255 255 / 0.16);
+  --poly-lb-ctrl-active: rgb(244 244 244);
+  --poly-lb-ctrl-active-ink: rgb(12 12 12);
+  --poly-lb-surface: rgb(14 14 14 / 0.9);
+  --poly-lb-surface-seam: inset 0.5px 0 0 rgb(255 255 255 / 0.08);
+  --poly-lb-strip-bg: rgb(18 18 18 / 0.82);
+  --poly-lb-strip-ring: rgb(255 255 255 / 0.12);
+  --poly-lb-edit-bg: rgb(20 20 20 / 0.92);
+  --poly-lb-thumb-active: rgb(246 246 246);
+}
+
+:root[data-luca-shell]:not(.dark) {
+  --poly-media-edge: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.1);
+  --poly-media-shadow: 0 2px 12px -6px rgb(0 0 0 / 0.14);
+  --poly-lb-backdrop: rgb(245 245 245 / 0.94);
+  --poly-lb-ink: rgb(18 18 18);
+  --poly-lb-ink-muted: rgb(18 18 18 / 0.64);
+  --poly-lb-ink-faint: rgb(18 18 18 / 0.52);
+  --poly-lb-ctrl: rgb(0 0 0 / 0.065);
+  --poly-lb-ctrl-hover: rgb(0 0 0 / 0.12);
+  --poly-lb-ctrl-active: rgb(18 18 18);
+  --poly-lb-ctrl-active-ink: rgb(248 248 248);
+  --poly-lb-surface: rgb(252 252 252 / 0.94);
+  --poly-lb-surface-seam: inset 0.5px 0 0 rgb(0 0 0 / 0.08);
+  --poly-lb-strip-bg: rgb(255 255 255 / 0.86);
+  --poly-lb-strip-ring: rgb(0 0 0 / 0.09);
+  --poly-lb-edit-bg: rgb(255 255 255 / 0.94);
+  --poly-lb-thumb-active: rgb(18 18 18);
+}
+
+/* ── Message attachments vertical rhythm ────────────────────────────────── */
+:root[data-luca-shell] .msg-attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(100%, 560px);
+  margin-top: 10px;
+}
+
+/* ── Shared circular smoked floating icon button ────────────────────────── */
+:root[data-luca-shell] .poly-media-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--poly-media-glass-shadow);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-media-icon-btn:hover {
+  background: var(--poly-media-glass-hover);
+}
+
+:root[data-luca-shell] .poly-media-icon-btn:active {
+  scale: var(--press-scale-icon);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-media-icon-btn:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* ── Adaptive MediaGalleryGrid mosaic ───────────────────────────────────── */
+:root[data-luca-shell] .poly-media-single-video {
+  width: min(100%, 520px);
+}
+
+:root[data-luca-shell] .poly-media-grid {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  width: min(100%, 520px);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-shadow);
+}
+
+:root[data-luca-shell] .poly-media-grid::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+  z-index: 2;
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 460px);
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="2"] .poly-media-tile {
+  aspect-ratio: 4 / 3;
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="3"] {
+  grid-template-columns: 1.35fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  aspect-ratio: 16 / 10;
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="3"] .poly-media-tile:first-child {
+  grid-row: 1 / -1;
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="4"],
+:root[data-luca-shell] .poly-media-grid[data-count="5+"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="4"] .poly-media-tile,
+:root[data-luca-shell] .poly-media-grid[data-count="5+"] .poly-media-tile {
+  aspect-ratio: 4 / 3;
+}
+
+:root[data-luca-shell] .poly-media-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--poly-media-plate);
+}
+
+:root[data-luca-shell] .poly-media-tile__trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-media-tile[data-kind="video"] .poly-media-tile__trigger {
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-media-tile__trigger:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: -2px;
+  z-index: 3;
+}
+
+:root[data-luca-shell] .poly-media-tile__placeholder {
+  position: absolute;
+  inset: 0;
+  background: var(--poly-media-plate);
+}
+
+:root[data-luca-shell] .poly-media-tile__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(0.99);
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-media-grid[data-count="1"] .poly-media-tile__img {
+  height: auto;
+  min-height: 120px;
+  max-height: 460px;
+}
+
+:root[data-luca-shell] .poly-media-tile[data-loaded="true"] .poly-media-tile__img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: hover) {
+  :root[data-luca-shell] .poly-media-tile[data-loaded="true"]:hover .poly-media-tile__img {
+    transform: scale(1.018);
+  }
+}
+
+:root[data-luca-shell] .poly-media-tile__svg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  background: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-media-tile__svg > svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
+:root[data-luca-shell] .poly-media-tile__fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 140px;
+  height: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-media-tile__play {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding-left: 2px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--poly-media-glass-shadow);
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+@media (hover: hover) {
+  :root[data-luca-shell] .poly-media-tile:hover .poly-media-tile__play {
+    background: var(--poly-media-glass-hover);
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+}
+
+:root[data-luca-shell] .poly-media-tile__duration {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--poly-media-glass-rim);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  line-height: 1.4;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-media-tile__overflow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(10 10 10 / 0.64);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: rgb(248 248 248);
+  font-family: var(--font-ui);
+  font-size: var(--text-title);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-media-tile__actions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-media-tile:hover .poly-media-tile__actions,
+:root[data-luca-shell] .poly-media-tile:focus-within .poly-media-tile__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Desktop ImageCard, ImagePreview, DurableAttachment image & RichInlineImage ── */
+:root[data-luca-shell] .poly-img-card {
+  position: relative;
+  display: block;
+  width: min(100%, 480px);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-shadow);
+}
+
+:root[data-luca-shell] .poly-img-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+  z-index: 2;
+}
+
+:root[data-luca-shell] .poly-img-card--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 16 / 10;
+  padding: 20px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-img-card__empty-label,
+:root[data-luca-shell] .poly-img-prev__empty-label {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+  text-align: center;
+}
+
+:root[data-luca-shell] .poly-img-card__trigger {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-img-card__trigger:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: -2px;
+}
+
+:root[data-luca-shell] .poly-img-card__placeholder,
+:root[data-luca-shell] .poly-img-prev__placeholder,
+:root[data-luca-shell] .poly-durable-image__placeholder {
+  position: absolute;
+  inset: 0;
+  background: var(--poly-media-plate);
+}
+
+:root[data-luca-shell] .poly-img-card__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 120px;
+  max-height: 68vh;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(0.992);
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-img-card[data-loaded="true"] .poly-img-card__img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (hover: hover) {
+  :root[data-luca-shell] .poly-img-card[data-loaded="true"]:hover .poly-img-card__img {
+    transform: scale(1.016);
+  }
+}
+
+:root[data-luca-shell] .poly-img-card__actions {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-img-card:hover .poly-img-card__actions,
+:root[data-luca-shell] .poly-img-card:focus-within .poly-img-card__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-luca-shell] .poly-img-prev {
+  position: relative;
+  display: block;
+  width: min(100%, 480px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-shadow);
+  cursor: zoom-in;
+}
+
+:root[data-luca-shell] .poly-img-prev::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-img-prev--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 16 / 10;
+  cursor: default;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-img-prev img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 120px;
+  max-height: 460px;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(0.992);
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-img-prev[data-loaded="true"] img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+:root[data-luca-shell] .poly-img-prev:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-durable-image {
+  position: relative;
+  display: block;
+  width: min(100%, 480px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-shadow);
+  cursor: zoom-in;
+  text-align: left;
+}
+
+:root[data-luca-shell] .poly-durable-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-durable-image:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-durable-image__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 120px;
+  max-height: 480px;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(0.992);
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-durable-image[data-loaded="true"] .poly-durable-image__img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+:root[data-luca-shell] .poly-durable-image__meta {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--poly-media-glass-rim);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-durable-image:hover .poly-durable-image__meta,
+:root[data-luca-shell] .poly-durable-image:focus-visible .poly-durable-image__meta {
+  opacity: 1;
+}
+
+:root[data-luca-shell] .poly-durable-media {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 520px);
+}
+
+:root[data-luca-shell] .poly-rich-img {
+  position: relative;
+  display: inline-block;
+  max-width: min(100%, 520px);
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-shadow);
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+:root[data-luca-shell] .poly-rich-img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-rich-img:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-rich-img img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  opacity: 0;
+  transform: scale(0.992);
+  transition:
+    opacity var(--motion-duration-standard) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-rich-img[data-loaded="true"] img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+:root[data-luca-shell] .poly-rich-img-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
+  max-width: min(100%, 420px);
+  padding: 16px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-edge);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── SvgCard desktop shell polish ───────────────────────────────────────── */
+:root[data-luca-shell] .svg-card {
+  width: min(100%, 540px);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-edge), var(--poly-media-shadow);
+  transform: none;
+  transition: box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .svg-card:hover,
+:root[data-luca-shell] .svg-card:focus-within {
+  transform: none;
+  box-shadow: inset 0 0 0 0.5px hsl(var(--mn-ink) / 0.16), var(--poly-media-shadow);
+}
+
+:root[data-luca-shell] .svg-card-toolbar {
+  padding: 8px 10px 8px 14px;
+  border-bottom: 0;
+  box-shadow: inset 0 -0.5px 0 hsl(var(--mn-ink) / 0.08);
+}
+
+:root[data-luca-shell] .svg-card-label {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  text-transform: none;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .svg-card-actions {
+  gap: 4px;
+}
+
+:root[data-luca-shell] .svg-card-actions .code-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .svg-card-actions .code-icon-btn:hover,
+:root[data-luca-shell] .svg-card-actions .code-icon-btn[aria-pressed="true"] {
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .svg-card-frame {
+  background: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .svg-card-frame:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: -2px;
+}
+
+/* ── VideoPlayer ────────────────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-video {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: rgb(6 6 6);
+  box-shadow: var(--poly-media-shadow);
+  outline: none;
+  user-select: none;
+}
+
+:root[data-luca-shell] .poly-video::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+  z-index: 4;
+}
+
+:root[data-luca-shell] .poly-video:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-video[data-variant="lightbox"] {
+  width: auto;
+  max-width: min(1240px, 92vw);
+  max-height: calc(100vh - 152px);
+  box-shadow: 0 24px 72px -18px rgb(0 0 0 / 0.56);
+}
+
+:root[data-luca-shell] .poly-video__el {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 480px;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-video[data-variant="lightbox"] .poly-video__el {
+  width: auto;
+  max-width: min(1240px, 92vw);
+  max-height: calc(100vh - 152px);
+}
+
+:root[data-luca-shell] .poly-video__scrim {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 96px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.44), transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-video[data-controls-visible="true"] .poly-video__scrim {
+  opacity: 1;
+}
+
+:root[data-luca-shell] .poly-video__center-play {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0 0 0 3px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--poly-media-glass-shadow);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    transform var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-video[data-variant="lightbox"] .poly-video__center-play {
+  width: 60px;
+  height: 60px;
+}
+
+:root[data-luca-shell] .poly-video__center-play:hover {
+  background: var(--poly-media-glass-hover);
+  transform: translate(-50%, -50%) scale(1.05);
+}
+
+:root[data-luca-shell] .poly-video__center-play:active {
+  transform: translate(-50%, -50%) scale(0.95);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-video__center-play:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 3px;
+}
+
+:root[data-luca-shell] .poly-video__duration-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--poly-media-glass-rim);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-video__bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(22px) saturate(110%);
+  -webkit-backdrop-filter: blur(22px) saturate(110%);
+  box-shadow: var(--poly-media-glass-shadow);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-video__bar[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+:root[data-luca-shell] .poly-video__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--poly-media-glass-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-video__btn:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+:root[data-luca-shell] .poly-video__btn:active {
+  scale: var(--press-scale-icon);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-video__btn:focus-visible {
+  outline: 2px solid rgb(255 255 255 / 0.9);
+  outline-offset: 1px;
+}
+
+:root[data-luca-shell] .poly-video__rate {
+  min-width: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-video__scrub {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 64px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+
+:root[data-luca-shell] .poly-video__scrub-rail {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.24);
+  transition: height var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-rail,
+:root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-rail,
+:root[data-luca-shell] .poly-video[data-scrubbing="true"] .poly-video__scrub-rail {
+  height: 5px;
+}
+
+:root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-rail {
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.5);
+}
+
+:root[data-luca-shell] .poly-video__scrub-buffered {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: rgb(255 255 255 / 0.36);
+}
+
+:root[data-luca-shell] .poly-video__scrub-played {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: rgb(250 250 250);
+}
+
+:root[data-luca-shell] .poly-video__scrub-thumb {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-video__scrub:hover .poly-video__scrub-thumb,
+:root[data-luca-shell] .poly-video__scrub:focus-visible .poly-video__scrub-thumb,
+:root[data-luca-shell] .poly-video[data-scrubbing="true"] .poly-video__scrub-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+:root[data-luca-shell] .poly-video__scrub-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: var(--r-chip);
+  background: rgb(10 10 10 / 0.88);
+  color: var(--poly-media-glass-ink);
+  box-shadow: var(--poly-media-glass-rim);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  line-height: 1.4;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-video__time {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--poly-media-glass-ink);
+}
+
+:root[data-luca-shell] .poly-video__time-sep {
+  color: var(--poly-media-glass-muted);
+}
+
+:root[data-luca-shell] .poly-video__vol {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+:root[data-luca-shell] .poly-video__vol-wrap {
+  width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition:
+    width var(--motion-duration-fast) var(--motion-ease-standard),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    margin var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-video__vol:hover .poly-video__vol-wrap,
+:root[data-luca-shell] .poly-video__vol:focus-within .poly-video__vol-wrap {
+  width: 58px;
+  margin-right: 4px;
+  opacity: 1;
+}
+
+:root[data-luca-shell] .poly-video__vol-slider {
+  width: 56px;
+  height: 3px;
+  accent-color: rgb(250 250 250);
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-video--error {
+  flex-direction: column;
+  gap: 8px;
+  aspect-ratio: 16 / 9;
+  padding: 24px;
+  background: var(--poly-media-plate);
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-video__error-text {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-video__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-video__retry:hover {
+  background: hsl(var(--mn-ink) / 0.14);
+}
+
+:root[data-luca-shell] .poly-video__retry:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* ── AudioPlayer ────────────────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 480px);
+  padding: 10px 14px;
+  border-radius: var(--r-card);
+  background: var(--poly-media-plate);
+  box-shadow: var(--poly-media-edge);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+}
+
+:root[data-luca-shell] .poly-audio__play {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  cursor: pointer;
+  transition:
+    opacity var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-audio__play-glyph {
+  margin-left: 2px;
+}
+
+:root[data-luca-shell] .poly-audio__play:hover {
+  opacity: 0.88;
+}
+
+:root[data-luca-shell] .poly-audio__play:active {
+  scale: var(--press-scale-icon);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-audio__play:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-audio__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:root[data-luca-shell] .poly-audio__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-audio__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-audio__subtitle {
+  flex: 0 0 auto;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-audio__wave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  height: 26px;
+  cursor: pointer;
+  touch-action: none;
+  border-radius: var(--r-chip);
+  outline: none;
+}
+
+:root[data-luca-shell] .poly-audio__wave:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 3px;
+}
+
+:root[data-luca-shell] .poly-audio__bar {
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 3px;
+  height: var(--bar-h, 40%);
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink) / 0.22);
+  transition: background-color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-audio__bar[data-preview="true"] {
+  background: hsl(var(--mn-ink) / 0.48);
+}
+
+:root[data-luca-shell] .poly-audio__bar[data-played="true"] {
+  background: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-audio__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+:root[data-luca-shell] .poly-audio__time {
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: hsl(var(--mn-ink-muted));
+  padding-right: 2px;
+}
+
+:root[data-luca-shell] .poly-audio__time-sep {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-audio__speed,
+:root[data-luca-shell] .poly-audio__dl {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-audio__dl {
+  padding: 0;
+}
+
+:root[data-luca-shell] .poly-audio__speed:hover,
+:root[data-luca-shell] .poly-audio__dl:hover {
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-audio__speed:focus-visible,
+:root[data-luca-shell] .poly-audio__dl:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-audio__error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink) / 0.06);
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── MediaGeneratingCard (darkroom atmospheric canvas) ──────────────────── */
+@keyframes poly-gen-drift-a {
+  0%, 100% {
+    transform: translate3d(-12%, -8%, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(14%, 10%, 0) scale(1.14);
+    opacity: 0.85;
+  }
+}
+
+@keyframes poly-gen-drift-b {
+  0%, 100% {
+    transform: translate3d(14%, 12%, 0) scale(1.08);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(-10%, -12%, 0) scale(0.96);
+    opacity: 0.78;
+  }
+}
+
+@keyframes poly-gen-glide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+:root[data-luca-shell] .poly-gen-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: min(100%, 420px);
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  font-family: var(--font-ui);
+}
+
+:root[data-luca-shell] .poly-gen-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--poly-media-edge);
+  pointer-events: none;
+  z-index: 3;
+}
+
+:root[data-luca-shell] .poly-gen-card__atmosphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-gen-card__cloud {
+  position: absolute;
+  width: 78%;
+  height: 78%;
+  border-radius: var(--r-pill);
+  filter: blur(48px);
+  will-change: transform, opacity;
+}
+
+:root[data-luca-shell] .poly-gen-card__cloud--a {
+  top: -18%;
+  left: -14%;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.09) 0%, transparent 70%);
+  animation: poly-gen-drift-a 7.2s var(--motion-ease-standard) infinite;
+}
+
+:root[data-luca-shell] .poly-gen-card__cloud--b {
+  right: -16%;
+  bottom: -14%;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.065) 0%, transparent 72%);
+  animation: poly-gen-drift-b 8.8s var(--motion-ease-standard) infinite;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-gen-card__cloud--a {
+  background: radial-gradient(circle, rgb(0 0 0 / 0.065) 0%, transparent 70%);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-gen-card__cloud--b {
+  background: radial-gradient(circle, rgb(0 0 0 / 0.045) 0%, transparent 72%);
+}
+
+:root[data-luca-shell] .poly-gen-card__grain {
+  position: absolute;
+  inset: 0;
+  background-image: var(--mn-card-finish);
+  background-repeat: repeat;
+  opacity: 0.9;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-gen-card__grain {
+  filter: invert(1);
+  opacity: 0.55;
+}
+
+:root[data-luca-shell] .poly-gen-card__footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px 16px;
+}
+
+:root[data-luca-shell] .poly-gen-card__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:root[data-luca-shell] .poly-gen-card__label {
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1.35;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-gen-card__elapsed {
+  flex: 0 0 auto;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-gen-card__prompt {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-gen-card__track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  height: 2px;
+  background: hsl(var(--mn-ink) / 0.08);
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-gen-card__fill {
+  display: block;
+  height: 100%;
+  background: hsl(var(--mn-ink) / 0.58);
+  transition: width var(--motion-duration-standard) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-gen-card__fill--indeterminate {
+  width: 34%;
+  animation: poly-gen-glide 2.2s var(--motion-ease-standard) infinite;
+}
+
+:root[data-luca-shell] .poly-gen-card--settled {
+  justify-content: center;
+  align-items: center;
+}
+
+:root[data-luca-shell] .poly-gen-card__center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: hsl(var(--mn-ink-faint));
+  text-align: center;
+}
+
+:root[data-luca-shell] .poly-gen-card__message {
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-gen-card__retry {
+  margin-top: 4px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink) / 0.09);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-gen-card__retry:hover {
+  background: hsl(var(--mn-ink) / 0.15);
+}
+
+:root[data-luca-shell] .poly-gen-card__retry:active {
+  scale: var(--press-scale);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-gen-card__retry:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* ── Desktop MediaLightbox ──────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1220;
+  display: flex;
+  flex-direction: column;
+  background: var(--poly-lb-backdrop);
+  color: var(--poly-lb-ink);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  font-family: var(--font-ui);
+  outline: none;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-arrival);
+}
+
+@starting-style {
+  :root[data-luca-shell] .poly-lightbox {
+    opacity: 0;
+  }
+}
+
+:root[data-luca-shell] .poly-lightbox__top {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+  min-height: 58px;
+  padding: 12px 18px;
+}
+
+:root[data-luca-shell] .poly-lightbox__heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+:root[data-luca-shell] .poly-lightbox__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--poly-lb-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.3;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--poly-lb-ink-muted);
+}
+
+:root[data-luca-shell] .poly-lightbox__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+:root[data-luca-shell] .poly-lightbox__zoom-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--poly-lb-ctrl);
+}
+
+:root[data-luca-shell] .poly-lightbox__zoom-group .poly-lightbox__btn {
+  height: 28px;
+  min-width: 28px;
+  background: transparent;
+}
+
+:root[data-luca-shell] .poly-lightbox__zoom-group .poly-lightbox__btn:hover:not(:disabled) {
+  background: var(--poly-lb-ctrl-hover);
+}
+
+:root[data-luca-shell] .poly-lightbox__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--poly-lb-ctrl);
+  color: var(--poly-lb-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    color var(--motion-duration-instant) var(--motion-ease-give),
+    opacity var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-lightbox__btn--icon {
+  padding: 0;
+  width: 32px;
+}
+
+:root[data-luca-shell] .poly-lightbox__zoom-readout {
+  min-width: 46px;
+  padding: 0 6px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-lightbox__btn:hover:not(:disabled) {
+  background: var(--poly-lb-ctrl-hover);
+}
+
+:root[data-luca-shell] .poly-lightbox__btn:active:not(:disabled) {
+  scale: var(--press-scale-icon);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-lightbox__btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+:root[data-luca-shell] .poly-lightbox__btn[data-active="true"] {
+  background: var(--poly-lb-ctrl-active);
+  color: var(--poly-lb-ctrl-active-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__btn:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-lightbox__body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-lightbox__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 68px 24px;
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-lightbox[data-has-strip="true"] .poly-lightbox__stage {
+  padding-bottom: 78px;
+}
+
+:root[data-luca-shell] .poly-lightbox__media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  transform-origin: center center;
+  cursor: zoom-in;
+  touch-action: none;
+  will-change: transform;
+  transition: transform var(--motion-duration-standard) var(--motion-ease-drawer);
+}
+
+:root[data-luca-shell] .poly-lightbox__media[data-zoomed="true"] {
+  cursor: grab;
+}
+
+:root[data-luca-shell] .poly-lightbox__media[data-dragging="true"] {
+  cursor: grabbing;
+  transition: none;
+}
+
+:root[data-luca-shell] .poly-lightbox__img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 120px);
+  width: auto;
+  height: auto;
+  border-radius: var(--r-control);
+  box-shadow:
+    var(--poly-media-edge),
+    0 24px 64px -20px rgb(0 0 0 / 0.45);
+  user-select: none;
+}
+
+:root[data-luca-shell] .poly-lightbox[data-has-strip="true"] .poly-lightbox__img {
+  max-height: calc(100vh - 176px);
+}
+
+:root[data-luca-shell] .poly-lightbox__svg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(960px, 84vw);
+  max-height: calc(100vh - 140px);
+  padding: 24px;
+  border-radius: var(--r-card);
+  background: hsl(var(--mn-surface));
+  box-shadow:
+    var(--poly-media-edge),
+    0 24px 64px -20px rgb(0 0 0 / 0.42);
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-lightbox__svg > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 188px);
+}
+
+:root[data-luca-shell] .poly-lightbox__video-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+:root[data-luca-shell] .poly-lightbox__nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--poly-media-glass-shadow);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-lightbox__nav--prev {
+  left: 16px;
+}
+
+:root[data-luca-shell] .poly-lightbox__nav--next {
+  right: 16px;
+}
+
+:root[data-luca-shell] .poly-lightbox__nav:hover:not(:disabled) {
+  background: var(--poly-media-glass-hover);
+}
+
+:root[data-luca-shell] .poly-lightbox__nav:disabled {
+  opacity: 0;
+  pointer-events: none;
+  cursor: default;
+}
+
+:root[data-luca-shell] .poly-lightbox__nav:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* ── Slide-over frosted Info inspector ──────────────────────────────────── */
+:root[data-luca-shell] .poly-lightbox__info {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 308px;
+  width: 308px;
+  display: flex;
+  flex-direction: column;
+  background: var(--poly-lb-surface);
+  color: var(--poly-lb-ink);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: var(--poly-lb-surface-seam);
+  overflow-y: auto;
+  transform: translateX(0);
+  opacity: 1;
+  transition:
+    transform var(--motion-duration-drawer) var(--motion-ease-drawer),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+@starting-style {
+  :root[data-luca-shell] .poly-lightbox__info {
+    transform: translateX(20px);
+    opacity: 0;
+  }
+}
+
+:root[data-luca-shell] .poly-lightbox__info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 10px 20px;
+}
+
+:root[data-luca-shell] .poly-lightbox__info-heading {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
+  color: var(--poly-lb-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__info-close {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--poly-lb-ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-lightbox__info-close:hover {
+  background: var(--poly-lb-ctrl);
+  color: var(--poly-lb-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__info-close:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-lightbox__info-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 20px 28px;
+}
+
+:root[data-luca-shell] .poly-lightbox__info-title {
+  font-size: var(--text-reading);
+  font-weight: var(--w-medium);
+  line-height: 1.38;
+  letter-spacing: 0;
+  color: var(--poly-lb-ink);
+  overflow-wrap: anywhere;
+}
+
+:root[data-luca-shell] .poly-lightbox__info-caption {
+  margin: -10px 0 0;
+  font-family: var(--font-reading);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: var(--poly-lb-ink-muted);
+}
+
+:root[data-luca-shell] .poly-lightbox__prompt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-control);
+  background: var(--poly-lb-ctrl);
+}
+
+:root[data-luca-shell] .poly-lightbox__prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root[data-luca-shell] .poly-lightbox__section-label {
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: var(--poly-lb-ink-faint);
+}
+
+:root[data-luca-shell] .poly-lightbox__copy-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--poly-lb-ink-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-instant) var(--motion-ease-give),
+    color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-lightbox__copy-prompt:hover {
+  background: var(--poly-lb-ctrl-hover);
+  color: var(--poly-lb-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__copy-prompt:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-lightbox__prompt-text {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.52;
+  letter-spacing: 0;
+  color: var(--poly-lb-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+:root[data-luca-shell] .poly-lightbox__meta-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .poly-lightbox__meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-ui);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+:root[data-luca-shell] .poly-lightbox__meta-row dt {
+  margin: 0;
+  flex: 0 0 auto;
+  color: var(--poly-lb-ink-faint);
+  font-weight: var(--w-regular);
+}
+
+:root[data-luca-shell] .poly-lightbox__meta-row dd {
+  margin: 0;
+  color: var(--poly-lb-ink);
+  font-weight: var(--w-regular);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ── Floating Edit capsule ──────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-lightbox__edit {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--r-pill);
+  background: var(--poly-lb-edit-bg);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow:
+    inset 0 0 0 0.5px var(--poly-lb-strip-ring),
+    0 14px 36px -10px rgb(0 0 0 / 0.44);
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-arrival),
+    transform var(--motion-duration-standard) var(--motion-ease-drawer);
+}
+
+:root[data-luca-shell] .poly-lightbox__edit[data-has-strip="true"] {
+  bottom: 78px;
+}
+
+@starting-style {
+  :root[data-luca-shell] .poly-lightbox__edit {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+:root[data-luca-shell] .poly-lightbox__edit-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--poly-lb-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+}
+
+:root[data-luca-shell] .poly-lightbox__edit-input::placeholder {
+  color: var(--poly-lb-ink-faint);
+}
+
+:root[data-luca-shell] .poly-lightbox__edit-submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--poly-lb-ctrl-active);
+  color: var(--poly-lb-ctrl-active-ink);
+  cursor: pointer;
+  transition:
+    opacity var(--motion-duration-instant) var(--motion-ease-give),
+    scale var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-lightbox__edit-submit:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+:root[data-luca-shell] .poly-lightbox__edit-submit:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+/* ── Apple Photos–style floating thumbnail filmstrip ────────────────────── */
+:root[data-luca-shell] .poly-lightbox__strip {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 28px);
+  padding: 6px;
+  border-radius: var(--r-card);
+  background: var(--poly-lb-strip-bg);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow:
+    inset 0 0 0 0.5px var(--poly-lb-strip-ring),
+    0 10px 28px -10px rgb(0 0 0 / 0.36);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:root[data-luca-shell] .poly-lightbox__strip::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-chip);
+  overflow: hidden;
+  background: var(--poly-media-plate);
+  opacity: 0.62;
+  cursor: pointer;
+  transition:
+    width var(--motion-duration-standard) var(--motion-ease-drawer),
+    margin var(--motion-duration-standard) var(--motion-ease-drawer),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb:hover {
+  opacity: 0.9;
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb[data-active="true"] {
+  width: 54px;
+  margin: 0 6px;
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--poly-lb-thumb-active);
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb:focus-visible {
+  outline: 2px solid hsl(var(--mn-act));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb img,
+:root[data-luca-shell] .poly-lightbox__thumb video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb-play {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding-left: 1px;
+  border-radius: var(--r-pill);
+  background: var(--poly-media-glass);
+  color: var(--poly-media-glass-ink);
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb-svg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 3px;
+  background: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-lightbox__thumb-svg > svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+@media (hover: none), (max-width: 767px) {
+  :root[data-luca-shell] .poly-media-tile__actions,
+  :root[data-luca-shell] .poly-img-card__actions {
+    display: none;
+  }
+}
+
+/* ── Phone sizing & 44×44px accessible touch targets ────────────────────── */
+@media (max-width: 767px) {
+
+  :root[data-luca-shell] .poly-media-icon-btn::after,
+  :root[data-luca-shell] .poly-video__btn::after,
+  :root[data-luca-shell] .poly-audio__play::after,
+  :root[data-luca-shell] .poly-audio__speed::after,
+  :root[data-luca-shell] .poly-audio__dl::after,
+  :root[data-luca-shell] .poly-lightbox__btn::after,
+  :root[data-luca-shell] .poly-lightbox__nav::after,
+  :root[data-luca-shell] .poly-lightbox__info-close::after,
+  :root[data-luca-shell] .poly-lightbox__edit-submit::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+
+  :root[data-luca-shell] .poly-lightbox__top {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__zoom-group,
+  :root[data-luca-shell] .poly-lightbox__btn-label,
+  :root[data-luca-shell] .poly-video__vol-wrap {
+    display: none;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__btn {
+    padding: 0;
+    width: 36px;
+    height: 36px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__stage {
+    padding: 8px 12px 24px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__nav {
+    width: 36px;
+    height: 36px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__nav--prev {
+    left: 10px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__nav--next {
+    right: 10px;
+  }
+
+  :root[data-luca-shell] .poly-lightbox__info {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    flex: none;
+    max-height: 68vh;
+    border-radius: var(--r-card) var(--r-card) 0 0;
+    box-shadow:
+      inset 0 0.5px 0 var(--poly-lb-strip-ring),
+      0 -16px 40px -12px rgb(0 0 0 / 0.45);
+    z-index: 6;
+  }
+
+  :root[data-luca-shell] .poly-video__bar {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    gap: 2px;
+    padding: 4px 6px;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-media-icon-btn,
+  :root[data-luca-shell] .poly-media-tile__img,
+  :root[data-luca-shell] .poly-media-tile__play,
+  :root[data-luca-shell] .poly-media-tile__actions,
+  :root[data-luca-shell] .poly-img-card__img,
+  :root[data-luca-shell] .poly-img-card__actions,
+  :root[data-luca-shell] .poly-img-prev img,
+  :root[data-luca-shell] .poly-durable-image__img,
+  :root[data-luca-shell] .poly-durable-image__meta,
+  :root[data-luca-shell] .poly-rich-img img,
+  :root[data-luca-shell] .svg-card,
+  :root[data-luca-shell] .poly-video__scrim,
+  :root[data-luca-shell] .poly-video__center-play,
+  :root[data-luca-shell] .poly-video__bar,
+  :root[data-luca-shell] .poly-video__btn,
+  :root[data-luca-shell] .poly-video__scrub-rail,
+  :root[data-luca-shell] .poly-video__scrub-thumb,
+  :root[data-luca-shell] .poly-video__vol-wrap,
+  :root[data-luca-shell] .poly-audio__play,
+  :root[data-luca-shell] .poly-audio__bar,
+  :root[data-luca-shell] .poly-audio__speed,
+  :root[data-luca-shell] .poly-audio__dl,
+  :root[data-luca-shell] .poly-gen-card__fill,
+  :root[data-luca-shell] .poly-gen-card__retry,
+  :root[data-luca-shell] .poly-lightbox,
+  :root[data-luca-shell] .poly-lightbox__btn,
+  :root[data-luca-shell] .poly-lightbox__media,
+  :root[data-luca-shell] .poly-lightbox__nav,
+  :root[data-luca-shell] .poly-lightbox__info,
+  :root[data-luca-shell] .poly-lightbox__edit,
+  :root[data-luca-shell] .poly-lightbox__thumb {
+    transition: none;
+    animation: none;
+  }
+
+  :root[data-luca-shell] .poly-gen-card__cloud--a,
+  :root[data-luca-shell] .poly-gen-card__cloud--b,
+  :root[data-luca-shell] .poly-gen-card__fill--indeterminate {
+    animation: none;
+  }
+
+  :root[data-luca-shell] .poly-gen-card__fill--indeterminate {
+    width: 100%;
+    opacity: 0.28;
+  }
+
+  :root[data-luca-shell] .poly-media-tile[data-loaded="true"]:hover .poly-media-tile__img,
+  :root[data-luca-shell] .poly-img-card[data-loaded="true"]:hover .poly-img-card__img {
+    transform: none;
+  }
+}

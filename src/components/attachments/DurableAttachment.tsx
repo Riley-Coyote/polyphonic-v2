@@ -16,7 +16,10 @@ import {
 import { refreshAttachment } from '@/lib/attachmentApi';
 import { inferAttachmentLanguage } from '@/lib/chatAttachments';
 import type { AttachmentDescriptor } from '@/types/attachments';
-import MediaLightbox from '@/components/messages/MediaLightbox';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import MediaLightbox, { type MediaLightboxItem } from '@/components/messages/MediaLightbox';
+import VideoPlayer from '@/components/messages/VideoPlayer';
+import AudioPlayer from '@/components/messages/AudioPlayer';
 import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 
 function formatSize(bytes: number) {
@@ -89,11 +92,28 @@ function PagedTextPreview({ text, marker }: { text: string; marker: 'Slide' | 'P
   );
 }
 
-export default function DurableAttachment({ initial }: { initial: AttachmentDescriptor }) {
+function readDurationHint(metadata?: Record<string, unknown>): number | undefined {
+  if (!metadata) return undefined;
+  const candidate = metadata.duration ?? metadata.durationSeconds ?? metadata.duration_seconds;
+  return typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0
+    ? candidate
+    : undefined;
+}
+
+export default function DurableAttachment({
+  initial,
+  onOpenImage,
+}: {
+  initial: AttachmentDescriptor;
+  onOpenImage?: () => void;
+}) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [attachment, setAttachment] = useState(initial);
   const [loading, setLoading] = useState(initial.status === 'ready' && !initial.preview?.url);
   const [error, setError] = useState<string | null>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxVideoTime, setLightboxVideoTime] = useState(0);
+  const [imageLoaded, setImageLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -121,20 +141,142 @@ export default function DurableAttachment({ initial }: { initial: AttachmentDesc
 
   const url = attachment.preview?.url;
   const downloadUrl = attachment.preview?.downloadUrl || url;
+  const durationHint = readDurationHint(attachment.metadata);
   const transcript = attachment.derivatives?.find((item) => item.kind === 'transcript');
   const summary = attachment.derivatives?.find((item) => item.kind === 'summary');
   const transcriptText = transcript?.text || '';
   const summaryText = summary?.text || '';
 
   if (attachment.kind === 'image' && url) {
+    if (isDesktopShell) {
+      const imageItems: MediaLightboxItem[] = [{
+        id: attachment.id,
+        kind: 'image',
+        src: url,
+        alt: attachment.name,
+        title: attachment.name,
+        filename: attachment.name,
+        sizeBytes: attachment.sizeBytes,
+        mimeType: attachment.mimeType,
+        width: typeof attachment.metadata?.width === 'number' ? attachment.metadata.width : undefined,
+        height: typeof attachment.metadata?.height === 'number' ? attachment.metadata.height : undefined,
+      }];
+      return (
+        <>
+          <button
+            type="button"
+            className="poly-durable-image"
+            data-loaded={imageLoaded ? 'true' : 'false'}
+            onClick={() => (onOpenImage ? onOpenImage() : setLightboxOpen(true))}
+            aria-label={`Open ${attachment.name}`}
+          >
+            {!imageLoaded && <span className="poly-durable-image__placeholder" aria-hidden="true" />}
+            <img
+              className="poly-durable-image__img"
+              src={url}
+              alt={attachment.name}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setImageLoaded(true)}
+              onError={() => void refresh()}
+            />
+            <span className="poly-durable-image__meta">
+              {attachment.name} · {formatSize(attachment.sizeBytes)}
+            </span>
+          </button>
+          {!onOpenImage && (
+            <MediaLightbox
+              open={lightboxOpen}
+              onClose={() => setLightboxOpen(false)}
+              src={url}
+              alt={attachment.name}
+              filename={attachment.name}
+              items={imageItems}
+            />
+          )}
+        </>
+      );
+    }
     return (
       <>
-        <button type="button" className="durable-attachment-image-button" onClick={() => setLightboxOpen(true)} aria-label={`Open ${attachment.name}`}>
+        <button type="button" className="durable-attachment-image-button" onClick={() => (onOpenImage ? onOpenImage() : setLightboxOpen(true))} aria-label={`Open ${attachment.name}`}>
           <img className="durable-attachment-image" src={url} alt={attachment.name} onError={() => void refresh()} />
           <span className="durable-attachment-image-meta">{attachment.name} · {formatSize(attachment.sizeBytes)}</span>
         </button>
-        <MediaLightbox open={lightboxOpen} onClose={() => setLightboxOpen(false)} src={url} alt={attachment.name} filename={attachment.name} />
+        {!onOpenImage && (
+          <MediaLightbox open={lightboxOpen} onClose={() => setLightboxOpen(false)} src={url} alt={attachment.name} filename={attachment.name} />
+        )}
       </>
+    );
+  }
+
+  if (isDesktopShell && url && (attachment.kind === 'video' || attachment.kind === 'audio')) {
+    const videoItems: MediaLightboxItem[] = attachment.kind === 'video'
+      ? [{
+          id: attachment.id,
+          kind: 'video',
+          src: url,
+          poster: attachment.preview?.thumbnailUrl,
+          alt: attachment.name,
+          title: attachment.name,
+          filename: attachment.name,
+          sizeBytes: attachment.sizeBytes,
+          mimeType: attachment.mimeType,
+          durationHint,
+        }]
+      : [];
+
+    return (
+      <section
+        className="poly-durable-media"
+        data-kind={attachment.kind}
+        data-status={attachment.status}
+      >
+        {attachment.kind === 'video' ? (
+          <>
+            <VideoPlayer
+              src={url}
+              poster={attachment.preview?.thumbnailUrl}
+              title={attachment.name}
+              durationHint={durationHint}
+              downloadName={attachment.name}
+              onExpand={(time) => {
+                setLightboxVideoTime(time);
+                setLightboxOpen(true);
+              }}
+              onError={() => void refresh()}
+            />
+            <MediaLightbox
+              open={lightboxOpen}
+              onClose={() => setLightboxOpen(false)}
+              items={videoItems}
+              initialIndex={0}
+              initialTime={lightboxVideoTime}
+            />
+          </>
+        ) : (
+          <AudioPlayer
+            src={url}
+            title={attachment.name}
+            subtitle={formatSize(attachment.sizeBytes)}
+            durationHint={durationHint}
+            downloadName={attachment.name}
+            seed={attachment.id}
+            onError={() => void refresh()}
+          />
+        )}
+
+        {(error || attachment.error) && (
+          <p className="durable-attachment-error" role="alert">{error || attachment.error}</p>
+        )}
+        {summaryText && <div className="durable-media-summary"><span>Scene summary</span><p>{summaryText}</p></div>}
+        {transcriptText && (
+          <details className="durable-attachment-details">
+            <summary>Transcript <ChevronDown aria-hidden="true" /></summary>
+            <pre className="durable-text-preview">{transcriptText}</pre>
+          </details>
+        )}
+      </section>
     );
   }
 

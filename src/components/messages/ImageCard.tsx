@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Maximize2, Download } from 'lucide-react';
-import MediaLightbox from './MediaLightbox';
+import { useMemo, useState } from 'react';
+import { Maximize2, Download, ImageOff } from 'lucide-react';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import MediaLightbox, { type MediaLightboxItem } from './MediaLightbox';
 
 interface Props {
   src?: string;
@@ -10,6 +11,13 @@ interface Props {
   storagePath?: string;
   /** Revised prompt returned by the model — shown as caption tooltip. */
   revisedPrompt?: string;
+  /** Optional external lightbox handler when hosted inside a parent collection. */
+  onOpen?: () => void;
+}
+
+function formatAgentName(agent: Props['agent']): string | undefined {
+  if (!agent) return undefined;
+  return agent.charAt(0).toUpperCase() + agent.slice(1);
 }
 
 /**
@@ -17,18 +25,49 @@ interface Props {
  * with quick download. Replaces ImagePreview for `generate_image`/`edit_image`
  * tool results so users get expand + download + edit-with-prompt UX.
  */
-export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt }: Props) {
+export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt, onOpen }: Props) {
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
 
+  const lightboxItems = useMemo<MediaLightboxItem[]>(() => {
+    if (!src) return [];
+    return [{
+      kind: 'image',
+      src,
+      alt,
+      title: alt || 'Generated image',
+      filename: alt,
+      revisedPrompt,
+      agentName: formatAgentName(agent),
+      storagePath,
+    }];
+  }, [src, alt, revisedPrompt, agent, storagePath]);
+
   if (!src || errored) {
+    if (isDesktopShell) {
+      return (
+        <div className="poly-img-card poly-img-card--empty" data-agent={agent}>
+          <ImageOff size={18} strokeWidth={1.6} aria-hidden="true" />
+          <span className="poly-img-card__empty-label">{alt || 'Image unavailable'}</span>
+        </div>
+      );
+    }
     return (
       <div className="img-card img-card-empty" data-agent={agent}>
         <span className="img-prev-placeholder">{alt || 'image unavailable'}</span>
       </div>
     );
   }
+
+  const handleOpen = () => {
+    if (onOpen) {
+      onOpen();
+      return;
+    }
+    setOpen(true);
+  };
 
   const handleQuickDownload = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -55,13 +94,75 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt 
     } catch { /* no-op */ }
   };
 
+  if (isDesktopShell) {
+    return (
+      <>
+        <div
+          className="poly-img-card"
+          data-agent={agent}
+          data-loaded={loaded ? 'true' : 'false'}
+        >
+          <button
+            type="button"
+            className="poly-img-card__trigger"
+            onClick={handleOpen}
+            aria-label={`Open ${alt || 'image'} in fullscreen`}
+            title={revisedPrompt || alt || 'View image'}
+          >
+            {!loaded && <span className="poly-img-card__placeholder" aria-hidden="true" />}
+            <img
+              src={src}
+              alt={alt || ''}
+              className="poly-img-card__img"
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setLoaded(true)}
+              onError={() => setErrored(true)}
+            />
+          </button>
+          <div className="poly-img-card__actions">
+            <button
+              type="button"
+              className="poly-media-icon-btn"
+              onClick={handleQuickDownload}
+              aria-label={`Download ${alt || 'image'}`}
+              title="Download"
+            >
+              <Download size={13} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="poly-media-icon-btn"
+              onClick={handleOpen}
+              aria-label={`Expand ${alt || 'image'}`}
+              title="Expand"
+            >
+              <Maximize2 size={13} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        {!onOpen && (
+          <MediaLightbox
+            open={open}
+            onClose={() => setOpen(false)}
+            src={src}
+            alt={alt}
+            filename={alt}
+            items={lightboxItems}
+            onEditWithPrompt={storagePath ? onEditWithPrompt : undefined}
+          />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <button
         type="button"
         className="img-card"
         data-agent={agent}
-        onClick={() => setOpen(true)}
+        onClick={handleOpen}
         aria-label={`Open ${alt || 'image'} in fullscreen`}
         title={revisedPrompt || alt || 'View image'}
       >
@@ -80,14 +181,16 @@ export default function ImageCard({ src, alt, agent, storagePath, revisedPrompt 
           <span className="img-card-chip" onClick={handleQuickDownload} role="button"><Download size={12} /> save</span>
         </div>
       </button>
-      <MediaLightbox
-        open={open}
-        onClose={() => setOpen(false)}
-        src={src}
-        alt={alt}
-        filename={alt}
-        onEditWithPrompt={storagePath ? onEditWithPrompt : undefined}
-      />
+      {!onOpen && (
+        <MediaLightbox
+          open={open}
+          onClose={() => setOpen(false)}
+          src={src}
+          alt={alt}
+          filename={alt}
+          onEditWithPrompt={storagePath ? onEditWithPrompt : undefined}
+        />
+      )}
     </>
   );
 }

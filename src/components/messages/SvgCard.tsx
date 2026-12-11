@@ -29,18 +29,18 @@ export default function SvgCard({ source, title, onOpenCanvas }: Props) {
       <div className="svg-card-toolbar" onClick={stop}>
         <span className="svg-card-label">{title || 'SVG'}</span>
         <div className="svg-card-actions">
-          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setView('preview'); }} aria-pressed={view === 'preview'} title="Preview">
-            <Eye size={11} />
+          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setView('preview'); }} aria-pressed={view === 'preview'} aria-label="Preview SVG" title="Preview">
+            <Eye size={12} aria-hidden="true" />
           </button>
-          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setView('code'); }} aria-pressed={view === 'code'} title="View source">
-            <Code2 size={11} />
+          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setView('code'); }} aria-pressed={view === 'code'} aria-label="View SVG source" title="View source">
+            <Code2 size={12} aria-hidden="true" />
           </button>
-          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setOpen(true); }} title="Expand">
-            <Maximize2 size={11} />
+          <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); setOpen(true); }} aria-label="Expand SVG" title="Expand">
+            <Maximize2 size={12} aria-hidden="true" />
           </button>
           {onOpenCanvas && (
-            <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); onOpenCanvas(); }} title="Open in canvas">
-              <ExternalLink size={11} />
+            <button type="button" className="code-icon-btn" onClick={(e) => { stop(e); onOpenCanvas(); }} aria-label="Open SVG in canvas" title="Open in canvas">
+              <ExternalLink size={12} aria-hidden="true" />
             </button>
           )}
         </div>

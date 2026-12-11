@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
+import MediaLightbox from '@/components/messages/MediaLightbox';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isPromotableFence } from '@/lib/streamingArtifacts';
 import {
   attachInkLight,
@@ -116,6 +118,44 @@ function preserveInkSchemeForGuard(url: string, key: string): string {
   return defaultUrlTransform(url);
 }
 
+function RichInlineImage({ src, alt }: { src: string; alt: string }) {
+  const [open, setOpen] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(false);
+  const [errored, setErrored] = React.useState(false);
+
+  if (errored) {
+    return <div className="chat-image poly-rich-img-fallback">{alt || 'Image unavailable'}</div>;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="poly-rich-img"
+        data-loaded={loaded ? 'true' : 'false'}
+        onClick={() => setOpen(true)}
+        aria-label={alt ? `Open ${alt} in fullscreen` : 'Open image in fullscreen'}
+      >
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setErrored(true)}
+        />
+      </button>
+      <MediaLightbox
+        open={open}
+        onClose={() => setOpen(false)}
+        src={src}
+        alt={alt}
+        filename={alt || undefined}
+      />
+    </>
+  );
+}
+
 function RichBody({
   source,
   className,
@@ -130,6 +170,7 @@ function RichBody({
   streamEffectAttribute,
 }: RichBodyProps) {
   const navigate = useNavigate();
+  const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const assignRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -252,6 +293,9 @@ function RichBody({
           img({ src, alt }) {
             if (!src) {
               return <div className="chat-image">{alt || 'image'}</div>;
+            }
+            if (isDesktopShell) {
+              return <RichInlineImage src={src} alt={alt ?? ''} />;
             }
             return (
               <img

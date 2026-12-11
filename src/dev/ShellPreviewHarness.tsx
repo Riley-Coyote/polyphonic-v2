@@ -2,6 +2,7 @@ import '@/styles/shell-frame.css';
 import '@/styles/shell-chat.css';
 import '@/styles/shell-places.css';
 import '@/styles/shell-drawers.css';
+import '@/styles/shell-media.css';
 import '@/styles/shell-motion.css';
 import {
   useCallback,
@@ -18,6 +19,7 @@ import {
   Activity,
   Archive,
   ArrowUp,
+  AtSign,
   Bot,
   CalendarClock,
   Check,
@@ -25,6 +27,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Command,
   Copy,
   Cpu,
   Download,
@@ -142,11 +145,206 @@ import type { ReasoningEffort } from '@/lib/chatRuntime';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { RailFold } from '@/components/shell/rails/RailFold';
 import { SegTrack } from '@/components/ui/luca/SegTrack';
+import {
+  buildPaletteEntries,
+  ComposerTokenPalette,
+  ComposerTokenTray,
+  paletteOptionId,
+} from '@/components/composer/ComposerTokenPalette';
+import {
+  detectComposerTrigger,
+  replaceTriggerRange,
+  type ComposerAttachedToken,
+  type ComposerContextItem,
+  type ComposerMentionAgent,
+  type ComposerSkillItem,
+  type ComposerSlashCommand,
+} from '@/lib/composerTokens';
+import AttachmentChip from '@/components/attachments/AttachmentChip';
+import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverlay';
+import type { Attachment } from '@/stores/attachmentStore';
+import MediaGalleryGrid from '@/components/messages/MediaGalleryGrid';
+import MediaGeneratingCard from '@/components/messages/MediaGeneratingCard';
+import MediaLightbox, { type MediaLightboxItem } from '@/components/messages/MediaLightbox';
+import VideoPlayer from '@/components/messages/VideoPlayer';
+import AudioPlayer from '@/components/messages/AudioPlayer';
+import coastDawnUrl from '@/dev/preview-assets/coast-dawn.jpg';
+import sunlitLinenUrl from '@/dev/preview-assets/sunlit-linen.jpg';
+import oceanRipplesUrl from '@/dev/preview-assets/ocean-ripples.jpg';
+import fogPavilionUrl from '@/dev/preview-assets/fog-pavilion.jpg';
+import tideLightPosterUrl from '@/dev/preview-assets/tide-light-poster.jpg';
+import tideLightVideoUrl from '@/dev/preview-assets/tide-light-loop.mp4';
+import fieldNoteAudioUrl from '@/dev/preview-assets/field-note-audio.m4a';
+
+const PREVIEW_SKILLS: readonly ComposerSkillItem[] = [
+  {
+    id: 'editorial-tighten',
+    name: 'Editorial tighten',
+    description: 'Cut filler and sharpen rhythm without changing your voice',
+    triggerKeywords: ['edit', 'prose', 'trim', 'concise'],
+  },
+  {
+    id: 'primary-sources',
+    name: 'Primary source check',
+    description: 'Trace claims back to original papers and mark gaps plainly',
+    triggerKeywords: ['cite', 'verify', 'research', 'facts'],
+  },
+  {
+    id: 'coastal-sketch',
+    name: 'Coastal sketch notes',
+    description: 'Restrained graphite and muted slate framing for visual studies',
+    triggerKeywords: ['art', 'draw', 'image', 'palette'],
+  },
+  {
+    id: 'morning-brief',
+    name: 'Morning briefing',
+    description: 'One calm summary of open questions and unfinished threads',
+    triggerKeywords: ['daily', 'recap', 'summary'],
+  },
+];
+
+const PREVIEW_MENTION_AGENTS: readonly ComposerMentionAgent[] = [
+  { id: 'luca', name: 'Luca', role: 'Resident', model: 'Claude Opus 4.7', working: true },
+  { id: 'anima', name: 'Anima', role: 'Resident', model: 'Claude Sonnet 4.6', working: true },
+  { id: 'atlas', name: 'Atlas', role: 'Resident', model: 'GPT-5.4' },
+  { id: 'heron', name: 'Heron', role: 'Resident', model: 'Gemini 3.1 Pro' },
+];
+
+const PREVIEW_CONTEXT_ITEMS: readonly ComposerContextItem[] = [
+  { id: 'proj-field', kind: 'project', label: 'Field notes', meta: 'Project · 3 chats' },
+  { id: 'proj-tidepool', kind: 'project', label: 'Tidepool', meta: 'Project' },
+  { id: 'thr-ink', kind: 'thread', label: 'Living ink study', meta: 'Chat · today' },
+  { id: 'file-essay', kind: 'file', label: 'week-49-notes.pdf', meta: 'PDF · 1.8 MB' },
+];
+
+const PREVIEW_MEDIA_ITEMS: MediaLightboxItem[] = [
+  {
+    id: 'm-coast',
+    kind: 'image',
+    src: coastDawnUrl,
+    title: 'Basalt tide pools at dawn',
+    alt: 'Misty Pacific basalt tide pools reflecting an overcast dawn sky',
+    filename: 'basalt-tide-pools-dawn',
+    width: 1280,
+    height: 960,
+    sizeBytes: 347_000,
+    mimeType: 'image/jpeg',
+    createdAt: 'Today, 8:42 AM',
+    agentName: 'Luca',
+    storagePath: 'preview/coast-dawn.jpg',
+    revisedPrompt:
+      'Quiet misty Pacific basalt tide pools at early blue-grey dawn, glass-still shallow water reflecting an overcast pearl sky, dark wet volcanic stone on medium-format film.',
+  },
+  {
+    id: 'm-linen',
+    kind: 'image',
+    src: sunlitLinenUrl,
+    title: 'Afternoon light on linen',
+    alt: 'Warm afternoon window light slanting across unbleached linen paper and a matte stoneware vessel',
+    filename: 'afternoon-light-linen',
+    width: 960,
+    height: 1280,
+    sizeBytes: 257_000,
+    mimeType: 'image/jpeg',
+    createdAt: 'Today, 8:46 AM',
+    agentName: 'Anima',
+    storagePath: 'preview/sunlit-linen.jpg',
+    revisedPrompt:
+      'Late-afternoon architectural sunlight slanting diagonally across deckle-edge linen paper and a single matte off-white stoneware vessel.',
+  },
+  {
+    id: 'm-ripples',
+    kind: 'image',
+    src: oceanRipplesUrl,
+    title: 'Twilight surface ripples',
+    alt: 'Overhead monochrome close-up of calm charcoal ocean ripples catching soft light',
+    filename: 'twilight-surface-ripples',
+    width: 1280,
+    height: 960,
+    sizeBytes: 245_000,
+    mimeType: 'image/jpeg',
+    createdAt: 'Today, 8:46 AM',
+    agentName: 'Anima',
+    storagePath: 'preview/ocean-ripples.jpg',
+    revisedPrompt:
+      'Overhead silver-gelatin photograph of deep charcoal ocean surface ripples catching low twilight sheen, restrained grain.',
+  },
+  {
+    id: 'm-pavilion',
+    kind: 'image',
+    src: fogPavilionUrl,
+    title: 'Cedar pavilion in silver fog',
+    alt: 'Minimalist charred-cedar coastal pavilion edge fading into morning fog above smooth sand',
+    filename: 'cedar-pavilion-fog',
+    width: 1280,
+    height: 720,
+    sizeBytes: 198_000,
+    mimeType: 'image/jpeg',
+    createdAt: 'Today, 8:47 AM',
+    agentName: 'Luca',
+    storagePath: 'preview/fog-pavilion.jpg',
+    revisedPrompt:
+      'Dark charred-cedar coastal pavilion edge above smooth pale sand dissolving into cool silver morning fog, clean architectural lines.',
+  },
+  {
+    id: 'm-video',
+    kind: 'video',
+    src: tideLightVideoUrl,
+    poster: tideLightPosterUrl,
+    title: 'Morning fog study (motion)',
+    alt: 'Slow drift across the coastal cedar pavilion in morning mist',
+    filename: 'morning-fog-study',
+    width: 960,
+    height: 540,
+    sizeBytes: 217_000,
+    mimeType: 'video/mp4',
+    createdAt: 'Today, 8:51 AM',
+    agentName: 'Luca',
+    durationHint: 8,
+  },
+];
+
+const INITIAL_SAMPLE_TOKENS: ComposerAttachedToken[] = [
+  { id: 'command:image', kind: 'command', label: 'Generate image', value: 'Generate image' },
+  { id: 'skill:editorial-tighten', kind: 'skill', label: 'Editorial tighten', value: 'Editorial tighten' },
+  { id: 'agent:anima', kind: 'agent', label: 'Anima', value: 'Anima', agentId: 'anima' },
+  { id: 'context:project:proj-field', kind: 'context', label: 'Field notes', value: 'Field notes' },
+];
+
+const INITIAL_SAMPLE_ATTACHMENTS: Attachment[] = [
+  {
+    id: 'att-prev-1',
+    name: 'coast-dawn.jpg',
+    size: 347_000,
+    mime: 'image/jpeg',
+    status: 'ready',
+    url: coastDawnUrl,
+    progress: 100,
+  },
+  {
+    id: 'att-prev-2',
+    name: 'sunlit-linen.jpg',
+    size: 257_000,
+    mime: 'image/jpeg',
+    status: 'uploading',
+    url: sunlitLinenUrl,
+    progress: 64,
+  },
+  {
+    id: 'att-prev-3',
+    name: 'week-49-notes.pdf',
+    size: 1_840_000,
+    mime: 'application/pdf',
+    status: 'ready',
+    progress: 100,
+  },
+];
 
 type PreviewScreen =
   | 'chat-empty'
   | 'chat-living-ink'
   | 'chat-active'
+  | 'chat-media'
   | 'chat-split'
   | 'mnemos-glance'
   | 'mnemos-memories'
@@ -175,12 +373,14 @@ const SCREEN_ALIASES: Record<string, PreviewScreen> = {
   'agents': 'agents-roster',
   'chat': 'chat-empty',
   'living-ink': 'chat-living-ink',
+  'media': 'chat-media',
 };
 
 const VALID_SCREENS: readonly PreviewScreen[] = [
   'chat-empty',
   'chat-living-ink',
   'chat-active',
+  'chat-media',
   'chat-split',
   'mnemos-glance',
   'mnemos-memories',
@@ -244,6 +444,7 @@ function placeOf(screen: PreviewScreen): PlaceKey {
     screen === 'chat-empty' ||
     screen === 'chat-living-ink' ||
     screen === 'chat-active' ||
+    screen === 'chat-media' ||
     screen === 'chat-split' ||
     screen === 'classic-chat'
   ) {
@@ -491,7 +692,35 @@ export default function ShellPreviewHarness() {
     if (!isMobile) return;
     setRailOpen(mobileDrawerOpen);
   }, [isMobile, mobileDrawerOpen]);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => {
+    const pal = initialParams.get('palette');
+    if (pal === 'slash') return '/';
+    if (pal === 'mention') return '@';
+    return '';
+  });
+  const [draftCaret, setDraftCaret] = useState(() => {
+    const pal = initialParams.get('palette');
+    return pal === 'slash' || pal === 'mention' ? 1 : 0;
+  });
+  const [paletteDismissedAt, setPaletteDismissedAt] = useState<number | null>(null);
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [attachedTokens, setAttachedTokens] = useState<ComposerAttachedToken[]>(() =>
+    initialParams.get('tokens') === 'sample' ? INITIAL_SAMPLE_TOKENS : [],
+  );
+  const [sampleAttachments, setSampleAttachments] = useState<Attachment[]>(() =>
+    initialParams.get('attachments') === 'sample' ? INITIAL_SAMPLE_ATTACHMENTS : [],
+  );
+  const [showDropOverlay, setShowDropOverlay] = useState(() => initialParams.get('drop') === 'open');
+  const [standaloneLightbox, setStandaloneLightbox] = useState<{ index: number; time: number } | null>(() => {
+    const raw = initialParams.get('lightbox');
+    if (raw === null) return null;
+    const parsed = raw === 'open' ? 0 : Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return null;
+    return { index: Math.max(0, Math.min(PREVIEW_MEDIA_ITEMS.length - 1, parsed)), time: 0 };
+  });
+  const [lightboxInitialInfo] = useState(() => initialParams.get('info') === 'open');
+  const [lightboxInitialEdit] = useState(() => initialParams.get('edit') === 'open');
+  const [genCardStatus, setGenCardStatus] = useState<'generating' | 'error'>('generating');
   const [splitLeftDraft, setSplitLeftDraft] = useState('');
   const [splitRightDraft, setSplitRightDraft] = useState('');
   const [lucaOpen, setLucaOpen] = useState(true);
@@ -782,6 +1011,7 @@ export default function ShellPreviewHarness() {
     sendLabel,
     onSubmit,
     includeObserverWell = false,
+    enableTokens = false,
     textareaRef,
     menuOpen,
     setMenuOpen,
@@ -794,15 +1024,155 @@ export default function ShellPreviewHarness() {
     sendLabel: string;
     onSubmit?: (text: string) => void;
     includeObserverWell?: boolean;
+    enableTokens?: boolean;
     textareaRef: RefObject<HTMLTextAreaElement | null>;
     menuOpen: boolean;
     setMenuOpen: (open: boolean) => void;
     agentLabel?: string;
   }) => {
     const wellActive = includeObserverWell && observerWellOpen;
+    const rawTrigger = enableTokens && !wellActive ? detectComposerTrigger(value, draftCaret) : null;
+    const activeTrigger = rawTrigger && paletteDismissedAt !== rawTrigger.start ? rawTrigger : null;
+    const hasThread = screen !== 'chat-empty';
+    const paletteEntries = activeTrigger
+      ? buildPaletteEntries({
+          kind: activeTrigger.kind,
+          query: activeTrigger.query,
+          skills: PREVIEW_SKILLS,
+          agents: PREVIEW_MENTION_AGENTS,
+          contextItems: PREVIEW_CONTEXT_ITEMS,
+          hasTokens: attachedTokens.length > 0,
+          hasThread,
+        })
+      : [];
+    const safePaletteIndex =
+      paletteEntries.length > 0 ? Math.min(paletteIndex, paletteEntries.length - 1) : 0;
+    const listboxId = 'preview-composer-palette';
+
+    const applyTextAndCaret = (nextValue: string, nextCaret: number) => {
+      onChange(nextValue);
+      setDraftCaret(nextCaret);
+      setPaletteDismissedAt(null);
+      setPaletteIndex(0);
+      window.requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(nextCaret, nextCaret);
+        resizeTextarea(el);
+      });
+    };
+
+    const insertTriggerGlyph = (glyph: '/' | '@') => {
+      setMenuOpen(false);
+      const pos = Math.min(draftCaret, value.length);
+      const needsSpace = pos > 0 && !/\s/.test(value[pos - 1]);
+      const insertion = `${needsSpace ? ' ' : ''}${glyph}`;
+      const next = `${value.slice(0, pos)}${insertion}${value.slice(pos)}`;
+      applyTextAndCaret(next, pos + insertion.length);
+    };
+
+    const addUniqueToken = (token: ComposerAttachedToken) => {
+      setAttachedTokens((prev) => (prev.some((t) => t.id === token.id) ? prev : [...prev, token]));
+    };
+
+    const handlePickCommand = (cmd: ComposerSlashCommand) => {
+      const stripped = activeTrigger ? replaceTriggerRange(value, activeTrigger, '') : { value, caret: value.length };
+      if (cmd.mode === 'action') {
+        applyTextAndCaret(stripped.value, stripped.caret);
+        if (cmd.id === 'observer') toggleObserverWell();
+        else if (cmd.id === 'details' && hasThread) setDrawerAndUrl('details');
+        else if (cmd.id === 'split') setScreenAndUrl(screen === 'chat-split' ? 'chat-active' : 'chat-split');
+        else if (cmd.id === 'new') setScreenAndUrl('chat-empty');
+        else if (cmd.id === 'clear') setAttachedTokens([]);
+        return;
+      }
+      if (cmd.mode === 'prefill') {
+        const replaced = activeTrigger
+          ? replaceTriggerRange(value, activeTrigger, cmd.prefill ?? '')
+          : { value: cmd.prefill ?? '', caret: (cmd.prefill ?? '').length };
+        applyTextAndCaret(replaced.value, replaced.caret);
+        return;
+      }
+      applyTextAndCaret(stripped.value, stripped.caret);
+      const labelMap: Record<string, string> = {
+        image: 'Generate image',
+        edit: 'Edit image',
+        video: 'Create video',
+        search: 'Web search',
+      };
+      addUniqueToken({
+        id: `command:${cmd.id}`,
+        kind: 'command',
+        label: labelMap[cmd.id] ?? cmd.label,
+        value: labelMap[cmd.id] ?? cmd.label,
+      });
+    };
+
+    const handlePickSkill = (skill: ComposerSkillItem) => {
+      const stripped = activeTrigger ? replaceTriggerRange(value, activeTrigger, '') : { value, caret: value.length };
+      applyTextAndCaret(stripped.value, stripped.caret);
+      addUniqueToken({ id: `skill:${skill.id}`, kind: 'skill', label: skill.name, value: skill.name });
+    };
+
+    const handlePickAgent = (agent: ComposerMentionAgent) => {
+      const replaced = activeTrigger
+        ? replaceTriggerRange(value, activeTrigger, `@${agent.name} `)
+        : { value: `${value}@${agent.name} `, caret: value.length + agent.name.length + 2 };
+      applyTextAndCaret(replaced.value, replaced.caret);
+      addUniqueToken({ id: `agent:${agent.id}`, kind: 'agent', label: agent.name, value: agent.name, agentId: agent.id });
+    };
+
+    const handlePickContext = (item: ComposerContextItem) => {
+      const stripped = activeTrigger ? replaceTriggerRange(value, activeTrigger, '') : { value, caret: value.length };
+      applyTextAndCaret(stripped.value, stripped.caret);
+      addUniqueToken({
+        id: `context:${item.kind}:${item.id}`,
+        kind: 'context',
+        label: item.label,
+        value: item.label,
+      });
+    };
+
     return (
       <>
+        {activeTrigger ? (
+          <ComposerTokenPalette
+            open
+            kind={activeTrigger.kind}
+            query={activeTrigger.query}
+            skills={PREVIEW_SKILLS}
+            agents={PREVIEW_MENTION_AGENTS}
+            contextItems={PREVIEW_CONTEXT_ITEMS}
+            hasTokens={attachedTokens.length > 0}
+            hasThread={hasThread}
+            highlightedIndex={safePaletteIndex}
+            onHighlightChange={setPaletteIndex}
+            onSelectCommand={handlePickCommand}
+            onSelectSkill={handlePickSkill}
+            onSelectAgent={handlePickAgent}
+            onSelectContext={handlePickContext}
+            listboxId={listboxId}
+          />
+        ) : null}
+        {enableTokens && !wellActive && sampleAttachments.length > 0 ? (
+          <div className="att-chips-row">
+            {sampleAttachments.map((att) => (
+              <AttachmentChip
+                key={att.id}
+                attachment={att}
+                onRemove={() => setSampleAttachments((prev) => prev.filter((item) => item.id !== att.id))}
+              />
+            ))}
+          </div>
+        ) : null}
         {includeObserverWell ? renderPreviewObserverWell() : null}
+        {enableTokens && !wellActive && attachedTokens.length > 0 ? (
+          <ComposerTokenTray
+            tokens={attachedTokens}
+            onRemove={(id) => setAttachedTokens((prev) => prev.filter((token) => token.id !== id))}
+          />
+        ) : null}
         <div
           className="cmp-pill"
           data-has-leading="true"
@@ -837,19 +1207,42 @@ export default function ShellPreviewHarness() {
                 align="start"
                 sideOffset={10}
                 className="poly-cmp-menu"
-                style={{ width: 236, padding: 6 }}
+                style={{ width: 244, padding: 6 }}
               >
                 <button
                   type="button"
                   className="poly-cmp-menu__item"
                   onClick={() => {
                     setMenuOpen(false);
-                    announce('Attachments are available in a signed-in conversation');
+                    setSampleAttachments((prev) => (prev.length > 0 ? prev : INITIAL_SAMPLE_ATTACHMENTS));
+                    announce('Sample attachments added to preview composer');
                   }}
                 >
                   <Paperclip size={14} strokeWidth={1.7} aria-hidden="true" />
                   <span>Attach file</span>
                 </button>
+                {enableTokens ? (
+                  <>
+                    <button
+                      type="button"
+                      className="poly-cmp-menu__item"
+                      onClick={() => insertTriggerGlyph('/')}
+                    >
+                      <Command size={14} strokeWidth={1.7} aria-hidden="true" />
+                      <span>Commands & skills</span>
+                      <span style={{ marginLeft: 'auto', fontSize: 'var(--text-meta)', color: 'hsl(var(--mn-ink-faint))' }}>/</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-cmp-menu__item"
+                      onClick={() => insertTriggerGlyph('@')}
+                    >
+                      <AtSign size={14} strokeWidth={1.7} aria-hidden="true" />
+                      <span>Mention agent or project</span>
+                      <span style={{ marginLeft: 'auto', fontSize: 'var(--text-meta)', color: 'hsl(var(--mn-ink-faint))' }}>@</span>
+                    </button>
+                  </>
+                ) : null}
                 {includeObserverWell ? (
                   <button
                     type="button"
@@ -900,12 +1293,78 @@ export default function ShellPreviewHarness() {
             rows={1}
             className="cmp-input"
             aria-label={ariaLabel}
+            aria-controls={activeTrigger ? listboxId : undefined}
+            aria-expanded={activeTrigger ? true : undefined}
+            aria-activedescendant={
+              activeTrigger && paletteEntries.length > 0 ? paletteOptionId(listboxId, safePaletteIndex) : undefined
+            }
             value={value}
             onChange={(e) => {
-              onChange(e.target.value);
+              const nextVal = e.target.value;
+              onChange(nextVal);
+              if (enableTokens) {
+                setDraftCaret(e.currentTarget.selectionStart ?? nextVal.length);
+                setPaletteDismissedAt(null);
+                setPaletteIndex(0);
+              }
               resizeTextarea(e.currentTarget);
             }}
+            onSelect={(e) => {
+              if (enableTokens) {
+                setDraftCaret(e.currentTarget.selectionStart ?? value.length);
+              }
+            }}
             onKeyDown={(e) => {
+              if (activeTrigger) {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setPaletteDismissedAt(activeTrigger.start);
+                  return;
+                }
+                if (paletteEntries.length > 0) {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setPaletteIndex((safePaletteIndex + 1) % paletteEntries.length);
+                    return;
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setPaletteIndex((safePaletteIndex - 1 + paletteEntries.length) % paletteEntries.length);
+                    return;
+                  }
+                  if (e.key === 'Home') {
+                    e.preventDefault();
+                    setPaletteIndex(0);
+                    return;
+                  }
+                  if (e.key === 'End') {
+                    e.preventDefault();
+                    setPaletteIndex(paletteEntries.length - 1);
+                    return;
+                  }
+                  if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault();
+                    const picked = paletteEntries[safePaletteIndex];
+                    if (picked.type === 'command') handlePickCommand(picked.command);
+                    else if (picked.type === 'skill') handlePickSkill(picked.skill);
+                    else if (picked.type === 'agent') handlePickAgent(picked.agent);
+                    else handlePickContext(picked.item);
+                    return;
+                  }
+                }
+              }
+              if (
+                enableTokens &&
+                !wellActive &&
+                e.key === 'Backspace' &&
+                attachedTokens.length > 0 &&
+                (e.currentTarget.selectionStart ?? 0) === 0 &&
+                (e.currentTarget.selectionEnd ?? 0) === 0
+              ) {
+                e.preventDefault();
+                setAttachedTokens((prev) => prev.slice(0, -1));
+                return;
+              }
               if (e.key === 'Escape' && wellActive) {
                 e.preventDefault();
                 toggleObserverWell();
@@ -916,6 +1375,10 @@ export default function ShellPreviewHarness() {
                 if (value.trim()) {
                   onSubmit?.(value);
                   onChange('');
+                  if (enableTokens) {
+                    setDraftCaret(0);
+                    setAttachedTokens([]);
+                  }
                   window.requestAnimationFrame(() => resizeTextarea(textareaRef.current));
                 }
               }
@@ -951,6 +1414,10 @@ export default function ShellPreviewHarness() {
               if (!value.trim()) return;
               onSubmit?.(value);
               onChange('');
+              if (enableTokens) {
+                setDraftCaret(0);
+                setAttachedTokens([]);
+              }
               window.requestAnimationFrame(() => resizeTextarea(textareaRef.current));
             }}
           >
@@ -1158,6 +1625,7 @@ export default function ShellPreviewHarness() {
     screen === 'chat-empty' ||
     screen === 'chat-living-ink' ||
     screen === 'chat-active' ||
+    screen === 'chat-media' ||
     screen === 'chat-split';
   const cardLeft = 44 + (railOpen ? 220 : 0);
 
@@ -1166,6 +1634,7 @@ export default function ShellPreviewHarness() {
       case 'chat-empty': return { title: 'Luca', picker: true };
       case 'chat-living-ink': return { title: 'Living ink study' };
       case 'chat-active': return { title: previewThreadTitle };
+      case 'chat-media': return { title: 'Coastal photo studies' };
       case 'chat-split':
         return focusedPane === 'secondary'
           ? { title: 'do octopuses dream?', split: true }
@@ -1205,8 +1674,8 @@ export default function ShellPreviewHarness() {
   // Auto-focus primary composer on desktop chat load and when opening the Observer side note.
   useEffect(() => {
     if (isMobile) return;
-    if (screen !== 'chat-empty' && screen !== 'chat-living-ink' && screen !== 'chat-active') return;
-    if (previewDrawer !== null) return;
+    if (screen !== 'chat-empty' && screen !== 'chat-living-ink' && screen !== 'chat-active' && screen !== 'chat-media') return;
+    if (previewDrawer !== null || standaloneLightbox !== null) return;
     const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     if (coarse) return;
     const raf = window.requestAnimationFrame(() => {
@@ -1486,7 +1955,7 @@ export default function ShellPreviewHarness() {
                     </>
                   ) : null}
                   {lipMeta.title ? (
-                    screen === 'chat-active' || screen === 'chat-living-ink' ? (
+                    screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-media' ? (
                       <h1 className="luca-lip-name__text" style={{ margin: 0, font: 'inherit', color: 'inherit' }}>
                         {lipMeta.title}
                       </h1>
@@ -1586,7 +2055,7 @@ export default function ShellPreviewHarness() {
               <PanelLeft aria-hidden="true" />
             </button>
           </div>
-          {screen === 'chat-empty' || screen === 'agent-room' ? null : screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-split' ? (
+          {screen === 'chat-empty' || screen === 'agent-room' ? null : screen === 'chat-active' || screen === 'chat-living-ink' || screen === 'chat-media' || screen === 'chat-split' ? (
             <h1
               style={{
                 margin: 0,
@@ -1910,6 +2379,20 @@ export default function ShellPreviewHarness() {
                           >
                             <span className="luca-rail-label">Living ink study</span>
                             <span className="luca-rail-meta">now</span>
+                          </button>,
+                        )}
+                        {wrapThreadContextMenu(
+                          'media',
+                          'Coastal photo studies',
+                          <button
+                            type="button"
+                            className="luca-rail-session"
+                            data-mark-id="media"
+                            data-active={screen === 'chat-media' ? 'true' : undefined}
+                            onClick={() => setScreenAndUrl('chat-media')}
+                          >
+                            <span className="luca-rail-label">Coastal photo studies</span>
+                            <span className="luca-rail-meta">4m</span>
                           </button>,
                         )}
                         {wrapThreadContextMenu(
@@ -2377,6 +2860,7 @@ export default function ShellPreviewHarness() {
                         if (observerWellOpen) handleSubmitObserverWell(text);
                       },
                       includeObserverWell: true,
+                      enableTokens: true,
                       textareaRef: primaryComposerRef,
                       menuOpen: toolsMenuOpen,
                       setMenuOpen: setToolsMenuOpen,
@@ -2545,6 +3029,7 @@ export default function ShellPreviewHarness() {
                         if (observerWellOpen) handleSubmitObserverWell(text);
                       },
                       includeObserverWell: true,
+                      enableTokens: true,
                       textareaRef: primaryComposerRef,
                       menuOpen: toolsMenuOpen,
                       setMenuOpen: setToolsMenuOpen,
@@ -2669,12 +3154,180 @@ export default function ShellPreviewHarness() {
                         if (observerWellOpen) handleSubmitObserverWell(text);
                       },
                       includeObserverWell: true,
+                      enableTokens: true,
                       textareaRef: primaryComposerRef,
                       menuOpen: toolsMenuOpen,
                       setMenuOpen: setToolsMenuOpen,
                     })}
                   </div>
                 </div>
+              </div>
+            ) : screen === 'chat-media' ? (
+              <div
+                className="chat-view flex flex-col flex-1 min-h-0 overflow-hidden"
+                data-luca-top-edge=""
+                style={{ position: 'relative' }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setShowDropOverlay(true);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setShowDropOverlay(false);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setShowDropOverlay(false);
+                  setSampleAttachments(INITIAL_SAMPLE_ATTACHMENTS);
+                }}
+              >
+                <FiveLayerTopEdge />
+                <AttachmentDropOverlay visible={showDropOverlay} text="Drop photos, videos, or files" />
+                <div
+                  data-luca-timeline-viewport=""
+                  className="flex-1 overflow-y-auto"
+                  style={{ padding: isMobile ? '14px 16px 124px' : '24px 28px 136px' }}
+                >
+                  <div style={{ maxWidth: '37rem', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: isMobile ? 20 : 24 }}>
+                    <div className="poly-day-pill-wrap"><span className="poly-day-pill">Today</span></div>
+
+                    <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
+                      <span className="poly-msg-time">8:41 AM</span>
+                      <div className="poly-user-bubble luca-reading">
+                        Pull together this morning’s coastal light study — a single opener first, then the three frames beside it so I can compare tone.
+                      </div>
+                    </div>
+
+                    <div className="poly-agent-block poly-agent-block--direct">
+                      <div className="poly-agent-prose luca-reading">
+                        <p>Here’s the dawn tide pool frame on its own. Click any photograph to zoom, read its prompt, or step across the whole contact strip.</p>
+                      </div>
+                      <div style={{ marginTop: 10 }}>
+                        <MediaGalleryGrid
+                          items={[PREVIEW_MEDIA_ITEMS[0]]}
+                          onEditItem={(item, nextPrompt) => {
+                            announce(`Edit queued for ${item.title || 'image'}: ${nextPrompt}`);
+                          }}
+                        />
+                      </div>
+                      <div className="msg-actions">
+                        <button type="button" className="msg-trace-button" onClick={() => handleCopyPreviewTurn('media-1')}>
+                          {copiedTurn === 'media-1' ? <Check size={12} strokeWidth={1.7} aria-hidden="true" /> : <Copy size={12} strokeWidth={1.7} aria-hidden="true" />}
+                          <span>{copiedTurn === 'media-1' ? 'Copied' : 'Copy'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="msg-trace-button"
+                          onClick={() => setStandaloneLightbox({ index: 0, time: 0 })}
+                        >
+                          <span>Open strip</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="poly-agent-block poly-agent-block--direct">
+                      <div className="poly-agent-prose luca-reading">
+                        <p>And the three companion plates grouped together:</p>
+                      </div>
+                      <div style={{ marginTop: 10 }}>
+                        <MediaGalleryGrid
+                          items={PREVIEW_MEDIA_ITEMS.slice(1, 4)}
+                          onEditItem={(item, nextPrompt) => {
+                            announce(`Edit queued for ${item.title || 'image'}: ${nextPrompt}`);
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="poly-msg-bubble-row poly-msg-bubble-row--user">
+                      <span className="poly-msg-time">8:49 AM</span>
+                      <div className="poly-user-bubble luca-reading">
+                        Show all five together, add the slow fog clip and voice memo, and keep working on the cedar study desk frame.
+                      </div>
+                    </div>
+
+                    <div className="poly-agent-block poly-agent-block--direct" data-section="overflow-grid">
+                      <MediaGalleryGrid
+                        items={PREVIEW_MEDIA_ITEMS}
+                        onEditItem={(item, nextPrompt) => {
+                          announce(`Edit queued for ${item.title || 'image'}: ${nextPrompt}`);
+                        }}
+                      />
+                    </div>
+
+                    <div className="poly-agent-block poly-agent-block--direct" data-section="motion-audio">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <VideoPlayer
+                          src={tideLightVideoUrl}
+                          poster={tideLightPosterUrl}
+                          title="Morning fog study"
+                          durationHint={8}
+                          downloadName="morning-fog-study.mp4"
+                          onExpand={(currentTime) => setStandaloneLightbox({ index: 4, time: currentTime })}
+                        />
+                        <AudioPlayer
+                          src={fieldNoteAudioUrl}
+                          title="Morning tide voice note"
+                          subtitle="Recorded by the pier"
+                          durationHint={14}
+                          downloadName="morning-tide-voice-note.m4a"
+                          seed="morning-tide-voice-note"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="poly-agent-block poly-agent-block--direct" data-section="generating" data-latest="true">
+                      <MediaGeneratingCard
+                        kind="image"
+                        aspectRatio="4 / 3"
+                        progress={64}
+                        elapsedSeconds={6}
+                        status={genCardStatus}
+                        prompt="Charred-cedar study desk bathed in quiet winter coastal mist, medium-format film"
+                        onRetry={() => setGenCardStatus('generating')}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="poly-composer-veil">
+                  <FiveLayerBottomEdge />
+                  <div
+                    className="poly-composer-veil__inner poly-composer-wrap poly-observer-dock"
+                    data-well-open={observerWellOpen ? 'true' : undefined}
+                  >
+                    {renderPreviewComposer({
+                      value: draft,
+                      onChange: setDraft,
+                      placeholder: observerWellOpen ? 'Ask the Observer…' : 'Message Luca…',
+                      ariaLabel: observerWellOpen ? 'Ask the Observer' : 'Message Luca',
+                      sendLabel: observerWellOpen ? 'Send to Observer' : 'Send',
+                      onSubmit: (text) => {
+                        if (observerWellOpen) handleSubmitObserverWell(text);
+                      },
+                      includeObserverWell: true,
+                      enableTokens: true,
+                      textareaRef: primaryComposerRef,
+                      menuOpen: toolsMenuOpen,
+                      setMenuOpen: setToolsMenuOpen,
+                    })}
+                  </div>
+                </div>
+
+                <MediaLightbox
+                  open={standaloneLightbox !== null}
+                  onClose={() => setStandaloneLightbox(null)}
+                  src={PREVIEW_MEDIA_ITEMS[standaloneLightbox?.index ?? 0].src}
+                  items={PREVIEW_MEDIA_ITEMS}
+                  initialIndex={standaloneLightbox?.index ?? 0}
+                  initialTime={standaloneLightbox?.time ?? 0}
+                  initialInfoOpen={lightboxInitialInfo}
+                  initialEditOpen={lightboxInitialEdit}
+                  onEditItem={(item, nextPrompt) => {
+                    announce(`Edit queued for ${item.title || 'image'}: ${nextPrompt}`);
+                  }}
+                />
               </div>
             ) : screen === 'chat-split' ? (
               <div ref={splitGridRef} className="poly-split-grid">
