@@ -65,7 +65,7 @@ export function JournalRoom({ bundle, selectedItemId }: JournalRoomProps) {
         const meta = [
           entry.at ? whenWords(entry.at, now) : null,
           entry.written ? writtenWords(entry.written) : null,
-          entry.mood ? `mood, in its words: ${entry.mood}` : null,
+          entry.mood ? `mood, in their words: ${entry.mood}` : null,
           isColleague ? `signed ${modelName(entry.model)}` : null,
         ].filter(Boolean);
 

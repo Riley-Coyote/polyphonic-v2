@@ -1081,6 +1081,16 @@
     gap: 12px;
   }
 
+  :root[data-luca-shell] .account-heading:has(> .account-button-icon) {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  :root[data-luca-shell] .account-heading > .account-button-icon {
+    flex-shrink: 0;
+  }
+
   :root[data-luca-shell] .account-profile {
     flex-wrap: nowrap;
   }

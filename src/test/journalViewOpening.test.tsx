@@ -87,6 +87,6 @@ describe('JournalView entry detail', () => {
     expect(
       screen.getByText(/verylongunbrokenjournalwordthatmustwrapinstead_ofoverflowing/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/mood, in its words: reflective/i)).toBeInTheDocument();
+    expect(screen.getByText(/mood, in their words: reflective/i)).toBeInTheDocument();
   });
 });
