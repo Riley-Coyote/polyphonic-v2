@@ -269,7 +269,7 @@ const TOOL_SCHEMAS = [
           question: {
             type: "string",
             description:
-              "What you (Luca) are asking Anima. Phrase it agent-to-agent — what you're stuck on, what angle you want, what context she needs. Don't address the user; she's responding to you.",
+              "What you (Luca) are asking Anima. Phrase it agent-to-agent — what you're stuck on, what angle you want, what context they need. Don't address the user; they're responding to you.",
           },
           conversation_context: {
             type: "string",
@@ -283,8 +283,47 @@ const TOOL_SCHEMAS = [
   },
 ];
 
-function buildPlanningSystemPrompt(mcpTools: McpToolRegistration[], includeForgeAgent: boolean): string {
+const RUN_CODE_TOOL_SCHEMA = {
+  type: "function",
+  function: {
+    name: "run_code",
+    description:
+      "Execute Python, JavaScript, TypeScript, or Bash inside a fresh disposable cloud sandbox for exact computation, statistics, data processing, charts (matplotlib PNGs return inline automatically), and transforming saved workspace files.",
+    parameters: {
+      type: "object",
+      properties: {
+        code: { type: "string", description: "Source code to run (max 24,000 characters)." },
+        language: { type: "string", enum: ["python", "javascript", "typescript", "bash"], default: "python" },
+        timeout_seconds: { type: "integer", default: 25, description: "Execution timeout between 5 and 45 seconds." },
+        workspace_input_paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Up to 5 relative workspace file paths to load into /home/user/workspace/.",
+        },
+        save_output_paths: {
+          type: "array",
+          items: { type: "string" },
+          description: "Up to 5 relative file paths created in /home/user/workspace/ or /home/user/ to save after running.",
+        },
+      },
+      required: ["code"],
+    },
+  },
+};
+
+function isCodeSandboxEnabled(): boolean {
+  return Boolean((Deno.env.get("E2B_API_KEY") || "").trim());
+}
+
+function buildPlanningSystemPrompt(
+  mcpTools: McpToolRegistration[],
+  includeForgeAgent: boolean,
+  includeRunCode = false,
+): string {
   const mcpToolLines = mcpTools.map((tool) => `- ${tool.registeredName}: ${tool.schema.function.description}`);
+  const runCodeToolLine = includeRunCode
+    ? "- run_code: Run Python, JavaScript, TypeScript, or Bash in a fresh disposable cloud sandbox for exact computation, data analysis, statistics, plotting matplotlib charts, or transforming workspace files."
+    : "";
   const forgeToolLine = includeForgeAgent
     ? "- forge_agent: Draft a complete custom-agent blueprint and insert an inline approval proposal when the user asks Luca to create or revise an agent."
     : "";
@@ -300,6 +339,7 @@ Available tools:
 - read_url: Directly fetch a specific public URL and return source content/metadata without model synthesis. It can read HTML text, raw HTML, JSON, and plain text. Use format="raw" when the user needs exact markup/source.
 - browse: Open a public URL in a Browserbase browser, wait for JavaScript rendering, and return DOM text plus page structure (headings, links, buttons, forms). Use this when read_url cannot see browser-rendered state.
 - the_well_research: Query The Well physics-simulation registry for datasets, access names, fields, measurements, and truth-card plans. Does not download raw tensors.
+${runCodeToolLine}
 - generate_image: Generate a high-quality raster image using the user's configured image model. Use for photographic, painterly, or illustrative imagery.
 - edit_image: Iterate on the most recently generated image (e.g. "make it darker", "swap the background"). Pass the storage_path from the prior image.
 - workspace_file: Read, write, list, or delete persistent workspace files.
@@ -653,11 +693,13 @@ serve(async (req) => {
       return await executeDeterministicImageGeneration(supabaseUrl, serviceRoleKey, userId, latestContent, jsonHeaders);
     }
 
+    const codeSandboxEnabled = isCodeSandboxEnabled();
     const mcpTools = !forceForgeOnly && userId ? await loadMcpToolRegistrations(supabase, userId, "luca") : [];
     const toolSchemas = forceForgeOnly
       ? TOOL_SCHEMAS.filter((schema) => toolName(schema) === "forge_agent")
       : [
           ...TOOL_SCHEMAS.filter((schema) => toolName(schema) !== "forge_agent"),
+          ...(codeSandboxEnabled ? [RUN_CODE_TOOL_SCHEMA] : []),
           ...mcpTools.map((tool) => tool.schema),
         ];
 
@@ -706,7 +748,7 @@ serve(async (req) => {
       {
         role: "system",
         content:
-          buildPlanningSystemPrompt(mcpTools, forceForgeOnly) +
+          buildPlanningSystemPrompt(mcpTools, forceForgeOnly, codeSandboxEnabled) +
           (forceForgeOnly
             ? "\n\nThis user request is about creating or revising an agent. The only valid tool path is forge_agent. Do not create an artifact. If the user delegates the personality or asks for a generic/test companion agent, choose sensible complete details yourself and call forge_agent. When revising an existing Forge proposal card, preserve whether that proposal was a create or update: revisions of unapproved create proposals must remain propose_create and must not invent or pass target_agent_id."
             : "") +
@@ -889,6 +931,8 @@ serve(async (req) => {
         // Image gen on gpt-image-2 high quality can take 60-100s.
         const toolTimeoutMs = (fnName === "generate_image" || fnName === "edit_image")
           ? 110_000
+          : fnName === "run_code"
+          ? 65_000
           : fnName === "forge_agent"
           ? 60_000
           : fnName === "consult_anima"
@@ -937,6 +981,17 @@ serve(async (req) => {
                 ok: false,
                 error: "research_team is unavailable; use web_search, read_url, browse, or dispatch_subagent instead.",
               },
+            };
+          } else if (fnName === "run_code") {
+            edgeFn = "anima-code-run";
+            body = {
+              user_id: userId,
+              agent_id: "luca",
+              code: args.code,
+              language: args.language,
+              timeout_seconds: args.timeout_seconds,
+              workspace_input_paths: args.workspace_input_paths,
+              save_output_paths: args.save_output_paths,
             };
           } else if (fnName === "generate_image") {
             edgeFn = "anima-image-create";

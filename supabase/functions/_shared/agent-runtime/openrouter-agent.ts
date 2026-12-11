@@ -770,6 +770,37 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
     }),
   ];
 
+  if (Boolean((Deno.env.get("E2B_API_KEY") || "").trim())) {
+    extendedTools.push(
+      tool({
+        name: "run_code",
+        description:
+          "Run code inside a fresh disposable cloud compute sandbox (Python, JavaScript, TypeScript, or Bash). Ideal for exact math, statistics, data analysis, simulations, chart plotting (matplotlib PNG outputs attach inline automatically), and generating or transforming files. Optionally stage existing saved workspace files into /home/user/workspace/ via workspace_input_paths and copy created outputs back via save_output_paths.",
+        inputSchema: z.object({
+          code: z.string().min(1).max(24_000).describe("Source code to run inside the isolated cloud sandbox."),
+          language: z.enum(["python", "javascript", "typescript", "bash"]).optional().describe("Runtime language, default python."),
+          timeout_seconds: z.number().int().min(5).max(45).optional().describe("Execution timeout in seconds (5-45), default 25."),
+          workspace_input_paths: z.array(z.string().min(1)).max(5).optional().describe("Up to 5 relative paths from the user's saved workspace to stage into /home/user/workspace/ before execution."),
+          save_output_paths: z.array(z.string().min(1)).max(5).optional().describe("Up to 5 relative output file paths created under /home/user/workspace/ (or /home/user/) to persist after execution."),
+        }),
+        execute: async ({ code, language, timeout_seconds, workspace_input_paths, save_output_paths }) => {
+          const lang = language || "python";
+          recordTrace(`Running ${lang} in cloud sandbox.`);
+          send({ type: "tool_progress", tool: "run_code", text: `Running ${lang} in cloud workspace` });
+          return await invokeEdgeJson(options, "anima-code-run", {
+            user_id: options.userId,
+            agent_id: options.agentId,
+            code,
+            language: lang,
+            timeout_seconds,
+            workspace_input_paths,
+            save_output_paths,
+          }, 65_000);
+        },
+      }),
+    );
+  }
+
   if (isExtendedRuntimeToolsEnabled(options.userId)) {
     tools.push(...extendedTools);
   }
@@ -952,7 +983,7 @@ function buildMediaAttachments(
 ): Array<{ type: string; url: string; meta?: Record<string, unknown> }> {
   const out: Array<{ type: string; url: string; meta?: Record<string, unknown> }> = [];
   for (const [callId, call] of toolCalls) {
-    if (call.name !== "generate_image" && call.name !== "edit_image") continue;
+    if (call.name !== "generate_image" && call.name !== "edit_image" && call.name !== "run_code") continue;
     const result = toolResults.get(callId);
     if (!result) continue;
     let parsed: any = result.output;
@@ -961,6 +992,18 @@ function buildMediaAttachments(
     }
     if (parsed?.ok === true && parsed?.result && typeof parsed.result === "object") {
       parsed = parsed.result;
+    }
+    if (call.name === "run_code" && Array.isArray(parsed?.attachments)) {
+      for (const att of parsed.attachments) {
+        if (att?.type === "image" && typeof att?.url === "string" && att.url.length > 0) {
+          out.push({
+            type: "image",
+            url: att.url,
+            meta: { kind: "run_code", ...(att.meta && typeof att.meta === "object" ? att.meta : {}) },
+          });
+        }
+      }
+      continue;
     }
     const url = parsed?.image_url;
     if (typeof url !== "string" || url.length === 0) continue;

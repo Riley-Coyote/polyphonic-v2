@@ -199,3 +199,6 @@ verify_jwt = false
 
 [functions.account-credit-chat]
 verify_jwt = false
+
+[functions.anima-code-run]
+verify_jwt = false

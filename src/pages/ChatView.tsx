@@ -297,6 +297,7 @@ function compactTraceValue(value: unknown, max = 180): string {
 }
 
 function humanToolName(tool: unknown): string {
+  if (tool === 'run_code') return 'cloud workspace';
   return String(tool || 'tool').replace(/_/g, ' ');
 }
 

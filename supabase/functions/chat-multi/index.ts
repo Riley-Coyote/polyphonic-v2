@@ -907,10 +907,14 @@ serve(async (req) => {
     // When the tool planner is enabled, advertise the tools so the model
     // doesn't claim it lacks the capability. Actual invocation happens via
     // the planner; this just keeps the chat copy honest.
+    const codeSandboxEnabled = Boolean((Deno.env.get("E2B_API_KEY") || "").trim());
+    const runCodeCapability = codeSandboxEnabled
+      ? ", run_code (disposable cloud sandbox for Python/JS/TS/Bash computation, data analysis, charts, and file transformation)"
+      : "";
     const toolCapabilityNote = shouldRunLegacyToolPlanner
       ? forceForgeRequest
         ? "\n\nTool available on this turn: forge_agent (draft complete custom-agent blueprints as inline approval cards). Use it only for the explicitly requested custom-agent creation or revision; never alter Luca or another resident agent."
-        : "\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis), dispatch_subagent, and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent."
+        : `\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis)${runCodeCapability}, dispatch_subagent, and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent.`
       : "";
     // Renderable artifacts are authored by the model itself, directly in its
     // reply, as fenced code blocks — never via a tool. Advertised on every turn
@@ -2085,9 +2089,21 @@ function buildAttachmentsFromToolMessages(toolMessages: any[]): Array<{ type: st
   for (const m of toolMessages) {
     if (m?.role !== "tool" || !m.tool_call_id) continue;
     const name = toolCallById.get(m.tool_call_id);
-    if (name !== "generate_image" && name !== "edit_image") continue;
+    if (name !== "generate_image" && name !== "edit_image" && name !== "run_code") continue;
     let parsed: any;
     try { parsed = typeof m.content === "string" ? JSON.parse(m.content) : m.content; } catch { continue; }
+    if (name === "run_code" && Array.isArray(parsed?.attachments)) {
+      for (const att of parsed.attachments) {
+        if (att?.type === "image" && typeof att?.url === "string" && att.url.length > 0) {
+          out.push({
+            type: "image",
+            url: att.url,
+            meta: { kind: "run_code", ...(att.meta && typeof att.meta === "object" ? att.meta : {}) },
+          });
+        }
+      }
+      continue;
+    }
     const url = parsed?.image_url;
     if (typeof url !== "string" || url.length === 0) continue;
     out.push({
