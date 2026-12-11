@@ -8,6 +8,7 @@
 
 - Web account billing keeps quantity and price on server-owned checkout intents; fulfillment locks the intent and deduplicates by checkout session so repeated delivery cannot grant twice.
 - Account visual styles are scoped to the account workspace to avoid changing sibling settings pages.
+- Subscription descriptions and shared card benefits live in the browser billing catalog and are reused by live and design-preview cards to prevent contradictory plan copy.
 - Billing allocates monthly credits from verified paid invoice coverage with period-key deduplication; subscription state updates never grant credits, preventing unpaid renewals and duplicate refills.
 - Checkout reserves subscription creation per wallet, records its entry origin and allowlisted return origin, and confirms wallet fulfillment separately from payment; this prevents duplicate plans and misleading receipts.
 - Account deletion verifies external subscriptions are terminal before deleting identity; device sign-out uses local scope so billing cannot continue unnoticed and other devices remain signed in.

@@ -125,7 +125,7 @@ import {
   type ComposerSkillItem,
   type ComposerSlashCommand,
 } from '@/lib/composerTokens';
-import { BILLING_PLANS, type BillingInterval } from '@/lib/billingAccount';
+import { BILLING_PLANS, BILLING_SHARED_BENEFITS, type BillingInterval } from '@/lib/billingAccount';
 import { topupQuote } from '@/lib/topupQuantity';
 import type { Attachment } from '@/stores/attachmentStore';
 import type { Artifact } from '@/stores/artifactStore';
@@ -546,14 +546,12 @@ export function AccountBillingAuditScreen({
                         <Check size={13} aria-hidden="true" />
                         {plan.creditsLabel}
                       </div>
-                      <div className="account-plan-benefit">
-                        <Check size={13} aria-hidden="true" />
-                        Flexible credit top-ups
-                      </div>
-                      <div className="account-plan-benefit">
-                        <Check size={13} aria-hidden="true" />
-                        {plan.id === 'line_pass' ? 'Bring your own API key' : 'No API key required'}
-                      </div>
+                      {[...BILLING_SHARED_BENEFITS, plan.id === 'line_pass' ? 'Use your own provider account' : 'Frontier AI · no key required'].map(benefit => (
+                        <div className="account-plan-benefit" key={benefit}>
+                          <Check size={13} aria-hidden="true" />
+                          {benefit}
+                        </div>
+                      ))}
                       <Button
                         variant={plan.id === 'plus' ? 'default' : 'outline'}
                         className={`account-button ${

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { topupQuote } from '@/lib/topupQuantity';
-import { BILLING_PLANS, fetchBillingActivity, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId, type BillingLedgerItem } from '@/lib/billingAccount';
+import { BILLING_PLANS, BILLING_SHARED_BENEFITS, fetchBillingActivity, formatBillingDate, formatLedgerLabel, formatPlanLabel, formatStatusLabel, openBillingPortal, startBillingCheckout, type BillingAccountSummary, type BillingInterval, type BillingPriceId, type BillingLedgerItem } from '@/lib/billingAccount';
 import '@/styles/shell-billing.css';
 
 export type AccountTab = 'overview' | 'plans' | 'activity' | 'account';
@@ -78,7 +78,7 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
     </>}
 
     {tab === 'plans' && <>
-      <div className="account-heading"><div><h2>A plan for your pace</h2><p>Every annual plan still refreshes credits monthly.</p></div><div className="account-segment" aria-label="Billing interval">{(['month', 'year'] as const).map(mode => <Button key={mode} variant="ghost" className="account-button" aria-pressed={interval === mode} onClick={() => setInterval(mode)}>{mode === 'month' ? 'Monthly' : 'Yearly · save'}</Button>)}</div></div>
+      <div className="account-heading"><div><h2>A plan for your pace</h2><p>One plan for Polyphonic and iMessage. Memory included. Your key, if you want it.</p></div><div className="account-segment" aria-label="Billing interval">{(['month', 'year'] as const).map(mode => <Button key={mode} variant="ghost" className="account-button" aria-pressed={interval === mode} onClick={() => setInterval(mode)}>{mode === 'month' ? 'Monthly' : 'Yearly · save'}</Button>)}</div></div>
       <div className="account-plan-grid">{BILLING_PLANS.map(plan => {
         const price = interval === 'month' ? plan.monthlyPrice : plan.yearlyPrice;
         const current = summary?.plan === plan.id && summary.has_active_subscription;
@@ -86,11 +86,14 @@ export function BillingSection({ summary, loading, error, onRefresh, tab, onTabC
         return <article key={plan.id} className={`account-plan-card ${plan.id === 'plus' ? 'featured' : ''}`}>
           <div className="account-small">{current ? 'Your current plan' : plan.id === 'plus' ? 'For everyday conversations' : plan.id === 'line_pass' ? 'Your key. Your models.' : plan.id === 'pro' ? 'More room to explore' : 'A thoughtful start'}</div><h3>{plan.name}</h3>
           <div className="account-plan-price">{price.split('/')[0]}<small> / {interval === 'month' ? 'month' : 'year'}</small></div>
-          <p>{plan.detail}</p><div className="account-plan-benefit"><Check size={13} />{plan.creditsLabel}</div><div className="account-plan-benefit"><Check size={13} />Flexible credit top-ups</div><div className="account-plan-benefit"><Check size={13} />{plan.id === 'line_pass' ? 'Bring your own API key' : 'No API key required'}</div>
+          <p>{plan.detail}</p>
+          {[plan.creditsLabel, ...BILLING_SHARED_BENEFITS, plan.id === 'line_pass' ? 'Use your own provider account' : 'Frontier AI · no key required'].map(benefit => <div className="account-plan-benefit" key={benefit}><Check size={13} aria-hidden="true" />{benefit}</div>)}
           <Button variant={plan.id === 'plus' ? 'default' : 'outline'} className={`account-button ${plan.id === 'plus' ? 'account-button-primary' : 'account-button-muted'}`} onClick={() => summary?.has_active_subscription ? portal() : checkout(priceId)} disabled={!!busy || unavailable}>{busy === priceId ? 'Opening…' : current ? 'Manage plan' : summary?.has_active_subscription ? 'Switch plan' : `Choose ${plan.name}`}<ArrowUpRight /></Button>
         </article>;
       })}</div>
-      <p className="account-small" style={{ marginTop: 22 }}>Monthly credits reset each cycle. Top-ups stay available while your plan or Line Pass is active. Taxes, if applicable, appear at checkout.</p>
+      <p className="account-small" style={{ marginTop: 22 }}>Link your iMessage account to share your credit balance across web and iMessage. Bring your own key (BYOK) to pay your AI provider directly; provider charges are separate from your subscription.</p>
+      <p className="account-small" style={{ marginTop: 12 }}>Included credits refresh monthly, even on annual plans, with no rollover. Line Pass does not include a monthly credit allowance. Top-ups stay available while your plan or Line Pass is active. Taxes, if applicable, appear at checkout.</p>
+      <p className="account-small" style={{ marginTop: 12 }}>Manage or cancel anytime. Upgrades take effect immediately with prorated charges; downgrades and cancellations take effect at the end of your paid period.</p>
     </>}
 
     {(tab === 'overview' || tab === 'activity') && <div className="account-activity"><div className="account-heading"><div><h2>{tab === 'activity' ? 'Credit activity' : 'Recent activity'}</h2><p>Grants, top-ups and completed replies.</p></div>{tab === 'overview' && <Button variant="ghost" className="account-button account-button-ghost" onClick={() => onTabChange('activity')}>View activity <ArrowUpRight /></Button>}</div>

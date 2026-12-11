@@ -48,7 +48,8 @@
 .account-plan-price { font-size: 30px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 .account-plan-price small { font-size: 12px; color: var(--text-tertiary); font-weight: 400; }
 .account-plan-card p { font-size: 12px; color: var(--text-secondary); line-height: 1.7; min-height: 63px; margin: 16px 0; }
-.account-plan-benefit { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-secondary); margin: 9px 0; }
+.account-plan-benefit { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 1.6; color: var(--text-secondary); margin: 9px 0; }
+.account-plan-benefit svg { flex-shrink: 0; margin-top: 3px; }
 .account-plan-card .account-button { margin-top: 22px; width: 100%; }
 .account-segment { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--account-border); border-radius: 999px; }
 .account-segment .account-button { height: 32px; font-size: 12px; background: transparent; color: var(--text-secondary); }
