@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import deepResearchImg from '@/assets/starters/deep-research.jpg';
 import createImageImg from '@/assets/starters/create-image.jpg';
@@ -11,29 +11,27 @@ export interface NewChatStarter {
   subtitle: string;
   prompt: string;
   image: string;
-  tone?: 'bright-paper';
 }
 
 export const NEW_CHAT_STARTERS: readonly NewChatStarter[] = [
   {
     id: 'research',
     title: 'Deep research',
-    subtitle: 'Verify live primary sources',
+    subtitle: 'Read across live sources',
     prompt: 'Research and synthesize the strongest primary sources on ',
     image: deepResearchImg,
-    tone: 'bright-paper',
   },
   {
     id: 'image',
     title: 'Create an image',
-    subtitle: 'Paint or direct a scene',
+    subtitle: 'Paint or imagine a scene',
     prompt: 'Create an image of ',
     image: createImageImg,
   },
   {
     id: 'build',
     title: 'Build & analyze',
-    subtitle: 'Run code and build tools',
+    subtitle: 'Write code and make tools',
     prompt: 'Help me build and explore ',
     image: buildAnalyzeImg,
   },
@@ -46,22 +44,30 @@ export const NEW_CHAT_STARTERS: readonly NewChatStarter[] = [
   },
 ] as const;
 
+export function getQuietTimeGreeting(date: Date = new Date()): string {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  if (hour >= 17 && hour < 22) return 'Good evening';
+  return 'Quiet hours';
+}
+
 interface NewChatHeroProps {
   /** Gently eases presence while the person focuses the composer or types. */
   settled?: boolean;
 }
 
 /**
- * Neutral front-door-aligned wordmark for the signed-in empty chat stage inside
- * the desktop shell — no floating character or pinned agent name.
+ * Quiet, unhurried time-of-day opening for the signed-in new chat stage —
+ * free of brand billboard copy, taglines, cartoon avatars, or pinned agent names.
  */
 export function NewChatHero({ settled = false }: NewChatHeroProps) {
+  const greeting = useMemo(() => getQuietTimeGreeting(), []);
   return (
     <div
       className={`chat-empty-hero poly-newchat-hero${settled ? ' poly-newchat-hero--settled' : ''}`}
     >
-      <h1 className="poly-newchat-wordmark">POLYPHONIC</h1>
-      <p className="poly-newchat-tagline">Minds you raise, not tools you use.</p>
+      <h1 className="poly-newchat-greeting">{greeting}</h1>
     </div>
   );
 }
@@ -72,9 +78,9 @@ interface NewChatStarterDeckProps {
 }
 
 /**
- * Curated visual entry cards displayed beneath the empty-stage composer.
- * Each card carries a cohesive warm-monochrome fine-art plate and seeds an
- * editable starter in the composer without firing an accidental message.
+ * Four tonalist painterly vignette cards positioned calmly beneath the empty
+ * chat composer. Selecting a card places an editable starter into the composer
+ * without sending an accidental message.
  */
 export function NewChatStarterDeck({ onSelect, disabled = false }: NewChatStarterDeckProps) {
   return (
@@ -92,7 +98,6 @@ export function NewChatStarterDeck({ onSelect, disabled = false }: NewChatStarte
             onClick={() => onSelect(starter.prompt, starter)}
             className="poly-newchat-card"
             data-starter={starter.id}
-            data-tone={starter.tone}
             style={{ ['--starter-index' as string]: index }}
           >
             <img
@@ -103,9 +108,10 @@ export function NewChatStarterDeck({ onSelect, disabled = false }: NewChatStarte
               decoding="async"
               className="poly-newchat-card__img"
             />
+            <span aria-hidden="true" className="poly-newchat-card__grain" />
             <span aria-hidden="true" className="poly-newchat-card__scrim" />
             <span aria-hidden="true" className="poly-newchat-card__arrow">
-              <ArrowUpRight size={14} strokeWidth={1.75} />
+              <ArrowUpRight size={13} strokeWidth={1.75} />
             </span>
             <span className="poly-newchat-card__copy">
               <span className="poly-newchat-card__title">{starter.title}</span>

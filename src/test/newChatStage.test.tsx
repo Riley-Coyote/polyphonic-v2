@@ -1,15 +1,27 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { NEW_CHAT_STARTERS, NewChatHero, NewChatStarterDeck } from '@/components/chat/NewChatStage';
+import {
+  NEW_CHAT_STARTERS,
+  NewChatHero,
+  NewChatStarterDeck,
+  getQuietTimeGreeting,
+} from '@/components/chat/NewChatStage';
 
 describe('NewChatStage', () => {
-  it('renders a neutral Polyphonic front-door hero with no pinned agent name', () => {
+  it('renders a quiet time-of-day greeting without brand wordmark or pinned agent name', () => {
     const { container } = render(<NewChatHero />);
-    expect(screen.getByRole('heading', { level: 1, name: 'POLYPHONIC' })).toBeTruthy();
-    expect(container.textContent).not.toMatch(/luca|anima|here when you are/i);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
+      /^(Good morning|Good afternoon|Good evening|Quiet hours)$/,
+    );
+    expect(container.textContent).not.toMatch(/polyphonic|minds you raise|luca|anima|here when you are/i);
+
+    expect(getQuietTimeGreeting(new Date('2026-12-11T09:00:00'))).toBe('Good morning');
+    expect(getQuietTimeGreeting(new Date('2026-12-11T14:00:00'))).toBe('Good afternoon');
+    expect(getQuietTimeGreeting(new Date('2026-12-11T19:00:00'))).toBe('Good evening');
+    expect(getQuietTimeGreeting(new Date('2026-12-11T01:00:00'))).toBe('Quiet hours');
   });
 
-  it('renders four visual artwork starter cards and populates an editable prompt on click', () => {
+  it('renders four painterly starter cards and populates an editable prompt on click', () => {
     const onSelect = vi.fn();
     render(<NewChatStarterDeck onSelect={onSelect} />);
 
