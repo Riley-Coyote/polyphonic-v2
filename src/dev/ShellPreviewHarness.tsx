@@ -121,6 +121,21 @@ import {
   PREVIEW_OBSERVER_NOTES,
   PREVIEW_TRACE_BY_TURN,
 } from '@/dev/drawerPreviewFixtures';
+import {
+  AccountBillingAuditScreen,
+  AUDIT_MENU_ITEMS,
+  AUDIT_SCREENS,
+  auditLipTitle,
+  BillingCheckoutAuditScreen,
+  BillingReturnAuditScreen,
+  CreditChatAuditScreen,
+  EmptyStatesAuditScreen,
+  GroupRoomAuditScreen,
+  isAuditScreen,
+  RichOverlaysAuditScreen,
+  SettingsSuiteAuditScreen,
+  type AuditScreenId,
+} from '@/dev/SignedInAuditScreens';
 import { ThinkingCells } from '@/components/messages/ThinkingCells';
 import {
   MnemosNotebookShell,
@@ -248,7 +263,6 @@ const PREVIEW_MEDIA_ITEMS: MediaLightboxItem[] = [
     mimeType: 'image/jpeg',
     createdAt: 'Today, 8:46 AM',
     agentName: 'Anima',
-    storagePath: 'preview/sunlit-linen.jpg',
     revisedPrompt:
       'Late-afternoon architectural sunlight slanting diagonally across deckle-edge linen paper and a single matte off-white stoneware vessel.',
   },
@@ -362,7 +376,8 @@ type PreviewScreen =
   | 'agent-room'
   | 'settings'
   | 'profile'
-  | 'classic-chat';
+  | 'classic-chat'
+  | AuditScreenId;
 
 type PlaceKey = 'chats' | 'agents' | 'memory' | 'profile' | 'settings';
 
@@ -399,6 +414,7 @@ const VALID_SCREENS: readonly PreviewScreen[] = [
   'settings',
   'profile',
   'classic-chat',
+  ...AUDIT_SCREENS,
 ];
 
 function mnemosRoomOf(screen: PreviewScreen): MnemosShellRoom | null {
@@ -439,14 +455,19 @@ function screenForMnemosRoom(room: MnemosShellRoom): PreviewScreen {
   }
 }
 
-function placeOf(screen: PreviewScreen): PlaceKey {
+function placeOf(screen: PreviewScreen, sub: string | null = null): PlaceKey {
   if (
     screen === 'chat-empty' ||
     screen === 'chat-living-ink' ||
     screen === 'chat-active' ||
     screen === 'chat-media' ||
     screen === 'chat-split' ||
-    screen === 'classic-chat'
+    screen === 'classic-chat' ||
+    screen === 'credit-chat' ||
+    screen === 'group-room' ||
+    screen === 'rich-overlays' ||
+    screen === 'empty-states' ||
+    (screen === 'settings-suite' && sub === 'projects')
   ) {
     return 'chats';
   }
@@ -611,6 +632,8 @@ export default function ShellPreviewHarness() {
   );
 
   const [screen, setScreen] = useState<PreviewScreen>(readInitialScreen);
+  const [sub, setSub] = useState<string | null>(() => initialParams.get('sub'));
+  const [overlay, setOverlay] = useState<string | null>(() => initialParams.get('overlay'));
   const [railOpen, setRailOpen] = useState(() => {
     const param = initialParams.get('rail');
     if (param === 'closed') return false;
@@ -1098,7 +1121,6 @@ export default function ShellPreviewHarness() {
       const labelMap: Record<string, string> = {
         image: 'Generate image',
         edit: 'Edit image',
-        video: 'Create video',
         search: 'Web search',
       };
       addUniqueToken({
@@ -1595,16 +1617,46 @@ export default function ShellPreviewHarness() {
 
   const setScreenAndUrl = useCallback((next: PreviewScreen, extra?: Record<string, string | null>) => {
     setScreen(next);
+    const nextSub = extra && 'sub' in extra ? extra.sub : null;
+    const nextOverlay = extra && 'overlay' in extra ? extra.overlay : null;
+    setSub(nextSub);
+    setOverlay(nextOverlay);
     if (next === 'chat-split') setRailOpen(false);
     try {
       const u = new URL(window.location.href);
       u.searchParams.set('screen', next);
+      if (!extra || !('sub' in extra)) u.searchParams.delete('sub');
+      if (!extra || !('overlay' in extra)) u.searchParams.delete('overlay');
       if (extra) {
         for (const [k, v] of Object.entries(extra)) {
           if (v === null) u.searchParams.delete(k);
           else u.searchParams.set(k, v);
         }
       }
+      window.history.replaceState({}, '', u.toString());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setSubAndUrl = useCallback((next: string | null) => {
+    setSub(next);
+    try {
+      const u = new URL(window.location.href);
+      if (next === null) u.searchParams.delete('sub');
+      else u.searchParams.set('sub', next);
+      window.history.replaceState({}, '', u.toString());
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const setOverlayAndUrl = useCallback((next: string | null) => {
+    setOverlay(next);
+    try {
+      const u = new URL(window.location.href);
+      if (next === null) u.searchParams.delete('overlay');
+      else u.searchParams.set('overlay', next);
       window.history.replaceState({}, '', u.toString());
     } catch {
       /* ignore */
@@ -1619,7 +1671,7 @@ export default function ShellPreviewHarness() {
     [setScreenAndUrl],
   );
 
-  const activePlace = placeOf(screen);
+  const activePlace = placeOf(screen, sub);
   const activeMnemosRoom = mnemosRoomOf(screen);
   const isChatRoute =
     screen === 'chat-empty' ||
@@ -1630,6 +1682,9 @@ export default function ShellPreviewHarness() {
   const cardLeft = 44 + (railOpen ? 220 : 0);
 
   const lipMeta = useMemo<{ parent?: string; title: string; mobileTitle?: string; picker?: boolean; split?: boolean }>(() => {
+    if (isAuditScreen(screen)) {
+      return { title: auditLipTitle(screen, sub) };
+    }
     switch (screen) {
       case 'chat-empty': return { title: 'Luca', picker: true };
       case 'chat-living-ink': return { title: 'Living ink study' };
@@ -1658,7 +1713,7 @@ export default function ShellPreviewHarness() {
       case 'settings': return { title: 'Settings' };
       case 'classic-chat': return { title: 'Classic' };
     }
-  }, [screen, focusedPane, previewThreadTitle, sampleAgentRoom.name]);
+  }, [screen, sub, focusedPane, previewThreadTitle, sampleAgentRoom.name]);
 
   // Keep browser tab title synchronized with the active screen.
   useEffect(() => {
@@ -1863,6 +1918,23 @@ export default function ShellPreviewHarness() {
           </div>
         </main>
       </div>
+    );
+  }
+
+  // ── Standalone billing routes (full viewport with `html[data-luca-shell]` active) ──
+  if (screen === 'billing-checkout') {
+    return (
+      <BillingCheckoutAuditScreen
+        sub={sub}
+        onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+      />
+    );
+  }
+  if (screen === 'billing-return') {
+    return (
+      <BillingReturnAuditScreen
+        onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+      />
     );
   }
 
@@ -2288,7 +2360,7 @@ export default function ShellPreviewHarness() {
                         {resolvedDark ? DARK_PALETTES[darkPalette].label : LIGHT_PALETTES[lightPalette].label}
                       </div>
                     </div>
-                    <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('settings'); }}>
+                    <button type="button" className="luca-avatar-menu__item" onClick={() => { setAvatarOpen(false); setScreenAndUrl('account-billing', { sub: 'overview' }); }}>
                       <User size={15} strokeWidth={1.7} aria-hidden="true" />
                       <span>Account</span>
                     </button>
@@ -2312,6 +2384,30 @@ export default function ShellPreviewHarness() {
                       <RotateCcw size={15} strokeWidth={1.7} aria-hidden="true" />
                       <span>Switch to Classic</span>
                     </button>
+                    <div
+                      style={{
+                        margin: '6px 4px 4px',
+                        paddingTop: 6,
+                        borderTop: '0.5px solid var(--luca-plate-rule)',
+                        fontSize: 'var(--text-meta)',
+                        color: 'hsl(var(--mn-ink-faint))',
+                      }}
+                    >
+                      Preview surfaces
+                    </div>
+                    {AUDIT_MENU_ITEMS.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className="luca-avatar-menu__item"
+                        onClick={() => {
+                          setAvatarOpen(false);
+                          setScreenAndUrl(entry.id, entry.sub ? { sub: entry.sub } : undefined);
+                        }}
+                      >
+                        <span>{entry.label}</span>
+                      </button>
+                    ))}
                   </div>
                 ) : null}
               </div>
@@ -2683,45 +2779,61 @@ export default function ShellPreviewHarness() {
                       selector=".luca-rail-row[data-active='true']"
                       pieceClassName="luca-mark"
                       material="plate"
-                      watchKey={screen}
+                      watchKey={`${screen}:${sub ?? ''}`}
                     />
-                    {[
+                    {([
                       {
                         h: 'You',
                         items: [
-                          { label: 'Account', icon: User },
+                          { label: 'Account', icon: User, target: 'account-billing' as PreviewScreen, targetSub: 'overview', active: screen === 'account-billing' },
                           { label: 'Public profile', icon: Globe },
-                          { label: 'Import & export', icon: Download },
+                          { label: 'Import & export', icon: Download, target: 'settings-suite' as PreviewScreen, targetSub: 'import', active: screen === 'settings-suite' && sub === 'import' },
                         ],
                       },
                       {
                         h: 'Experience',
                         items: [
-                          { label: 'Appearance', icon: Palette },
-                          { label: 'General', icon: SlidersHorizontal },
-                          { label: 'Voice', icon: Mic },
+                          { label: 'Appearance', icon: Palette, target: 'settings' as PreviewScreen, active: screen === 'settings' },
+                          { label: 'General', icon: SlidersHorizontal, target: 'settings-suite' as PreviewScreen, targetSub: 'general', active: screen === 'settings-suite' && sub === 'general' },
+                          { label: 'Voice', icon: Mic, target: 'settings-suite' as PreviewScreen, targetSub: 'voice', active: screen === 'settings-suite' && sub === 'voice' },
                         ],
                       },
                       {
                         h: 'Agent system',
                         items: [
-                          { label: 'Agents', icon: Bot },
-                          { label: 'Models & keys', icon: KeyRound },
+                          { label: 'Agents', icon: Bot, target: 'agents-roster' as PreviewScreen },
+                          { label: 'Models & keys', icon: KeyRound, target: 'settings-suite' as PreviewScreen, targetSub: 'models', active: screen === 'settings-suite' && (!sub || sub === 'models') },
                           { label: 'Connected apps', icon: Link2 },
                           { label: 'Self-model & skills', icon: Sparkles },
-                          { label: 'Routines', icon: CalendarClock },
-                          { label: 'Local runtime', icon: Cpu },
+                          { label: 'Routines', icon: CalendarClock, target: 'settings-suite' as PreviewScreen, targetSub: 'routines', active: screen === 'settings-suite' && sub === 'routines' },
                         ],
                       },
                       {
                         h: 'Application',
                         items: [
-                          { label: 'Cron health', icon: Activity },
                           { label: 'Guide & help', icon: HelpCircle },
                         ],
                       },
-                    ].map((g) => (
-                      <div key={g.h} className="luca-rail-section">
+                      {
+                        h: 'Advanced',
+                        section: 'advanced',
+                        items: [
+                          { label: 'Local runtime', icon: Cpu, target: 'settings-suite' as PreviewScreen, targetSub: 'runtime', active: screen === 'settings-suite' && sub === 'runtime' },
+                          { label: 'Background checks', icon: Activity, target: 'settings-suite' as PreviewScreen, targetSub: 'checks', active: screen === 'settings-suite' && sub === 'checks' },
+                        ],
+                      },
+                    ] as Array<{
+                      h: string;
+                      section?: string;
+                      items: Array<{
+                        label: string;
+                        icon: typeof User;
+                        target?: PreviewScreen;
+                        targetSub?: string;
+                        active?: boolean;
+                      }>;
+                    }>).map((g) => (
+                      <div key={g.h} className="luca-rail-section" data-section={g.section}>
                         <div className="luca-rail-section-head"><span>{g.h}</span></div>
                         {g.items.map((item) => {
                           const Icon = item.icon;
@@ -2731,7 +2843,16 @@ export default function ShellPreviewHarness() {
                               type="button"
                               className="luca-rail-row"
                               data-mark-id={item.label}
-                              data-active={item.label === 'Appearance' ? 'true' : undefined}
+                              data-active={item.active ? 'true' : undefined}
+                              onClick={
+                                item.target
+                                  ? () =>
+                                      setScreenAndUrl(
+                                        item.target!,
+                                        item.targetSub ? { sub: item.targetSub } : undefined,
+                                      )
+                                  : undefined
+                              }
                             >
                               <span className="luca-rail-face"><Icon size={14.5} strokeWidth={1.6} aria-hidden="true" /></span>
                               <span className="luca-rail-label">{item.label}</span>
@@ -3232,7 +3353,7 @@ export default function ShellPreviewHarness() {
                       </div>
                       <div style={{ marginTop: 10 }}>
                         <MediaGalleryGrid
-                          items={PREVIEW_MEDIA_ITEMS.slice(1, 4)}
+                          items={[PREVIEW_MEDIA_ITEMS[2], PREVIEW_MEDIA_ITEMS[1], PREVIEW_MEDIA_ITEMS[3]]}
                           onEditItem={(item, nextPrompt) => {
                             announce(`Edit queued for ${item.title || 'image'}: ${nextPrompt}`);
                           }}
@@ -3540,6 +3661,66 @@ export default function ShellPreviewHarness() {
                   )}
                 </div>
               </div>
+            ) : screen === 'account-billing' ? (
+              <AccountBillingAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
+            ) : screen === 'credit-chat' ? (
+              <CreditChatAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
+            ) : screen === 'group-room' ? (
+              <GroupRoomAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
+            ) : screen === 'settings-suite' ? (
+              <SettingsSuiteAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
+            ) : screen === 'rich-overlays' ? (
+              <RichOverlaysAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
+            ) : screen === 'empty-states' ? (
+              <EmptyStatesAuditScreen
+                sub={sub}
+                overlay={overlay}
+                isMobile={isMobile}
+                onSubChange={setSubAndUrl}
+                onOverlayChange={setOverlayAndUrl}
+                onNavigate={(next, extra) => setScreenAndUrl(next, extra)}
+                onAnnounce={announce}
+              />
             ) : (
               /* Settings → Appearance preview (Interface switcher, Mode, Empty stage backdrop, Palettes) */
               <div className="flex-1 overflow-y-auto">
