@@ -25,6 +25,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SessionPeek } from '@/components/shell/rails/SessionPeek';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore, type Thread } from '@/stores/threadStore';
 import { useProjectStore, sortProjects, threadsForProject } from '@/stores/projectStore';
@@ -561,6 +562,7 @@ export function ChatsRail() {
                     data-secondary={isSecondary ? 'true' : undefined}
                     data-last={isLast ? '' : undefined}
                   >
+                    <SessionPeek title={label} updatedAt={t.updated_at} summary={t.continuity_summary}>
                     <button
                       type="button"
                       className="luca-rail-session-btn"
@@ -576,10 +578,8 @@ export function ChatsRail() {
                       ) : null}
                       <span className="luca-rail-session-title">{label}</span>
                     </button>
+                    </SessionPeek>
                     <div className="luca-rail-row-end">
-                      <span className="luca-rail-signal luca-rail-meta">
-                        {formatAgo(t.updated_at)}
-                      </span>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -731,6 +731,7 @@ export function ChatsRail() {
                         onArchive={handleArchive}
                         onDelete={handleDelete}
                       >
+                        <SessionPeek title={plainLabel(t.title, 'New conversation')} updatedAt={t.updated_at} summary={t.continuity_summary}>
                         <button
                           type="button"
                           className="luca-rail-session"
@@ -744,10 +745,8 @@ export function ChatsRail() {
                           <span className="luca-rail-session-title">
                             {plainLabel(t.title, 'New conversation')}
                           </span>
-                          <span className="luca-rail-session-ago">
-                            {formatAgo(t.updated_at)}
-                          </span>
                         </button>
+                        </SessionPeek>
                       </ThreadContextMenu>
                     );
                   })}

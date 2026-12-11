@@ -1,9 +1,9 @@
-import { defineConfig } from "vite";
+import { defineConfig, type UserConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
 // https://vitejs.dev/config/
-export default defineConfig(() => ({
+export default defineConfig((): UserConfig => ({
   server: {
     host: "::",
     port: 8080,
@@ -11,7 +11,7 @@ export default defineConfig(() => ({
       overlay: false,
     },
   },
-  plugins: [react()],
+  plugins: [react() as UserConfig["plugins"]],
   define: {
     // Publish builds compile from git, where .env is gitignored, so
     // VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY would otherwise bake in
