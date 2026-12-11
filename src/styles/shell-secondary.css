@@ -1,0 +1,2657 @@
+/* ==========================================================================
+ * POLYPHONIC DESKTOP SHELL — SECONDARY SETTINGS VIEWS & PROJECTS
+ * Strictly scoped under `:root[data-luca-shell]` so Classic shell
+ * (`data-shell="classic"`) stays completely untouched.
+ * ========================================================================== */
+
+/* ── Quiet bottom divider for the Advanced section in SettingsRail ─────── */
+:root[data-luca-shell] .luca-rail-section[data-section="advanced"] {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+/* ── Shared secondary page canvas & semantic status tokens ─────────────── */
+:root[data-luca-shell] .poly-sec {
+  --sec-status-ok: var(--green-accent);
+  --sec-status-warn: hsl(36 52% 60%);
+  --sec-status-err: hsl(var(--destructive));
+  --sec-status-idle: hsl(var(--mn-ink-faint) / 0.55);
+
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  min-width: 0;
+  overflow-x: clip;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-sec {
+  --sec-status-warn: hsl(36 74% 33%);
+}
+
+/* Standalone scroll wrappers (Routines, Import & export, Projects) */
+:root[data-luca-shell] .poly-sec-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+}
+
+:root[data-luca-shell] .poly-sec-inner {
+  width: 100%;
+  max-width: var(--mn-place-measure);
+  margin: 0 auto;
+  padding: 28px 28px 64px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-inner--projects {
+  max-width: 44rem;
+}
+
+/* ── Shared SettingsPage header & body measure ─────────────────────────── */
+:root[data-luca-shell] .poly-sec .set-head,
+:root[data-luca-shell] .poly-sec-head {
+  width: 100%;
+  max-width: var(--mn-place-measure);
+  margin: 0 auto;
+  padding: 28px 28px 24px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-inner .poly-sec-head {
+  max-width: none;
+  padding: 0 0 24px;
+}
+
+:root[data-luca-shell] .poly-sec .set-head-eye {
+  display: none;
+}
+
+:root[data-luca-shell] .poly-sec .set-head-title,
+:root[data-luca-shell] .poly-sec-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-page);
+  font-weight: var(--w-semibold);
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+  color: hsl(var(--mn-ink));
+  text-transform: none;
+}
+
+:root[data-luca-shell] .poly-sec .set-head-sub,
+:root[data-luca-shell] .poly-sec-sub {
+  margin: 7px 0 0;
+  max-width: 58ch;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.54;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec .set-body {
+  width: 100%;
+  max-width: var(--mn-place-measure);
+  margin: 0 auto;
+  padding: 0 28px 64px;
+  min-width: 0;
+}
+
+/* ── Section hierarchy (calm 11px sentence-case labels) ────────────────── */
+:root[data-luca-shell] .poly-sec .set-section,
+:root[data-luca-shell] .poly-sec-section {
+  padding: 0;
+  margin: 0 0 28px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec .set-section:last-child,
+:root[data-luca-shell] .poly-sec-section:last-child {
+  margin-bottom: 0;
+}
+
+:root[data-luca-shell] .poly-sec .set-section-eye {
+  display: none;
+}
+
+:root[data-luca-shell] .poly-sec .set-section-title,
+:root[data-luca-shell] .poly-sec-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec-label .poly-sec-count {
+  font-weight: var(--w-regular);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec .set-section-desc,
+:root[data-luca-shell] .poly-sec-desc {
+  margin: -2px 0 12px;
+  max-width: 60ch;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec-field-label {
+  display: block;
+  margin: 0 0 7px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec-caption {
+  margin: 8px 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.5;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Grouped matte plates & hairline row rules ─────────────────────────── */
+:root[data-luca-shell] .poly-sec-plate {
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  background-image: none;
+  box-shadow: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-sec-plate--pad {
+  padding: 16px;
+}
+
+:root[data-luca-shell] .poly-sec-plate--rows {
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-luca-shell] .poly-sec .set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 13px 16px;
+  border: none;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec .set-row + .set-row {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec .set-row.poly-sec-row-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .poly-sec .set-row-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec .set-row-label {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1.38;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec .set-row-desc {
+  margin: 2px 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.48;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec .set-row-control {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* ── Empty states, notices & alerts ────────────────────────────────────── */
+:root[data-luca-shell] .poly-sec-empty,
+:root[data-luca-shell] .poly-sec .connected-empty {
+  padding: 22px 18px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.56;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+:root[data-luca-shell] .poly-sec-empty strong {
+  color: hsl(var(--mn-ink));
+  font-weight: var(--w-medium);
+}
+
+:root[data-luca-shell] .poly-sec-notice {
+  margin: 0 0 16px;
+  padding: 11px 14px;
+  border: 0.5px solid var(--luca-plate-edge);
+  border-radius: var(--r-control);
+  background: var(--luca-plate-fill);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: 1.48;
+}
+
+:root[data-luca-shell] .poly-sec-alert {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: 1.48;
+}
+
+/* ── Grouped radio controls (FormControls.RadioGroup) ──────────────────── */
+:root[data-luca-shell] .poly-sec-radio-group > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  overflow: hidden;
+}
+
+:root[data-luca-shell] .poly-sec-radio-group [role="radio"] {
+  padding: 13px 16px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give) !important;
+}
+
+:root[data-luca-shell] .poly-sec-radio-group [role="radio"] + [role="radio"] {
+  border-top: 0.5px solid var(--luca-plate-rule) !important;
+}
+
+:root[data-luca-shell] .poly-sec-radio-group [role="radio"][aria-checked="true"] {
+  background: var(--luca-plate-hover) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-radio-group [role="radio"]:hover {
+    background: var(--luca-plate-hover) !important;
+  }
+}
+
+:root[data-luca-shell] .poly-sec-radio-group [role="radio"] > div:last-child > span:first-child {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-ui) !important;
+  font-weight: var(--w-medium) !important;
+  letter-spacing: 0 !important;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+:root[data-luca-shell] .poly-sec-radio-group [role="radio"] > div:last-child > span:last-child:not(:first-child) {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-regular) !important;
+  line-height: 1.46 !important;
+  letter-spacing: 0 !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+}
+
+/* ── Theme-adaptive inputs, selects & textareas ────────────────────────── */
+:root[data-luca-shell] .poly-sec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+:root[data-luca-shell] .poly-sec select,
+:root[data-luca-shell] .poly-sec textarea,
+:root[data-luca-shell] .poly-sec .poly-sec-input,
+:root[data-luca-shell] .poly-sec .poly-sec-textarea {
+  background: hsl(var(--mn-raised));
+  background-image: none;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  border-radius: var(--r-control);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  letter-spacing: 0;
+  outline: none;
+  box-shadow: none;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    border-color var(--motion-duration-leave) var(--motion-ease-give),
+    box-shadow var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-input--compact {
+  flex: 1;
+  min-width: 160px;
+  height: 32px;
+  padding: 0 11px;
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-input--mono {
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  padding: 10px 12px;
+  line-height: 1.54;
+  resize: vertical;
+}
+
+:root[data-luca-shell] .poly-sec input::placeholder,
+:root[data-luca-shell] .poly-sec textarea::placeholder {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+:root[data-luca-shell] .poly-sec select:focus,
+:root[data-luca-shell] .poly-sec textarea:focus {
+  background: hsl(var(--mn-hover)) !important;
+  border-color: hsl(var(--mn-ink) / 0.32) !important;
+  box-shadow: 0 0 0 2px hsl(var(--mn-ink) / 0.08) !important;
+  outline: none !important;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-sec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):focus,
+:root[data-luca-shell]:not(.dark) .poly-sec select:focus,
+:root[data-luca-shell]:not(.dark) .poly-sec textarea:focus {
+  background: hsl(var(--mn-surface)) !important;
+  border-color: hsl(var(--mn-ink) / 0.34) !important;
+  box-shadow: 0 0 0 2px hsl(var(--mn-ink) / 0.08) !important;
+}
+
+:root[data-luca-shell] .poly-sec select option {
+  background: hsl(var(--mn-surface));
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-color-swatch {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 3px;
+  border: 0.5px solid var(--luca-plate-edge);
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-raised));
+}
+
+/* ── Matte buttons (secondary, inverted solid primary, subtle danger) ─── */
+:root[data-luca-shell] .poly-sec .set-btn,
+:root[data-luca-shell] .poly-sec-footer .set-btn,
+:root[data-luca-shell] .poly-sec .poly-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: none !important;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  background-image: none !important;
+  box-shadow: none !important;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    color var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-sec .set-btn.compact,
+:root[data-luca-shell] .poly-sec-footer .set-btn.compact {
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--text-ui);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec .set-btn:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec-footer .set-btn:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec .poly-sec-btn:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+    color: hsl(var(--mn-ink));
+  }
+}
+
+:root[data-luca-shell] .poly-sec .set-btn.primary,
+:root[data-luca-shell] .poly-sec-footer .set-btn.primary,
+:root[data-luca-shell] .poly-sec .poly-sec-btn-primary,
+:root[data-luca-shell] .poly-sec--projects .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: none !important;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink)) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: hsl(var(--mn-surface)) !important;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec .set-btn.primary:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec-footer .set-btn.primary:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec .poly-sec-btn-primary:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec--projects .btn-primary:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+}
+
+:root[data-luca-shell] .poly-sec .set-btn:active:not(:disabled),
+:root[data-luca-shell] .poly-sec-footer .set-btn:active:not(:disabled),
+:root[data-luca-shell] .poly-sec .poly-sec-btn:active:not(:disabled),
+:root[data-luca-shell] .poly-sec .poly-sec-btn-primary:active:not(:disabled),
+:root[data-luca-shell] .poly-sec--projects .btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec .set-btn.danger,
+:root[data-luca-shell] .poly-sec-footer .set-btn.danger {
+  background: hsl(var(--destructive) / 0.1) !important;
+  color: hsl(var(--destructive)) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec .set-btn.danger:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec-footer .set-btn.danger:hover:not(:disabled) {
+    background: hsl(var(--destructive) / 0.16) !important;
+    color: hsl(var(--destructive)) !important;
+  }
+}
+
+:root[data-luca-shell] .poly-sec .set-btn:disabled,
+:root[data-luca-shell] .poly-sec-footer .set-btn:disabled,
+:root[data-luca-shell] .poly-sec .poly-sec-btn:disabled,
+:root[data-luca-shell] .poly-sec .poly-sec-btn-primary:disabled,
+:root[data-luca-shell] .poly-sec--projects .btn-primary:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+/* Square matte icon button (Routines, Projects) */
+:root[data-luca-shell] .poly-sec .poly-sec-icon-btn,
+:root[data-luca-shell] .poly-sec--projects .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.06);
+  color: hsl(var(--mn-ink-muted));
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    color var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec .poly-sec-icon-btn:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec--projects .icon-btn:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .poly-sec .poly-sec-icon-btn--danger:hover:not(:disabled) {
+    background: hsl(var(--destructive) / 0.14);
+    color: hsl(var(--destructive));
+  }
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-icon-btn--danger {
+  color: hsl(var(--destructive));
+}
+
+:root[data-luca-shell] .poly-sec .poly-sec-icon-btn:disabled,
+:root[data-luca-shell] .poly-sec--projects .icon-btn:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
+/* Inline keyboard shortcut cap */
+:root[data-luca-shell] .poly-sec .kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 2px 7px;
+  border: 0.5px solid var(--luca-plate-edge);
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+}
+
+/* ── Sticky save footer (Public profile) ───────────────────────────────── */
+:root[data-luca-shell] .poly-sec-footer .save-footer {
+  padding: 12px 28px;
+  background: color-mix(in srgb, hsl(var(--mn-surface)) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec-footer .save-footer-msg {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Quiet inline semantic status indicators ───────────────────────────── */
+:root[data-luca-shell] .poly-sec-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-status--err {
+  color: hsl(var(--destructive));
+}
+
+:root[data-luca-shell] .poly-sec-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+  background: var(--sec-status-idle);
+}
+
+:root[data-luca-shell] .poly-sec-dot--green,
+:root[data-luca-shell] .poly-sec-dot--ok {
+  background: var(--sec-status-ok);
+}
+
+:root[data-luca-shell] .poly-sec-dot--amber,
+:root[data-luca-shell] .poly-sec-dot--warn {
+  background: var(--sec-status-warn);
+}
+
+:root[data-luca-shell] .poly-sec-dot--red,
+:root[data-luca-shell] .poly-sec-dot--err {
+  background: var(--sec-status-err);
+}
+
+:root[data-luca-shell] .poly-sec-dot--idle {
+  background: var(--sec-status-idle);
+}
+
+/* ── ConnectOpenRouter button (zero gradient in desktop shell) ─────────── */
+:root[data-luca-shell] .poly-openrouter-connect {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 15px;
+  border: none;
+  border-radius: var(--r-control);
+  background-image: none;
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__btn--primary {
+  width: 100%;
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__btn--ghost {
+  height: 32px;
+  padding: 0 13px;
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-openrouter-connect__btn--primary:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+  :root[data-luca-shell] .poly-openrouter-connect__btn--ghost:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+  }
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--motion-duration-give);
+  transition-timing-function: var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__cancel {
+  appearance: none;
+  align-self: center;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  transition: color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-openrouter-connect__cancel:hover {
+    color: hsl(var(--mn-ink));
+  }
+}
+
+:root[data-luca-shell] .poly-openrouter-connect__error {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: 1.48;
+  color: hsl(var(--destructive));
+}
+
+/* ── Models & keys (OpenRouterConnection, ProviderConnections, ModelCard) */
+:root[data-luca-shell] .poly-sec--models .provider-connections {
+  --provider-gap: 16px;
+  --provider-radius: var(--r-control);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--models .openrouter-connection {
+  margin-bottom: 0;
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-heading {
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-heading p {
+  margin: 0;
+  font-size: var(--text-ui);
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections h3 {
+  margin: 0 0 3px;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--models .or-connection-body,
+:root[data-luca-shell] .poly-sec--models .provider-account,
+:root[data-luca-shell] .poly-sec--models .provider-add {
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  padding: 16px;
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-account {
+  margin-bottom: 10px;
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-add {
+  gap: 20px;
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections p {
+  margin: 0 0 12px;
+  font-size: var(--text-meta);
+  line-height: 1.5;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections label {
+  margin: 12px 0 6px;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections label span {
+  color: hsl(var(--mn-ink-faint));
+  font-weight: var(--w-regular);
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-input {
+  min-height: 36px;
+  padding: 7px 11px;
+  font-size: var(--text-ui);
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-button {
+  min-height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--models .provider-button:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+  }
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-button.subtle {
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  padding: 0 8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--models .provider-button.subtle:hover:not(:disabled) {
+    background: var(--luca-plate-hover);
+    color: hsl(var(--mn-ink));
+  }
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-button.or-primary,
+:root[data-luca-shell] .poly-sec--models .provider-add form > .provider-button,
+:root[data-luca-shell] .poly-sec--models .or-manual form > .provider-button {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--models .provider-button.or-primary:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec--models .provider-add form > .provider-button:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec--models .or-manual form > .provider-button:hover:not(:disabled) {
+    background: hsl(var(--mn-ink));
+    opacity: 0.88;
+  }
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-feedback .provider-error {
+  color: hsl(var(--destructive));
+}
+
+:root[data-luca-shell] .poly-sec--models .provider-connections .provider-boundary {
+  border-top: none;
+  padding-top: 0;
+  margin-top: 10px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--models .or-key-preview {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--models .or-manual {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec--models .or-manual summary {
+  min-height: 28px;
+  padding: 4px 0;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ModelListControls wrapper */
+:root[data-luca-shell] .poly-sec-model-controls > div {
+  gap: 10px !important;
+  margin-bottom: 10px !important;
+  flex-wrap: wrap;
+}
+
+:root[data-luca-shell] .poly-sec-model-controls > div > div:first-child {
+  height: 36px !important;
+  min-width: 180px;
+  border-radius: var(--r-control) !important;
+  background: hsl(var(--mn-raised)) !important;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    border-color var(--motion-duration-leave) var(--motion-ease-give),
+    box-shadow var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec-model-controls > div > div:first-child:focus-within {
+  background: hsl(var(--mn-hover)) !important;
+  border-color: hsl(var(--mn-ink) / 0.32) !important;
+  box-shadow: 0 0 0 2px hsl(var(--mn-ink) / 0.08);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-sec-model-controls > div > div:first-child:focus-within {
+  background: hsl(var(--mn-surface)) !important;
+}
+
+:root[data-luca-shell] .poly-sec-model-controls input {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  font-size: var(--text-ui) !important;
+}
+
+:root[data-luca-shell] .poly-sec-model-controls > div > div:last-child {
+  font-size: var(--text-meta) !important;
+  color: hsl(var(--mn-ink-faint)) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grouped ModelCard plate (neutralizes decorative blue/amber pills) */
+:root[data-luca-shell] .poly-sec-model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  opacity: 0.88;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] {
+  padding: 11px 14px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] + [role="checkbox"] {
+  border-top: 0.5px solid var(--luca-plate-rule) !important;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"][aria-checked="true"] {
+  background: var(--luca-plate-hover) !important;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] > div:nth-child(2) > div:first-child {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-ui) !important;
+  font-weight: var(--w-medium) !important;
+  color: hsl(var(--mn-ink)) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] > div:nth-child(2) > div:last-child {
+  font-size: var(--text-meta) !important;
+  color: hsl(var(--mn-ink-faint)) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] > div:last-child {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+:root[data-luca-shell] .poly-sec-model-list [role="checkbox"] > div:last-child > span {
+  background: hsl(var(--mn-ink) / 0.055) !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+  border: none !important;
+  border-radius: var(--r-chip) !important;
+  padding: 2px 7px !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-regular) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+/* ── Voice settings & VoicePicker ──────────────────────────────────────── */
+:root[data-luca-shell] .poly-sec--voice .voice-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-row {
+  padding: 9px 10px;
+  border-radius: var(--r-control);
+  background: transparent;
+  box-shadow: none;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--voice .voice-picker-row:hover {
+    background: var(--luca-plate-hover);
+  }
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-row.selected {
+  background: hsl(var(--mn-ink) / 0.08);
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-name {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-row.selected .voice-picker-name {
+  font-weight: var(--w-semibold);
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-tone {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--voice .voice-picker-test {
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--voice .voice-picker-test:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.12);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-inline-form .poly-sec-input {
+  flex: 1;
+}
+
+/* ── CodeBlock & PairCodeDisplay wrappers (Connected apps, Local runtime) */
+:root[data-luca-shell] .poly-sec-code > div {
+  margin-bottom: 0 !important;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  border-radius: var(--r-control) !important;
+  background: hsl(var(--mn-raised)) !important;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-code > div > div:first-child {
+  font-size: 0.78125rem !important;
+  color: hsl(var(--mn-ink)) !important;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-code > div > button {
+  border-left: 0.5px solid var(--luca-plate-rule) !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-medium) !important;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    color var(--motion-duration-leave) var(--motion-ease-give) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-code > div > button:hover {
+    background: var(--luca-plate-hover) !important;
+    color: hsl(var(--mn-ink)) !important;
+  }
+}
+
+/* Connected apps rows */
+:root[data-luca-shell] .poly-sec--connected .connected-app {
+  padding: 13px 16px;
+  border: none;
+  gap: 14px;
+}
+
+:root[data-luca-shell] .poly-sec--connected .connected-app + .connected-app {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec--connected .connected-app-name {
+  margin-bottom: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--connected .connected-app-meta {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--connected .connected-link {
+  color: hsl(var(--mn-ink));
+  text-decoration-color: hsl(var(--mn-ink) / 0.3);
+}
+
+:root[data-luca-shell] .poly-sec--connected .connected-link:hover {
+  text-decoration-color: hsl(var(--mn-ink));
+}
+
+/* Local runtime pairing setpiece & device list */
+:root[data-luca-shell] .poly-sec-pair > div {
+  margin-bottom: 0 !important;
+  padding: 20px !important;
+  border: none !important;
+  border-radius: var(--r-card) !important;
+  background: var(--luca-plate-fill) !important;
+}
+
+:root[data-luca-shell] .poly-sec-pair > div > div:first-child {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-medium) !important;
+  letter-spacing: 0 !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+}
+
+:root[data-luca-shell] .poly-sec-pair > div > div:nth-child(2) > div > div {
+  background: hsl(var(--mn-raised)) !important;
+  box-shadow: inset 0 0 0 0.5px var(--luca-plate-edge);
+  border-radius: var(--r-control) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-sec-pair > div > div:last-child {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+:root[data-luca-shell] .poly-sec-pair .set-btn {
+  background: hsl(var(--mn-ink)) !important;
+  color: hsl(var(--mn-surface)) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-pair .set-btn:hover:not(:disabled) {
+    opacity: 0.88;
+  }
+}
+
+:root[data-luca-shell] .poly-sec-devices > div {
+  margin: 0 !important;
+  padding: 13px 16px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give) !important;
+}
+
+:root[data-luca-shell] .poly-sec-devices > div + div {
+  border-top: 0.5px solid var(--luca-plate-rule) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-devices > div:hover {
+    background: var(--luca-plate-hover) !important;
+  }
+}
+
+/* ── Background checks (CronHealthSettings) ────────────────────────────── */
+:root[data-luca-shell] .poly-sec-checks-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+
+:root[data-luca-shell] .poly-sec-checks-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 16px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-checks-metric + .poly-sec-checks-metric {
+  border-left: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec-checks-metric-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec-checks-metric-val {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec-check-row {
+  padding: 13px 16px;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec-check-row + .poly-sec-check-row {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-check-row:hover {
+    background: var(--luca-plate-hover);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-check-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-check-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec-check-time {
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec-check-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  padding-left: 17px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec-check-err-count {
+  color: hsl(var(--destructive));
+  font-weight: var(--w-medium);
+}
+
+:root[data-luca-shell] .poly-sec-check-err-wrap {
+  margin-top: 6px;
+  padding-left: 17px;
+}
+
+:root[data-luca-shell] .poly-sec-check-err-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: hsl(var(--destructive));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-luca-shell] .poly-sec-check-error {
+  margin: 8px 0 0;
+  padding: 11px 12px;
+  border: 0.5px solid var(--luca-plate-edge);
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  line-height: 1.52;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 200px;
+  overflow: auto;
+}
+
+/* ── Public profile ────────────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-sec--public-profile .set-row-control {
+  width: 280px;
+}
+
+:root[data-luca-shell] .poly-sec--public-profile .set-row:has([role="switch"]) .set-row-control {
+  width: auto;
+}
+
+:root[data-luca-shell] .poly-sec--public-profile .set-row:has(textarea) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+}
+
+:root[data-luca-shell] .poly-sec--public-profile .set-row:has(textarea) .set-row-control {
+  width: 100%;
+}
+
+:root[data-luca-shell] .poly-sec-account-row > div {
+  padding: 13px 16px !important;
+  border-bottom: 0.5px solid var(--luca-plate-rule) !important;
+}
+
+:root[data-luca-shell] .poly-sec-account-row > div > div:first-child > div:first-child {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-ui) !important;
+  font-weight: var(--w-medium) !important;
+  margin-bottom: 2px !important;
+}
+
+:root[data-luca-shell] .poly-sec-account-row > div > div:first-child > div:last-child:not(:first-child) {
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+}
+
+:root[data-luca-shell] .poly-sec-handle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+:root[data-luca-shell] .poly-sec-handle-preview {
+  min-width: 0;
+  max-width: 100%;
+  margin-right: auto;
+}
+
+:root[data-luca-shell] .poly-sec-handle-preview > div {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 6px 11px !important;
+  border: 0.5px solid var(--luca-plate-edge) !important;
+  border-radius: var(--r-control) !important;
+  background: hsl(var(--mn-raised)) !important;
+  font-size: 0.78125rem !important;
+}
+
+:root[data-luca-shell] .poly-sec-plate-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+/* Neutralize decorative blue tint on published/draft status pill */
+:root[data-luca-shell] .poly-sec-plan-pill > span {
+  padding: 3px 9px !important;
+  border-radius: var(--r-chip) !important;
+  background: hsl(var(--mn-ink) / 0.065) !important;
+  color: hsl(var(--mn-ink-muted)) !important;
+  font-family: var(--font-ui) !important;
+  font-size: var(--text-meta) !important;
+  font-weight: var(--w-medium) !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+:root[data-luca-shell] .poly-sec-plan-pill[data-published="true"] > span {
+  background: color-mix(in srgb, var(--sec-status-ok) 14%, transparent) !important;
+  color: var(--sec-status-ok) !important;
+}
+
+/* ── Routines (ProfileScheduleView) ────────────────────────────────────── */
+:root[data-luca-shell] .poly-sec-schedule-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .poly-sec-schedule-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root[data-luca-shell] .poly-sec-schedule-name {
+  grid-column: 1 / -1;
+}
+
+:root[data-luca-shell] .poly-sec-schedule-submit {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  min-width: 0;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row + .poly-sec-schedule-row {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-schedule-row:hover {
+    background: var(--luca-plate-hover);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  line-height: 1.35;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row-prompt {
+  margin: 4px 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  color: hsl(var(--mn-ink-muted));
+  overflow-wrap: anywhere;
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 7px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row-expr {
+  font-family: var(--font-mono);
+}
+
+:root[data-luca-shell] .poly-sec-schedule-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Self-model & skills (ProfileSkillsView) ───────────────────────────── */
+:root[data-luca-shell] .poly-sec-skill-item {
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-skill-item + .poly-sec-skill-item {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec-skill-trigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 13px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-skill-trigger:hover {
+    background: var(--luca-plate-hover);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-skill-name {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  line-height: 1.35;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-skill-desc {
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: 1.45;
+  color: hsl(var(--mn-ink-muted));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-skill-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-skill-chevron {
+  color: hsl(var(--mn-ink-faint));
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-sec-skill-chevron[data-open="true"] {
+  transform: rotate(-180deg);
+}
+
+:root[data-luca-shell] .poly-sec-skill-body {
+  padding: 14px 16px 16px;
+  border-top: 0.5px solid var(--luca-plate-rule);
+  background: hsl(var(--mn-ink) / 0.014);
+}
+
+:root[data-luca-shell] .poly-sec-skill-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+:root[data-luca-shell] .poly-sec-skill-tag {
+  padding: 2px 8px;
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-ink) / 0.055);
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+}
+
+:root[data-luca-shell] .poly-sec-skill-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 12px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec-skill-content {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: 1.6;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec-skill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give),
+    transform var(--motion-duration-press) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-sec-chip-btn--primary {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-sec-chip-btn--danger {
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-chip-btn:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+  }
+  :root[data-luca-shell] .poly-sec-chip-btn--primary:hover:not(:disabled) {
+    background: hsl(var(--mn-ink));
+    opacity: 0.88;
+  }
+  :root[data-luca-shell] .poly-sec-chip-btn--danger:hover:not(:disabled) {
+    background: hsl(var(--destructive) / 0.16);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-chip-btn:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+/* ── Guide & help (HelpGuide — fixes legacy white-alpha on light themes) ─ */
+:root[data-luca-shell] .poly-sec--guide .guide-body {
+  padding-bottom: 64px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-grid,
+:root[data-luca-shell] .poly-sec--guide .guide-feature-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-grid .guide-link,
+:root[data-luca-shell] .poly-sec--guide .guide-feature-grid .guide-link {
+  min-height: 0;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 15px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--guide .guide-step-grid .guide-link:hover,
+  :root[data-luca-shell] .poly-sec--guide .guide-feature-grid .guide-link:hover {
+    background: var(--luca-plate-hover);
+    transform: none;
+  }
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-num {
+  padding-top: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-feature-icon {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-ink) / 0.05);
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-title,
+:root[data-luca-shell] .poly-sec--guide .guide-feature-title,
+:root[data-luca-shell] .poly-sec--guide .guide-callout-title,
+:root[data-luca-shell] .poly-sec--guide .guide-glossary span,
+:root[data-luca-shell] .poly-sec--guide .guide-note-row span,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting span {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-desc,
+:root[data-luca-shell] .poly-sec--guide .guide-feature-desc,
+:root[data-luca-shell] .poly-sec--guide .guide-copy,
+:root[data-luca-shell] .poly-sec--guide .guide-callout p,
+:root[data-luca-shell] .poly-sec--guide .guide-note-row p,
+:root[data-luca-shell] .poly-sec--guide .guide-glossary p,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting p,
+:root[data-luca-shell] .poly-sec--guide .guide-rule-list span,
+:root[data-luca-shell] .poly-sec--guide .guide-shortcuts span {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.54;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-step-desc,
+:root[data-luca-shell] .poly-sec--guide .guide-feature-desc {
+  margin-top: 4px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-callout,
+:root[data-luca-shell] .poly-sec--guide .guide-callout.muted {
+  padding: 15px 16px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  align-items: center;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-callout.muted {
+  margin-top: 12px;
+  align-items: flex-start;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-callout > svg {
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-callout .guide-link {
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  transition: opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--guide .guide-callout .guide-link:hover {
+    opacity: 0.88;
+  }
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-inline {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-note-row {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-note-row.three {
+  margin-top: 0;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-note-row > div {
+  padding: 13px 15px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-rule-list,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting,
+:root[data-luca-shell] .poly-sec--guide .guide-shortcuts {
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  padding: 0 16px;
+  gap: 0;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-rule-list > div,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting > div,
+:root[data-luca-shell] .poly-sec--guide .guide-shortcuts > div {
+  padding: 12px 0;
+  border-bottom: none;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-rule-list > div + div,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting > div + div,
+:root[data-luca-shell] .poly-sec--guide .guide-shortcuts > div + div {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-rule-list svg,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting svg {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-glossary {
+  grid-template-columns: 1fr;
+  gap: 0;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  padding: 0 16px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-glossary > div {
+  padding: 12px 0;
+  border-top: none;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-glossary > div + div {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-glossary p,
+:root[data-luca-shell] .poly-sec--guide .guide-note-row p,
+:root[data-luca-shell] .poly-sec--guide .guide-troubleshooting p,
+:root[data-luca-shell] .poly-sec--guide .guide-callout p {
+  margin-top: 3px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-action-row {
+  gap: 8px;
+  margin-top: 12px;
+}
+
+:root[data-luca-shell] .poly-sec--guide .guide-action-row .guide-link {
+  min-height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--guide .guide-action-row .guide-link:hover {
+    background: hsl(var(--mn-ink) / 0.11);
+    transform: none;
+  }
+}
+
+/* ── Import & export (AccountPortabilityPanel + ImportView) ────────────── */
+:root[data-luca-shell] .poly-sec--import .account-transfer-shell {
+  margin-bottom: 20px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-head {
+  padding: 15px 16px 13px;
+  border-bottom: 0.5px solid var(--luca-plate-rule);
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-kicker,
+:root[data-luca-shell] .poly-sec--import .account-transfer-panel-title {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-kicker::first-letter {
+  text-transform: uppercase;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-head h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-reading);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.01em;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-panel {
+  padding: 15px 16px 16px;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-panel + .account-transfer-panel {
+  border-left: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-input {
+  min-height: 36px;
+  font-size: var(--text-ui);
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-button,
+:root[data-luca-shell] .poly-sec--import .account-transfer-icon-button {
+  min-height: 34px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-icon-button {
+  width: 34px;
+  flex: 0 0 34px;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-button.primary {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-button.danger {
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--import .account-transfer-button:hover:not(:disabled),
+  :root[data-luca-shell] .poly-sec--import .account-transfer-icon-button:hover:not(:disabled) {
+    background: hsl(var(--mn-ink) / 0.11);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .poly-sec--import .account-transfer-button.primary:hover:not(:disabled) {
+    background: hsl(var(--mn-ink));
+    color: hsl(var(--mn-surface));
+    opacity: 0.88;
+  }
+  :root[data-luca-shell] .poly-sec--import .account-transfer-button.danger:hover:not(:disabled) {
+    background: hsl(var(--destructive) / 0.16);
+    color: hsl(var(--destructive));
+  }
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-result {
+  border: 0.5px solid var(--luca-plate-edge);
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-result strong,
+:root[data-luca-shell] .poly-sec--import .account-transfer-preview-row strong {
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-result div div,
+:root[data-luca-shell] .poly-sec--import .account-transfer-note {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-conflicts {
+  border: none;
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--sec-status-warn) 12%, transparent);
+  color: var(--sec-status-warn);
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-counts span {
+  border: none;
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-ink) / 0.055);
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 3px 8px;
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-warnings {
+  border-left: 2px solid color-mix(in srgb, var(--sec-status-warn) 55%, transparent);
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .account-transfer-error {
+  border-left: 2px solid hsl(var(--destructive));
+  color: hsl(var(--destructive));
+}
+
+/* Companion migration plate */
+:root[data-luca-shell] .poly-sec--import .import-companion-card {
+  gap: 18px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border: none;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-luca-shell] .poly-sec--import .import-companion-kicker {
+  margin-bottom: 4px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .import-companion-card h2 {
+  margin: 0 0 5px;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec--import .import-companion-card p {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: 1.54;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .import-companion-actions {
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec--import .import-key-status {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec--import .import-key-status.connected {
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec--import .import-companion-card > .import-companion-actions > button {
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  transition: opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec--import .import-companion-card > .import-companion-actions > button:hover:not(:disabled) {
+    background: hsl(var(--mn-ink));
+    opacity: 0.88;
+  }
+}
+
+/* Upload zone & history rows */
+:root[data-luca-shell] .poly-sec-dropzone {
+  padding: 36px 20px;
+  margin-bottom: 14px;
+  border: 1px dashed var(--luca-plate-edge);
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    border-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec-dropzone[data-drag="true"] {
+  background: var(--luca-plate-hover);
+  border-color: hsl(var(--mn-ink) / 0.3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-dropzone:hover {
+    background: var(--luca-plate-hover);
+  }
+}
+
+:root[data-luca-shell] .poly-sec-import-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-import-row + .poly-sec-import-row {
+  border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-sec-import-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-control);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink-muted));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-semibold);
+}
+
+:root[data-luca-shell] .poly-sec-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+:root[data-luca-shell] .poly-sec-stat-card {
+  padding: 14px 16px;
+  border-radius: var(--r-card);
+  background: var(--luca-plate-fill);
+  text-align: center;
+}
+
+:root[data-luca-shell] .poly-sec-stat-card[data-highlight="true"] {
+  background: var(--luca-plate-hover);
+}
+
+:root[data-luca-shell] .poly-sec-stat-val {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-sec-stat-label {
+  margin-top: 3px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .poly-sec-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Projects view ─────────────────────────────────────────────────────── */
+:root[data-luca-shell] .poly-sec-projects-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+:root[data-luca-shell] .poly-sec-projects-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+}
+
+:root[data-luca-shell] .poly-sec-projects-chips::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-luca-shell] .poly-sec-project-create {
+  margin-bottom: 16px;
+}
+
+:root[data-luca-shell] .poly-sec-project-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-sec-project-card-title {
+  margin: 3px 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
+  line-height: 1.24;
+  letter-spacing: -0.01em;
+  color: hsl(var(--mn-ink));
+  overflow-wrap: anywhere;
+}
+
+:root[data-luca-shell] .poly-sec-thread-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+
+:root[data-luca-shell] .poly-sec-thread-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 8px;
+  border-radius: var(--r-control);
+  transition: background-color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+:root[data-luca-shell] .poly-sec-thread-row + .poly-sec-thread-row {
+  position: relative;
+}
+
+:root[data-luca-shell] .poly-sec-thread-row + .poly-sec-thread-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 0.5px;
+  background: var(--luca-plate-rule);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-thread-row:hover {
+    background: var(--luca-plate-hover);
+  }
+  :root[data-luca-shell] .poly-sec-thread-row:hover::before,
+  :root[data-luca-shell] .poly-sec-thread-row:hover + .poly-sec-thread-row::before {
+    opacity: 0;
+  }
+}
+
+:root[data-luca-shell] .poly-sec-thread-open {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+}
+
+:root[data-luca-shell] .poly-sec-thread-title {
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-sec-thread-date {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-sec-thread-action {
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--r-chip);
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-duration-leave) var(--motion-ease-give),
+    color var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-sec-thread-action:hover {
+    background: hsl(var(--mn-ink) / 0.12);
+    color: hsl(var(--mn-ink));
+  }
+  :root[data-luca-shell] .poly-sec-thread-action[data-action="remove"]:hover {
+    background: hsl(var(--destructive) / 0.12);
+    color: hsl(var(--destructive));
+  }
+}
+
+/* ── Responsive tablet / phone tightening (<= 767px, zero 390px overflow) */
+@media (max-width: 640px) {
+  :root[data-luca-shell] .poly-sec--guide .guide-step-grid,
+  :root[data-luca-shell] .poly-sec--guide .guide-feature-grid {
+    grid-template-columns: 1fr;
+  }
+
+  :root[data-luca-shell] .poly-sec--guide .guide-callout:not(.muted) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: flex-start;
+  }
+
+  :root[data-luca-shell] .poly-sec--guide .guide-callout:not(.muted) .guide-link {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  :root[data-luca-shell] .poly-sec--import .account-transfer-grid {
+    grid-template-columns: 1fr;
+  }
+
+  :root[data-luca-shell] .poly-sec--import .account-transfer-panel + .account-transfer-panel {
+    border-left: none;
+    border-top: 0.5px solid var(--luca-plate-rule);
+  }
+
+  :root[data-luca-shell] .poly-sec--import .import-companion-card {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  :root[data-luca-shell] .poly-sec--import .import-companion-actions {
+    align-items: flex-start;
+  }
+
+  :root[data-luca-shell] .poly-sec--import .import-key-status {
+    text-align: left;
+  }
+
+  :root[data-luca-shell] .poly-sec-schedule-grid {
+    grid-template-columns: 1fr;
+  }
+
+  :root[data-luca-shell] .poly-sec-stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  :root[data-luca-shell] .poly-sec .set-head,
+  :root[data-luca-shell] .poly-sec-head {
+    padding: 18px 16px 18px;
+  }
+
+  :root[data-luca-shell] .poly-sec-inner .poly-sec-head {
+    padding: 0 0 18px;
+  }
+
+  :root[data-luca-shell] .poly-sec .set-body {
+    padding: 0 16px 40px;
+  }
+
+  :root[data-luca-shell] .poly-sec-inner {
+    padding: 18px 16px 40px;
+  }
+
+  :root[data-luca-shell] .poly-sec-footer .save-footer {
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  :root[data-luca-shell] .poly-sec-footer .save-footer-actions {
+    width: 100%;
+  }
+
+  :root[data-luca-shell] .poly-sec-footer .save-footer-actions > .set-btn {
+    flex: 1;
+  }
+
+  /* Stack non-switch setting rows cleanly on phone width */
+  :root[data-luca-shell] .poly-sec .set-row:not(:has([role="switch"])):not(:has(.poly-sec-status)) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  :root[data-luca-shell] .poly-sec--public-profile .set-row-control,
+  :root[data-luca-shell] .poly-sec .set-row:not(:has([role="switch"])):not(:has(.poly-sec-status)) .set-row-control {
+    width: 100%;
+  }
+
+  :root[data-luca-shell] .poly-sec .set-row select {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-inline-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :root[data-luca-shell] .poly-sec--connected .connected-app {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  :root[data-luca-shell] .poly-sec--connected .connected-app > button {
+    justify-self: flex-start;
+  }
+
+  /* Keep 6-digit pairing code comfortably inside 390px viewport */
+  :root[data-luca-shell] .poly-sec-pair > div {
+    padding: 16px !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-pair > div > div:nth-child(2) {
+    max-width: 100%;
+    gap: 3px !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-pair > div > div:nth-child(2) > div {
+    gap: 3px !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-pair > div > div:nth-child(2) > div > div {
+    width: 38px !important;
+    height: 48px !important;
+    font-size: 1.375rem !important;
+  }
+
+  /* Reflow DeviceRow grid cleanly without clipping */
+  :root[data-luca-shell] .poly-sec-devices > div {
+    grid-template-columns: 28px minmax(0, 1fr) 44px !important;
+    gap: 6px 12px !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-devices > div > span {
+    grid-column: 2;
+    text-align: left !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-devices > div > button {
+    grid-column: 3;
+    grid-row: 1;
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  /* 2x2 summary matrix for Background checks */
+  :root[data-luca-shell] .poly-sec-checks-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root[data-luca-shell] .poly-sec-checks-metric:nth-child(odd) {
+    border-left: none;
+  }
+
+  :root[data-luca-shell] .poly-sec-checks-metric:nth-child(n + 3) {
+    border-top: 0.5px solid var(--luca-plate-rule);
+  }
+
+  /* Stack skill trigger meta underneath on narrow widths */
+  :root[data-luca-shell] .poly-sec-skill-trigger {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+
+  :root[data-luca-shell] .poly-sec-skill-meta {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+
+  :root[data-luca-shell] .poly-sec-skill-chevron {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :root[data-luca-shell] .poly-sec-schedule-row {
+    flex-direction: column;
+  }
+
+  :root[data-luca-shell] .poly-sec-import-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  :root[data-luca-shell] .poly-sec-projects-head,
+  :root[data-luca-shell] .poly-sec-project-card-head {
+    flex-wrap: wrap;
+  }
+
+  :root[data-luca-shell] .poly-sec-model-list [role="checkbox"] {
+    grid-template-columns: 18px minmax(0, 1fr) !important;
+    gap: 6px 12px !important;
+  }
+
+  :root[data-luca-shell] .poly-sec-model-list [role="checkbox"] > div:last-child {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  /* Prevent iOS zoom on form inputs */
+  :root[data-luca-shell] .poly-sec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  :root[data-luca-shell] .poly-sec select,
+  :root[data-luca-shell] .poly-sec textarea {
+    font-size: 1rem !important;
+    min-height: 44px;
+  }
+
+  /* 44x44px touch target guarantees */
+  :root[data-luca-shell] .poly-sec .set-btn,
+  :root[data-luca-shell] .poly-sec-footer .set-btn,
+  :root[data-luca-shell] .poly-sec .poly-sec-btn,
+  :root[data-luca-shell] .poly-sec .poly-sec-btn-primary,
+  :root[data-luca-shell] .poly-sec .poly-sec-chip-btn,
+  :root[data-luca-shell] .poly-sec .luca-place-cta,
+  :root[data-luca-shell] .poly-sec--projects .btn-primary,
+  :root[data-luca-shell] .poly-sec-thread-action,
+  :root[data-luca-shell] .poly-sec--voice .voice-picker-test,
+  :root[data-luca-shell] .poly-sec-code > div > button,
+  :root[data-luca-shell] .poly-sec-check-err-btn,
+  :root[data-luca-shell] .poly-sec--models .provider-button,
+  :root[data-luca-shell] .poly-sec--import .account-transfer-button,
+  :root[data-luca-shell] .poly-sec--import .import-companion-card > .import-companion-actions > button,
+  :root[data-luca-shell] .poly-sec--guide .guide-action-row .guide-link,
+  :root[data-luca-shell] .poly-sec--guide .guide-callout .guide-link,
+  :root[data-luca-shell] .poly-openrouter-connect__btn {
+    min-height: 44px;
+    height: auto;
+  }
+
+  :root[data-luca-shell] .poly-sec .poly-sec-icon-btn,
+  :root[data-luca-shell] .poly-sec--projects .icon-btn,
+  :root[data-luca-shell] .poly-sec--import .account-transfer-icon-button,
+  :root[data-luca-shell] .poly-sec .poly-sec-color-swatch {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+
+  :root[data-luca-shell] .poly-sec-handle-bar > .set-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ── Reduced motion ────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-sec,
+  :root[data-luca-shell] .poly-sec *,
+  :root[data-luca-shell] .poly-sec-footer *,
+  :root[data-luca-shell] .poly-openrouter-connect * {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

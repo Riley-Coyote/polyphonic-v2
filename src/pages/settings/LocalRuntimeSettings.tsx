@@ -10,6 +10,8 @@ import {
   AgentDot,
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-secondary.css';
 
 interface Device {
   id: string;
@@ -50,6 +52,7 @@ export default function LocalRuntimeSettings() {
   const [now, setNow] = useState(Date.now());
 
   const time = useClock();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
 
   const loadDevices = useCallback(async () => {
     const { data, error } = await supabase
@@ -148,6 +151,7 @@ export default function LocalRuntimeSettings() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--runtime">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09 / 07</span>
@@ -168,16 +172,23 @@ export default function LocalRuntimeSettings() {
           title="Polyphonic Bridge"
           desc="One command installs the bridge daemon on macOS, Linux, and WSL. The bridge runs in the background and connects this workspace to your local models and tools."
         >
-          <CodeBlock code={INSTALL_CMD} prompt="$" />
+          <div className="poly-sec-code">
+            <CodeBlock code={INSTALL_CMD} prompt="$" />
+          </div>
           <p
-            style={{
-              margin: 0,
-              fontFamily: 'var(--font-sans)',
-              fontSize: 12,
-              color: 'var(--text-tertiary)',
-              letterSpacing: 'var(--track-body-tight)',
-              lineHeight: 1.5,
-            }}
+            className={isDesktopShell ? 'poly-sec-caption' : undefined}
+            style={
+              isDesktopShell
+                ? undefined
+                : {
+                    margin: 0,
+                    fontFamily: 'var(--font-sans)',
+                    fontSize: 12,
+                    color: 'var(--text-tertiary)',
+                    letterSpacing: 'var(--track-body-tight)',
+                    lineHeight: 1.5,
+                  }
+            }
           >
             Once installed, return here and use the pairing code below to
             authorize this workspace.
@@ -190,13 +201,15 @@ export default function LocalRuntimeSettings() {
           title="Pair this device"
           desc="Enter this code in your bridge terminal to authorize. Codes expire in ten minutes for security."
         >
-          <PairCodeDisplay
-            code={pairCode}
-            expiresAt={pairExpiresAt}
-            now={now}
-            issuing={issuingCode}
-            onIssue={issuePairingCode}
-          />
+          <div className="poly-sec-pair">
+            <PairCodeDisplay
+              code={pairCode}
+              expiresAt={pairExpiresAt}
+              now={now}
+              issuing={issuingCode}
+              onIssue={issuePairingCode}
+            />
+          </div>
         </Section>
 
         <Section
@@ -207,35 +220,48 @@ export default function LocalRuntimeSettings() {
         >
           {loading && devices.length === 0 ? (
             <div
-              style={{
-                padding: 32,
-                textAlign: 'center',
-                color: 'var(--text-tertiary)',
-                fontSize: 13,
-                fontFamily: 'var(--font-sans)',
-              }}
+              className={isDesktopShell ? 'poly-sec-empty' : undefined}
+              style={
+                isDesktopShell
+                  ? undefined
+                  : {
+                      padding: 32,
+                      textAlign: 'center',
+                      color: 'var(--text-tertiary)',
+                      fontSize: 13,
+                      fontFamily: 'var(--font-sans)',
+                    }
+              }
             >
               Loading devices…
             </div>
           ) : devices.length === 0 ? (
             <div
-              style={{
-                padding: 32,
-                textAlign: 'center',
-                color: 'var(--text-tertiary)',
-                fontSize: 13,
-                fontFamily: 'var(--font-sans)',
-                letterSpacing: 'var(--track-body-tight)',
-                background: 'var(--surface-1)',
-                border: '1px solid var(--border-faint)',
-                borderRadius: 'var(--radius-md)',
-              }}
+              className={isDesktopShell ? 'poly-sec-empty' : undefined}
+              style={
+                isDesktopShell
+                  ? undefined
+                  : {
+                      padding: 32,
+                      textAlign: 'center',
+                      color: 'var(--text-tertiary)',
+                      fontSize: 13,
+                      fontFamily: 'var(--font-sans)',
+                      letterSpacing: 'var(--track-body-tight)',
+                      background: 'var(--surface-1)',
+                      border: '1px solid var(--border-faint)',
+                      borderRadius: 'var(--radius-md)',
+                    }
+              }
             >
               No devices paired yet. Install the bridge above and pair your
               first device.
             </div>
           ) : (
-            <div style={{ margin: '0 -16px' }}>
+            <div
+              className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--rows poly-sec-devices' : undefined}
+              style={isDesktopShell ? undefined : { margin: '0 -16px' }}
+            >
               {devices.map((d) => (
                 <DeviceRow
                   key={d.id}
@@ -250,6 +276,7 @@ export default function LocalRuntimeSettings() {
             </div>
           )}
         </Section>
+      </div>
       </div>
     </SettingsPage>
   );

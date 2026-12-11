@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { prefetchCoreSettingsRoutes, prefetchRoute } from '@/lib/routePrefetch';
 import { ShellMarksLayer } from '../ShellMarks';
+import '@/styles/shell-secondary.css';
 
 interface SettingItem {
   id: string;
@@ -53,14 +54,19 @@ const GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
       { id: 'connected', label: 'Connected apps', path: '/settings/connected-apps', icon: Link2 },
       { id: 'skills', label: 'Self-model & skills', path: '/settings/skills', match: ['/settings/skills', '/profile/skills'], icon: Sparkles },
       { id: 'routines', label: 'Routines', path: '/settings/routines', match: ['/settings/routines', '/profile/schedule'], icon: CalendarClock },
-      { id: 'local-runtime', label: 'Local runtime', path: '/settings/local-runtime', icon: Cpu },
     ],
   },
   {
     heading: 'Application',
     items: [
-      { id: 'cron-health', label: 'Cron health', path: '/settings/cron-health', icon: Activity },
       { id: 'help', label: 'Guide & help', path: '/settings/help', icon: HelpCircle },
+    ],
+  },
+  {
+    heading: 'Advanced',
+    items: [
+      { id: 'local-runtime', label: 'Local runtime', path: '/settings/local-runtime', icon: Cpu },
+      { id: 'cron-health', label: 'Background checks', path: '/settings/cron-health', icon: Activity },
     ],
   },
 ];
@@ -91,7 +97,11 @@ export function SettingsRail() {
         />
 
         {GROUPS.map((group) => (
-          <div key={group.heading} className="luca-rail-section">
+          <div
+            key={group.heading}
+            className="luca-rail-section"
+            data-section={group.heading === 'Advanced' ? 'advanced' : undefined}
+          >
             <div className="luca-rail-section-head">
               <span>{group.heading}</span>
             </div>

@@ -11,6 +11,7 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { RadioGroup } from '@/components/settings/FormControls';
+import '@/styles/shell-secondary.css';
 
 const MODEL_OPTIONS = [
   { label: 'Kimi K3', value: 'moonshotai/kimi-k3' },
@@ -101,6 +102,7 @@ export default function GeneralSettings() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--general">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09 / 01</span>
@@ -135,11 +137,13 @@ export default function GeneralSettings() {
           title="Voice & register"
           desc="How responses sound. Affects tone, length, and structure across all agents."
         >
-          <RadioGroup
-            options={SYNTHESIS_OPTIONS}
-            value={synthesis_style}
-            onChange={(v) => updateSetting('synthesis_style', v)}
-          />
+          <div className="poly-sec-radio-group">
+            <RadioGroup
+              options={SYNTHESIS_OPTIONS}
+              value={synthesis_style}
+              onChange={(v) => updateSetting('synthesis_style', v)}
+            />
+          </div>
         </Section>
 
         <Section
@@ -148,47 +152,49 @@ export default function GeneralSettings() {
           title="Streaming & display"
           desc="How tokens render and threads are titled."
         >
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Stream responses</div>
-              <div className="set-row-desc">
-                Show tokens as they arrive rather than waiting for the full
-                response.
+          <div className="poly-sec-plate poly-sec-plate--rows">
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Stream responses</div>
+                <div className="set-row-desc">
+                  Show tokens as they arrive rather than waiting for the full
+                  response.
+                </div>
+              </div>
+              <div className="set-row-control">
+                <Toggle
+                  on={stream_responses}
+                  onChange={() => updateSetting('stream_responses', !stream_responses)}
+                />
               </div>
             </div>
-            <div className="set-row-control">
-              <Toggle
-                on={stream_responses}
-                onChange={() => updateSetting('stream_responses', !stream_responses)}
-              />
-            </div>
-          </div>
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Show thinking</div>
-              <div className="set-row-desc">
-                Display the model's internal reasoning when available.
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Show thinking</div>
+                <div className="set-row-desc">
+                  Display the model's internal reasoning when available.
+                </div>
+              </div>
+              <div className="set-row-control">
+                <Toggle
+                  on={show_thinking}
+                  onChange={() => updateSetting('show_thinking', !show_thinking)}
+                />
               </div>
             </div>
-            <div className="set-row-control">
-              <Toggle
-                on={show_thinking}
-                onChange={() => updateSetting('show_thinking', !show_thinking)}
-              />
-            </div>
-          </div>
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Auto-title threads</div>
-              <div className="set-row-desc">
-                Generate thread titles from the first message.
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Auto-title threads</div>
+                <div className="set-row-desc">
+                  Generate thread titles from the first message.
+                </div>
               </div>
-            </div>
-            <div className="set-row-control">
-              <Toggle
-                on={auto_title}
-                onChange={() => updateSetting('auto_title', !auto_title)}
-              />
+              <div className="set-row-control">
+                <Toggle
+                  on={auto_title}
+                  onChange={() => updateSetting('auto_title', !auto_title)}
+                />
+              </div>
             </div>
           </div>
         </Section>
@@ -203,6 +209,7 @@ export default function GeneralSettings() {
             Open guide
           </Link>
         </Section>
+      </div>
       </div>
     </SettingsPage>
   );

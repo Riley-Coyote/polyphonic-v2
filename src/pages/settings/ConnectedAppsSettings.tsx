@@ -17,6 +17,7 @@ import {
   namesList,
   relativeTime,
 } from '@/lib/connector';
+import '@/styles/shell-secondary.css';
 
 export interface ConnectedApp {
   clientId: string;
@@ -160,6 +161,7 @@ export function ConnectedAppsView({
         right: <span>{time}</span>,
       }}
     >
+      <div className="poly-sec poly-sec--connected">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09</span>
@@ -203,11 +205,13 @@ export function ConnectedAppsView({
             </>
           }
         >
-          <CodeBlock code={CONNECTOR_URL} prompt="" />
+          <div className="poly-sec-code">
+            <CodeBlock code={CONNECTOR_URL} prompt="" />
+          </div>
         </Section>
 
         <Section
-          number="02"
+          number="03"
           name={`Apps · ${count} connected`}
           title="Apps that can reach your companions"
           desc="Disconnecting an app ends its sign-in right away. What your companions saved there stays in their memory."
@@ -223,7 +227,7 @@ export function ConnectedAppsView({
               No apps connected yet. Add the address above in Claude, ChatGPT, Claude Code or Codex.
             </div>
           ) : (
-            <div>
+            <div className="poly-sec-plate poly-sec-plate--rows">
               {apps.map((app) => (
                 <div className="connected-app" key={app.clientId}>
                   <div style={{ minWidth: 0 }}>
@@ -252,6 +256,7 @@ export function ConnectedAppsView({
             </div>
           )}
         </Section>
+      </div>
       </div>
 
       {confirming && (

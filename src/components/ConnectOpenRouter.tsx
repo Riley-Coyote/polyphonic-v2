@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuthStore } from '@/stores/authStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { openRouterSettingsClient, openRouterError } from '@/lib/openrouterSettings';
+import '@/styles/shell-secondary.css';
 
 
 type Phase = "idle" | "connecting" | "saving" | "success" | "error";
@@ -35,6 +37,7 @@ export default function ConnectOpenRouter({
 }: ConnectOpenRouterProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
+  const isDesktopShell = useShellVersionStore(s => s.version) === 'desktop';
 
   const userId = useAuthStore(s => s.user?.id);
   const client = useMemo(() => userId ? openRouterSettingsClient(userId) : null, [userId]);
@@ -73,6 +76,39 @@ export default function ConnectOpenRouter({
     variant === "primary"
       ? primaryStyles(disabled)
       : ghostStyles(disabled);
+
+  if (isDesktopShell) {
+    return (
+      <div
+        className={`poly-openrouter-connect${className ? ` ${className}` : ''}`}
+        style={style}
+      >
+        <button
+          type="button"
+          onClick={start}
+          disabled={disabled}
+          className={`poly-openrouter-connect__btn poly-openrouter-connect__btn--${variant}`}
+        >
+          <OpenRouterGlyph />
+          <span>{buttonText}</span>
+        </button>
+        {phase === "connecting" && (
+          <button
+            type="button"
+            onClick={() => { flow.current?.abort(); setPhase('idle'); }}
+            className="poly-openrouter-connect__cancel"
+          >
+            Cancel sign-in
+          </button>
+        )}
+        {error && (
+          <p role="alert" className="poly-openrouter-connect__error">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={className} style={{ display: "flex", flexDirection: "column", gap: 8, ...style }}>

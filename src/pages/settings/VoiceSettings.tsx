@@ -4,10 +4,13 @@ import { Section } from '@/components/settings/Section';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { VoicePicker, ELEVENLABS_VOICES } from '@/components/voice/VoicePicker';
+import '@/styles/shell-secondary.css';
 
 export default function VoiceSettings() {
   const time = useClock();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const {
     default_voice_id,
     elevenlabs_agent_id,
@@ -46,6 +49,7 @@ export default function VoiceSettings() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--voice">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09 / 06</span>
@@ -64,33 +68,35 @@ export default function VoiceSettings() {
           number="01"
           name="Voice-over"
           title="Default voice"
-          desc="Used when Luca speaks her replies aloud. Each agent in Settings → Agents can override this with their own voice."
+          desc="Used when Luca speaks their replies aloud. Each agent in Settings → Agents can override this with their own voice."
         >
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Auto-speak replies</div>
-              <div className="set-row-desc">
-                When on, finished assistant messages are read aloud automatically using the
-                voice below. Tools, memory, and your full agent config remain in effect.
+          <div className="poly-sec-plate poly-sec-plate--rows">
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Auto-speak replies</div>
+                <div className="set-row-desc">
+                  When on, finished assistant messages are read aloud automatically using the
+                  voice below. Tools, memory, and your full agent config remain in effect.
+                </div>
+              </div>
+              <div className="set-row-control">
+                <Toggle
+                  on={voice_autospeak}
+                  onChange={() => updateSetting('voice_autospeak', !voice_autospeak)}
+                />
               </div>
             </div>
-            <div className="set-row-control">
-              <Toggle
-                on={voice_autospeak}
-                onChange={() => updateSetting('voice_autospeak', !voice_autospeak)}
+
+            <div className={isDesktopShell ? 'set-row poly-sec-row-stack' : 'set-row'} style={isDesktopShell ? undefined : { display: 'block' }}>
+              <div className="set-row-copy" style={isDesktopShell ? undefined : { marginBottom: 16 }}>
+                <div className="set-row-label">Voice — currently {currentVoiceName}</div>
+                <div className="set-row-desc">Click a row to select, or Test to hear a sample.</div>
+              </div>
+              <VoicePicker
+                value={default_voice_id}
+                onChange={(id) => updateSetting('default_voice_id', id)}
               />
             </div>
-          </div>
-
-          <div className="set-row" style={{ display: 'block' }}>
-            <div className="set-row-copy" style={{ marginBottom: 16 }}>
-              <div className="set-row-label">Voice — currently {currentVoiceName}</div>
-              <div className="set-row-desc">Click a row to select, or Test to hear a sample.</div>
-            </div>
-            <VoicePicker
-              value={default_voice_id}
-              onChange={(id) => updateSetting('default_voice_id', id)}
-            />
           </div>
         </Section>
 
@@ -98,43 +104,50 @@ export default function VoiceSettings() {
           number="02"
           name="Live voice"
           title="ElevenLabs Conversational Agent"
-          desc="For true real-time speech-to-speech with interruption and natural turn-taking. Create an Agent in your ElevenLabs dashboard, then paste its ID below. Note: live-mode calls run inside ElevenLabs and don't use your model config, Mnemos memory, Guardian, or tool calls — but transcripts are saved back to the conversation."
+          desc="For true real-time speech-to-speech with interruption and natural turn-taking. Create an Agent in your ElevenLabs dashboard, then paste the agent ID below. Note: live-mode calls run inside ElevenLabs and don't use your model config, Mnemos memory, Guardian, or tool calls — but transcripts are saved back to the conversation."
         >
-          <div className="set-row" style={{ display: 'block' }}>
-            <div className="set-row-copy" style={{ marginBottom: 12 }}>
-              <div className="set-row-label">Default Agent ID</div>
-              <div className="set-row-desc">
-                Optional. Used when starting Live voice from any chat. Find this in your
-                ElevenLabs dashboard under Conversational AI → Agents.
+          <div className="poly-sec-plate poly-sec-plate--rows">
+            <div className={isDesktopShell ? 'set-row poly-sec-row-stack' : 'set-row'} style={isDesktopShell ? undefined : { display: 'block' }}>
+              <div className="set-row-copy" style={isDesktopShell ? undefined : { marginBottom: 12 }}>
+                <div className="set-row-label">Default Agent ID</div>
+                <div className="set-row-desc">
+                  Optional. Used when starting Live voice from any chat. Find this in your
+                  ElevenLabs dashboard under Conversational AI → Agents.
+                </div>
               </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                type="text"
-                value={agentIdDraft}
-                onChange={(e) => setAgentIdDraft(e.target.value)}
-                placeholder="agent_xxxxxxxxxxxxxxxxxxxxxxxx"
-                spellCheck={false}
-                style={{
-                  flex: 1,
-                  background: 'hsl(var(--background))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 999,
-                  padding: '8px 14px',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: 12,
-                  color: 'hsl(var(--foreground))',
-                  outline: 'none',
-                }}
-              />
-              <button
-                type="button"
-                className="voice-picker-test"
-                onClick={saveAgentId}
-                disabled={savingAgent || agentIdDraft.trim() === (elevenlabs_agent_id ?? '')}
-              >
-                {savingAgent ? 'Saving…' : 'Save'}
-              </button>
+              <div className={isDesktopShell ? 'poly-sec-inline-form' : undefined} style={isDesktopShell ? undefined : { display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  value={agentIdDraft}
+                  onChange={(e) => setAgentIdDraft(e.target.value)}
+                  placeholder="agent_xxxxxxxxxxxxxxxxxxxxxxxx"
+                  spellCheck={false}
+                  className={isDesktopShell ? 'poly-sec-input poly-sec-input--mono' : undefined}
+                  style={
+                    isDesktopShell
+                      ? undefined
+                      : {
+                          flex: 1,
+                          background: 'hsl(var(--background))',
+                          border: '1px solid hsl(var(--border))',
+                          borderRadius: 999,
+                          padding: '8px 14px',
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: 12,
+                          color: 'hsl(var(--foreground))',
+                          outline: 'none',
+                        }
+                  }
+                />
+                <button
+                  type="button"
+                  className={isDesktopShell ? 'set-btn primary' : 'voice-picker-test'}
+                  onClick={saveAgentId}
+                  disabled={savingAgent || agentIdDraft.trim() === (elevenlabs_agent_id ?? '')}
+                >
+                  {savingAgent ? 'Saving…' : 'Save'}
+                </button>
+              </div>
             </div>
           </div>
         </Section>
@@ -145,25 +158,35 @@ export default function VoiceSettings() {
           title="ElevenLabs"
           desc="Connected via Lovable connector. Your key never leaves the server."
         >
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Status</div>
-              <div className="set-row-desc">All voice features are using your workspace's connected ElevenLabs account.</div>
-            </div>
-            <div className="set-row-control">
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '4px 10px', borderRadius: 999,
-                background: 'hsl(var(--muted) / 0.4)',
-                fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase',
-                color: 'hsl(var(--foreground))',
-              }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4ade80' }} />
-                Linked
-              </span>
+          <div className="poly-sec-plate poly-sec-plate--rows">
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Status</div>
+                <div className="set-row-desc">All voice features are using your workspace's connected ElevenLabs account.</div>
+              </div>
+              <div className="set-row-control">
+                {isDesktopShell ? (
+                  <span className="poly-sec-status">
+                    <span className="poly-sec-dot poly-sec-dot--ok" aria-hidden="true" />
+                    Linked
+                  </span>
+                ) : (
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    padding: '4px 10px', borderRadius: 999,
+                    background: 'hsl(var(--muted) / 0.4)',
+                    fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase',
+                    color: 'hsl(var(--foreground))',
+                  }}>
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#4ade80' }} />
+                    Linked
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </Section>
+      </div>
       </div>
     </SettingsPage>
   );

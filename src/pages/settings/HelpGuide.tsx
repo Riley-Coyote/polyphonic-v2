@@ -21,6 +21,7 @@ import {
 import { useClock } from '@/components/settings/useClock';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-secondary.css';
 
 const QUICK_START = [
   {
@@ -172,6 +173,7 @@ export default function HelpGuide() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--guide">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 10 / 10</span>
@@ -444,6 +446,7 @@ export default function HelpGuide() {
             ))}
           </div>
         </Section>
+      </div>
       </div>
     </SettingsPage>
   );

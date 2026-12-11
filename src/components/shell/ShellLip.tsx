@@ -36,21 +36,29 @@ export function fallbackTitleForRoute(
   if (pathname.startsWith('/workspace')) return { parent: 'Research', title: 'Workspace files' };
   if (pathname.startsWith('/checkpoints')) return { parent: 'Research', title: 'Checkpoints' };
   if (pathname === '/profile') return { parent: 'You', title: tabs.profileTab };
-  if (pathname === '/settings/public-profile') return { parent: 'You', title: 'Public profile' };
+  if (pathname === '/settings/public-profile') return { parent: 'Settings', title: 'Public profile' };
   if (pathname.startsWith('/profile/identity')) return { parent: 'Agents', title: 'Identity' };
   if (pathname.startsWith('/profile/revisions')) return { parent: 'Agents', title: 'Revisions' };
   if (pathname.startsWith('/agents') || pathname.startsWith('/settings/agents')) {
     return { title: 'Agents' };
   }
-  if (pathname.startsWith('/settings/')) return { title: 'Settings' };
+  if (pathname.startsWith('/settings/account')) return { parent: 'Settings', title: 'Account' };
+  if (pathname.startsWith('/settings/portability')) return { parent: 'Settings', title: 'Import & export' };
+  if (pathname.startsWith('/settings/appearance')) return { parent: 'Settings', title: 'Appearance' };
+  if (pathname.startsWith('/settings/general')) return { parent: 'Settings', title: 'General' };
+  if (pathname.startsWith('/settings/voice')) return { parent: 'Settings', title: 'Voice' };
+  if (pathname.startsWith('/settings/models')) return { parent: 'Settings', title: 'Models & keys' };
+  if (pathname.startsWith('/settings/connected-apps')) return { parent: 'Settings', title: 'Connected apps' };
   if (pathname.startsWith('/settings/skills') || pathname.startsWith('/profile/skills')) {
-    return { parent: 'Settings', title: 'Skills & self-model' };
+    return { parent: 'Settings', title: 'Self-model & skills' };
   }
   if (pathname.startsWith('/settings/routines') || pathname.startsWith('/profile/schedule')) {
     return { parent: 'Settings', title: 'Routines' };
   }
-  if (pathname.startsWith('/settings/cron-health')) return { parent: 'Settings', title: 'Cron health' };
+  if (pathname.startsWith('/settings/local-runtime')) return { parent: 'Settings', title: 'Local runtime' };
+  if (pathname.startsWith('/settings/cron-health')) return { parent: 'Settings', title: 'Background checks' };
   if (pathname.startsWith('/settings/help')) return { parent: 'Settings', title: 'Guide & help' };
+  if (pathname.startsWith('/settings/')) return { title: 'Settings' };
   if (pathname.startsWith('/canvas')) return { parent: 'Canvas', title: 'Artifact' };
   return { title: 'Polyphonic' };
 }

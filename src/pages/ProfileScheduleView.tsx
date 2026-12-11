@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Pause, Play, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
+import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
+import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
+import '@/styles/shell-secondary.css';
 
 type ScheduledTask = {
   id: string;
@@ -42,6 +48,8 @@ function formatTime(value: string | null) {
 
 export default function ProfileScheduleView() {
   const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const { toast } = useToast();
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const activeAgentName = useAgentScopeStore((s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'Luca');
@@ -122,6 +130,160 @@ export default function ProfileScheduleView() {
     const { error } = await supabase.from('scheduled_tasks').delete().eq('id', id).eq('agent_id', activeAgentId);
     if (error) toast({ title: 'Could not delete task', description: error.message, variant: 'destructive' });
     else load();
+  }
+
+  if (isDesktopShell) {
+    const canCreate = Boolean(user && name.trim() && prompt.trim());
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden poly-sec poly-sec--schedule">
+        <MobileSubTabs
+          ariaLabel="Settings sections"
+          items={ALL_SETTINGS_ITEMS.map((it) => ({ id: it.path, label: it.label }))}
+          activeId="/settings/routines"
+          onSelect={(nextPath) => navigate(nextPath)}
+        />
+        <div className="poly-sec-scroll">
+          <div className="poly-sec-inner">
+            <div className="poly-sec-head">
+              <h1 className="poly-sec-title">{activeAgentName}&apos;s schedule</h1>
+              <p className="poly-sec-sub">
+                Recurring prompts and rhythms that run automatically for {activeAgentName}.
+              </p>
+            </div>
+
+            <section className="poly-sec-section">
+              <div className="poly-sec-label">New routine</div>
+              <div className="poly-sec-plate poly-sec-plate--pad poly-sec-schedule-composer">
+                <div className="poly-sec-schedule-grid">
+                  <input
+                    aria-label="Task name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Routine name"
+                    className="poly-sec-input poly-sec-schedule-name"
+                  />
+                  <select
+                    aria-label="Task cadence"
+                    value={cadence}
+                    onChange={(e) => setCadence(e.target.value as 'daily' | 'weekly' | 'cron')}
+                    className="poly-sec-input"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="cron">Cron</option>
+                  </select>
+                  <input
+                    aria-label="Task time"
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="poly-sec-input poly-sec-tabular"
+                  />
+                  {cadence === 'weekly' ? (
+                    <select
+                      aria-label="Task day"
+                      value={day}
+                      onChange={(e) => setDay(e.target.value)}
+                      className="poly-sec-input"
+                    >
+                      {DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  ) : cadence === 'cron' ? (
+                    <input
+                      aria-label="Cron expression"
+                      value={cron}
+                      onChange={(e) => setCron(e.target.value)}
+                      className="poly-sec-input poly-sec-input--mono poly-sec-tabular"
+                    />
+                  ) : null}
+                </div>
+                <textarea
+                  aria-label="Task prompt"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder={`What should ${activeAgentName} check or prepare?`}
+                  className="poly-sec-textarea"
+                />
+                <div className="poly-sec-schedule-submit">
+                  <button
+                    type="button"
+                    onClick={createTask}
+                    disabled={!canCreate}
+                    className="poly-sec-btn-primary"
+                  >
+                    Create task
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section className="poly-sec-section">
+              <div className="poly-sec-label">
+                <span>Scheduled</span>
+                {!loading && <span className="poly-sec-count">{tasks.length}</span>}
+              </div>
+              {loading ? (
+                <BusyMark label="Loading schedule…" delayMs={LOADING_REVEAL_DELAY_MS} />
+              ) : tasks.length === 0 ? (
+                <div className="poly-sec-empty">
+                  Nothing scheduled yet. {activeAgentName} is quiet until you ask for a rhythm.
+                </div>
+              ) : (
+                <div className="poly-sec-plate poly-sec-plate--rows">
+                  {tasks.map((task) => {
+                    const statusTone = !task.enabled
+                      ? 'idle'
+                      : task.last_run_status === 'error' || task.last_run_status === 'failed'
+                        ? 'err'
+                        : 'ok';
+                    return (
+                      <div key={task.id} className="poly-sec-schedule-row">
+                        <div className="min-w-0 flex-1">
+                          <h2 className="poly-sec-schedule-row-title">
+                            <span
+                              className={`poly-sec-dot poly-sec-dot--${statusTone}`}
+                              aria-label={task.enabled ? (task.last_run_status || 'active') : 'paused'}
+                            />
+                            <span className="truncate">{task.name}</span>
+                          </h2>
+                          <p className="poly-sec-schedule-row-prompt">{task.prompt}</p>
+                          <div className="poly-sec-schedule-row-meta">
+                            <span className="poly-sec-schedule-row-expr">{task.schedule_expr}</span>
+                            <span>Next {formatTime(task.next_run_at)}</span>
+                            <span>Last {formatTime(task.last_run_at)}</span>
+                            <span>{task.enabled ? (task.last_run_status || 'Waiting') : 'Paused'}</span>
+                          </div>
+                        </div>
+                        <div className="poly-sec-schedule-row-actions">
+                          <button
+                            type="button"
+                            title={task.enabled ? 'Pause' : 'Resume'}
+                            aria-label={task.enabled ? 'Pause' : 'Resume'}
+                            onClick={() => updateTask(task.id, { enabled: !task.enabled })}
+                            className="poly-sec-icon-btn"
+                          >
+                            {task.enabled ? <Pause size={14} /> : <Play size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete"
+                            aria-label="Delete"
+                            onClick={() => deleteTask(task.id, task.name)}
+                            className="poly-sec-icon-btn poly-sec-icon-btn--danger"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

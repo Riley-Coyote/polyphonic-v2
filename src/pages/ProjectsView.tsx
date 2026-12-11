@@ -7,6 +7,7 @@ import { useThreadStore, type Thread } from '@/stores/threadStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useToast } from '@/hooks/use-toast';
 import { useIsMobile } from '@/hooks/use-mobile';
+import '@/styles/shell-secondary.css';
 
 function threadTitle(thread: Thread) {
   return thread.title || 'New conversation';
@@ -25,13 +26,6 @@ export default function ProjectsView() {
   const isMobile = useIsMobile();
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const user = useAuthStore((s) => s.user);
-  const activePanelStyle = isDesktopShell ? desktopPanelStyle : panelStyle;
-  const activeSectionLabelStyle = isDesktopShell ? desktopSectionLabelStyle : sectionLabelStyle;
-  const activeLabelStyle = isDesktopShell ? desktopLabelStyle : labelStyle;
-  const activeInputStyle = isDesktopShell ? desktopInputStyle : inputStyle;
-  const activeTextareaStyle = isDesktopShell ? desktopTextareaStyle : textareaStyle;
-  const activeEmptyStyle = isDesktopShell ? desktopEmptyStyle : emptyStyle;
-  const activeErrorStyle = isDesktopShell ? desktopErrorStyle : errorStyle;
   const { toast } = useToast();
   const projects = useProjectStore((s) => s.projects);
   const projectsLoading = useProjectStore((s) => s.loading);
@@ -153,32 +147,53 @@ export default function ProjectsView() {
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-y-auto">
+    <div className={isDesktopShell ? 'poly-sec poly-sec--projects poly-sec-scroll' : 'flex flex-col flex-1 min-h-0 overflow-y-auto'}>
       {/* Centered reading column — same editorial philosophy as Journal,
           Mind streams, and Settings. The project switcher already lives in
           the rail's SidebarProjects, so this view focuses purely on editing
           the selected project. */}
-      <div style={{
-        maxWidth: 720,
-        margin: '0 auto',
-        padding: isMobile ? '28px 20px 96px' : '44px 32px 80px',
-        width: '100%',
-      }}>
-        <div className="flex items-start justify-between gap-6" style={{ marginBottom: 24, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-          <div>
-            <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: isMobile ? 28 : 30, fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.02em' }}>Projects</h1>
-            <p style={{ margin: '10px 0 0', color: 'var(--text-tertiary)', fontSize: 14, lineHeight: 1.55 }}>
+      <div
+        className={isDesktopShell ? 'poly-sec-inner poly-sec-inner--projects' : undefined}
+        style={
+          isDesktopShell
+            ? undefined
+            : {
+                maxWidth: 720,
+                margin: '0 auto',
+                padding: isMobile ? '28px 20px 96px' : '44px 32px 80px',
+                width: '100%',
+              }
+        }
+      >
+        <div
+          className={isDesktopShell ? 'poly-sec-projects-head' : 'flex items-start justify-between gap-6'}
+          style={isDesktopShell ? undefined : { marginBottom: 24, flexWrap: isMobile ? 'wrap' : 'nowrap' }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <h1
+              className={isDesktopShell ? 'poly-sec-title' : undefined}
+              style={isDesktopShell ? undefined : { margin: 0, color: 'var(--text-primary)', fontSize: isMobile ? 28 : 30, fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.02em' }}
+            >
+              Projects
+            </h1>
+            <p
+              className={isDesktopShell ? 'poly-sec-sub' : undefined}
+              style={isDesktopShell ? undefined : { margin: '10px 0 0', color: 'var(--text-tertiary)', fontSize: 14, lineHeight: 1.55 }}
+            >
               Organize threads into focused workspaces. Project instructions are carried into Luca&apos;s runtime when a thread belongs to the project.
             </p>
           </div>
           <button type="button" className="luca-place-cta" onClick={() => setCreating(true)} style={{ flexShrink: 0, marginLeft: 0 }}>
-            <Plus size={15} />
+            <Plus size={15} aria-hidden="true" />
             <span>New project</span>
           </button>
         </div>
 
         {isMobile && projects.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 14, marginBottom: 12 }}>
+          <div
+            className={isDesktopShell ? 'poly-sec-projects-chips' : undefined}
+            style={isDesktopShell ? undefined : { display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 14, marginBottom: 12 }}
+          >
             {projects.map((p) => (
               <button
                 key={p.id}
@@ -194,9 +209,18 @@ export default function ProjectsView() {
         )}
 
         {creating && (
-          <section style={activePanelStyle}>
-            <label style={activeLabelStyle} htmlFor="new-project-name">Project name</label>
-            <div className="flex gap-2">
+          <section
+            className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad poly-sec-project-create' : undefined}
+            style={isDesktopShell ? undefined : panelStyle}
+          >
+            <label
+              className={isDesktopShell ? 'poly-sec-field-label' : undefined}
+              style={isDesktopShell ? undefined : labelStyle}
+              htmlFor="new-project-name"
+            >
+              Project name
+            </label>
+            <div className="flex items-center gap-2">
               <input
                 id="new-project-name"
                 value={newName}
@@ -206,8 +230,9 @@ export default function ProjectsView() {
                   if (event.key === 'Escape') setCreating(false);
                 }}
                 autoFocus
-                placeholder="Product launch, thesis, client work..."
-                style={activeInputStyle}
+                placeholder="Product launch, thesis, client work…"
+                className={isDesktopShell ? 'poly-sec-input' : undefined}
+                style={isDesktopShell ? undefined : inputStyle}
               />
               <button type="button" className="icon-btn" aria-label="Cancel" onClick={() => setCreating(false)}><X size={15} /></button>
               <button type="button" className="icon-btn" aria-label="Create project" onClick={handleCreateProject} disabled={!newName.trim()}><Plus size={15} /></button>
@@ -218,75 +243,99 @@ export default function ProjectsView() {
         {/* Active project switcher lives in the rail-sidebar (SidebarProjects);
             this main view focuses on editing the selected project. */}
         {projectsLoading ? (
-          <section style={activePanelStyle}>
-            <p style={activeEmptyStyle}>Loading projects...</p>
+          <section className={isDesktopShell ? 'poly-sec-empty' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+            <p style={isDesktopShell ? { margin: 0 } : emptyStyle}>Loading projects…</p>
           </section>
         ) : projectsError ? (
-          <section style={activePanelStyle}>
-            <p style={activeErrorStyle}>{projectsError}</p>
+          <section className={isDesktopShell ? 'poly-sec-alert' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+            <p style={isDesktopShell ? { margin: 0 } : errorStyle}>{projectsError}</p>
           </section>
         ) : projects.length === 0 ? (
-          <section style={activePanelStyle}>
-            <p style={activeEmptyStyle}>No projects yet. Create one to start grouping threads.</p>
+          <section className={isDesktopShell ? 'poly-sec-empty' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+            <p style={isDesktopShell ? { margin: 0 } : emptyStyle}>No projects yet. Create one to start grouping threads.</p>
           </section>
         ) : (
           <main style={{ minWidth: 0 }}>
             {!selected ? (
-              <section style={activePanelStyle}>
-                <p style={activeEmptyStyle}>Select a project from the sidebar to edit, or create a new one.</p>
+              <section className={isDesktopShell ? 'poly-sec-empty' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+                <p style={isDesktopShell ? { margin: 0 } : emptyStyle}>Select a project from the sidebar to edit, or create a new one.</p>
               </section>
             ) : (
-              <div className="flex flex-col gap-6">
-                <section style={activePanelStyle}>
-                  <div className="flex items-center justify-between gap-4" style={{ marginBottom: 18 }}>
-                    <div>
-                      <div style={activeSectionLabelStyle}>Project brief</div>
-                      <h2 style={{ margin: '6px 0 0', color: 'var(--text-primary)', fontSize: isDesktopShell ? '1.375rem' : 22 }}>{selected.name}</h2>
+              <div className={isDesktopShell ? 'flex flex-col gap-4' : 'flex flex-col gap-6'}>
+                <section className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+                  <div
+                    className={isDesktopShell ? 'poly-sec-project-card-head' : 'flex items-center justify-between gap-4'}
+                    style={isDesktopShell ? undefined : { marginBottom: 18 }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className={isDesktopShell ? 'poly-sec-label' : undefined} style={isDesktopShell ? { marginBottom: 0 } : sectionLabelStyle}>Project brief</div>
+                      <h2
+                        className={isDesktopShell ? 'poly-sec-project-card-title' : undefined}
+                        style={isDesktopShell ? undefined : { margin: '6px 0 0', color: 'var(--text-primary)', fontSize: 22 }}
+                      >
+                        {selected.name}
+                      </h2>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button type="button" className="icon-btn" aria-label="Archive project" title="Archive project" onClick={() => handleArchiveProject(selected)}>
                         <Archive size={15} />
                       </button>
                       <button type="button" className="btn-primary" onClick={handleSaveProject} disabled={saving}>
                         <Save size={14} />
-                        <span>{saving ? 'Saving...' : 'Save'}</span>
+                        <span>{saving ? 'Saving…' : 'Save'}</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid gap-4">
-                    <label className="grid gap-2">
-                      <span style={activeLabelStyle}>Name</span>
-                      <input value={draft.name} onChange={(event) => setDraft((d) => ({ ...d, name: event.target.value }))} style={activeInputStyle} />
+                  <div className="grid gap-3.5">
+                    <label className="grid gap-1.5">
+                      <span className={isDesktopShell ? 'poly-sec-field-label' : undefined} style={isDesktopShell ? { marginBottom: 0 } : labelStyle}>Name</span>
+                      <input
+                        value={draft.name}
+                        onChange={(event) => setDraft((d) => ({ ...d, name: event.target.value }))}
+                        className={isDesktopShell ? 'poly-sec-input' : undefined}
+                        style={isDesktopShell ? undefined : inputStyle}
+                      />
                     </label>
-                    <label className="grid gap-2">
-                      <span style={activeLabelStyle}>Description</span>
+                    <label className="grid gap-1.5">
+                      <span className={isDesktopShell ? 'poly-sec-field-label' : undefined} style={isDesktopShell ? { marginBottom: 0 } : labelStyle}>Description</span>
                       <textarea
                         value={draft.description}
                         onChange={(event) => setDraft((d) => ({ ...d, description: event.target.value }))}
                         rows={3}
-                        style={activeTextareaStyle}
+                        className={isDesktopShell ? 'poly-sec-textarea' : undefined}
+                        style={isDesktopShell ? undefined : textareaStyle}
                         placeholder="What this project is for."
                       />
                     </label>
-                    <label className="grid gap-2">
-                      <span style={activeLabelStyle}>Project instructions</span>
+                    <label className="grid gap-1.5">
+                      <span className={isDesktopShell ? 'poly-sec-field-label' : undefined} style={isDesktopShell ? { marginBottom: 0 } : labelStyle}>Project instructions</span>
                       <textarea
                         value={draft.instructions}
                         onChange={(event) => setDraft((d) => ({ ...d, instructions: event.target.value }))}
                         rows={8}
-                        style={activeTextareaStyle}
+                        className={isDesktopShell ? 'poly-sec-textarea' : undefined}
+                        style={isDesktopShell ? undefined : textareaStyle}
                         placeholder="How Luca and project agents should approach work inside this project."
                       />
                     </label>
                   </div>
                 </section>
 
-                <section style={activePanelStyle}>
-                  <div className="flex items-center justify-between gap-4" style={{ marginBottom: 16 }}>
-                    <div>
-                      <div style={activeSectionLabelStyle}>Project threads</div>
-                      <p style={{ margin: '6px 0 0', color: 'var(--text-tertiary)', fontSize: isDesktopShell ? '0.8125rem' : 13 }}>
+                <section className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+                  <div
+                    className={isDesktopShell ? 'poly-sec-project-card-head' : 'flex items-center justify-between gap-4'}
+                    style={isDesktopShell ? { marginBottom: 12 } : { marginBottom: 16 }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div className={isDesktopShell ? 'poly-sec-label' : undefined} style={isDesktopShell ? { marginBottom: 0 } : sectionLabelStyle}>
+                        <span>Project threads</span>
+                        {isDesktopShell && <span className="poly-sec-count">{selectedThreads.length}</span>}
+                      </div>
+                      <p
+                        className={isDesktopShell ? 'poly-sec-caption poly-sec-tabular' : undefined}
+                        style={isDesktopShell ? { marginTop: 3 } : { margin: '6px 0 0', color: 'var(--text-tertiary)', fontSize: 13 }}
+                      >
                         {selectedThreads.length} thread{selectedThreads.length === 1 ? '' : 's'} in this workspace.
                       </p>
                     </div>
@@ -297,9 +346,9 @@ export default function ProjectsView() {
                   </div>
 
                   {selectedThreads.length === 0 ? (
-                    <p style={activeEmptyStyle}>No threads assigned yet.</p>
+                    <p style={isDesktopShell ? { margin: 0, fontSize: 'var(--text-ui)', color: 'hsl(var(--mn-ink-faint))' } : emptyStyle}>No threads assigned yet.</p>
                   ) : (
-                    <div className={isDesktopShell ? 'flex flex-col' : 'flex flex-col gap-2'}>
+                    <div className={isDesktopShell ? 'poly-sec-thread-list' : 'flex flex-col gap-2'}>
                       {selectedThreads.map((thread) => (
                         <ThreadProjectRow
                           key={thread.id}
@@ -314,19 +363,20 @@ export default function ProjectsView() {
                   )}
                 </section>
 
-                <section style={activePanelStyle}>
-                  <div style={activeSectionLabelStyle}>Add existing thread</div>
+                <section className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--pad' : undefined} style={isDesktopShell ? undefined : panelStyle}>
+                  <div className={isDesktopShell ? 'poly-sec-label' : undefined} style={isDesktopShell ? undefined : sectionLabelStyle}>Add existing thread</div>
                   <input
                     aria-label="Search unassigned threads"
                     value={threadSearch}
                     onChange={(event) => setThreadSearch(event.target.value)}
-                    placeholder="Search unassigned threads..."
-                    style={{ ...activeInputStyle, margin: '12px 0' }}
+                    placeholder="Search unassigned threads…"
+                    className={isDesktopShell ? 'poly-sec-input' : undefined}
+                    style={isDesktopShell ? { marginBottom: 10 } : { ...inputStyle, margin: '12px 0' }}
                   />
                   {availableThreads.length === 0 ? (
-                    <p style={activeEmptyStyle}>No unassigned matching threads.</p>
+                    <p style={isDesktopShell ? { margin: 0, fontSize: 'var(--text-ui)', color: 'hsl(var(--mn-ink-faint))' } : emptyStyle}>No unassigned matching threads.</p>
                   ) : (
-                    <div className={isDesktopShell ? 'flex flex-col' : 'flex flex-col gap-2'}>
+                    <div className={isDesktopShell ? 'poly-sec-thread-list' : 'flex flex-col gap-2'}>
                       {availableThreads.map((thread) => (
                         <ThreadProjectRow
                           key={thread.id}
@@ -362,13 +412,31 @@ function ThreadProjectRow({
   onOpen: () => void;
   onAction: () => void;
 }) {
+  if (isDesktopShell) {
+    return (
+      <div className="poly-sec-thread-row">
+        <button type="button" onClick={onOpen} className="poly-sec-thread-open">
+          <span className="poly-sec-thread-title">{threadTitle(thread)}</span>
+          <span className="poly-sec-thread-date">{formatProjectDate(thread.updated_at)}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onAction}
+          className="poly-sec-thread-action"
+          data-action={actionLabel.toLowerCase()}
+        >
+          {actionLabel}
+        </button>
+      </div>
+    );
+  }
   return (
-    <div style={isDesktopShell ? desktopThreadRowStyle : threadRowStyle}>
+    <div style={threadRowStyle}>
       <button type="button" onClick={onOpen} style={threadOpenStyle}>
         <span style={{ color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{threadTitle(thread)}</span>
-        <span style={{ color: 'var(--text-ghost)', fontSize: isDesktopShell ? '0.6875rem' : 10, fontFamily: 'var(--font-mono)' }}>{formatProjectDate(thread.updated_at)}</span>
+        <span style={{ color: 'var(--text-ghost)', fontSize: 10, fontFamily: 'var(--font-mono)' }}>{formatProjectDate(thread.updated_at)}</span>
       </button>
-      <button type="button" onClick={onAction} style={isDesktopShell ? desktopSmallButtonStyle : smallButtonStyle}>{actionLabel}</button>
+      <button type="button" onClick={onAction} style={smallButtonStyle}>{actionLabel}</button>
     </div>
   );
 }
@@ -464,73 +532,5 @@ const emptyStyle: CSSProperties = {
 const errorStyle: CSSProperties = {
   color: 'var(--danger)',
   fontSize: 13,
-  lineHeight: 1.65,
-};
-
-const desktopPanelStyle: CSSProperties = {
-  background: 'hsl(var(--mn-raised))',
-  border: 'none',
-  borderRadius: 12,
-  padding: 22,
-  boxShadow: 'none',
-};
-
-const desktopSectionLabelStyle: CSSProperties = {
-  fontFamily: 'var(--font-ui, var(--font-sans))',
-  fontSize: '0.6875rem',
-  fontWeight: 500,
-  letterSpacing: '0.01em',
-  color: 'hsl(var(--mn-ink-faint))',
-  textTransform: 'none',
-};
-
-const desktopLabelStyle: CSSProperties = {
-  ...desktopSectionLabelStyle,
-};
-
-const desktopInputStyle: CSSProperties = {
-  ...inputStyle,
-  border: 'none',
-  background: 'hsl(var(--mn-hover))',
-  fontSize: '0.8125rem',
-};
-
-const desktopTextareaStyle: CSSProperties = {
-  ...desktopInputStyle,
-  minHeight: undefined,
-  padding: 12,
-  resize: 'vertical',
-  lineHeight: 1.6,
-};
-
-const desktopThreadRowStyle: CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1fr) auto',
-  gap: 10,
-  alignItems: 'center',
-  border: 'none',
-  borderBottom: '1px solid hsl(var(--mn-ink) / 0.08)',
-  borderRadius: 0,
-  padding: '10px 2px',
-};
-
-const desktopSmallButtonStyle: CSSProperties = {
-  border: 'none',
-  background: 'hsl(var(--mn-hover))',
-  borderRadius: 8,
-  color: 'hsl(var(--mn-ink-muted))',
-  padding: '6px 10px',
-  fontSize: '0.75rem',
-};
-
-const desktopEmptyStyle: CSSProperties = {
-  color: 'hsl(var(--mn-ink-faint))',
-  fontSize: '0.8125rem',
-  lineHeight: 1.65,
-};
-
-const desktopErrorStyle: CSSProperties = {
-  color: 'var(--danger)',
-  fontSize: '0.8125rem',
   lineHeight: 1.65,
 };

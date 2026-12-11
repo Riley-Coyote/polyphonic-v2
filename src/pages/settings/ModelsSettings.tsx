@@ -18,6 +18,8 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { CHAT_MODEL_OPTIONS } from '@/lib/chatRuntime';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-secondary.css';
 
 const SYNTHESIS_MODEL_OPTIONS = Array.from(
   new Map(CHAT_MODEL_OPTIONS.map((model) => [model.id, { value: model.id, label: model.name }])).values(),
@@ -69,6 +71,7 @@ export default function ModelsSettings() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--models">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09 / 02</span>
@@ -84,12 +87,13 @@ export default function ModelsSettings() {
       <div className="set-body">
         {openRouter && <div className="set-section"><OpenRouterConnection key={userId} client={openRouter} onConversation={id => navigate(`/chat/${id}`)} onModelSaved={model => useSettingsStore.setState({ default_model: model })} /></div>}
         {connections && <div className="set-section">
-          {connectionNotice && <p role="status" style={{ marginBottom: 20, color: 'var(--text-secondary)' }}>{connectionNotice}</p>}
+          {connectionNotice && <p role="status" className="poly-sec-notice" style={{ marginBottom: 20, color: 'var(--text-secondary)' }}>{connectionNotice}</p>}
           <ProviderConnections key={`${user?.id}:${connectionRevision}`} title="Other AI connections" description="Connect a provider directly, or use an available subscription connection." client={connections} onConversation={id => navigate(`/chat/${id}`)} />
         </div>}
 
         <ImageModelSection />
         <EnsembleSection />
+      </div>
       </div>
     </SettingsPage>
   );
@@ -108,6 +112,7 @@ const OPENAI_IMAGE_MODELS = [
 
 function ImageModelSection() {
   const { image_provider, image_model, updateSetting } = useSettingsStore();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const options = image_provider === 'openai' ? OPENAI_IMAGE_MODELS : OPENROUTER_IMAGE_MODELS;
   const setProvider = (next: 'openrouter' | 'openai') => {
     if (next === image_provider) return;
@@ -123,59 +128,84 @@ function ImageModelSection() {
       title="Image model"
       desc="Default routes through OpenRouter (uses your OpenRouter key when set, otherwise the platform key). Switch to OpenAI to use your personal OpenAI key — requires OPENAI_API_KEY on the server."
     >
-      <div className="set-row">
-        <div className="set-row-copy">
-          <div className="set-row-label">Provider</div>
-          <div className="set-row-desc">
-            OpenRouter is the default. OpenAI is an opt-in path for your personal key.
+      <div className="poly-sec-plate poly-sec-plate--rows">
+        <div className="set-row">
+          <div className="set-row-copy">
+            <div className="set-row-label">Provider</div>
+            <div className="set-row-desc">
+              OpenRouter is the default. OpenAI is an opt-in path for your personal key.
+            </div>
+          </div>
+          <div
+            className={isDesktopShell ? 'set-row-control poly-seg-track' : 'set-row-control'}
+            style={isDesktopShell ? undefined : { display: 'flex', gap: 6 }}
+            role={isDesktopShell ? 'group' : undefined}
+            aria-label={isDesktopShell ? 'Image provider' : undefined}
+          >
+            {(['openrouter', 'openai'] as const).map((p) => {
+              const active = image_provider === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setProvider(p)}
+                  className={
+                    isDesktopShell
+                      ? 'poly-seg-btn'
+                      : `set-btn compact${active ? ' primary' : ''}`
+                  }
+                >
+                  {p === 'openrouter' ? 'OpenRouter' : 'OpenAI'}
+                </button>
+              );
+            })}
           </div>
         </div>
-        <div className="set-row-control" style={{ display: 'flex', gap: 6 }}>
-          {(['openrouter', 'openai'] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setProvider(p)}
-              className={`set-btn compact${image_provider === p ? ' primary' : ''}`}
-            >
-              {p === 'openrouter' ? 'OpenRouter' : 'OpenAI'}
-            </button>
-          ))}
-        </div>
-      </div>
 
-      <div style={{ marginTop: 16 }}>
-        <div
-          style={{
-            fontSize: 'var(--settings-mono-size)',
-            fontWeight: 'var(--weight-medium)',
-            color: 'var(--text-soft)',
-            letterSpacing: 'var(--track-folio)',
-            textTransform: 'uppercase',
-            marginBottom: 10,
-            fontFamily: 'var(--font-mono)',
-          }}
-        >
-          Model
-        </div>
-        <SelectInput
-          value={image_model}
-          onChange={(v) => updateSetting('image_model', v)}
-          options={options}
-          width="100%"
-        />
-        <div
-          style={{
-            fontSize: 'var(--settings-caption-size)',
-            fontWeight: 'var(--weight-book)',
-            color: 'var(--text-tertiary)',
-            marginTop: 8,
-            lineHeight: 1.55,
-            letterSpacing: 'var(--track-body-tight)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          Used whenever the assistant calls the generate_image or edit_image tool.
+        <div className={isDesktopShell ? 'set-row poly-sec-row-stack' : undefined} style={isDesktopShell ? undefined : { marginTop: 16 }}>
+          <div
+            className={isDesktopShell ? 'poly-sec-field-label' : undefined}
+            style={
+              isDesktopShell
+                ? undefined
+                : {
+                    fontSize: 'var(--settings-mono-size)',
+                    fontWeight: 'var(--weight-medium)',
+                    color: 'var(--text-soft)',
+                    letterSpacing: 'var(--track-folio)',
+                    textTransform: 'uppercase',
+                    marginBottom: 10,
+                    fontFamily: 'var(--font-mono)',
+                  }
+            }
+          >
+            Model
+          </div>
+          <SelectInput
+            value={image_model}
+            onChange={(v) => updateSetting('image_model', v)}
+            options={options}
+            width="100%"
+          />
+          <div
+            className={isDesktopShell ? 'poly-sec-caption' : undefined}
+            style={
+              isDesktopShell
+                ? { marginTop: 0 }
+                : {
+                    fontSize: 'var(--settings-caption-size)',
+                    fontWeight: 'var(--weight-book)',
+                    color: 'var(--text-tertiary)',
+                    marginTop: 8,
+                    lineHeight: 1.55,
+                    letterSpacing: 'var(--track-body-tight)',
+                    fontFamily: 'var(--font-sans)',
+                  }
+            }
+          >
+            Used whenever the assistant calls the generate_image or edit_image tool.
+          </div>
         </div>
       </div>
     </Section>
@@ -190,6 +220,7 @@ function EnsembleSection() {
     reasoning_effort,
     updateSetting,
   } = useSettingsStore();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
 
   const [query, setQuery] = useState('');
 
@@ -228,21 +259,23 @@ function EnsembleSection() {
           </>
         }
       >
-        <div className="set-row">
-          <div className="set-row-copy">
-            <div className="set-row-label">Default ensemble to on</div>
-            <div className="set-row-desc">
-              When on, every new message runs through the ensemble. Override
-              per-message with <Kbd>⌘E</Kbd>.
+        <div className="poly-sec-plate poly-sec-plate--rows">
+          <div className="set-row">
+            <div className="set-row-copy">
+              <div className="set-row-label">Default ensemble to on</div>
+              <div className="set-row-desc">
+                When on, every new message runs through the ensemble. Override
+                per-message with <Kbd>⌘E</Kbd>.
+              </div>
             </div>
-          </div>
-          <div className="set-row-control">
-            <Toggle
-              on={multi_model_enabled}
-              onChange={() =>
-                updateSetting('multi_model_enabled', !multi_model_enabled)
-              }
-            />
+            <div className="set-row-control">
+              <Toggle
+                on={multi_model_enabled}
+                onChange={() =>
+                  updateSetting('multi_model_enabled', !multi_model_enabled)
+                }
+              />
+            </div>
           </div>
         </div>
       </Section>
@@ -254,21 +287,28 @@ function EnsembleSection() {
         desc="The signature ensemble (Luca · Anima · Vektor) runs in the meantime. A richer model-rotation system with custom slots and persona presets is on the way."
         pill={<InlinePill variant="amber">Under construction</InlinePill>}
       >
-        <ModelListControls
-          query={query}
-          onQueryChange={setQuery}
-          selectedCount={selectedSet.size}
-          totalCount={CHAT_MODEL_OPTIONS.length}
-        />
+        <div className="poly-sec-model-controls">
+          <ModelListControls
+            query={query}
+            onQueryChange={setQuery}
+            selectedCount={selectedSet.size}
+            totalCount={CHAT_MODEL_OPTIONS.length}
+          />
+        </div>
 
         <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-            opacity: 0.85,
-            pointerEvents: 'none',
-          }}
+          className="poly-sec-plate poly-sec-model-list"
+          style={
+            isDesktopShell
+              ? undefined
+              : {
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  opacity: 0.85,
+                  pointerEvents: 'none',
+                }
+          }
         >
           {filteredModels.map((m) => (
             <ModelCard
@@ -282,83 +322,124 @@ function EnsembleSection() {
           ))}
         </div>
 
-        <div style={{ marginTop: 24 }}>
-          <div
-            style={{
-              fontSize: 'var(--settings-mono-size)',
-              fontWeight: 'var(--weight-medium)',
-              color: 'var(--text-soft)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
-              marginBottom: 10,
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            Synthesis model
+        <div
+          className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--rows' : undefined}
+          style={isDesktopShell ? { marginTop: 14 } : undefined}
+        >
+          <div className={isDesktopShell ? 'set-row poly-sec-row-stack' : undefined} style={isDesktopShell ? undefined : { marginTop: 24 }}>
+            <div
+              className={isDesktopShell ? 'poly-sec-field-label' : undefined}
+              style={
+                isDesktopShell
+                  ? undefined
+                  : {
+                      fontSize: 'var(--settings-mono-size)',
+                      fontWeight: 'var(--weight-medium)',
+                      color: 'var(--text-soft)',
+                      letterSpacing: 'var(--track-folio)',
+                      textTransform: 'uppercase',
+                      marginBottom: 10,
+                      fontFamily: 'var(--font-mono)',
+                    }
+              }
+            >
+              Synthesis model
+            </div>
+            <SelectInput
+              value={synthesis_model}
+              onChange={(v) => updateSetting('synthesis_model', v)}
+              options={SYNTHESIS_MODEL_OPTIONS}
+              width="100%"
+            />
+            <div
+              className={isDesktopShell ? 'poly-sec-caption' : undefined}
+              style={
+                isDesktopShell
+                  ? { marginTop: 0 }
+                  : {
+                      fontSize: 'var(--settings-caption-size)',
+                      fontWeight: 'var(--weight-book)',
+                      color: 'var(--text-tertiary)',
+                      marginTop: 8,
+                      lineHeight: 1.55,
+                      letterSpacing: 'var(--track-body-tight)',
+                      fontFamily: 'var(--font-sans)',
+                    }
+              }
+            >
+              The model that synthesizes the final response from all ensemble
+              outputs.
+            </div>
           </div>
-          <SelectInput
-            value={synthesis_model}
-            onChange={(v) => updateSetting('synthesis_model', v)}
-            options={SYNTHESIS_MODEL_OPTIONS}
-            width="100%"
-          />
-          <div
-            style={{
-              fontSize: 'var(--settings-caption-size)',
-              fontWeight: 'var(--weight-book)',
-              color: 'var(--text-tertiary)',
-              marginTop: 8,
-              lineHeight: 1.55,
-              letterSpacing: 'var(--track-body-tight)',
-              fontFamily: 'var(--font-sans)',
-            }}
-          >
-            The model that synthesizes the final response from all ensemble
-            outputs.
-          </div>
-        </div>
 
-        <div style={{ marginTop: 24 }}>
-          <div
-            style={{
-              fontSize: 'var(--settings-mono-size)',
-              fontWeight: 'var(--weight-medium)',
-              color: 'var(--text-soft)',
-              letterSpacing: 'var(--track-folio)',
-              textTransform: 'uppercase',
-              marginBottom: 10,
-              fontFamily: 'var(--font-mono)',
-            }}
-          >
-            Default thinking effort
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['low', 'medium', 'high'] as const).map((level) => (
-              <button
-                type="button"
-                key={level}
-                onClick={() => updateSetting('reasoning_effort', level)}
-                className={`set-btn compact${
-                  reasoning_effort === level ? ' primary' : ''
-                }`}
+          <div className={isDesktopShell ? 'set-row' : undefined} style={isDesktopShell ? undefined : { marginTop: 24 }}>
+            <div className={isDesktopShell ? 'set-row-copy' : undefined}>
+              <div
+                className={isDesktopShell ? 'set-row-label' : undefined}
+                style={
+                  isDesktopShell
+                    ? undefined
+                    : {
+                        fontSize: 'var(--settings-mono-size)',
+                        fontWeight: 'var(--weight-medium)',
+                        color: 'var(--text-soft)',
+                        letterSpacing: 'var(--track-folio)',
+                        textTransform: 'uppercase',
+                        marginBottom: 10,
+                        fontFamily: 'var(--font-mono)',
+                      }
+                }
               >
-                {level === 'low' ? 'Light' : level === 'medium' ? 'Medium' : 'Deep'}
-              </button>
-            ))}
-          </div>
-          <div
-            style={{
-              fontSize: 'var(--settings-caption-size)',
-              fontWeight: 'var(--weight-book)',
-              color: 'var(--text-tertiary)',
-              marginTop: 8,
-              lineHeight: 1.55,
-              letterSpacing: 'var(--track-body-tight)',
-              fontFamily: 'var(--font-sans)',
-            }}
-          >
-            Controls how deeply reasoning models think before responding. Can
-            be overridden per-message in the chat input.
+                Default thinking effort
+              </div>
+              {isDesktopShell && (
+                <div className="set-row-desc">
+                  Controls how deeply reasoning models think before responding. Can
+                  be overridden per-message in the chat input.
+                </div>
+              )}
+            </div>
+            <div
+              className={isDesktopShell ? 'set-row-control poly-seg-track' : undefined}
+              style={isDesktopShell ? undefined : { display: 'flex', gap: 6 }}
+              role={isDesktopShell ? 'group' : undefined}
+              aria-label={isDesktopShell ? 'Default thinking effort' : undefined}
+            >
+              {(['low', 'medium', 'high'] as const).map((level) => {
+                const active = reasoning_effort === level;
+                return (
+                  <button
+                    type="button"
+                    key={level}
+                    aria-pressed={active}
+                    onClick={() => updateSetting('reasoning_effort', level)}
+                    className={
+                      isDesktopShell
+                        ? 'poly-seg-btn'
+                        : `set-btn compact${active ? ' primary' : ''}`
+                    }
+                  >
+                    {level === 'low' ? 'Light' : level === 'medium' ? 'Medium' : 'Deep'}
+                  </button>
+                );
+              })}
+            </div>
+            {!isDesktopShell && (
+              <div
+                style={{
+                  fontSize: 'var(--settings-caption-size)',
+                  fontWeight: 'var(--weight-book)',
+                  color: 'var(--text-tertiary)',
+                  marginTop: 8,
+                  lineHeight: 1.55,
+                  letterSpacing: 'var(--track-body-tight)',
+                  fontFamily: 'var(--font-sans)',
+                }}
+              >
+                Controls how deeply reasoning models think before responding. Can
+                be overridden per-message in the chat input.
+              </div>
+            )}
           </div>
         </div>
       </Section>

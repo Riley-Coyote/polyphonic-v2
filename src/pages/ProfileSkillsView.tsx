@@ -10,6 +10,7 @@ import { useClock } from '@/components/settings/useClock';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
+import '@/styles/shell-secondary.css';
 
 type AgentSkill = {
   id: string;
@@ -117,6 +118,7 @@ export default function ProfileSkillsView() {
         ),
       }}
     >
+      <div className="poly-sec poly-sec--skills">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 09 / 03</span>
@@ -149,7 +151,10 @@ export default function ProfileSkillsView() {
               No candidates pending review. When {activeAgentName} forms a repeatable pattern from a thread, the distiller will land it here before it enters the active self-model.
             </EmptyState>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div
+              className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--rows' : undefined}
+              style={isDesktopShell ? undefined : { display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
               {candidates.map((candidate) => (
                 <CandidateCard key={candidate.id} candidate={candidate} isDesktopShell={isDesktopShell} onChanged={load} />
               ))}
@@ -175,7 +180,10 @@ export default function ProfileSkillsView() {
               The self-model is empty. {activeAgentName} has not yet formed any patterns worth holding onto.
             </EmptyState>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div
+              className={isDesktopShell ? 'poly-sec-plate poly-sec-plate--rows' : undefined}
+              style={isDesktopShell ? undefined : { display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
               {skills.map((skill) => (
                 <SkillCard key={skill.id} skill={skill} isDesktopShell={isDesktopShell} onChanged={load} />
               ))}
@@ -196,6 +204,7 @@ export default function ProfileSkillsView() {
             {' '}When this lands, you&apos;ll see anonymized candidate commitments distilled from many users&apos; conversations and confirm whether each one matches the Luca you know. Strong cross-emergence — same pattern in many independent conversations — promotes a candidate to canonical, where Luca themselves writes the final version. Personal entries always stay yours; the collective is a separate layer.
           </EmptyState>
         </Section>
+      </div>
       </div>
     </SettingsPage>
   );
@@ -234,6 +243,68 @@ function CandidateCard({
     }
     onChanged();
     toast({ title: action === 'approve_candidate' ? 'Candidate approved' : 'Candidate rejected' });
+  }
+
+  if (isDesktopShell) {
+    return (
+      <div className="poly-sec-skill-item">
+        <button
+          type="button"
+          className="poly-sec-skill-trigger"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div className="poly-sec-skill-name">{candidate.name}</div>
+            <div className="poly-sec-skill-desc">{candidate.description}</div>
+          </div>
+          <div className="poly-sec-skill-meta">
+            <span>{Math.round((candidate.confidence || 0) * 100)}% confidence</span>
+            <span>{relTime(candidate.updated_at)}</span>
+          </div>
+          <ChevronDown
+            size={15}
+            strokeWidth={1.6}
+            className="poly-sec-skill-chevron"
+            data-open={expanded ? 'true' : undefined}
+            aria-hidden="true"
+          />
+        </button>
+
+        {expanded && (
+          <div className="poly-sec-skill-body">
+            {keywords.length > 0 && (
+              <div className="poly-sec-skill-tags">
+                {keywords.map((k) => (
+                  <span key={k} className="poly-sec-skill-tag">{k}</span>
+                ))}
+              </div>
+            )}
+            <div className="poly-sec-skill-content">
+              <RichBody source={candidate.content} />
+            </div>
+            <div className="poly-sec-skill-actions">
+              <ActionButton
+                onClick={() => runAction('approve_candidate')}
+                disabled={busy}
+                icon={<Check size={13} />}
+                label="Approve"
+                tone="primary"
+                isDesktopShell={isDesktopShell}
+              />
+              <ActionButton
+                onClick={() => runAction('reject_candidate')}
+                disabled={busy}
+                icon={<X size={13} />}
+                label="Reject"
+                tone="danger"
+                isDesktopShell={isDesktopShell}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -430,6 +501,90 @@ function SkillCard({
     toast({
       title: action === 'rename' ? 'Skill renamed' : action === 'reject' ? 'Skill rejected' : 'Skill deleted',
     });
+  }
+
+  if (isDesktopShell) {
+    return (
+      <div className="poly-sec-skill-item">
+        <button
+          type="button"
+          className="poly-sec-skill-trigger"
+          onClick={() => !editing && setExpanded((v) => !v)}
+          aria-expanded={expanded}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div className="poly-sec-skill-name">{skill.name}</div>
+            <div className="poly-sec-skill-desc">{skill.description}</div>
+          </div>
+          <div className="poly-sec-skill-meta">
+            <span>Used {skill.use_count}×</span>
+            <span>{skill.last_used_at ? relTime(skill.last_used_at) : 'Unused'}</span>
+          </div>
+          <ChevronDown
+            size={15}
+            strokeWidth={1.6}
+            className="poly-sec-skill-chevron"
+            data-open={expanded ? 'true' : undefined}
+            aria-hidden="true"
+          />
+        </button>
+
+        {expanded && (
+          <div className="poly-sec-skill-body">
+            {keywords.length > 0 && (
+              <div className="poly-sec-skill-tags">
+                {keywords.map((k) => (
+                  <span key={k} className="poly-sec-skill-tag">{k}</span>
+                ))}
+              </div>
+            )}
+            <div className="poly-sec-skill-stats">
+              <span>Used {skill.use_count}×</span>
+              <span>Last used {relTime(skill.last_used_at)}</span>
+              <span>Updated {relTime(skill.updated_at)}</span>
+            </div>
+            <div className="poly-sec-skill-content">
+              <RichBody source={skill.content} />
+            </div>
+            <div className="poly-sec-skill-actions">
+              {editing ? (
+                <>
+                  <input
+                    aria-label="Skill name"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    disabled={busy}
+                    className="poly-sec-input poly-sec-input--compact"
+                  />
+                  <ActionButton onClick={() => runAction('rename', draftName)} disabled={busy} icon={<Check size={13} />} label="Save" tone="primary" isDesktopShell={isDesktopShell} />
+                  <ActionButton onClick={() => { setEditing(false); setDraftName(skill.name); }} disabled={busy} icon={<X size={13} />} label="Cancel" isDesktopShell={isDesktopShell} />
+                </>
+              ) : (
+                <>
+                  <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
+                  <ActionButton
+                    onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
+                    disabled={busy}
+                    icon={<Trash2 size={13} />}
+                    label="Delete"
+                    tone="danger"
+                    isDesktopShell={isDesktopShell}
+                  />
+                  <ActionButton
+                    onClick={() => { if (window.confirm(`Reject ${skill.name}? The agent will avoid recreating it.`)) runAction('reject'); }}
+                    disabled={busy}
+                    icon={<Ban size={13} />}
+                    label="Reject"
+                    tone="danger"
+                    isDesktopShell={isDesktopShell}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -665,15 +820,30 @@ function ActionButton({
   disabled?: boolean;
   icon: React.ReactNode;
   label: string;
-  tone?: 'neutral' | 'danger';
+  tone?: 'neutral' | 'primary' | 'danger';
   isDesktopShell: boolean;
 }) {
-  const restBg = isDesktopShell
-    ? (tone === 'danger' ? 'rgba(201, 124, 138, 0.12)' : 'hsl(var(--mn-hover))')
-    : 'var(--surface-1)';
-  const hoverBg = isDesktopShell
-    ? (tone === 'danger' ? 'rgba(201, 124, 138, 0.18)' : 'hsl(var(--mn-ink) / 0.14)')
-    : (tone === 'danger' ? 'rgba(201, 124, 138, 0.06)' : 'var(--surface-2)');
+  if (isDesktopShell) {
+    const toneClass =
+      tone === 'primary'
+        ? ' poly-sec-chip-btn--primary'
+        : tone === 'danger'
+          ? ' poly-sec-chip-btn--danger'
+          : '';
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className={`poly-sec-chip-btn${toneClass}`}
+      >
+        {icon}
+        <span>{label}</span>
+      </button>
+    );
+  }
+  const restBg = 'var(--surface-1)';
+  const hoverBg = tone === 'danger' ? 'rgba(201, 124, 138, 0.06)' : 'var(--surface-2)';
   return (
     <button
       type="button"
@@ -716,15 +886,18 @@ function ActionButton({
 // EmptyState — shared empty state for sections.
 // ─────────────────────────────────────────────────────────────────────────────
 function EmptyState({ children, isDesktopShell }: { children: React.ReactNode; isDesktopShell: boolean }) {
+  if (isDesktopShell) {
+    return <div className="poly-sec-empty">{children}</div>;
+  }
   return (
     <div
       style={{
-        background: isDesktopShell ? 'hsl(var(--mn-raised))' : 'var(--surface-1)',
-        border: isDesktopShell ? 'none' : '1px dashed var(--border-faint)',
-        borderRadius: isDesktopShell ? 12 : 'var(--radius-md, 10px)',
+        background: 'var(--surface-1)',
+        border: '1px dashed var(--border-faint)',
+        borderRadius: 'var(--radius-md, 10px)',
         padding: '20px 22px',
         color: 'var(--text-tertiary)',
-        fontSize: isDesktopShell ? '0.8125rem' : 13,
+        fontSize: 13,
         lineHeight: 1.6,
         maxWidth: 640,
       }}

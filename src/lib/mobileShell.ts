@@ -89,7 +89,7 @@ export function getMobileSurfaceMeta(
   }
 
   if (pathname.startsWith('/settings/cron-health')) {
-    return { title: 'Cron health', subtitle: 'Routine diagnostics', contextAction: 'activity' };
+    return { title: 'Background checks', subtitle: 'Scheduled tasks & checks', contextAction: 'activity' };
   }
 
   if (pathname.startsWith('/workspace')) {

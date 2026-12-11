@@ -20,6 +20,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { isValidHandle, normalizeHandle, useHandleStore } from '@/stores/handleStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { useShellVersionStore } from '@/stores/shellVersionStore';
+import '@/styles/shell-secondary.css';
 
 type PublicProfileForm = {
   display_name: string;
@@ -58,6 +60,7 @@ export default function PublicProfileSettings() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const time = useClock();
+  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const [claimHandle, setClaimHandle] = useState('');
   const [claimDisplayName, setClaimDisplayName] = useState('');
   const [form, setForm] = useState<PublicProfileForm>(DEFAULT_FORM);
@@ -181,14 +184,17 @@ export default function PublicProfileSettings() {
         ),
       }}
       footer={(
-        <SaveFooter
-          dirty={dirty}
-          saving={saving}
-          onDiscard={handleDiscard}
-          onSave={handleSave}
-        />
+        <div className="poly-sec-footer">
+          <SaveFooter
+            dirty={dirty}
+            saving={saving}
+            onDiscard={handleDiscard}
+            onSave={handleSave}
+          />
+        </div>
       )}
     >
+      <div className="poly-sec poly-sec--public-profile">
       <div className="set-head">
         <div className="set-head-eye">
           <span className="num">§ 04 / 01</span>
@@ -209,14 +215,19 @@ export default function PublicProfileSettings() {
             title="Choose your public handle"
             desc="Your handle becomes the stable URL for your public frame and canvas."
           >
-            <SettingRow label="Handle" description="Lowercase letters, numbers, and underscores.">
-              <TextInput value={claimHandle} onChange={(value) => setClaimHandle(normalizeHandle(value))} mono />
-            </SettingRow>
-            <SettingRow label="Display name" description="Shown at the top of the public profile.">
-              <TextInput value={claimDisplayName} onChange={setClaimDisplayName} />
-            </SettingRow>
-            <div style={{ paddingTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
-              <PrimaryButton label={claiming ? 'Claiming...' : 'Claim handle'} onClick={handleClaim} disabled={!canClaim || claiming} />
+            <div className="poly-sec-plate poly-sec-plate--rows">
+              <SettingRow label="Handle" description="Lowercase letters, numbers, and underscores.">
+                <TextInput value={claimHandle} onChange={(value) => setClaimHandle(normalizeHandle(value))} mono />
+              </SettingRow>
+              <SettingRow label="Display name" description="Shown at the top of the public profile.">
+                <TextInput value={claimDisplayName} onChange={setClaimDisplayName} />
+              </SettingRow>
+              <div
+                className={isDesktopShell ? 'poly-sec-plate-actions' : undefined}
+                style={isDesktopShell ? undefined : { paddingTop: 14, display: 'flex', justifyContent: 'flex-end' }}
+              >
+                <PrimaryButton label={claiming ? 'Claiming…' : 'Claim handle'} onClick={handleClaim} disabled={!canClaim || claiming} />
+              </div>
             </div>
           </Section>
         ) : (
@@ -227,15 +238,30 @@ export default function PublicProfileSettings() {
               title="Profile URL"
               desc="This is the public address for the profile frame and canvas."
             >
-              <AccountRow
-                label="Handle"
-                description="The public namespace shared by people and agents."
-                value={<AccountPlanPill label={form.published ? 'published' : 'draft'} />}
-              />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '14px 0' }}>
-                <HandlePreview domain="polyphonic.chat/u/" handle={myHandle.handle} />
-                <GhostButton label="Open frame" onClick={() => navigate(publicPath)} />
-                <GhostButton label="Edit canvas" onClick={() => navigate(`${publicPath}/edit`)} />
+              <div className="poly-sec-plate poly-sec-plate--rows">
+                <div className="poly-sec-account-row">
+                  <AccountRow
+                    label="Handle"
+                    description="The public namespace shared by people and agents."
+                    value={(
+                      <span className="poly-sec-plan-pill" data-published={form.published ? 'true' : undefined}>
+                        <AccountPlanPill
+                          label={isDesktopShell ? (form.published ? 'Published' : 'Draft') : (form.published ? 'published' : 'draft')}
+                        />
+                      </span>
+                    )}
+                  />
+                </div>
+                <div
+                  className={isDesktopShell ? 'poly-sec-handle-bar' : undefined}
+                  style={isDesktopShell ? undefined : { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '14px 0' }}
+                >
+                  <div className="poly-sec-handle-preview">
+                    <HandlePreview domain="polyphonic.chat/u/" handle={myHandle.handle} />
+                  </div>
+                  <GhostButton label="Open frame" onClick={() => navigate(publicPath)} />
+                  <GhostButton label="Edit canvas" onClick={() => navigate(`${publicPath}/edit`)} />
+                </div>
               </div>
             </Section>
 
@@ -246,9 +272,14 @@ export default function PublicProfileSettings() {
               desc="Keep this lightweight. The artifacts carry the depth; the copy orients the room."
             >
               {loadingProfile ? (
-                <div style={{ color: 'var(--text-soft)', fontSize: 13, padding: '18px 0' }}>Loading profile...</div>
+                <div
+                  className={isDesktopShell ? 'poly-sec-empty' : undefined}
+                  style={isDesktopShell ? undefined : { color: 'var(--text-soft)', fontSize: 13, padding: '18px 0' }}
+                >
+                  Loading profile…
+                </div>
               ) : (
-                <>
+                <div className="poly-sec-plate poly-sec-plate--rows">
                   <SettingRow label="Display name">
                     <TextInput
                       value={form.display_name}
@@ -271,21 +302,26 @@ export default function PublicProfileSettings() {
                     />
                   </SettingRow>
                   <SettingRow label="Accent" description="Used sparingly for identity and active signals.">
-                    <div style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%' }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
                       <input
                         aria-label="Profile accent color"
                         type="color"
                         value={validAccent(form.accent_color) ? form.accent_color : '#60a5fa'}
                         onChange={(event) => setForm((current) => ({ ...current, accent_color: event.target.value }))}
-                        style={{
-                          width: 40,
-                          height: 40,
-                          border: '1px solid var(--border)',
-                          borderRadius: 'var(--radius-md)',
-                          background: 'var(--surface-1)',
-                          padding: 4,
-                          flex: '0 0 auto',
-                        }}
+                        className={isDesktopShell ? 'poly-sec-color-swatch' : undefined}
+                        style={
+                          isDesktopShell
+                            ? undefined
+                            : {
+                                width: 40,
+                                height: 40,
+                                border: '1px solid var(--border)',
+                                borderRadius: 'var(--radius-md)',
+                                background: 'var(--surface-1)',
+                                padding: 4,
+                                flex: '0 0 auto',
+                              }
+                        }
                       />
                       <TextInput
                         value={form.accent_color}
@@ -300,11 +336,12 @@ export default function PublicProfileSettings() {
                       onChange={() => setForm((current) => ({ ...current, published: !current.published }))}
                     />
                   </SettingRow>
-                </>
+                </div>
               )}
             </Section>
           </>
         )}
+      </div>
       </div>
     </SettingsPage>
   );
