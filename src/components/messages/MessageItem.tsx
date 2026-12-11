@@ -19,7 +19,7 @@ import CodePreviewCard from '@/components/attachments/CodePreviewCard';
 import ArtifactChip from '@/components/canvas/ArtifactChip';
 import { AgentFace } from '@/components/shell/AgentFace';
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
-import { useFirstMount } from '@/lib/useFirstMount';
+import { arrivalRef, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
 import {
   canReplayLivingInk,
@@ -109,6 +109,8 @@ interface Props {
   inkHeard?: readonly InkHeard[] | null;
   /** True for messages before the user's latest turn (wet ink has dried). */
   inkAnswered?: boolean;
+  /** Set only on the render where this message arrives live (see useMessageArrivals). */
+  arrival?: ArrivalKind | null;
 }
 
 /**
@@ -122,7 +124,7 @@ interface Props {
  * Special branches (permission_request, agent_error, subagent_report) stay
  * in the parent — they're rare and don't need memoization.
  */
-function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Props) {
+function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arrival }: Props) {
   const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
   const showThinking = useSettingsStore((s) => s.show_thinking);
   const showTimestamps = useSettingsStore((s) => s.show_timestamps);
@@ -151,7 +153,6 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
     (s) => (currentThreadId ? s.byThread[currentThreadId] ?? EMPTY_ARTIFACTS : EMPTY_ARTIFACTS),
   );
 
-  const isFirstMount = useFirstMount();
   const [copied, setCopied] = useState(false);
   const [replayable, setReplayable] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -277,7 +278,7 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
       className={`msg-row${msg.role === 'user' ? ' msg-row--user' : ''}`}
       data-message-id={msg.id}
       data-ink-answered={inkAnswered ? '' : undefined}
-      data-fresh={isFirstMount ? 'true' : undefined}
+      ref={arrivalRef(arrival)}
     >
       {!omitDesktopAssistantHead ? (
         <div className="msg-sidehead">
@@ -552,6 +553,8 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered }: Pr
   );
 }
 
+// `arrival` is read once, when the row mounts, so it is left out on purpose:
+// the render after an arrival clears it without re-rendering the row.
 const MessageItem = React.memo(
   MessageItemImpl,
   (prev, next) =>

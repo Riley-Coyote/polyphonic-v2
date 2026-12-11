@@ -342,13 +342,17 @@
 }
 
 /* Asymmetric arrival choreography (message-anatomy.css:296-340):
- * Own: 160ms LAND (4px); Incoming agent: 180ms ARRIVE (4px); Streaming: 180ms MANAGED (3px). */
-:root[data-luca-shell] .poly-shell .msg-row--user[data-fresh="true"],
+ * Own: 160ms LAND (4px); Incoming agent: 180ms ARRIVE (4px); Streaming: 180ms MANAGED (3px).
+ * Only what arrives while you're here moves (data-arrive, set once by
+ * useMessageArrival): the history a chat opens with, an older page, a saved
+ * row replacing its local copy and a reply that finished streaming are
+ * simply there. */
+:root[data-luca-shell] .poly-shell .msg-row[data-arrive="own"],
 :root[data-luca-shell] .motion-land-own {
   animation: polyLandOwn var(--motion-duration-land, 160ms) var(--motion-ease-standard) both;
 }
 
-:root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user):not(.msg-row--streaming)[data-fresh="true"],
+:root[data-luca-shell] .poly-shell .msg-row[data-arrive="agent"],
 :root[data-luca-shell] .motion-arrive-agent {
   animation: polyArriveAgent var(--motion-duration-fast, 180ms) var(--motion-ease-standard) both;
 }
@@ -694,6 +698,12 @@
   margin-top: 6px;
   margin-left: -8px;
   transition: opacity var(--motion-duration-leave) var(--motion-ease-give);
+}
+
+/* The streaming reply holds the room its saved row's actions will take (one
+ * trace button's line, never shown), so the handover moves nothing. */
+:root[data-luca-shell] .poly-shell .msg-actions--room {
+  visibility: hidden;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1767,9 +1777,8 @@
   :root[data-luca-shell] .chat-view[data-first-send-dropping="true"] .luca-top-edge {
     animation: none !important;
   }
-  :root[data-luca-shell] .poly-shell .msg-row--user[data-fresh="true"],
-  :root[data-luca-shell] .poly-shell .msg-row:not(.msg-row--user)[data-fresh="true"],
   :root[data-luca-shell] .poly-shell .msg-row--streaming,
+  :root[data-luca-shell] .poly-shell .msg-row[data-arrive],
   :root[data-luca-shell] .motion-land-own,
   :root[data-luca-shell] .motion-arrive-agent,
   :root[data-luca-shell] .motion-enter-managed {
