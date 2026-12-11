@@ -792,7 +792,7 @@ export default function GraphTab() {
               {stats.nodes} engrams · {stats.edges} links
               {!hasSettled && (
                 <span
-                  aria-hidden
+                  aria-hidden="true"
                   style={{
                     display: 'inline-block', width: 5, height: 5, borderRadius: '50%',
                     background: 'var(--text-soft)',
@@ -803,15 +803,17 @@ export default function GraphTab() {
             </span>
           </span>
           <div style={{ pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <SegTrack role="group" aria-label="Filter engram types">
+            <SegTrack aria-label="Filter engram types">
               {filterOptions.map((opt) => {
-                const active = filterRef.current === opt.key;
+                const active = filterType === opt.key;
                 return (
                   <button
                     key={opt.label}
                     type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     className="poly-seg-btn"
-                    aria-pressed={active}
                     onClick={() => setFilterType(opt.key)}
                   >
                     {opt.label}
@@ -883,7 +885,7 @@ export default function GraphTab() {
               color: 'var(--text-whisper)', letterSpacing: 'var(--track-folio)',
               textTransform: 'uppercase',
             }}>
-              <span style={{
+              <span aria-hidden="true" style={{
                 display: 'inline-block', width: 6, height: 6, borderRadius: '50%',
                 background: `rgb(${(document.documentElement.classList.contains('dark') ? TYPE_TINTS_DARK : TYPE_TINTS_LIGHT)[hoveredEngram.engram_type]?.join(',') ?? '152,158,170'})`,
               }} />

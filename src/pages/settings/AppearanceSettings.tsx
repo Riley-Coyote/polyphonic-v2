@@ -6,14 +6,12 @@ import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionSt
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import {
   DARK_PALETTES,
-  GLASS_BACKDROPS,
   LIGHT_PALETTES,
   PAIRED_THEMES,
   useThemeStore,
   type AppearanceMode,
   type DarkPaletteId,
   type EmptyStageBg,
-  type FrameMaterial,
   type LightPaletteId,
 } from '@/stores/themeStore';
 import { Toggle, RadioGroup } from '@/components/settings/FormControls';
@@ -171,16 +169,12 @@ export default function AppearanceSettings() {
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const darkPalette = useThemeStore((s) => s.darkPalette);
   const lightPalette = useThemeStore((s) => s.lightPalette);
-  const frame = useThemeStore((s) => s.frame);
-  const backdrop = useThemeStore((s) => s.backdrop);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
 
   const setMode = useThemeStore((s) => s.setMode);
   const setDarkPalette = useThemeStore((s) => s.setDarkPalette);
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
-  const setFrame = useThemeStore((s) => s.setFrame);
-  const setBackdrop = useThemeStore((s) => s.setBackdrop);
   const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
   const effectiveStageBg: EmptyStageBg = emptyStageBg === 'liquid' ? 'horizon' : emptyStageBg;
 
@@ -218,14 +212,21 @@ export default function AppearanceSettings() {
       }}
     >
       <div className="set-head">
-        <h1 className="set-head-title" style={{ fontSize: '1.5rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+        <h1
+          className="set-head-title"
+          style={{
+            fontSize: isDesktopShell ? 'var(--text-page)' : '1.5rem',
+            fontWeight: 600,
+            letterSpacing: '-0.02em',
+          }}
+        >
           Appearance
         </h1>
-        <p className="set-head-sub">
-          {isDesktopShell
-            ? 'Interface version, theme, outer frame material, empty chat stage, and reading comfort.'
-            : 'Interface version, depth, density, and reading comfort.'}
-        </p>
+        {!isDesktopShell ? (
+          <p className="set-head-sub">
+            Interface version, depth, density, and reading comfort.
+          </p>
+        ) : null}
       </div>
 
       <div className="set-body">
@@ -240,29 +241,34 @@ export default function AppearanceSettings() {
               <div className="set-row-label">Interface</div>
               <div className="set-row-desc">
                 {isDesktopShell
-                  ? 'New L-frame desktop shell with Black & Paper palettes, optional glass backdrop, and streamlined places.'
+                  ? 'New L-frame desktop shell with Black & Paper palettes and streamlined places.'
                   : 'Classic dark terminal shell with the expandable left rail and every legacy sidebar section.'}
               </div>
             </div>
             <div className="set-row-control">
-              <SegTrack role="group" aria-label="Interface version">
+              <SegTrack aria-label="Interface version">
                 {([
                   { id: 'desktop', label: 'New (Desktop shell)' },
                   { id: 'classic', label: 'Classic' },
-                ] as Array<{ id: ShellVersion; label: string }>).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className="poly-seg-btn"
-                    aria-pressed={shellVersion === opt.id}
-                    data-testid={`appearance-shell-${opt.id}`}
-                    onClick={() => {
-                      void setShellVersion(opt.id);
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                ] as Array<{ id: ShellVersion; label: string }>).map((opt) => {
+                  const active = shellVersion === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      tabIndex={active ? 0 : -1}
+                      className="poly-seg-btn"
+                      data-testid={`appearance-shell-${opt.id}`}
+                      onClick={() => {
+                        void setShellVersion(opt.id);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </SegTrack>
             </div>
           </div>
@@ -272,38 +278,41 @@ export default function AppearanceSettings() {
           <Section
             number={nextSectionNum()}
             name="Theme"
-            title="Mode & frame"
-            desc="Switch smoothly between dark Black and daylight Paper, or follow your computer’s setting."
+            title="Mode & palette"
+            desc="Black by night, Paper by day, or follow your computer’s setting."
           >
           <div className="set-row">
             <div className="set-row-copy">
               <div className="set-row-label">Mode</div>
               <div className="set-row-desc">
                 {mode === 'system'
-                  ? 'Matches your device appearance automatically.'
+                  ? 'Black by night, Paper by day.'
                   : mode === 'light'
-                    ? 'Daylight Paper with soft ink-cast shadow and zero harsh outlines.'
-                    : 'True dark frame for quiet focus.'}
+                    ? 'Daylight Paper with soft shadow and clean surfaces.'
+                    : 'True matte black for quiet focus.'}
               </div>
             </div>
             <div className="set-row-control">
-              <SegTrack role="group" aria-label="Color mode">
+              <SegTrack aria-label="Color mode">
                 {([
                   { id: 'system', label: 'System', icon: Monitor },
                   { id: 'light', label: 'Light', icon: Sun },
                   { id: 'dark', label: 'Dark', icon: Moon },
-                ] as Array<{ id: AppearanceMode; label: string; icon: React.ComponentType<{ size?: number }> }>).map((opt) => {
+                ] as Array<{ id: AppearanceMode; label: string; icon: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean }> }>).map((opt) => {
                   const Icon = opt.icon;
+                  const active = mode === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
+                      role="radio"
+                      aria-checked={active}
+                      tabIndex={active ? 0 : -1}
                       className="poly-seg-btn"
-                      aria-pressed={mode === opt.id}
                       data-testid={`appearance-mode-${opt.id}`}
                       onClick={() => setMode(opt.id)}
                     >
-                      <Icon size={13} />
+                      <Icon size={13} aria-hidden={true} />
                       <span>{opt.label}</span>
                     </button>
                   );
@@ -311,60 +320,6 @@ export default function AppearanceSettings() {
               </SegTrack>
             </div>
           </div>
-
-          <div className="set-row">
-            <div className="set-row-copy">
-              <div className="set-row-label">Frame</div>
-              <div className="set-row-desc">
-                {frame === 'glass'
-                  ? 'Soft smoked glass around the solid inner card, over a quiet horizon backdrop.'
-                  : resolvedDark
-                    ? 'Solid black frame, nothing showing through it.'
-                    : 'Solid paper frame, nothing showing through it.'}
-              </div>
-            </div>
-            <div className="set-row-control">
-              <SegTrack role="group" aria-label="Outer frame material">
-                {([
-                  { id: 'solid', label: resolvedDark ? 'Black' : 'Paper' },
-                  { id: 'glass', label: 'Glass' },
-                ] as Array<{ id: FrameMaterial; label: string }>).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className="poly-seg-btn"
-                    aria-pressed={frame === opt.id}
-                    data-testid={`appearance-frame-${opt.id}`}
-                    onClick={() => setFrame(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </SegTrack>
-            </div>
-          </div>
-
-          {frame === 'glass' ? (
-            <div style={{ paddingTop: 12 }}>
-              <div className="set-row-desc" style={{ marginBottom: 8 }}>
-                Atmosphere behind the glass frame
-              </div>
-              <div className="poly-backdrop-grid">
-                {GLASS_BACKDROPS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="poly-backdrop-chip"
-                    aria-pressed={backdrop === item.id}
-                    onClick={() => setBackdrop(item.id)}
-                  >
-                    <div className="poly-backdrop-swatch" style={{ background: item.swatch }} />
-                    <span className="poly-palette-label">{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
 
           <div style={{ paddingTop: 18 }}>
             <div className="set-row-desc" style={{ marginBottom: 10 }}>
@@ -437,30 +392,35 @@ export default function AppearanceSettings() {
                 <div className="set-row-label">Empty stage backdrop</div>
                 <div className="set-row-desc">
                   {effectiveStageBg === 'horizon'
-                    ? 'Smoked-crystal optical horizon with subtle pointer parallax.'
+                    ? 'A soft horizon behind a new chat.'
                     : effectiveStageBg === 'contours'
                       ? 'Subtle engraved topographic contour lines.'
                       : 'Plain quiet card floor with no ambient surface.'}
                 </div>
               </div>
               <div className="set-row-control">
-                <SegTrack role="group" aria-label="Empty stage backdrop">
+                <SegTrack aria-label="Empty stage backdrop">
                   {([
                     { id: 'horizon', label: 'Horizon' },
                     { id: 'contours', label: 'Contours' },
                     { id: 'quiet', label: 'Quiet' },
-                  ] as Array<{ id: EmptyStageBg; label: string }>).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className="poly-seg-btn"
-                      aria-pressed={effectiveStageBg === opt.id}
-                      data-testid={`appearance-stage-bg-${opt.id}`}
-                      onClick={() => setEmptyStageBg(opt.id)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                  ] as Array<{ id: EmptyStageBg; label: string }>).map((opt) => {
+                    const active = effectiveStageBg === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        tabIndex={active ? 0 : -1}
+                        className="poly-seg-btn"
+                        data-testid={`appearance-stage-bg-${opt.id}`}
+                        onClick={() => setEmptyStageBg(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </SegTrack>
               </div>
             </div>

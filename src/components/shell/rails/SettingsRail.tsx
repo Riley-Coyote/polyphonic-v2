@@ -30,7 +30,7 @@ interface SettingItem {
 
 const GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
   {
-    heading: 'Account',
+    heading: 'You',
     items: [
       { id: 'account', label: 'Account', path: '/settings/account', icon: User },
       { id: 'public-profile', label: 'Public profile', path: '/settings/public-profile', icon: Globe },
@@ -109,7 +109,7 @@ export function SettingsRail() {
                   onPointerEnter={() => prefetchRoute(item.path)}
                   onFocus={() => prefetchRoute(item.path)}
                 >
-                  <span className="luca-rail-face"><Icon size={14.5} strokeWidth={1.6} /></span>
+                  <span className="luca-rail-face"><Icon size={14} strokeWidth={1.6} aria-hidden="true" /></span>
                   <span className="luca-rail-label">{item.label}</span>
                 </button>
               );

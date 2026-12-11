@@ -3,7 +3,6 @@ import { ChevronLeft } from 'lucide-react';
 import {
   KIND,
   atDate,
-  clock,
   dayItemKey,
   dayName,
   firstLine,
@@ -12,7 +11,6 @@ import {
   modelName,
   question,
   sameModel,
-  spanWords,
   titleOf,
   trailSentence,
   type LogDay,
@@ -20,6 +18,7 @@ import {
   type MnemosRoomId,
   type NotebookBundle,
 } from '@/lib/mnemos';
+import { formatClockTime } from '@/lib/formatTime';
 
 const FORMED_SHOWN = 12;
 
@@ -33,7 +32,16 @@ const pct = (n: number | null) => `${Math.round((n ?? 0) * 100)}%`;
 
 function formatTime(iso: string | null | undefined): string {
   const d = atDate(iso);
-  return d ? clock(d).toUpperCase() : '';
+  return d ? formatClockTime(d) : '';
+}
+
+function formatSpan(startIso: string | null | undefined, endIso: string | null | undefined): string {
+  const s = atDate(startIso);
+  const e = atDate(endIso);
+  if (s && e) return `${formatClockTime(s)} – ${formatClockTime(e)}`;
+  if (s) return formatClockTime(s);
+  if (e) return formatClockTime(e);
+  return '';
 }
 
 function joinParts(...parts: Array<string | null | false | undefined>): string {
@@ -74,7 +82,7 @@ export function LogRoom({ bundle, selectedItemId, onGoTo }: LogRoomProps) {
   if (days.length === 0) {
     return (
       <p className="poly-mnemos-empty" data-testid="mnemos-log-empty">
-        Nothing yet. As it works with you, learns, writes and rests, its days gather here.
+        Nothing yet. As they work with you, learn, write, and rest, their days gather here.
       </p>
     );
   }
@@ -163,13 +171,13 @@ function DayTimeline({
     switch (event.type) {
       case 'hour': {
         const h = event.hour;
-        const span = spanWords(h.start, h.end).toUpperCase();
+        const span = formatSpan(h.start, h.end);
         const inside = [
           ...event.journal.map((e) => ({
             key: `j-${e.id}`,
             at: e.at ?? event.at,
             title: titleOf(e.text).title || firstLine(e.text),
-            summary: joinParts('Its journal', e.mood && `mood: ${e.mood}`),
+            summary: joinParts('Their journal', e.mood && `mood: ${e.mood}`),
             open: () => onGoTo('journal', e.id),
           })),
           ...event.notes.map(({ note }) => ({
@@ -299,7 +307,7 @@ function DayTimeline({
                 {formatTime(event.at)}
               </span>
               <span className="poly-mnemos-group-row-summary">
-                {joinParts('Note to itself', colleagueOf(event.left.model ?? ''))}
+                {joinParts('A note for later', colleagueOf(event.left.model ?? ''))}
               </span>
             </button>
           </li>
@@ -320,7 +328,7 @@ function DayTimeline({
                 {formatTime(event.at)}
               </span>
               <span className="poly-mnemos-group-row-summary">
-                Answered its memory
+                Answered their memory
               </span>
             </button>
           </li>

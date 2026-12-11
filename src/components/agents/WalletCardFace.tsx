@@ -12,6 +12,7 @@ import {
   layoutPixelWord,
   type NormalizedWalletCardSpec,
 } from '@/lib/identity';
+import { resolveAgentLidAccent } from '@/lib/identity/walletCard';
 
 const useIsomorphicLayoutEffect =
   typeof window !== 'undefined' ? useLayoutEffect : () => undefined;
@@ -114,7 +115,7 @@ function useCardSheetScale(initialScale = 268 / WALLET_CARD_WIDTH) {
   return { hostRef, sheetRef };
 }
 
-/** Dark edition front: matte obsidian Lid + iridescent 5-colour foil deboss + warm cotton ticket. */
+/** Dark edition front: matte pure-black Lid + signature single-accent foil deboss + warm cotton ticket. */
 export const LidCardSheet: React.FC<{
   spec: NormalizedWalletCardSpec;
   displaySignaturePx?: number;
@@ -122,6 +123,7 @@ export const LidCardSheet: React.FC<{
   const rawUid = useId();
   const uid = useMemo(() => `lid${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`, [rawUid]);
   const c = spec.creature;
+  const accent = useMemo(() => resolveAgentLidAccent(spec), [spec]);
   const cell = 41.5;
   const pad = 8;
   const stageW = CREATURE_COLS * cell + pad * 2;
@@ -150,11 +152,6 @@ export const LidCardSheet: React.FC<{
       visibleSeal: c.sealCells.filter((sc) => sc.y < 12),
     };
   }, [c]);
-
-  const lidSub =
-    spec.sealedMemories > 0
-      ? `SEALED ${spec.sealedStr} · KEY BOUND`
-      : `SEALED ${spec.sealedStr} · FIRST LIGHT`;
 
   const sealCell = 8;
   const sealW = c.sealCols * sealCell;
@@ -185,9 +182,9 @@ export const LidCardSheet: React.FC<{
           aria-label={`${spec.displayName} blind-debossed creature emblem`}
         >
           <defs>
-            <linearGradient id={`${uid}-db`} x1="0" y1="0" x2={stageW} y2={stageH} gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#040404" />
-              <stop offset="100%" stopColor="#060606" />
+            <linearGradient id={`${uid}-tint`} x1="0" y1="0" x2={stageW} y2={stageH} gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={accent.hex} stopOpacity="0.13" />
+              <stop offset="100%" stopColor={accent.hex} stopOpacity="0.23" />
             </linearGradient>
             <linearGradient
               id={`${uid}-foil`}
@@ -197,18 +194,14 @@ export const LidCardSheet: React.FC<{
               y2={stageH - 12}
               gradientUnits="userSpaceOnUse"
             >
-              <stop offset="0%" stopColor="#A8D2E0" stopOpacity="0.38" />
-              <stop offset="18%" stopColor="#86D8A8" stopOpacity="0.74" />
-              <stop offset="38%" stopColor="#A8D2E0" stopOpacity="0.95" />
-              <stop offset="56%" stopColor="#B296E8" stopOpacity="0.98" />
-              <stop offset="76%" stopColor="#E0563C" stopOpacity="0.9" />
-              <stop offset="92%" stopColor="#E8A33D" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#A8D2E0" stopOpacity="0.68" />
+              <stop offset="0%" stopColor={accent.hex} stopOpacity="0.42" />
+              <stop offset="55%" stopColor={accent.hex} stopOpacity="0.86" />
+              <stop offset="100%" stopColor={accent.hex} stopOpacity="0.98" />
             </linearGradient>
             <radialGradient id={`${uid}-maskg`} cx="68%" cy="62%" r="64%">
               <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-              <stop offset="58%" stopColor="#ffffff" stopOpacity="0.8" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.24" />
+              <stop offset="58%" stopColor="#ffffff" stopOpacity="0.82" />
+              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.28" />
             </radialGradient>
             <mask id={`${uid}-mask`}>
               <rect x="0" y="0" width={stageW} height={stageH} fill={`url(#${uid}-maskg)`} />
@@ -226,12 +219,12 @@ export const LidCardSheet: React.FC<{
               width={cell + wellPad * 2}
               height={cell + wellPad * 2}
               fill="#000000"
-              fillOpacity="0.98"
             />
           ))}
 
-          <path d={geometry.floorPath} fill={`url(#${uid}-db)`} />
-          <path d={geometry.shadowPath} fill="#000000" fillOpacity="0.58" />
+          <path d={geometry.floorPath} fill="#040404" />
+          <path d={geometry.floorPath} fill={`url(#${uid}-tint)`} />
+          <path d={geometry.shadowPath} fill="#000000" fillOpacity="0.62" />
 
           <g mask={`url(#${uid}-mask)`} shapeRendering="geometricPrecision">
             <g filter={`url(#${uid}-blur)`}>
@@ -287,23 +280,11 @@ export const LidCardSheet: React.FC<{
       </div>
 
       <div className="poly-wcard__lid-meta">
-        <span className="poly-wcard__deboss-mark" aria-hidden="true">
-          <span className="poly-wcard__deboss-layer poly-wcard__deboss-layer--shadow">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="#010101" />
-          </span>
-          <span className="poly-wcard__deboss-layer poly-wcard__deboss-layer--light">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.075)" />
-          </span>
-          <span className="poly-wcard__deboss-layer">
-            <PixelWordSvg text="MNEMOS LABS" scale={2.2} track={1} fill="rgba(255,255,255,0.032)" />
-          </span>
-        </span>
         <div className="poly-wcard__seal-info">
           <span className="poly-wcard__seal-row">
-            <span>SEAL · SEED {c.seedCode}</span>
+            <span>SEED {c.seedCode}</span>
             <span className="poly-wcard__seal-tick" aria-hidden="true" />
           </span>
-          <span className="poly-wcard__seal-sub">{lidSub}</span>
         </div>
       </div>
 
@@ -356,16 +337,10 @@ export const LidCardSheet: React.FC<{
           <span className="poly-wcard__ticket-rule" aria-hidden="true" />
           <div className="poly-wcard__ticket-meta">
             <span className="poly-wcard__tm-rec">
-              REC · {c.recordId.slice(0, 9)} · {spec.unitStr}
-            </span>
-            <span className="poly-wcard__tm-line">
               {spec.idLabel} · {spec.handleDisplay.toUpperCase()}
             </span>
             <span className="poly-wcard__tm-line">
-              UNIT {spec.unitStr} · LOT {spec.lotCode} · {spec.sealedStr} SEALED
-            </span>
-            <span className="poly-wcard__tm-foot">
-              CONTOUR KEY · {spec.verifyHost.toUpperCase()}
+              UNIT {spec.unitStr} · {spec.sealedStr} SEALED
             </span>
           </div>
         </div>
@@ -489,7 +464,7 @@ export const TagCardSheet: React.FC<{
       <div className="poly-wcard__tag-foot">
         <span className="poly-wcard__tag-wordmark" aria-hidden="true">
           <PixelWordSvg text="MNEMOS" scale={2.25} track={1} fill="#151618" />
-          <PixelWordSvg text="LABS" scale={2.25} track={1} fill="rgba(21,22,24,0.36)" />
+          <PixelWordSvg text="LABS" scale={2.25} track={1} fill="rgba(21,22,24,0.62)" />
         </span>
         <svg
           className="poly-wcard__tag-ring"

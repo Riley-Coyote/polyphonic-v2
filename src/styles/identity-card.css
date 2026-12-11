@@ -13,7 +13,7 @@
 
 [data-luca-shell] .poly-idcard {
   --idcard-max-width: 320px;
-  --idcard-radius: 16px;
+  --idcard-radius: var(--r-card);
   --tilt-rx: 0deg;
   --tilt-ry: 0deg;
   --holo-pos: 50%;
@@ -21,7 +21,7 @@
   --holo-opacity: 0;
   --holo-gx: 50%;
   --holo-gy: 22%;
-  --idcard-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --idcard-ease-settle: var(--motion-ease-arrival);
 
   width: 100%;
   max-width: var(--idcard-max-width);
@@ -57,12 +57,27 @@
   transform-style: preserve-3d;
   border-radius: var(--idcard-radius);
   transform: rotateX(var(--tilt-rx)) rotateY(var(--tilt-ry));
-  transition: transform 280ms var(--idcard-ease-settle);
+  translate: 0 0;
   outline: none;
 }
 
-[data-luca-shell] .poly-idcard__stage[data-tilting="true"] {
-  transition: transform 65ms linear;
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-idcard__stage:hover {
+    translate: 0 -2px;
+  }
+
+  [data-luca-shell] .poly-idcard__stage:hover .poly-idcard__rotor {
+    box-shadow:
+      0 10px 22px rgb(0 0 0 / 0.78),
+      0 26px 56px -12px rgb(0 0 0 / 0.96);
+  }
+
+  :root:not(.dark)[data-luca-shell] .poly-idcard__stage:hover .poly-idcard__rotor {
+    box-shadow:
+      0 0 0 0.75px rgb(20 21 24 / 0.16),
+      0 4px 10px rgb(20 21 24 / 0.12),
+      0 18px 38px -12px rgb(20 21 24 / 0.26);
+  }
 }
 
 [data-luca-shell] .poly-idcard__stage:focus-visible {
@@ -76,7 +91,9 @@
   height: 100%;
   transform-style: preserve-3d;
   border-radius: var(--idcard-radius);
-  transition: transform 640ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  transition:
+    transform 640ms var(--motion-ease-standard),
+    box-shadow var(--motion-duration-standard) var(--motion-ease-standard);
   box-shadow:
     0 6px 16px rgb(0 0 0 / 0.72),
     0 22px 48px -12px rgb(0 0 0 / 0.94);
@@ -380,8 +397,8 @@
 [data-luca-shell] .poly-wcard__name {
   font-size: 48px;
   line-height: 1;
-  font-weight: 560;
-  letter-spacing: -0.036em;
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.02em;
   color: rgb(242 242 242 / 0.94);
   text-shadow: 0 1px 0 rgb(0 0 0 / 0.6);
   white-space: nowrap;
@@ -400,19 +417,19 @@
 
 [data-luca-shell] .poly-wcard__unit-k {
   font-family: var(--font-mono-shell);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  color: rgb(255 255 255 / 0.42);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgb(242 242 242 / 0.62);
   text-transform: uppercase;
 }
 
 [data-luca-shell] .poly-wcard__unit-v {
   font-size: 20px;
-  font-weight: 480;
+  font-weight: var(--w-medium);
   line-height: 1.1;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: rgb(242 242 242 / 0.88);
+  color: rgb(242 242 242 / 0.92);
 }
 
 [data-luca-shell] .poly-wcard__creature-stage {
@@ -436,38 +453,18 @@
   position: absolute;
   left: 38px;
   right: 76px;
-  top: 632px;
+  top: 642px;
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-end;
   z-index: 5;
 }
-
-[data-luca-shell] .poly-wcard__deboss-mark {
-  position: relative;
-  display: block;
-  width: 150px;
-  height: 11px;
-  margin-bottom: 5px;
-}
-
-[data-luca-shell] .poly-wcard__deboss-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: block;
-}
-
-[data-luca-shell] .poly-wcard__deboss-layer svg { display: block; }
-[data-luca-shell] .poly-wcard__deboss-layer--shadow { transform: translate(-0.8px, -0.8px); }
-[data-luca-shell] .poly-wcard__deboss-layer--light { transform: translate(0.8px, 0.8px); }
 
 [data-luca-shell] .poly-wcard__seal-info {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
-  padding-right: 6px;
+  padding-right: 4px;
 }
 
 [data-luca-shell] .poly-wcard__seal-row {
@@ -475,30 +472,19 @@
   align-items: center;
   gap: 10px;
   font-family: var(--font-mono-shell);
-  font-size: 10px;
-  letter-spacing: 0.13em;
+  font-size: 14px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(242 242 242 / 0.68);
+  color: rgb(242 242 242 / 0.72);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 [data-luca-shell] .poly-wcard__seal-tick {
   width: 14px;
-  height: 0.8px;
-  background: rgb(255 255 255 / 0.3);
+  height: 1px;
+  background: rgb(255 255 255 / 0.34);
   display: inline-block;
-}
-
-[data-luca-shell] .poly-wcard__seal-sub {
-  font-family: var(--font-mono-shell);
-  font-size: 9.2px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgb(242 242 242 / 0.38);
-  padding-right: 24px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 /* Folded 3×12 mosaic tamper seal wrapping cleanly over the overhang seam */
@@ -593,37 +579,31 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4.5px;
+  gap: 7px;
   font-family: var(--font-mono-shell);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-wcard__tm-rec {
-  font-size: 13.5px;
-  font-weight: 500;
+  font-size: 20px;
+  font-weight: var(--w-medium);
   line-height: 1.15;
-  letter-spacing: 0.045em;
+  letter-spacing: 0.02em;
   color: #141517;
-  white-space: nowrap;
-}
-
-[data-luca-shell] .poly-wcard__tm-line {
-  font-size: 11px;
-  line-height: 1.15;
-  letter-spacing: 0.055em;
-  color: rgb(20 21 23 / 0.64);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-[data-luca-shell] .poly-wcard__tm-foot {
-  margin-top: 2px;
-  font-size: 9.6px;
+[data-luca-shell] .poly-wcard__tm-line {
+  font-size: 16px;
+  font-weight: var(--w-regular);
   line-height: 1.15;
-  letter-spacing: 0.11em;
-  color: rgb(20 21 23 / 0.45);
+  letter-spacing: 0.03em;
+  color: rgb(20 21 23 / 0.76);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── THE TAG (Light Paper Warm Archival Cotton Edition) ───────────────── */
@@ -668,8 +648,8 @@
 [data-luca-shell] .poly-wcard__tag-name {
   font-size: 48px;
   line-height: 0.98;
-  font-weight: 590;
-  letter-spacing: -0.038em;
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.02em;
   color: #141517;
   white-space: nowrap;
   overflow: hidden;
@@ -678,14 +658,14 @@
 
 [data-luca-shell] .poly-wcard__tag-unit-k {
   font-family: var(--font-mono-shell);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  color: rgb(21 22 24 / 0.44);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgb(21 22 24 / 0.64);
 }
 
 [data-luca-shell] .poly-wcard__tag-unit-v {
   font-size: 20px;
-  font-weight: 500;
+  font-weight: var(--w-medium);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: #141517;
@@ -696,7 +676,7 @@
   grid-template-columns: 244px 1fr;
   gap: 28px;
   align-items: center;
-  padding: 36px 0 38px;
+  padding: 28px 0 30px;
   border-bottom: 1px solid rgb(21 22 24 / 0.14);
 }
 
@@ -714,16 +694,16 @@
 
 [data-luca-shell] .poly-wcard__tag-unit-label {
   font-family: var(--font-mono-shell);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: rgb(21 22 24 / 0.44);
-  margin-bottom: 12px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgb(21 22 24 / 0.64);
+  margin-bottom: 10px;
 }
 
 [data-luca-shell] .poly-wcard__tag-unit-digits {
   display: block;
   max-width: 100%;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 
 [data-luca-shell] .poly-wcard__tag-unit-digits svg {
@@ -734,42 +714,42 @@
 
 [data-luca-shell] .poly-wcard__tag-unit-sub {
   font-family: var(--font-mono-shell);
-  font-size: 10.8px;
-  line-height: 1.68;
-  letter-spacing: 0.1em;
-  color: rgb(21 22 24 / 0.56);
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+  color: rgb(21 22 24 / 0.72);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-wcard__tag-ledger {
   margin: 0;
-  padding: 25px 0 26px;
+  padding: 20px 0 22px;
   border-bottom: 1px solid rgb(21 22 24 / 0.14);
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
 }
 
 [data-luca-shell] .poly-wcard__tag-row {
   display: grid;
-  grid-template-columns: 132px 1fr;
+  grid-template-columns: 140px 1fr;
   align-items: baseline;
   gap: 12px;
 }
 
 [data-luca-shell] .poly-wcard__tag-row dt {
   font-family: var(--font-mono-shell);
-  font-size: 10.4px;
-  letter-spacing: 0.12em;
-  color: rgb(21 22 24 / 0.44);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgb(21 22 24 / 0.64);
 }
 
 [data-luca-shell] .poly-wcard__tag-row dd {
   margin: 0;
   font-family: var(--font-mono-shell);
-  font-size: 12.2px;
-  letter-spacing: 0.02em;
-  color: #18191c;
+  font-size: 14px;
+  letter-spacing: 0;
+  color: #141517;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -811,13 +791,13 @@
 }
 
 [data-luca-shell] .poly-wcard__tag-verify-k {
-  font-size: 11px;
-  color: rgb(21 22 24 / 0.5);
+  font-size: 13px;
+  color: rgb(21 22 24 / 0.68);
 }
 
 [data-luca-shell] .poly-wcard__tag-verify-v {
-  font-size: 12.2px;
-  letter-spacing: 0.01em;
+  font-size: 14px;
+  letter-spacing: 0;
   color: #141517;
   white-space: nowrap;
   overflow: hidden;
@@ -919,25 +899,25 @@
 
 [data-luca-shell] .poly-wcard__back-handle {
   font-family: var(--font-mono-shell);
-  font-size: 12.5px;
-  color: rgb(242 242 242 / 0.48);
+  font-size: 13px;
+  color: rgb(242 242 242 / 0.62);
 }
 
 [data-luca-shell] .poly-wcard__back-no {
   font-family: var(--font-mono-shell);
   font-size: 12px;
   letter-spacing: 0.08em;
-  color: rgb(242 242 242 / 0.54);
+  color: rgb(242 242 242 / 0.64);
   font-variant-numeric: tabular-nums;
   flex: none;
 }
 
 [data-luca-shell] .poly-wcard__back-eyebrow {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--w-medium);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(242 242 242 / 0.44);
+  color: rgb(242 242 242 / 0.6);
   padding: 0 12px 10px;
 }
 
@@ -969,17 +949,17 @@
 
 [data-luca-shell] .poly-wcard__back-dt {
   font-size: 12px;
-  font-weight: 450;
+  font-weight: var(--w-regular);
   line-height: 1.15;
-  color: rgb(242 242 242 / 0.46);
+  color: rgb(242 242 242 / 0.62);
 }
 
 [data-luca-shell] .poly-wcard__back-dd {
   margin: 0;
   font-size: 16px;
-  font-weight: 430;
+  font-weight: var(--w-regular);
   line-height: 1.24;
-  letter-spacing: -0.008em;
+  letter-spacing: 0;
   color: rgb(242 242 242 / 0.94);
   white-space: nowrap;
   overflow: hidden;
@@ -988,15 +968,15 @@
 
 [data-luca-shell] .poly-wcard__back-dd--mono {
   font-family: var(--font-mono-shell);
-  font-size: 14.5px;
-  letter-spacing: 0.02em;
+  font-size: 14px;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-wcard__back-dd--wrap {
   white-space: pre-line;
   word-spacing: 0.16em;
-  font-size: 13.6px;
+  font-size: 13px;
   line-height: 1.4;
   color: rgb(242 242 242 / 0.86);
 }
@@ -1011,10 +991,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 2px;
+  padding: 2px 2px 0;
   font-family: var(--font-mono-shell);
-  font-size: 0.65625rem;
-  letter-spacing: 0.04em;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   color: hsl(var(--mn-ink-faint));
   font-variant-numeric: tabular-nums;
 }
@@ -1032,14 +1013,15 @@
   background: transparent;
   padding: 2px 4px;
   margin: -2px -4px;
-  border-radius: 4px;
+  border-radius: var(--r-chip);
   font: inherit;
-  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  color: hsl(var(--mn-ink-faint));
   display: inline-flex;
   align-items: center;
   gap: 4px;
   cursor: pointer;
-  transition: color 120ms ease;
+  transition: color var(--motion-duration-instant) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-idcard__expand-inline {
@@ -1056,100 +1038,70 @@
 }
 
 [data-luca-shell] .poly-idcard__actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  margin: 0 -4px;
 }
 
-[data-luca-shell] .poly-idcard__pill {
+/* Quiet transparent text+icon card actions; motion owned by shell-motion.css */
+[data-luca-shell] .poly-idcard__pill,
+[data-luca-shell] .poly-agent-room__card-action,
+[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill,
+:root:not(.dark)[data-luca-shell] .poly-idcard__pill,
+:root:not(.dark)[data-luca-shell] .poly-agent-room__card-action,
+:root:not(.dark)[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill {
   appearance: none;
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--r-chip);
   border: none;
-  background: hsl(var(--mn-raised));
-  color: hsl(var(--mn-ink) / 0.86);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
   font-family: var(--font-ui);
-  font-size: 0.71875rem;
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
   line-height: 1;
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 90ms ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-luca-shell] .poly-idcard__pill:hover {
-    background: hsl(var(--mn-hover));
+  [data-luca-shell] .poly-idcard__pill:hover,
+  [data-luca-shell] .poly-agent-room__card-action:hover,
+  :root:not(.dark)[data-luca-shell] .poly-idcard__pill:hover,
+  :root:not(.dark)[data-luca-shell] .poly-agent-room__card-action:hover {
+    background: hsl(var(--mn-ink) / 0.065);
     color: hsl(var(--mn-ink));
   }
-  :root:not(.dark)[data-luca-shell] .poly-idcard__pill:hover {
-    background: hsl(var(--mn-ink) / 0.095);
-  }
 }
 
-[data-luca-shell] .poly-idcard__pill:active {
-  transform: scale(0.97);
-}
-
-[data-luca-shell] .poly-idcard__pill[data-copied="true"] {
-  background: hsl(var(--mn-hover));
+[data-luca-shell] .poly-idcard__pill[data-copied="true"],
+[data-luca-shell] .poly-agent-room__card-action[data-copied="true"] {
+  background: hsl(var(--mn-ink) / 0.075);
   color: hsl(var(--mn-ink));
 }
 
-[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill {
-  background: hsl(var(--mn-hover));
-}
-
-:root:not(.dark)[data-luca-shell] .poly-idcard__pill,
-:root:not(.dark)[data-luca-shell] .poly-agent-room__modal-sheet .poly-idcard__pill {
-  background: hsl(var(--mn-ink) / 0.05);
-}
-
 @container (max-width: 285px) {
-  [data-luca-shell] .poly-idcard__hint {
-    font-size: 0.609375rem;
-    gap: 6px;
-    letter-spacing: 0.025em;
-  }
   [data-luca-shell] .poly-idcard__actions {
-    gap: 5px;
+    gap: 1px;
   }
-  [data-luca-shell] .poly-idcard__pill {
-    height: 28px;
-    padding: 0 6px;
-    gap: 4px;
-    border-radius: 7px;
-    font-size: 0.6875rem;
-  }
-  [data-luca-shell] .poly-idcard__pill svg {
-    width: 11px;
-    height: 11px;
-  }
-}
-
-@container (max-width: 250px) {
-  [data-luca-shell] .poly-idcard__hint {
-    font-size: 0.5625rem;
-    gap: 4px;
-  }
-  [data-luca-shell] .poly-idcard__actions {
-    gap: 4px;
-  }
-  [data-luca-shell] .poly-idcard__pill {
-    height: 26px;
+  [data-luca-shell] .poly-idcard__pill,
+  [data-luca-shell] .poly-agent-room__card-action {
     padding: 0 5px;
     gap: 3px;
-    font-size: 0.640625rem;
+  }
+  [data-luca-shell] .poly-idcard__pill svg,
+  [data-luca-shell] .poly-agent-room__card-action svg {
+    width: 11px;
+    height: 11px;
   }
 }
 
@@ -1191,10 +1143,11 @@
 /* ── Reduced Motion: Flat Card Cross-Fade Fallback ───────────────────── */
 @media (prefers-reduced-motion: reduce) {
   [data-luca-shell] .poly-idcard__stage,
-  [data-luca-shell] .poly-idcard__stage[data-tilting="true"],
+  [data-luca-shell] .poly-idcard__stage:hover,
   [data-luca-shell] .poly-idcard__rotor,
   [data-luca-shell] .poly-idcard__stage[data-flipped="true"] .poly-idcard__rotor {
     transform: none !important;
+    translate: none !important;
     transition: none !important;
   }
 
@@ -1218,9 +1171,5 @@
   [data-luca-shell] .poly-idcard__silver,
   [data-luca-shell] .poly-idcard__back-sheen {
     display: none;
-  }
-
-  [data-luca-shell] .poly-idcard__pill:active {
-    transform: none;
   }
 }

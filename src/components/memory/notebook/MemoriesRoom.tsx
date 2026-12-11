@@ -262,8 +262,8 @@ export function MemoriesRoom({
                       }
                     }
                   }}
-                  placeholder="Search its memory"
-                  aria-label="Search its memory"
+                  placeholder="Search their memory"
+                  aria-label="Search their memory"
                   data-testid="mnemos-memory-search"
                 />
               </label>
@@ -359,7 +359,7 @@ export function MemoriesRoom({
                               {tag}
                             </span>
                           ))}
-                          {warm ? <span className="warm">warm from its hours</span> : null}
+                          {warm ? <span className="warm">warm from their hours</span> : null}
                           {(m.recalls ?? 0) > 0 ? (
                             <span>
                               recalled {(m.recalls ?? 0).toLocaleString('en-US')}&times;
@@ -380,7 +380,7 @@ export function MemoriesRoom({
                     className="poly-mnemos-btn"
                     onClick={() => setShown(page.nextCount)}
                   >
-                    Show more ({page.remaining.toLocaleString('en-US')} remaining)
+                    Show {page.remaining.toLocaleString('en-US')} more
                   </button>
                 </div>
               ) : null}

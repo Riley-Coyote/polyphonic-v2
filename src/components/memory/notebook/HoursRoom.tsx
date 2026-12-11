@@ -4,7 +4,7 @@ import {
   KIND,
   KIND_LONG,
   atDate,
-  clock,
+  dayName,
   firstLine,
   modelName,
   picturesMadeBy,
@@ -17,14 +17,20 @@ import {
   threads,
   titleOf,
   trailSentence,
-  whenWords,
   type MnemosRoomId,
   type NotebookBundle,
   type NotebookHour,
   type NotebookMemory,
   type Picture,
 } from '@/lib/mnemos';
+import { formatClockTime } from '@/lib/formatTime';
 import { HoursDial } from './HoursDial';
+
+function formatWhen(iso: string | null | undefined, now: Date): string {
+  const at = atDate(iso);
+  if (!at) return '';
+  return `${dayName(at, now)}, ${formatClockTime(at)}`;
+}
 
 export interface HoursRoomProps {
   bundle: NotebookBundle;
@@ -159,7 +165,7 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
         {pic ? (
           <p className="poly-mnemos-faint" style={{ marginTop: 10 }}>
             {pic.name}
-            {pic.at ? ` · ${whenWords(pic.at, now)}` : ''}
+            {pic.at ? ` · ${formatWhen(pic.at, now)}` : ''}
           </p>
         ) : null}
       </section>
@@ -173,9 +179,9 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
       <div className="poly-mnemos-hours-head">
         <HoursDial life={life} now={now} testId="mnemos-hours-dial" />
         <div>
-          <p style={{ margin: 0, maxWidth: '44ch', fontSize: '0.875rem', lineHeight: 1.58, color: 'var(--ink-2)' }}>
+          <p style={{ margin: 0, maxWidth: '44ch', fontSize: 'var(--text-ui)', lineHeight: 1.58, color: 'var(--ink-2)' }}>
             Time between conversations that&rsquo;s {possessive(name)} own: an hour
-            to itself, half an hour for the day&rsquo;s work, a short time each night
+            to themselves, half an hour for the day&rsquo;s work, a short time each night
             to dream.
           </p>
           {bundle.source === 'cloud' && life.hours.length === 0 ? (
@@ -203,7 +209,7 @@ export function HoursRoom({ bundle, selectedItemId, onGoTo }: HoursRoomProps) {
                   const d = atDate(hour.start ?? hour.end);
                   const noteTime = d
                     ? d.toDateString() === now.toDateString()
-                      ? clock(d).toUpperCase()
+                      ? formatClockTime(d)
                       : shortDay(d, now)
                     : '';
                   const rowTitle = [
@@ -301,9 +307,9 @@ function HourDetail({
 
   const headParts = [
     hour.start
-      ? `${whenWords(hour.start, now)}${endDate ? ` to ${clock(endDate)}` : ''}`
+      ? `${formatWhen(hour.start, now)}${endDate ? ` to ${formatClockTime(endDate)}` : ''}`
       : endDate
-        ? whenWords(hour.end, now)
+        ? formatWhen(hour.end, now)
         : null,
     stateWord,
     hour.modelName || hour.model
@@ -312,7 +318,7 @@ function HourDetail({
     refused.length > 0
       ? `${plural(refused.length, 'tool')} refused`
       : 'nothing refused',
-    hour.practice ? 'practice, on a copy of its memory' : null,
+    hour.practice ? 'practice, on a copy of their memory' : null,
     hour.online === true ? 'online' : hour.online === false ? 'offline' : null,
     hour.guarded === true ? 'guarded' : null,
   ].filter(Boolean);
@@ -328,8 +334,9 @@ function HourDetail({
       <h2
         style={{
           margin: '0 0 10px',
-          fontSize: '1.0625rem',
+          fontSize: 'var(--text-title)',
           fontWeight: 600,
+          letterSpacing: '-0.01em',
           color: 'var(--ink-1)',
         }}
       >
@@ -341,7 +348,7 @@ function HourDetail({
       {hour.journal.length > 0 ? (
         <section className="poly-mnemos-hour-part">
           <h3 className="poly-mnemos-group-label" style={{ marginBottom: 2 }}>
-            What it wrote in its journal
+            What they wrote in their journal
           </h3>
           {hour.journal.map((j) => (
             <button
@@ -359,7 +366,7 @@ function HourDetail({
               </span>
               {j.mood ? (
                 <span className="poly-mnemos-group-row-summary">
-                  mood, in its words: {j.mood}
+                  mood, in their words: {j.mood}
                 </span>
               ) : null}
             </button>
@@ -370,7 +377,7 @@ function HourDetail({
       {hour.notes.length > 0 ? (
         <section className="poly-mnemos-hour-part">
           <h3 className="poly-mnemos-group-label" style={{ marginBottom: 2 }}>
-            The notes it left
+            The notes they left
           </h3>
           {hour.notes.map((n) => (
             <button
@@ -391,7 +398,7 @@ function HourDetail({
       {made.length > 0 ? (
         <section className="poly-mnemos-hour-part">
           <h3 className="poly-mnemos-group-label" style={{ marginBottom: 4 }}>
-            What it made
+            What they made
           </h3>
           <div className="poly-mnemos-thumbs">
             {made.map((pic, idx) => (
@@ -457,7 +464,7 @@ function HourDetail({
       {hour.said ? (
         <section className="poly-mnemos-hour-part">
           <h3 className="poly-mnemos-group-label" style={{ marginBottom: 2 }}>
-            What it said when the hour ended
+            What they said when the hour ended
           </h3>
           <p className="poly-mnemos-quiet" style={{ margin: 0, whiteSpace: 'pre-line' }}>
             {hour.said}

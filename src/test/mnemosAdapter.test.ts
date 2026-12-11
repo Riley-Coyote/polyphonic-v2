@@ -694,7 +694,7 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       expect(arrange(sample.memories.memories, 'quiet', 'newest', ctx)).toHaveLength(2);
       expect(arrange(sample.memories.memories, 'lessons', 'reach', ctx)).toHaveLength(3);
       expect(arrange(sample.memories.memories, 'colleagues', 'connected', ctx)).toHaveLength(2);
-      expect(arrange(sample.memories.memories, 'all', 'newest', ctx, 'OKLCH')).toHaveLength(1);
+      expect(arrange(sample.memories.memories, 'all', 'newest', ctx, 'sourdough')).toHaveLength(1);
       expect(filtersFor(sample.memories.memories, ctx).length).toBeGreaterThanOrEqual(7);
       expect(visibleFiltersFor(sample.memories.memories, ctx).every((c) => !c.conditional || c.n > 0)).toBe(true);
       expect(paginateMemories(sample.memories.memories, MEMORY_PAGE_SIZE).hasMore).toBe(false);

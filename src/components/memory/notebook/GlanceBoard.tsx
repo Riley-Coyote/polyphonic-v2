@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   asksByKind,
+  atDate,
   beliefsHeld,
   beliefsRange,
   carriedBy,
@@ -21,12 +22,18 @@ import {
   stepTo,
   titleOf,
   waitingNotes,
-  whenWords,
   type MnemosRoomId,
   type NotebookBundle,
   type Picture,
 } from '@/lib/mnemos';
+import { formatClockTime } from '@/lib/formatTime';
 import { HoursDial } from './HoursDial';
+
+function formatWhen(iso: string | null | undefined, now: Date): string {
+  const at = atDate(iso);
+  if (!at) return '';
+  return `${dayName(at, now)}, ${formatClockTime(at)}`;
+}
 
 export interface GlanceBoardProps {
   bundle: NotebookBundle;
@@ -150,17 +157,17 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
           )}
         </div>
         <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'baseline' }}>
-          <span style={{ fontSize: '0.875rem', color: 'var(--ink-1)' }}>{openPic.name}</span>
+          <span style={{ fontSize: 'var(--text-ui)', color: 'var(--ink-1)' }}>{openPic.name}</span>
           {openPic.at ? (
-            <span className="poly-mnemos-faint">{whenWords(openPic.at, now)}</span>
+            <span className="poly-mnemos-faint">{formatWhen(openPic.at, now)}</span>
           ) : null}
           {openPic.hour ? (
             <button
               type="button"
-              className="poly-mnemos-inline-link poly-mnemos-faint"
+              className="poly-mnemos-inline-link"
               onClick={() => onGoTo('hours', openPic.hour?.id)}
             >
-              Open its hour
+              Open that hour
             </button>
           ) : null}
         </div>
@@ -177,9 +184,16 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
   const pctAt = (idx: number) =>
     `${(((idx + 0.5) / memNums.strip.length) * 100).toFixed(3)}%`;
 
+  const visibleDayRows = day ? day.rows.slice(0, 3) : [];
+  const hasMade = pictures.length > 0;
+
   return (
     <div className="poly-mnemos-board-wrap">
-      <div className="poly-mnemos-board" data-testid="mnemos-board">
+      <div
+        className="poly-mnemos-board"
+        data-has-made={hasMade ? 'true' : 'false'}
+        data-testid="mnemos-board"
+      >
         {/* 1. Waiting on you */}
         <section
           className="poly-mnemos-plate poly-mnemos-board-wait"
@@ -200,12 +214,13 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
 
           {topWaiting ? (
             <>
-              <p className="poly-mnemos-wait-q">{topWaiting.last.text}</p>
+              <p className="poly-mnemos-wait-q poly-mnemos-cut" style={{ ['--cut-lines' as string]: 4 }}>
+                {topWaiting.last.text}
+              </p>
               <div style={{ marginTop: 4 }}>
                 <button
                   type="button"
                   className="poly-mnemos-inline-link"
-                  style={{ fontSize: '0.8125rem', color: 'var(--ink-2)' }}
                   onClick={() => onGoTo('notes', topWaiting.id)}
                 >
                   Open the thread
@@ -214,21 +229,20 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
             </>
           ) : recentAgentNotes.length > 0 ? (
             <>
-              <p className="poly-mnemos-wait-q" style={{ fontSize: '0.9375rem' }}>
+              <p className="poly-mnemos-wait-q poly-mnemos-cut" style={{ ['--cut-lines' as string]: 3 }}>
                 {firstLine(recentAgentNotes[0].text, 180)}
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'baseline' }}>
                 <button
                   type="button"
                   className="poly-mnemos-inline-link"
-                  style={{ fontSize: '0.8125rem', color: 'var(--ink-2)' }}
                   onClick={() => onGoTo('notes', recentAgentNotes[0].id)}
                 >
                   Read notes
                 </button>
                 {recentAgentNotes[0].at ? (
                   <span className="poly-mnemos-faint">
-                    {whenWords(recentAgentNotes[0].at, now)}
+                    {formatWhen(recentAgentNotes[0].at, now)}
                   </span>
                 ) : null}
               </div>
@@ -242,7 +256,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
                 <button
                   type="button"
                   className="poly-mnemos-inline-link"
-                  style={{ justifySelf: 'start', fontSize: '0.8125rem', color: 'var(--ink-2)' }}
+                  style={{ justifySelf: 'start' }}
                   onClick={() => onGoTo('questions')}
                 >
                   Review {plural(pendingCandidatesCount, 'suggested memory', 'suggested memories')}
@@ -290,16 +304,12 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
             ) : null}
           </button>
 
-          {day && day.rows.length > 0 ? (
+          {visibleDayRows.length > 0 ? (
             <ol
-              className={
-                day.rows.length <= 2
-                  ? 'poly-mnemos-day-list poly-mnemos-day-list--short'
-                  : 'poly-mnemos-day-list'
-              }
+              className="poly-mnemos-day-list poly-mnemos-day-list--short"
               data-testid="mnemos-day-rows"
             >
-              {day.rows.map((r) => (
+              {visibleDayRows.map((r) => (
                 <li key={r.key}>
                   <button
                     type="button"
@@ -307,7 +317,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
                     onClick={() => onGoTo(r.room, r.item)}
                   >
                     <span className="poly-mnemos-day-meta">
-                      {r.time}
+                      {formatClockTime(r.at)}
                       {r.tag ? ` · ${r.tag}` : ''}
                     </span>
                     <span className="poly-mnemos-day-text">{r.text}</span>
@@ -345,7 +355,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               <strong data-testid="mnemos-count">
                 {memNums.reach.toLocaleString('en-US')}
               </strong>
-              <span>it can reach</span>
+              <span>they can reach</span>
             </p>
             <p className="poly-mnemos-faint" style={{ margin: 0 }} data-testid="mnemos-memory-days">
               {memNums.since
@@ -420,7 +430,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               <div
                 role="slider"
                 tabIndex={0}
-                aria-label="Its beliefs, each as tall as it is held"
+                aria-label="Their beliefs, each as tall as it is held"
                 aria-valuemin={1}
                 aria-valuemax={beliefs.length}
                 aria-valuenow={beliefIdx + 1}
@@ -447,6 +457,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
                   <span
                     key={b.id ?? `${b.born ?? ''}:${b.text}`}
                     data-on={j === beliefIdx ? 'true' : undefined}
+                    title={`${heldWords(b)} — ${firstLine(b.text, 90)}`}
                     onClick={() => setPickedBelief(j)}
                     style={{
                       height: `${Math.max(8, Math.round((b.confidence ?? 0) * 100))}%`,
@@ -456,7 +467,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               </div>
 
               <div className="poly-mnemos-belief-foot">
-                <span style={{ fontSize: '0.75rem', fontVariantNumeric: 'tabular-nums' }}>
+                <span style={{ fontSize: 'var(--text-meta)', fontVariantNumeric: 'tabular-nums' }}>
                   <strong style={{ fontWeight: 600, color: 'var(--ink-1)' }}>
                     {heldWords(activeBelief)}
                   </strong>
@@ -491,70 +502,62 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
 
               <p
                 className="poly-mnemos-cut"
-                style={{ margin: 0, fontSize: '0.84375rem', color: 'var(--ink-1)', ['--cut-lines' as string]: 4 }}
+                style={{ margin: 0, fontSize: 'var(--text-ui)', color: 'var(--ink-1)', ['--cut-lines' as string]: 3 }}
               >
                 {activeBelief.text}
               </p>
             </>
           ) : (
             <p className="poly-mnemos-quiet" style={{ margin: 0 }}>
-              It holds no beliefs yet.
+              They hold no beliefs yet.
             </p>
           )}
         </section>
 
-        {/* 6. Made lately (3 square thumbs) */}
-        <section
-          className="poly-mnemos-plate poly-mnemos-board-made"
-          data-testid="mnemos-plate-made"
-        >
-          <button
-            type="button"
-            className="poly-mnemos-plate-head"
-            onClick={() => onGoTo('hours')}
+        {/* 6. Made lately (omitted cleanly when there are no items) */}
+        {hasMade ? (
+          <section
+            className="poly-mnemos-plate poly-mnemos-board-made"
+            data-testid="mnemos-plate-made"
           >
-            <span className="poly-mnemos-plate-title">Made lately</span>
-            {pictures.length > 0 ? (
+            <button
+              type="button"
+              className="poly-mnemos-plate-head"
+              onClick={() => onGoTo('hours')}
+            >
+              <span className="poly-mnemos-plate-title">Made lately</span>
               <span className="poly-mnemos-plate-more">
                 {plural(pictures.length, 'picture')}
               </span>
-            ) : null}
-          </button>
+            </button>
 
-          {pictures.length > 0 ? (
-            <>
-              <div className="poly-mnemos-thumbs">
-                {pictures.slice(0, 3).map((pic, idx) => (
-                  <button
-                    key={pic.path}
-                    type="button"
-                    className="poly-mnemos-thumb"
-                    aria-label={`Open ${pic.name}`}
-                    onClick={() => setOpenPicIdx(idx)}
-                  >
-                    {pic.picture ? (
-                      <img src={pic.picture} alt={pic.name} loading="lazy" />
-                    ) : (
-                      <span className="poly-mnemos-faint" style={{ padding: 6 }}>
-                        {pic.name}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <p className="poly-mnemos-faint" style={{ margin: 0 }}>
-                {pictures[0].name}
-                {pictures[0].at ? ` · ${whenWords(pictures[0].at, now)}` : ''}
-              </p>
-            </>
-          ) : (
-            <p className="poly-mnemos-quiet" style={{ margin: 0 }}>
-              Nothing made yet.
+            <div className="poly-mnemos-thumbs">
+              {pictures.slice(0, 3).map((pic, idx) => (
+                <button
+                  key={pic.path}
+                  type="button"
+                  className="poly-mnemos-thumb"
+                  aria-label={`Open ${pic.name}`}
+                  onClick={() => setOpenPicIdx(idx)}
+                >
+                  {pic.picture ? (
+                    <img src={pic.picture} alt={pic.name} loading="lazy" />
+                  ) : (
+                    <span className="poly-mnemos-faint" style={{ padding: 6 }}>
+                      {pic.name}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <p className="poly-mnemos-faint" style={{ margin: 0 }}>
+              {pictures[0].name}
+              {pictures[0].at ? ` · ${formatWhen(pictures[0].at, now)}` : ''}
             </p>
-          )}
-        </section>
+          </section>
+        ) : null}
 
-        {/* 7. What its memory asks */}
+        {/* 7. What their memory asks */}
         <section
           className="poly-mnemos-plate poly-mnemos-board-asks"
           data-testid="mnemos-plate-asks"
@@ -564,7 +567,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
             className="poly-mnemos-plate-head"
             onClick={() => onGoTo('questions')}
           >
-            <span className="poly-mnemos-plate-title">What its memory asks</span>
+            <span className="poly-mnemos-plate-title">What their memory asks</span>
             {life.questions.open > 0 ? (
               <span className="poly-mnemos-plate-more">
                 {life.questions.open.toLocaleString('en-US')} open
@@ -577,7 +580,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               {asks.map((k) => (
                 <div key={k.kind}>
                   <dt>{k.title}</dt>
-                  <dd>{k.count.toLocaleString('en-US')}</dd>
+                  <dd data-luca-count="">{k.count.toLocaleString('en-US')}</dd>
                 </div>
               ))}
             </dl>
@@ -589,12 +592,12 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
 
           <p className="poly-mnemos-faint" style={{ margin: 0 }}>
             {lastAns?.at
-              ? `Its latest answer, ${latestDayLabel(lastAns.at, now)}`
-              : 'It has answered none yet'}
+              ? `Their latest answer, ${latestDayLabel(lastAns.at, now)}`
+              : 'They haven’t answered any yet'}
           </p>
         </section>
 
-        {/* 8. Journal (.t-own Newsreader title!) */}
+        {/* 8. Journal (.t-own SF Pro title) */}
         <section
           className="poly-mnemos-plate poly-mnemos-board-journal"
           data-testid="mnemos-plate-journal"
@@ -617,10 +620,10 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               <p
                 style={{
                   margin: 0,
-                  fontSize: '0.9375rem',
+                  fontSize: 'var(--text-reading)',
                   lineHeight: 1.38,
                   fontWeight: 500,
-                  letterSpacing: '-0.008em',
+                  letterSpacing: 0,
                   color: 'var(--ink-1)',
                 }}
               >
@@ -628,7 +631,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
               </p>
               {latestJournal.mood ? (
                 <p className="poly-mnemos-faint" style={{ margin: 0 }}>
-                  mood, in its words: {latestJournal.mood}
+                  mood, in their words: {latestJournal.mood}
                 </p>
               ) : null}
               {latestJournalTitle.body ? (
@@ -636,23 +639,23 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
                   className="poly-mnemos-cut"
                   style={{
                     margin: 0,
-                    fontSize: '0.84375rem',
+                    fontSize: 'var(--text-ui)',
                     color: 'var(--ink-2)',
-                    ['--cut-lines' as string]: 2,
+                    ['--cut-lines' as string]: 3,
                   }}
                 >
-                  {firstLine(latestJournalTitle.body, 220)}
+                  {latestJournalTitle.body}
                 </p>
               ) : null}
               {latestJournal.at ? (
                 <p className="poly-mnemos-faint" style={{ margin: 0 }}>
-                  {whenWords(latestJournal.at, now)}
+                  {formatWhen(latestJournal.at, now)}
                 </p>
               ) : null}
             </>
           ) : (
             <p className="poly-mnemos-quiet" style={{ margin: 0 }}>
-              It hasn&rsquo;t written in its journal yet.
+              They haven&rsquo;t written in their journal yet.
             </p>
           )}
         </section>
@@ -670,7 +673,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
             <span className="poly-mnemos-plate-title">Carrying forward</span>
             {handoff?.at ? (
               <span className="poly-mnemos-plate-more">
-                {whenWords(handoff.at, now)}
+                {formatWhen(handoff.at, now)}
               </span>
             ) : null}
           </button>
@@ -681,9 +684,9 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
                 className="poly-mnemos-cut"
                 style={{
                   margin: 0,
-                  fontSize: '0.9375rem',
+                  fontSize: 'var(--text-reading)',
                   color: 'var(--ink-1)',
-                  ['--cut-lines' as string]: 4,
+                  ['--cut-lines' as string]: 3,
                 }}
               >
                 {handoff.text}
@@ -694,7 +697,7 @@ export function GlanceBoard({ bundle, onGoTo }: GlanceBoardProps) {
             </>
           ) : (
             <p className="poly-mnemos-quiet" style={{ margin: 0 }}>
-              No note left for its next session.
+              No note left for their next session.
             </p>
           )}
         </section>

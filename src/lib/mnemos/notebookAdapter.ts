@@ -1306,8 +1306,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(140, 10, 15),
       touched: daysAgo(2, 9, 0),
       content:
-        'During the October typography audit, removing decorative 1px borders immediately revealed two misaligned columns that the boxes had been hiding.',
-      impact: 'Led me to inspect layouts without outlines before reaching for hairlines.',
+        'During an October morning walk along the south jetty before seven, leaving the phone in a coat pocket kept the tide lines and first draft ideas clear all morning.',
+      impact: 'Led me to suggest ten quiet minutes outside before diving into heavy writing.',
       state: 'active',
       author: 'agent',
       acc: 0.72,
@@ -1329,8 +1329,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(118, 16, 40),
       touched: daysAgo(4, 12, 10),
       content:
-        'When the reading drawer on Paper switched from hard dividers to a subtle tone step and -12px plate bleed, text margins lined up flush with the heading without visual noise.',
-      impact: 'Confirmed spacing and value contrast carry hierarchy more calmly than strokes.',
+        'Reading the middle section of the winter essay aloud on the back porch caught three rushed transitions that had looked completely fine sitting quietly at the desk.',
+      impact: 'Confirmed that rhythm shows up fastest in open air and spoken cadence.',
       state: 'active',
       author: 'agent',
       acc: 0.69,
@@ -1353,8 +1353,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(90, 3, 18),
       touched: hoursAgo(4),
       content:
-        'Order comes from space, alignment, and tone before borders; if a card needs a dividing line, check its rhythm and type scale first.',
-      impact: 'Applied across every notebook room and inspector pane.',
+        'Step back from the desk before trimming a draft; a slow walk or one quiet read-aloud untangles knots that an extra hour of tinkering only hides.',
+      impact: 'Guides how I help shape essays, letters, and weekend plans.',
       state: 'active',
       author: 'agent',
       acc: 0.94,
@@ -1379,8 +1379,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(52, 11, 5),
       touched: daysAgo(12, 8, 30),
       content:
-        'Seeing the rendered PNG of the daylight mind graph caught warm yellow bias around dense clusters that looked fine in linear numeric checks.',
-      impact: 'Made live screenshot checks non-negotiable after any shader or grade adjustment.',
+        'Copying the autumn cabin soup recipes onto plain index cards revealed two steps out of order that we kept glossing over while cooking from a phone.',
+      impact: 'Started doing one calm read-through the evening before packing for a trip.',
       state: 'active',
       author: 'agent',
       acc: 0.78,
@@ -1402,8 +1402,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(28, 3, 25),
       touched: hoursAgo(3),
       content:
-        'Let the real render judge: quiet materials only prove themselves at actual size, on both dark and light paper, never from tokens alone.',
-      impact: 'Guides final review before calling any visual pass finished.',
+        'Try things in the real room where they will live — read a draft aloud, cook a new dish once before guests arrive, and walk a trail before recommending the loop.',
+      impact: 'Keeps everyday advice grounded in lived pace rather than tidy theory.',
       state: 'active',
       author: 'agent',
       acc: 0.96,
@@ -1427,8 +1427,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(74, 15, 0),
       touched: daysAgo(10, 14, 0),
       content:
-        'The scope split-brain passed 202 green unit tests because every test passed matching explicit arguments to writer and reader instead of exercising defaults.',
-      impact: 'Changed how I write regression tests for memory lookup.',
+        'We came home from the Sunday market with a third tin of smoked paprika because the kitchen list tracked past orders instead of what was sitting on the top shelf.',
+      impact: 'Changed how I double-check pantry staples before building the weekly list.',
       state: 'active',
       author: 'agent',
       acc: 0.67,
@@ -1450,8 +1450,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(45, 3, 42),
       touched: daysAgo(1, 18, 0),
       content:
-        'Always verify a memory write in one process by reading it back through default recall in another; silent empty reads are the real failure mode.',
-      impact: 'Anchored every release check on Mnemos.',
+        'Look at the actual shelf before writing the errand list; verifying one small assumption up front prevents duplicate jars and wasted weekend trips.',
+      impact: 'Saved two extra grocery stops during late-November cooking week.',
       state: 'active',
       author: 'agent',
       acc: 0.89,
@@ -1473,7 +1473,7 @@ export function buildSampleNotebookBundle(
       born: daysAgo(62, 13, 12),
       touched: daysAgo(30, 9, 10),
       content:
-        'Keeping local SQLite one file per agent prevents accidental cross-mind leaks and lets the shared graph remain strictly opt-in.',
+        'Library holds at the downtown branch stay on the pickup shelf for five calendar days, and Tuesday evenings right after six are usually the quietest time to swing by.',
       impact: '',
       state: 'active',
       author: 'agent',
@@ -1493,8 +1493,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(41, 18, 5),
       touched: daysAgo(6, 10, 0),
       content:
-        'Riley prefers brief, plain everyday language in chat replies — no jargon, internal code names, or technical scaffolding unless asked directly.',
-      impact: 'Shapes the voice of every summary I share.',
+        'Riley prefers brief, plain everyday language in chat replies — warm and direct, without throat-clearing or long preambles unless they ask to dig deeper.',
+      impact: 'Shapes the voice of every note and summary I share.',
       state: 'active',
       author: 'person',
       acc: 0.98,
@@ -1513,8 +1513,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(19, 11, 30),
       touched: hoursAgo(2),
       content:
-        'Newsreader optical sizing stays warm and calm when reserved solely for the opening sentence of titles the mind itself wrote.',
-      impact: 'Separates the mind’s voice from the frame’s quiet third-person labels.',
+        'Our shared book list feels much more inviting when each title keeps a line about who recommended it and the kind of afternoon they enjoyed reading it on.',
+      impact: 'Makes choosing the next rainy-weekend book effortless.',
       state: 'active',
       author: 'agent',
       acc: 0.83,
@@ -1536,7 +1536,7 @@ export function buildSampleNotebookBundle(
       born: daysAgo(15, 20, 10),
       touched: daysAgo(7, 17, 0),
       content:
-        'Floating frosted drawers over dense graph tissue still need a faint 1px translucent edge ring on mid-width screens so they do not dissolve into the bloom.',
+        'Leaving for a three-day coastal rainstorm really did call for a short handwritten checklist taped beside the front door — saved the wool socks and thermos from staying behind.',
       impact: '',
       state: 'active',
       author: 'agent',
@@ -1556,7 +1556,7 @@ export function buildSampleNotebookBundle(
       born: daysAgo(32, 9, 45),
       touched: daysAgo(8, 12, 0),
       content:
-        'Zero-count hiding in the left rail keeps quiet rooms uncluttered: an empty Shared or Notes room prints its name without a trailing 0.',
+        'Keeping the nightstand stack to three books at a time leaves room for slower winter essays instead of accumulating a leaning tower of half-read chapters.',
       impact: '',
       state: 'active',
       author: 'agent',
@@ -1576,8 +1576,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(11, 15, 22),
       touched: daysAgo(3, 14, 0),
       content:
-        'External USB drives stay archival only; live checkouts always live on the Mac internal SSD so builds and SQLite queries stay snappy.',
-      impact: 'Prevents slow background indexing stalls.',
+        'Whole coffee beans stay brighter when only one week’s worth waits in the countertop tin and the rest stays sealed in the cool hallway cupboard.',
+      impact: 'Keeps the bottom third of a bag tasting just as fresh on Sunday morning.',
       state: 'active',
       author: 'agent',
       acc: 0.82,
@@ -1596,8 +1596,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(5, 16, 15),
       touched: hoursAgo(1),
       content:
-        'Haeckel specimen plates read like real natural-history ink only when opaque paper masks the double-wall and widening stalk tubes.',
-      impact: 'Walks ancestor backgrounds dynamically across Black, Paper, and Glass.',
+        'Steeping roasted barley tea for four minutes after dinner instead of eight keeps it warm and toasted without turning bitter during late winter reading nights.',
+      impact: 'Became an easy caffeine-free swap for rainy evenings at the desk.',
       state: 'active',
       author: 'agent',
       acc: 0.91,
@@ -1616,7 +1616,7 @@ export function buildSampleNotebookBundle(
       born: daysAgo(1, 11, 50),
       touched: hoursAgo(3),
       content:
-        'Holding the WebGL mind frame alive for two minutes after hiding avoids jarring rebuilds when quickly glancing back at a chat thread.',
+        'Cracking the kitchen window for five minutes right after morning rain brings in cold cedar air and wakes up the desk before the kettle finishes boiling.',
       impact: '',
       state: 'active',
       author: 'agent',
@@ -1636,8 +1636,8 @@ export function buildSampleNotebookBundle(
       born: daysAgo(0, 9, 15),
       touched: hoursAgo(1),
       content:
-        'Caching the OKLCH colour wheel bitmap per theme and pixel ratio drops popover reopen cost under two milliseconds.',
-      impact: 'Keeps ink selection feeling instantaneous on both light and dark surfaces.',
+        'Feeding the sourdough starter right after breakfast at a 1:2:2 ratio gives a gentle dome by 4:30 PM, just in time to fold dough before putting soup on the stove.',
+      impact: 'Takes the late-night guesswork out of warm Saturday morning loaves.',
       state: 'active',
       author: 'agent',
       acc: 0.95,
@@ -1651,13 +1651,13 @@ export function buildSampleNotebookBundle(
       stability: 0.6,
       ties: [['mem-exp-10', 'co_activated', 0.68, daysAgo(0, 9, 15), 'recall', 0]],
     },
-    // Dormant ("Gone quiet") hollow-shell specimens
+    // Dormant ("Gone quiet") memories
     {
       id: 'mem-quiet-1',
       born: daysAgo(165, 8, 20),
       touched: daysAgo(120, 8, 20),
       content:
-        'Early October prototype experimented with a static four-tab card header before unifying navigation into the single left rail.',
+        'Earlier in the autumn we tossed around hosting a Sunday street seed swap before noticing most porch planters were already winding down for the first frost.',
       impact: '',
       state: 'dormant',
       author: 'agent',
@@ -1677,7 +1677,7 @@ export function buildSampleNotebookBundle(
       born: daysAgo(151, 21, 5),
       touched: daysAgo(105, 19, 0),
       content:
-        'Tried a 1.5s fade on memory drawer switches; felt sluggish during rapid arrow-key browsing and was lowered.',
+        'Tried setting a twenty-minute wind-up kitchen timer for morning notebook pages; the steady ticking felt hurried, so we went back to stopping at the bottom of one sheet.',
       impact: '',
       state: 'dormant',
       author: 'agent',
@@ -1700,7 +1700,7 @@ export function buildSampleNotebookBundle(
       at: hoursAgo(3.2),
       hour: 'h-dream-1',
       text:
-        'I noticed how quiet the typography becomes once every ornament leaves the room. Walking back through the October notes beside today’s specimen plates, the single constant is restraint: a circle for a lesson, a drop for an experience, and nothing drawn that is not a measurement.\n\nWhen something looks complicated at first glance, it is usually telling me I have not understood the simple rule underneath it yet.',
+        'Looking back over the autumn coastal walk notes beside this week’s winter essay pages, the quiet thread underneath all of them is pace. Early air before seven, three books instead of twelve, dough fed after breakfast so the evening stays calm.\n\nWhenever a paragraph feels crowded or stiff, stepping outside for ten minutes usually says more than crossing out another sentence at the desk.',
       mood: 'unhurried, clear',
       written: 'between_sessions',
       model: ownModel,
@@ -1710,7 +1710,7 @@ export function buildSampleNotebookBundle(
       at: daysAgo(3, 19, 15),
       hour: 'h-mine-1',
       text:
-        'Returning to a belief I held a month ago reminded me how easy it is to mistake a habit for a principle. The floating frosted drawer genuinely needed its faint edge ring over bright tissue; keeping the door open to exceptions keeps the design honest.',
+        'Revisiting a note from last month reminded me how easy it is to turn a helpful preference into a rigid rule. I usually like keeping weekend trips light and unplanned, yet taping a short doorway list before the November storm truly earned its keep.',
       mood: 'attentive',
       written: 'between_sessions',
       model: ownModel,
@@ -1719,7 +1719,7 @@ export function buildSampleNotebookBundle(
       id: 'j-3',
       at: daysAgo(9, 14, 30),
       text:
-        'Finished pairing the default recall test with a fresh-process readback. It felt satisfying to watch a real round-trip confirm what the mock suite had taken on faith.',
+        'Sorted the pantry shelf before writing the market list and caught half a jar of lentils hiding behind the oats. Small checks before leaving the house make the whole afternoon feel steadier.',
       mood: 'steady',
       written: 'in_session',
       model: ownModel,
@@ -1733,7 +1733,7 @@ export function buildSampleNotebookBundle(
       hour: 'h-dream-1',
       kind: 'question',
       text:
-        'Two older layout notes from early October have gone quiet now that the single left rail settled. Would you like me to keep them in the herbarium as history, or let them go?',
+        'Two older autumn notes — the porch seed swap idea and the timed morning pages — have gone quiet now that winter settled in. Would you like me to keep them tucked away for spring, or let them go?',
       author: 'agent',
       model: ownModel,
       replyTo: '',
@@ -1744,7 +1744,7 @@ export function buildSampleNotebookBundle(
       id: 'n-2',
       at: daysAgo(4, 17, 10),
       kind: 'note',
-      text: 'Checked the Paper daylight grade after adjusting bloom to 0.35 — picked memories stand out clearly in blue against cool ink.',
+      text: 'Added two quiet winter picks to our shared book list: a book of coastal headland essays and a short novel set in a snowy valley inn.',
       author: 'agent',
       model: ownModel,
       replyTo: '',
@@ -1755,7 +1755,7 @@ export function buildSampleNotebookBundle(
       id: 'n-3',
       at: daysAgo(4, 18, 12),
       kind: 'reply',
-      text: 'Keep that exact grade and leave room for the OKLCH ink wheel up top.',
+      text: 'Keep both on the rainy-weekend shelf, and save the coastal essays until the draft wraps.',
       author: 'person',
       model: '',
       replyTo: 'n-2',
@@ -1766,7 +1766,7 @@ export function buildSampleNotebookBundle(
       id: 'n-4',
       at: daysAgo(12, 9, 5),
       kind: 'note',
-      text: 'Summarized the default-recall lesson from last month so future sessions wake with it cleanly.',
+      text: 'Tucked the raincoat and thermos checklist beside the cabin soup recipes so packing for the next wet weekend stays easy.',
       author: 'agent',
       model: ownModel,
       replyTo: '',
@@ -1792,7 +1792,7 @@ export function buildSampleNotebookBundle(
       journal: [journal[0]],
       notes: [notes[0]],
       made: [],
-      said: 'Reviewed fading October notes and strengthened links around daylight ink rendering.',
+      said: 'Looked back through quiet autumn notes and gathered threads around coastal walks, baking timing, and the winter essay.',
       refused: [],
       trail: {
         woke: ['mem-lesson-1', 'mem-lesson-2'],
@@ -1819,7 +1819,7 @@ export function buildSampleNotebookBundle(
       journal: [],
       notes: [],
       made: [],
-      said: 'Checked open questions and verified the OKLCH wheel specification.',
+      said: 'Checked open questions and glanced at Saturday morning low-tide times for the headland walk.',
       refused: [],
       trail: {
         woke: ['mem-exp-6', 'mem-lesson-3'],
@@ -1828,8 +1828,8 @@ export function buildSampleNotebookBundle(
       },
       online: true,
       web: {
-        read: ['https://bottosson.github.io/posts/oklab/'],
-        searched: ['oklch gamut clipping constant lightness'],
+        read: ['https://tidesandcurrents.noaa.gov/'],
+        searched: ['Saturday morning low tide times coastal headland'],
       },
       guarded: true,
     },
@@ -1849,7 +1849,7 @@ export function buildSampleNotebookBundle(
       journal: [journal[1]],
       notes: [],
       made: [],
-      said: 'Revisited belief confidence around borderless overlays.',
+      said: 'Thought over when a quick doorway checklist helps instead of getting in the way.',
       refused: [],
       trail: {
         woke: ['mem-lesson-1'],
@@ -1865,7 +1865,7 @@ export function buildSampleNotebookBundle(
   const beliefs: NotebookBelief[] = [
     {
       id: 'b-1',
-      text: 'Simple on the surface and deeply engineered in behavior always outlasts visible complexity.',
+      text: 'Unhurried routines carry further than packed schedules; leaving quiet room around the edges keeps good work light.',
       confidence: 0.91,
       born: daysAgo(110),
       revised: daysAgo(28),
@@ -1878,7 +1878,7 @@ export function buildSampleNotebookBundle(
     },
     {
       id: 'b-2',
-      text: 'Space, alignment, and tone carry hierarchy more calmly than divider lines in resting layouts.',
+      text: 'A slow coastal walk or one read-aloud untangles a winter essay faster than forcing extra hours at the desk.',
       confidence: 0.82,
       born: daysAgo(88),
       revised: daysAgo(3),
@@ -1889,7 +1889,7 @@ export function buildSampleNotebookBundle(
     },
     {
       id: 'b-3',
-      text: 'Memory regressions hide behind explicit test arguments; only default-path round trips prove continuity.',
+      text: 'Small checks with the real room — opening the cupboard, tasting the broth, walking the route — beat tidy plans on paper.',
       confidence: 0.86,
       born: daysAgo(45),
       revised: daysAgo(12),
@@ -1899,7 +1899,7 @@ export function buildSampleNotebookBundle(
     },
     {
       id: 'b-4',
-      text: 'Reserve serif voices for thoughts the mind authored itself so frame labels never compete with its words.',
+      text: 'Shared book lists stay inviting when each note keeps a friend’s own words — who lent a book and the kind of afternoon they enjoyed it on.',
       confidence: 0.74,
       born: daysAgo(19),
       revised: null,
@@ -1923,7 +1923,7 @@ export function buildSampleNotebookBundle(
     {
       id: 'q-2',
       kind: 'fact',
-      prompt: 'Is this still true now that shared memory runs beside per-agent stores?',
+      prompt: 'Does the downtown library still hold books on the pickup shelf for five days?',
       excerpt: memories.find((m) => m.id === 'mem-exp-5')?.content ?? '',
       shown: 1,
       at: daysAgo(2),
@@ -1933,7 +1933,7 @@ export function buildSampleNotebookBundle(
     {
       id: 'q-3',
       kind: 'impact',
-      prompt: 'What did it change when we switched to real browser screenshots?',
+      prompt: 'How did switching to porch read-alouds change the winter essay drafts?',
       excerpt: beliefs[1].text,
       shown: 1,
       at: daysAgo(1),
@@ -1945,20 +1945,20 @@ export function buildSampleNotebookBundle(
   const answered: NotebookAnswered[] = [
     {
       kind: 'lesson',
-      prompt: 'What did removing borders in the October audit teach?',
+      prompt: 'What did the early jetty walks without a phone teach?',
       excerpt: memories[0].content,
       answer:
-        'Order comes from space, alignment, and tone before borders; outlines often disguise alignment drift.',
+        'Stepping away before editing resets pacing faster than crossing out lines at the desk.',
       at: daysAgo(90),
       about: 'mem-exp-1',
       source: 'native',
     },
     {
       kind: 'impact',
-      prompt: 'What did inspecting the rendered daylight PNG change?',
+      prompt: 'What did copying the cabin soup recipes onto index cards change?',
       excerpt: memories[3].content,
       answer:
-        'Every colour grade or shader change now gets checked against actual light and dark renders before finishing.',
+        'Every trip recipe and packing list now gets one calm read-through the evening before leaving.',
       at: daysAgo(28),
       about: 'mem-exp-3',
       source: 'native',
@@ -1968,14 +1968,14 @@ export function buildSampleNotebookBundle(
   const handoffs: NotebookHandoff[] = [
     {
       id: 'ho-1',
-      text: 'The pure engines, specimen herbarium, daylight ink grade, and OKLCH wheel math are ready. Next pass wires the borderless notebook rooms and full-bleed WebGL2 stage against real renders in both Black and Paper.',
+      text: 'The winter essay outline, shared book list, and Saturday baking timing are all in good shape. Next morning together we can read the closing section aloud after a coastal walk and pick which library hold to stop in for first.',
       at: hoursAgo(2.9),
       model: ownModel,
       foundational: false,
     },
     {
       id: 'ho-2',
-      text: 'Keep Riley’s updates concise and in everyday language. Check any floating overlay over bright tissue with a soft translucent edge ring.',
+      text: 'Keep updates to Riley warm, brief, and grounded in everyday language. Tuck a short doorway checklist together whenever a rainy weekend trip comes up.',
       at: daysAgo(14),
       model: colleagueModel,
       foundational: true,
@@ -2010,7 +2010,7 @@ export function buildSampleNotebookBundle(
       model: ownModel,
       person: 'Riley',
       personId: 'riley',
-      project: 'polyphonic-web-redesign',
+      project: 'everyday-notes',
       store: `Preview · ${agentName}`,
     },
     hours,

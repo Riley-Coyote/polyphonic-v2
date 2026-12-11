@@ -6,7 +6,6 @@ import {
   answeredKey,
   atDate,
   beliefKey,
-  clock,
   fieldState,
   firstLine,
   herbariumOf,
@@ -24,6 +23,7 @@ import {
   type NotebookBundle,
   type NotebookMemory,
 } from '@/lib/mnemos';
+import { formatClockTime } from '@/lib/formatTime';
 import { SpecimenFamily } from '../SpecimenFamily';
 
 const TIES_SHOWN = 24;
@@ -46,7 +46,7 @@ export interface MemoryInspectorPaneProps {
 function fullStamp(iso: string | null | undefined): string {
   const d = atDate(iso);
   if (!d) return '';
-  return `${longDay(d)}, ${clock(d)}`;
+  return `${longDay(d)}, ${formatClockTime(d)}`;
 }
 
 /**
@@ -404,7 +404,7 @@ export function MemoryInspectorPane({
         >
           <strong
             id={`forget-title-${memory.id}`}
-            style={{ fontSize: '0.875rem', color: 'var(--ink-1)', fontWeight: 550 }}
+            style={{ fontSize: 'var(--text-ui)', color: 'var(--ink-1)', fontWeight: 600 }}
           >
             Let this memory go?
           </strong>
@@ -552,7 +552,7 @@ export function MemoryInspectorPane({
         {hours.length > 0 ? (
           <details className="poly-mnemos-also" data-testid="mnemos-also-hours">
             <summary className="poly-mnemos-also-trigger">
-              <span>In its hours</span>
+              <span>In their hours</span>
               <span className="poly-mnemos-also-end">
                 <span>{hours.length.toLocaleString('en-US')}</span>
                 <ChevronRight
@@ -601,7 +601,7 @@ export function MemoryInspectorPane({
         {totalAsks > 0 ? (
           <details className="poly-mnemos-also" data-testid="mnemos-also-questions">
             <summary className="poly-mnemos-also-trigger">
-              <span>What its memory asks</span>
+              <span>What their memory asks</span>
               <span className="poly-mnemos-also-end">
                 <span>{totalAsks.toLocaleString('en-US')}</span>
                 <ChevronRight
@@ -624,7 +624,7 @@ export function MemoryInspectorPane({
                         {question(q.prompt)}
                       </span>
                       <span className="poly-mnemos-group-row-note">
-                        {putTo(q.shown)}
+                        {putTo(q.shown).replace(/\bto it\b/, 'to them')}
                       </span>
                       {ASK[q.kind]?.[0] ? (
                         <span className="poly-mnemos-group-row-summary">
@@ -653,7 +653,7 @@ export function MemoryInspectorPane({
                         ) : null}
                         {q.answer ? (
                           <span className="poly-mnemos-group-row-summary">
-                            Its answer: {q.answer}
+                            Their answer: {q.answer}
                           </span>
                         ) : null}
                       </button>

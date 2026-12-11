@@ -54,7 +54,7 @@
   --fig-ink: 236, 236, 236;
   --fig-signal: #6d93c9;
 
-  /* 4px rhythm & geometry */
+  /* 4px rhythm & 4-step geometry tokens */
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;
@@ -62,11 +62,11 @@
   --s5: 24px;
   --s6: 32px;
   --s7: 48px;
-  --r: 12px;
-  --r-m: 10px;
-  --r-s: 8px;
+  --r: var(--r-card);
+  --r-m: var(--r-control);
+  --r-s: var(--r-chip);
   --bleed: 12px;
-  --quick: 160ms;
+  --quick: var(--motion-duration-leave);
   --spring: linear(
     0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%,
     1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
@@ -136,18 +136,18 @@
   margin: 0 0 12px;
 }
 
+/* Motion owned by shell-motion.css */
 [data-luca-shell] .poly-mnemos-rail-mind {
   display: grid;
   gap: 2px;
   width: 100%;
   padding: 6px 26px 8px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: transparent;
   text-align: left;
   position: relative;
   cursor: pointer;
-  transition: background 140ms ease;
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind:hover {
@@ -155,11 +155,11 @@
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind-name {
-  font-family: var(--font-ui, 'Instrument Sans', sans-serif);
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  line-height: 1.3;
+  letter-spacing: 0;
   color: hsl(var(--mn-ink));
   overflow: hidden;
   text-overflow: ellipsis;
@@ -167,21 +167,27 @@
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind-state {
-  font-size: 0.6875rem;
-  line-height: 1.4;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.35;
+  letter-spacing: 0;
   color: hsl(var(--mn-ink-faint));
   font-variant-numeric: tabular-nums;
-  white-space: normal;
-  text-wrap: pretty;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-top: 1px;
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind-who {
-  font-size: 0.6875rem;
+  font-size: var(--text-meta);
   line-height: 1.35;
+  letter-spacing: 0;
   color: hsl(var(--mn-ink-faint));
-  opacity: 0.85;
-  white-space: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind-chev {
@@ -189,7 +195,7 @@
   right: 8px;
   top: 9px;
   color: hsl(var(--mn-ink-faint));
-  transition: transform 160ms ease;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 [data-luca-shell] .poly-mnemos-rail-mind[aria-expanded="true"] .poly-mnemos-rail-mind-chev {
@@ -222,20 +228,20 @@
 }
 
 [data-luca-shell] .poly-mnemos-rail-count {
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   color: hsl(var(--mn-ink-faint));
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
   margin-left: auto;
   padding-left: 8px;
   flex: none;
 }
 
-/* Tiny optional Silkscreen mark (ONLY place Silkscreen may ever appear) */
 [data-luca-shell] .poly-mnemos-mark {
   font-family: var(--mn-mark-font);
-  font-size: 0.6875rem;
+  font-size: var(--text-meta);
   line-height: 1;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   text-transform: none;
   color: var(--ink-3);
 }
@@ -299,60 +305,66 @@
 [data-luca-shell] .poly-mnemos-head-title {
   margin: 0;
   font-family: var(--mn-display);
-  font-size: 1.375rem;
-  font-weight: 600;
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-head-sub {
   margin: 2px 0 0;
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.4;
+  letter-spacing: 0;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
+/* Quiet inline link matching Agent Room ("Open gallery 5"); motion owned by shell-motion.css */
 [data-luca-shell] .poly-mnemos-inline-link {
   border: 0;
   background: transparent;
   padding: 0;
-  font: inherit;
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: hsl(var(--mn-ink) / 0.28);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-muted));
+  text-decoration: none;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   cursor: pointer;
-  border-radius: 3px;
-  transition: color var(--quick) ease, text-decoration-color var(--quick) ease;
+  border-radius: var(--r-chip);
 }
 
 [data-luca-shell] .poly-mnemos-inline-link:hover {
-  color: var(--ink-1);
-  text-decoration-color: hsl(var(--mn-ink) / 0.6);
+  color: hsl(var(--mn-ink));
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--mn-ink) / 0.55);
 }
 
 /* Mind-authored title voice — crisp SF Pro display weight */
 [data-luca-shell] .poly-mnemos .t-own {
   font-family: var(--mn-own);
   font-style: normal;
-  font-weight: 560;
-  letter-spacing: -0.018em;
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.01em;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-quiet {
   color: var(--ink-2);
-  font-size: 0.875rem;
-  line-height: 1.55;
+  font-size: var(--text-ui);
+  line-height: 1.5;
+  letter-spacing: 0;
 }
 
 [data-luca-shell] .poly-mnemos-faint {
   color: var(--ink-3);
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.45;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -360,16 +372,18 @@
   padding: 36px 0;
   max-width: 48ch;
   color: var(--ink-3);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  font-size: var(--text-reading);
+  line-height: 1.58;
+  letter-spacing: 0;
 }
 
 [data-luca-shell] .poly-mnemos-note-k {
   margin: 0 0 24px;
   max-width: 66ch;
   color: var(--ink-3);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
+  letter-spacing: 0;
 }
 
 /* ── Buttons with --spring wobble ───────────────────────────────────────── */
@@ -393,10 +407,10 @@
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background var(--quick) ease,
-    color var(--quick) ease,
-    opacity var(--quick) ease,
-    transform 140ms cubic-bezier(0.2, 0, 0, 1);
+    background-color var(--quick) var(--motion-ease-give),
+    color var(--quick) var(--motion-ease-give),
+    opacity var(--quick) var(--motion-ease-give),
+    transform var(--motion-duration-give) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -406,9 +420,8 @@
 }
 
 [data-luca-shell] .poly-mnemos-btn:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(var(--press-scale));
   background: var(--btn-press);
-  transition: background var(--quick) ease, transform 70ms ease-out;
 }
 
 [data-luca-shell] .poly-mnemos-btn--main {
@@ -457,9 +470,9 @@
   color: var(--ink-3);
   cursor: pointer;
   transition:
-    background var(--quick) ease,
-    color var(--quick) ease,
-    transform 120ms cubic-bezier(0.2, 0, 0, 1);
+    background-color var(--quick) var(--motion-ease-give),
+    color var(--quick) var(--motion-ease-give),
+    transform var(--motion-duration-give) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -470,8 +483,7 @@
 }
 
 [data-luca-shell] .poly-mnemos-icon-btn:active:not(:disabled) {
-  transform: scale(0.94);
-  transition: transform 70ms ease-out;
+  transform: scale(var(--press-scale-icon));
 }
 
 [data-luca-shell] .poly-mnemos-icon-btn:disabled {
@@ -510,20 +522,22 @@
 }
 
 [data-luca-shell] .poly-mnemos-plate-title {
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
   color: var(--ink-2);
-  transition: color var(--quick) ease;
+  transition: color var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-plate-more {
-  font-size: 0.75rem;
-  font-weight: 400;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 0;
-  transition: color var(--quick) ease;
+  transition: color var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-plate-head:hover .poly-mnemos-plate-title {
@@ -539,14 +553,16 @@
   align-items: baseline;
   gap: 8px;
   margin: 0 0 8px;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: var(--text-ui);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
 [data-luca-shell] .poly-mnemos-group-count {
-  font-size: 0.75rem;
-  font-weight: 400;
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -575,7 +591,7 @@
   text-align: left;
   color: var(--ink-1);
   cursor: pointer;
-  transition: background var(--quick) ease;
+  transition: background-color var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-group-row:hover {
@@ -595,8 +611,9 @@
 }
 
 [data-luca-shell] .poly-mnemos-group-row-title {
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-1);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -606,15 +623,17 @@
 
 [data-luca-shell] .poly-mnemos-group-row-summary {
   grid-column: 1 / -1;
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-mnemos-group-row-note {
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -642,6 +661,18 @@
     "carry";
 }
 
+[data-luca-shell] .poly-mnemos-board[data-has-made="false"] {
+  grid-template-areas:
+    "wait"
+    "hours"
+    "day"
+    "memory"
+    "beliefs"
+    "asks"
+    "journal"
+    "carry";
+}
+
 @container mnemos-board (min-width: 560px) {
   [data-luca-shell] .poly-mnemos-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -653,6 +684,16 @@
       "asks journal"
       "carry carry";
   }
+
+  [data-luca-shell] .poly-mnemos-board[data-has-made="false"] {
+    grid-template-areas:
+      "wait wait"
+      "hours day"
+      "memory memory"
+      "beliefs beliefs"
+      "asks journal"
+      "carry carry";
+  }
 }
 
 @container mnemos-board (min-width: 860px) {
@@ -661,6 +702,13 @@
     grid-template-areas:
       "wait wait hours day"
       "memory memory beliefs made"
+      "asks journal carry carry";
+  }
+
+  [data-luca-shell] .poly-mnemos-board[data-has-made="false"] {
+    grid-template-areas:
+      "wait wait hours day"
+      "memory memory beliefs beliefs"
       "asks journal carry carry";
   }
 }
@@ -677,14 +725,16 @@
 
 [data-luca-shell] .poly-mnemos-wait-q {
   margin: 2px 0 4px;
-  font-size: 1rem;
-  line-height: 1.48;
+  font-size: var(--text-reading);
+  line-height: 1.5;
+  letter-spacing: 0;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-wait-label {
-  font-size: 0.75rem;
-  font-weight: 550;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -702,7 +752,8 @@
   border: 0;
   padding: 0 12px;
   color: var(--ink-1);
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   min-width: 0;
   outline: none;
 }
@@ -717,10 +768,11 @@
 }
 
 [data-luca-shell] .poly-mnemos-cut {
-  position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--cut-lines, 3);
   overflow: hidden;
   line-height: 1.5;
-  max-height: calc(var(--cut-lines, 4) * 1.5em);
 }
 
 [data-luca-shell] .poly-mnemos-cut--fade {
@@ -734,10 +786,6 @@
   padding: 0;
   display: grid;
   gap: 10px;
-  max-height: 11.5rem;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
-  mask-image: linear-gradient(to bottom, #000 72%, transparent);
 }
 
 [data-luca-shell] .poly-mnemos-day-list--short {
@@ -745,6 +793,7 @@
   mask-image: none;
 }
 
+/* Motion owned by shell-motion.css */
 [data-luca-shell] .poly-mnemos-day-item {
   display: grid;
   gap: 2px;
@@ -752,11 +801,10 @@
   padding: 2px 4px;
   margin: -2px -4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-chip);
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background var(--quick) ease;
 }
 
 [data-luca-shell] .poly-mnemos-day-item:hover {
@@ -764,19 +812,21 @@
 }
 
 [data-luca-shell] .poly-mnemos-day-meta {
-  font-size: 0.6875rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-mnemos-day-text {
-  font-size: 0.84375rem;
-  line-height: 1.42;
+  font-size: var(--text-ui);
+  line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-1);
-  max-height: calc(1.42em * 3);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 74%, transparent 100%);
 }
 
 /* Memory plate: right-aligned big count matching 01-board-dark.png */
@@ -796,16 +846,17 @@
 
 [data-luca-shell] .poly-mnemos-mem-count strong {
   font-family: var(--mn-display);
-  font-size: 2.375rem;
-  font-weight: 600;
+  font-size: var(--text-page);
+  font-weight: var(--w-semibold);
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-mnemos-mem-count span {
-  font-size: 0.84375rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -824,9 +875,16 @@
 
 [data-luca-shell] .poly-mnemos-ticks > span {
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--r-pill);
   justify-self: center;
   background: hsl(var(--mn-ink) / 0.64);
+  transition: background-color var(--motion-duration-instant) var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-ticks > span:not([data-count="0"]):hover {
+    background: hsl(var(--mn-ink));
+  }
 }
 
 [data-luca-shell] .poly-mnemos-ticks > span[data-count="0"] {
@@ -856,10 +914,10 @@
 [data-luca-shell] .poly-mnemos-bars {
   display: flex;
   align-items: flex-end;
-  gap: 5px;
+  gap: 6px;
   height: 58px;
   padding: 2px 2px 0;
-  border-radius: 2px;
+  border-radius: 0;
   background: linear-gradient(to top, hsl(var(--mn-ink) / 0.14) 1px, transparent 1px);
   overflow: hidden;
   outline: none;
@@ -870,11 +928,26 @@
 }
 
 [data-luca-shell] .poly-mnemos-bars > span {
-  flex: 0 0 3px;
-  border-radius: 1.5px 1.5px 0 0;
-  background: hsl(var(--mn-ink) / 0.24);
+  flex: 0 0 4px;
+  border-radius: var(--r-pill) var(--r-pill) 0 0;
+  background: hsl(var(--mn-ink) / 0.28);
   cursor: pointer;
-  transition: background var(--quick) ease;
+  transform-origin: bottom center;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-luca-shell] .poly-mnemos-bars > span:hover:not([data-on="true"]) {
+    background: hsl(var(--mn-ink) / 0.62);
+    transform: scaleY(1.06);
+  }
+
+  [data-luca-shell] .poly-mnemos-bars > span[data-on="true"]:hover {
+    background: hsl(var(--mn-ink));
+    transform: scaleY(1.04);
+  }
 }
 
 [data-luca-shell] .poly-mnemos-bars > span[data-on="true"] {
@@ -930,13 +1003,15 @@
   width: 100%;
   border: 0;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   overflow: hidden;
   background: var(--field);
   display: grid;
   place-items: center;
   cursor: zoom-in;
-  transition: transform 220ms ease, opacity var(--quick) ease;
+  transition:
+    transform var(--motion-duration-standard) var(--motion-ease-standard),
+    opacity var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-thumb:hover {
@@ -950,31 +1025,37 @@
   display: block;
 }
 
-/* Asks breakdown on board */
+/* Asks breakdown on board — question text first, trailing inline meta count */
 [data-luca-shell] .poly-mnemos-board-asks-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 2px 0 4px;
 }
 
 [data-luca-shell] .poly-mnemos-board-asks-list > div {
   display: flex;
-  flex-direction: column-reverse;
-  gap: 1px;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-luca-shell] .poly-mnemos-board-asks-list dt {
+  font-size: var(--text-ui);
+  font-weight: var(--w-regular);
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-board-asks-list dd {
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--ink-1);
+  font-size: var(--text-meta);
+  font-weight: var(--w-regular);
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
   font-variant-numeric: tabular-nums;
-}
-
-[data-luca-shell] .poly-mnemos-board-asks-list dt {
-  font-size: 0.72rem;
-  color: var(--ink-3);
+  flex: none;
 }
 
 /* ── 24-hour HoursDial ──────────────────────────────────────────────────── */
@@ -1073,20 +1154,23 @@
 }
 
 [data-luca-shell] .poly-mnemos-dial-word {
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: var(--text-reading);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
   color: var(--ink-1);
   margin-bottom: 2px;
 }
 
 [data-luca-shell] .poly-mnemos-dial-sub {
-  font-size: 0.6875rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
 [data-luca-shell] .poly-mnemos-dial-next {
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-2);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -1171,11 +1255,12 @@
   border: 0;
   background: transparent;
   color: var(--ink-1);
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   padding: 4px 6px;
   margin: 0 0 14px -6px;
-  border-radius: 6px;
+  border-radius: var(--r-chip);
   cursor: pointer;
 }
 
@@ -1241,9 +1326,12 @@
   background: var(--field);
   color: var(--ink-1);
   font-family: var(--mn-sans);
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   outline: none;
-  transition: background var(--quick) ease, box-shadow var(--quick) ease;
+  transition:
+    background var(--quick) var(--motion-ease-give),
+    box-shadow var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-search input::placeholder {
@@ -1263,7 +1351,8 @@
   position: absolute;
   right: 10px;
   font-family: var(--mn-mono);
-  font-size: 0.6875rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-3);
   pointer-events: none;
 }
@@ -1284,10 +1373,13 @@
   box-shadow: none;
   color: var(--ink-2);
   font-family: var(--mn-sans);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   cursor: pointer;
   outline: none;
-  transition: background var(--quick) ease, color var(--quick) ease;
+  transition:
+    background var(--quick) var(--motion-ease-give),
+    color var(--quick) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1328,14 +1420,17 @@
   height: 28px;
   padding: 0 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-chip);
   background: transparent;
   color: var(--ink-2);
   font-family: var(--mn-sans);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   cursor: pointer;
   white-space: nowrap;
-  transition: color var(--quick) ease, background var(--quick) ease;
+  transition:
+    color var(--quick) var(--motion-ease-give),
+    background var(--quick) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1354,7 +1449,8 @@
 
 [data-luca-shell] .poly-mnemos-chip-n {
   margin-left: 5px;
-  font-size: 0.72rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1363,7 +1459,8 @@
   flex: none;
   margin-left: auto;
   padding: 0 8px 0 12px;
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1386,7 +1483,7 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  transition: background var(--quick) ease;
+  transition: background var(--quick) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1403,8 +1500,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.35;
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1419,8 +1517,9 @@
 
 [data-luca-shell] .poly-mnemos-row-words {
   margin: 3px 0 0;
-  font-size: 0.9rem;
+  font-size: var(--text-ui);
   line-height: 1.48;
+  letter-spacing: 0;
   color: var(--ink-1);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1466,8 +1565,9 @@
 
 [data-luca-shell] .poly-mnemos-specimen-hint {
   margin-top: 4px;
-  font-size: 0.72rem;
+  font-size: var(--text-meta);
   line-height: 1.35;
+  letter-spacing: 0;
   color: var(--ink-2);
   text-align: center;
   overflow: hidden;
@@ -1477,9 +1577,9 @@
 
 [data-luca-shell] .poly-mnemos-words {
   margin: 0;
-  font-size: 0.96875rem;
+  font-size: var(--text-reading);
   line-height: 1.58;
-  letter-spacing: -0.008em;
+  letter-spacing: 0;
   color: var(--ink-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1492,15 +1592,17 @@
 
 [data-luca-shell] .poly-mnemos-changed-label {
   display: block;
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
 [data-luca-shell] .poly-mnemos-changed p {
   margin: 4px 0 0;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -1512,8 +1614,9 @@
 
 [data-luca-shell] .poly-mnemos-life {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -1525,8 +1628,9 @@
   gap: 8px 12px;
   margin: 0;
   font-family: var(--mn-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.4;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   color: var(--ink-1);
 }
@@ -1539,15 +1643,17 @@
 [data-luca-shell] .poly-mnemos-readings i {
   font-family: var(--mn-sans);
   font-style: normal;
-  font-size: 0.72rem;
+  font-size: var(--text-meta);
   line-height: 1.3;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
 [data-luca-shell] .poly-mnemos-signed {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -1578,8 +1684,9 @@
   background: var(--field);
   color: var(--ink-1);
   font-family: var(--mn-sans);
-  font-size: 0.9rem;
+  font-size: var(--text-reading);
   line-height: 1.55;
+  letter-spacing: 0;
   resize: vertical;
   outline: none;
 }
@@ -1598,8 +1705,9 @@
 
 [data-luca-shell] .poly-mnemos-editor-hint {
   margin-right: auto;
-  font-size: 0.75rem;
+  font-size: var(--text-meta);
   line-height: 1.4;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
@@ -1624,15 +1732,18 @@
   min-height: 34px;
   padding: 6px 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-chip);
   background: transparent;
   color: var(--ink-2);
   font-family: var(--mn-sans);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   text-align: left;
   cursor: pointer;
   list-style: none;
-  transition: background var(--quick) ease, color var(--quick) ease;
+  transition:
+    background var(--quick) var(--motion-ease-give),
+    color var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-also-trigger::-webkit-details-marker {
@@ -1654,7 +1765,7 @@
 }
 
 [data-luca-shell] .poly-mnemos-also-chev {
-  transition: transform var(--quick) ease;
+  transition: transform var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-also[open] .poly-mnemos-also-chev {
@@ -1670,8 +1781,9 @@
   padding-left: 1.15em;
   display: grid;
   gap: 6px;
-  font-size: 0.78125rem;
+  font-size: var(--text-meta);
   line-height: 1.5;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
@@ -1694,7 +1806,7 @@
   height: 2px;
   max-width: 180px;
   margin: 14px 0 12px;
-  border-radius: 1px;
+  border-radius: var(--r-pill);
   background: hsl(var(--mn-ink) / 0.16);
   overflow: hidden;
 }
@@ -1704,7 +1816,7 @@
   left: 0;
   top: 0;
   height: 100%;
-  border-radius: 1px;
+  border-radius: var(--r-pill);
   background: hsl(var(--mn-ink) / 0.72);
 }
 
@@ -1739,7 +1851,9 @@
   box-shadow: none;
   text-align: left;
   cursor: pointer;
-  transition: background var(--quick) ease, transform 140ms cubic-bezier(0.2, 0, 0, 1);
+  transition:
+    background var(--quick) var(--motion-ease-give),
+    transform var(--motion-duration-fast) var(--motion-ease-give);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1755,8 +1869,9 @@
 [data-luca-shell] .poly-mnemos-kindb b {
   display: block;
   font-family: var(--mn-display);
-  font-size: 1.375rem;
-  font-weight: 550;
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.01em;
   line-height: 1.2;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
@@ -1765,8 +1880,9 @@
 [data-luca-shell] .poly-mnemos-kindb span {
   display: block;
   margin-top: 3px;
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.35;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
@@ -1784,7 +1900,7 @@
 [data-luca-shell] .poly-mnemos-jentry {
   padding: 0;
   border-radius: var(--r-m);
-  transition: background 240ms ease;
+  transition: background var(--motion-duration-standard) var(--motion-ease-standard);
 }
 
 [data-luca-shell] .poly-mnemos-jentry[data-highlighted="true"] {
@@ -1795,16 +1911,18 @@
 
 [data-luca-shell] .poly-mnemos-jentry .t-own {
   margin: 4px 0 0;
-  font-size: 1.375rem;
+  font-size: var(--text-title);
   line-height: 1.28;
+  letter-spacing: -0.01em;
   max-width: 46ch;
 }
 
 [data-luca-shell] .poly-mnemos-jentry-body {
   margin: 12px 0 0;
   max-width: 66ch;
-  font-size: 0.9375rem;
+  font-size: var(--text-reading);
   line-height: 1.62;
+  letter-spacing: 0;
   color: var(--ink-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1819,9 +1937,10 @@
   border: 0;
   background: transparent;
   color: var(--ink-2);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   cursor: pointer;
-  transition: color var(--quick) ease;
+  transition: color var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-fold:hover {
@@ -1845,7 +1964,7 @@
   display: inline-block;
   width: 6px;
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--signal);
   margin-right: 6px;
   vertical-align: 1px;
@@ -1864,8 +1983,9 @@
 [data-luca-shell] .poly-mnemos-hours-head > p {
   margin: 0;
   max-width: 44ch;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   line-height: 1.55;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -1877,17 +1997,19 @@
 
 [data-luca-shell] .poly-mnemos-web-link {
   display: inline-block;
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
-  color: var(--ink-1);
-  text-decoration: underline;
-  text-decoration-color: hsl(var(--mn-ink) / 0.28);
+  letter-spacing: 0;
+  color: var(--ink-2);
+  text-decoration: none;
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
 
 [data-luca-shell] .poly-mnemos-web-link:hover {
-  text-decoration-color: hsl(var(--mn-ink) / 0.65);
+  color: var(--ink-1);
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--mn-ink) / 0.55);
 }
 
 /* ── Settings Room borderless tonal groups ──────────────────────────────── */
@@ -1900,15 +2022,17 @@
 
 [data-luca-shell] .poly-mnemos-set-title {
   margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
+  font-size: var(--text-reading);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-set-desc {
   margin: 6px 0 0;
-  font-size: 0.84375rem;
+  font-size: var(--text-ui);
   line-height: 1.5;
+  letter-spacing: 0;
   color: var(--ink-2);
   max-width: 62ch;
 }
@@ -1933,16 +2057,18 @@
 
 [data-luca-shell] .poly-mnemos-set-k {
   display: block;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   line-height: 1.4;
+  letter-spacing: 0;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-set-sub {
   display: block;
   margin-top: 2px;
-  font-size: 0.78125rem;
+  font-size: var(--text-meta);
   line-height: 1.45;
+  letter-spacing: 0;
   color: var(--ink-3);
 }
 
@@ -1952,11 +2078,11 @@
   height: 22px;
   flex: none;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--track);
   cursor: pointer;
   padding: 0;
-  transition: background var(--quick) ease;
+  transition: background var(--quick) var(--motion-ease-give);
 }
 
 [data-luca-shell] .poly-mnemos-switch[aria-checked="true"] {
@@ -1969,10 +2095,10 @@
   left: 3px;
   width: 16px;
   height: 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: hsl(var(--mn-surface));
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
-  transition: transform 220ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 [data-luca-shell] .poly-mnemos-switch[aria-checked="true"] .poly-mnemos-switch-knob {
@@ -1989,7 +2115,8 @@
   border-radius: var(--r);
   background: var(--pane);
   box-shadow: var(--pane-lit);
-  font-size: 0.84375rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
 }
 
 [data-luca-shell] .poly-mnemos-facts dt {
@@ -1999,7 +2126,8 @@
 [data-luca-shell] .poly-mnemos-facts dd {
   margin: 0;
   font-family: var(--mn-mono);
-  font-size: 0.8rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   color: var(--ink-1);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -2029,15 +2157,17 @@
 [data-luca-shell] .poly-mnemos-setup-title {
   margin: 0;
   font-family: var(--mn-display);
-  font-size: 1.0625rem;
-  font-weight: 600;
+  font-size: var(--text-title);
+  font-weight: var(--w-semibold);
+  letter-spacing: -0.01em;
   color: var(--ink-1);
 }
 
 [data-luca-shell] .poly-mnemos-setup-body {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-ui);
   line-height: 1.58;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 
@@ -2047,7 +2177,8 @@
   border-radius: var(--r-s);
   background: var(--field);
   font-family: var(--mn-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
+  letter-spacing: 0;
   color: var(--ink-1);
 }
 
@@ -2069,7 +2200,7 @@
   max-width: 100%;
   max-height: min(62vh, 38rem);
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: var(--r-chip);
 }
 
 /* ── Small screen padding adjustment ────────────────────────────────────── */

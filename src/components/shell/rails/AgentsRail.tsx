@@ -126,10 +126,10 @@ export function AgentsRail() {
           onClick={() => navigate('/agents')}
         >
           <span className="luca-rail-face" data-face="icon">
-            <LayoutGrid size={15} strokeWidth={1.6} />
+            <LayoutGrid size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">All agents</span>
-          <span className="luca-rail-meta">{totalCount}</span>
+          <span className="luca-rail-meta" data-luca-count="">{totalCount}</span>
         </button>
 
         <button
@@ -163,7 +163,7 @@ export function AgentsRail() {
             title="Create agent"
             onClick={() => navigate('/agents?new=1')}
           >
-            <Plus size={14} strokeWidth={1.75} />
+            <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
@@ -231,7 +231,7 @@ export function AgentsRail() {
               aria-label="Link another iMessage mind"
               onClick={() => navigate('/link-imessage')}
             >
-              <Plus size={14} strokeWidth={1.75} />
+              <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
           {imessageMinds.map((m) => (
@@ -244,7 +244,7 @@ export function AgentsRail() {
               onClick={() => navigate(`/agents/${encodeURIComponent(m.agent_id)}`)}
               title={
                 typeof m.memory_count === 'number'
-                  ? `${m.display_name} · ${m.memory_count.toLocaleString('en-US')} kept`
+                  ? `${m.display_name} · ${m.memory_count.toLocaleString('en-US')} ${m.memory_count === 1 ? 'memory' : 'memories'}`
                   : m.display_name
               }
             >
@@ -252,7 +252,16 @@ export function AgentsRail() {
                 <RailGlyphMark seed={m.glyph_seed || m.agent_id} />
               </span>
               <span className="luca-rail-label">{m.display_name || m.agent_id}</span>
-              <span className="luca-rail-meta">sms</span>
+              <span
+                className="luca-rail-meta"
+                style={{
+                  fontFamily: 'var(--font-ui)',
+                  fontSize: 'var(--text-meta)',
+                  color: 'hsl(var(--mn-ink-faint))',
+                }}
+              >
+                iMessage
+              </span>
             </button>
           ))}
         </div>
@@ -270,7 +279,7 @@ export function AgentsRail() {
           onClick={() => navigate('/profile/identity')}
         >
           <span className="luca-rail-face">
-            <FileText size={15} strokeWidth={1.6} />
+            <FileText size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">Identity & soul</span>
         </button>
@@ -282,7 +291,7 @@ export function AgentsRail() {
           onClick={() => navigate('/profile/revisions')}
         >
           <span className="luca-rail-face">
-            <GitCommitHorizontal size={15} strokeWidth={1.6} />
+            <GitCommitHorizontal size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">Revisions</span>
         </button>
@@ -298,7 +307,7 @@ export function AgentsRail() {
           onClick={() => navigate('/settings/connected-apps')}
         >
           <span className="luca-rail-face">
-            <Link2 size={15} strokeWidth={1.6} />
+            <Link2 size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">MCP apps</span>
         </button>
@@ -308,7 +317,7 @@ export function AgentsRail() {
           onClick={() => navigate('/settings/models')}
         >
           <span className="luca-rail-face">
-            <KeyRound size={15} strokeWidth={1.6} />
+            <KeyRound size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">Models & keys</span>
         </button>
@@ -318,7 +327,7 @@ export function AgentsRail() {
           onClick={() => navigate('/link-imessage')}
         >
           <span className="luca-rail-face">
-            <MessageSquareText size={15} strokeWidth={1.6} />
+            <MessageSquareText size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">Link iMessage</span>
         </button>
@@ -328,7 +337,7 @@ export function AgentsRail() {
           onClick={() => navigate('/settings/local-runtime')}
         >
           <span className="luca-rail-face">
-            <Cpu size={15} strokeWidth={1.6} />
+            <Cpu size={15} strokeWidth={1.6} aria-hidden="true" />
           </span>
           <span className="luca-rail-label">Local runtime</span>
         </button>

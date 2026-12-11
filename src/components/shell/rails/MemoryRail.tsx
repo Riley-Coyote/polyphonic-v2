@@ -146,6 +146,21 @@ export function MemoryRail({
   const reach = life.memory.states.active + life.memory.states.dormant;
 
   const stateLine = useMemo(() => railStateLine(life), [life]);
+  const compactStateLine = useMemo(
+    () =>
+      stateLine
+        .replace(/\ba dream ended\b/i, 'dreamt')
+        .replace(/\ban hour to (?:themselves|itself) ended\b/i, 'quiet hour')
+        .replace(/\ban hour of theirs ended\b/i, 'quiet hour')
+        .replace(/\ban hour together ended\b/i, 'shared hour')
+        .replace(/(\d+(?:\.\d+)?)\s*(min|h|d)\s+ago\b/g, '$1$2\u00A0ago')
+        .replace(/\b(\d+)\s+(days?)\s+ago\b/g, '$1\u00A0$2\u00A0ago')
+        .replace(/\ba\s+day\s+ago\b/g, 'a\u00A0day\u00A0ago'),
+    [stateLine],
+  );
+  const stateTitle = /^cold\b/i.test(stateLine)
+    ? 'Quiet since their last reflection hour'
+    : stateLine || undefined;
 
   const hasUnreadNotes = useMemo(
     () => life.notes.some((n) => isUnreadNote(n)),
@@ -247,8 +262,8 @@ export function MemoryRail({
                 data-testid="memory-rail-mind-switcher"
               >
                 <span className="poly-mnemos-rail-mind-name">{displayName}</span>
-                <span className="poly-mnemos-rail-mind-state">
-                  {stateLine.replace(/(\d+(?:\.\d+)?)\s*(min|h|d)\s+ago\b/g, '$1$2\u00A0ago')}
+                <span className="poly-mnemos-rail-mind-state" title={stateTitle}>
+                  {compactStateLine}
                 </span>
                 <ChevronDown
                   size={14}

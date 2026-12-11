@@ -27,8 +27,8 @@ import {
   type SketchbookLightboxItem,
 } from '@/components/agents/SketchbookLightbox';
 import { sanitizeSvg } from '@/lib/sanitizeSvg';
+import { formatClockTime } from '@/lib/formatTime';
 import {
-  formatClockTime,
   formatCompactAgo,
   formatRelativeDay,
   loadAgentRoomData,
@@ -38,6 +38,7 @@ import {
   type AgentRoomData,
   type AgentWorkItem,
 } from '@/lib/agentRoomData';
+import { SegTrack } from '@/components/ui/luca/SegTrack';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -265,27 +266,38 @@ function dispatchComposerPrefill(text: string): void {
   window.setTimeout(send, 180);
 }
 
-/* ── Whisper Ink Rule (replaces blocky 10-cell meters) ───────────────────── */
+/* ── Proportional belief strength rule (hidden if scores are absent or identical) ── */
+function hasDistinctStrengths(items: readonly AgentBeliefItem[]): boolean {
+  const valid = items.filter((item) => Number.isFinite(item.strength) && item.strength > 0);
+  if (valid.length === 0) return false;
+  if (valid.length === 1) return true;
+  return new Set(valid.map((item) => Math.round(Math.max(0, Math.min(1, item.strength)) * 100))).size > 1;
+}
+
 function StrengthHairline({
   strength,
   label,
+  show = true,
 }: {
   strength: number;
   label: string;
+  show?: boolean;
 }) {
-  const clamped = Math.max(0.15, Math.min(1, strength));
-  const widthPx = Math.round(12 + clamped * 26);
-  const rounded = Math.round(clamped * 10);
+  if (!show || !Number.isFinite(strength) || strength <= 0) return null;
+  const clamped = Math.max(0, Math.min(1, strength));
+  const pct = Math.round(clamped * 100);
   return (
     <span
       className="poly-agent-room__hairline"
       role="meter"
       aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={10}
-      aria-valuenow={rounded}
-      style={{ width: widthPx }}
-    />
+      aria-valuemax={100}
+      aria-valuenow={pct}
+      title={`${pct}%`}
+    >
+      <span className="poly-agent-room__hairline-fill" style={{ width: `${pct}%` }} />
+    </span>
   );
 }
 
@@ -581,7 +593,7 @@ function ArtifactFocusStage({
             aria-label="Close focus view"
             onClick={onClose}
           >
-            <X size={15} strokeWidth={1.75} />
+            <X size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -599,7 +611,7 @@ function ArtifactFocusStage({
             aria-label="Previous piece"
             onClick={onPrev}
           >
-            <ChevronLeft size={18} strokeWidth={1.6} />
+            <ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
           </button>
         ) : null}
 
@@ -643,7 +655,7 @@ function ArtifactFocusStage({
             aria-label="Next piece"
             onClick={onNext}
           >
-            <ChevronRight size={18} strokeWidth={1.6} />
+            <ChevronRight size={18} strokeWidth={1.6} aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -1157,21 +1169,23 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
     revokeExpandedCardUrl();
   }, [revokeExpandedCardUrl]);
 
-  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const idx = Math.max(0, TAB_BAR_TABS.indexOf(activeTab === 'configure' ? 'room' : activeTab));
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setActiveTab(TAB_BAR_TABS[(idx + 1) % TAB_BAR_TABS.length]);
+      nextIdx = (idx + 1) % TAB_BAR_TABS.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setActiveTab(TAB_BAR_TABS[(idx - 1 + TAB_BAR_TABS.length) % TAB_BAR_TABS.length]);
+      nextIdx = (idx - 1 + TAB_BAR_TABS.length) % TAB_BAR_TABS.length;
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      setActiveTab(TAB_BAR_TABS[0]);
+      nextIdx = 0;
     } else if (e.key === 'End') {
-      e.preventDefault();
-      setActiveTab(TAB_BAR_TABS[TAB_BAR_TABS.length - 1]);
+      nextIdx = TAB_BAR_TABS.length - 1;
     }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    setActiveTab(TAB_BAR_TABS[nextIdx]);
+    const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > [role="tab"]');
+    tabs[nextIdx]?.focus();
   };
 
   const openLinkedNotebookEntry = useCallback(
@@ -1245,6 +1259,39 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
       ] as const)
     : ([] as const);
 
+  const showTurningStrength = hasDistinctStrengths(turningOverItems);
+  const showBeliefStrength = hasDistinctStrengths(data?.beliefs ?? []);
+  const showEngramStrength = hasDistinctStrengths(data?.topEngrams ?? []);
+
+  const renderNotebookSeg = (extraClass?: string) => (
+    <SegTrack
+      aria-label="Notebook section"
+      className={['poly-agent-room__nb-seg', extraClass].filter(Boolean).join(' ')}
+    >
+      {notebookSections.map((opt) => {
+        const active = notebookTab === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            className="poly-seg-btn"
+            onClick={() => handleSelectNotebookSection(opt.id)}
+          >
+            <span>{opt.label}</span>
+            {opt.count > 0 ? (
+              <span className="poly-agent-room__switch-count" data-luca-count="">
+                {opt.count.toLocaleString('en-US')}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </SegTrack>
+  );
+
   const cardNode = data ? (
     <AgentIdentityCard
       mode="companion"
@@ -1283,10 +1330,16 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             <div className="poly-agent-room__head-meta">
               <h1 className="poly-agent-room__name t-own">{data.name}</h1>
               <p className="poly-agent-room__subline">
-                {isWorking || data.status === 'errored' ? (
+                {isWorking ? (
+                  <span
+                    className="poly-agent-room__status-dot poly-status-dot poly-status-dot--working"
+                    data-state="working"
+                    aria-hidden="true"
+                  />
+                ) : data.status === 'errored' ? (
                   <span
                     className="poly-agent-room__status-dot"
-                    data-state={isWorking ? 'working' : data.status}
+                    data-state="errored"
                     aria-hidden="true"
                   />
                 ) : null}
@@ -1308,24 +1361,24 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
           <div className="poly-agent-room__head-actions">
             <button
               type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__mobile-card-bar"
+              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__action-btn poly-agent-room__mobile-card-bar"
               onClick={() => setIdCardModalOpen(true)}
             >
-              <CreditCard size={13.5} strokeWidth={1.6} aria-hidden="true" />
+              <CreditCard size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>ID card</span>
             </button>
             <button
               type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__btn--split"
+              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__action-btn poly-agent-room__btn--split"
               data-active={split.enabled && !isPreview ? 'true' : undefined}
               onClick={handleOpenSplit}
             >
-              <Columns2 size={13.5} strokeWidth={1.6} aria-hidden="true" />
+              <Columns2 size={14} strokeWidth={1.6} aria-hidden="true" />
               <span>{split.enabled && !isPreview ? 'Close split' : 'Split'}</span>
             </button>
             <button
               type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__btn--primary"
+              className="poly-agent-room__btn poly-agent-room__btn--pill poly-agent-room__btn--primary poly-agent-room__cta"
               onClick={() => handleTalk()}
               data-testid="agent-room-talk-btn"
             >
@@ -1333,7 +1386,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             </button>
             <button
               type="button"
-              className="poly-agent-room__btn poly-agent-room__btn--icon poly-agent-room__btn--ghost"
+              className="poly-agent-room__btn poly-agent-room__btn--icon poly-agent-room__btn--ghost poly-agent-room__action-btn poly-agent-room__btn--configure"
               data-active={activeTab === 'configure' ? 'true' : undefined}
               aria-label="Configure"
               title="Configure"
@@ -1366,13 +1419,13 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               role="tab"
               className="poly-agent-room__tab"
               aria-selected={activeTab === t.id}
-              tabIndex={activeTab === t.id ? 0 : -1}
+              tabIndex={activeTab === t.id || (activeTab === 'configure' && t.id === 'room') ? 0 : -1}
               data-testid={`room-tab-${t.id}`}
               onClick={() => setActiveTab(t.id)}
             >
               <span>{t.label}</span>
               {'count' in t && t.count > 0 ? (
-                <span className="poly-agent-room__tab-count">
+                <span className="poly-agent-room__tab-count" data-luca-count="">
                   {t.count.toLocaleString('en-US')}
                 </span>
               ) : null}
@@ -1393,7 +1446,6 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   <div className="poly-agent-room__asking-eyebrow">
                     <span>
                       {data.name} left a question
-                      {currentAsk.context ? ` · ${currentAsk.context}` : ''}
                       {visibleAsking.length > 1 ? ` · 1 of ${visibleAsking.length}` : ''}
                     </span>
                     <span className="poly-agent-room__asking-time">
@@ -1404,14 +1456,14 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   <div className="poly-agent-room__asking-actions">
                     <button
                       type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill"
+                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--primary poly-agent-room__cta"
                       onClick={() => handleTalk(`Re: "${currentAsk.question}" — `)}
                     >
                       Reply
                     </button>
                     <button
                       type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost"
+                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost poly-agent-room__action-btn"
                       onClick={() =>
                         setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
                       }
@@ -1420,7 +1472,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost"
+                      className="poly-agent-room__btn poly-agent-room__btn--sm poly-agent-room__btn--pill poly-agent-room__btn--ghost poly-agent-room__action-btn"
                       onClick={() =>
                         setDismissedAskIds((prev) => ({ ...prev, [currentAsk.id]: true }))
                       }
@@ -1459,7 +1511,10 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                       className="poly-agent-room__see-all"
                       onClick={() => setActiveTab('gallery', 'all')}
                     >
-                      <span>Open gallery ({allWorks.length})</span>
+                      <span>Open gallery</span>
+                      <span className="poly-agent-room__tab-count" data-luca-count="">
+                        {allWorks.length.toLocaleString('en-US')}
+                      </span>
                       <ArrowRight size={13} strokeWidth={1.6} aria-hidden="true" />
                     </button>
                   ) : null}
@@ -1499,26 +1554,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   <h2 className="poly-agent-room__section-title poly-agent-room__nb-title">
                     Notebook
                   </h2>
-                  <div
-                    className="poly-agent-room__switch poly-agent-room__nb-switch"
-                    role="group"
-                    aria-label="Notebook view"
-                  >
-                    {notebookSections.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="poly-agent-room__switch-btn"
-                        aria-pressed={notebookTab === opt.id}
-                        onClick={() => handleSelectNotebookSection(opt.id)}
-                      >
-                        <span>{opt.label}</span>
-                        {opt.count > 0 ? (
-                          <span className="poly-agent-room__switch-count">{opt.count}</span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
+                  {renderNotebookSeg('poly-agent-room__nb-switch')}
                   {writingTotal > 0 ? (
                     <button
                       type="button"
@@ -1748,6 +1784,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                             <StrengthHairline
                               strength={item.strength}
                               label={`Weight for ${domain}`}
+                              show={showTurningStrength}
                             />
                           </div>
                         </div>
@@ -1924,22 +1961,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             {activeNotebookEntries.length === 0 ? (
               <>
                 <div className="poly-agent-room__gallery-bar">
-                  <div className="poly-agent-room__switch" role="group" aria-label="Notebook section">
-                    {notebookSections.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="poly-agent-room__switch-btn"
-                        aria-pressed={notebookTab === opt.id}
-                        onClick={() => handleSelectNotebookSection(opt.id)}
-                      >
-                        <span>{opt.label}</span>
-                        {opt.count > 0 ? (
-                          <span className="poly-agent-room__switch-count">{opt.count}</span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
+                  {renderNotebookSeg()}
                 </div>
                 <div className="poly-agent-room__empty">
                   <p className="poly-agent-room__empty-text">
@@ -1960,26 +1982,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             ) : (
               <div className="poly-agent-room__reader">
                 <aside className="poly-agent-room__reader-rail" aria-label="Notebook contents">
-                  <div
-                    className="poly-agent-room__switch poly-agent-room__switch--rail"
-                    role="group"
-                    aria-label="Notebook section"
-                  >
-                    {notebookSections.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="poly-agent-room__switch-btn"
-                        aria-pressed={notebookTab === opt.id}
-                        onClick={() => handleSelectNotebookSection(opt.id)}
-                      >
-                        <span>{opt.label}</span>
-                        {opt.count > 0 ? (
-                          <span className="poly-agent-room__switch-count">{opt.count}</span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
+                  {renderNotebookSeg('poly-agent-room__nb-seg--rail')}
 
                   <div className="poly-agent-room__reader-list" role="listbox" aria-label="Entries">
                     {activeNotebookEntries.map((entry) => {
@@ -2091,7 +2094,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                             <span className="poly-agent-room__margin-domain">{domain}</span>
                             <StrengthHairline
                               strength={b.strength}
-                              label={`Weight ${Math.round(b.strength * 10)} out of 10`}
+                              label={`Weight ${Math.round(b.strength * 100)} percent`}
+                              show={showBeliefStrength}
                             />
                           </div>
                         </div>
@@ -2118,7 +2122,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                             <span className="poly-agent-room__margin-domain">{domain}</span>
                             <StrengthHairline
                               strength={e.strength}
-                              label={`Weight ${Math.round(e.strength * 10)} out of 10`}
+                              label={`Weight ${Math.round(e.strength * 100)} percent`}
+                              show={showEngramStrength}
                             />
                           </div>
                         </div>
@@ -2140,7 +2145,13 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                   Settings for <strong>{data.name}</strong> ({data.modelDisplay} ·{' '}
                   {data.locked ? 'resident' : 'editable'}).
                 </span>
-                <span style={{ fontFamily: 'var(--font-mono-shell)', fontSize: '0.72rem' }}>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono-shell)',
+                    fontSize: 'var(--text-meta)',
+                    color: 'hsl(var(--mn-ink-faint))',
+                  }}
+                >
                   ID:{data.fingerprint}
                 </span>
               </div>
@@ -2198,7 +2209,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
                     aria-label="Close identity card"
                     onClick={() => setIdCardModalOpen(false)}
                   >
-                    <X size={14} strokeWidth={1.8} />
+                    <X size={14} strokeWidth={1.8} aria-hidden="true" />
                   </button>
                 </div>
                 {cardNode}

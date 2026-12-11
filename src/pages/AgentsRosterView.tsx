@@ -11,7 +11,6 @@ import {
   loadAgentsRoster,
   type AgentsRosterItem,
 } from '@/lib/agentRoomData';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
 import { SkeletonBar, SkeletonReveal } from '@/components/shell/LoadingLanguage';
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
@@ -70,12 +69,14 @@ function RosterCard({
   const isWorking = item.status === 'working';
   const statusText =
     item.status === 'working'
-      ? 'working'
+      ? 'Working'
       : item.status === 'errored'
-        ? 'issue'
+        ? 'Issue'
         : item.status === 'off'
-          ? 'off'
-          : 'resting';
+          ? 'Off'
+          : 'Resting';
+  const memorySummary = `${item.memoryCount.toLocaleString('en-US')} ${item.memoryCount === 1 ? 'memory' : 'memories'}`;
+  const worksSummary = `${item.worksCount} ${item.worksCount === 1 ? 'work' : 'works'}`;
 
   return (
     <button
@@ -83,7 +84,7 @@ function RosterCard({
       className="poly-agents-roster__card"
       data-testid={`roster-card-${item.id}`}
       onClick={() => onSelect(item.id)}
-      aria-label={`Open ${item.name}'s room (${statusText}, ID:${item.fingerprint})`}
+      aria-label={`Open ${item.name}’s room — ${statusText}, ${memorySummary}, ${worksSummary}`}
     >
       <div className="poly-agents-roster__plate" aria-hidden="true">
         <WalletCardFrontFace
@@ -95,41 +96,16 @@ function RosterCard({
         <span className="poly-agents-roster__plate-rim" />
       </div>
 
-      <div className="poly-agents-roster__card-body">
-        <div className="poly-agents-roster__card-row">
-          <span className="poly-agents-roster__name-wrap">
-            <AgentDendrite
-              residentKey={item.id}
-              size={18}
-              group="roster"
-              working={isWorking}
-            />
-            <span className="poly-agents-roster__name t-own">{item.name}</span>
-          </span>
-          <span
-            className="poly-agents-roster__state"
-            data-state={item.status}
-          >
-            {statusText}
-          </span>
-        </div>
-
-        {item.tagline ? (
-          <p className="poly-agents-roster__tagline t-own" title={item.tagline}>
-            {item.tagline}
-          </p>
-        ) : (
-          <p className="poly-agents-roster__role" title={`${item.role} · ${item.modelDisplay}`}>
-            {item.role} · {item.modelDisplay}
-          </p>
-        )}
-
-        <div className="poly-agents-roster__counts">
-          <span>{item.memoryCount.toLocaleString('en-US')} kept</span>
-          <span>
-            {item.worksCount} {item.worksCount === 1 ? 'work' : 'works'}
-          </span>
-        </div>
+      <div className="poly-agents-roster__meta-row">
+        <span className="poly-agents-roster__state" data-state={item.status}>
+          {isWorking ? (
+            <span className="poly-status-dot poly-status-dot--working" aria-hidden="true" />
+          ) : null}
+          <span>{statusText}</span>
+        </span>
+        <span className="poly-agents-roster__counts" data-luca-count="">
+          {memorySummary} · {worksSummary}
+        </span>
       </div>
     </button>
   );
@@ -323,9 +299,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
           <div>
             <h1 className="poly-agents-roster__title t-own">Agents</h1>
             <p className="poly-agents-roster__subtitle">
-              {items.length > 0
-                ? `${items.length} ${items.length === 1 ? 'agent' : 'agents'} · private rooms and notebooks`
-                : 'Each agent keeps their own private room and notebook.'}
+              Private rooms and notebooks
             </p>
           </div>
 
@@ -333,7 +307,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
             {!isPreview ? (
               <button
                 type="button"
-                className="poly-agents-roster__btn"
+                className="poly-agents-roster__btn poly-agent-room__action-btn"
                 onClick={() => navigate('/link-imessage')}
               >
                 <MessageSquareText size={14} strokeWidth={1.7} aria-hidden="true" />
@@ -342,8 +316,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
             ) : null}
             <button
               type="button"
-              className="poly-agents-roster__btn poly-agents-roster__btn--primary"
-              style={{ borderRadius: 999 }}
+              className="poly-agents-roster__btn poly-agents-roster__btn--primary poly-agents-roster__new"
               onClick={handleNewMind}
               disabled={checkingAccess}
               data-testid="roster-new-mind-btn"

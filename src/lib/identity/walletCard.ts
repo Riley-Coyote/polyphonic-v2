@@ -190,6 +190,30 @@ const BUILTIN_UNITS: Record<string, number> = {
   heron: 4,
 };
 
+const BUILTIN_LID_ACCENTS: Record<string, LookbookColor['id']> = {
+  luca: 'ice',
+  anima: 'lilac',
+  atlas: 'amber',
+  heron: 'mint',
+  vektor: 'coral',
+};
+
+/** Resolve a single deterministic signature organic lookbook colour for the dark matte Lid deboss. */
+export function resolveAgentLidAccent(
+  spec: Pick<NormalizedWalletCardSpec, 'handle' | 'glyphSeed'>,
+): LookbookColor {
+  const cleanHandle = String(spec.handle || '').trim().toLowerCase().replace(/^@+/, '');
+  const mappedId = BUILTIN_LID_ACCENTS[cleanHandle];
+  if (mappedId) {
+    const match = WALLET_LOOKBOOK_COLORS.find((c) => c.id === mappedId);
+    if (match) return match;
+  }
+  const idx =
+    fnv1a32(`lid-accent::${cleanHandle || spec.glyphSeed || 'polyphonic'}`) %
+    WALLET_LOOKBOOK_COLORS.length;
+  return WALLET_LOOKBOOK_COLORS[idx] ?? WALLET_LOOKBOOK_COLORS[3];
+}
+
 const MONTHS_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
 export interface CreatureCell {
@@ -914,14 +938,16 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   ctx.fillText(spec.displayName, 38, 34, 430);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(255,255,255,0.42)';
-  ctx.font = `400 10px ${monoFont}`;
+  ctx.fillStyle = 'rgba(242,242,242,0.62)';
+  ctx.font = `400 12px ${monoFont}`;
   ctx.fillText('NO.', W - 38, 36);
-  ctx.fillStyle = 'rgba(242,242,242,0.88)';
+  ctx.fillStyle = 'rgba(242,242,242,0.92)';
   ctx.font = `500 20px ${uiFont}`;
-  ctx.fillText(spec.unitStr, W - 38, 51);
+  ctx.fillText(spec.unitStr, W - 38, 52);
 
-  // Hero blind-debossed 9×8 creature with prismatic 5-colour foil catch-edges
+  // Hero blind-debossed 9×8 creature tinted softly with the agent's single signature accent
+  const accent = resolveAgentLidAccent(spec);
+  const [ar, ag, ab] = accent.rgb;
   const s = 41.5;
   const pad = 8;
   const stageW = CREATURE_COLS * s + pad * 2;
@@ -930,24 +956,30 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const oy = 166;
   const active = new Set(c.cells.map((cell) => cellKey(cell.x, cell.y)));
 
-  // Deep outer cavity lip
-  ctx.fillStyle = 'rgba(0,0,0,0.98)';
+  // Deep outer cavity lip (pure matte black)
+  ctx.fillStyle = '#000000';
   for (const cell of c.cells) {
     ctx.fillRect(ox + pad + cell.x * s - 1.8, oy + pad + cell.y * s - 1.8, s + 3.6, s + 3.6);
   }
 
   // Pressed dark matte floor
-  const dbGrad = ctx.createLinearGradient(ox, oy, ox + stageW, oy + stageH);
-  dbGrad.addColorStop(0, '#040404');
-  dbGrad.addColorStop(1, '#060606');
-  ctx.fillStyle = dbGrad;
+  ctx.fillStyle = '#040404';
+  for (const cell of c.cells) {
+    ctx.fillRect(ox + pad + cell.x * s, oy + pad + cell.y * s, s + 0.3, s + 0.3);
+  }
+
+  // Soft signature organic accent recessed inside the debossed emblem only
+  const wellTint = ctx.createLinearGradient(ox, oy, ox + stageW, oy + stageH);
+  wellTint.addColorStop(0, `rgba(${ar},${ag},${ab},0.13)`);
+  wellTint.addColorStop(1, `rgba(${ar},${ag},${ab},0.23)`);
+  ctx.fillStyle = wellTint;
   for (const cell of c.cells) {
     ctx.fillRect(ox + pad + cell.x * s, oy + pad + cell.y * s, s + 0.3, s + 0.3);
   }
 
   // Top & left cast inner shadow walls
   const bevel = 2.2;
-  ctx.fillStyle = 'rgba(0,0,0,0.58)';
+  ctx.fillStyle = 'rgba(0,0,0,0.62)';
   for (const cell of c.cells) {
     const X = ox + pad + cell.x * s;
     const Y = oy + pad + cell.y * s;
@@ -955,27 +987,23 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
     if (!active.has(cellKey(cell.x - 1, cell.y))) ctx.fillRect(X, Y, bevel, s);
   }
 
-  // Iridescent 5-colour prismatic foil catch-light on bottom & right risers
-  const prismGrad = ctx.createLinearGradient(ox + 36, oy + 24, ox + stageW - 18, oy + stageH - 12);
-  prismGrad.addColorStop(0, 'rgba(168,210,224,0.38)');
-  prismGrad.addColorStop(0.18, 'rgba(134,216,168,0.74)');
-  prismGrad.addColorStop(0.38, 'rgba(168,210,224,0.95)');
-  prismGrad.addColorStop(0.56, 'rgba(178,150,232,0.98)');
-  prismGrad.addColorStop(0.76, 'rgba(224,86,60,0.90)');
-  prismGrad.addColorStop(0.92, 'rgba(232,163,61,0.95)');
-  prismGrad.addColorStop(1, 'rgba(168,210,224,0.68)');
+  // Signature monochrome anodized foil catch-light on bottom & right risers
+  const foilGrad = ctx.createLinearGradient(ox + 36, oy + 24, ox + stageW - 18, oy + stageH - 12);
+  foilGrad.addColorStop(0, `rgba(${ar},${ag},${ab},0.42)`);
+  foilGrad.addColorStop(0.55, `rgba(${ar},${ag},${ab},0.86)`);
+  foilGrad.addColorStop(1, `rgba(${ar},${ag},${ab},0.98)`);
 
   const prism = buildCreaturePrismEdges(c, s, pad);
   ctx.save();
   ctx.filter = 'blur(1.6px)';
-  ctx.fillStyle = prismGrad;
+  ctx.fillStyle = foilGrad;
   for (const r of prism.bounceRects) {
     ctx.globalAlpha = r.opacity;
     ctx.fillRect(ox + r.x, oy + r.y, r.w, r.h);
   }
   ctx.restore();
 
-  ctx.fillStyle = prismGrad;
+  ctx.fillStyle = foilGrad;
   for (const r of prism.foilRects) {
     ctx.fillRect(ox + r.x, oy + r.y, r.w, r.h);
   }
@@ -1000,26 +1028,13 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
     ctx.fillRect(X + s - 2, Y, 2, s);
   }
 
-  // Lower lid blind-debossed wordmark
-  const brandLayout = layoutPixelWord('MNEMOS LABS', 2.2, 1);
-  drawPixelWordCanvas(ctx, brandLayout, 37.2, 650.2, '#010101');
-  drawPixelWordCanvas(ctx, brandLayout, 38.8, 651.8, 'rgba(255,255,255,0.075)');
-  drawPixelWordCanvas(ctx, brandLayout, 38, 651, 'rgba(255,255,255,0.032)');
-
-  // Lower lid seal metadata
+  // Lower lid seal metadata (single crisp high-contrast line)
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(242,242,242,0.68)';
-  ctx.font = `400 10px ${monoFont}`;
-  ctx.fillText(`SEAL · SEED ${c.seedCode}`, W - 106, 636);
-  ctx.fillStyle = 'rgba(255,255,255,0.3)';
-  ctx.fillRect(W - 96, 641, 14, 0.85);
-  ctx.fillStyle = 'rgba(242,242,242,0.38)';
-  ctx.font = `400 9.4px ${monoFont}`;
-  const lidSub =
-    spec.sealedMemories > 0
-      ? `SEALED ${spec.sealedStr} · KEY BOUND`
-      : `SEALED ${spec.sealedStr} · FIRST LIGHT`;
-  ctx.fillText(lidSub, W - 106, 652);
+  ctx.fillStyle = 'rgba(242,242,242,0.72)';
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText(`SEED ${c.seedCode}`, W - 104, 646);
+  ctx.fillStyle = 'rgba(255,255,255,0.34)';
+  ctx.fillRect(W - 94, 653, 14, 1);
 
   // Wrapping 3×19 mosaic tamper seal (stops cleanly above recessed ticket)
   const sealCell = 8;
@@ -1078,29 +1093,17 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   ctx.fillStyle = 'rgba(21,22,24,0.14)';
   ctx.fillRect(tx + 98, ty + 16, 1.2, th - 32);
 
-  // Ticket metadata
+  // Ticket metadata (two legible letterpress lines)
   const mx = tx + 116;
+  const maxMetaW = tw - 134;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#141517';
-  ctx.font = `500 13.5px ${monoFont}`;
-  ctx.fillText(`REC · ${c.recordId.slice(0, 9)} · ${spec.unitStr}`, mx, ty + 16);
+  ctx.font = `500 20px ${monoFont}`;
+  ctx.fillText(`${spec.idLabel} · ${spec.handleDisplay.toUpperCase()}`, mx, ty + 23, maxMetaW);
 
-  ctx.fillStyle = 'rgba(20,21,23,0.65)';
-  ctx.font = `400 11px ${monoFont}`;
-  ctx.fillText(`${spec.idLabel} · ${spec.handleDisplay.toUpperCase()}`, mx, ty + 37);
-  ctx.fillText(
-    `UNIT ${spec.unitStr} · LOT ${spec.lotCode} · ${spec.sealedStr} SEALED`,
-    mx,
-    ty + 53,
-  );
-
-  ctx.fillStyle = 'rgba(20,21,23,0.45)';
-  ctx.font = `400 9.6px ${monoFont}`;
-  ctx.fillText(
-    `CONTOUR KEY · ${spec.verifyHost.toUpperCase()}`,
-    mx,
-    ty + 71,
-  );
+  ctx.fillStyle = 'rgba(20,21,23,0.76)';
+  ctx.font = `400 16px ${monoFont}`;
+  ctx.fillText(`UNIT ${spec.unitStr} · ${spec.sealedStr} SEALED`, mx, ty + 52, maxMetaW);
 }
 
 function paintTagToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletCardSpec): void {

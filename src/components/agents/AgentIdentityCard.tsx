@@ -478,25 +478,25 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
         <div className="poly-idcard__actions" role="group" aria-label="Identity card actions">
           <button
             type="button"
-            className="poly-idcard__pill"
-            aria-label="Download PNG"
+            className="poly-idcard__pill poly-agent-room__card-action"
+            aria-label="Save image (Download PNG)"
             onClick={handleDownloadPng}
           >
-            <Download size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>PNG</span>
+            <Download size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span>Save image</span>
           </button>
           <button
             type="button"
-            className="poly-idcard__pill"
-            aria-label="Save Contact (.vcf)"
+            className="poly-idcard__pill poly-agent-room__card-action"
+            aria-label="Add contact — Save Contact (.vcf)"
             onClick={handleSaveVCard}
           >
-            <UserPlus size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>Contact</span>
+            <UserPlus size={12} strokeWidth={1.75} aria-hidden="true" />
+            <span>Add contact</span>
           </button>
           <button
             type="button"
-            className="poly-idcard__pill"
+            className="poly-idcard__pill poly-agent-room__card-action"
             onClick={handleCopyId}
             data-copied={copied ? 'true' : 'false'}
             aria-live="polite"
@@ -508,7 +508,7 @@ export const AgentIdentityCard: React.FC<AgentIdentityCardProps> = ({
               </>
             ) : (
               <>
-                <Copy size={12} strokeWidth={1.8} aria-hidden="true" />
+                <Copy size={12} strokeWidth={1.75} aria-hidden="true" />
                 <span>Copy ID</span>
               </>
             )}
