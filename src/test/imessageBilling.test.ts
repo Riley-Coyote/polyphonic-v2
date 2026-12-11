@@ -23,8 +23,8 @@ describe("iMessage billing rules", () => {
   });
 
   it("grants annual plans the same monthly credit amount as monthly plans", () => {
-    expect(PRICE_CATALOG.starter_yearly.credits).toBe(120);
-    expect(PRICE_CATALOG.plus_yearly.credits).toBe(300);
+    expect(PRICE_CATALOG.starter_yearly.credits).toBe(300);
+    expect(PRICE_CATALOG.plus_yearly.credits).toBe(700);
     expect(PRICE_CATALOG.pro_yearly.credits).toBe(1800);
     expect(PRICE_CATALOG.plus_yearly.interval).toBe("year");
   });
