@@ -2189,7 +2189,7 @@
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::before,
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
   transform: scaleY(1);
-  opacity: 1;
+  opacity: 0.7;
 }
 
 :root[data-luca-shell] .poly-rail-resize[data-dragging="true"]::after {
