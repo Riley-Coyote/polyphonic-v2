@@ -1089,7 +1089,7 @@ export function BillingCheckoutAuditScreen({
                       Plus annual subscription
                     </span>
                     <span style={{ fontSize: 'var(--text-reading)', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: 'hsl(var(--mn-ink))' }}>
-                      $190.00
+                      $200.00
                     </span>
                   </div>
                   <div style={{ borderTop: '0.5px solid var(--luca-plate-rule)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>

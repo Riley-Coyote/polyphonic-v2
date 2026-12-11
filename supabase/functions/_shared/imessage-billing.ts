@@ -4,12 +4,12 @@ export const BILLING_MESSAGES_NUMBER = "+14158234581";
 export const PRICE_CATALOG = {
   line_pass_monthly: { kind: "plan", plan: "line_pass", credits: 0, interval: "month" },
   line_pass_yearly: { kind: "plan", plan: "line_pass", credits: 0, interval: "year" },
-  starter_monthly: { kind: "plan", plan: "starter", credits: 120, interval: "month" },
-  starter_yearly: { kind: "plan", plan: "starter", credits: 120, interval: "year" },
-  plus_monthly: { kind: "plan", plan: "plus", credits: 300, interval: "month" },
-  plus_yearly: { kind: "plan", plan: "plus", credits: 300, interval: "year" },
-  pro_monthly: { kind: "plan", plan: "pro", credits: 850, interval: "month" },
-  pro_yearly: { kind: "plan", plan: "pro", credits: 850, interval: "year" },
+  starter_monthly: { kind: "plan", plan: "starter", credits: 300, interval: "month" },
+  starter_yearly: { kind: "plan", plan: "starter", credits: 300, interval: "year" },
+  plus_monthly: { kind: "plan", plan: "plus", credits: 700, interval: "month" },
+  plus_yearly: { kind: "plan", plan: "plus", credits: 700, interval: "year" },
+  pro_monthly: { kind: "plan", plan: "pro", credits: 1800, interval: "month" },
+  pro_yearly: { kind: "plan", plan: "pro", credits: 1800, interval: "year" },
   topup_150: { kind: "topup", plan: null, credits: 150, interval: null },
   topup_500: { kind: "topup", plan: null, credits: 500, interval: null },
 } as const;

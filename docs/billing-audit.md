@@ -72,7 +72,7 @@
 9. Test email change confirmation, password recovery, device sign-out and other-session sign-out on disposable accounts. Do not delete a real account for testing.
 10. Repeat critical screens on mobile and with reduced motion; inspect new console errors.
 11. Once the owner funds the shared OpenRouter key, wait one minute and refresh Account. Open Chat with credits, send one Sonnet reply (1 credit) and one Opus reply (2 credits), reload and verify both replies remain and the ledger has one debit per reply. Failed replies must never charge. Until then the action remains unavailable.
-12. In the portal upgrade Plus to Pro: pay the prorated invoice and verify exactly 550 extra credits, including after webhook replay. Schedule a downgrade and cancellation: access remains through the paid period, with no early downgrade or unpaid refill.
+12. In the portal upgrade Plus to Pro: pay the prorated invoice and verify exactly 1,100 extra credits, including after webhook replay. Schedule a downgrade and cancellation: access remains through the paid period, with no early downgrade or unpaid refill.
 
 ## Implemented corrections and remaining limits
 

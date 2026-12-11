@@ -11,9 +11,9 @@ describe("billingAccount catalog and formatting", () => {
   it("matches the locked subscription tiers and top-up packs", () => {
     expect(BILLING_PLANS.map((p) => [p.id, p.monthlyPrice, p.yearlyPrice])).toEqual([
       ["line_pass", "$5/mo", "$49/yr"],
-      ["starter", "$9/mo", "$90/yr"],
-      ["plus", "$19/mo", "$190/yr"],
-      ["pro", "$49/mo", "$490/yr"],
+      ["starter", "$10/mo", "$100/yr"],
+      ["plus", "$20/mo", "$200/yr"],
+      ["pro", "$50/mo", "$500/yr"],
     ]);
     expect(TOPUP_PACKS).toEqual([
       { id: "topup_150", credits: 150, price: "$10" },
