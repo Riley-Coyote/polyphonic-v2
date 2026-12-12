@@ -25,6 +25,7 @@ export interface ComposerProps {
   /** Tooltip explaining `disabled` / a blocked send. */
   disabledReason?: string;
   placeholder?: string;
+  enterKeyHint?: React.TextareaHTMLAttributes<HTMLTextAreaElement>['enterKeyHint'];
   ariaLabel: string;
   /** aria-label for the send circle in its current state. */
   sendLabel: string;
@@ -98,6 +99,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
     disabled = false,
     disabledReason,
     placeholder,
+    enterKeyHint = 'send',
     ariaLabel,
     sendLabel,
     textareaRef,
@@ -177,7 +179,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           aria-activedescendant={ariaActiveDescendant}
           aria-expanded={ariaExpanded}
           placeholder={placeholder}
-          enterKeyHint="send"
+          enterKeyHint={enterKeyHint}
           autoCapitalize="sentences"
           autoCorrect="on"
           spellCheck={true}

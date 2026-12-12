@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Check, Copy, RotateCcw, SmilePlus } from 'lucide-react';
+import { Activity, AlertCircle, Check, Copy, RotateCcw, SmilePlus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
-import { useThreadStore } from '@/stores/threadStore';
+import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useArtifactStore } from '@/stores/artifactStore';
@@ -124,6 +124,8 @@ interface Props {
   inkAnswered?: boolean;
   /** Set only on the render where this message arrives live (see useMessageArrivals). */
   arrival?: ArrivalKind | null;
+  /** Retry sending a user message whose optimistic delivery failed. */
+  onRetryFailed?: (msg: Message) => void;
 }
 
 /**
@@ -137,7 +139,7 @@ interface Props {
  * Special branches (permission_request, agent_error, subagent_report) stay
  * in the parent — they're rare and don't need memoization.
  */
-function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arrival }: Props) {
+function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arrival, onRetryFailed }: Props) {
   const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
   const toggleMessageTapback = useThreadStore((s) => s.toggleMessageTapback);
   const selfUserId = useAuthStore((s) => s.user?.id ?? 'local-user');
@@ -336,6 +338,11 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
   });
 
   const isUserMsg = msg.role === 'user';
+  const isSendFailed = isUserMsg && msgMeta.send_failed === true;
+  const sendErrorText =
+    typeof msgMeta.send_error === 'string' && msgMeta.send_error.trim()
+      ? msgMeta.send_error.trim()
+      : null;
   const hasCornerTapback = isDesktopShell && isUserMsg && tapbackSummaries.length > 0;
 
   return (
@@ -345,15 +352,37 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
       data-ink-answered={inkAnswered ? '' : undefined}
       data-has-tapback={hasCornerTapback ? 'true' : undefined}
       data-tapback-open={tapbackOpen ? 'true' : undefined}
+      data-send-failed={isSendFailed ? 'true' : undefined}
       ref={arrivalRef(arrival)}
     >
       {!omitDesktopAssistantHead ? (
         <div className="msg-sidehead">
           {isDesktopShell && isUserMsg ? (
-            <TapbackQuickTrigger
-              open={tapbackOpen}
-              onToggle={toggleTapbackOpen}
-            />
+            <>
+              <button
+                type="button"
+                className="poly-user-action-btn"
+                data-confirmed={copied ? 'true' : undefined}
+                onClick={handleCopy}
+                title={copied ? 'Copied' : 'Copy message'}
+                aria-label={copied ? 'Copied message' : 'Copy message'}
+              >
+                <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+                  {copied ? (
+                    <Check size={13} strokeWidth={1.8} aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} strokeWidth={1.7} aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+              <TapbackQuickTrigger
+                open={tapbackOpen}
+                onToggle={toggleTapbackOpen}
+              />
+              <span className="sr-only" role="status" aria-live="polite">
+                {copied ? 'Copied to clipboard' : ''}
+              </span>
+            </>
           ) : null}
           {showTimestamps && (
             <div className="msg-time">
@@ -668,6 +697,25 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
           </div>
         )}
       </div>
+
+      {isSendFailed ? (
+        <div className="msg-send-failed" role="alert">
+          <AlertCircle size={12} strokeWidth={1.8} aria-hidden="true" />
+          <span className="msg-send-failed__label" title={sendErrorText ?? undefined}>
+            Not delivered{sendErrorText && sendErrorText.length <= 64 ? ` · ${sendErrorText}` : ''}
+          </span>
+          {onRetryFailed ? (
+            <button
+              type="button"
+              className="msg-send-failed__retry"
+              onClick={() => onRetryFailed(msg)}
+            >
+              <RotateCcw size={11} strokeWidth={1.8} aria-hidden="true" />
+              <span>Retry</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -681,6 +729,7 @@ const MessageItem = React.memo(
     prev.nextCreatedAt === next.nextCreatedAt &&
     prev.isLast === next.isLast &&
     prev.inkAnswered === next.inkAnswered &&
+    prev.onRetryFailed === next.onRetryFailed &&
     inkHeardEqual(prev.inkHeard ?? undefined, next.inkHeard ?? undefined),
 );
 export default MessageItem;

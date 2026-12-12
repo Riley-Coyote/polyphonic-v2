@@ -1811,7 +1811,9 @@
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .poly-mobile-tabbar,
   :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-launcher,
-  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-fab {
+  :root[data-luca-shell] .poly-shell[data-mobile="true"][data-keyboard-open="true"] .luca-guide-fab,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone) .luca-guide-launcher,
+  :root[data-luca-shell] .poly-shell[data-mobile="true"]:has(.groups-composer, .chat-view .input-zone) .luca-guide-fab {
     display: none !important;
   }
   :root[data-luca-shell] .poly-shell[data-mobile="true"] .poly-shell-row {

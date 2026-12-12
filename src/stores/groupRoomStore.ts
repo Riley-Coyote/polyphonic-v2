@@ -33,9 +33,17 @@ export interface GroupRoundtableState {
 }
 
 const DEFAULT_ROUNDTABLE_MAX_TURNS = 3;
+const GROUP_MESSAGE_PAGE_SIZE = 100;
 const ROUNDTABLE_PREFS_KEY = 'polyphonic:groupRoundtable:v1';
 const roundtableRunGeneration = new Map<string, number>();
 let groupReactFunctionUnavailable = false;
+
+function isNotFoundInvokeError(error: unknown): boolean {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (context instanceof Response && context.status === 404) return true;
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /\b404\b|not found/i.test(message);
+}
 
 function loadRoundtablePrefs(): Record<string, boolean> {
   try {
@@ -76,6 +84,8 @@ interface GroupRoomState {
   membersByRoom: Record<string, GroupRoomMember[]>;
   agentsByRoom: Record<string, GroupRoomAgent[]>;
   messagesByRoom: Record<string, GroupMessage[]>;
+  hasOlderByRoom: Record<string, boolean>;
+  loadingOlderRoomId: string | null;
   jobsByRoom: Record<string, GroupAgentJob[]>;
   memoryByRoom: Record<string, GroupMemoryCandidate[]>;
   roundtableByRoom: Record<string, GroupRoundtableState>;
@@ -84,8 +94,10 @@ interface GroupRoomState {
   creatingRoom: boolean;
   error: string | null;
   inviteUrl: string | null;
+  inviteUrlByRoom: Record<string, string | null>;
   loadRooms: (userId: string) => Promise<void>;
   loadRoom: (roomId: string) => Promise<GroupRoomBundle>;
+  loadOlderMessages: (roomId: string) => Promise<number>;
   subscribeRoom: (roomId: string) => () => void;
   createRoom: (title: string) => Promise<GroupRoom | null>;
   inviteRoom: (roomId: string, inviteeHandle?: string) => Promise<string | null>;
@@ -260,6 +272,8 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   membersByRoom: {},
   agentsByRoom: {},
   messagesByRoom: {},
+  hasOlderByRoom: {},
+  loadingOlderRoomId: null,
   jobsByRoom: {},
   memoryByRoom: {},
   roundtableByRoom: {},
@@ -268,6 +282,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   creatingRoom: false,
   error: null,
   inviteUrl: null,
+  inviteUrlByRoom: {},
 
   loadRooms: async (userId) => {
     set({ loadingRooms: true, error: null });
@@ -319,14 +334,22 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         db.from('group_rooms').select('*').eq('id', roomId).maybeSingle(),
         db.from('group_room_members').select('*').eq('room_id', roomId).order('joined_at', { ascending: true }),
         db.from('group_room_agents').select('*').eq('room_id', roomId).order('added_at', { ascending: true }),
-        db.from('group_messages').select('*').eq('room_id', roomId).order('created_at', { ascending: true }).limit(400),
-        db.from('group_agent_jobs').select('*').eq('room_id', roomId).order('created_at', { ascending: true }).limit(200),
+        db
+          .from('group_messages')
+          .select('*')
+          .eq('room_id', roomId)
+          .order('created_at', { ascending: false })
+          .limit(GROUP_MESSAGE_PAGE_SIZE + 1),
+        db.from('group_agent_jobs').select('*').eq('room_id', roomId).order('created_at', { ascending: false }).limit(120),
         db.from('group_memory_candidates').select('*').eq('room_id', roomId).order('created_at', { ascending: false }).limit(100),
       ]);
       for (const result of [roomRes, membersRes, agentsRes, messagesRes, jobsRes, memoryRes]) {
         if (result.error) throw result.error;
       }
-      const messages = await signMessageAttachments(((messagesRes.data ?? []) as GroupMessage[]).map(normalizeMessage));
+      const rawMessages = ((messagesRes.data ?? []) as GroupMessage[]).map(normalizeMessage);
+      const hasOlder = rawMessages.length > GROUP_MESSAGE_PAGE_SIZE;
+      const latestPage = (hasOlder ? rawMessages.slice(0, GROUP_MESSAGE_PAGE_SIZE) : rawMessages).reverse();
+      const messages = sortMessages(await signMessageAttachments(latestPage));
       const bundle: GroupRoomBundle = {
         room: (roomRes.data ?? null) as GroupRoom | null,
         members: (membersRes.data ?? []) as GroupRoomMember[],
@@ -345,6 +368,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           membersByRoom: { ...state.membersByRoom, [roomId]: bundle.members },
           agentsByRoom: { ...state.agentsByRoom, [roomId]: bundle.agents },
           messagesByRoom: { ...state.messagesByRoom, [roomId]: mergedMessages },
+          hasOlderByRoom: { ...state.hasOlderByRoom, [roomId]: hasOlder },
           jobsByRoom: { ...state.jobsByRoom, [roomId]: bundle.jobs },
           memoryByRoom: { ...state.memoryByRoom, [roomId]: bundle.memoryCandidates },
           roundtableByRoom: state.roundtableByRoom[roomId]
@@ -357,6 +381,45 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     } catch (error) {
       set({ error: setError(error), loadingRoomId: null });
       return { room: null, members: [], agents: [], messages: [], jobs: [], memoryCandidates: [] };
+    }
+  },
+
+  loadOlderMessages: async (roomId) => {
+    const state = get();
+    if (!roomId || state.loadingOlderRoomId === roomId || !state.hasOlderByRoom[roomId]) return 0;
+    const existing = state.messagesByRoom[roomId] ?? [];
+    const oldest = existing.find((m) => !isOptimisticMessage(m));
+    if (!oldest) return 0;
+
+    set({ loadingOlderRoomId: roomId, error: null });
+    try {
+      const { data, error } = await db
+        .from('group_messages')
+        .select('*')
+        .eq('room_id', roomId)
+        .lt('created_at', oldest.created_at)
+        .order('created_at', { ascending: false })
+        .limit(GROUP_MESSAGE_PAGE_SIZE + 1);
+      if (error) throw error;
+      const raw = ((data ?? []) as GroupMessage[]).map(normalizeMessage);
+      const hasOlder = raw.length > GROUP_MESSAGE_PAGE_SIZE;
+      const olderPage = (hasOlder ? raw.slice(0, GROUP_MESSAGE_PAGE_SIZE) : raw).reverse();
+      const signed = await signMessageAttachments(olderPage);
+      set((current) => ({
+        messagesByRoom: {
+          ...current.messagesByRoom,
+          [roomId]: sortMessages([...signed, ...(current.messagesByRoom[roomId] ?? [])]),
+        },
+        hasOlderByRoom: {
+          ...current.hasOlderByRoom,
+          [roomId]: hasOlder,
+        },
+        loadingOlderRoomId: null,
+      }));
+      return signed.length;
+    } catch (error) {
+      set({ error: setError(error), loadingOlderRoomId: null });
+      return 0;
     }
   },
 
@@ -441,7 +504,10 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       return null;
     }
     const url = typeof data?.invite_url === 'string' ? data.invite_url : null;
-    set({ inviteUrl: url });
+    set((state) => ({
+      inviteUrl: url,
+      inviteUrlByRoom: { ...state.inviteUrlByRoom, [roomId]: url },
+    }));
     return url;
   },
 
@@ -831,7 +897,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         body: { room_id: roomId, message_id: messageId, kind },
       });
       if (error) {
-        groupReactFunctionUnavailable = true;
+        if (isNotFoundInvokeError(error)) groupReactFunctionUnavailable = true;
         // Keep optimistic + local fallback quietly when function is not yet deployed.
         return;
       }
@@ -846,24 +912,48 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           },
         }));
       }
-    } catch {
-      groupReactFunctionUnavailable = true;
+    } catch (err) {
+      if (isNotFoundInvokeError(err)) groupReactFunctionUnavailable = true;
       // Keep local optimistic reaction seamlessly.
     }
   },
 
   deleteMessage: async (roomId, messageId) => {
-    const { error } = await supabase.functions.invoke('group-message-delete', {
+    const { data, error } = await supabase.functions.invoke('group-message-delete', {
       body: { room_id: roomId, message_id: messageId },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not delete message.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not delete message.') });
+      return;
+    }
+    const deleted = data?.message as GroupMessage | undefined;
+    if (deleted) {
+      set((state) => ({
+        messagesByRoom: {
+          ...state.messagesByRoom,
+          [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], deleted)),
+        },
+      }));
+    }
   },
 
   updateMember: async (roomId, action, input = {}) => {
-    const { error } = await supabase.functions.invoke('group-room-member-update', {
+    const { data, error } = await supabase.functions.invoke('group-room-member-update', {
       body: { room_id: roomId, action, ...input },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not update room membership.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not update room membership.') });
+      return;
+    }
+    const updatedMember = data?.member as GroupRoomMember | undefined;
+    if (updatedMember) {
+      set((state) => ({
+        membersByRoom: {
+          ...state.membersByRoom,
+          [roomId]: upsertById(state.membersByRoom[roomId] ?? [], updatedMember),
+        },
+      }));
+    }
   },
 
   createMemoryCandidate: async (roomId, messageId, content, visibility) => {

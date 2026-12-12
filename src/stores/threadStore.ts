@@ -85,6 +85,7 @@ interface ThreadState {
   createThread: (userId: string, agentId?: string, projectId?: string | null, options?: CreateThreadOptions) => Promise<string>;
   addMessage: (msg: Omit<Message, 'id' | 'created_at'> & Partial<Pick<Message, 'id' | 'created_at'>>) => void;
   patchMessage: (id: string, patch: Partial<Message>) => void;
+  removeMessage: (id: string) => void;
   toggleMessageTapback: (messageId: string, kind: TapbackKind, actorUserId: string, actorLabel?: string) => Promise<void>;
   setStreaming: (s: boolean) => void;
   setStreamingContent: (c: string) => void;
@@ -396,6 +397,12 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   patchMessage: (id, patch) => {
     set((s) => ({
       messages: s.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+    }));
+  },
+
+  removeMessage: (id) => {
+    set((s) => ({
+      messages: s.messages.filter((m) => m.id !== id),
     }));
   },
 

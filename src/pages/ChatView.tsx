@@ -130,6 +130,12 @@ import {
   type ReasoningEffort,
 } from '@/lib/chatRuntime';
 import { clearHighlightCache } from '@/components/rich/highlightCache';
+import {
+  chatDraftKey,
+  clearConversationDraft,
+  readConversationDraft,
+  writeConversationDraft,
+} from '@/lib/draftStore';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   getChatAttachmentAccept,
@@ -733,6 +739,7 @@ export default function ChatView() {
   const createThread = useThreadStore((s) => s.createThread);
   const addMessage = useThreadStore((s) => s.addMessage);
   const patchMessage = useThreadStore((s) => s.patchMessage);
+  const removeMessage = useThreadStore((s) => s.removeMessage);
   const setStreaming = useThreadStore((s) => s.setStreaming);
   const setStreamingContent = useThreadStore((s) => s.setStreamingContent);
   const setStreamingThinking = useThreadStore((s) => s.setStreamingThinking);
@@ -807,7 +814,13 @@ export default function ChatView() {
   const [landingHiddenHandoff] = useState(() => consumeLandingHiddenHandoffFlag());
   const [landingInitialPrompt] = useState(() => readLandingPrompt());
   const hiddenLandingPromptRef = useRef(landingHiddenHandoff ? landingInitialPrompt : '');
-  const [input, setInput] = useState(() => landingHiddenHandoff ? '' : landingInitialPrompt);
+  const activeDraftKey = chatDraftKey(threadId ?? null);
+  const [input, setInput] = useState(() => {
+    if (landingHiddenHandoff) return '';
+    if (landingInitialPrompt) return landingInitialPrompt;
+    return readConversationDraft(activeDraftKey);
+  });
+  const draftKeyRef = useRef(activeDraftKey);
   const [forgeBusyById, setForgeBusyById] = useState<Record<string, boolean>>({});
   const [forgeErrorById, setForgeErrorById] = useState<Record<string, string | null>>({});
   const [landingAutosend] = useState(() => consumeLandingAutosendFlag());
@@ -1311,6 +1324,7 @@ export default function ChatView() {
   // they scroll back to within `pinThreshold` of the bottom.
   const userPinnedRef = useRef(true);
   const [showScrollDown, setShowScrollDown] = useState(false);
+  const [unseenWhileScrolled, setUnseenWhileScrolled] = useState(0);
   const lastScrollAtRef = useRef(0);
 
   useEffect(() => {
@@ -1321,6 +1335,7 @@ export default function ChatView() {
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
       const pinned = distance < pinThreshold;
       userPinnedRef.current = pinned;
+      if (pinned) setUnseenWhileScrolled(0);
       setShowScrollDown(!pinned && (isStreaming || messages.length > 0));
     };
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -1331,6 +1346,7 @@ export default function ChatView() {
   // Set after each commit by the arrival check further down (layout effects run first).
   const liveArrivalRef = useRef(false);
   const ownArrivalRef = useRef(false);
+  const incomingArrivalCountRef = useRef(0);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -1338,9 +1354,20 @@ export default function ChatView() {
     if (ownArrivalRef.current) {
       userPinnedRef.current = true;
       setShowScrollDown(false);
+      setUnseenWhileScrolled(0);
     }
 
-    if (!userPinnedRef.current) return;
+    if (!userPinnedRef.current) {
+      if (incomingArrivalCountRef.current > 0) {
+        const delta = incomingArrivalCountRef.current;
+        incomingArrivalCountRef.current = 0;
+        setUnseenWhileScrolled((count) => count + delta);
+      } else if (isStreaming && streamingContent) {
+        setUnseenWhileScrolled((count) => Math.max(count, 1));
+      }
+      return;
+    }
+    incomingArrivalCountRef.current = 0;
 
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const isSendMoment = liveArrivalRef.current && !streamingContent && !streamingThinking;
@@ -1398,6 +1425,7 @@ export default function ChatView() {
     if (!el) return;
     userPinnedRef.current = true;
     setShowScrollDown(false);
+    setUnseenWhileScrolled(0);
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight, behavior: still ? 'instant' : 'smooth' });
@@ -1534,6 +1562,7 @@ export default function ChatView() {
       clearHighlightCache();
       userPinnedRef.current = true;
       setShowScrollDown(false);
+      setUnseenWhileScrolled(0);
       setCurrentThread(null);
       return;
     }
@@ -1543,6 +1572,7 @@ export default function ChatView() {
     // Reset scroll-pin so a new thread auto-scrolls to bottom.
     userPinnedRef.current = true;
     setShowScrollDown(false);
+    setUnseenWhileScrolled(0);
     setCurrentThread(threadId);
     loadMessages(threadId);
     loadArtifacts(threadId);
@@ -2413,6 +2443,7 @@ export default function ChatView() {
     const useOptimisticRow = !connectedRetryMessage && !hiddenHandoff && !skipUserInsert && !isFirstTurn && !!optimisticThreadId;
     const shouldClearComposer = !skipUserInsert && (hiddenHandoff || !options?.text || options.text === input);
     const clearComposer = () => {
+      clearConversationDraft(draftKeyRef.current);
       setInput('');
       setComposerCaret(0);
       setAttachedTokens([]);
@@ -2449,6 +2480,7 @@ export default function ChatView() {
         attachmentCount: pendingAttachments.length + (replayAttachments?.length ?? 0),
         startedAt: new Date().toISOString(),
       });
+      clearConversationDraft(draftKeyRef.current);
       setInput('');
       setComposerCaret(0);
       setAttachedTokens([]);
@@ -3373,6 +3405,39 @@ export default function ChatView() {
     setPaletteIndex(0);
   }, [currentThreadId, threadId]);
 
+  useEffect(() => {
+    if (alcoveOpen) return;
+    if (draftKeyRef.current !== activeDraftKey) {
+      draftKeyRef.current = activeDraftKey;
+      const restored = readConversationDraft(activeDraftKey);
+      setInput(restored);
+      setComposerCaret(restored.length);
+      requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.style.height = 'auto';
+          handleTextareaInput();
+        }
+      });
+      return;
+    }
+    if (landingAutosend && !threadId) return;
+    writeConversationDraft(activeDraftKey, input);
+  }, [activeDraftKey, alcoveOpen, input, landingAutosend, threadId]);
+
+  const handleRetryFailedMessage = useCallback(
+    (failedMsg: Message) => {
+      removeMessage(failedMsg.id);
+      const replay = Array.isArray(failedMsg.attachments) && failedMsg.attachments.length > 0
+        ? (failedMsg.attachments as PersistedAttachment[])
+        : undefined;
+      void sendMessageRef.current?.({
+        text: failedMsg.content,
+        attachments: replay,
+      });
+    },
+    [removeMessage],
+  );
+
   const mentionAgents = useMemo<ComposerMentionAgent[]>(() => {
     const roleById = new Map(agents.map((a) => [a.id, a.role]));
     const seenIds = new Set<string>();
@@ -3732,7 +3797,7 @@ export default function ChatView() {
         return;
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
       e.preventDefault();
       // Stop dictation cleanly when the message goes out so the next
       // recognition session starts fresh.
@@ -3750,12 +3815,22 @@ export default function ChatView() {
         }
         sendMessage();
       }
+      return;
     }
     if (e.key === 'Escape' && alcoveOpen) {
       e.preventDefault();
       closeObserverWell();
+      return;
     }
-    if (e.key === 'Escape' && dictationListening) stopDictation();
+    if (e.key === 'Escape' && dictationListening) {
+      e.preventDefault();
+      stopDictation();
+      return;
+    }
+    if (e.key === 'Escape' && composerStreaming) {
+      e.preventDefault();
+      void stopStreaming();
+    }
   };
 
   const threadTitle = useMemo(() => {
@@ -3829,14 +3904,41 @@ export default function ChatView() {
   useLayoutEffect(() => {
     liveArrivalRef.current = arrivals.size > 0;
     let hasOwn = false;
+    let incomingCount = 0;
     for (const kind of arrivals.values()) {
       if (kind === 'own') {
         hasOwn = true;
-        break;
+      } else {
+        incomingCount += 1;
       }
     }
     ownArrivalRef.current = hasOwn;
+    if (incomingCount > 0) {
+      incomingArrivalCountRef.current += incomingCount;
+    }
   });
+
+  const messageDayGroups = useMemo(() => {
+    const groups: Array<{
+      key: string;
+      label: string | null;
+      entries: Array<{ msg: Message; index: number }>;
+    }> = [];
+    messages.forEach((msg, index) => {
+      const dayKey = formatChatDayKey(msg.created_at) || 'undated';
+      const prev = groups[groups.length - 1];
+      if (prev && prev.key === dayKey) {
+        prev.entries.push({ msg, index });
+      } else {
+        groups.push({
+          key: dayKey,
+          label: dayKey === 'undated' ? null : formatChatDayLabel(msg.created_at),
+          entries: [{ msg, index }],
+        });
+      }
+    });
+    return groups;
+  }, [messages]);
   const isFirstTurnHandoff = !!displayFirstTurnHandoff && messages.length === 0 && !isStreaming;
   const landingHandoffPending = landingThreadEnter && messages.length === 0 && !isStreaming;
   const isEmpty = !threadId && messages.length === 0 && !isStreaming && !displayFirstTurnHandoff && !landingHandoffPending;
@@ -4371,6 +4473,7 @@ export default function ChatView() {
               ariaLabel={alcoveOpen ? 'Ask Observer' : isDesktopShell ? 'Start a new conversation' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
               sendLabel={composerSendLabel}
               placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : isDesktopShell ? (classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : 'What’s on your mind?') : dynamicPlaceholder}
+              enterKeyHint={isMobile ? 'enter' : 'send'}
               textareaRef={textareaRef}
               onKeyDown={handleKeyDown}
               onPaste={handleComposerPaste}
@@ -4603,6 +4706,9 @@ export default function ChatView() {
       <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto chat-scroll-area"
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation messages"
         data-luca-timeline-viewport={showDesktopThreadChrome ? '' : undefined}
         style={{
           opacity: alcoveOpen ? 0.35 : 1,
@@ -4669,24 +4775,28 @@ export default function ChatView() {
           )}
 
 
-          {/* Message list — while a streaming bubble is settling, hide the freshly-persisted
-              assistant message that mirrors it, to avoid a duplicate flash. */}
-          {messages.map((msg, i) => {
-            // Hide a fresh persisted assistant message while the streaming
-            // bubble is still mounted. The canonical row can land before
-            // the typewriter clears, and its position may race with other
-            // local rows, so content/local-stub matching closes that gap.
-            const shouldHideStreamingMirror =
-              shouldHideStreamingMirrorMessage({
-                message: msg,
-                isLast: i === messages.length - 1,
-                isStreaming,
-                lingeringStream,
-                activeStreamNorm,
-                activeMessageAgent,
-                completedStreamMessageId: completedStreamMessageIdRef.current,
-              });
-            if (shouldHideStreamingMirror) return null;
+          {/* Message list — grouped by day so sticky date headers push off cleanly,
+              while hiding any freshly-persisted mirror of a settling stream. */}
+          {messageDayGroups.map((group) => {
+            const visibleEntries = group.entries.filter(({ msg, index: i }) => !shouldHideStreamingMirrorMessage({
+              message: msg,
+              isLast: i === messages.length - 1,
+              isStreaming,
+              lingeringStream,
+              activeStreamNorm,
+              activeMessageAgent,
+              completedStreamMessageId: completedStreamMessageIdRef.current,
+            }));
+            if (visibleEntries.length === 0) return null;
+            return (
+              <div key={group.key} className="chat-day-section">
+                {showDesktopThreadChrome && group.label ? (
+                  <StickyDayDivider
+                    label={group.label}
+                    scrollRootRef={scrollRef}
+                  />
+                ) : null}
+                {visibleEntries.map(({ msg, index: i }) => {
 
             const forgeProposal = getForgeProposalMetadata(msg);
             if (forgeProposal) {
@@ -4910,26 +5020,20 @@ export default function ChatView() {
             // subscribes to its own row in the store. The parent's per-token
             // streamingContent updates do not re-render existing items.
             const next = messages[i + 1];
-            const prevDayKey = i > 0 ? formatChatDayKey(messages[i - 1]?.created_at) : null;
-            const curDayKey = formatChatDayKey(msg.created_at);
-            const showDayDivider = showDesktopThreadChrome && Boolean(curDayKey) && curDayKey !== prevDayKey;
             return (
-              <React.Fragment key={msg.id}>
-                {showDayDivider ? (
-                  <StickyDayDivider
-                    label={formatChatDayLabel(msg.created_at)}
-                    scrollRootRef={scrollRef}
-                  />
-                ) : null}
-                <MessageItem
-                  messageId={msg.id}
-                  arrival={arrivals.get(msg.id) ?? null}
-                  nextCreatedAt={next ? next.created_at : null}
-                  isLast={i === messages.length - 1}
-                  inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
-                  inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
-                />
-              </React.Fragment>
+              <MessageItem
+                key={msg.id}
+                messageId={msg.id}
+                arrival={arrivals.get(msg.id) ?? null}
+                nextCreatedAt={next ? next.created_at : null}
+                isLast={i === messages.length - 1}
+                inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
+                inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
+                onRetryFailed={handleRetryFailedMessage}
+              />
+            );
+                })}
+              </div>
             );
           })}
 
@@ -5117,9 +5221,15 @@ export default function ChatView() {
         <button
           type="button"
           className="scroll-to-bottom-pill"
+          data-has-count={unseenWhileScrolled > 0 ? 'true' : undefined}
           onClick={scrollToBottom}
-          aria-label="Scroll to latest"
+          aria-label={unseenWhileScrolled > 0 ? `Scroll to latest (${unseenWhileScrolled} new)` : 'Scroll to latest'}
         >
+          {unseenWhileScrolled > 0 ? (
+            <span className="scroll-to-bottom-pill__count">
+              {unseenWhileScrolled > 99 ? '99+' : unseenWhileScrolled}
+            </span>
+          ) : null}
           <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 6l4 4 4-4" />
           </svg>
@@ -5162,6 +5272,7 @@ export default function ChatView() {
           ariaLabel={alcoveOpen ? 'Ask Observer' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
           sendLabel={composerSendLabel}
           placeholder={alcoveOpen ? (modelKeyMissing ? 'Add a model key to ask Observer…' : 'Ask the Observer...') : modelKeyMissing ? 'Add a model key to continue…' : ensembleActive ? 'Message Luca (ensemble)\u2026' : dynamicPlaceholder}
+          enterKeyHint={isMobile ? 'enter' : 'send'}
           textareaRef={textareaRef}
           onKeyDown={handleKeyDown}
           onPaste={handleComposerPaste}

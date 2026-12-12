@@ -1107,6 +1107,111 @@
   gap: 8px !important;
 }
 
+:root[data-luca-shell] .poly-shell .msg-row--user[data-send-failed="true"] {
+  flex-wrap: wrap !important;
+}
+
+:root[data-luca-shell] .poly-shell .msg-row--user[data-send-failed="true"] .msg-body {
+  box-shadow: inset 0 0 0 1px hsl(var(--destructive) / 0.48) !important;
+}
+
+:root[data-luca-shell] .poly-shell .msg-send-failed {
+  flex: 0 0 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta, 0.75rem);
+  color: hsl(var(--destructive));
+}
+
+:root[data-luca-shell] .poly-shell .msg-send-failed__label {
+  max-width: min(36ch, 65vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-luca-shell] .poly-shell .msg-send-failed__retry {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 0.5px solid hsl(var(--destructive) / 0.38);
+  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta, 0.75rem);
+  font-weight: var(--w-medium, 500);
+  cursor: pointer;
+  transition: background-color 140ms var(--motion-ease-give), border-color 140ms var(--motion-ease-give);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell .msg-send-failed__retry:hover {
+    background: hsl(var(--destructive) / 0.18);
+    border-color: hsl(var(--destructive) / 0.6);
+  }
+}
+
+:root[data-luca-shell] .poly-shell .msg-send-failed__retry:focus-visible {
+  outline: 1.5px solid hsl(var(--destructive) / 0.65);
+  outline-offset: 2px;
+}
+
+/* Hover-revealed Copy button beside user bubbles (matches .poly-tapback-trigger) */
+:root[data-luca-shell] .poly-shell .poly-user-action-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--motion-duration-leave, 150ms) var(--motion-ease-give),
+    background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give),
+    color var(--motion-duration-leave, 150ms) var(--motion-ease-give),
+    scale var(--motion-duration-press, 640ms) var(--motion-ease-press);
+}
+
+:root[data-luca-shell] .poly-shell .msg-row--user:hover .poly-user-action-btn,
+:root[data-luca-shell] .poly-shell .msg-row--user:focus-within .poly-user-action-btn,
+:root[data-luca-shell] .poly-shell .poly-user-action-btn[data-confirmed="true"] {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell .poly-user-action-btn:hover {
+    background: hsl(var(--mn-ink) / 0.08);
+    color: hsl(var(--mn-ink));
+  }
+}
+
+:root[data-luca-shell] .poly-shell .poly-user-action-btn[data-confirmed="true"] {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .poly-user-action-btn:active {
+  scale: var(--press-scale-icon, 0.94);
+  transition-duration: 0s, 0s, 0s, var(--motion-duration-give, 90ms);
+}
+
+:root[data-luca-shell] .poly-shell .poly-user-action-btn:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 2px;
+}
+
 :root[data-luca-shell] .poly-shell .msg-row--user .msg-sidehead {
   display: flex !important;
   flex-direction: row !important;
@@ -1161,6 +1266,10 @@
 :root[data-luca-shell] .poly-shell .msg-row--user .msg-body p:last-child { margin-bottom: 0; }
 
 /* ── Day Divider: BARE TEXT at rest, frosted pill strictly when [data-stuck] ─ */
+:root[data-luca-shell] .chat-day-section {
+  position: relative;
+}
+
 :root[data-luca-shell] .poly-day-sentinel {
   height: 1px;
   width: 100%;
@@ -1169,12 +1278,26 @@
 }
 
 :root[data-luca-shell] .poly-day-pill-wrap {
-  position: static;
-  z-index: 1;
+  position: sticky;
+  top: 10px;
+  z-index: 6;
   display: flex;
   justify-content: center;
   margin: 4px 0 8px;
   pointer-events: none;
+}
+
+/* When Luca's floating companion orb occupies top-center, tuck the stuck date
+   pill cleanly against the reading column's left edge so they never collide. */
+:root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock) .poly-day-pill-wrap[data-day-stuck="true"] {
+  justify-content: flex-start;
+}
+
+:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-day-pill-wrap[data-day-stuck="true"] .poly-day-pill {
+  max-width: calc(50% - 38px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 :root[data-luca-shell] .poly-day-pill,
@@ -1217,6 +1340,23 @@
   z-index: 15;
   transform-origin: center;
   animation: polyScrollPillEnter 220ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both !important;
+}
+
+:root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill[data-has-count="true"],
+:root[data-luca-shell] .poly-shell .scroll-to-bottom-pill[data-has-count="true"] {
+  width: auto !important;
+  min-width: 32px;
+  padding: 0 10px 0 11px;
+  gap: 5px;
+  color: hsl(var(--mn-ink)) !important;
+}
+
+:root[data-luca-shell] .poly-shell .scroll-to-bottom-pill__count {
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: var(--w-medium, 500);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill {
