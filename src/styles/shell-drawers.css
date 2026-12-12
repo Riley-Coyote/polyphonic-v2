@@ -75,7 +75,7 @@
 }
 
 :root[data-luca-shell].dark .drawer.drawer--docked-right {
-  border-left: 0.5px solid hsl(var(--mn-ink) / 0.06) !important;
+  border-left: none !important;
 }
 
 :root[data-luca-shell]:not(.dark) .drawer.drawer--docked-right {
