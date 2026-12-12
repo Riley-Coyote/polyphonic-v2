@@ -328,6 +328,7 @@
 }
 
 :root[data-luca-shell] .poly-shell .groups-message {
+  position: relative;
   width: min(var(--mn-timeline-measure, 48rem), 100%);
   display: flex;
   flex-direction: column;
@@ -336,6 +337,66 @@
   padding: 2px 0 !important;
   background: transparent !important;
   border: none !important;
+  overflow: visible;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-tapback-open="true"] {
+  z-index: 30;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-tapback-open="true"] > .groups-message__meta {
+  opacity: 0;
+  transition: opacity 120ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* Tighter vertical cadence for consecutive messages from the same sender */
+:root[data-luca-shell] .poly-shell .groups-message[data-grouped="true"] {
+  margin-top: -12px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message__bubble-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  width: 100%;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message__bubble-row--self {
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-system="true"] .groups-message__bubble-row {
+  justify-content: center;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-system="true"] .poly-tapback-host {
+  width: auto;
+  align-items: center;
+}
+
+/* Subtle iMessage delivery receipt under latest sent bubble */
+:root[data-luca-shell] .poly-shell .groups-delivery-status {
+  margin-top: 2px;
+  padding-right: 4px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: var(--w-medium);
+  letter-spacing: 0;
+  color: hsl(var(--mn-ink-faint));
+  animation: polyDeliveryFadeIn 220ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes polyDeliveryFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 /* Bottom-anchor short rooms safely (margin-top: auto collapses to 0 once the
@@ -495,9 +556,14 @@
 :root[data-luca-shell] .poly-shell .groups-message[data-self="true"] .groups-message__body {
   background: hsl(var(--mn-ink) / 0.068) !important;
   padding: 9px 15px !important;
-  border-radius: 18px 18px 6px 18px !important;
+  border-radius: 18px 18px 15px 18px !important;
   color: hsl(var(--mn-ink)) !important;
   max-width: min(100%, calc(var(--mn-reading-measure, 37rem) * 0.84));
+  transition: border-radius 180ms var(--motion-ease-standard, cubic-bezier(0.25, 1, 0.5, 1));
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-self="true"][data-streak-end="true"] .groups-message__body {
+  border-radius: 18px 18px 6px 18px !important;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-shell .groups-message[data-self="true"] .groups-message__body {
@@ -564,8 +630,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
-  padding: 0 8px;
+  height: 22px;
+  padding: 0 7px;
   border: none !important;
   border-radius: var(--r-chip);
   background: transparent;
@@ -586,14 +652,14 @@
   }
 }
 
-/* ── Active agent job pill inside transcript ─────────────────────────────── */
+/* ── Active agent typing bubble inside transcript (iMessage cloud feel) ─── */
 :root[data-luca-shell] .poly-shell .groups-job-card {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   border: none;
-  border-radius: var(--r-pill);
-  padding: 6px 12px;
+  border-radius: 18px 18px 18px 6px;
+  padding: 8px 13px;
   margin-top: 6px;
   background: hsl(var(--mn-raised));
   color: hsl(var(--mn-ink-muted));
@@ -1661,6 +1727,7 @@
     transform: none !important;
   }
   :root[data-luca-shell] .poly-shell .groups-message[data-arrive],
+  :root[data-luca-shell] .poly-shell .groups-delivery-status,
   :root[data-luca-shell] .poly-shell .groups-job-card,
   :root[data-luca-shell] .poly-shell .groups-job-dots > span,
   :root[data-luca-shell] .poly-shell .groups-scroll-bottom,

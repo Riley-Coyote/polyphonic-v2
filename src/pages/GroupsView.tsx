@@ -29,6 +29,7 @@ import {
   RotateCcw,
   Send,
   Shield,
+  SmilePlus,
   Sparkles,
   Trash2,
   Users,
@@ -90,6 +91,18 @@ import {
   type GroupRoomMember,
 } from '@/lib/groupRooms';
 import { CHAT_MODEL_OPTIONS, getChatModelLabel } from '@/lib/chatRuntime';
+import {
+  getSelfTapbackKind,
+  resolveMessageTapbacks,
+  summarizeTapbacks,
+  type TapbackKind,
+} from '@/lib/tapbacks';
+import {
+  TapbackBadges,
+  TapbackPicker,
+  TapbackQuickTrigger,
+  useTapbackGestures,
+} from '@/components/messages/TapbackControls';
 
 type RightPanel = 'members' | 'agents' | 'memory' | 'settings';
 
@@ -205,6 +218,7 @@ export default function GroupsView() {
     sendMessage,
     setRoundtableEnabled,
     pauseRoundtable,
+    toggleTapback,
     deleteMessage,
     updateMember,
     createMemoryCandidate,
@@ -240,6 +254,7 @@ export default function GroupsView() {
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const [showScrollDown, setShowScrollDown] = useState(false);
+  const [openTapbackMessageId, setOpenTapbackMessageId] = useState<string | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const userPinnedRef = useRef(true);
   const lastScrolledRoomRef = useRef<string | undefined>(undefined);
@@ -311,6 +326,7 @@ export default function GroupsView() {
     setComposerCaret(0);
     setComposerMultiline(false);
     setDraggingFiles(false);
+    setOpenTapbackMessageId(null);
     dragDepthRef.current = 0;
     uploadBatchIdRef.current = crypto.randomUUID();
   }, [roomId]);
@@ -1403,25 +1419,72 @@ export default function GroupsView() {
                     )}
                   </div>
                 )}
-                {messages.map((message) => {
-                  const rowKey = getGroupMessageReactKey(message);
-                  return (
-                    <MessageRow
-                      key={rowKey}
-                      rowKey={rowKey}
-                      message={message}
-                      arrival={groupArrivals.get(message.id) ?? null}
-                      isDesktopShell={isDesktopShell}
-                      selfUserId={user?.id ?? ''}
-                      membersByUser={membersByUser}
-                      agentsByOwnerAndId={agentsByOwnerAndId}
-                      jobs={jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id))}
-                      canDelete={message.sender_user_id === user?.id || isManager}
-                      onDelete={() => roomId && void deleteMessage(roomId, message.id)}
-                      onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
-                    />
-                  );
-                })}
+                {(() => {
+                  const lastVisible = [...messages].reverse().find((m) => m.state === 'visible' && m.role !== 'system');
+                  const lastOwnVisibleId = lastVisible && (lastVisible.id.startsWith('optimistic:') || (user?.id && lastVisible.sender_user_id === user.id))
+                    ? lastVisible.id
+                    : null;
+                  const selfDisplayLabel = selfMember ? groupMemberDisplayName(selfMember) : 'You';
+                  const sameSenderWithinStreak = (a: GroupMessage | undefined, b: GroupMessage | undefined): boolean => {
+                    if (!a || !b) return false;
+                    if (a.state !== 'visible' || b.state !== 'visible') return false;
+                    if (a.role === 'system' || b.role === 'system' || a.role !== b.role) return false;
+                    const dt = Math.abs(new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+                    if (Number.isFinite(dt) && dt > 180_000) return false;
+                    if (a.role === 'user') {
+                      const aSelf = a.id.startsWith('optimistic:') || (Boolean(user?.id) && a.sender_user_id === user?.id);
+                      const bSelf = b.id.startsWith('optimistic:') || (Boolean(user?.id) && b.sender_user_id === user?.id);
+                      if (aSelf && bSelf) return true;
+                      return Boolean(a.sender_user_id && a.sender_user_id === b.sender_user_id);
+                    }
+                    return (
+                      a.sender_agent_owner_user_id === b.sender_agent_owner_user_id &&
+                      a.sender_agent_id === b.sender_agent_id
+                    );
+                  };
+
+                  return messages.map((message, index) => {
+                    const rowKey = getGroupMessageReactKey(message);
+                    const prev = messages[index - 1];
+                    const next = messages[index + 1];
+                    const prevJobs = prev ? jobs.filter((job) => shouldShowGroupJobUnderMessage(job, prev.id)) : EMPTY_JOBS;
+                    const rowJobs = jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id));
+                    const isGroupedWithPrev = prevJobs.length === 0 && sameSenderWithinStreak(prev, message);
+                    const isStreakEnd = rowJobs.length > 0 || !sameSenderWithinStreak(message, next);
+                    const isLatestOwn = lastOwnVisibleId === message.id;
+
+                    return (
+                      <MessageRow
+                        key={rowKey}
+                        rowKey={rowKey}
+                        message={message}
+                        arrival={groupArrivals.get(message.id) ?? null}
+                        isDesktopShell={isDesktopShell}
+                        selfUserId={user?.id ?? ''}
+                        membersByUser={membersByUser}
+                        agentsByOwnerAndId={agentsByOwnerAndId}
+                        jobs={rowJobs}
+                        isGroupedWithPrev={isGroupedWithPrev}
+                        isStreakEnd={isStreakEnd}
+                        isLatestOwn={isLatestOwn}
+                        tapbackOpen={openTapbackMessageId === message.id}
+                        onToggleTapbackPicker={() =>
+                          setOpenTapbackMessageId((cur) => (cur === message.id ? null : message.id))
+                        }
+                        onCloseTapbackPicker={() =>
+                          setOpenTapbackMessageId((cur) => (cur === message.id ? null : cur))
+                        }
+                        onReact={(kind) => {
+                          if (!roomId || !user?.id) return;
+                          void toggleTapback?.(roomId, message.id, kind, user.id, selfDisplayLabel);
+                        }}
+                        canDelete={message.sender_user_id === user?.id || isManager}
+                        onDelete={() => roomId && void deleteMessage(roomId, message.id)}
+                        onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
+                      />
+                    );
+                  });
+                })()}
               </div>
             )}
 
@@ -1798,6 +1861,13 @@ function MessageRow({
   membersByUser,
   agentsByOwnerAndId,
   jobs,
+  isGroupedWithPrev,
+  isStreakEnd,
+  isLatestOwn,
+  tapbackOpen,
+  onToggleTapbackPicker,
+  onCloseTapbackPicker,
+  onReact,
   canDelete,
   onDelete,
   onRemember,
@@ -1810,6 +1880,13 @@ function MessageRow({
   membersByUser: Map<string, GroupRoomMember>;
   agentsByOwnerAndId: Map<string, GroupRoomAgent>;
   jobs: GroupAgentJob[];
+  isGroupedWithPrev: boolean;
+  isStreakEnd: boolean;
+  isLatestOwn: boolean;
+  tapbackOpen: boolean;
+  onToggleTapbackPicker: () => void;
+  onCloseTapbackPicker: () => void;
+  onReact: (kind: TapbackKind) => void;
   canDelete: boolean;
   onDelete: () => void;
   onRemember: (visibility: 'private' | 'room') => void;
@@ -1821,9 +1898,30 @@ function MessageRow({
   const label = getMessageLabel(message, membersByUser, agentsByOwnerAndId);
   const isAssistant = message.role === 'assistant';
   const isSystem = message.role === 'system';
+  const canTapback = !isSystem && !isOptimistic && message.state === 'visible';
   const senderAgent = isAssistant
     ? agentsByOwnerAndId.get(`${message.sender_agent_owner_user_id}:${message.sender_agent_id}`)
     : undefined;
+
+  const tapbacks = useMemo(
+    () => resolveMessageTapbacks(message.id, message.metadata),
+    [message.id, message.metadata],
+  );
+  const tapbackSummaries = useMemo(
+    () => summarizeTapbacks(tapbacks, selfUserId),
+    [tapbacks, selfUserId],
+  );
+  const selfTapbackKind = useMemo(
+    () => getSelfTapbackKind(tapbacks, selfUserId),
+    [tapbacks, selfUserId],
+  );
+  const hasCornerTapback = isSelf && tapbackSummaries.length > 0;
+
+  const gestureHandlers = useTapbackGestures({
+    enabled: canTapback,
+    enableDoubleClick: true,
+    onOpen: onToggleTapbackPicker,
+  });
 
   const handleCopyMessage = useCallback(() => {
     if (!message.content) return;
@@ -1848,38 +1946,103 @@ function MessageRow({
       data-self={isSelf ? 'true' : undefined}
       data-system={isSystem ? 'true' : undefined}
       data-optimistic={isOptimistic ? 'true' : undefined}
+      data-grouped={isGroupedWithPrev ? 'true' : undefined}
+      data-streak-end={isStreakEnd ? 'true' : undefined}
+      data-tapback-open={tapbackOpen ? 'true' : undefined}
     >
-      <div className="groups-message__meta">
-        {isDesktopShell && !isSelf && !isSystem && (
-          <span
-            className="groups-author-dot"
-            data-kind={isAssistant ? 'agent' : 'member'}
-            data-color={senderAgent?.avatar_color || 'neutral'}
-            aria-hidden="true"
+      {!isGroupedWithPrev && (
+        <div className="groups-message__meta">
+          {isDesktopShell && !isSelf && !isSystem && (
+            <span
+              className="groups-author-dot"
+              data-kind={isAssistant ? 'agent' : 'member'}
+              data-color={senderAgent?.avatar_color || 'neutral'}
+              aria-hidden="true"
+            />
+          )}
+          <span>{label}</span>
+          <time>{formatTime(message.created_at)}</time>
+        </div>
+      )}
+      <div
+        className={`groups-message__bubble-row${isSelf ? ' groups-message__bubble-row--self' : ''}`}
+      >
+        {isSelf && canTapback && (
+          <TapbackQuickTrigger
+            open={tapbackOpen}
+            onToggle={onToggleTapbackPicker}
+            className="groups-tapback-side-trigger"
           />
         )}
-        <span>{label}</span>
-        <time>{formatTime(message.created_at)}</time>
-      </div>
-      <div className="groups-message__body" data-assistant={isAssistant ? 'true' : undefined}>
-        {message.state === 'deleted' ? <em>Message deleted</em> : message.content}
-        {message.attachments.length > 0 && (
-          <div className="groups-attachments">
-            {message.attachments.map((attachment, index) => isCanonicalAttachment(attachment)
-              ? <DurableAttachment key={attachment.id} initial={attachment} />
-              : (
-                <a key={`${attachment.path}-${index}`} href={attachment.signedUrl || '#'} target="_blank" rel="noreferrer">
-                  <Paperclip size={12} /> {attachment.name}
-                </a>
-              ))}
+        <div
+          className={`poly-tapback-host ${isSelf ? 'poly-tapback-host--self' : 'poly-tapback-host--other'}${hasCornerTapback ? ' poly-tapback-host--has-corner' : ''}`}
+        >
+          <TapbackPicker
+            open={tapbackOpen}
+            align={isSelf ? 'right' : 'left'}
+            selectedKind={selfTapbackKind}
+            onSelect={onReact}
+            onClose={onCloseTapbackPicker}
+          />
+          {hasCornerTapback && (
+            <TapbackBadges
+              summaries={tapbackSummaries}
+              placement="corner"
+              align="right"
+              onToggleKind={onReact}
+            />
+          )}
+          <div
+            className="groups-message__body"
+            data-assistant={isAssistant ? 'true' : undefined}
+            {...gestureHandlers}
+          >
+            {message.state === 'deleted' ? <em>Message deleted</em> : message.content}
+            {message.attachments.length > 0 && (
+              <div className="groups-attachments">
+                {message.attachments.map((attachment, index) => isCanonicalAttachment(attachment)
+                  ? <DurableAttachment key={attachment.id} initial={attachment} />
+                  : (
+                    <a key={`${attachment.path}-${index}`} href={attachment.signedUrl || '#'} target="_blank" rel="noreferrer">
+                      <Paperclip size={12} /> {attachment.name}
+                    </a>
+                  ))}
+              </div>
+            )}
           </div>
-        )}
+          {!isSelf && tapbackSummaries.length > 0 && (
+            <TapbackBadges
+              summaries={tapbackSummaries}
+              placement="inline"
+              align="left"
+              onToggleKind={onReact}
+              onOpenPicker={canTapback ? onToggleTapbackPicker : undefined}
+            />
+          )}
+        </div>
       </div>
+      {isSelf && isLatestOwn && (
+        <div
+          className="groups-delivery-status"
+          data-state={isOptimistic ? 'sending' : 'delivered'}
+          aria-live="polite"
+        >
+          {isOptimistic ? 'Sending…' : 'Delivered'}
+        </div>
+      )}
       {jobs.map((job) => (
         <JobCard key={job.id} job={job} agentsByOwnerAndId={agentsByOwnerAndId} />
       ))}
-      {!isSystem && !isOptimistic && message.state === 'visible' && (
-        <div className="groups-message__actions" data-active={copied || savedScope ? 'true' : undefined}>
+      {canTapback && (
+        <div className="groups-message__actions" data-active={copied || savedScope || tapbackOpen ? 'true' : undefined}>
+          <button
+            type="button"
+            onClick={onToggleTapbackPicker}
+            data-confirmed={selfTapbackKind ? 'true' : undefined}
+          >
+            <SmilePlus size={12} aria-hidden="true" />
+            <span>React</span>
+          </button>
           {message.content ? (
             <button type="button" onClick={handleCopyMessage} data-confirmed={copied ? 'true' : undefined}>
               <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>

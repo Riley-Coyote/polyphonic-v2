@@ -61,6 +61,7 @@ const groupStore = {
   requestAgent: vi.fn(),
   setRoundtableEnabled: vi.fn(),
   pauseRoundtable: vi.fn(),
+  toggleTapback: vi.fn(),
   deleteMessage: vi.fn(),
   updateMember: vi.fn(),
   createMemoryCandidate: vi.fn(),

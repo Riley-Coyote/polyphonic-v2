@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Check, Copy, RotateCcw } from 'lucide-react';
+import { Activity, Check, Copy, RotateCcw, SmilePlus } from 'lucide-react';
+import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
@@ -21,6 +22,18 @@ import { AgentFace } from '@/components/shell/AgentFace';
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import { arrivalRef, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
+import {
+  getSelfTapbackKind,
+  resolveMessageTapbacks,
+  summarizeTapbacks,
+  type TapbackKind,
+} from '@/lib/tapbacks';
+import {
+  TapbackBadges,
+  TapbackPicker,
+  TapbackQuickTrigger,
+  useTapbackGestures,
+} from '@/components/messages/TapbackControls';
 import {
   canReplayLivingInk,
   inkHeardEqual,
@@ -126,6 +139,8 @@ interface Props {
  */
 function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arrival }: Props) {
   const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
+  const toggleMessageTapback = useThreadStore((s) => s.toggleMessageTapback);
+  const selfUserId = useAuthStore((s) => s.user?.id ?? 'local-user');
   const showThinking = useSettingsStore((s) => s.show_thinking);
   const showTimestamps = useSettingsStore((s) => s.show_timestamps);
   const agents = useAgentSettingsStore((s) => s.agents);
@@ -246,6 +261,37 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
     } catch { /* no-op */ }
   }, []);
 
+  const [tapbackOpen, setTapbackOpen] = useState(false);
+  const toggleTapbackOpen = useCallback(() => setTapbackOpen((v) => !v), []);
+  const closeTapback = useCallback(() => setTapbackOpen(false), []);
+
+  const tapbacks = useMemo(
+    () => (msg ? resolveMessageTapbacks(msg.id, msg.metadata ?? null) : []),
+    [msg],
+  );
+  const tapbackSummaries = useMemo(
+    () => summarizeTapbacks(tapbacks, selfUserId),
+    [tapbacks, selfUserId],
+  );
+  const selfTapbackKind = useMemo(
+    () => getSelfTapbackKind(tapbacks, selfUserId),
+    [tapbacks, selfUserId],
+  );
+
+  const handleTapback = useCallback(
+    (kind: TapbackKind) => {
+      if (!msg) return;
+      void toggleMessageTapback?.(msg.id, kind, selfUserId, 'You');
+    },
+    [msg, selfUserId, toggleMessageTapback],
+  );
+
+  const tapbackGestures = useTapbackGestures({
+    enabled: Boolean(msg) && isDesktopShell,
+    enableDoubleClick: msg?.role === 'user',
+    onOpen: toggleTapbackOpen,
+  });
+
   if (!msg) return null;
 
   const msgMeta = ((msg as { metadata?: Record<string, unknown> | null }).metadata || {});
@@ -289,22 +335,33 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
     return true;
   });
 
+  const isUserMsg = msg.role === 'user';
+  const hasCornerTapback = isDesktopShell && isUserMsg && tapbackSummaries.length > 0;
+
   return (
     <div
-      className={`msg-row${msg.role === 'user' ? ' msg-row--user' : ''}`}
+      className={`msg-row${isUserMsg ? ' msg-row--user' : ''}`}
       data-message-id={msg.id}
       data-ink-answered={inkAnswered ? '' : undefined}
+      data-has-tapback={hasCornerTapback ? 'true' : undefined}
+      data-tapback-open={tapbackOpen ? 'true' : undefined}
       ref={arrivalRef(arrival)}
     >
       {!omitDesktopAssistantHead ? (
         <div className="msg-sidehead">
+          {isDesktopShell && isUserMsg ? (
+            <TapbackQuickTrigger
+              open={tapbackOpen}
+              onToggle={toggleTapbackOpen}
+            />
+          ) : null}
           {showTimestamps && (
             <div className="msg-time">
               {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
             </div>
           )}
-          <div className={`msg-author${msg.role === 'user' ? ' user' : ''}`} style={msg.role !== 'user' ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
-            {msg.role === 'user' ? 'You' : (
+          <div className={`msg-author${isUserMsg ? ' user' : ''}`} style={!isUserMsg ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
+            {isUserMsg ? 'You' : (
               <>
                 <span>{assistantLabel}</span>
                 {showHarnessLogo ? (
@@ -323,7 +380,24 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
         </div>
       ) : null}
 
-      <div className="msg-body">
+      <div className="msg-body" {...tapbackGestures}>
+        {isDesktopShell ? (
+          <TapbackPicker
+            open={tapbackOpen}
+            align={isUserMsg ? 'right' : 'left'}
+            selectedKind={selfTapbackKind}
+            onSelect={handleTapback}
+            onClose={closeTapback}
+          />
+        ) : null}
+        {hasCornerTapback ? (
+          <TapbackBadges
+            summaries={tapbackSummaries}
+            placement="corner"
+            align="right"
+            onToggleKind={handleTapback}
+          />
+        ) : null}
         {msg.thinking_content && showThinking && !isMultiModelThinking(msg.thinking_content) && (
           <ThinkingBlockComplete content={msg.thinking_content} />
         )}
@@ -508,8 +582,32 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
           <ArtifactChip key={artifact.id} artifact={artifact} />
         ))}
 
+        {isDesktopShell && msg.role === 'assistant' && tapbackSummaries.length > 0 && (
+          <TapbackBadges
+            summaries={tapbackSummaries}
+            placement="inline"
+            align="left"
+            onToggleKind={handleTapback}
+            onOpenPicker={toggleTapbackOpen}
+          />
+        )}
+
         {msg.role === 'assistant' && (
-          <div className="msg-actions">
+          <div className="msg-actions" data-active={tapbackOpen ? 'true' : undefined}>
+            {isDesktopShell ? (
+              <button
+                type="button"
+                className="msg-trace-button"
+                data-active={tapbackOpen ? 'true' : undefined}
+                aria-expanded={tapbackOpen}
+                onClick={toggleTapbackOpen}
+                title="Add tapback reaction"
+                aria-label="Add tapback reaction"
+              >
+                <SmilePlus size={12} strokeWidth={1.7} aria-hidden="true" />
+                <span>React</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="msg-trace-button"

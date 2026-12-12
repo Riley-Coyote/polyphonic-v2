@@ -6,6 +6,14 @@ import {
   type ThreadRuntimeMode,
 } from '@/lib/chatRuntime';
 import type { AttachmentDescriptor } from '@/types/attachments';
+import {
+  clearLocalTapbacks,
+  resolveMessageTapbacks,
+  toggleTapbackEntries,
+  withTapbacksMetadata,
+  writeLocalTapbacks,
+  type TapbackKind,
+} from '@/lib/tapbacks';
 
 export interface Thread {
   id: string;
@@ -77,6 +85,7 @@ interface ThreadState {
   createThread: (userId: string, agentId?: string, projectId?: string | null, options?: CreateThreadOptions) => Promise<string>;
   addMessage: (msg: Omit<Message, 'id' | 'created_at'> & Partial<Pick<Message, 'id' | 'created_at'>>) => void;
   patchMessage: (id: string, patch: Partial<Message>) => void;
+  toggleMessageTapback: (messageId: string, kind: TapbackKind, actorUserId: string, actorLabel?: string) => Promise<void>;
   setStreaming: (s: boolean) => void;
   setStreamingContent: (c: string) => void;
   setStreamingThinking: (t: string) => void;
@@ -388,6 +397,39 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     set((s) => ({
       messages: s.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
     }));
+  },
+
+  toggleMessageTapback: async (messageId, kind, actorUserId, actorLabel) => {
+    if (!messageId || !actorUserId) return;
+    const target = get().messages.find((m) => m.id === messageId);
+    if (!target) return;
+
+    const currentTapbacks = resolveMessageTapbacks(messageId, target.metadata);
+    const nextTapbacks = toggleTapbackEntries(currentTapbacks, actorUserId, kind, actorLabel);
+    const nextMetadata = withTapbacksMetadata(target.metadata, nextTapbacks);
+
+    writeLocalTapbacks(messageId, nextTapbacks);
+    set((s) => ({
+      messages: s.messages.map((m) => (m.id === messageId ? { ...m, metadata: nextMetadata } : m)),
+    }));
+
+    // Skip DB update for local/guest/unsaved IDs.
+    if (messageId.startsWith('local-') || messageId.startsWith('optimistic:') || messageId.startsWith('guest-')) {
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('messages')
+        .update({ metadata: nextMetadata })
+        .eq('id', messageId)
+        .eq('user_id', actorUserId);
+      if (!error) {
+        clearLocalTapbacks(messageId);
+      }
+    } catch {
+      // Local optimistic cache retains reaction smoothly.
+    }
   },
 
   setStreaming: (s) => set({ isStreaming: s }),

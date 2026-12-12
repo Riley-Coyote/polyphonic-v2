@@ -15,6 +15,14 @@ import {
 } from '@/lib/groupRooms';
 import { getChatModelLabel } from '@/lib/chatRuntime';
 import { isCanonicalAttachment, type AttachmentDescriptor } from '@/types/attachments';
+import {
+  clearLocalTapbacks,
+  resolveMessageTapbacks,
+  toggleTapbackEntries,
+  withTapbacksMetadata,
+  writeLocalTapbacks,
+  type TapbackKind,
+} from '@/lib/tapbacks';
 
 export interface GroupRoundtableState {
   enabled: boolean;
@@ -27,6 +35,7 @@ export interface GroupRoundtableState {
 const DEFAULT_ROUNDTABLE_MAX_TURNS = 3;
 const ROUNDTABLE_PREFS_KEY = 'polyphonic:groupRoundtable:v1';
 const roundtableRunGeneration = new Map<string, number>();
+let groupReactFunctionUnavailable = false;
 
 function loadRoundtablePrefs(): Record<string, boolean> {
   try {
@@ -96,6 +105,13 @@ interface GroupRoomState {
   ) => Promise<GroupMessage | null>;
   setRoundtableEnabled: (roomId: string, enabled: boolean) => void;
   pauseRoundtable: (roomId: string) => void;
+  toggleTapback: (
+    roomId: string,
+    messageId: string,
+    kind: TapbackKind,
+    actorUserId: string,
+    actorLabel?: string,
+  ) => Promise<void>;
   deleteMessage: (roomId: string, messageId: string) => Promise<void>;
   updateMember: (roomId: string, action: string, input?: Record<string, unknown>) => Promise<void>;
   createMemoryCandidate: (roomId: string, messageId: string, content: string, visibility: 'private' | 'room') => Promise<void>;
@@ -784,6 +800,56 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       return signed;
     }
     return null;
+  },
+
+  toggleTapback: async (roomId, messageId, kind, actorUserId, actorLabel) => {
+    if (!roomId || !messageId || !actorUserId) return;
+    const roomMessages = get().messagesByRoom[roomId] ?? [];
+    const target = roomMessages.find((item) => item.id === messageId);
+    if (!target || target.state === 'deleted') return;
+
+    const currentTapbacks = resolveMessageTapbacks(messageId, target.metadata);
+    const nextTapbacks = toggleTapbackEntries(currentTapbacks, actorUserId, kind, actorLabel);
+    const nextMetadata = withTapbacksMetadata(target.metadata, nextTapbacks);
+
+    // Instant zero-latency update + local cache so reactions persist across
+    // refreshes even before the group-message-react function is deployed.
+    writeLocalTapbacks(messageId, nextTapbacks);
+    set((state) => ({
+      messagesByRoom: {
+        ...state.messagesByRoom,
+        [roomId]: (state.messagesByRoom[roomId] ?? []).map((item) =>
+          item.id === messageId ? { ...item, metadata: nextMetadata } : item,
+        ),
+      },
+    }));
+
+    if (messageId.startsWith('optimistic:') || groupReactFunctionUnavailable) return;
+
+    try {
+      const { data, error } = await supabase.functions.invoke('group-message-react', {
+        body: { room_id: roomId, message_id: messageId, kind },
+      });
+      if (error) {
+        groupReactFunctionUnavailable = true;
+        // Keep optimistic + local fallback quietly when function is not yet deployed.
+        return;
+      }
+      const updated = data?.message as GroupMessage | undefined;
+      if (updated) {
+        clearLocalTapbacks(messageId);
+        const [signed] = await signMessageAttachments([updated]);
+        set((state) => ({
+          messagesByRoom: {
+            ...state.messagesByRoom,
+            [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], signed)),
+          },
+        }));
+      }
+    } catch {
+      groupReactFunctionUnavailable = true;
+      // Keep local optimistic reaction seamlessly.
+    }
   },
 
   deleteMessage: async (roomId, messageId) => {

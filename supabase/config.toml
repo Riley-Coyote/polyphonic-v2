@@ -97,6 +97,8 @@ project_id = "kknchdnrujzheulqzowv"
     verify_jwt = false
   [functions.group-message-delete]
     verify_jwt = false
+  [functions.group-message-react]
+    verify_jwt = false
   [functions.group-message-send]
     verify_jwt = false
   [functions.group-room-accept-invite]
