@@ -1071,24 +1071,27 @@ export default function LiveMindDrawer() {
                       const busy = candidateBusyId === cand.id;
                       return (
                         <div key={cand.id} className="poly-shelf-candidate">
-                          <p className="poly-shelf-candidate-text">{cand.content}</p>
-                          <div className="poly-shelf-candidate-actions">
-                            <button
-                              type="button"
-                              className="poly-shelf-action-link poly-shelf-action-link--keep"
-                              disabled={busy}
-                              onClick={() => void handleKeepCandidate(cand.id, cand.content)}
-                            >
-                              Keep
-                            </button>
-                            <button
-                              type="button"
-                              className="poly-shelf-action-link"
-                              disabled={busy}
-                              onClick={() => void handleFadeCandidate(cand.id)}
-                            >
-                              Let fade
-                            </button>
+                          <span className="poly-live-mind-spark poly-live-mind-spark--gold" aria-hidden="true" />
+                          <div className="poly-shelf-candidate-body">
+                            <p className="poly-shelf-candidate-text">{cand.content}</p>
+                            <div className="poly-shelf-candidate-actions">
+                              <button
+                                type="button"
+                                className="poly-shelf-action-link poly-shelf-action-link--keep"
+                                disabled={busy}
+                                onClick={() => void handleKeepCandidate(cand.id, cand.content)}
+                              >
+                                Keep
+                              </button>
+                              <button
+                                type="button"
+                                className="poly-shelf-action-link"
+                                disabled={busy}
+                                onClick={() => void handleFadeCandidate(cand.id)}
+                              >
+                                Let fade
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
