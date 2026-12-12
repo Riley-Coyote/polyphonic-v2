@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Circle, Maximize2, RotateCcw, Sparkles, Tag } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Circle,
+  Maximize2,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
 import { DrawerCloseBtn, DrawerHeader, DrawerTitle } from '@/components/ui/luca';
 import { useNotebookData } from '@/components/memory/notebook/useNotebookData';
 import {
@@ -43,9 +51,15 @@ function formatAgeShort(iso: string | null | undefined, nowMs: number): string {
   return `${days}d ago`;
 }
 
+function formatResonance(val: number | null): string | null {
+  if (val === null || !Number.isFinite(val)) return null;
+  if (val >= 0 && val <= 1) return `${Math.round(val * 100)}%`;
+  return val >= 10 ? val.toFixed(0) : val.toFixed(2);
+}
+
 function friendlyWriteLabel(name: string): string | null {
   const key = name.toLowerCase();
-  if (key === 'mnemos_encode' || key === 'encode_memory') return 'Kept new memory';
+  if (key === 'mnemos_encode' || key === 'encode_memory') return 'Kept a new memory';
   if (key === 'hypomnema_append' || key === 'hypomnema_update') return 'Updated journal note';
   if (key === 'functional_memory_extract') return 'Updated reliable fact';
   if (key === 'belief_check' || key === 'belief_update') return 'Checked standing beliefs';
@@ -83,6 +97,21 @@ function useThemeLookKey(): string {
     return () => obs.disconnect();
   }, []);
   return key;
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return reduced;
 }
 
 export default function LiveMindDrawer() {
@@ -139,12 +168,23 @@ export default function LiveMindDrawer() {
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<MindFrame | null>(null);
   const [mindState, setMindState] = useState<MindState>({ kind: 'drawing' });
-  const [labelsVisible, setLabelsVisible] = useState(true);
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // Cluster labels & analytical metrics are OFF by default so the drawer opens
+  // as a living anatomical window rather than a cluttered technical instrument.
+  const [labelsVisible, setLabelsVisible] = useState(false);
+  const [showMetrics, setShowMetrics] = useState(false);
+  const [hoveredMindId, setHoveredMindId] = useState<string | null>(null);
+  const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [regionsVersion, setRegionsVersion] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Choreographed reveal state: memories fade in one by one right after each synapse strikes.
+  const [revealedCount, setRevealedCount] = useState(0);
+  const [ignitingIndex, setIgnitingIndex] = useState(-1);
+  const [writesVisible, setWritesVisible] = useState(false);
+
   const lookKey = useThemeLookKey();
+  const reducedMotion = useReducedMotion();
 
   const memories = bundle.memories.memories;
   const byId = useMemo(
@@ -181,7 +221,6 @@ export default function LiveMindDrawer() {
     pulse: readPulse,
   };
 
-  // Keep relative timestamps & fresh pulse indicator current.
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 4000);
     return () => window.clearInterval(id);
@@ -232,8 +271,7 @@ export default function LiveMindDrawer() {
     void fetchLatestTrace({ animate: true, kind: replayMessageId ? 'replay' : 'recall' });
   }, [fetchLatestTrace, replayMessageId]);
 
-  // Live polling while a turn is actively streaming + right after completion so
-  // recalls and post-turn memory writes fire immediately even without DB Realtime.
+  // Live polling while streaming + right after completion so recalls and writes fire live.
   useEffect(() => {
     if (!user?.id || replayMessageId) return;
     if (isStreaming) {
@@ -326,7 +364,7 @@ export default function LiveMindDrawer() {
       onState: setMindState,
       onPick: (id) => setPickedId(id),
       onLetGo: () => setPickedId(null),
-      onHover: setHoveredId,
+      onHover: setHoveredMindId,
       compact: true,
       labelsVisible: labelsVisibleRef.current,
       onRegionsReady: () => setRegionsVersion((v) => v + 1),
@@ -340,7 +378,6 @@ export default function LiveMindDrawer() {
     };
   }, [agentId, canMountMind]);
 
-  // Keep lighting synced seamlessly across dark/light toggles.
   useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el) return;
@@ -355,19 +392,8 @@ export default function LiveMindDrawer() {
     frameRef.current?.pick(pickedId);
   }, [pickedId]);
 
-  // Ignite real GPU phosphor wave whenever a new live burst or replay arrives.
   const burstForAgent =
     latestBurst && latestBurst.agentId === agentId ? latestBurst : null;
-
-  useEffect(() => {
-    if (!burstForAgent || !burstForAgent.animate || burstForAgent.items.length === 0) return;
-    frameRef.current?.fireBurst({
-      key: `${burstForAgent.key}:${waveSeq}`,
-      kind: burstForAgent.kind === 'kept' ? 'kept' : 'recall',
-      ids: burstForAgent.items.map((it) => it.id),
-      focus: true,
-    });
-  }, [burstForAgent, waveSeq]);
 
   // Map every recalled memory to its real named region inside the Mind engine.
   const enrichedItems = useMemo(() => {
@@ -386,6 +412,97 @@ export default function LiveMindDrawer() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [burstForAgent, mindState.kind, regionsVersion, byId]);
+
+  // Choreographed Synapse -> Typography reveal:
+  // Once the Mind is drawn (or on every live recall / Replay), each synapse strikes
+  // inside the living Mind above, and ~150ms later its exact thought crystallizes
+  // gently into clean editorial prose underneath — one by one.
+  const burstKey = burstForAgent?.key ?? '';
+  const burstKind = burstForAgent?.kind ?? 'recall';
+  const burstItemIdsKey = useMemo(
+    () => (burstForAgent ? burstForAgent.items.map((i) => i.id).join(',') : ''),
+    [burstForAgent],
+  );
+  const burstItemIds = useMemo(
+    () => (burstItemIdsKey ? burstItemIdsKey.split(',') : []),
+    [burstItemIdsKey],
+  );
+
+  useEffect(() => {
+    if (burstItemIds.length === 0) {
+      setRevealedCount(0);
+      setIgnitingIndex(-1);
+      setWritesVisible(false);
+      return;
+    }
+
+    if (reducedMotion || mindState.kind === 'cannot') {
+      setRevealedCount(burstItemIds.length);
+      setIgnitingIndex(-1);
+      setWritesVisible(true);
+      if (mindState.kind === 'drawn') {
+        frameRef.current?.fireBurst({
+          key: `${burstKey}:${waveSeq}`,
+          kind: burstKind === 'kept' ? 'kept' : 'recall',
+          ids: burstItemIds,
+          focus: true,
+        });
+      }
+      return;
+    }
+
+    // Hold choreographed arrival until the living Mind canvas is drawn so the
+    // synapse strikes above and the words surfacing below stay tightly in sync.
+    if (mindState.kind !== 'drawn') {
+      setRevealedCount(0);
+      setIgnitingIndex(-1);
+      setWritesVisible(false);
+      return;
+    }
+
+    const timers: number[] = [];
+    const total = burstItemIds.length;
+    const stepMs = total <= 5 ? 350 : Math.max(200, Math.round(1800 / total));
+
+    setRevealedCount(0);
+    setIgnitingIndex(-1);
+    setWritesVisible(false);
+
+    burstItemIds.forEach((id, idx) => {
+      const fireAt = 90 + idx * stepMs;
+      const revealAt = fireAt + 150;
+
+      timers.push(
+        window.setTimeout(() => {
+          setIgnitingIndex(idx);
+          frameRef.current?.fireBurst({
+            key: `${burstKey}:${waveSeq}:${idx}`,
+            kind: burstKind === 'kept' ? 'kept' : 'recall',
+            ids: [id],
+            focus: idx === 0,
+          });
+        }, fireAt),
+      );
+
+      timers.push(
+        window.setTimeout(() => {
+          setRevealedCount((prev) => Math.max(prev, idx + 1));
+        }, revealAt),
+      );
+    });
+
+    const settleAt = 90 + total * stepMs + 420;
+    timers.push(
+      window.setTimeout(() => {
+        setIgnitingIndex(-1);
+        setWritesVisible(true);
+      }, settleAt),
+    );
+
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [burstKey, burstKind, burstItemIds, waveSeq, mindState.kind, reducedMotion]);
 
   const activeClusters = useMemo(() => {
     const map = new Map<number, { k: number; name: string; count: number }>();
@@ -421,19 +538,24 @@ export default function LiveMindDrawer() {
   }, [burstForAgent]);
 
   const burstAgeMs = burstForAgent ? Math.max(0, nowMs - Date.parse(burstForAgent.at)) : Infinity;
-  const isFresh = isStreaming || burstAgeMs < FRESH_WINDOW_MS;
+  const isFresh = isStreaming || ignitingIndex >= 0 || burstAgeMs < FRESH_WINDOW_MS;
 
-  const hoveredMemory = hoveredId ? byId.get(hoveredId) : undefined;
+  const hoveredMindMemory = hoveredMindId ? byId.get(hoveredMindId) : undefined;
   const pickedMemory = pickedId ? byId.get(pickedId) : undefined;
+  const hasRowFocus = hoveredRowId !== null;
 
-  const summaryText = isStreaming
+  const metricsSummary = isStreaming
     ? `Listening as ${displayName} thinks…`
     : burstForAgent && enrichedItems.length > 0
       ? `${burstForAgent.kind === 'replay' ? 'Replayed' : 'Recalled'} ${plural(enrichedItems.length, 'memory', 'memories')}`
-      : `Resting · waiting for next turn`;
+      : 'Quiet';
 
   return (
-    <div className="poly-live-mind-drawer" data-testid="live-mind-drawer">
+    <div
+      className="poly-live-mind-drawer"
+      data-testid="live-mind-drawer"
+      data-metrics={showMetrics ? 'true' : 'false'}
+    >
       <DrawerHeader>
         <div className="poly-live-mind-head-left">
           <span
@@ -447,8 +569,8 @@ export default function LiveMindDrawer() {
           <button
             type="button"
             className="poly-live-mind-icon-btn"
-            aria-label="Replay firing wave"
-            title="Replay firing wave"
+            aria-label="Replay recall sequence"
+            title="Replay recall sequence"
             disabled={!burstForAgent || enrichedItems.length === 0}
             data-testid="live-mind-replay"
             onClick={() => {
@@ -456,19 +578,31 @@ export default function LiveMindDrawer() {
               replayCurrent();
             }}
           >
-            <RotateCcw size={14} strokeWidth={1.7} />
+            <RotateCcw size={14} strokeWidth={1.65} />
           </button>
           <button
             type="button"
             className="poly-live-mind-icon-btn"
-            aria-label={labelsVisible ? 'Hide region names' : 'Show region names'}
-            title={labelsVisible ? 'Hide region names' : 'Show region names'}
+            aria-label={labelsVisible ? 'Hide cluster names' : 'Show cluster names'}
+            title={labelsVisible ? 'Hide cluster names' : 'Show cluster names'}
             aria-pressed={labelsVisible}
             data-active={labelsVisible ? 'true' : undefined}
             data-testid="live-mind-labels-toggle"
             onClick={() => setLabelsVisible((v) => !v)}
           >
-            <Tag size={14} strokeWidth={1.7} />
+            <Tag size={14} strokeWidth={1.65} />
+          </button>
+          <button
+            type="button"
+            className="poly-live-mind-icon-btn"
+            aria-label={showMetrics ? 'Hide readout details' : 'Show readout details'}
+            title={showMetrics ? 'Hide readout details' : 'Show readout details'}
+            aria-pressed={showMetrics}
+            data-active={showMetrics ? 'true' : undefined}
+            data-testid="live-mind-metrics-toggle"
+            onClick={() => setShowMetrics((v) => !v)}
+          >
+            <SlidersHorizontal size={14} strokeWidth={1.65} />
           </button>
           <button
             type="button"
@@ -476,21 +610,21 @@ export default function LiveMindDrawer() {
             aria-label={
               companionMarkMode === 'dust'
                 ? 'Switch top mark to fluid ink emblem'
-                : 'Switch top mark to live mind field'
+                : 'Switch top mark to synaptic lens'
             }
             title={
               companionMarkMode === 'dust'
-                ? 'Top mark: live mind field (click for fluid emblem)'
-                : 'Top mark: fluid emblem (click for live mind field)'
+                ? 'Top mark: synaptic lens (click for fluid emblem)'
+                : 'Top mark: fluid emblem (click for synaptic lens)'
             }
             data-active={companionMarkMode === 'dust' ? 'true' : undefined}
             data-testid="live-mind-mark-toggle"
             onClick={toggleCompanionMarkMode}
           >
             {companionMarkMode === 'dust' ? (
-              <Sparkles size={14} strokeWidth={1.7} />
+              <Sparkles size={14} strokeWidth={1.65} />
             ) : (
-              <Circle size={14} strokeWidth={1.7} />
+              <Circle size={14} strokeWidth={1.65} />
             )}
           </button>
           <button
@@ -504,7 +638,7 @@ export default function LiveMindDrawer() {
               navigate('/memory?room=mind');
             }}
           >
-            <Maximize2 size={14} strokeWidth={1.7} />
+            <Maximize2 size={14} strokeWidth={1.65} />
           </button>
           <DrawerCloseBtn onClick={closeDrawer} />
         </div>
@@ -528,9 +662,12 @@ export default function LiveMindDrawer() {
           </p>
         )}
 
-        {hoveredMemory && !pickedMemory ? (
+        {/* Seamless atmospheric dissolve into the editorial thought stream below */}
+        <div className="poly-live-mind-viewport-fade" aria-hidden="true" />
+
+        {hoveredMindMemory && !pickedMemory && hoveredRowId !== hoveredMindMemory.id ? (
           <div className="poly-live-mind-hover-pill" aria-live="polite">
-            {drawingFirstLine(hoveredMemory.content)}
+            {drawingFirstLine(hoveredMindMemory.content)}
           </div>
         ) : null}
 
@@ -555,105 +692,155 @@ export default function LiveMindDrawer() {
               className="poly-live-mind-picked-btn"
               onClick={() => setPickedId(null)}
             >
-              Whole mind
+              Reset
             </button>
           </div>
         ) : null}
       </div>
 
       <div className="poly-live-mind-readout" data-testid="live-mind-readout">
-        <div className="poly-live-mind-summary-row">
-          <p className="poly-live-mind-summary">{summaryText}</p>
-          {burstForAgent ? (
-            <span className="poly-live-mind-summary-age">
-              {formatAgeShort(burstForAgent.at, nowMs)}
-            </span>
-          ) : null}
-        </div>
-
-        {activeClusters.length > 0 ? (
-          <div className="poly-live-mind-clusters" data-testid="live-mind-clusters">
-            {activeClusters.map((cluster) => (
-              <button
-                key={cluster.k}
-                type="button"
-                className="poly-live-mind-cluster-chip"
-                onMouseEnter={() => frameRef.current?.hoverRegion(cluster.k)}
-                onMouseLeave={() => frameRef.current?.hoverRegion(-1)}
-                onClick={() => {
-                  setPickedId(null);
-                  frameRef.current?.flyToRegion(cluster.k);
-                }}
-              >
-                <span>{cluster.name}</span>
-                <span className="poly-live-mind-cluster-count">{cluster.count}</span>
-              </button>
-            ))}
+        {showMetrics ? (
+          <div className="poly-live-mind-metrics-head" data-testid="live-mind-metrics-head">
+            <div className="poly-live-mind-summary-row">
+              <p className="poly-live-mind-summary">{metricsSummary}</p>
+              {burstForAgent ? (
+                <span className="poly-live-mind-summary-age">
+                  {formatAgeShort(burstForAgent.at, nowMs)}
+                </span>
+              ) : null}
+            </div>
+            {activeClusters.length > 0 ? (
+              <div className="poly-live-mind-clusters" data-testid="live-mind-clusters">
+                {activeClusters.map((cluster) => (
+                  <button
+                    key={cluster.k}
+                    type="button"
+                    className="poly-live-mind-cluster-chip"
+                    onMouseEnter={() => frameRef.current?.hoverRegion(cluster.k)}
+                    onMouseLeave={() => frameRef.current?.hoverRegion(-1)}
+                    onClick={() => {
+                      setPickedId(null);
+                      frameRef.current?.flyToRegion(cluster.k);
+                    }}
+                  >
+                    <span>{cluster.name}</span>
+                    <span className="poly-live-mind-cluster-count">{cluster.count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
+        ) : isStreaming && enrichedItems.length === 0 ? (
+          <p className="poly-live-mind-listening">Listening…</p>
         ) : null}
 
         {enrichedItems.length > 0 ? (
-          <div className="poly-live-mind-list" data-testid="live-mind-list">
-            {enrichedItems.map((item) => {
+          <div
+            className="poly-live-mind-list"
+            data-testid="live-mind-list"
+            data-has-hover={hasRowFocus ? 'true' : undefined}
+          >
+            {enrichedItems.map((item, idx) => {
+              const revealed = idx < revealedCount;
+              const igniting = idx === ignitingIndex;
+              const active = pickedId === item.id;
+              const hovered = hoveredRowId === item.id;
               const rawVal = item.activation ?? item.score;
+              const resonanceLabel = formatResonance(rawVal);
               const ratio =
                 rawVal !== null ? Math.max(0.14, Math.min(1, rawVal / maxStrength)) : 0.45;
-              const active = pickedId === item.id;
+              const revealDetail = showMetrics || hovered || active;
+
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="poly-live-mind-item"
+                <div
+                  key={`${burstKey}:${item.id}`}
+                  className="poly-live-mind-thought"
+                  data-revealed={revealed ? 'true' : 'false'}
+                  data-igniting={igniting ? 'true' : undefined}
                   data-active={active ? 'true' : undefined}
+                  data-hovered={hovered ? 'true' : undefined}
                   onMouseEnter={() => {
-                    setHoveredId(item.id);
+                    setHoveredRowId(item.id);
                     frameRef.current?.hoverMemory(item.id);
                   }}
                   onMouseLeave={() => {
-                    setHoveredId(null);
+                    setHoveredRowId((cur) => (cur === item.id ? null : cur));
                     frameRef.current?.hoverMemory(null);
                   }}
-                  onClick={() => setPickedId(active ? null : item.id)}
                 >
-                  <span className="poly-live-mind-item-excerpt">
-                    {item.excerpt || 'Memory recalled during this turn'}
-                  </span>
-                  <span className="poly-live-mind-item-meta">
-                    {item.region?.name ? (
-                      <span className="poly-live-mind-item-region">{item.region.name}</span>
-                    ) : null}
-                    <span className="poly-live-mind-bar-track" aria-hidden="true">
-                      <span
-                        className="poly-live-mind-bar-fill"
-                        style={{ width: `${Math.round(ratio * 100)}%` }}
-                      />
+                  <button
+                    type="button"
+                    className="poly-live-mind-thought-btn"
+                    onFocus={() => {
+                      setHoveredRowId(item.id);
+                      frameRef.current?.hoverMemory(item.id);
+                    }}
+                    onBlur={() => {
+                      setHoveredRowId((cur) => (cur === item.id ? null : cur));
+                      frameRef.current?.hoverMemory(null);
+                    }}
+                    onClick={() => setPickedId(active ? null : item.id)}
+                  >
+                    <span className="poly-live-mind-spark" aria-hidden="true" />
+                    <span className="poly-live-mind-thought-body">
+                      <span className="poly-live-mind-thought-text">
+                        {item.excerpt || 'Memory awakened during this turn'}
+                      </span>
                     </span>
-                    {rawVal !== null ? (
-                      <span className="poly-live-mind-item-score">
-                        {rawVal >= 10 ? rawVal.toFixed(0) : rawVal.toFixed(2)}
+                  </button>
+                  <div
+                    className="poly-live-mind-thought-whisper"
+                    data-visible={revealDetail ? 'true' : 'false'}
+                  >
+                    {item.region?.name ? (
+                      <span className="poly-live-mind-whisper-region">{item.region.name}</span>
+                    ) : null}
+                    {showMetrics ? (
+                      <span className="poly-live-mind-bar-track" aria-hidden="true">
+                        <span
+                          className="poly-live-mind-bar-fill"
+                          style={{ width: `${Math.round(ratio * 100)}%` }}
+                        />
                       </span>
                     ) : null}
-                  </span>
-                </button>
+                    {resonanceLabel ? (
+                      <span className="poly-live-mind-whisper-score">
+                        {item.region?.name && !showMetrics ? ' · ' : ''}
+                        {resonanceLabel}
+                      </span>
+                    ) : null}
+                    {active ? (
+                      <button
+                        type="button"
+                        className="poly-live-mind-whisper-open"
+                        onClick={() => {
+                          closeDrawer();
+                          navigate(`/memory?room=mind&id=${encodeURIComponent(item.id)}`);
+                        }}
+                      >
+                        <span>Open</span>
+                        <ArrowUpRight size={11} strokeWidth={1.8} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               );
             })}
           </div>
-        ) : (
+        ) : !isStreaming ? (
           <p className="poly-live-mind-empty">
-            Send a message in this thread to watch {displayName}’s recalled memories and linked
-            clusters light up in real time, or open Trace on any earlier reply to replay its
-            firing pattern.
+            Speak with {displayName} to watch synapses ignite and recalled memories surface here.
           </p>
-        )}
+        ) : null}
 
         {friendlyWrites.length > 0 ? (
-          <div className="poly-live-mind-writes" data-testid="live-mind-writes">
-            {friendlyWrites.map((label, idx) => (
-              <span key={label}>
-                {label}
-                {idx < friendlyWrites.length - 1 ? ' ·' : ''}
-              </span>
-            ))}
+          <div
+            className="poly-live-mind-writes"
+            data-testid="live-mind-writes"
+            data-visible={writesVisible || showMetrics ? 'true' : 'false'}
+          >
+            <span className="poly-live-mind-writes-dot" aria-hidden="true" />
+            <span>{friendlyWrites.join(' · ')}</span>
           </div>
         ) : null}
       </div>
