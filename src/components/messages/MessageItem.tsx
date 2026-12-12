@@ -513,15 +513,18 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
             <button
               type="button"
               className="msg-trace-button"
+              data-confirmed={copied ? 'true' : undefined}
               onClick={handleCopy}
               title={copied ? 'Copied plain text' : 'Copy message'}
               aria-label={copied ? 'Copied message' : 'Copy message'}
             >
-              {copied ? (
-                <Check size={12} strokeWidth={1.7} aria-hidden="true" />
-              ) : (
-                <Copy size={12} strokeWidth={1.7} aria-hidden="true" />
-              )}
+              <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+                {copied ? (
+                  <Check size={12} strokeWidth={1.7} aria-hidden="true" />
+                ) : (
+                  <Copy size={12} strokeWidth={1.7} aria-hidden="true" />
+                )}
+              </span>
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
             {replayable ? (

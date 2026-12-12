@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -20,7 +21,6 @@ import {
   LogOut,
   MessageSquarePlus,
   MessagesSquare,
-  MoreHorizontal,
   Paperclip,
   PanelRightOpen,
   Pause,
@@ -143,6 +143,11 @@ function capitalizeLabel(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
+function getGroupMessageReactKey(message: GroupMessage): string {
+  const cid = message.metadata?.client_message_id;
+  return typeof cid === 'string' && cid.trim() ? `client:${cid.trim()}` : message.id;
+}
+
 function toChipAttachment(item: GroupPendingAttachment): Attachment {
   return {
     id: item.localId,
@@ -234,7 +239,16 @@ export default function GroupsView() {
   const [rightPanel, setRightPanel] = useState<RightPanel>('agents');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const userPinnedRef = useRef(true);
+  const lastScrolledRoomRef = useRef<string | undefined>(undefined);
+  const liveArrivalRef = useRef<boolean>(false);
+  const ownArrivalRef = useRef<boolean>(false);
+  const prevJobCountRef = useRef(0);
+  const prevRowOffsetTopRef = useRef<Map<string, number>>(new Map());
+  const flipRoomRef = useRef<string | undefined>(undefined);
+  const flipPrevJobCountRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingTriggerFocusRef = useRef<number | null>(null);
   const dragDepthRef = useRef(0);
@@ -337,15 +351,148 @@ export default function GroupsView() {
     };
   }, [roomId, user?.id]);
 
+  const groupArrivals = useGroupMessageArrivals(messages, {
+    roomId,
+    selfUserId: user?.id ?? '',
+    loading: loadingRoomId === roomId,
+  });
+
+  useLayoutEffect(() => {
+    liveArrivalRef.current = groupArrivals.size > 0;
+    let hasOwn = false;
+    for (const kind of groupArrivals.values()) {
+      if (kind === 'own') {
+        hasOwn = true;
+        break;
+      }
+    }
+    ownArrivalRef.current = hasOwn;
+  });
+
+  // Smooth GPU FLIP glide for existing rows whenever a new message or live
+  // reply pill pushes a short bottom-anchored room upward. Uses offsetTop so
+  // tall scrollable rooms rely solely on smooth scroll with zero conflict.
+  useLayoutEffect(() => {
+    const container = transcriptRef.current;
+    if (!container) return;
+
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-group-msg-key]'));
+    const nextOffsets = new Map<string, number>();
+    for (const row of rows) {
+      const key = row.dataset.groupMsgKey;
+      if (key) nextOffsets.set(key, row.offsetTop);
+    }
+
+    const roomChanged = flipRoomRef.current !== roomId;
+    const jobCountChanged = jobs.length !== flipPrevJobCountRef.current;
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (!roomChanged && !still && (liveArrivalRef.current || jobCountChanged)) {
+      const prevOffsets = prevRowOffsetTopRef.current;
+      for (const row of rows) {
+        const key = row.dataset.groupMsgKey;
+        if (!key || row.hasAttribute('data-arrive')) continue;
+        const prevTop = prevOffsets.get(key);
+        const nextTop = nextOffsets.get(key);
+        if (prevTop === undefined || nextTop === undefined) continue;
+        const deltaY = prevTop - nextTop;
+        if (Math.abs(deltaY) > 1 && Math.abs(deltaY) < 420 && typeof row.animate === 'function') {
+          row.animate(
+            [
+              { transform: `translate3d(0, ${deltaY}px, 0)` },
+              { transform: 'translate3d(0, 0, 0)' },
+            ],
+            {
+              duration: 290,
+              easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+            },
+          );
+        }
+      }
+    }
+
+    flipRoomRef.current = roomId;
+    flipPrevJobCountRef.current = jobs.length;
+    prevRowOffsetTopRef.current = nextOffsets;
+  }, [roomId, messages, jobs.length]);
+
+  // Track whether the user is near the live bottom edge of the group transcript.
   useEffect(() => {
     const node = transcriptRef.current;
     if (!node) return;
-    node.scrollTop = node.scrollHeight;
-  }, [roomId, messages.length, jobs.length]);
+    const pinThreshold = 96;
+    const onScroll = () => {
+      const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
+      const pinned = distance < pinThreshold;
+      userPinnedRef.current = pinned;
+      setShowScrollDown(!pinned && messages.length > 0);
+    };
+    node.addEventListener('scroll', onScroll, { passive: true });
+    return () => node.removeEventListener('scroll', onScroll);
+  }, [roomId, messages.length]);
+
+  // Smoothly glide on live message/job arrivals; stay instant on room open/switch,
+  // and never yank the viewport if the user scrolled up to read earlier messages.
+  useEffect(() => {
+    const node = transcriptRef.current;
+    if (!node) return;
+
+    const roomChanged = lastScrolledRoomRef.current !== roomId;
+    const jobAdded = jobs.length > prevJobCountRef.current;
+    prevJobCountRef.current = jobs.length;
+
+    if (roomChanged) {
+      lastScrolledRoomRef.current = roomId;
+      userPinnedRef.current = true;
+      setShowScrollDown(false);
+      if (typeof node.scrollTo === 'function') {
+        node.scrollTo({ top: node.scrollHeight, behavior: 'instant' });
+      } else {
+        node.scrollTop = node.scrollHeight;
+      }
+      return;
+    }
+
+    if (ownArrivalRef.current) {
+      userPinnedRef.current = true;
+      setShowScrollDown(false);
+    }
+
+    if (!userPinnedRef.current) return;
+
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldSmooth = !still && (liveArrivalRef.current || jobAdded);
+    const scrollNow = () => {
+      if (typeof node.scrollTo === 'function') {
+        node.scrollTo({ top: node.scrollHeight, behavior: shouldSmooth ? 'smooth' : 'instant' });
+      } else {
+        node.scrollTop = node.scrollHeight;
+      }
+    };
+
+    if (shouldSmooth) {
+      const raf = requestAnimationFrame(scrollNow);
+      return () => cancelAnimationFrame(raf);
+    }
+    scrollNow();
+  }, [roomId, messages, jobs.length]);
+
+  const scrollTranscriptToBottom = useCallback(() => {
+    const node = transcriptRef.current;
+    if (!node) return;
+    userPinnedRef.current = true;
+    setShowScrollDown(false);
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof node.scrollTo === 'function') {
+      node.scrollTo({ top: node.scrollHeight, behavior: still ? 'instant' : 'smooth' });
+    } else {
+      node.scrollTop = node.scrollHeight;
+    }
+  }, []);
 
   useEffect(() => {
     if (!roomId || !messages.length) return;
-    const latest = [...messages].reverse().find((message) => message.state === 'visible');
+    const latest = [...messages].reverse().find((message) => message.state === 'visible' && !message.id.startsWith('optimistic:'));
     if (!latest) return;
     const handle = window.setTimeout(() => {
       void updateMember(roomId, 'mark_read', { message_id: latest.id });
@@ -466,16 +613,36 @@ export default function GroupsView() {
     if (!roomId) return;
     const rawComposer = composer;
     const sentTokens = isDesktopShell ? attachedTokens : [];
+    const sentPendingAttachments = pendingAttachments;
     const built = sentTokens.length > 0 ? buildPromptWithTokens(rawComposer, sentTokens) : rawComposer;
     const content = built.trim();
-    const descriptors = pendingAttachments.map((attachment) => attachment.descriptor);
-    if ((!content && pendingAttachments.length === 0) || sending) return;
+    const descriptors = sentPendingAttachments.map((attachment) => attachment.descriptor);
+    if ((!content && sentPendingAttachments.length === 0) || sending) return;
     if (descriptors.some((descriptor) => !descriptor || descriptor.status !== 'ready')) {
       setFileError('Wait for every attachment to finish processing, or retry the failed file.');
       return;
     }
     setSending(true);
     setPaletteDismissedAt(null);
+    userPinnedRef.current = true;
+    setShowScrollDown(false);
+
+    // Clear the composer immediately on the send frame so the sent bubble
+    // rises right out of the pill with zero perceived delay.
+    setComposer('');
+    setComposerCaret(0);
+    setComposerMultiline(false);
+    setAttachedTokens([]);
+    setPendingAttachments([]);
+    setFileError(null);
+    uploadBatchIdRef.current = crypto.randomUUID();
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      if (isDesktopShell && !isMobile) {
+        requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+      }
+    }
+
     const summonTargets = sentTokens
       .filter((t) => t.kind === 'agent' && t.subtitle === 'summon')
       .map((t) => (t.targetKind === 'model' && t.modelId ? makeGroupModelAgentId(t.modelId) : (t.agentId || '')))
@@ -485,29 +652,20 @@ export default function GroupsView() {
         roomId,
         content,
         descriptors as AttachmentDescriptor[],
-        summonTargets.length > 0 ? { summonTargets } : undefined,
+        {
+          ...(summonTargets.length > 0 ? { summonTargets } : {}),
+          ...(user?.id ? { senderUserId: user.id } : {}),
+        },
       );
-      if (message) {
-        setComposer('');
-        setComposerCaret(0);
-        setComposerMultiline(false);
-        setAttachedTokens([]);
-        setPendingAttachments([]);
-        setFileError(null);
-        uploadBatchIdRef.current = crypto.randomUUID();
-        if (textareaRef.current) {
-          textareaRef.current.style.height = 'auto';
-          if (isDesktopShell && !isMobile) {
-            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
-          }
-        }
-      } else {
+      if (!message) {
         setComposer(rawComposer);
         if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+        if (sentPendingAttachments.length > 0) setPendingAttachments(sentPendingAttachments);
       }
     } catch {
       setComposer(rawComposer);
       if (sentTokens.length > 0) setAttachedTokens(sentTokens);
+      if (sentPendingAttachments.length > 0) setPendingAttachments(sentPendingAttachments);
     } finally {
       setSending(false);
     }
@@ -1245,21 +1403,39 @@ export default function GroupsView() {
                     )}
                   </div>
                 )}
-                {messages.map((message) => (
-                  <MessageRow
-                    key={message.id}
-                    message={message}
-                    isDesktopShell={isDesktopShell}
-                    selfUserId={user?.id ?? ''}
-                    membersByUser={membersByUser}
-                    agentsByOwnerAndId={agentsByOwnerAndId}
-                    jobs={jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id))}
-                    canDelete={message.sender_user_id === user?.id || isManager}
-                    onDelete={() => roomId && void deleteMessage(roomId, message.id)}
-                    onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
-                  />
-                ))}
+                {messages.map((message) => {
+                  const rowKey = getGroupMessageReactKey(message);
+                  return (
+                    <MessageRow
+                      key={rowKey}
+                      rowKey={rowKey}
+                      message={message}
+                      arrival={groupArrivals.get(message.id) ?? null}
+                      isDesktopShell={isDesktopShell}
+                      selfUserId={user?.id ?? ''}
+                      membersByUser={membersByUser}
+                      agentsByOwnerAndId={agentsByOwnerAndId}
+                      jobs={jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id))}
+                      canDelete={message.sender_user_id === user?.id || isManager}
+                      onDelete={() => roomId && void deleteMessage(roomId, message.id)}
+                      onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
+                    />
+                  );
+                })}
               </div>
+            )}
+
+            {showScrollDown && (
+              <button
+                type="button"
+                className="groups-scroll-bottom"
+                onClick={scrollTranscriptToBottom}
+                aria-label="Scroll to latest"
+              >
+                <svg width={14} height={14} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 6l4 4 4-4" />
+                </svg>
+              </button>
             )}
 
             <footer
@@ -1523,8 +1699,10 @@ export default function GroupsView() {
         <aside
           className="groups-side"
           data-open={mobilePanelOpen ? 'true' : undefined}
-          style={!desktopSideOpen && !mobilePanelOpen ? { display: 'none' } : undefined}
+          data-desktop-open={desktopSideOpen ? 'true' : 'false'}
+          aria-hidden={!isMobile && !desktopSideOpen ? true : undefined}
         >
+          <div className="groups-side__inner">
           <div className="groups-side__tabs" role="tablist" aria-label="Room panels">
             {(['members', 'agents', 'memory', 'settings'] as RightPanel[]).map((panel) => (
               <button
@@ -1551,6 +1729,7 @@ export default function GroupsView() {
             </button>
           </div>
 
+          <div key={rightPanel} className="groups-side__body">
           {rightPanel === 'members' && (
             <MembersPanel
               members={members}
@@ -1602,6 +1781,8 @@ export default function GroupsView() {
               }}
             />
           )}
+          </div>
+          </div>
         </aside>
       )}
     </div>
@@ -1609,7 +1790,9 @@ export default function GroupsView() {
 }
 
 function MessageRow({
+  rowKey,
   message,
+  arrival,
   isDesktopShell,
   selfUserId,
   membersByUser,
@@ -1619,7 +1802,9 @@ function MessageRow({
   onDelete,
   onRemember,
 }: {
+  rowKey: string;
   message: GroupMessage;
+  arrival?: ArrivalKind | null;
   isDesktopShell: boolean;
   selfUserId: string;
   membersByUser: Map<string, GroupRoomMember>;
@@ -1629,7 +1814,10 @@ function MessageRow({
   onDelete: () => void;
   onRemember: (visibility: 'private' | 'room') => void;
 }) {
-  const isSelf = message.sender_user_id === selfUserId;
+  const [copied, setCopied] = useState(false);
+  const [savedScope, setSavedScope] = useState<'private' | 'room' | null>(null);
+  const isOptimistic = message.id.startsWith('optimistic:');
+  const isSelf = isOptimistic || (Boolean(selfUserId) && message.sender_user_id === selfUserId);
   const label = getMessageLabel(message, membersByUser, agentsByOwnerAndId);
   const isAssistant = message.role === 'assistant';
   const isSystem = message.role === 'system';
@@ -1637,8 +1825,30 @@ function MessageRow({
     ? agentsByOwnerAndId.get(`${message.sender_agent_owner_user_id}:${message.sender_agent_id}`)
     : undefined;
 
+  const handleCopyMessage = useCallback(() => {
+    if (!message.content) return;
+    void navigator.clipboard?.writeText(message.content).catch(() => undefined);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }, [message.content]);
+
+  const handleRememberClick = useCallback((visibility: 'private' | 'room') => {
+    onRemember(visibility);
+    setSavedScope(visibility);
+    window.setTimeout(() => {
+      setSavedScope((prev) => (prev === visibility ? null : prev));
+    }, 1600);
+  }, [onRemember]);
+
   return (
-    <article className="groups-message" data-self={isSelf ? 'true' : undefined} data-system={isSystem ? 'true' : undefined}>
+    <article
+      ref={arrivalRef(arrival)}
+      className="groups-message"
+      data-group-msg-key={rowKey}
+      data-self={isSelf ? 'true' : undefined}
+      data-system={isSystem ? 'true' : undefined}
+      data-optimistic={isOptimistic ? 'true' : undefined}
+    >
       <div className="groups-message__meta">
         {isDesktopShell && !isSelf && !isSystem && (
           <span
@@ -1668,10 +1878,36 @@ function MessageRow({
       {jobs.map((job) => (
         <JobCard key={job.id} job={job} agentsByOwnerAndId={agentsByOwnerAndId} />
       ))}
-      {!isSystem && message.state === 'visible' && (
-        <div className="groups-message__actions">
-          <button type="button" onClick={() => onRemember('private')}><Brain size={12} aria-hidden="true" /> Private</button>
-          <button type="button" onClick={() => onRemember('room')}><Users size={12} aria-hidden="true" /> Room</button>
+      {!isSystem && !isOptimistic && message.state === 'visible' && (
+        <div className="groups-message__actions" data-active={copied || savedScope ? 'true' : undefined}>
+          {message.content ? (
+            <button type="button" onClick={handleCopyMessage} data-confirmed={copied ? 'true' : undefined}>
+              <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+                {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              </span>
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => handleRememberClick('private')}
+            data-confirmed={savedScope === 'private' ? 'true' : undefined}
+          >
+            <span className="poly-confirm-icon" key={savedScope === 'private' ? 'saved-priv' : 'priv'}>
+              {savedScope === 'private' ? <Check size={12} aria-hidden="true" /> : <Brain size={12} aria-hidden="true" />}
+            </span>
+            <span>{savedScope === 'private' ? 'Saved' : 'Private'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleRememberClick('room')}
+            data-confirmed={savedScope === 'room' ? 'true' : undefined}
+          >
+            <span className="poly-confirm-icon" key={savedScope === 'room' ? 'saved-room' : 'room'}>
+              {savedScope === 'room' ? <Check size={12} aria-hidden="true" /> : <Users size={12} aria-hidden="true" />}
+            </span>
+            <span>{savedScope === 'room' ? 'Saved' : 'Room'}</span>
+          </button>
           {canDelete && <button type="button" onClick={onDelete}><Trash2 size={12} aria-hidden="true" /> Delete</button>}
         </div>
       )}
@@ -1687,12 +1923,21 @@ function JobCard({
   agentsByOwnerAndId: Map<string, GroupRoomAgent>;
 }) {
   const agent = agentsByOwnerAndId.get(`${job.agent_owner_user_id}:${job.agent_id}`);
-  const title = agent?.display_name || job.agent_id;
+  const title = agent?.display_name || (isGroupModelAgentId(job.agent_id) ? getChatModelLabel(extractGroupModelId(job.agent_id) || job.agent_id) : job.agent_id);
+  const isFailed = job.status === 'failed';
   return (
-    <div className="groups-job-card" data-status={job.status}>
-      {job.status === 'failed' ? <AlertTriangle size={13} /> : <MoreHorizontal size={13} />}
+    <div className="groups-job-card" data-status={job.status} role="status" aria-live="polite">
+      {isFailed ? (
+        <AlertTriangle size={13} aria-hidden="true" />
+      ) : (
+        <span className="groups-job-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+      )}
       <span>
-        {job.status === 'failed' ? `${title} could not reply` : `${title} is replying`}
+        {isFailed ? `${title} could not reply` : `${title} is replying`}
         {job.error && <small>{job.error}</small>}
       </span>
     </div>

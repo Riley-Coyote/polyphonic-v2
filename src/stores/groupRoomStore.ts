@@ -88,7 +88,7 @@ interface GroupRoomState {
     roomId: string,
     content: string,
     attachments?: AttachmentDescriptor[],
-    options?: { summonTargets?: string[] },
+    options?: { summonTargets?: string[]; senderUserId?: string },
   ) => Promise<GroupMessage | null>;
   requestAgent: (
     job: GroupAgentJob,
@@ -138,10 +138,70 @@ function sortRooms(rooms: GroupRoom[]): GroupRoom[] {
   return [...rooms].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
 }
 
+function getClientMessageId(message: GroupMessage): string | null {
+  const raw = message.metadata?.client_message_id;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+function isOptimisticMessage(message: GroupMessage): boolean {
+  return message.id.startsWith('optimistic:');
+}
+
 function sortMessages(messages: GroupMessage[]): GroupMessage[] {
   const byId = new Map<string, GroupMessage>();
-  for (const message of messages) byId.set(message.id, normalizeMessage(message));
-  return [...byId.values()].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+  const persistedClientIds = new Set<string>();
+  for (const raw of messages) {
+    const message = normalizeMessage(raw);
+    const cid = getClientMessageId(message);
+    if (cid && !isOptimisticMessage(message)) persistedClientIds.add(cid);
+    byId.set(message.id, message);
+  }
+  const deduped: GroupMessage[] = [];
+  for (const message of byId.values()) {
+    const cid = getClientMessageId(message);
+    if (isOptimisticMessage(message) && cid && persistedClientIds.has(cid)) continue;
+    deduped.push(message);
+  }
+  return deduped.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+}
+
+function upsertGroupMessage(items: GroupMessage[], incomingRaw: GroupMessage): GroupMessage[] {
+  const incoming = normalizeMessage(incomingRaw);
+  const existingById = items.findIndex((item) => item.id === incoming.id);
+  if (existingById >= 0) {
+    return items.map((item, index) => (index === existingById ? incoming : item));
+  }
+
+  const incomingCid = getClientMessageId(incoming);
+  if (incomingCid) {
+    const byClient = items.findIndex((item) => getClientMessageId(item) === incomingCid);
+    if (byClient >= 0) {
+      if (isOptimisticMessage(incoming) && !isOptimisticMessage(items[byClient])) {
+        return items;
+      }
+      return items.map((item, index) => (index === byClient ? incoming : item));
+    }
+  }
+
+  if (!isOptimisticMessage(incoming) && incoming.role === 'user') {
+    const normalizedText = incoming.content.trim();
+    const optimisticMatch = items.findIndex(
+      (item) =>
+        isOptimisticMessage(item) &&
+        item.role === 'user' &&
+        (!item.sender_user_id || item.sender_user_id === incoming.sender_user_id) &&
+        item.content.trim() === normalizedText,
+    );
+    if (optimisticMatch >= 0) {
+      const preservedCid = getClientMessageId(items[optimisticMatch]);
+      const reconciled = preservedCid && !incomingCid
+        ? { ...incoming, metadata: { ...(incoming.metadata ?? {}), client_message_id: preservedCid } }
+        : incoming;
+      return items.map((item, index) => (index === optimisticMatch ? reconciled : item));
+    }
+  }
+
+  return [...items, incoming];
 }
 
 function sortJobs(jobs: GroupAgentJob[]): GroupAgentJob[] {
@@ -259,18 +319,24 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         jobs: sortJobs((jobsRes.data ?? []) as GroupAgentJob[]),
         memoryCandidates: (memoryRes.data ?? []) as GroupMemoryCandidate[],
       };
-      set((state) => ({
-        rooms: bundle.room ? sortRooms(upsertById(state.rooms, bundle.room)) : state.rooms,
-        membersByRoom: { ...state.membersByRoom, [roomId]: bundle.members },
-        agentsByRoom: { ...state.agentsByRoom, [roomId]: bundle.agents },
-        messagesByRoom: { ...state.messagesByRoom, [roomId]: bundle.messages },
-        jobsByRoom: { ...state.jobsByRoom, [roomId]: bundle.jobs },
-        memoryByRoom: { ...state.memoryByRoom, [roomId]: bundle.memoryCandidates },
-        roundtableByRoom: state.roundtableByRoom[roomId]
-          ? state.roundtableByRoom
-          : { ...state.roundtableByRoom, [roomId]: defaultRoundtableState(roomId) },
-        loadingRoomId: null,
-      }));
+      set((state) => {
+        const pendingOptimistic = (state.messagesByRoom[roomId] ?? []).filter(isOptimisticMessage);
+        const mergedMessages = pendingOptimistic.length
+          ? sortMessages([...bundle.messages, ...pendingOptimistic])
+          : bundle.messages;
+        return {
+          rooms: bundle.room ? sortRooms(upsertById(state.rooms, bundle.room)) : state.rooms,
+          membersByRoom: { ...state.membersByRoom, [roomId]: bundle.members },
+          agentsByRoom: { ...state.agentsByRoom, [roomId]: bundle.agents },
+          messagesByRoom: { ...state.messagesByRoom, [roomId]: mergedMessages },
+          jobsByRoom: { ...state.jobsByRoom, [roomId]: bundle.jobs },
+          memoryByRoom: { ...state.memoryByRoom, [roomId]: bundle.memoryCandidates },
+          roundtableByRoom: state.roundtableByRoom[roomId]
+            ? state.roundtableByRoom
+            : { ...state.roundtableByRoom, [roomId]: defaultRoundtableState(roomId) },
+          loadingRoomId: null,
+        };
+      });
       return bundle;
     } catch (error) {
       set({ error: setError(error), loadingRoomId: null });
@@ -287,7 +353,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         set((state) => ({
           messagesByRoom: {
             ...state.messagesByRoom,
-            [roomId]: sortMessages(upsertById(state.messagesByRoom[roomId] ?? [], message)),
+            [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], message)),
           },
         }));
       })
@@ -463,6 +529,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       };
     });
 
+    let optimisticId: string | null = null;
     try {
       if (attachments.some((attachment) => attachment.status !== 'ready')) {
         throw new Error('Every attachment must finish processing before sending.');
@@ -470,6 +537,37 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       const attachmentIds = attachments.map((attachment) => attachment.id);
       const clientMessageId = crypto.randomUUID();
       const summonTargets = options?.summonTargets?.length ? options.summonTargets : undefined;
+      const nowIso = new Date().toISOString();
+      optimisticId = `optimistic:${clientMessageId}`;
+      const optimisticMessage: GroupMessage = {
+        id: optimisticId,
+        room_id: roomId,
+        sender_user_id: options?.senderUserId ?? null,
+        sender_agent_owner_user_id: null,
+        sender_agent_id: null,
+        role: 'user',
+        content,
+        attachments,
+        attachment_ids: attachmentIds,
+        metadata: {
+          client_message_id: clientMessageId,
+          sender_kind: 'human',
+          optimistic: true,
+        },
+        reply_to_id: null,
+        state: 'visible',
+        deleted_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      set((state) => ({
+        error: null,
+        messagesByRoom: {
+          ...state.messagesByRoom,
+          [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], optimisticMessage)),
+        },
+      }));
+
       const { data, error } = await supabase.functions.invoke('group-message-send', {
         body: {
           room_id: roomId,
@@ -494,7 +592,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
               : state.agentsByRoom,
             messagesByRoom: {
               ...state.messagesByRoom,
-              [roomId]: sortMessages(upsertById(state.messagesByRoom[roomId] ?? [], signed)),
+              [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], signed)),
             },
             jobsByRoom: {
               ...state.jobsByRoom,
@@ -645,7 +743,15 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
 
       return message ?? null;
     } catch (error) {
-      set({ error: setError(error) });
+      set((state) => ({
+        error: setError(error),
+        messagesByRoom: optimisticId
+          ? {
+              ...state.messagesByRoom,
+              [roomId]: (state.messagesByRoom[roomId] ?? []).filter((item) => item.id !== optimisticId),
+            }
+          : state.messagesByRoom,
+      }));
       return null;
     }
   },
@@ -672,7 +778,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       set((state) => ({
         messagesByRoom: {
           ...state.messagesByRoom,
-          [job.room_id]: sortMessages(upsertById(state.messagesByRoom[job.room_id] ?? [], signed)),
+          [job.room_id]: sortMessages(upsertGroupMessage(state.messagesByRoom[job.room_id] ?? [], signed)),
         },
       }));
       return signed;

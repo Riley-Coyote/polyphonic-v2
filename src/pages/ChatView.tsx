@@ -1330,11 +1330,41 @@ export default function ChatView() {
   const scrollRafRef = useRef(0);
   // Set after each commit by the arrival check further down (layout effects run first).
   const liveArrivalRef = useRef(false);
+  const ownArrivalRef = useRef(false);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+
+    if (ownArrivalRef.current) {
+      userPinnedRef.current = true;
+      setShowScrollDown(false);
+    }
+
     if (!userPinnedRef.current) return;
-    if (isStreaming || streamingContent) {
+
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isSendMoment = liveArrivalRef.current && !streamingContent && !streamingThinking;
+
+    if (isSendMoment) {
+      // On the exact tick a user hits Send, setStreaming(true) also fires.
+      // Let the user's bubble glide smoothly upward into view before switching
+      // to per-frame stream tracking once tokens begin arriving.
+      if (scrollRafRef.current) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = 0;
+      }
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = 0;
+        if (!userPinnedRef.current) return;
+        const node = scrollRef.current;
+        if (!node) return;
+        if (typeof node.scrollTo === 'function') {
+          node.scrollTo({ top: node.scrollHeight, behavior: still ? 'instant' : 'smooth' });
+        } else {
+          node.scrollTop = node.scrollHeight;
+        }
+      });
+    } else if (isStreaming || streamingContent) {
       // Coalesce stream-driven scrolls into one per frame; instant scroll
       // (no smooth easing) so it tracks the typewriter without compounding.
       if (scrollRafRef.current) return;
@@ -1349,8 +1379,11 @@ export default function ChatView() {
       // Motion. History filling in as a chat opens, or a saved row replacing
       // its copy, stays put at the bottom instead of sweeping through the
       // whole conversation.
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      el.scrollTo({ top: el.scrollHeight, behavior: liveArrivalRef.current && !still ? 'smooth' : 'instant' });
+      if (typeof el.scrollTo === 'function') {
+        el.scrollTo({ top: el.scrollHeight, behavior: liveArrivalRef.current && !still ? 'smooth' : 'instant' });
+      } else {
+        el.scrollTop = el.scrollHeight;
+      }
     }
     return () => {
       if (scrollRafRef.current) {
@@ -1365,7 +1398,12 @@ export default function ChatView() {
     if (!el) return;
     userPinnedRef.current = true;
     setShowScrollDown(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: still ? 'instant' : 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, []);
 
   const loadEarlierMessages = useCallback(async () => {
@@ -3790,6 +3828,14 @@ export default function ChatView() {
   });
   useLayoutEffect(() => {
     liveArrivalRef.current = arrivals.size > 0;
+    let hasOwn = false;
+    for (const kind of arrivals.values()) {
+      if (kind === 'own') {
+        hasOwn = true;
+        break;
+      }
+    }
+    ownArrivalRef.current = hasOwn;
   });
   const isFirstTurnHandoff = !!displayFirstTurnHandoff && messages.length === 0 && !isStreaming;
   const landingHandoffPending = landingThreadEnter && messages.length === 0 && !isStreaming;

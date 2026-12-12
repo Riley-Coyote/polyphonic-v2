@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { Message } from '@/stores/threadStore';
+import type { GroupMessage } from '@/lib/groupRooms';
 import { isSameVisibleAssistantAgent } from '@/lib/streamingMirror';
 
 /**
@@ -11,7 +12,7 @@ import { isSameVisibleAssistantAgent } from '@/lib/streamingMirror';
  * replacing its local copy, and a reply whose words were already streaming in
  * front of you.
  */
-export type ArrivalKind = 'own' | 'agent';
+export type ArrivalKind = 'own' | 'agent' | 'system';
 
 /**
  * Rows created this long before the chat opened are history, however late
@@ -144,4 +145,116 @@ export function arrivalRef(kind: ArrivalKind | null | undefined) {
   return (el: HTMLElement | null) => {
     if (el && kind) playArrival(el, kind);
   };
+}
+
+function groupMessageClientId(message: GroupMessage): string | null {
+  const raw = message.metadata?.client_message_id;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+const isGroupTwin = (gone: GroupMessage, row: GroupMessage) => {
+  const goneCid = groupMessageClientId(gone);
+  const rowCid = groupMessageClientId(row);
+  if (goneCid && rowCid && goneCid === rowCid) return true;
+  return (
+    gone.id.startsWith('optimistic:') &&
+    gone.role === row.role &&
+    gone.sender_user_id === row.sender_user_id &&
+    plain(gone.content) === plain(row.content)
+  );
+};
+
+type GroupRecord = {
+  roomId: string | null | undefined;
+  openedAt: number;
+  list: readonly GroupMessage[] | null;
+  byId: Map<string, GroupMessage>;
+  byClientId: Set<string>;
+  wasLoading: boolean;
+};
+
+/**
+ * Live arrival detector for Group Rooms.
+ *
+ * Mirrors `useMessageArrivals` so room history on open, room switches, and
+ * optimistic-to-persisted replacements stay still, while newly sent messages,
+ * incoming model/companion/member replies, and live system notices glide in.
+ */
+export function useGroupMessageArrivals(
+  messages: readonly GroupMessage[],
+  opts: {
+    roomId: string | null | undefined;
+    selfUserId: string;
+    loading?: boolean;
+  },
+): ReadonlyMap<string, ArrivalKind> {
+  const record = useRef<GroupRecord>({
+    roomId: undefined,
+    openedAt: 0,
+    list: null,
+    byId: new Map(),
+    byClientId: new Set(),
+    wasLoading: false,
+  });
+  const { list, byId, byClientId, openedAt, roomId, wasLoading } = record.current;
+
+  let arrivals = NONE;
+  if (list !== null && list !== messages && roomId === opts.roomId) {
+    const isInitialHydration = wasLoading && list.length === 0;
+    const found = new Map<string, ArrivalKind>();
+    const present = new Set(messages.map((m) => m.id));
+    const vanished = list.filter((m) => !present.has(m.id));
+    const cutoff = openedAt - LIVE_GRACE_MS;
+
+    for (const m of messages) {
+      if (byId.has(m.id)) continue;
+
+      const cid = groupMessageClientId(m);
+      if (cid && byClientId.has(cid)) continue;
+
+      const twin = vanished.findIndex((gone) => isGroupTwin(gone, m));
+      if (twin >= 0) {
+        vanished.splice(twin, 1);
+        continue;
+      }
+
+      const isOptimistic = m.id.startsWith('optimistic:');
+      if (isInitialHydration && !isOptimistic) continue;
+      if (!isOptimistic) {
+        const created = Date.parse(m.created_at);
+        if (Number.isFinite(created) && created < cutoff) continue;
+      }
+
+      if (m.role === 'system') {
+        found.set(m.id, 'system');
+      } else if (m.role === 'user' && (isOptimistic || (opts.selfUserId && m.sender_user_id === opts.selfUserId))) {
+        found.set(m.id, 'own');
+      } else {
+        found.set(m.id, 'agent');
+      }
+    }
+    arrivals = found;
+  }
+
+  useLayoutEffect(() => {
+    const current = record.current;
+    const opened = current.list === null || current.roomId !== opts.roomId;
+    if (opened) {
+      current.roomId = opts.roomId;
+      current.openedAt = Date.now();
+    }
+    if (opened || current.list !== messages) {
+      current.list = messages;
+      current.byId = new Map(messages.map((m) => [m.id, m]));
+      const nextCids = new Set<string>();
+      for (const m of messages) {
+        const cid = groupMessageClientId(m);
+        if (cid) nextCids.add(cid);
+      }
+      current.byClientId = nextCids;
+    }
+    current.wasLoading = Boolean(opts.loading);
+  });
+
+  return arrivals;
 }

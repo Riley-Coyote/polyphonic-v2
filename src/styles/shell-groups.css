@@ -299,17 +299,32 @@
 
 /* ── Bubble-plus-prose transcript ────────────────────────────────────────── */
 :root[data-luca-shell] .poly-shell .groups-transcript {
+  position: relative;
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 22px 28px 18px;
+  padding: 24px 28px 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 14px),
+    transparent 100%
+  );
 }
 
 :root[data-luca-shell] .poly-shell .groups-message {
@@ -321,6 +336,68 @@
   padding: 2px 0 !important;
   background: transparent !important;
   border: none !important;
+}
+
+/* Bottom-anchor short rooms safely (margin-top: auto collapses to 0 once the
+ * transcript overflows, preserving full top-of-history scrolling while letting
+ * newly sent bubbles rise straight out of the composer into place). */
+:root[data-luca-shell] .poly-shell .groups-transcript > .groups-message:first-of-type {
+  margin-top: auto;
+}
+
+:root[data-luca-shell] .poly-shell .groups-transcript > .groups-transcript__empty {
+  margin: auto;
+}
+
+/* Live arrival choreography — only messages arriving while you are in the room
+ * glide in (data-arrive set once by useGroupMessageArrivals); room history and
+ * optimistic-to-persisted confirmation stay completely still. */
+:root[data-luca-shell] .poly-shell .groups-message[data-arrive="own"] {
+  transform-origin: bottom right;
+  animation: polyGroupLandOwn 290ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-arrive="agent"] {
+  transform-origin: bottom left;
+  animation: polyGroupArriveIncoming 300ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message[data-arrive="system"] {
+  transform-origin: center bottom;
+  animation: polyGroupArriveSystem 220ms var(--motion-ease-standard, cubic-bezier(0.25, 1, 0.5, 1)) both;
+}
+
+@keyframes polyGroupLandOwn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes polyGroupArriveIncoming {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 13px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes polyGroupArriveSystem {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 :root[data-luca-shell] .poly-shell .groups-message[data-self="true"] {
@@ -471,13 +548,22 @@
 }
 
 :root[data-luca-shell] .poly-shell .groups-message:hover .groups-message__actions,
-:root[data-luca-shell] .poly-shell .groups-message:focus-within .groups-message__actions {
+:root[data-luca-shell] .poly-shell .groups-message:focus-within .groups-message__actions,
+:root[data-luca-shell] .poly-shell .groups-message__actions[data-active="true"] {
   opacity: 1;
+  transition-duration: 0s;
+}
+
+:root[data-luca-shell] .poly-shell .groups-message__actions button[data-confirmed="true"] {
+  color: hsl(var(--mn-ink));
 }
 
 :root[data-luca-shell] .poly-shell .groups-message__actions button,
 :root[data-luca-shell] .poly-shell .groups-row-actions button,
 :root[data-luca-shell] .poly-shell .groups-agent-row > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   height: 26px;
   padding: 0 8px;
   border: none !important;
@@ -488,9 +574,7 @@
   font-size: var(--text-meta);
   font-weight: var(--w-medium);
   letter-spacing: 0;
-  transition:
-    background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
-    color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+  cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -504,16 +588,66 @@
 
 /* ── Active agent job pill inside transcript ─────────────────────────────── */
 :root[data-luca-shell] .poly-shell .groups-job-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: none;
-  border-radius: var(--r-control);
-  padding: 7px 11px;
-  margin-top: 4px;
+  border-radius: var(--r-pill);
+  padding: 6px 12px;
+  margin-top: 6px;
   background: hsl(var(--mn-raised));
   color: hsl(var(--mn-ink-muted));
   font-family: var(--font-ui);
   font-size: var(--text-meta);
   font-weight: var(--w-medium);
+  transform-origin: bottom left;
+  animation: polyGroupJobIn 240ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes polyGroupJobIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+:root[data-luca-shell] .poly-shell .groups-job-dots {
+  display: inline-flex;
   align-items: center;
+  gap: 3px;
+  height: 12px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-job-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink-muted));
+  opacity: 0.35;
+  animation: polyGroupDotPulse 1.32s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+:root[data-luca-shell] .poly-shell .groups-job-dots > span:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+:root[data-luca-shell] .poly-shell .groups-job-dots > span:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+@keyframes polyGroupDotPulse {
+  0%, 72%, 100% {
+    opacity: 0.3;
+    transform: translateY(0) scale(0.9);
+  }
+  32% {
+    opacity: 0.95;
+    transform: translateY(-1.5px) scale(1.1);
+  }
 }
 
 :root[data-luca-shell] .poly-shell .groups-job-card[data-status="failed"] {
@@ -522,8 +656,57 @@
 }
 
 :root[data-luca-shell] .poly-shell .groups-job-card small {
+  margin-left: 6px;
   font-weight: var(--w-regular);
   color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Floating scroll-to-bottom glass pill (matches 1:1 Chat) ────────────── */
+:root[data-luca-shell] .poly-shell .groups-scroll-bottom {
+  position: absolute;
+  right: 24px;
+  bottom: 86px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--mn-plate-strong) 94%, transparent);
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  backdrop-filter: blur(20px) saturate(1.15);
+  box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.42);
+  transform-origin: center;
+  animation: polyGroupScrollPillIn 220ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .groups-scroll-bottom {
+  box-shadow:
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.1),
+    0 6px 18px -8px rgb(0 0 0 / 0.16);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell .groups-scroll-bottom:hover {
+    background-color: hsl(var(--mn-hover));
+    color: hsl(var(--mn-ink));
+  }
+}
+
+@keyframes polyGroupScrollPillIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 /* ── Borderless desktop composer matching 1:1 Chat ───────────────────────── */
@@ -536,6 +719,21 @@
   background: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
+}
+
+:root[data-luca-shell] .poly-shell .groups-composer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    hsl(var(--mn-surface) / 0.92) 0%,
+    hsl(var(--mn-surface) / 0) 100%
+  );
 }
 
 :root[data-luca-shell] .poly-shell .groups-composer[data-dragging="true"] {
@@ -676,18 +874,54 @@
 :root[data-luca-shell] .poly-shell .groups-cmp-send {
   background: hsl(var(--mn-ink));
   color: hsl(var(--mn-surface));
+  transition:
+    background-color var(--composer-duration-arm, 140ms) var(--motion-ease-standard, cubic-bezier(0.25, 1, 0.5, 1)),
+    color var(--composer-duration-arm, 140ms) var(--motion-ease-standard, cubic-bezier(0.25, 1, 0.5, 1)),
+    box-shadow var(--composer-duration-arm, 140ms) var(--motion-ease-standard, cubic-bezier(0.25, 1, 0.5, 1)),
+    transform var(--motion-duration-press, 640ms) var(--motion-ease-press);
+}
+
+:root[data-luca-shell].dark .poly-shell .groups-cmp-send:enabled {
+  background: #ffffff;
+  color: #000000;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.22),
+    0 3px 8px -2px rgb(0 0 0 / 0.2);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell .groups-cmp-send:enabled {
+  background: hsl(var(--mn-act));
+  color: #ffffff;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.2),
+    0 3px 8px -2px rgb(0 0 0 / 0.16);
 }
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .poly-shell .groups-cmp-send:hover:not(:disabled) {
-    background: hsl(var(--mn-ink) / 0.88);
+    filter: brightness(0.94);
   }
+}
+
+:root[data-luca-shell] .poly-shell .groups-cmp-send:enabled:active {
+  transform: scale(1.11, 0.9);
+  transition:
+    background-color var(--composer-duration-arm, 140ms) var(--motion-ease-standard),
+    color var(--composer-duration-arm, 140ms) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-arm, 140ms) var(--motion-ease-standard),
+    transform var(--motion-duration-give, 90ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
 }
 
 :root[data-luca-shell] .poly-shell .groups-cmp-send:disabled {
   background: hsl(var(--mn-ink) / 0.08);
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink-ghost));
+  box-shadow: none;
   cursor: default;
+  transition:
+    background-color var(--composer-duration-disarm, 90ms) var(--motion-ease-standard),
+    color var(--composer-duration-disarm, 90ms) var(--motion-ease-standard),
+    box-shadow var(--composer-duration-disarm, 90ms) var(--motion-ease-standard),
+    transform var(--motion-duration-press, 640ms) var(--motion-ease-press);
 }
 
 :root[data-luca-shell] .poly-shell .groups-cmp-pill button:focus-visible {
@@ -711,11 +945,52 @@
   width: 296px;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: hsl(var(--mn-surface)) !important;
   background-image: none !important;
   border: none !important;
   border-left: 0.5px solid hsl(var(--mn-ink) / 0.085) !important;
   box-shadow: none;
+  transition:
+    width var(--motion-duration-drawer, 260ms) var(--motion-ease-drawer, cubic-bezier(0.32, 0.72, 0, 1)),
+    opacity 180ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-duration-drawer, 260ms) var(--motion-ease-drawer, cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+:root[data-luca-shell] .poly-shell .groups-side__inner {
+  width: 296px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root[data-luca-shell] .poly-shell .groups-side__body {
+  flex: 1 1 0%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: polyGroupTabFade 180ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes polyGroupTabFade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (min-width: 981px) {
+  :root[data-luca-shell] .poly-shell .groups-side[data-desktop-open="false"] {
+    width: 0;
+    opacity: 0;
+    border-left-color: transparent !important;
+    pointer-events: none;
+  }
 }
 
 :root[data-luca-shell] .poly-shell .groups-side__tabs {
@@ -1223,6 +1498,10 @@
     box-shadow: var(--mn-card-edge);
   }
 
+  :root[data-luca-shell] .poly-shell .groups-side__inner {
+    width: 100%;
+  }
+
   :root[data-luca-shell] .poly-shell .groups-side[data-open="true"] {
     transform: translateX(0);
   }
@@ -1367,11 +1646,25 @@
   :root[data-luca-shell] .poly-shell .groups-cmp-send,
   :root[data-luca-shell] .poly-shell .groups-icon-button,
   :root[data-luca-shell] .poly-shell .groups-chip-button,
+  :root[data-luca-shell] .poly-shell .groups-roster-pill,
+  :root[data-luca-shell] .poly-shell .groups-seat-chip,
+  :root[data-luca-shell] .poly-shell .groups-quick-model-chip,
   :root[data-luca-shell] .poly-shell .groups-message__actions,
   :root[data-luca-shell] .poly-shell .groups-room-row,
+  :root[data-luca-shell] .poly-shell .groups-scroll-bottom,
   :root[data-luca-shell] .group-stage .agent-card,
   :root[data-luca-shell] .group-stage .wf-bar,
   :root[data-luca-shell] .group-stage .mic-bar {
     transition: none !important;
+  }
+  :root[data-luca-shell] .poly-shell .groups-cmp-send:enabled:active {
+    transform: none !important;
+  }
+  :root[data-luca-shell] .poly-shell .groups-message[data-arrive],
+  :root[data-luca-shell] .poly-shell .groups-job-card,
+  :root[data-luca-shell] .poly-shell .groups-job-dots > span,
+  :root[data-luca-shell] .poly-shell .groups-scroll-bottom,
+  :root[data-luca-shell] .poly-shell .groups-side__body {
+    animation: none !important;
   }
 }

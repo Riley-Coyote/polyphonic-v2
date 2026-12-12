@@ -939,57 +939,62 @@
   background: transparent !important;
 }
 
-/* Asymmetric arrival choreography (message-anatomy.css:296-340):
- * Own: 160ms LAND (4px); Incoming agent: 180ms ARRIVE (4px); Streaming: 180ms MANAGED (3px).
+/* Asymmetric arrival choreography:
+ * Own: 280ms fluid rise out of the composer; Incoming agent: 290ms calm glide;
+ * Streaming container: 250ms quiet mount. Critically damped custom ease-out
+ * (cubic-bezier(0.16, 1, 0.3, 1)), GPU-composited transform & opacity only.
  * Only what arrives while you're here moves (data-arrive, set once by
  * useMessageArrival): the history a chat opens with, an older page, a saved
  * row replacing its local copy and a reply that finished streaming are
  * simply there. */
 :root[data-luca-shell] .poly-shell .msg-row[data-arrive="own"],
 :root[data-luca-shell] .motion-land-own {
-  animation: polyLandOwn var(--motion-duration-land, 160ms) var(--motion-ease-standard) both;
+  transform-origin: bottom right;
+  animation: polyLandOwn 280ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 :root[data-luca-shell] .poly-shell .msg-row[data-arrive="agent"],
 :root[data-luca-shell] .motion-arrive-agent {
-  animation: polyArriveAgent var(--motion-duration-fast, 180ms) var(--motion-ease-standard) both;
+  transform-origin: bottom left;
+  animation: polyArriveAgent 290ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 :root[data-luca-shell] .poly-shell .msg-row--streaming,
 :root[data-luca-shell] .motion-enter-managed {
-  animation: polyEnterManaged var(--motion-duration-fast, 180ms) var(--motion-ease-standard) both;
+  transform-origin: bottom left;
+  animation: polyEnterManaged 250ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 @keyframes polyLandOwn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translate3d(0, 16px, 0) scale(0.982);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes polyArriveAgent {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translate3d(0, 12px, 0) scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes polyEnterManaged {
   from {
     opacity: 0;
-    transform: translateY(3px);
+    transform: translate3d(0, 8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -1187,11 +1192,37 @@
   bottom: 108px !important;
   background-color: color-mix(in srgb, var(--mn-plate-strong) 94%, transparent) !important;
   border-color: transparent !important;
-  box-shadow: none !important;
+  box-shadow: 0 4px 16px -6px rgb(0 0 0 / 0.42) !important;
   color: hsl(var(--mn-ink-muted)) !important;
   -webkit-backdrop-filter: blur(20px) saturate(1.15);
   backdrop-filter: blur(20px) saturate(1.15);
   z-index: 15;
+  transform-origin: center;
+  animation: polyScrollPillEnter 220ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both !important;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill {
+  box-shadow:
+    0 0 0 0.5px hsl(var(--mn-ink) / 0.1),
+    0 6px 18px -8px rgb(0 0 0 / 0.16) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill:hover {
+    background-color: hsl(var(--mn-hover)) !important;
+    color: hsl(var(--mn-ink)) !important;
+  }
+}
+
+@keyframes polyScrollPillEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 /* Standalone Bubble components (SecondarySplitPane) */
@@ -3171,7 +3202,11 @@
 @starting-style {
   :root[data-luca-shell] .poly-cmp-palette {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  :root[data-luca-shell] .poly-cmp-palette[data-placement="bottom"] {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
   }
 }
 
@@ -3380,6 +3415,19 @@
   font-weight: var(--w-medium);
   letter-spacing: 0;
   line-height: 1;
+  transform-origin: left bottom;
+  animation: polyComposerChipIn 180ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes polyComposerChipIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 :root[data-luca-shell]:not(.dark) .poly-cmp-token-chip {
@@ -3450,6 +3498,8 @@
   flex: none;
   border-radius: var(--r-control);
   background: hsl(var(--mn-raised));
+  transform-origin: bottom center;
+  animation: polyComposerChipIn 200ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 :root[data-luca-shell] .poly-shell .att-thumb__btn {
@@ -3559,6 +3609,8 @@
   font-family: var(--font-ui);
   letter-spacing: 0;
   overflow: hidden;
+  transform-origin: bottom left;
+  animation: polyComposerChipIn 200ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
 
 :root[data-luca-shell] .poly-shell .att-card__icon {
@@ -3731,5 +3783,11 @@
   :root[data-luca-shell] .poly-cmp-palette,
   :root[data-luca-shell] .drag-overlay.drag-overlay--desktop {
     transition: none;
+  }
+  :root[data-luca-shell] .poly-cmp-token-chip,
+  :root[data-luca-shell] .poly-shell .att-thumb,
+  :root[data-luca-shell] .poly-shell .att-card,
+  :root[data-luca-shell] .poly-shell:not([data-mobile="true"]) .scroll-to-bottom-pill {
+    animation: none !important;
   }
 }

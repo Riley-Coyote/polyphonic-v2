@@ -20,14 +20,21 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
+  .groups-room-row, .groups-settings-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
+  .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
   .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
-  .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+  .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
+  .poly-target-menu__tab, .poly-target-menu__empty-reset,
+  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
+  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ) {
   transition:
@@ -45,14 +52,21 @@
   :root[data-luca-shell] :is(
     .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
     .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
+    .groups-room-row, .groups-settings-row,
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
     .poly-trace-copy-id, .poly-mobile-head-btn,
+    .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+    .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
     .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
     .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
-    .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+    .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
+    .poly-target-menu__tab, .poly-target-menu__empty-reset,
+    .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
+    .groups-side__tabs button[role="tab"], .groups-add-segmented button,
+    .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):hover {
     transition-duration: 0s, 0s, 0s, 0s, 0s,
@@ -65,14 +79,21 @@
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
   .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
+  .groups-room-row, .groups-settings-row,
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
   .poly-trace-copy-id, .poly-mobile-head-btn,
+  .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
   .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
   .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
-  .poly-cmp-effort-chip, .poly-mnemos-inline-link,
+  .poly-cmp-effort-chip, .poly-mnemos-inline-link, .poly-cmp-target-trigger,
+  .poly-target-menu__tab, .poly-target-menu__empty-reset,
+  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
+  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
   .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
 ):active {
   transition-duration: 0s, 0s, 0s, 0s, 0s,
@@ -84,7 +105,8 @@
 /* rows */
 :root[data-luca-shell] :is(
   .luca-rail-row, .luca-rail-session, .poly-trace-layer-trigger, .poly-health-toggle,
-  .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row
+  .poly-mnemos-day-item, .poly-mnemos-rail-mind, .notif-card, .timeline-row,
+  .groups-room-row, .groups-settings-row
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
 }
@@ -93,7 +115,9 @@
 :root[data-luca-shell] :is(
   .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
   .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
-  .poly-trace-copy-id, .poly-mobile-head-btn
+  .poly-trace-copy-id, .poly-mobile-head-btn,
+  .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+  .scroll-to-bottom-pill, .poly-cmp-token-chip__remove
 ):not(:disabled, [aria-disabled="true"]):active {
   background-color: var(--press-fill);
   scale: var(--press-scale-icon);
@@ -105,7 +129,11 @@
   .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
   .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
   .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
-  .poly-cmp-effort-chip
+  .poly-cmp-effort-chip, .poly-cmp-target-trigger,
+  .poly-target-menu__tab, .poly-target-menu__empty-reset,
+  .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
+  .groups-side__tabs button[role="tab"], .groups-add-segmented button,
+  .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button
 ):not(:disabled, [aria-disabled="true"]):active {
   scale: var(--press-scale);
 }
@@ -117,20 +145,48 @@
   scale: var(--press-scale-card);
 }
 
+/* Crisp micro-confirmation pop when Copy or Save flips to a checkmark */
+:root[data-luca-shell] .poly-confirm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: polyConfirmPop 180ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)) both;
+}
+
+@keyframes polyConfirmPop {
+  from {
+    opacity: 0.25;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* Under reduced motion a press still answers, with fill alone. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-luca-shell] :is(
     .luca-place, .luca-lip-button, .luca-rail-section-add, .luca-rail-row-add,
     .drawer-close-btn, .poly-drawer-back-btn, .cmp-ctl, .luca-shell-avatar, .poly-obs-note__pin,
     .poly-trace-copy-id, .poly-mobile-head-btn,
+    .groups-icon-button, .groups-cmp-add, .groups-side__close, .groups-scroll-bottom,
+    .scroll-to-bottom-pill, .poly-cmp-token-chip__remove,
     .pill, .msg-trace-button, .msg-action-btn, .agent-pill, .poly-seg-btn, .poly-rationale-btn,
     .poly-inspector-more, .poly-mnemos-step, .poly-agent-room__see-all,
     .poly-agent-room__switch-btn, .poly-agent-room__cta, .poly-agent-room__action-btn,
     .poly-agent-room__card-action, .poly-agents-roster__new, .notif-filter-pill,
-    .poly-cmp-effort-chip,
+    .poly-cmp-effort-chip, .poly-cmp-target-trigger,
+    .poly-target-menu__tab, .poly-target-menu__empty-reset,
+    .groups-chip-button, .groups-roster-pill, .groups-seat-chip, .groups-quick-model-chip,
+    .groups-side__tabs button[role="tab"], .groups-add-segmented button,
+    .groups-message__actions button, .groups-row-actions button, .groups-agent-row > button,
     .poly-agents-roster__card, .poly-agent-room__work, .poly-palette-tile, .poly-idcard__stage
   ):not(:disabled, [aria-disabled="true"]):active {
     scale: none;
+  }
+  :root[data-luca-shell] .poly-confirm-icon {
+    animation: none;
   }
 }
 
