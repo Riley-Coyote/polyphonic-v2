@@ -79,6 +79,7 @@ import {
 } from '@/stores/memoryStore';
 import { searchMindMemories } from '@/lib/mnemos/mindSearch';
 import { burstFromTraceRow, useLiveMindStore } from '@/stores/liveMindStore';
+import { buildDustGeometry } from '@/components/shell/mindDustEngine';
 
 describe('mnemosAdapter & pure engines (Wave 3A)', () => {
   beforeEach(() => {
@@ -857,6 +858,25 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       useLiveMindStore.getState().replayCurrent();
       expect(useLiveMindStore.getState().waveSeq).toBe(2);
       expect(useLiveMindStore.getState().latestBurst?.kind).toBe('replay');
+
+      // Companion mark mode toggle & expansion lifecycle
+      useLiveMindStore.getState().setCompanionMarkMode('dust');
+      expect(useLiveMindStore.getState().companionMarkMode).toBe('dust');
+      useLiveMindStore.getState().toggleCompanionMarkMode();
+      expect(useLiveMindStore.getState().companionMarkMode).toBe('orb');
+      useLiveMindStore.getState().toggleCompanionMarkMode();
+      expect(useLiveMindStore.getState().companionMarkMode).toBe('dust');
+
+      // Deterministic 1:1 engram grain geometry (both uncached and cached v5 coordinates)
+      const engrams = [
+        { id: 'e1', strength: 0.9, state: 'active', engram_type: 'semantic', tags: ['sanctuary'] },
+        { id: 'e2', strength: 0.4, state: 'dormant', engram_type: 'episodic', tags: ['fable'] },
+        { id: 'e3', strength: 0.7, state: 'archived', engram_type: 'episodic', tags: [] },
+      ];
+      const geom = buildDustGeometry(engrams, [{ source_id: 'e1', target_id: 'e2', weight: 0.8 }], null, 'luca');
+      expect(geom.count).toBe(2);
+      expect(geom.ids).toEqual(['e1', 'e2']);
+      expect(geom.neighbors.get(0)?.[0]?.j).toBe(1);
     });
   });
 });

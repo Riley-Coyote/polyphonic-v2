@@ -88,6 +88,7 @@ import type { Message, MessageAttachment as PersistedAttachment } from '@/stores
 import SubAgentRow from '@/components/subagents/SubAgentRow';
 import { useSubAgentStore } from '@/stores/subAgentStore';
 import { useAgentConsultRealtime } from '@/hooks/useAgentConsultRealtime';
+import { useLiveMindSync } from '@/hooks/useLiveMindSync';
 import AgentDialogueChip from '@/components/agents/AgentDialogueChip';
 import { consumeQueuedChatPrefill } from '@/lib/imessageHub';
 import AgentForgeCard from '@/components/agents/AgentForgeCard';
@@ -1500,6 +1501,7 @@ export default function ChatView() {
 
   // Live agent-to-agent consultations (Luca → Anima for now).
   useAgentConsultRealtime(threadId);
+  useLiveMindSync(activeAgentId, currentThreadId, isDesktopShell && !classicChatActive && Boolean(currentThreadId));
 
   // Welcome back awareness + dynamic placeholder
   useEffect(() => {
@@ -4325,6 +4327,7 @@ export default function ChatView() {
             name={currentResponderLabel}
             working={isStreaming}
             compact={isMobile}
+            allowMindDust={!classicChatActive}
             onOpenRoom={
               !classicChatActive && activeAgentId
                 ? () => navigate(`/agents/${activeAgentId}`)

@@ -757,6 +757,9 @@
 }
 
 :root[data-luca-shell] .poly-companion-dock__name {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
   font-family: var(--font-ui);
   font-size: var(--text-meta, 0.78125rem);
   font-weight: var(--w-medium, 500);
@@ -768,9 +771,138 @@
     0 0 18px hsl(var(--mn-surface) / 0.72);
 }
 
+:root[data-luca-shell] .poly-companion-dock__group {
+  align-items: center;
+  display: inline-flex;
+  pointer-events: auto;
+  position: relative;
+}
+
+/* Invisible feathered elliptical mist veil ONLY behind the top-center dust field so
+ * scrolled messages melt softly beneath the glistening grains with zero hard edge or bar. */
+:root[data-luca-shell] .poly-companion-dock--dust {
+  padding-top: 6px;
+}
+
+:root[data-luca-shell] .poly-companion-dock--dust .poly-companion-dock__group::before {
+  background: radial-gradient(
+    ellipse 60% 74% at 50% 48%,
+    hsl(var(--mn-surface) / 0.97) 0%,
+    hsl(var(--mn-surface) / 0.9) 48%,
+    hsl(var(--mn-surface) / 0.5) 74%,
+    transparent 100%
+  );
+  content: '';
+  inset: -8px -40px -12px;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+/* ── Borderless Glistening Mind Dust Field (Retina optical sand field) ── */
+:root[data-luca-shell] .poly-mind-dust {
+  display: inline-flex;
+  flex: 0 0 auto;
+  position: relative;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+:root[data-luca-shell] .poly-mind-dust--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-mind-dust__canvas {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+:root[data-luca-shell] .poly-companion-dock__trigger--dust {
+  gap: 1px;
+  padding: 0 6px;
+}
+
+:root[data-luca-shell] .poly-companion-dock__trigger--dust:active .poly-mind-dust {
+  transform: scale(0.965);
+  transition: transform 110ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .poly-companion-dock__trigger--dust:hover .poly-mind-dust {
+    transform: scale(1.04);
+  }
+}
+
+:root[data-luca-shell] .poly-companion-dock__pulse {
+  background: hsl(var(--mn-signal, 215 46% 61%));
+  border-radius: 999px;
+  box-shadow: 0 0 7px hsl(var(--mn-signal, 215 46% 61%) / 0.85);
+  display: inline-block;
+  flex: none;
+  height: 5px;
+  width: 5px;
+}
+
+/* Whisper-quiet hover-reveal toggle between live mind dust and fluid ink orb */
+:root[data-luca-shell] .poly-companion-dock__mode-btn {
+  align-items: center;
+  appearance: none;
+  background: hsl(var(--mn-raised) / 0.85);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.12);
+  border-radius: 999px;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  height: 22px;
+  justify-content: center;
+  left: calc(100% + 2px);
+  opacity: 0;
+  padding: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 12px;
+  transform: scale(0.92);
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out,
+    color 140ms ease,
+    border-color 140ms ease;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  width: 22px;
+}
+
+:root[data-luca-shell] .poly-companion-dock__group:hover .poly-companion-dock__mode-btn,
+:root[data-luca-shell] .poly-companion-dock__group:focus-within .poly-companion-dock__mode-btn {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+:root[data-luca-shell] .poly-companion-dock__mode-btn:hover {
+  border-color: hsl(var(--mn-ink) / 0.24);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-companion-dock__mode-btn:active {
+  transform: scale(0.94);
+}
+
+:root[data-luca-shell] .poly-companion-dock__mode-btn:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 2px;
+}
+
 /* Keep the standard 36px progressive top scroll edge; only offset initial resting padding */
 :root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
   padding-top: 74px !important;
+}
+
+:root[data-luca-shell] .poly-shell [data-luca-top-edge]:has(> .poly-companion-dock--dust) .chat-message-column {
+  padding-top: 94px !important;
 }
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .poly-companion-dock {
@@ -779,6 +911,10 @@
 
 :root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock) .chat-message-column {
   padding-top: 64px !important;
+}
+
+:root[data-luca-shell] .poly-shell[data-mobile="true"] [data-luca-top-edge]:has(> .poly-companion-dock--dust) .chat-message-column {
+  padding-top: 78px !important;
 }
 
 /* ── True 37rem Reading Measure & Unified 16px Scale ─────────────────── */

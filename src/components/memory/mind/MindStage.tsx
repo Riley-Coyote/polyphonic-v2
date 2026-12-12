@@ -62,6 +62,8 @@ export interface MindStageProps {
   shown?: boolean;
   /** Whether initial cloud memories are still loading (avoids flashing an empty state). */
   loading?: boolean;
+  /** Optional callback fired when the Mind drawing state updates (used for seamless morph handoffs). */
+  onStateChange?: (state: MindState) => void;
   className?: string;
 }
 
@@ -402,6 +404,7 @@ export function MindStage({
   fallback2D,
   shown = true,
   loading = false,
+  onStateChange,
   className,
 }: MindStageProps): JSX.Element {
   const displayName =
@@ -521,6 +524,7 @@ export function MindStage({
       onBackToMemories={onBackToMemories}
       onDayChange={setDay}
       onOpenMemory={onOpenMemory}
+      onStateChange={onStateChange}
       shown={shown}
     />
   );
@@ -532,6 +536,7 @@ interface LiveMindStageProps {
   initialMemoryId: string | null;
   onOpenMemory?: (memoryId: string) => void;
   onBackToMemories?: () => void;
+  onStateChange?: (state: MindState) => void;
   fallback2D?: React.ReactNode;
   className?: string;
   look: string;
@@ -546,6 +551,7 @@ function LiveMindStage({
   initialMemoryId,
   onOpenMemory,
   onBackToMemories,
+  onStateChange,
   fallback2D,
   className,
   look,
@@ -670,6 +676,13 @@ function LiveMindStage({
   dayRef.current = day;
   const onDayChangeRef = React.useRef(onDayChange);
   onDayChangeRef.current = onDayChange;
+
+  const onStateChangeRef = React.useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
+
+  React.useEffect(() => {
+    onStateChangeRef.current?.(state);
+  }, [state]);
 
   // Mount one MindFrame per (mindKey, hold, reducedMotion); releasing cleanly
   // after 2 minutes hidden (`hold === null`).

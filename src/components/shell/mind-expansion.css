@@ -1,0 +1,178 @@
+/* ==========================================================================
+ * MIND EXPANSION PORTAL — Seamless shared-element full-viewport Mind bloom
+ * Anchored pixel-exact to the top-of-chat glistening sand-grain field.
+ * Zero blurry CSS scaling: runs a native Retina WebGL2 camera expansion while
+ * the full interactive MindStage warms underneath, then crossfades seamlessly.
+ * ========================================================================== */
+
+.poly-mind-portal {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  position: fixed;
+  z-index: 60;
+}
+
+.poly-mind-portal__backdrop {
+  background: hsl(var(--mn-surface));
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  will-change: opacity;
+  z-index: 0;
+}
+
+/* Native Retina WebGL2 particle bloom layer (z-index 3 during morph, fades out smoothly) */
+.poly-mind-portal__dust-canvas {
+  display: block;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
+  z-index: 3;
+}
+
+/* Crisp macOS-style minimal sheet bar above the expanded full Mind */
+.poly-mind-portal__bar {
+  align-items: center;
+  background: transparent;
+  display: flex;
+  flex: 0 0 42px;
+  gap: 10px;
+  height: 42px;
+  justify-content: space-between;
+  opacity: 0;
+  padding: 0 16px;
+  position: relative;
+  transform: translateY(-6px);
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 5;
+}
+
+.poly-mind-portal[data-chrome='visible'] .poly-mind-portal__bar {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.poly-mind-portal__back {
+  align-items: center;
+  appearance: none;
+  background: hsl(var(--mn-ink) / 0.055);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  border-radius: 999px;
+  color: hsl(var(--mn-ink));
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    transform 120ms ease-out;
+}
+
+.poly-mind-portal__back:hover {
+  background: hsl(var(--mn-ink) / 0.1);
+  border-color: hsl(var(--mn-ink) / 0.2);
+}
+
+.poly-mind-portal__back:active {
+  transform: scale(0.97);
+}
+
+.poly-mind-portal__back:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 2px;
+}
+
+.poly-mind-portal__bar-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.poly-mind-portal__secondary {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0.5px solid transparent;
+  border-radius: 999px;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms ease-out;
+}
+
+.poly-mind-portal__secondary:hover {
+  background: hsl(var(--mn-ink) / 0.07);
+  color: hsl(var(--mn-ink));
+}
+
+.poly-mind-portal__secondary:active {
+  transform: scale(0.97);
+}
+
+.poly-mind-portal__esc {
+  color: hsl(var(--mn-ink-muted) / 0.65);
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  padding: 2px 6px;
+}
+
+/* Full-bleed interactive real MindStage sitting beneath the dust bloom */
+.poly-mind-portal__stage-wrap {
+  display: flex;
+  flex: 1 1 0%;
+  min-height: 0;
+  opacity: 0;
+  position: relative;
+  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  width: 100%;
+  z-index: 2;
+}
+
+.poly-mind-portal[data-stage-ready='true'] .poly-mind-portal__stage-wrap {
+  opacity: 1;
+}
+
+.poly-mind-portal[data-phase='closing'] .poly-mind-portal__stage-wrap {
+  pointer-events: none;
+  transition: opacity 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.poly-mind-portal[data-phase='closing'] .poly-mind-portal__bar {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 140ms ease-out,
+    transform 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poly-mind-portal__bar,
+  .poly-mind-portal__stage-wrap {
+    transform: none !important;
+    transition: opacity 200ms ease !important;
+  }
+}

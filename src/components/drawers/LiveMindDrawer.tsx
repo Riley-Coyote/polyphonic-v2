@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Maximize2, RotateCcw, Tag } from 'lucide-react';
+import { Circle, Maximize2, RotateCcw, Sparkles, Tag } from 'lucide-react';
 import { DrawerCloseBtn, DrawerHeader, DrawerTitle } from '@/components/ui/luca';
 import { useNotebookData } from '@/components/memory/notebook/useNotebookData';
 import {
@@ -133,6 +133,8 @@ export default function LiveMindDrawer() {
   const waveSeq = useLiveMindStore((s) => s.waveSeq);
   const pushBurst = useLiveMindStore((s) => s.pushBurst);
   const replayCurrent = useLiveMindStore((s) => s.replayCurrent);
+  const companionMarkMode = useLiveMindStore((s) => s.companionMarkMode);
+  const toggleCompanionMarkMode = useLiveMindStore((s) => s.toggleCompanionMarkMode);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<MindFrame | null>(null);
@@ -467,6 +469,29 @@ export default function LiveMindDrawer() {
             onClick={() => setLabelsVisible((v) => !v)}
           >
             <Tag size={14} strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
+            className="poly-live-mind-icon-btn"
+            aria-label={
+              companionMarkMode === 'dust'
+                ? 'Switch top mark to fluid ink emblem'
+                : 'Switch top mark to live mind field'
+            }
+            title={
+              companionMarkMode === 'dust'
+                ? 'Top mark: live mind field (click for fluid emblem)'
+                : 'Top mark: fluid emblem (click for live mind field)'
+            }
+            data-active={companionMarkMode === 'dust' ? 'true' : undefined}
+            data-testid="live-mind-mark-toggle"
+            onClick={toggleCompanionMarkMode}
+          >
+            {companionMarkMode === 'dust' ? (
+              <Sparkles size={14} strokeWidth={1.7} />
+            ) : (
+              <Circle size={14} strokeWidth={1.7} />
+            )}
           </button>
           <button
             type="button"

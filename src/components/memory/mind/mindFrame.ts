@@ -686,6 +686,31 @@ function installFeed(
 const MAX_SESSION_LAYOUTS = 4;
 const SESSION_LAYOUT_PREFIX = 'mnemos.mind.layout.v5.';
 const sessionLayouts = new Map<string, string>();
+const sessionLayoutListeners = new Set<(agentKey: string) => void>();
+
+export type CachedMindPlaces = Record<string, [number, number, number, number?]>;
+
+/** Reads the pure-RAM v5 3D Mnemos coordinates for an agent when already computed in this tab. */
+export function getSessionMindLayout(agentId: string): CachedMindPlaces | null {
+  const raw = sessionLayouts.get(`${SESSION_LAYOUT_PREFIX}${agentId}`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as CachedMindPlaces) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Subscribes to pure-RAM layout updates so ambient Mind surfaces adopt exact coordinates automatically. */
+export function subscribeSessionMindLayout(
+  listener: (agentId: string) => void,
+): () => void {
+  sessionLayoutListeners.add(listener);
+  return () => {
+    sessionLayoutListeners.delete(listener);
+  };
+}
 
 /** An in-memory `Storage` implementation discarded when the iframe is destroyed. */
 export function memoryStorage(shareSessionLayout = false) {
@@ -716,6 +741,14 @@ export function memoryStorage(shareSessionLayout = false) {
           const oldest = sessionLayouts.keys().next().value;
           if (oldest !== undefined) sessionLayouts.delete(oldest);
           else break;
+        }
+        const agentKey = k.slice(SESSION_LAYOUT_PREFIX.length);
+        for (const listener of sessionLayoutListeners) {
+          try {
+            listener(agentKey);
+          } catch {
+            // Keep layout broadcast fault-isolated.
+          }
         }
       }
     },

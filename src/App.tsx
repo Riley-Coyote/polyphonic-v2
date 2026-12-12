@@ -33,6 +33,18 @@ import UndoToast from "./components/subagents/UndoToast";
 import { useSubagentRealtime } from "./hooks/useSubagentRealtime";
 import ConnectionBanner from "./components/states/ConnectionBanner";
 import LucaGuideOverlay from "./components/guide/LucaGuideOverlay";
+import { useLiveMindStore } from "./stores/liveMindStore";
+const LazyMindExpansionPortal = lazy(() => import("./components/shell/MindExpansionPortal"));
+
+function MindExpansionPortalGate() {
+  const active = useLiveMindStore((s) => s.expandedMind !== null);
+  if (!active) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyMindExpansionPortal />
+    </Suspense>
+  );
+}
 import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
 import { useIsMobile } from "./hooks/use-mobile";
@@ -793,6 +805,7 @@ const App = () => (
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>
+            <MindExpansionPortalGate />
           </FirstRunGate>
         </AuthInit>
       </BrowserRouter>

@@ -1,4 +1,28 @@
 import { create } from 'zustand';
+import type { DustAnchorRect, DustLiveSnapshot } from '@/components/shell/mindDustEngine';
+
+export type CompanionMarkMode = 'dust' | 'orb';
+
+const MARK_MODE_STORAGE_KEY = 'polyphonic:companion-mark-mode';
+
+function readInitialMarkMode(): CompanionMarkMode {
+  if (typeof window === 'undefined') return 'dust';
+  try {
+    const raw = window.localStorage.getItem(MARK_MODE_STORAGE_KEY);
+    if (raw === 'orb' || raw === 'dust') return raw;
+  } catch {
+    // Ignore storage read errors in restricted contexts.
+  }
+  return 'dust';
+}
+
+export interface ExpandedMindSession {
+  agentId: string;
+  agentName: string;
+  originRect: DustAnchorRect;
+  snapshot: DustLiveSnapshot;
+  phase: 'opening' | 'open' | 'closing';
+}
 
 export interface LiveMindItem {
   id: string;
@@ -131,8 +155,20 @@ interface LiveMindState {
   recentBursts: LiveMindBurst[];
   /** Incremented whenever a burst should ignite a wave on the live Mind canvas. */
   waveSeq: number;
+  /** Whether top-of-chat shows the glistening live Mind dust field or the fluid ink orb. */
+  companionMarkMode: CompanionMarkMode;
+  /** Active full-viewport Mind expansion morph session from top-of-chat. */
+  expandedMind: ExpandedMindSession | null;
   pushBurst: (burst: LiveMindBurst) => void;
   replayCurrent: () => void;
+  setCompanionMarkMode: (mode: CompanionMarkMode) => void;
+  toggleCompanionMarkMode: () => void;
+  openExpandedMind: (
+    params: Omit<ExpandedMindSession, 'phase'>,
+  ) => void;
+  setExpandedPhase: (phase: ExpandedMindSession['phase']) => void;
+  requestCloseExpandedMind: (latestRect?: DustAnchorRect | null) => void;
+  finishCloseExpandedMind: () => void;
   clear: () => void;
 }
 
@@ -142,6 +178,8 @@ export const useLiveMindStore = create<LiveMindState>((set) => ({
   latestBurst: null,
   recentBursts: [],
   waveSeq: 0,
+  companionMarkMode: readInitialMarkMode(),
+  expandedMind: null,
   pushBurst: (burst) =>
     set((state) => {
       const existingSameKey = state.latestBurst?.key === burst.key;
@@ -167,5 +205,46 @@ export const useLiveMindStore = create<LiveMindState>((set) => ({
         waveSeq: state.waveSeq + 1,
       };
     }),
+  setCompanionMarkMode: (mode) => {
+    try {
+      window.localStorage.setItem(MARK_MODE_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage write errors.
+    }
+    set({ companionMarkMode: mode });
+  },
+  toggleCompanionMarkMode: () =>
+    set((state) => {
+      const next: CompanionMarkMode = state.companionMarkMode === 'dust' ? 'orb' : 'dust';
+      try {
+        window.localStorage.setItem(MARK_MODE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write errors.
+      }
+      return { companionMarkMode: next };
+    }),
+  openExpandedMind: (params) =>
+    set({
+      expandedMind: {
+        ...params,
+        phase: 'opening',
+      },
+    }),
+  setExpandedPhase: (phase) =>
+    set((state) =>
+      state.expandedMind ? { expandedMind: { ...state.expandedMind, phase } } : state,
+    ),
+  requestCloseExpandedMind: (latestRect) =>
+    set((state) => {
+      if (!state.expandedMind || state.expandedMind.phase === 'closing') return state;
+      return {
+        expandedMind: {
+          ...state.expandedMind,
+          originRect: latestRect ?? state.expandedMind.originRect,
+          phase: 'closing',
+        },
+      };
+    }),
+  finishCloseExpandedMind: () => set({ expandedMind: null }),
   clear: () => set({ latestBurst: null, recentBursts: [], waveSeq: 0 }),
 }));

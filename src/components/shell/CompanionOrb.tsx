@@ -1,9 +1,12 @@
 import * as React from 'react';
+import { Circle, Sparkles } from 'lucide-react';
 import {
   CompanionOrbRenderer,
   InkSimulation,
   seedForResident,
 } from './companionOrbEngine';
+import { MindDustField, type MindDustHandle } from './MindDustField';
+import { useLiveMindStore } from '@/stores/liveMindStore';
 
 export interface CompanionOrbProps {
   /** Resident identifier used to pick the calm droplet starting cycle (`luca` -> 7). */
@@ -151,12 +154,16 @@ export interface CompanionOrbDockProps {
   compact?: boolean;
   /** Suppress the caption underneath the orb when the bar directly above already shows the same name. */
   hideLabel?: boolean;
+  /** Enable the live glistening Mind dust field + full-page bloom expansion when in dust mode. */
+  allowMindDust?: boolean;
   onOpenRoom?: () => void;
 }
 
 /**
  * Centered floating companion mark pinned permanently at the top of an active
  * 1:1 conversation while messages glide softly underneath its fade veil.
+ * Supports toggling seamlessly between the glistening Mind particle field
+ * (clicking expands seamlessly to full-page Mind) and the fluid ink orb.
  */
 export const CompanionOrbDock = React.memo(function CompanionOrbDock({
   residentKey = 'luca',
@@ -164,35 +171,118 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
   working = false,
   compact = false,
   hideLabel = false,
+  allowMindDust = false,
   onOpenRoom,
 }: CompanionOrbDockProps) {
+  const dustRef = React.useRef<MindDustHandle>(null);
+  const markMode = useLiveMindStore((s) => s.companionMarkMode);
+  const toggleMarkMode = useLiveMindStore((s) => s.toggleCompanionMarkMode);
+  const openExpandedMind = useLiveMindStore((s) => s.openExpandedMind);
+  const expandedMind = useLiveMindStore((s) => s.expandedMind);
+  const latestBurst = useLiveMindStore((s) => s.latestBurst);
+
+  const showDust = allowMindDust && markMode === 'dust';
+  const isExpandedHere = Boolean(expandedMind && expandedMind.agentId === residentKey);
+
+  const [freshGlow, setFreshGlow] = React.useState(false);
+  React.useEffect(() => {
+    if (!showDust || !latestBurst || latestBurst.agentId !== residentKey || !latestBurst.animate) {
+      setFreshGlow(false);
+      return;
+    }
+    const age = Date.now() - Date.parse(latestBurst.at);
+    if (age > 9000) {
+      setFreshGlow(false);
+      return;
+    }
+    setFreshGlow(true);
+    const t = window.setTimeout(() => setFreshGlow(false), Math.max(1200, 9000 - age));
+    return () => window.clearTimeout(t);
+  }, [showDust, latestBurst, residentKey]);
+
+  const handleDustClick = React.useCallback(() => {
+    const captured = dustRef.current?.captureAnchor();
+    if (!captured) return;
+    openExpandedMind({
+      agentId: residentKey,
+      agentName: name,
+      originRect: captured.rect,
+      snapshot: captured.snapshot,
+    });
+  }, [openExpandedMind, residentKey, name]);
+
   const size = compact ? 38 : 42;
-  const content = (
-    <>
-      <CompanionOrb residentKey={residentKey} size={size} working={working} />
-      {hideLabel ? null : <span className="poly-companion-dock__name">{name}</span>}
-    </>
-  );
+  const dustWidth = compact ? 168 : 220;
+  const dustHeight = compact ? 46 : 54;
 
   return (
     <div
-      className={`poly-companion-dock${compact ? ' poly-companion-dock--compact' : ''}${hideLabel ? ' poly-companion-dock--orb-only' : ''}`}
+      className={`poly-companion-dock${compact ? ' poly-companion-dock--compact' : ''}${hideLabel ? ' poly-companion-dock--orb-only' : ''}${showDust ? ' poly-companion-dock--dust' : ''}`}
       data-testid="companion-header"
+      data-mark-mode={showDust ? 'dust' : 'orb'}
     >
-      {onOpenRoom ? (
-        <button
-          type="button"
-          className="poly-companion-dock__trigger"
-          onClick={onOpenRoom}
-          aria-label={`Open ${name}’s room`}
-        >
-          {content}
-        </button>
-      ) : (
-        <div className="poly-companion-dock__trigger poly-companion-dock__trigger--static">
-          {content}
-        </div>
-      )}
+      <div className="poly-companion-dock__group">
+        {showDust ? (
+          <button
+            type="button"
+            className="poly-companion-dock__trigger poly-companion-dock__trigger--dust"
+            data-testid="companion-mind-dust-trigger"
+            onClick={handleDustClick}
+            aria-label={`Expand ${name}’s live mind`}
+            title={`Click to expand ${name}’s mind`}
+          >
+            <MindDustField
+              ref={dustRef}
+              agentId={residentKey}
+              width={dustWidth}
+              height={dustHeight}
+              working={working}
+              hidden={isExpandedHere}
+            />
+            {hideLabel ? null : (
+              <span className="poly-companion-dock__name">
+                {freshGlow ? <span className="poly-companion-dock__pulse" aria-hidden="true" /> : null}
+                <span>{name}</span>
+              </span>
+            )}
+          </button>
+        ) : onOpenRoom ? (
+          <button
+            type="button"
+            className="poly-companion-dock__trigger"
+            onClick={onOpenRoom}
+            aria-label={`Open ${name}’s room`}
+          >
+            <CompanionOrb residentKey={residentKey} size={size} working={working} />
+            {hideLabel ? null : <span className="poly-companion-dock__name">{name}</span>}
+          </button>
+        ) : (
+          <div className="poly-companion-dock__trigger poly-companion-dock__trigger--static">
+            <CompanionOrb residentKey={residentKey} size={size} working={working} />
+            {hideLabel ? null : <span className="poly-companion-dock__name">{name}</span>}
+          </div>
+        )}
+
+        {allowMindDust ? (
+          <button
+            type="button"
+            className="poly-companion-dock__mode-btn"
+            data-testid="companion-mark-mode-toggle"
+            aria-label={showDust ? 'Switch to fluid ink emblem' : 'Switch to live mind field'}
+            title={showDust ? 'Switch to fluid ink emblem' : 'Switch to live mind field'}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleMarkMode();
+            }}
+          >
+            {showDust ? (
+              <Circle size={12} strokeWidth={1.8} aria-hidden="true" />
+            ) : (
+              <Sparkles size={12} strokeWidth={1.8} aria-hidden="true" />
+            )}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 });
