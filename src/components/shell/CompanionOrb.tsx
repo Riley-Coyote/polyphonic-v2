@@ -212,8 +212,8 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
   }, [openExpandedMind, residentKey, name]);
 
   const size = compact ? 38 : 42;
-  const dustWidth = compact ? 168 : 220;
-  const dustHeight = compact ? 46 : 54;
+  const dustWidth = compact ? 104 : 132;
+  const dustHeight = compact ? 54 : 68;
 
   return (
     <div

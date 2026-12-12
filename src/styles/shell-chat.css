@@ -781,19 +781,19 @@
 /* Invisible feathered elliptical mist veil ONLY behind the top-center dust field so
  * scrolled messages melt softly beneath the glistening grains with zero hard edge or bar. */
 :root[data-luca-shell] .poly-companion-dock--dust {
-  padding-top: 6px;
+  padding-top: 4px;
 }
 
 :root[data-luca-shell] .poly-companion-dock--dust .poly-companion-dock__group::before {
   background: radial-gradient(
-    ellipse 60% 74% at 50% 48%,
-    hsl(var(--mn-surface) / 0.97) 0%,
-    hsl(var(--mn-surface) / 0.9) 48%,
-    hsl(var(--mn-surface) / 0.5) 74%,
+    ellipse 64% 72% at 50% 46%,
+    hsl(var(--mn-surface) / 0.96) 0%,
+    hsl(var(--mn-surface) / 0.88) 44%,
+    hsl(var(--mn-surface) / 0.44) 72%,
     transparent 100%
   );
   content: '';
-  inset: -8px -40px -12px;
+  inset: -6px -26px -10px;
   pointer-events: none;
   position: absolute;
   z-index: -1;

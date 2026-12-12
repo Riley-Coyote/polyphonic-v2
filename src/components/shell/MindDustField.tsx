@@ -184,9 +184,9 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
           if (rect.width <= 0 || rect.height <= 0) return;
           const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-          rendererRef.current?.setPointerParallax(nx, ny);
+          rendererRef.current?.setPointerParallax(nx, ny, true);
         }}
-        onPointerLeave={() => rendererRef.current?.setPointerParallax(0, 0)}
+        onPointerLeave={() => rendererRef.current?.setPointerParallax(0, 0, false)}
       >
         <canvas
           ref={canvasRef}
