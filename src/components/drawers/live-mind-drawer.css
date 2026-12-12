@@ -209,8 +209,8 @@
 
 .poly-live-mind-picked-bar {
   align-items: center;
-  background: hsl(var(--mn-surface) / 0.84);
-  border: 0.5px solid hsl(var(--mn-ink) / 0.11);
+  background: hsl(var(--mn-surface));
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.065));
   border-radius: 10px;
   bottom: 8px;
   display: flex;
@@ -219,8 +219,6 @@
   padding: 7px 12px;
   position: absolute;
   right: 10px;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
   z-index: 5;
 }
 
@@ -270,7 +268,7 @@
 
 .poly-live-mind-readout {
   background: transparent;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.11);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.065));
   border-radius: 14px;
   display: flex;
   flex: 1 1 auto;
@@ -282,7 +280,7 @@
 }
 
 :root[data-luca-shell]:not(.dark) .poly-live-mind-readout {
-  border-color: hsl(var(--mn-ink) / 0.12);
+  border-color: var(--rail-thread, hsl(var(--mn-ink) / 0.1));
 }
 
 /* ── Whisper-minimal four-tab strip ────────────────────────────────────── */
@@ -509,7 +507,7 @@
 .poly-shelf-candidate {
   align-items: flex-start;
   background: transparent;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.095);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.065));
   border-radius: 10px;
   display: flex;
   gap: 10px;
@@ -518,7 +516,11 @@
 }
 
 .poly-shelf-candidate:hover {
-  border-color: hsl(var(--mn-ink) / 0.16);
+  border-color: hsl(var(--mn-ink) / 0.12);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shelf-candidate {
+  border-color: var(--rail-thread, hsl(var(--mn-ink) / 0.1));
 }
 
 .poly-shelf-candidate-body {
@@ -1049,7 +1051,7 @@
 .poly-shelf-textarea,
 .poly-shelf-margin {
   background: transparent;
-  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.065));
   border-radius: 9px;
   color: hsl(var(--mn-ink));
   font-family: var(--font-ui);
@@ -1071,7 +1073,13 @@
 .poly-shelf-input:focus,
 .poly-shelf-textarea:focus,
 .poly-shelf-margin:focus {
-  border-color: hsl(var(--mn-ink) / 0.24);
+  border-color: hsl(var(--mn-ink) / 0.16);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shelf-input,
+:root[data-luca-shell]:not(.dark) .poly-shelf-textarea,
+:root[data-luca-shell]:not(.dark) .poly-shelf-margin {
+  border-color: var(--rail-thread, hsl(var(--mn-ink) / 0.1));
 }
 
 .poly-shelf-form-actions {
