@@ -54,6 +54,7 @@ export const REASONING_MODELS: Record<string, ModelMeta> = {
   'anthropic/claude-3.7-sonnet:thinking': { reasoning: true, paramStyle: 'anthropic', label: 'Claude 3.7 Sonnet (thinking)' },
 
   // OpenAI GPT-5 / GPT-6 series — uses reasoning.effort + reasoning_details in response
+  'openai/gpt-6.3-astra': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.3 Astra' },
   'openai/gpt-6.2-astra-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Astra Pro' },
   'openai/gpt-6.2-astra': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Astra' },
   'openai/gpt-6.2-sol-pro': { reasoning: true, paramStyle: 'openai', label: 'GPT-6.2 Sol Pro' },

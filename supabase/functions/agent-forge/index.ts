@@ -52,6 +52,7 @@ const VALID_MODELS = new Set([
   "anthropic/claude-sonnet-4.6",
   "anthropic/claude-sonnet-4.5",
   "anthropic/claude-haiku-4.5",
+  "openai/gpt-6.3-astra",
   "openai/gpt-6.2-astra-pro",
   "openai/gpt-6.2-astra",
   "openai/gpt-6.2-sol-pro",
