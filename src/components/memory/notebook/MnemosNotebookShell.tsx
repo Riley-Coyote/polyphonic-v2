@@ -4,6 +4,7 @@ import {
   Suspense,
   lazy,
   useCallback,
+  useEffect,
   useMemo,
   useState,
   type ErrorInfo,
@@ -11,6 +12,7 @@ import {
 } from 'react';
 import { BookText } from 'lucide-react';
 import {
+  LET_GO_AFTER_MS,
   newestWords,
   plural,
   type MnemosRoomId,
@@ -46,6 +48,8 @@ export interface MindStageProps {
   onOpenMemory?: (memoryId: string) => void;
   onBackToMemories?: () => void;
   fallback2D?: ReactNode;
+  shown?: boolean;
+  loading?: boolean;
   className?: string;
 }
 
@@ -55,7 +59,6 @@ const LazyMindStage = lazy<React.ComponentType<MindStageProps>>(() =>
   })),
 );
 
-const LazyGraphTab = lazy(() => import('@/components/memory/GraphTab'));
 const LazyDailyDigest = lazy(() => import('@/components/memory/DailyDigest'));
 const LazyImportsTab = lazy(() => import('@/components/memory/ImportsTab'));
 
@@ -64,7 +67,7 @@ interface BoundaryState {
 }
 
 class MindErrorBoundary extends Component<
-  { fallback: ReactNode; children: ReactNode },
+  { onRetry: () => void; onOpenMemories: () => void; children: ReactNode },
   BoundaryState
 > {
   state: BoundaryState = { hasError: false };
@@ -74,11 +77,37 @@ class MindErrorBoundary extends Component<
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo) {
-    /* Graceful fallback to 2D graph when WebGL stage cannot mount */
+    /* Quiet desktop-parity recovery plate; never reverts to the legacy 2D web graph */
   }
 
   render() {
-    if (this.state.hasError) return this.props.fallback;
+    if (this.state.hasError) {
+      return (
+        <div className="poly-mind-stage" data-state="cannot">
+          <p className="poly-mind-note" data-testid="mnemos-mind-cannot">
+            This browser can’t draw the mind just now.{' '}
+            <button
+              type="button"
+              className="poly-mind-link"
+              onClick={() => {
+                this.setState({ hasError: false });
+                this.props.onRetry();
+              }}
+            >
+              Try again
+            </button>{' '}
+            ·{' '}
+            <button
+              type="button"
+              className="poly-mind-link"
+              onClick={this.props.onOpenMemories}
+            >
+              Open Memories
+            </button>
+          </p>
+        </div>
+      );
+    }
     return this.props.children;
   }
 }
@@ -156,6 +185,24 @@ export function MnemosNotebookShell({
   const [uncontrolledMemId, setUncontrolledMemId] = useState<string | null>(
     room === 'memories' || room === 'mind' ? selectedItemId ?? null : null,
   );
+
+  // WP-85 parity: keep The mind mounted (paused via `shown={false}`) while
+  // browsing sibling Mnemos rooms so jumping back is instant, and release WebGL
+  // cleanly after 2 minutes hidden or whenever switching agents.
+  const [mindKeptForAgent, setMindKeptForAgent] = useState<string | null>(
+    room === 'mind' ? agentId : null,
+  );
+  if (room === 'mind' && mindKeptForAgent !== agentId) {
+    setMindKeptForAgent(agentId);
+  }
+  useEffect(() => {
+    if (mindKeptForAgent !== agentId || room === 'mind') return;
+    const timer = window.setTimeout(() => {
+      setMindKeptForAgent((cur) => (cur === agentId ? null : cur));
+    }, LET_GO_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [agentId, mindKeptForAgent, room]);
+  const keepMindMounted = room === 'mind' || mindKeptForAgent === agentId;
 
   const selectedMemoryId =
     controlledMemoryId !== undefined
@@ -238,19 +285,7 @@ export function MnemosNotebookShell({
     room === 'glance' &&
     !hasAnyContent;
 
-  const fallback2D = (
-    <Suspense
-      fallback={
-        <div className="poly-mnemos-axis">
-          <BusyMark label="Opening the mind…" delayMs={LOADING_REVEAL_DELAY_MS} />
-        </div>
-      }
-    >
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <LazyGraphTab />
-      </div>
-    </Suspense>
-  );
+  const [mindRetryKey, setMindRetryKey] = useState(0);
 
   const notebookLoadingFallback = (
     <div
@@ -279,6 +314,20 @@ export function MnemosNotebookShell({
 
   const rootClass = className ? `poly-mnemos ${className}` : 'poly-mnemos';
 
+  const mindChunkFallback = (
+    <div
+      className="poly-mind-stage"
+      data-shown={String(room === 'mind')}
+      data-state="drawing"
+      role="status"
+    >
+      <p className="poly-mind-note">Drawing the mind…</p>
+    </div>
+  );
+
+  const mindInitialLoading =
+    loading && !overrideBundle && bundle.memories.memories.length === 0;
+
   return (
     <div
       className={rootClass}
@@ -294,22 +343,34 @@ export function MnemosNotebookShell({
         />
       ) : null}
 
-      {room === 'mind' ? (
-        <div className="poly-mnemos-mind-fill" data-testid="mnemos-mind-stage-host">
-          <MindErrorBoundary fallback={fallback2D}>
-            <Suspense fallback={fallback2D}>
+      {keepMindMounted ? (
+        <div
+          className="poly-mnemos-mind-fill"
+          data-shown={String(room === 'mind')}
+          data-testid="mnemos-mind-stage-host"
+          aria-hidden={room === 'mind' ? undefined : true}
+        >
+          <MindErrorBoundary
+            onRetry={() => setMindRetryKey((k) => k + 1)}
+            onOpenMemories={() => handleGoTo('memories', selectedMemoryId)}
+          >
+            <Suspense fallback={mindChunkFallback}>
               <LazyMindStage
+                key={`${agentId}:${mindRetryKey}`}
                 bundle={bundle}
                 agentName={displayName}
-                initialMemoryId={selectedMemoryId}
+                initialMemoryId={room === 'mind' ? selectedMemoryId : null}
                 onOpenMemory={(memoryId) => handleGoTo('memories', memoryId)}
                 onBackToMemories={() => handleGoTo('memories', selectedMemoryId)}
-                fallback2D={bundle.source === 'cloud' ? fallback2D : undefined}
+                shown={room === 'mind'}
+                loading={mindInitialLoading}
               />
             </Suspense>
           </MindErrorBoundary>
         </div>
-      ) : (
+      ) : null}
+
+      {room !== 'mind' ? (
         <div className="poly-mnemos-scroll">
           <div className={axisClass}>
             {/* Shared beta.14 mind header */}
@@ -470,7 +531,7 @@ export function MnemosNotebookShell({
             )}
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

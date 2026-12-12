@@ -6,6 +6,9 @@ const ENGRAM_TYPES = ['episodic', 'semantic', 'procedural', 'belief'] as const;
 
 export const ENGRAM_PAGE_SIZE = 500;
 export const ENGRAM_MAX_ROWS = 5000;
+export const CONNECTION_PAGE_SIZE = 1000;
+export const CONNECTION_MAX_ROWS = 10000;
+const LOAD_ALL_CACHE_TTL_MS = 60_000;
 
 export function isReadableEngram(
   engram: Pick<Engram, 'state' | 'content_hidden_at' | 'content_integrity_status'>,
@@ -144,7 +147,9 @@ interface MemoryState {
   loadConnections: (userId: string, agentId?: string) => Promise<void>;
   loadBeliefs: (userId: string, agentId?: string) => Promise<void>;
   loadMemories: (userId: string, agentId?: string) => Promise<void>;
-  loadAll: (userId: string, agentId?: string) => Promise<void>;
+  loadAll: (userId: string, agentId?: string, force?: boolean) => Promise<void>;
+  loadedKey: string | null;
+  loadedAt: number;
   upsertEngram: (e: Engram) => void;
   removeEngram: (id: string) => void;
   upsertConnection: (c: Connection) => void;
@@ -206,6 +211,8 @@ function formatLoadError(error: { message?: string; code?: string; details?: str
   return [error.message, error.code, error.details, error.hint].filter(Boolean).join(' ');
 }
 
+const inflightLoadAll = new Map<string, Promise<void>>();
+
 export const useMemoryStore = create<MemoryState>((set, get) => {
   const setLoadError = (layer: MemoryLoadLayer, error: { message?: string; code?: string; details?: string; hint?: string } | null) => {
     const message = formatLoadError(error);
@@ -222,22 +229,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
     });
   };
 
-  return ({
-  engrams: [],
-  connections: [],
-  beliefs: [],
-  memories: [],
-  selectedEngram: null,
-  loading: false,
-  loadErrors: {},
-  filters: { engram_type: null, state: null, sort: 'recency', search: '' },
-
-  setSelectedEngram: (engram) => set({ selectedEngram: engram }),
-  setFilters: (partial) => set({ filters: { ...get().filters, ...partial } }),
-  setMemories: (memories) => set({ memories }),
-  clearLoadErrors: () => set({ loadErrors: {} }),
-
-  loadMemories: async (userId, agentId = 'luca') => {
+  const fetchMemoriesRows = async (userId: string, agentId: string) => {
     const { data, error } = await supabase
       .from('memories')
       .select('*')
@@ -246,38 +238,19 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })
       .limit(1000);
-    if (error) {
-      setLoadError('memories', error);
-      return;
-    }
-    clearLoadError('memories');
-    set({
-      memories: ((data ?? []) as Memory[]).filter((memory) =>
+    if (error) return { ok: false as const, error };
+    return {
+      ok: true as const,
+      rows: ((data ?? []) as Memory[]).filter((memory) =>
         !memory.content_hidden_at && memory.content_integrity_status !== 'rejected'
       ),
-    });
-  },
+    };
+  };
 
-  loadEngrams: async (userId, agentId = 'luca') => {
+  const fetchEngramsRows = async (userId: string, agentId: string) => {
     const collected: Engram[] = [];
     const seen = new Set<string>();
-
-    for (let from = 0; from < ENGRAM_MAX_ROWS; from += ENGRAM_PAGE_SIZE) {
-      const to = Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
-      const { data, error } = await supabase
-        .from('engrams')
-        .select(ENGRAM_UI_SELECT)
-        .eq('user_id', userId)
-        .eq('agent_id', agentId)
-        .order('created_at', { ascending: false })
-        .range(from, to);
-
-      if (error) {
-        setLoadError('engrams', error);
-        return;
-      }
-
-      const batch = (data ?? []) as unknown as Array<Record<string, unknown>>;
+    const appendBatch = (batch: Array<Record<string, unknown>>) => {
       for (const row of batch) {
         const engram = normalizeEngramRow(row);
         if (!engram.id || seen.has(engram.id)) continue;
@@ -288,30 +261,141 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           collected.push(engram);
         }
       }
+    };
 
+    const firstTo = Math.min(ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
+    const first = await supabase
+      .from('engrams')
+      .select(ENGRAM_UI_SELECT, { count: 'exact' })
+      .eq('user_id', userId)
+      .eq('agent_id', agentId)
+      .order('created_at', { ascending: false })
+      .range(0, firstTo);
+
+    if (first.error) return { ok: false as const, error: first.error };
+    const firstBatch = (first.data ?? []) as unknown as Array<Record<string, unknown>>;
+    appendBatch(firstBatch);
+    if (firstBatch.length < ENGRAM_PAGE_SIZE) {
+      return { ok: true as const, rows: collected };
+    }
+
+    // When PostgREST returns total row count, fan out remaining pages in parallel
+    // (cuts 7 sequential round trips to 2). Otherwise fall back sequentially.
+    if (typeof first.count === 'number' && first.count > ENGRAM_PAGE_SIZE) {
+      const limit = Math.min(first.count, ENGRAM_MAX_ROWS);
+      const offsets: number[] = [];
+      for (let from = ENGRAM_PAGE_SIZE; from < limit; from += ENGRAM_PAGE_SIZE) {
+        offsets.push(from);
+      }
+      const rest = await Promise.all(
+        offsets.map((from) =>
+          supabase
+            .from('engrams')
+            .select(ENGRAM_UI_SELECT)
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .range(from, Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1),
+        ),
+      );
+      for (const page of rest) {
+        if (page.error) return { ok: false as const, error: page.error };
+        appendBatch((page.data ?? []) as unknown as Array<Record<string, unknown>>);
+      }
+      return { ok: true as const, rows: collected };
+    }
+
+    for (let from = ENGRAM_PAGE_SIZE; from < ENGRAM_MAX_ROWS; from += ENGRAM_PAGE_SIZE) {
+      const to = Math.min(from + ENGRAM_PAGE_SIZE, ENGRAM_MAX_ROWS) - 1;
+      const { data, error } = await supabase
+        .from('engrams')
+        .select(ENGRAM_UI_SELECT)
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+
+      if (error) return { ok: false as const, error };
+      const batch = (data ?? []) as unknown as Array<Record<string, unknown>>;
+      appendBatch(batch);
       if (batch.length < ENGRAM_PAGE_SIZE) break;
     }
 
-    clearLoadError('engrams');
-    set({ engrams: collected });
-  },
+    return { ok: true as const, rows: collected };
+  };
 
-  loadConnections: async (userId, agentId = 'luca') => {
-    const { data, error } = await supabase
+  const fetchConnectionsRows = async (userId: string, agentId: string) => {
+    const collected: Connection[] = [];
+    const seen = new Set<string>();
+    const appendBatch = (batch: Connection[]) => {
+      for (const conn of batch) {
+        const key = conn.id || `${conn.source_id}:${conn.target_id}:${conn.connection_type}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        collected.push(conn);
+      }
+    };
+
+    const firstTo = Math.min(CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1;
+    const first = await supabase
       .from('connections')
-      .select('*')
+      .select('*', { count: 'exact' })
       .eq('user_id', userId)
       .eq('agent_id', agentId)
-      .limit(2000);
-    if (error) {
-      setLoadError('connections', error);
-      return;
-    }
-    clearLoadError('connections');
-    set({ connections: (data ?? []) as Connection[] });
-  },
+      .order('created_at', { ascending: false })
+      .range(0, firstTo);
 
-  loadBeliefs: async (userId, agentId = 'luca') => {
+    if (first.error) return { ok: false as const, error: first.error };
+    const firstBatch = (first.data ?? []) as Connection[];
+    appendBatch(firstBatch);
+    if (firstBatch.length < CONNECTION_PAGE_SIZE) {
+      return { ok: true as const, rows: collected };
+    }
+
+    if (typeof first.count === 'number' && first.count > CONNECTION_PAGE_SIZE) {
+      const limit = Math.min(first.count, CONNECTION_MAX_ROWS);
+      const offsets: number[] = [];
+      for (let from = CONNECTION_PAGE_SIZE; from < limit; from += CONNECTION_PAGE_SIZE) {
+        offsets.push(from);
+      }
+      const rest = await Promise.all(
+        offsets.map((from) =>
+          supabase
+            .from('connections')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('agent_id', agentId)
+            .order('created_at', { ascending: false })
+            .range(from, Math.min(from + CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1),
+        ),
+      );
+      for (const page of rest) {
+        if (page.error) return { ok: false as const, error: page.error };
+        appendBatch((page.data ?? []) as Connection[]);
+      }
+      return { ok: true as const, rows: collected };
+    }
+
+    for (let from = CONNECTION_PAGE_SIZE; from < CONNECTION_MAX_ROWS; from += CONNECTION_PAGE_SIZE) {
+      const to = Math.min(from + CONNECTION_PAGE_SIZE, CONNECTION_MAX_ROWS) - 1;
+      const { data, error } = await supabase
+        .from('connections')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .order('created_at', { ascending: false })
+        .range(from, to);
+
+      if (error) return { ok: false as const, error };
+      const batch = (data ?? []) as Connection[];
+      appendBatch(batch);
+      if (batch.length < CONNECTION_PAGE_SIZE) break;
+    }
+
+    return { ok: true as const, rows: collected };
+  };
+
+  const fetchBeliefsRows = async (userId: string, agentId: string) => {
     const { data, error } = await supabase
       .from('beliefs')
       .select('*')
@@ -319,29 +403,162 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       .eq('agent_id', agentId)
       .order('confidence', { ascending: false })
       .limit(1000);
-    if (error) {
-      setLoadError('beliefs', error);
+    if (error) return { ok: false as const, error };
+    return {
+      ok: true as const,
+      rows: ((data ?? []) as Belief[]).filter((belief) =>
+        !belief.content_hidden_at && belief.content_integrity_status !== 'rejected'
+      ),
+    };
+  };
+
+  return ({
+  engrams: [],
+  connections: [],
+  beliefs: [],
+  memories: [],
+  selectedEngram: null,
+  loading: false,
+  loadErrors: {},
+  loadedKey: null,
+  loadedAt: 0,
+  filters: { engram_type: null, state: null, sort: 'recency', search: '' },
+
+  setSelectedEngram: (engram) => set({ selectedEngram: engram }),
+  setFilters: (partial) => set({ filters: { ...get().filters, ...partial } }),
+  setMemories: (memories) => set({ memories }),
+  clearLoadErrors: () => set({ loadErrors: {} }),
+
+  loadMemories: async (userId, agentId = 'luca') => {
+    const res = await fetchMemoriesRows(userId, agentId);
+    if (!res.ok) {
+      setLoadError('memories', res.error);
+      return;
+    }
+    clearLoadError('memories');
+    set({ memories: res.rows });
+  },
+
+  loadEngrams: async (userId, agentId = 'luca') => {
+    const res = await fetchEngramsRows(userId, agentId);
+    if (!res.ok) {
+      setLoadError('engrams', res.error);
+      return;
+    }
+    clearLoadError('engrams');
+    set({ engrams: res.rows });
+  },
+
+  loadConnections: async (userId, agentId = 'luca') => {
+    const res = await fetchConnectionsRows(userId, agentId);
+    if (!res.ok) {
+      setLoadError('connections', res.error);
+      return;
+    }
+    clearLoadError('connections');
+    set({ connections: res.rows });
+  },
+
+  loadBeliefs: async (userId, agentId = 'luca') => {
+    const res = await fetchBeliefsRows(userId, agentId);
+    if (!res.ok) {
+      setLoadError('beliefs', res.error);
       return;
     }
     clearLoadError('beliefs');
-    set({
-      beliefs: ((data ?? []) as Belief[]).filter((belief) =>
-        !belief.content_hidden_at && belief.content_integrity_status !== 'rejected'
-      ),
-    });
+    set({ beliefs: res.rows });
   },
 
-  loadAll: async (userId, agentId = 'luca') => {
-    set({ loading: true });
+  loadAll: async (userId, agentId = 'luca', force = false) => {
+    const key = `${userId}:${agentId}`;
+    const state = get();
+    if (
+      !force &&
+      state.loadedKey === key &&
+      Date.now() - state.loadedAt < LOAD_ALL_CACHE_TTL_MS
+    ) {
+      return;
+    }
+    const existing = inflightLoadAll.get(key);
+    if (existing && !force) return existing;
+
+    const job = (async () => {
+      // Clear stale rows immediately when switching agents so one mind never flashes in another's frame.
+      if (get().loadedKey && get().loadedKey !== key) {
+        set({
+          engrams: [],
+          connections: [],
+          beliefs: [],
+          memories: [],
+          loading: true,
+        });
+      } else {
+        set({ loading: true });
+      }
+      try {
+        const [memRes, engRes, connRes, belRes] = await Promise.all([
+          fetchMemoriesRows(userId, agentId),
+          fetchEngramsRows(userId, agentId),
+          fetchConnectionsRows(userId, agentId),
+          fetchBeliefsRows(userId, agentId),
+        ]);
+
+        // Commit engrams & connections in a single atomic state update so The Mind
+        // never mounts with loaded engrams and zero connections.
+        const nextErrors: Partial<Record<MemoryLoadLayer, string>> = { ...get().loadErrors };
+        const patch: Partial<MemoryState> = {};
+
+        if (memRes.ok) {
+          delete nextErrors.memories;
+          patch.memories = memRes.rows;
+        } else {
+          const msg = formatLoadError(memRes.error);
+          console.warn(`[memoryStore] memories load failed: ${msg}`);
+          nextErrors.memories = msg;
+        }
+        if (engRes.ok) {
+          delete nextErrors.engrams;
+          patch.engrams = engRes.rows;
+        } else {
+          const msg = formatLoadError(engRes.error);
+          console.warn(`[memoryStore] engrams load failed: ${msg}`);
+          nextErrors.engrams = msg;
+        }
+        if (connRes.ok) {
+          delete nextErrors.connections;
+          patch.connections = connRes.rows;
+        } else {
+          const msg = formatLoadError(connRes.error);
+          console.warn(`[memoryStore] connections load failed: ${msg}`);
+          nextErrors.connections = msg;
+        }
+        if (belRes.ok) {
+          delete nextErrors.beliefs;
+          patch.beliefs = belRes.rows;
+        } else {
+          const msg = formatLoadError(belRes.error);
+          console.warn(`[memoryStore] beliefs load failed: ${msg}`);
+          nextErrors.beliefs = msg;
+        }
+
+        set({
+          ...patch,
+          loadErrors: nextErrors,
+          loading: false,
+          loadedKey: key,
+          loadedAt: Date.now(),
+        });
+      } catch (err) {
+        set({ loading: false });
+        throw err;
+      }
+    })();
+
+    inflightLoadAll.set(key, job);
     try {
-      await Promise.all([
-        get().loadMemories(userId, agentId),
-        get().loadEngrams(userId, agentId),
-        get().loadConnections(userId, agentId),
-        get().loadBeliefs(userId, agentId),
-      ]);
+      await job;
     } finally {
-      set({ loading: false });
+      if (inflightLoadAll.get(key) === job) inflightLoadAll.delete(key);
     }
   },
 

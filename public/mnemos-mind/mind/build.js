@@ -102,6 +102,101 @@ function communities(n, links, seed = 3) {
   return member.map((c) => rank.get(c));
 }
 
+/* Sparse minds (many unlinked or tiny-fragment memories) otherwise produce thousands of singleton communities,
+ * turning lobe layout O(K²) and collapsing every cell into one solid sphere. Real linked communities stay intact;
+ * loose fragments gather by shared topic and era into organic lobes (keeping tiny linked components together as
+ * units), bounding K <= 28 so layout finishes in well under a second and keeps clear dark space between concerns. */
+function organizeCommunities(cells, rawComm, seed = 11) {
+  const n = cells.length;
+  if (n <= 12) return new Array(n).fill(0);
+  const rnd = random(seed);
+  const byC = new Map();
+  for (let i = 0; i < n; i++) {
+    const c = rawComm[i];
+    let list = byC.get(c);
+    if (!list) { list = []; byC.set(c, list); }
+    list.push(i);
+  }
+  const sorted = [...byC.values()].sort((a, b) => b.length - a.length);
+  const MIN_LOBE = 6, MAX_LOBES = 28;
+  const lobes = [], looseUnits = [];
+  for (const g of sorted) {
+    if (g.length >= MIN_LOBE && lobes.length < MAX_LOBES - 6) lobes.push(g);
+    else looseUnits.push(g);
+  }
+  if (looseUnits.length) {
+    const looseCount = looseUnits.reduce((s, u) => s + u.length, 0);
+    const slots = Math.max(1, MAX_LOBES - lobes.length);
+    const minChunk = Math.max(16, Math.ceil(looseCount / slots));
+    const target = Math.max(minChunk, Math.min(200, Math.round(Math.sqrt(looseCount) * 2.8)));
+    const unitTopic = (u) => {
+      const counts = new Map();
+      for (const i of u) { const t = cells[i].topic; if (t) counts.set(t, (counts.get(t) || 0) + 1); }
+      let best = '', bn = 0;
+      for (const [t, cnt] of counts) if (cnt > bn) { bn = cnt; best = t; }
+      return best;
+    };
+    const unitBorn = (u) => {
+      let s = 0, c = 0;
+      for (const i of u) if (cells[i].born) { s += cells[i].born; c++; }
+      return c ? s / c : 0;
+    };
+    const byTopic = new Map(), untagged = [];
+    for (const u of looseUnits) {
+      const t = unitTopic(u), item = { u, born: unitBorn(u) };
+      if (t) {
+        let b = byTopic.get(t);
+        if (!b) { b = []; byTopic.set(t, b); }
+        b.push(item);
+      } else untagged.push(item);
+    }
+    const leftover = untagged.slice(), looseLobes = [];
+    const topicBuckets = [...byTopic.values()].sort((a, b) => b.reduce((s, x) => s + x.u.length, 0) - a.reduce((s, x) => s + x.u.length, 0));
+    const packUnits = (items, goal, vary) => {
+      items.sort((a, b) => a.born - b.born || a.u[0] - b.u[0]);
+      const out = [];
+      let cur = [], limit = vary ? Math.max(MIN_LOBE, Math.round(goal * (0.76 + rnd() * 0.48))) : goal;
+      for (const it of items) {
+        if (cur.length && cur.length + it.u.length > limit * 1.15) {
+          out.push(cur);
+          cur = [];
+          limit = vary ? Math.max(MIN_LOBE, Math.round(goal * (0.76 + rnd() * 0.48))) : goal;
+        }
+        for (const i of it.u) cur.push(i);
+      }
+      if (cur.length) {
+        if (cur.length < MIN_LOBE && out.length) for (const i of cur) out[out.length - 1].push(i);
+        else out.push(cur);
+      }
+      return out;
+    };
+    for (const bucket of topicBuckets) {
+      const count = bucket.reduce((s, x) => s + x.u.length, 0);
+      if (count < MIN_LOBE) { for (const it of bucket) leftover.push(it); continue; }
+      if (count <= Math.round(target * 1.45)) {
+        const flat = [];
+        for (const it of bucket) for (const i of it.u) flat.push(i);
+        looseLobes.push(flat);
+      } else {
+        const parts = Math.ceil(count / target);
+        for (const chunk of packUnits(bucket, Math.ceil(count / parts), false)) looseLobes.push(chunk);
+      }
+    }
+    if (leftover.length) for (const chunk of packUnits(leftover, target, true)) looseLobes.push(chunk);
+    looseLobes.sort((a, b) => b.length - a.length);
+    while (lobes.length + looseLobes.length > MAX_LOBES && looseLobes.length > 1) {
+      const tiny = looseLobes.pop(), dst = looseLobes[looseLobes.length - 1];
+      for (const i of tiny) dst.push(i);
+      looseLobes.sort((a, b) => b.length - a.length);
+    }
+    for (const g of looseLobes) lobes.push(g);
+  }
+  lobes.sort((a, b) => b.length - a.length);
+  const out = new Array(n);
+  lobes.forEach((g, k) => { for (const i of g) out[i] = k; });
+  return out;
+}
+
 /* ---------- forces: everything pushes everything apart, links pull, the cooling step shrinks ----------
  * Every memory pushes every other (k²/d², as the first layout did with numpy): that is what opens the space a memory
  * stands in, so one opened in the mind is seen alone, its arbour reaching out, not inside a crowd. Done pair by pair it
@@ -201,7 +296,7 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
     if (w > 0) lobeLinks.push([a, b, w]);
   }
   const Q = new Float64Array(K * 3).map(() => normal() * 2);
-  forces(Q, [Array.from({ length: K }, (_, i) => i)], lobeLinks, 600, { k: 2.6, gravity: 0.01, rnd });
+  if (K > 1) forces(Q, [Array.from({ length: K }, (_, i) => i)], lobeLinks, 420, { k: 2.6, gravity: 0.01, rnd, everyone: K > 48 });
   // the memories, each concern laid out on its own first, so it keeps a shape of its own: its links pulling, its
   // memories pushing one another apart, a light pull holding it round
   let wMax = 0;
@@ -216,9 +311,32 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
   const inside = Array.from({ length: K }, () => []), where = new Int32Array(n);
   groups.forEach((g) => g.forEach((i, a) => { where[i] = a; }));
   for (const [s, t, w] of memLinks) if (comm[s] === comm[t]) inside[comm[s]].push([where[s], where[t], w]);
+  // Layout-only soft scaffolding for sparse lobes so unlinked concerns form organic branching constellations
+  // instead of tight uniform balls (never added to `links`, so zero unbacked fibres are ever drawn).
+  groups.forEach((g, a) => {
+    const m = g.length;
+    if (m <= 3 || inside[a].length >= m * 0.5) return;
+    const deg = new Uint16Array(m);
+    for (const [s, t] of inside[a]) { deg[s]++; deg[t]++; }
+    const order = Array.from({ length: m }, (_, idx) => idx).sort((p, q) => {
+      const cp = cells[g[p]], cq = cells[g[q]];
+      const tp = cp.topic || '', tq = cq.topic || '';
+      if (tp !== tq) return tp < tq ? -1 : 1;
+      return (cp.born || 0) - (cq.born || 0) || p - q;
+    });
+    const branchSpan = Math.max(4, Math.min(11, Math.round(Math.sqrt(m))));
+    for (let k = 1; k < m; k++) {
+      const u = order[k], v = order[k - 1];
+      if (deg[u] === 0 || deg[v] === 0) {
+        const sameTopic = cells[g[u]].topic && cells[g[u]].topic === cells[g[v]].topic;
+        inside[a].push([v, u, sameTopic ? 0.36 : 0.24]);
+        if (k % branchSpan === 0 && k > 2) inside[a].push([order[Math.max(0, k - branchSpan)], u, 0.18]);
+      }
+    }
+  });
   const local = groups.map((g, a) => {
     const m = g.length, L = new Float64Array(m * 3).map(() => normal() * 0.6 * Math.cbrt(m));
-    if (m > 1) forces(L, [], inside[a], m > 400 ? 260 : 360, { k: 0.55, gravity: 0.05, rnd, everyone: true });
+    if (m > 1) forces(L, [], inside[a], m > 300 ? 180 : m > 120 ? 220 : 300, { k: 0.55, gravity: 0.05, rnd, everyone: true });
     const c = [0, 1, 2].map((d) => { let v = 0; for (let x = 0; x < m; x++) v += L[x * 3 + d]; return v / m; });
     const r = [];
     for (let x = 0; x < m; x++) { for (let d = 0; d < 3; d++) L[x * 3 + d] -= c[d]; r.push(Math.hypot(L[x * 3], L[x * 3 + 1], L[x * 3 + 2])); }
@@ -232,7 +350,7 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
   for (let a = 0; a < K; a++) qd = Math.max(qd, Math.hypot(Q[a * 3], Q[a * 3 + 1], Q[a * 3 + 2]));
   for (let a = 0; a < K * 3; a++) Q[a] *= (rMean * Math.cbrt(K) * 2.2) / (qd || 1);
   const GAP = 0.32 * gap;
-  for (let it = 0; it < 360; it++) {
+  for (let it = 0; it < 320; it++) {
     for (let a = 0; a < K; a++) { Q[a * 3] *= 0.994; Q[a * 3 + 1] *= 0.985; Q[a * 3 + 2] *= 0.992; }     // wider than tall, like its frame
     for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) {
       const dx = Q[b * 3] - Q[a * 3], dy = Q[b * 3 + 1] - Q[a * 3 + 1], dz = Q[b * 3 + 2] - Q[a * 3 + 2];
@@ -248,14 +366,34 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
   // centred, and scaled so nearest neighbours sit about 0.9 apart: room for an arbour
   const mid = [0, 1, 2].map((d) => { let s = 0; for (let i = 0; i < n; i++) s += P[i * 3 + d]; return s / n; });
   for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) P[i * 3 + d] -= mid[d];
-  const nearest = new Float64Array(n).fill(Infinity);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    const dx = P[i * 3] - P[j * 3], dy = P[i * 3 + 1] - P[j * 3 + 1], dz = P[i * 3 + 2] - P[j * 3 + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (d < nearest[i]) nearest[i] = d;
-    if (d < nearest[j]) nearest[j] = d;
+  const samples = [];
+  if (n <= 500) {
+    const nearest = new Float64Array(n).fill(Infinity);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = P[i * 3] - P[j * 3], dy = P[i * 3 + 1] - P[j * 3 + 1], dz = P[i * 3 + 2] - P[j * 3 + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d < nearest[i]) nearest[i] = d;
+      if (d < nearest[j]) nearest[j] = d;
+    }
+    for (let i = 0; i < n; i++) if (Number.isFinite(nearest[i])) samples.push(nearest[i]);
+  } else {
+    for (const g of groups) {
+      const m = g.length;
+      if (m < 2) continue;
+      const step = Math.max(1, Math.floor(m / 64));
+      for (let ai = 0; ai < m; ai += step) {
+        const i = g[ai], ix = P[i * 3], iy = P[i * 3 + 1], iz = P[i * 3 + 2];
+        let best = Infinity;
+        for (let bi = 0; bi < m; bi++) {
+          if (bi === ai) continue;
+          const j = g[bi], dx = ix - P[j * 3], dy = iy - P[j * 3 + 1], dz = iz - P[j * 3 + 2], d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < best) best = d2;
+        }
+        if (Number.isFinite(best) && best > 0) samples.push(Math.sqrt(best));
+      }
+    }
   }
-  const sorted = Array.from(nearest).filter(Number.isFinite).sort((a, b) => a - b);
-  const median = sorted.length ? sorted[sorted.length >> 1] : 1, s = 0.9 / (median || 1);
+  samples.sort((a, b) => a - b);
+  const median = samples.length ? samples[samples.length >> 1] : 1, s = 0.9 / (median || 1);
   return Array.from({ length: n }, (_, i) => [P[i * 3] * s, P[i * 3 + 1] * s, P[i * 3 + 2] * s]);
 }
 
@@ -281,7 +419,7 @@ function place(cells, links, known, seed, tune = {}) {
     });
     return { places: placed, fresh, laidOut: false };
   }
-  const comm = communities(cells.length, links);
+  const comm = organizeCommunities(cells, communities(cells.length, links), seed);
   const P = layout(cells, links, comm, tune);
   return { places: P.map((p, i) => [...p, comm[i]]), fresh: cells.length, laidOut: true };
 }

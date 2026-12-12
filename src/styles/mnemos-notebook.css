@@ -281,6 +281,16 @@
   overflow: hidden;
 }
 
+/* Parked behind sibling Mnemos rooms (WP-85): retains exact pixel dimensions
+ * so returning to The mind resumes instantly with zero WebGL resize or rebuild. */
+[data-luca-shell] .poly-mnemos-mind-fill[data-shown='false'] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  visibility: hidden;
+  z-index: -1;
+}
+
 /* Header (matching 01-board-dark.png / 02-board-light.png) */
 [data-luca-shell] .poly-mnemos-head {
   display: flex;

@@ -1,7 +1,7 @@
 /**
  * Barrel exports for the pure Mnemos engines, specimen herbarium wrapper,
- * daylight ink / OKLCH colour wheel math, iframe feed serializer, and
- * Cloud/Mac notebook adapter.
+ * daylight ink print math, iframe feed serializer, and Cloud/Mac notebook
+ * adapter.
  */
 
 export * from './types';
@@ -122,5 +122,4 @@ export {
 } from './mindFeed';
 
 export * from './mindInk';
-export * from './mindWheel';
 export * from './notebookAdapter';

@@ -30,7 +30,8 @@ import { lens } from './lens.js';
 export async function glyphAtlas(gl, type, { cell = 256, levels = LEVELS, keepData = false } = {}) {
   const sets = type.sets || [{ name: '', glyphs: type.glyphs, font: type.font }];
   const entries = sets.flatMap((s) => [...s.glyphs].map((ch) => ({ ch, font: s.font, key: s.name ? `${s.name}:${ch}` : ch })));
-  await Promise.all(sets.map((s) => document.fonts.load(s.font(64))));
+  const needsFont = entries.some((e) => e.ch !== DOT && e.ch !== STROKE && e.ch !== LINE && e.ch !== CURSOR);
+  if (needsFont) await Promise.all(sets.map((s) => document.fonts.load(s.font(64))));
   const nG = entries.length, nL = levels.length;
   const data = new Float32Array(cell * cell * nG * nL);
   const canvas = new OffscreenCanvas(cell, cell);
@@ -116,7 +117,7 @@ function drawLight(ctx, ch, cell, pxPerEm) {
  * (they cost the most), and each result is written back where the letter was. Same arithmetic, same light;
  * where workers can't be made, the page does it itself. */
 async function blurAll(data, jobs, N) {
-  const n = Math.min(jobs.length, Math.max(1, (navigator.hardwareConcurrency || 4) - 1), 12);
+  const n = Math.min(jobs.length, Math.max(1, (navigator.hardwareConcurrency || 4) - 1), 6);
   let pool = [];
   try { for (let i = 0; i < n; i++) pool.push(new Worker(new URL('./lens.worker.js', import.meta.url), { type: 'module' })); }
   catch { pool.forEach((w) => w.terminate()); pool = []; }

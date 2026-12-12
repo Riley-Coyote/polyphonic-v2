@@ -22,6 +22,7 @@ import { context, prepare, lookAt, perspective, add, sub, scale, dot, length, no
 import { glyphAtlas, DOT, STROKE, LINE } from '../engine/glyphs.js';
 import { Post } from '../engine/post.js';
 import { Tissue } from '../engine/tissue.js';
+window.__mindClasses = { Post, Tissue };
 import { Room, parseRoute } from '../shared/room.js';
 import { nameRegions } from '../shared/regions.js';
 import { esc, at, clock, longDay, shortDay, ago, plural, words, firstLine, titleOf, temperature, tempWord, KIND, KIND_LONG, trailSentence,
@@ -97,7 +98,7 @@ function cannotDraw(why) {
   toNotebook('cannot');
 }
 
-document.fonts.add(await new FontFace('Mono', 'url(../fonts/jetbrains-mono-nl.woff)', { weight: '400' }).load());
+new FontFace('Mono', 'url(../fonts/jetbrains-mono-nl.woff)', { weight: '400' }).load().then((f) => document.fonts.add(f)).catch(() => {});
 const canvas = $('mind');
 const gl = (() => {
   try { return context(canvas); } catch (e) { cannotDraw('This browser can’t draw the mind.'); throw e; }
@@ -112,8 +113,8 @@ if (/swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(rendere
 // the mind is drawn in three shapes of light and no letters, so only those three are set (each at every blur level):
 // the whole alphabet took most of the page's start, about eight seconds of it on a busy machine
 const ATLAS = { sets: [{ name: 'mono', glyphs: DOT + STROKE + LINE, font: (px) => `400 ${px}px Mono` }] };
-let atlas = await glyphAtlas(gl, ATLAS, { cell: 112 });
-const GLYPHS = Object.fromEntries([DOT, STROKE, LINE].map((ch) => [ch, atlas.index[`mono:${ch}`]]));
+const atlasPromise = glyphAtlas(gl, ATLAS, { cell: 112 });
+let atlas = null, GLYPHS = null;
 
 /* ---------- the memory, read, and drawn (again when it grows) ---------- */
 
@@ -123,12 +124,43 @@ let mems = [], memAt = new Map(), memVersion = null;
 let D, N = 0, NL = 0, tissue = null, R, P, centre, extent, HOME, MID = null, cellOf = new Map();
 let born, acc, nbrs, glow, flash, aim, read, LF, LA, LT, LR, fireAt, fireLevel, linkAt, linkLevel, heat, linkHeat;
 let fc, fAim, lc, lAim, shownG, shownF;          // the light of what you're pointing at (see "pointing")
-const LAYOUT_KEY = () => `mnemos.mind.layout.v3.${L.identity.agentId || AGENT || 'agent'}`;   // v3: its regions set apart
+const LAYOUT_KEY = () => `mnemos.mind.layout.v4.${L.identity.agentId || AGENT || 'agent'}`;   // v4: sparse-safe organic lobes
+
+const TOPIC_SKIP = new Set([
+  'the', 'and', 'for', 'that', 'with', 'this', 'from', 'have', 'they', 'their', 'about', 'what', 'when', 'where',
+  'which', 'while', 'were', 'been', 'into', 'onto', 'over', 'under', 'after', 'before', 'between', 'through',
+  'could', 'would', 'should', 'there', 'here', 'just', 'also', 'more', 'most', 'some', 'such', 'only', 'very',
+  'actually', 'rather', 'making', 'notice', 'noticed', 'maybe', 'probably', 'almost', 'already', 'really',
+  'user', 'assistant', 'human', 'model', 'riley', 'luca', 'agent', 'memory', 'memories', 'standing', 'lesson',
+  'inner-life', 'consolidation', 'session', 'sessions', 'note', 'notes', 'conversation', 'today', 'yesterday',
+  'currently', 'prefers', 'wants', 'funny', 'seems', 'trying', 'getting', 'looking', 'talking', 'saying',
+  'someone', 'anyone', 'everyone', 'nobody', 'somebody', 'real', 'eight', 'four', 'five', 'six', 'seven', 'nine',
+  'isn\'t', 'aren\'t', 'wasn\'t', 'weren\'t', 'haven\'t', 'hasn\'t', 'hadn\'t', 'don\'t', 'doesn\'t', 'didn\'t',
+  'won\'t', 'wouldn\'t', 'couldn\'t', 'shouldn\'t', 'can\'t', 'that\'s', 'there\'s', 'here\'s', 'what\'s',
+]);
+function topicOf(m, ownSkip) {
+  if (Array.isArray(m.tags)) {
+    for (const raw of m.tags) {
+      const t = String(raw || '').trim().toLowerCase();
+      if (t.length >= 3 && !TOPIC_SKIP.has(t) && !ownSkip.has(t)) return t;
+    }
+  }
+  const text = m.content || '';
+  let fallback = '';
+  for (const hit of text.matchAll(/[A-Za-z][A-Za-z0-9'-]{3,}/g)) {
+    const w = hit[0].replace(/'s$/i, ''), low = w.toLowerCase();
+    if (TOPIC_SKIP.has(low) || ownSkip.has(low)) continue;
+    if (hit.index > 0 && /[A-Z]/.test(w[0])) return low;
+    if (!fallback && low.length >= 5) fallback = low;
+  }
+  return fallback;
+}
 
 /* the export's memories as the anatomy reads them: a cell per memory, a link per tie (counted once, from its sender) */
 function shape(list) {
   const index = new Map(list.map((m, i) => [m.id, i]));
-  const cells = list.map((m) => ({ id: m.id, fullId: m.id, born: m.born, accessibility: m.acc, state: m.state, lesson: m.lesson,
+  const ownSkip = new Set([L.identity?.name, L.identity?.agentName, L.identity?.person].filter(Boolean).map((s) => String(s).toLowerCase()));
+  const cells = list.map((m) => ({ id: m.id, fullId: m.id, born: m.born, bornMs: Date.parse(m.born) || 0, topic: topicOf(m, ownSkip), accessibility: m.acc, state: m.state, lesson: m.lesson,
     recalls: m.recalls, strength: m.strength ?? 0.5, stability: m.stability ?? 0.5 }));
   const links = [];
   list.forEach((m, s) => {
@@ -161,7 +193,7 @@ function oneWorker(job) {
 function drawIn(data) {
   {
     const tune = Object.fromEntries(['gap', 'together'].filter((k) => params.has(k)).map((k) => [k, Number(params.get(k))]));
-    return inWorker({ tune, cells: data.cells.map((c) => ({ id: c.id, lesson: c.lesson, strength: c.strength, stability: c.stability, recalls: c.recalls, acc: c.accessibility })),
+    return inWorker({ tune, cells: data.cells.map((c) => ({ id: c.id, lesson: c.lesson, strength: c.strength, stability: c.stability, recalls: c.recalls, acc: c.accessibility, born: c.bornMs || 0, topic: c.topic || '' })),
       links: data.links, known: params.has('relayout') ? {} : store.get(LAYOUT_KEY()) || {}, budget,
       glyphs: GLYPHS, metrics: atlas.metrics, mid: MID, drawW: DRAW_W });
   }
@@ -896,6 +928,7 @@ canvas.addEventListener('webglcontextrestored', async () => {
   tissue = null; near = null; leaving = null; post = null; nearAsked = -1;   // theirs went with the context
   meterOk = undefined; meterBuf = null; meterSync = null; meterOf = null;
   atlas = await glyphAtlas(gl, ATLAS, { cell: 112 });
+  GLYPHS = Object.fromEntries([DOT, STROKE, LINE].map((ch) => [ch, atlas.index[`mono:${ch}`]]));
   if (mine !== era) return;                      // lost again meanwhile: its next return starts over
   resize();
   try { building = drawMind({ regained: true }); await building; } catch { /* the next look draws it */ } finally { building = null; }
@@ -1609,8 +1642,13 @@ function bindAsk() {
 
 /* ---------- begin ---------- */
 
-let firstLife;
-try { firstLife = await json('../data/life.json'); } catch { firstLife = null; }
+const [firstLifeRes, readyAtlas] = await Promise.all([
+  json('../data/life.json').catch(() => null),
+  atlasPromise,
+]);
+atlas = readyAtlas;
+GLYPHS = Object.fromEntries([DOT, STROKE, LINE].map((ch) => [ch, atlas.index[`mono:${ch}`]]));
+const firstLife = firstLifeRes;
 if (!firstLife || firstLife.missing) {
   $('loading').textContent = firstLife?.missing ? `No memory found at ${firstLife.identity.store} for ${firstLife.identity.agentId}.` : 'Couldn’t read its memory yet.';
   throw new Error('no memory to draw');

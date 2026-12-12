@@ -1,9 +1,9 @@
 /**
  * MindStage — Full-bleed WebGL2 Mnemos Mind stage with WP-87a Daylight Ink
- * Print, WP-87b 168px OKLCH Ink Wheel, WP-85 2-minute hidden-window lifecycle
- * + `sameReading` stability, transparent pointer-through head overlay, floating
- * opaque picked-memory plate (right > 860px, wide bottom <= 860px with ordered
- * a/b/c fallback + 16px scroll fade masks), and automatic seamless 2D fallback.
+ * Print, WP-85 2-minute hidden-window lifecycle + `sameReading` stability,
+ * transparent pointer-through head overlay, floating opaque picked-memory
+ * plate (right > 860px, wide bottom <= 860px with ordered a/b/c fallback +
+ * 16px scroll fade masks), and automatic seamless 2D fallback.
  */
 import * as React from 'react';
 import { NotebookText } from 'lucide-react';
@@ -17,13 +17,6 @@ import {
   sameReading,
   type FeedHoldings,
 } from '@/lib/mnemos/mindFeed';
-import {
-  INK_KEY,
-  readInk,
-  writeInk,
-  type MindInk,
-} from '@/lib/mnemos/mindInk';
-import { FOLLOW_TAU, followStep } from '@/lib/mnemos/mindWheel';
 import {
   LET_GO_AFTER_MS,
   browserClockWorld,
@@ -48,13 +41,8 @@ import {
   mindNumbers,
   type MindInsets,
   type MindState,
-  type PlaceColours,
 } from './mindFrame';
-import { MindInkWell } from './MindInkWell';
 
-const LazyGraphTab = React.lazy(() => import('../GraphTab'));
-
-/** Narrow layout cutoff (CSS px), matching `mind.js` `aimAt` (`innerWidth > 860`). */
 const NARROW_PX = 860;
 /** Vertical clearance under a centred memory disc on narrow panes. */
 const UNDER_MEMORY = 48;
@@ -69,6 +57,10 @@ export interface MindStageProps {
   onOpenMemory?: (memoryId: string) => void;
   onBackToMemories?: () => void;
   fallback2D?: React.ReactNode;
+  /** Whether The mind is the active visible room (pauses GPU cleanly when false). */
+  shown?: boolean;
+  /** Whether initial cloud memories are still loading (avoids flashing an empty state). */
+  loading?: boolean;
   className?: string;
 }
 
@@ -407,6 +399,8 @@ export function MindStage({
   onOpenMemory,
   onBackToMemories,
   fallback2D,
+  shown = true,
+  loading = false,
   className,
 }: MindStageProps): JSX.Element {
   const displayName =
@@ -425,18 +419,58 @@ export function MindStage({
   );
 
   React.useLayoutEffect(() => {
-    if (!emptyFormatter || typeof document === 'undefined') return;
+    if ((!emptyFormatter && !loading) || typeof document === 'undefined') return;
     const target = emptyRef.current ?? document.body;
     if (target) setDay(isDay(coloursOf(target)));
-  }, [emptyFormatter, look]);
+  }, [emptyFormatter, loading, look]);
+
+  if (loading && emptyFormatter) {
+    return (
+      <section
+        ref={emptyRef}
+        aria-hidden={shown ? undefined : true}
+        aria-label="The mind"
+        className={cn('poly-mind-stage', className)}
+        data-day={day ? '' : undefined}
+        data-shown={String(shown)}
+        data-state="drawing"
+        data-testid="mnemos-mind"
+      >
+        <div className="poly-mind-body">
+          <div className="poly-mind-head-axis">
+            <header className="poly-mind-head">
+              <span aria-hidden="true" className="poly-mind-face">
+                <NotebookText size={18} strokeWidth={1.6} />
+              </span>
+              <div className="poly-mind-head-copy">
+                <h1 className="poly-mind-title">{displayName}</h1>
+                <p className="poly-mind-state">
+                  {displayName} remembers with this
+                </p>
+              </div>
+            </header>
+          </div>
+          <p
+            className="poly-mind-note"
+            data-testid="mnemos-mind-drawing"
+            role="status"
+          >
+            {DRAWING}
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   if (emptyFormatter) {
     return (
       <section
         ref={emptyRef}
+        aria-hidden={shown ? undefined : true}
         aria-label="The mind"
         className={cn('poly-mind-stage', className)}
         data-day={day ? '' : undefined}
+        data-shown={String(shown)}
         data-state="empty"
         data-testid="mnemos-mind"
       >
@@ -486,6 +520,7 @@ export function MindStage({
       onBackToMemories={onBackToMemories}
       onDayChange={setDay}
       onOpenMemory={onOpenMemory}
+      shown={shown}
     />
   );
 }
@@ -501,6 +536,7 @@ interface LiveMindStageProps {
   look: string;
   day: boolean;
   onDayChange: (day: boolean) => void;
+  shown: boolean;
 }
 
 function LiveMindStage({
@@ -514,6 +550,7 @@ function LiveMindStage({
   look,
   day,
   onDayChange,
+  shown,
 }: LiveMindStageProps): JSX.Element {
   const sectionRef = React.useRef<HTMLElement>(null);
   const axisRef = React.useRef<HTMLDivElement>(null);
@@ -603,9 +640,9 @@ function LiveMindStage({
     pulse: readPulse,
   };
 
-  // WP-85: 2-minute hidden window lifecycle clock.
+  // WP-85: 2-minute hidden window lifecycle clock, combined with room visibility.
   const clock = usePlaceClockHold();
-  const visible = clock.visible;
+  const visible = shown && clock.visible;
   const hold = clock.hold;
   const visibleRef = React.useRef(visible);
   visibleRef.current = visible;
@@ -613,74 +650,8 @@ function LiveMindStage({
   const reducedMotion = useReducedMotionKey();
   const mindKey = bundle.life.identity.agentId || displayName;
 
-  // WP-87b: global OKLCH ink wheel choice + smooth OKLab follower (`FOLLOW_TAU = 0.05s`).
-  const [ink, setInk] = React.useState<MindInk | null>(readInk);
-  const inkTargetRef = React.useRef<MindInk | null>(ink);
-  const inkShownRef = React.useRef<MindInk | null>(ink);
   const dayRef = React.useRef(day);
   dayRef.current = day;
-  const coloursRef = React.useRef<PlaceColours | null>(null);
-  const followRafRef = React.useRef(0);
-  const followedAtRef = React.useRef(0);
-
-  const followStepFn = React.useRef<(now: number) => void>(() => {});
-  followStepFn.current = (now: number) => {
-    followRafRef.current = 0;
-    const still =
-      safeMatchMedia('(prefers-reduced-motion: reduce)')?.matches ?? false;
-    const dt = Math.min(0.1, (now - followedAtRef.current) / 1000);
-    followedAtRef.current = now;
-    const step = followStep(
-      inkShownRef.current,
-      inkTargetRef.current,
-      dayRef.current,
-      dt,
-      still ? 0 : FOLLOW_TAU,
-    );
-    inkShownRef.current = step.ink;
-    if (coloursRef.current) {
-      frameRef.current?.setLight(lightOf(coloursRef.current, step.ink));
-    }
-    if (!step.settled) {
-      followRafRef.current = requestAnimationFrame((t) =>
-        followStepFn.current(t),
-      );
-    }
-  };
-
-  const steer = React.useCallback((next: MindInk | null) => {
-    inkTargetRef.current = next;
-    if (followRafRef.current) return;
-    followedAtRef.current = performance.now();
-    followRafRef.current = requestAnimationFrame((t) =>
-      followStepFn.current(t),
-    );
-  }, []);
-
-  const choose = React.useCallback(
-    (next: MindInk | null) => {
-      steer(next);
-      setInk(next);
-      writeInk(next);
-    },
-    [steer],
-  );
-
-  React.useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== INK_KEY && e.key !== null) return;
-      const synced = readInk();
-      setInk(synced);
-      steer(synced);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      cancelAnimationFrame(followRafRef.current);
-      followRafRef.current = 0;
-    };
-  }, [steer]);
-
   const onDayChangeRef = React.useRef(onDayChange);
   onDayChangeRef.current = onDayChange;
 
@@ -692,8 +663,7 @@ function LiveMindStage({
 
     setState({ kind: 'drawing' });
     setHovered(null);
-    coloursRef.current = coloursOf(el);
-    const initialLight = lightOf(coloursRef.current, inkShownRef.current);
+    const initialLight = lightOf(coloursOf(el));
     dayRef.current = initialLight.invert;
     onDayChangeRef.current(initialLight.invert);
 
@@ -745,9 +715,7 @@ function LiveMindStage({
   React.useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el) return;
-    const nextColours = coloursOf(el);
-    coloursRef.current = nextColours;
-    const nextLight = lightOf(nextColours, inkShownRef.current);
+    const nextLight = lightOf(coloursOf(el));
     if (nextLight.invert !== dayRef.current) {
       dayRef.current = nextLight.invert;
       onDayChangeRef.current(nextLight.invert);
@@ -853,9 +821,7 @@ function LiveMindStage({
     return keepDotOffLineEnd(dot);
   }, [numbersLine, hoveredLine, displayName]);
 
-  const showInkWell = state.kind !== 'cannot';
   const showFallback = state.kind === 'cannot';
-  const useLiveGraphTab = fallback2D === undefined && bundle.source === 'cloud';
 
   const bundleCanvas = (
     <BundleFallbackCanvas
@@ -874,10 +840,10 @@ function LiveMindStage({
   return (
     <section
       ref={sectionRef}
+      aria-hidden={shown ? undefined : true}
       aria-label="The mind"
       className={cn('poly-mind-stage', className)}
       data-day={day ? '' : undefined}
-      data-has-ink={showInkWell ? '' : undefined}
       data-open={open ? '' : undefined}
       data-shown={String(visible)}
       data-state={state.kind}
@@ -916,17 +882,6 @@ function LiveMindStage({
           </header>
         </div>
 
-        {showInkWell ? (
-          <div className="poly-mind-ink-place">
-            <MindInkWell
-              day={day}
-              ink={ink}
-              onChoose={choose}
-              onSteer={steer}
-            />
-          </div>
-        ) : null}
-
         <div className="poly-mind-canvas-layer">
           {!showFallback ? (
             <>
@@ -952,18 +907,22 @@ function LiveMindStage({
               >
                 {fallback2D !== undefined ? (
                   fallback2D
-                ) : useLiveGraphTab ? (
-                  <React.Suspense
-                    fallback={
-                      <p className="poly-mind-note" role="status">
-                        Opening the 2D map…
-                      </p>
-                    }
-                  >
-                    <LazyGraphTab />
-                  </React.Suspense>
                 ) : (
-                  bundleCanvas
+                  <p className="poly-mind-note" data-testid="mnemos-mind-cannot">
+                    {CANNOT_DRAW}
+                    {onBackToMemories ? (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          className="poly-mind-link"
+                          onClick={onBackToMemories}
+                        >
+                          Open Memories
+                        </button>
+                      </>
+                    ) : null}
+                  </p>
                 )}
               </FallbackErrorBoundary>
             </div>

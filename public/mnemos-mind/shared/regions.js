@@ -11,11 +11,20 @@ between through during without within along across against among around than the
 is am are was were be been being have has had having do does did done doing will would shall should can could may might must
 it its it's i i'm i've i'd me my mine we us our you your he him his she her they them their what which who whom whose
 when where why how all any both each few more most other some such no not only own same too very just also still even
-again ever never always now once one two three first last next new old like as if because while until though although
-up down out off back away yes ok okay get got make made use used using way thing things something nothing anything
-everything time times day days week today tonight yesterday tomorrow said says say asked ask want wants wanted need needs
+again ever never always now once one two three four five six seven eight nine ten hundred thousand
+first last next new old like as if because while until though although
+up down out off back away yes ok okay get got make made making use used using way thing things something nothing anything
+everything someone anyone everyone nobody somebody
+time times day days week today tonight yesterday tomorrow said says say asked ask want wants wanted need needs
 needed see seen look looks looked keep kept go goes went come came take took give gave let lets put set run ran know knew
 think thought feel felt work works worked working right left good better best much many less little well really
+actually rather maybe probably almost already trying started getting looking talking saying telling notice noticed
+seems seemed means meant likes loved funny real kind sort part bit lot different important interesting specific
+isn't aren't wasn't weren't haven't hasn't hadn't don't doesn't didn't won't wouldn't couldn't shouldn't can't
+that's there's here's what's who's let's you're we're they're i'll you'll we'll they'll you've we've they've
+isn’t aren’t wasn’t weren’t haven’t hasn’t hadn’t don’t doesn’t didn’t won’t wouldn’t couldn’t shouldn’t can’t
+that’s there’s here’s what’s who’s let’s you’re we’re they’re i’ll you’ll we’ll they’ll you’ve we’ve they’ve
+user assistant human model
 jan feb mar apr jun jul aug sep sept oct nov dec january february march april may june july august september october
 november december monday tuesday wednesday thursday friday saturday sunday am pm cdt utc
 session sessions memory memories note notes`.split(/\s+/));

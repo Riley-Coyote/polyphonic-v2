@@ -7,7 +7,11 @@
   },
   "license": "Apache-2.0",
   "notice": "Copyright 2026 Riley Ralmuto. Licensed under the Apache License, Version 2.0 (LICENSE, beside this file); see NOTICE. The JetBrains Mono font is under the SIL Open Font License 1.1 (fonts/OFL-JetBrainsMono.txt).",
-  "patches": [],
+  "patches": [
+    "mind/build.js: bound sparse/unlinked singleton communities into organic topic/era lobes (K <= 28) with layout-only scaffolding and intra-lobe nearest-neighbor scaling so sparse cloud minds lay out in under a second instead of O(K^2) stalls.",
+    "mind/mind.js & engine/glyphs.js: load glyph atlas in parallel with initial data without blocking on font load, cap blur workers at 6, pass topic/born hints for sparse lobe grouping, expose window.__mindClasses for CSP-safe light/daylight patching without new Function, and bump layout cache key to v4.",
+    "shared/regions.js: filter conversational role words, filler words, and contractions (user, assistant, actually, rather, making, isn't, haven't, etc.) from region headings so lobes surface real topics."
+  ],
   "leftOut": {
     "files": [
       "fonts/inter-latin-wght-normal.woff2",
@@ -30,13 +34,13 @@
     },
     {
       "path": "mind/mind.js",
-      "bytes": 102191,
-      "sha256": "22ac48385f233cd150856197acc6d2d8ac5bb26a83830c117038bd094798a754"
+      "bytes": 104466,
+      "sha256": "9574ad51d1979f0d4cda2faaa541276b80ce9646590fc6f5d11ef9dc824d86b2"
     },
     {
       "path": "mind/build.js",
-      "bytes": 20866,
-      "sha256": "f2b5c2cc6e3477dc1d58b7c1520e911e44a3b79f652cf622cab7f38c21660c61"
+      "bytes": 27097,
+      "sha256": "fce0fb593552f62f4e11c9184855105efab29f86e399684139a37bde480d7175"
     },
     {
       "path": "mind/keep.js",
@@ -55,8 +59,8 @@
     },
     {
       "path": "engine/glyphs.js",
-      "bytes": 7645,
-      "sha256": "69b4e98f3843698fc91f168c395109135ef971b56a006958fc832489783151a1"
+      "bytes": 7769,
+      "sha256": "a7d695b0874d4f493472290b9468236d3eebaa6b0b4643c36264599eb2cff268"
     },
     {
       "path": "engine/lens.js",
@@ -90,8 +94,8 @@
     },
     {
       "path": "shared/regions.js",
-      "bytes": 5775,
-      "sha256": "ad11eb041ea3ae7c5ea907c5756e52804e9b81d9f4eea072d838cf9b5b50c796"
+      "bytes": 6630,
+      "sha256": "90e5bdedef5b33cd8b3a577ad30c871db1dc76c62cdd5d14904a866da6909611"
     },
     {
       "path": "shared/room.css",
@@ -154,5 +158,5 @@
       "sha256": "0c56bfe653b16d2992ab85229d948503ac7721937ac82b37a74c1527985b7a52"
     }
   ],
-  "totalBytes": 450779
+  "totalBytes": 460264
 }

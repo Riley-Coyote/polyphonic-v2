@@ -19,9 +19,7 @@ import {
   DAY_GRADE,
   DAY_TRIM,
   HALF_LIFE_H,
-  INK_KEY,
   LET_GO_AFTER_MS,
-  MAGNET_PX,
   MEMORY_PAGE_SIZE,
   RELATION,
   STRIP_DAYS,
@@ -37,19 +35,14 @@ import {
   beliefsRange,
   buildSampleNotebookBundle,
   cellOfMemory,
-  clearDiscCache,
   dayFilterCss,
   dayKey,
-  defaultInk,
   dialSentence,
-  discCacheSize,
-  discImage,
   drawingWords,
   filtersFor,
   formatRoomCount,
   heatOf,
   herbariumOf,
-  inkAt,
   keepSame,
   latestHandoff,
   lifeOf,
@@ -65,23 +58,20 @@ import {
   paginateMemories,
   paperOf,
   placeClock,
-  readInk,
   relationLabel,
   sameReading,
   scheduleOf,
   serializeMindPayload,
   signedBy,
   soonest,
-  stepped,
   ticks,
   titleOf,
   visibleFiltersFor,
   waitingNotes,
   warmthOf,
-  wordsOf,
-  writeInk,
 } from '@/lib/mnemos';
 import {
+  CONNECTION_PAGE_SIZE,
   ENGRAM_MAX_ROWS,
   ENGRAM_PAGE_SIZE,
   isReadableEngram,
@@ -91,9 +81,16 @@ import {
 describe('mnemosAdapter & pure engines (Wave 3A)', () => {
   beforeEach(() => {
     localStorage.clear();
-    clearDiscCache();
     mocks.from.mockReset();
-    useMemoryStore.setState({ engrams: [], loadErrors: {} });
+    useMemoryStore.setState({
+      engrams: [],
+      connections: [],
+      beliefs: [],
+      memories: [],
+      loadErrors: {},
+      loadedKey: null,
+      loadedAt: 0,
+    });
   });
 
   describe('dormant engram retention & state filtering', () => {
@@ -586,7 +583,7 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
     });
   });
 
-  describe('mindInk (WP-87a) & OKLCH colour wheel (WP-87b)', () => {
+  describe('mindInk (WP-87a daylight print) & memoryStore caching/pagination', () => {
     it('exports canonical DAY_GRADE, DAY_EXPOSURE, DAY_BLOOM, DAY_TRIM and pure lightOf lighting', () => {
       expect(DAY_GRADE).toEqual([1.131, 1.015, 0.792]);
       expect(DAY_EXPOSURE).toBe(6);
@@ -617,45 +614,95 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       expect(night.exposure).toBe(1);
       expect(night.bloom).toBe(1);
       expect(night.trim).toBe(1);
-
-      expect(INK_KEY).toBe('luca-mind-ink');
-      writeInk({ h: 72.34, a: 0.6 });
-      expect(readInk()).toEqual({ h: 72.3, a: 0.6 });
-      writeInk(null);
-      expect(readInk()).toBeNull();
     });
 
-    it('snaps pointer within MAGNET_PX (10px) of wheel center to "Ink" and caches disc bitmaps', () => {
-      expect(MAGNET_PX).toBe(10);
-      const prev = { h: 75, a: 0.65 };
+    it('paginates connections past CONNECTION_PAGE_SIZE and caches loadAll per user+agent', async () => {
+      let connectionRanges: Array<[number, number]> = [];
+      let engramCalls = 0;
 
-      // Inside and right on the 10px center magnet -> Ink (`a = 0`), preserving previous hue.
-      const snapped = inkAt(6, 8, 84, prev); // hypot(6, 8) === 10
-      expect(snapped).toEqual({ h: 75, a: 0 });
-      expect(wordsOf(snapped)).toBe('Ink');
-      expect(wordsOf(null)).toBe('Default');
+      mocks.from.mockImplementation((table: string) => {
+        const builder = {
+          select: () => builder,
+          eq: () => builder,
+          order: () => builder,
+          limit: async () => ({ data: [], error: null }),
+          range: async (from: number, to: number) => {
+            if (table === 'engrams') {
+              engramCalls += 1;
+              return {
+                data: [
+                  {
+                    id: 'e-1',
+                    user_id: 'u1',
+                    agent_id: 'luca',
+                    content: 'First memory',
+                    engram_type: 'episodic',
+                    strength: 0.7,
+                    stability: 0.6,
+                    accessibility: 0.5,
+                    state: 'active',
+                    created_at: '2026-12-01T10:00:00.000Z',
+                  },
+                ],
+                error: null,
+              };
+            }
+            if (table === 'connections') {
+              connectionRanges.push([from, to]);
+              if (from === 0) {
+                return {
+                  data: Array.from({ length: CONNECTION_PAGE_SIZE }, (_, i) => ({
+                    id: `c-${i}`,
+                    user_id: 'u1',
+                    agent_id: 'luca',
+                    source_id: 'e-1',
+                    target_id: `e-${i + 2}`,
+                    connection_type: 'related_to',
+                    weight: 0.6,
+                    created_at: '2026-12-01T10:00:00.000Z',
+                  })),
+                  error: null,
+                };
+              }
+              return {
+                data: [
+                  {
+                    id: 'c-last',
+                    user_id: 'u1',
+                    agent_id: 'luca',
+                    source_id: 'e-1',
+                    target_id: 'e-last',
+                    connection_type: 'related_to',
+                    weight: 0.8,
+                    created_at: '2026-12-01T10:00:00.000Z',
+                  },
+                ],
+                error: null,
+              };
+            }
+            return { data: [], error: null };
+          },
+        };
+        return builder;
+      });
 
-      // Outside magnet -> coloured choice.
-      const outer = inkAt(42, 0, 84, prev);
-      expect(outer.a).toBeCloseTo(0.5, 5);
-      expect(outer.h).toBe(0);
-      expect(wordsOf(outer)).toBe('Rose, 50%');
+      await useMemoryStore.getState().loadAll('u1', 'luca');
+      expect(connectionRanges).toEqual([
+        [0, CONNECTION_PAGE_SIZE - 1],
+        [CONNECTION_PAGE_SIZE, CONNECTION_PAGE_SIZE * 2 - 1],
+      ]);
+      expect(useMemoryStore.getState().connections).toHaveLength(CONNECTION_PAGE_SIZE + 1);
+      expect(engramCalls).toBe(1);
 
-      // Keyboard steps & Shift ×3 & Home -> Ink.
-      expect(stepped({ h: 80, a: 0.5 }, 'ArrowRight', false)).toEqual({ h: 85, a: 0.5 });
-      expect(stepped({ h: 80, a: 0.5 }, 'ArrowRight', true)).toEqual({ h: 95, a: 0.5 });
-      expect(stepped({ h: 80, a: 0.5 }, 'ArrowUp', true)).toEqual({ h: 80, a: 0.65 });
-      expect(wordsOf(stepped({ h: 80, a: 0.5 }, 'Home', false))).toBe('Ink');
-      expect(defaultInk(true).a).toBe(0);
-      expect(defaultInk(false).a).toBe(1);
+      // Immediate second call uses 60s cache with zero duplicate network traffic
+      connectionRanges = [];
+      await useMemoryStore.getState().loadAll('u1', 'luca');
+      expect(connectionRanges).toEqual([]);
+      expect(engramCalls).toBe(1);
 
-      // Cached disc bitmap per theme + pixel size.
-      const img1 = discImage(32, false);
-      const img2 = discImage(32, false);
-      const imgDay = discImage(32, true);
-      expect(img1).toBe(img2);
-      expect(imgDay).not.toBe(img1);
-      expect(discCacheSize()).toBe(2);
+      // Force refresh bypasses cache
+      await useMemoryStore.getState().loadAll('u1', 'luca', true);
+      expect(engramCalls).toBe(2);
     });
   });
 

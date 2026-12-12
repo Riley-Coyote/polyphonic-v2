@@ -464,7 +464,7 @@ export function useNotebookData({
   const refresh = useCallback(async () => {
     if (overrideBundle || !userId) return;
     await Promise.all([
-      loadAllMemory(userId, agentId),
+      loadAllMemory(userId, agentId, true),
       loadCognitive(userId, agentId),
       loadCandidates(userId, agentId),
       fetchExtras(userId, agentId, true),

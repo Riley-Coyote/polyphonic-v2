@@ -3,18 +3,20 @@
  * (`public/mnemos-mind/mind/index.html?behind`).
  *
  * Ported from Polyphonic Desktop `features/mnemos/mind/mindFrame.ts` with
- * WP-87a "Ink by day" daylight print grading and WP-87b review rulings:
+ * WP-87a "Ink by day" daylight print grading:
  * - Intercepts `iframe.contentWindow.fetch` to answer `data/life.json`,
  *   `data/memories.json`, and `data/pulse.json` straight from in-memory
  *   `answerFeed()`; refuses `../act` writes (403) and blocks XHR/WS/SSE/beacon.
- * - Replaces iframe storage with volatile in-memory storage, refuses IndexedDB,
+ * - Replaces iframe storage with volatile in-memory storage (retaining only
+ *   pure-RAM layout coordinates per tab session so returning from another route
+ *   skips force layout without ever writing to disk), refuses IndexedDB,
  *   CacheStorage, and cookies, and replaces `mind/keep.js` with a no-op worker
  *   that neuters transferred drawing buffers so nothing lingers.
  * - Patches `Post.prototype.finish` and `Tissue.prototype.draw` inside the
  *   iframe's own module realm so daylight `DAY_GRADE`, `DAY_EXPOSURE × 6`,
  *   `DAY_BLOOM × 0.35`, CSS `saturate(trim)`, region stroke casing (`data-ink`),
  *   and pre-flipped label inks apply atomically in the same rendered frame with
- *   zero 1-frame flash on both ink wheel drag and dark ↔ light theme switch.
+ *   zero 1-frame flash on dark ↔ light theme switch.
  * - Probes WebGL2 + float FBO + software renderers (`swiftshader`, `llvmpipe`,
  *   `softpipe`, `lavapipe`, `software`, `basic render`), handles
  *   `webglcontextlost`/`webglcontextrestored`, pauses/resumes RAF cleanly while
@@ -160,6 +162,10 @@ type MindApi = {
 type FrameWindow = Window &
   typeof globalThis & {
     __mind?: MindApi;
+    __mindClasses?: {
+      Post?: { prototype: Record<string, unknown> };
+      Tissue?: { prototype: Record<string, unknown> };
+    };
   };
 
 /** Exact software renderer rejection pattern matching `public/mnemos-mind/mind/mind.js`. */
@@ -503,18 +509,29 @@ async function giveLight(
   lightNow: () => MindLight,
   shows: (light: MindLight) => void,
 ): Promise<void> {
-  const load = (path: string) =>
-    new win.Function(
-      `return import(${JSON.stringify(new URL(path, win.location.href).href)})`,
-    )() as Promise<Record<string, { prototype: Record<string, unknown> }>>;
+  // Prefer direct hooks exported by mind.js (works under strict CSP without unsafe-eval),
+  // falling back to dynamic import inside the iframe realm if needed.
+  let Post: Record<string, unknown> | undefined = win.__mindClasses?.Post?.prototype;
+  let Tissue: Record<string, unknown> | undefined = win.__mindClasses?.Tissue?.prototype;
 
-  const [post, tissue] = await Promise.all([
-    load('../engine/post.js'),
-    load('../engine/tissue.js'),
-  ]);
-  const Post = post.Post?.prototype;
-  const Tissue = tissue.Tissue?.prototype;
+  if (!Post || !Tissue) {
+    const load = (path: string) =>
+      new win.Function(
+        `return import(${JSON.stringify(new URL(path, win.location.href).href)})`,
+      )() as Promise<Record<string, { prototype: Record<string, unknown> }>>;
+
+    const [post, tissue] = await Promise.all([
+      load('../engine/post.js'),
+      load('../engine/tissue.js'),
+    ]);
+    Post = post.Post?.prototype;
+    Tissue = tissue.Tissue?.prototype;
+  }
   if (!Post || !Tissue) throw new Error("the renderer isn't the one copied");
+
+  const patchedKey = '__polyphonicLightPatched';
+  if (Post[patchedKey]) return;
+  Post[patchedKey] = true;
 
   const calm = win.matchMedia('(prefers-reduced-motion: reduce)');
   const finish = Post.finish as (o?: object, seed?: number) => void;
@@ -601,20 +618,52 @@ function installFeed(
 
 // ── volatile storage fence (nothing kept on disk) ────────────────────
 
+/**
+ * Pure in-RAM tab-session layout cache (`mnemos.mind.layout.v4.*` keys only,
+ * capped at 4 minds). Never touches `localStorage`, `IndexedDB`, or disk, and
+ * clears completely when the tab closes — while letting route hops (`/chat` ->
+ * `/memory?room=mind`) skip recomputing 3D lobe coordinates.
+ */
+const MAX_SESSION_LAYOUTS = 4;
+const SESSION_LAYOUT_PREFIX = 'mnemos.mind.layout.v4.';
+const sessionLayouts = new Map<string, string>();
+
 /** An in-memory `Storage` implementation discarded when the iframe is destroyed. */
-export function memoryStorage() {
+export function memoryStorage(shareSessionLayout = false) {
   const items = new Map<string, string>();
+  const isLayoutKey = (key: string) =>
+    shareSessionLayout && key.startsWith(SESSION_LAYOUT_PREFIX);
   return {
     get length() {
       return items.size;
     },
     key: (index: number) => [...items.keys()][index] ?? null,
-    getItem: (key: string) => items.get(String(key)) ?? null,
+    getItem: (key: string) => {
+      const k = String(key);
+      if (isLayoutKey(k)) {
+        const cached = sessionLayouts.get(k);
+        if (cached !== undefined) return cached;
+      }
+      return items.get(k) ?? null;
+    },
     setItem: (key: string, value: string) => {
-      items.set(String(key), String(value));
+      const k = String(key);
+      const v = String(value);
+      items.set(k, v);
+      if (isLayoutKey(k)) {
+        sessionLayouts.delete(k);
+        sessionLayouts.set(k, v);
+        while (sessionLayouts.size > MAX_SESSION_LAYOUTS) {
+          const oldest = sessionLayouts.keys().next().value;
+          if (oldest !== undefined) sessionLayouts.delete(oldest);
+          else break;
+        }
+      }
     },
     removeItem: (key: string) => {
-      items.delete(String(key));
+      const k = String(key);
+      items.delete(k);
+      if (isLayoutKey(k)) sessionLayouts.delete(k);
     },
     clear: () => items.clear(),
   };
@@ -655,8 +704,8 @@ function keepNothing(win: FrameWindow, doc: Document) {
     throw new win.DOMException('Nothing is kept from here.', 'SecurityError');
   };
 
-  own(win, 'localStorage', memoryStorage());
-  own(win, 'sessionStorage', memoryStorage());
+  own(win, 'localStorage', memoryStorage(true));
+  own(win, 'sessionStorage', memoryStorage(false));
   own(win, 'indexedDB', {
     open: refuse,
     deleteDatabase: refuse,
@@ -1075,10 +1124,9 @@ export class MindFrame {
       this.undo.push(() => observer.disconnect());
     }
 
-    doc.addEventListener(
-      'DOMContentLoaded',
-      () => {
-        if (this.gone) return;
+    const onDomReady = () => {
+      if (this.gone) return;
+      const patchNow = () =>
         giveLight(
           win,
           () => this.light,
@@ -1103,12 +1151,17 @@ export class MindFrame {
             this.lightReady = true;
           });
 
-        win.postMessage({ mnemos: 'reveal' }, originOf(win));
-        this.bind(win);
-        this.watch(win);
-      },
-      { once: true },
-    );
+      void patchNow();
+      win.postMessage({ mnemos: 'reveal' }, originOf(win));
+      this.bind(win);
+      this.watch(win);
+    };
+
+    if (doc.readyState === 'loading') {
+      doc.addEventListener('DOMContentLoaded', onDomReady, { once: true });
+    } else {
+      onDomReady();
+    }
   }
 
   private heard(event: MessageEvent): void {
