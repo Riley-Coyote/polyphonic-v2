@@ -6,11 +6,12 @@
  * 16px scroll fade masks), and automatic seamless 2D fallback.
  */
 import * as React from 'react';
-import { NotebookText } from 'lucide-react';
+import { NotebookText, Search, Tag, X } from 'lucide-react';
 
 import './mnemos-mind.css';
 import { cn } from '@/lib/utils';
 import { drawingFirstLine } from '@/lib/mnemos/drawingShape';
+import { searchMindMemories } from '@/lib/mnemos/mindSearch';
 import {
   nothingToDraw,
   pulseForFrame,
@@ -565,6 +566,15 @@ function LiveMindStage({
   const [state, setState] = React.useState<MindState>({ kind: 'drawing' });
   const [hovered, setHovered] = React.useState<string | null>(null);
   const [narrow, setNarrow] = React.useState(false);
+  const [labelsVisible, setLabelsVisible] = React.useState(true);
+  const [interacted, setInteracted] = React.useState(false);
+  const [hasRecallStrip, setHasRecallStrip] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [searchFocused, setSearchFocused] = React.useState(false);
+  const searchWrapRef = React.useRef<HTMLDivElement>(null);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const labelsVisibleRef = React.useRef(labelsVisible);
+  labelsVisibleRef.current = labelsVisible;
 
   // WP-85: referential identity preservation so no-op polls never rebuild WebGL.
   const keptRef = React.useRef<NotebookMemories | null>(null);
@@ -578,6 +588,12 @@ function LiveMindStage({
   }
 
   const memories = fedRef.current.memories;
+  const searchHits = React.useMemo(
+    () => searchMindMemories(memories, searchQuery, 24),
+    [memories, searchQuery],
+  );
+  const searchActive = searchQuery.trim().length > 0;
+  const searchDropdownOpen = searchFocused && searchActive;
   const byId = React.useMemo(
     () => new Map(memories.map((m) => [m.id, m])),
     [memories],
@@ -679,6 +695,7 @@ function LiveMindStage({
       onLetGo: () => setPickedId(null),
       onHover: setHovered,
       onFoot: (fromBottom) => {
+        setHasRecallStrip(fromBottom !== null);
         const sec = sectionRef.current;
         if (!sec) return;
         sec.style.setProperty(
@@ -687,6 +704,8 @@ function LiveMindStage({
         );
         frameRef.current?.quiet(arrangeNarrowPanel(sec));
       },
+      labelsVisible: labelsVisibleRef.current,
+      onInteract: () => setInteracted(true),
       shown: visibleRef.current,
     });
 
@@ -722,6 +741,54 @@ function LiveMindStage({
     }
     frameRef.current?.setLight(nextLight);
   }, [look]);
+
+  // Forward region-label visibility toggle cleanly without rebuilding WebGL.
+  React.useEffect(() => {
+    frameRef.current?.setLabelsVisible(labelsVisible);
+  }, [labelsVisible]);
+
+  // Forward live search hits into the WebGL2 engine (spotlight + gentle glide).
+  React.useEffect(() => {
+    if (state.kind !== 'drawn') return;
+    if (!searchActive) {
+      frameRef.current?.setSearchHighlight(null);
+      return;
+    }
+    setInteracted(true);
+    const timer = window.setTimeout(() => {
+      frameRef.current?.setSearchHighlight(
+        searchHits.map((h) => ({ id: h.memory.id, score: h.score })),
+        { focus: true, wave: true },
+      );
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [searchActive, searchHits, state.kind]);
+
+  // '/' shortcut focuses live mind search when this room is visible.
+  React.useEffect(() => {
+    if (!visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if ((e.target as HTMLElement | null)?.isContentEditable) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [visible]);
+
+  // Close search results dropdown when clicking outside.
+  React.useEffect(() => {
+    if (!searchFocused) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (searchWrapRef.current?.contains(e.target as Node)) return;
+      setSearchFocused(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [searchFocused]);
 
   // Pause/resume RAF & feed polls when tab visibility changes within the 2-min window.
   React.useEffect(() => {
@@ -879,6 +946,137 @@ function LiveMindStage({
                 )}
               </p>
             </div>
+            {state.kind === 'drawn' ? (
+              <div className="poly-mind-controls" data-testid="mnemos-mind-controls">
+                <div
+                  className="poly-mind-ask"
+                  data-focused={searchFocused ? '' : undefined}
+                  data-has-query={searchActive ? '' : undefined}
+                  ref={searchWrapRef}
+                >
+                  <Search aria-hidden="true" className="poly-mind-ask-icon" size={14} strokeWidth={1.75} />
+                  <input
+                    ref={searchInputRef}
+                    aria-label="Search this mind"
+                    className="poly-mind-ask-input"
+                    data-testid="mnemos-mind-search"
+                    placeholder="Search this mind"
+                    spellCheck={false}
+                    type="search"
+                    value={searchQuery}
+                    onFocus={() => setSearchFocused(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (!searchFocused) setSearchFocused(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setSearchQuery('');
+                        setSearchFocused(false);
+                        frameRef.current?.setSearchHighlight(null);
+                        frameRef.current?.hoverMemory(null);
+                        searchInputRef.current?.blur();
+                      } else if (e.key === 'Enter' && searchHits.length > 0) {
+                        e.preventDefault();
+                        const first = searchHits[0].memory.id;
+                        setSearchFocused(false);
+                        frameRef.current?.hoverMemory(null);
+                        pickedByRef.current = 'press';
+                        setPickedId(first);
+                      }
+                    }}
+                  />
+                  {searchActive ? (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      className="poly-mind-ask-clear"
+                      data-testid="mnemos-mind-search-clear"
+                      onClick={() => {
+                        setSearchQuery('');
+                        frameRef.current?.setSearchHighlight(null);
+                        frameRef.current?.hoverMemory(null);
+                        searchInputRef.current?.focus();
+                      }}
+                    >
+                      <X size={13} strokeWidth={1.9} />
+                    </button>
+                  ) : (
+                    <kbd aria-hidden="true" className="poly-mind-ask-kbd">/</kbd>
+                  )}
+
+                  {searchDropdownOpen ? (
+                    <div
+                      className="poly-mind-ask-list"
+                      data-testid="mnemos-mind-search-results"
+                      role="listbox"
+                      aria-label="Matching memories"
+                    >
+                      <div className="poly-mind-ask-meta">
+                        {searchHits.length > 0
+                          ? `${plural(searchHits.length, 'memory', 'memories')} lit`
+                          : 'No memories match'}
+                      </div>
+                      {searchHits.length > 0 ? (
+                        <div className="poly-mind-ask-items">
+                          {searchHits.slice(0, 12).map((hit) => (
+                            <button
+                              key={hit.memory.id}
+                              type="button"
+                              role="option"
+                              aria-selected={pickedId === hit.memory.id}
+                              className="poly-mind-ask-hit"
+                              onMouseEnter={() => {
+                                setHovered(hit.memory.id);
+                                frameRef.current?.hoverMemory(hit.memory.id);
+                              }}
+                              onMouseLeave={() => {
+                                setHovered(null);
+                                frameRef.current?.hoverMemory(null);
+                              }}
+                              onClick={() => {
+                                setSearchFocused(false);
+                                frameRef.current?.hoverMemory(null);
+                                pickedByRef.current = 'press';
+                                setPickedId(hit.memory.id);
+                              }}
+                            >
+                              <span className="poly-mind-ask-hit-text">{hit.snippet}</span>
+                              {hit.memory.born ? (
+                                <span className="poly-mind-ask-hit-date">
+                                  {formatKeptDay(hit.memory.born)}
+                                </span>
+                              ) : null}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="poly-mind-ask-empty">
+                          Try a shorter phrase or another subject.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+
+                <button
+                  type="button"
+                  className="poly-mind-tool-btn"
+                  data-active={labelsVisible ? 'true' : undefined}
+                  data-testid="mnemos-mind-labels-toggle"
+                  aria-pressed={labelsVisible}
+                  aria-label={labelsVisible ? 'Hide region names' : 'Show region names'}
+                  title={labelsVisible ? 'Hide region names' : 'Show region names'}
+                  onClick={() => {
+                    setInteracted(true);
+                    setLabelsVisible((v) => !v);
+                  }}
+                >
+                  <Tag aria-hidden="true" size={14} strokeWidth={1.7} />
+                </button>
+              </div>
+            ) : null}
           </header>
         </div>
 
@@ -928,6 +1126,12 @@ function LiveMindStage({
             </div>
           )}
         </div>
+
+        {state.kind === 'drawn' && !interacted && !open && !searchActive && !hasRecallStrip ? (
+          <p className="poly-mind-hint" data-testid="mnemos-mind-hint" aria-hidden="true">
+            Drag to orbit · Scroll to zoom · Click any memory
+          </p>
+        ) : null}
 
         {memory ? (
           <PickedMemory

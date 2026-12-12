@@ -6,6 +6,7 @@ export type DrawerKey =
   | 'thread-detail'
   | 'memory-detail'
   | 'continuity-trace'
+  | 'live-mind'
   | 'agent-inspector'
   | 'agent-dialogue'
   | 'observer'

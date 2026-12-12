@@ -335,8 +335,10 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
     }
   });
   const local = groups.map((g, a) => {
-    const m = g.length, L = new Float64Array(m * 3).map(() => normal() * 0.6 * Math.cbrt(m));
-    if (m > 1) forces(L, [], inside[a], m > 300 ? 180 : m > 120 ? 220 : 300, { k: 0.55, gravity: 0.05, rnd, everyone: true });
+    const m = g.length, L = new Float64Array(m * 3).map(() => normal() * 0.64 * Math.cbrt(m));
+    const localK = m > 180 ? 0.68 : m > 80 ? 0.61 : 0.55;
+    const localGravity = m > 160 ? 0.036 : 0.048;
+    if (m > 1) forces(L, [], inside[a], m > 300 ? 180 : m > 120 ? 220 : 300, { k: localK, gravity: localGravity, rnd, everyone: true });
     const c = [0, 1, 2].map((d) => { let v = 0; for (let x = 0; x < m; x++) v += L[x * 3 + d]; return v / m; });
     const r = [];
     for (let x = 0; x < m; x++) { for (let d = 0; d < 3; d++) L[x * 3 + d] -= c[d]; r.push(Math.hypot(L[x * 3], L[x * 3 + 1], L[x * 3 + 2])); }
@@ -348,8 +350,8 @@ function layout(cells, links, comm, { seed = 7, together = 0.15, gap = 1.2 } = {
   const R = local.map((o) => o.r), rMean = R.reduce((a, b) => a + b, 0) / (K || 1);
   let qd = 0;
   for (let a = 0; a < K; a++) qd = Math.max(qd, Math.hypot(Q[a * 3], Q[a * 3 + 1], Q[a * 3 + 2]));
-  for (let a = 0; a < K * 3; a++) Q[a] *= (rMean * Math.cbrt(K) * 2.2) / (qd || 1);
-  const GAP = 0.32 * gap;
+  for (let a = 0; a < K * 3; a++) Q[a] *= (rMean * Math.cbrt(K) * 2.3) / (qd || 1);
+  const GAP = 0.4 * gap;
   for (let it = 0; it < 320; it++) {
     for (let a = 0; a < K; a++) { Q[a * 3] *= 0.994; Q[a * 3 + 1] *= 0.985; Q[a * 3 + 2] *= 0.992; }     // wider than tall, like its frame
     for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) {

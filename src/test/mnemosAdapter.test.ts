@@ -77,6 +77,8 @@ import {
   isReadableEngram,
   useMemoryStore,
 } from '@/stores/memoryStore';
+import { searchMindMemories } from '@/lib/mnemos/mindSearch';
+import { burstFromTraceRow, useLiveMindStore } from '@/stores/liveMindStore';
 
 describe('mnemosAdapter & pure engines (Wave 3A)', () => {
   beforeEach(() => {
@@ -810,6 +812,51 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
         sum += buf.length;
       }
       expect(sum).toBe(manifest.totalBytes);
+    });
+
+    it('ranks live Mind search hits cleanly and parses real continuity trace bursts into LiveMindStore', () => {
+      const sample = buildSampleNotebookBundle('Luca');
+      const hits = searchMindMemories(sample.memories.memories, 'sourdough');
+      expect(hits.length).toBeGreaterThanOrEqual(1);
+      expect(hits[0].score).toBe(1);
+      expect(searchMindMemories(sample.memories.memories, '   ')).toEqual([]);
+
+      const burst = burstFromTraceRow({
+        id: 'trace-1',
+        agent_id: 'luca',
+        thread_id: 'thread-1',
+        assistant_message_id: 'msg-1',
+        created_at: '2026-12-11T19:00:00.000Z',
+        context_summary: {
+          layers: [
+            {
+              key: 'mnemos_recall',
+              items: [
+                { id: 'mem-a', excerpt: 'Lower score', activation: 0.42 },
+                { id: 'mem-b', excerpt: 'Higher score', activation: 0.91, metadata: { tags: ['sanctuary'] } },
+                { id: 'mem-b', excerpt: 'Duplicate id ignored', activation: 0.91 },
+              ],
+            },
+          ],
+        },
+        write_summary: {
+          operations: [
+            { name: 'mnemos_encode', status: 'written_after_turn', reason: 'Stored new insight' },
+            { name: 'belief_check', status: 'skipped' },
+          ],
+        },
+      });
+      expect(burst).not.toBeNull();
+      expect(burst?.items.map((i) => i.id)).toEqual(['mem-b', 'mem-a']);
+      expect(burst?.writes).toHaveLength(1);
+
+      useLiveMindStore.getState().clear();
+      useLiveMindStore.getState().pushBurst(burst!);
+      expect(useLiveMindStore.getState().latestBurst?.key).toBe(burst?.key);
+      expect(useLiveMindStore.getState().waveSeq).toBe(1);
+      useLiveMindStore.getState().replayCurrent();
+      expect(useLiveMindStore.getState().waveSeq).toBe(2);
+      expect(useLiveMindStore.getState().latestBurst?.kind).toBe('replay');
     });
   });
 });

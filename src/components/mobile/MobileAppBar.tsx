@@ -1,4 +1,4 @@
-import { Activity, Eye, Info, Menu, MoreHorizontal, PanelRight } from 'lucide-react';
+import { Activity, Eye, Info, Menu, MoreHorizontal, PanelRight, Waypoints } from 'lucide-react';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
@@ -280,6 +280,17 @@ export default function MobileAppBar() {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6} className="w-48">
+            <DropdownMenuItem
+              onSelect={() =>
+                openContextDrawer('live-mind', {
+                  threadId: activeThreadId ?? undefined,
+                  agentId: activeAgentId,
+                })
+              }
+            >
+              <Waypoints size={15} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+              <span>Live mind</span>
+            </DropdownMenuItem>
             <DropdownMenuItem
               disabled={connectedChatActive || classicChatActive}
               onSelect={() => openContextDrawer('observer', { threadId: activeThreadId ?? undefined })}

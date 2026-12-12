@@ -43,6 +43,7 @@ const NotificationsDrawer = lazy(() => import("./components/drawers/Notification
 const ActivityTimelineDrawer = lazy(() => import("./components/drawers/ActivityTimelineDrawer"));
 const MemoryDetailDrawer = lazy(() => import("./components/drawers/MemoryDetailDrawer"));
 const ContinuityTraceDrawer = lazy(() => import("./components/drawers/ContinuityTraceDrawer"));
+const LiveMindDrawer = lazy(() => import("./components/drawers/LiveMindDrawer"));
 const ObserverDrawer = lazy(() => import("./components/drawers/ObserverDrawer"));
 const AgentDialogueDrawer = lazy(() => import("./components/drawers/AgentDialogueDrawer"));
 const SubAgentOverlay = lazy(() => import("./components/subagents/SubAgentOverlay"));
@@ -580,6 +581,7 @@ function DrawerRouter() {
     : active === 'thread-detail' ? 'Thread detail'
     : active === 'memory-detail' ? 'Memory detail'
     : active === 'continuity-trace' ? 'Continuity Trace'
+    : active === 'live-mind' ? 'Live mind'
     : active === 'agent-inspector' ? 'Agent inspector'
     : active === 'agent-dialogue' ? 'Agent dialogue'
     : active === 'observer' ? 'Observer'
@@ -607,7 +609,9 @@ function DrawerRouter() {
   const drawerWidth = useDesktopPlacement
     ? active === 'notifications' || active === 'activity-timeline'
       ? 412
-      : active === 'continuity-trace'
+      : active === 'live-mind'
+        ? 432
+        : active === 'continuity-trace'
         ? 396
         : active === 'thread-detail'
           ? 378
@@ -649,6 +653,7 @@ function DrawerRouter() {
         {active === 'thread-detail' && <ThreadDetailDrawer />}
         {active === 'memory-detail' && <MemoryDetailDrawer />}
         {active === 'continuity-trace' && <ContinuityTraceDrawer />}
+        {active === 'live-mind' && <LiveMindDrawer />}
         {active === 'observer' && <ObserverDrawer />}
         {active === 'agent-dialogue' && <AgentDialogueDrawer />}
       </Suspense>
@@ -658,6 +663,7 @@ function DrawerRouter() {
         && active !== 'thread-detail'
         && active !== 'memory-detail'
         && active !== 'continuity-trace'
+        && active !== 'live-mind'
         && active !== 'observer'
         && active !== 'agent-dialogue' && (
         <>

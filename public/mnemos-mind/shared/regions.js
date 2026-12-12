@@ -20,6 +20,21 @@ needed see seen look looks looked keep kept go goes went come came take took giv
 think thought feel felt work works worked working right left good better best much many less little well really
 actually rather maybe probably almost already trying started getting looking talking saying telling notice noticed
 seems seemed means meant likes loved funny real kind sort part bit lot different important interesting specific
+instead genuinely literally honestly simply basically completely mostly clearly directly especially particularly
+certainly definitely possibly usually often sometimes however perhaps enough whether either neither every
+word words shape shaped sense feels feeling moment moments point points place places whole change changes
+updated update updates check checked checking version current currently previous recent recently general overall
+early earlier later soon long longer short shorter high higher low lower large larger small smaller great
+worse worst hard harder easy easier full empty true false wrong sure fine nice cool wild weird crazy honest
+exact exactly actual simple basic main major minor single double extra total final local remote global public
+private person people self itself myself yourself themselves ourselves
+conversation conversations response responses question questions answer answers example examples detail details
+level levels state states system systems process issue issues problem problems idea ideas thought thoughts
+approach context option options becoming bringing building calling coming creating doing feeling finding giving
+going growing happening having holding including keeping knowing leading learning leaving living looking making
+meeting moving needing offering opening paying putting reaching reading remaining running saying seeing sending
+setting showing sitting speaking spending standing starting staying stopping taking talking telling thinking
+trying turning understanding waiting walking wanting watching working writing
 isn't aren't wasn't weren't haven't hasn't hadn't don't doesn't didn't won't wouldn't couldn't shouldn't can't
 that's there's here's what's who's let's you're we're they're i'll you'll we'll they'll you've we've they've
 isn’t aren’t wasn’t weren’t haven’t hasn’t hadn’t don’t doesn’t didn’t won’t wouldn’t couldn’t shouldn’t can’t

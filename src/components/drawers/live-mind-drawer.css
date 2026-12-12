@@ -1,0 +1,371 @@
+/* ==========================================================================
+ * LIVE MIND DRAWER — Docked cognitive monitor inside Chat
+ * Pure neutral matte Black / warm Paper surface matching Desktop Shell HIG.
+ * ========================================================================== */
+
+.poly-live-mind-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+
+.poly-live-mind-head-left {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.poly-live-mind-dot {
+  background: hsl(var(--mn-ink-muted) / 0.4);
+  border-radius: 999px;
+  flex: none;
+  height: 7px;
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+  width: 7px;
+}
+
+.poly-live-mind-dot[data-fresh='true'] {
+  background: hsl(var(--mn-signal, 215 46% 61%));
+  box-shadow: 0 0 8px hsl(var(--mn-signal, 215 46% 61%) / 0.72);
+  animation: polyLiveMindBreathe 1.8s ease-in-out infinite;
+}
+
+@keyframes polyLiveMindBreathe {
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.poly-live-mind-head-actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.poly-live-mind-icon-btn {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+  width: 28px;
+}
+
+.poly-live-mind-icon-btn:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.07);
+  color: hsl(var(--mn-ink));
+}
+
+.poly-live-mind-icon-btn[data-active='true'] {
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+}
+
+.poly-live-mind-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.poly-live-mind-icon-btn:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 1px;
+}
+
+/* ── Top section: Live shrunken Mnemos Mind viewport ───────────────────── */
+.poly-live-mind-viewport {
+  background: hsl(var(--mn-surface));
+  border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
+  flex: 0 0 52%;
+  min-height: 260px;
+  max-height: 520px;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+
+.poly-live-mind-host {
+  inset: 0;
+  position: absolute;
+}
+
+.poly-live-mind-host .poly-mind-frame {
+  border: 0;
+  display: block;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  transition: opacity 480ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  width: 100%;
+}
+
+.poly-live-mind-host .poly-mind-frame[data-drawn] {
+  opacity: 1;
+}
+
+.poly-live-mind-host .poly-mind-frame[data-ink] {
+  filter: invert(1) hue-rotate(180deg) saturate(var(--mind-trim, 0.4));
+}
+
+.poly-live-mind-status-overlay {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.8125rem;
+  left: 50%;
+  margin: 0;
+  max-width: 82%;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+
+.poly-live-mind-hover-pill {
+  background: hsl(var(--mn-raised) / 0.9);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  border-radius: 8px;
+  color: hsl(var(--mn-ink));
+  font-size: 0.75rem;
+  left: 12px;
+  line-height: 1.35;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  padding: 6px 10px;
+  pointer-events: none;
+  position: absolute;
+  text-overflow: ellipsis;
+  top: 10px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  white-space: nowrap;
+  z-index: 3;
+}
+
+.poly-live-mind-picked-bar {
+  align-items: center;
+  background: hsl(var(--mn-raised) / 0.94);
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  left: 0;
+  padding: 9px 12px;
+  position: absolute;
+  right: 0;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  z-index: 4;
+}
+
+.poly-live-mind-picked-copy {
+  color: hsl(var(--mn-ink));
+  flex: 1 1 0%;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poly-live-mind-picked-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 2px 4px;
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--mn-ink) / 0.25);
+  text-underline-offset: 2px;
+}
+
+.poly-live-mind-picked-btn:hover {
+  color: hsl(var(--mn-ink));
+}
+
+/* ── Bottom section: Mechanistic interpretability readout ─────────────── */
+.poly-live-mind-readout {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+}
+
+.poly-live-mind-summary-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.poly-live-mind-summary {
+  color: hsl(var(--mn-ink));
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.poly-live-mind-summary-age {
+  color: hsl(var(--mn-ink-muted));
+  flex: none;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.poly-live-mind-clusters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.poly-live-mind-cluster-chip {
+  align-items: center;
+  appearance: none;
+  background: hsl(var(--mn-ink) / 0.055);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.09);
+  border-radius: 999px;
+  color: hsl(var(--mn-ink));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 5px;
+  padding: 4px 10px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.poly-live-mind-cluster-chip:hover,
+.poly-live-mind-cluster-chip:focus-visible {
+  background: hsl(var(--mn-ink) / 0.11);
+  border-color: hsl(var(--mn-ink) / 0.2);
+  outline: none;
+}
+
+.poly-live-mind-cluster-count {
+  color: hsl(var(--mn-ink-muted));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.poly-live-mind-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.poly-live-mind-item {
+  appearance: none;
+  background: hsl(var(--mn-ink) / 0.025);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.06);
+  border-radius: 10px;
+  color: hsl(var(--mn-ink));
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+  width: 100%;
+}
+
+.poly-live-mind-item:hover,
+.poly-live-mind-item:focus-visible,
+.poly-live-mind-item[data-active='true'] {
+  background: hsl(var(--mn-ink) / 0.065);
+  border-color: hsl(var(--mn-ink) / 0.16);
+  outline: none;
+}
+
+.poly-live-mind-item-excerpt {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: hsl(var(--mn-ink));
+  display: -webkit-box;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+  overflow: hidden;
+}
+
+.poly-live-mind-item-meta {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.poly-live-mind-item-region {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
+.poly-live-mind-bar-track {
+  background: hsl(var(--mn-ink) / 0.08);
+  border-radius: 999px;
+  flex: 1 1 0%;
+  height: 2px;
+  max-width: 72px;
+  overflow: hidden;
+}
+
+.poly-live-mind-bar-fill {
+  background: hsl(var(--mn-signal, 215 46% 61%));
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.poly-live-mind-item-score {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+
+.poly-live-mind-writes {
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.07);
+  color: hsl(var(--mn-ink-muted));
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  gap: 6px;
+  padding-top: 10px;
+}
+
+.poly-live-mind-empty {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 4px 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poly-live-mind-dot[data-fresh='true'] {
+    animation: none;
+  }
+
+  .poly-live-mind-host .poly-mind-frame {
+    transition: none;
+  }
+}

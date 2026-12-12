@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, Copy } from 'lucide-react';
+import { Check, ChevronRight, Copy, Waypoints } from 'lucide-react';
 import {
   DrawerBody,
   DrawerCloseBtn,
@@ -549,6 +549,7 @@ export default function ContinuityTraceDrawer({
   onCloseOverride,
 }: ContinuityTraceDrawerProps = {}) {
   const storeClose = useDrawerStore((s) => s.close);
+  const openDrawer = useDrawerStore((s) => s.open);
   const close = onCloseOverride ?? storeClose;
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop' || previewTrace !== undefined;
   const payload = useDrawerStore((s) => s.payload);
@@ -596,6 +597,10 @@ export default function ContinuityTraceDrawer({
 
   const context = trace?.context_summary || null;
   const layers = useMemo(() => orderedLayers(context?.layers || []), [context?.layers]);
+  const recalledCount = useMemo(
+    () => layers.find((l) => l.key === 'mnemos_recall')?.items?.length ?? 0,
+    [layers],
+  );
   const writes = trace?.write_summary?.operations || [];
   const agentId = trace?.agent_id || context?.agent_id || null;
   const modelLabel = trace?.model ? getChatModelLabel(trace.model) : null;
@@ -652,6 +657,23 @@ export default function ContinuityTraceDrawer({
                 <span>{createdLabel}</span>
               </div>
             )
+          )}
+          {trace && isDesktopShell && recalledCount > 0 && !previewTrace && (
+            <button
+              type="button"
+              className="poly-trace-watch-mind"
+              data-testid="trace-watch-on-mind"
+              onClick={() =>
+                openDrawer('live-mind', {
+                  messageId: trace.assistant_message_id ?? messageId ?? undefined,
+                  threadId: trace.thread_id ?? undefined,
+                  agentId: trace.agent_id || 'luca',
+                })
+              }
+            >
+              <Waypoints size={13} strokeWidth={1.75} aria-hidden="true" />
+              <span>Watch on live mind</span>
+            </button>
           )}
         </DrawerSection>
 

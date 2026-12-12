@@ -936,6 +936,35 @@
   color: hsl(var(--mn-ink-ghost));
 }
 
+:root[data-luca-shell] .drawer .poly-trace-watch-mind {
+  align-items: center;
+  align-self: flex-start;
+  appearance: none;
+  background: hsl(var(--mn-ink) / 0.055);
+  border: 0.5px solid hsl(var(--mn-ink) / 0.1);
+  border-radius: 999px;
+  color: hsl(var(--mn-ink));
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 11px;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+:root[data-luca-shell] .drawer .poly-trace-watch-mind:hover {
+  background: hsl(var(--mn-ink) / 0.1);
+  border-color: hsl(var(--mn-ink) / 0.2);
+}
+
+:root[data-luca-shell] .drawer .poly-trace-watch-mind:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 2px;
+}
+
 :root[data-luca-shell] .drawer .continuity-trace-section {
   display: flex;
   flex-direction: column;

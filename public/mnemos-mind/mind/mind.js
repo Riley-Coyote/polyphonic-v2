@@ -124,13 +124,16 @@ let mems = [], memAt = new Map(), memVersion = null;
 let D, N = 0, NL = 0, tissue = null, R, P, centre, extent, HOME, MID = null, cellOf = new Map();
 let born, acc, nbrs, glow, flash, aim, read, LF, LA, LT, LR, fireAt, fireLevel, linkAt, linkLevel, heat, linkHeat;
 let fc, fAim, lc, lAim, shownG, shownF;          // the light of what you're pointing at (see "pointing")
-const LAYOUT_KEY = () => `mnemos.mind.layout.v4.${L.identity.agentId || AGENT || 'agent'}`;   // v4: sparse-safe organic lobes
+const LAYOUT_KEY = () => `mnemos.mind.layout.v5.${L.identity.agentId || AGENT || 'agent'}`;   // v5: airy organic lobes
 
 const TOPIC_SKIP = new Set([
   'the', 'and', 'for', 'that', 'with', 'this', 'from', 'have', 'they', 'their', 'about', 'what', 'when', 'where',
   'which', 'while', 'were', 'been', 'into', 'onto', 'over', 'under', 'after', 'before', 'between', 'through',
   'could', 'would', 'should', 'there', 'here', 'just', 'also', 'more', 'most', 'some', 'such', 'only', 'very',
   'actually', 'rather', 'making', 'notice', 'noticed', 'maybe', 'probably', 'almost', 'already', 'really',
+  'instead', 'genuinely', 'literally', 'honestly', 'simply', 'basically', 'completely', 'mostly', 'clearly',
+  'word', 'words', 'shape', 'shaped', 'sense', 'feels', 'feeling', 'moment', 'moments', 'point', 'points',
+  'place', 'places', 'whole', 'change', 'changes', 'update', 'updates', 'version', 'current', 'previous',
   'user', 'assistant', 'human', 'model', 'riley', 'luca', 'agent', 'memory', 'memories', 'standing', 'lesson',
   'inner-life', 'consolidation', 'session', 'sessions', 'note', 'notes', 'conversation', 'today', 'yesterday',
   'currently', 'prefers', 'wants', 'funny', 'seems', 'trying', 'getting', 'looking', 'talking', 'saying',
@@ -526,18 +529,28 @@ function aimAt(i) {
  * under the hand aims for all of it, those it's tied to for more the stronger the tie, and the links between them for
  * as much as the memory at their far end. Everything else is dimmed by how much the hand is on anything at all
  * (dimNow), so moving from one memory to the next never flashes the whole mind back up between them. */
-const QUIET = 0.74, QUIET_OPEN = 0.88, LIT_G = 0.5, LIT_F = 0.95, LIT_L = 0.8;
+const QUIET = 0.78, QUIET_OPEN = 0.94, LIT_G = 0.5, LIT_F = 0.95, LIT_L = 0.8;
 // what's lit: the memory open, and with none open, the one under the hand
 // (a region's name under the hand lights the region: its key is -10 - k; a moment of recall chosen under the hour, its
-// memories: MOMENT - k)
+// memories: MOMENT - k; live search spotlight: SEARCH_BASE - searchRev)
 const MOMENT = -100000;
-const lit = () => (selected >= 0 ? selected : hoverCell >= 0 ? hoverCell : regionLit >= 0 ? -10 - regionLit : tracePicked >= 0 ? MOMENT - tracePicked : -1);
+const SEARCH_BASE = -500000;
+let searchSet = [], searchRev = 0;
+const lit = () => (selected >= 0 ? selected : hoverCell >= 0 ? hoverCell : regionLit >= 0 ? -10 - regionLit : searchSet.length ? SEARCH_BASE - searchRev : tracePicked >= 0 ? MOMENT - tracePicked : -1);
 let pointed = -1;
 let dimNow = 0, aimed = [], aimedLinks = [];
 function pointAt(i) {
   for (const j of aimed) fAim[j] = 0;
   for (const li of aimedLinks) lAim[li] = 0;
   aimed = []; aimedLinks = [];
+  if (i <= SEARCH_BASE) {
+    const among = new Set(searchSet.map((s) => s.i));
+    for (const { i: c, score } of searchSet) {
+      fAim[c] = 0.55 + 0.45 * score; aimed.push(c);
+      for (const [j, w, li] of nbrs[c]) if (among.has(j)) { lAim[li] = Math.max(lAim[li], 0.48 + 0.42 * w); aimedLinks.push(li); }
+    }
+    return;
+  }
   if (i <= MOMENT) {
     // a moment of recall seen again: what came back together, and the links among them, and nothing else
     const m = moments[MOMENT - i];
@@ -793,9 +806,10 @@ function placeRegions() {
   const W = innerWidth, H = innerHeight, y0 = scrollY, covered = sheetOpen && W > 860 ? Math.min(SHEET, W) + 20 : 0, placed = [];
   // from across the room only the big regions are named; coming closer, smaller ones are
   const fewest = Math.max(6, Math.round(44 * (cam.dist / HOME) ** 2));
+  const zoomedIn = HOME > 0 && cam.dist / HOME < 0.42;
   for (const g of regions) {
     let on = false;
-    if (g.el && selected < 0 && tracePicked < 0 && g.n >= fewest) {
+    if (g.el && selected < 0 && tracePicked < 0 && !searchSet.length && !zoomedIn && g.n >= fewest) {
       const s = project(g.c);
       if (s) {
         if (!g.w) g.w = g.el.offsetWidth || g.name.length * 8 + 40;
@@ -1682,11 +1696,73 @@ setInterval(look, LIVE_EVERY);
 setInterval(() => { warm(); updateFrame(); }, 60_000);   // it cools while you watch
 listen(); setInterval(listen, PULSE_EVERY);
 setInterval(sayNow, 5000);
+function highlightIds(items, { focus = true, wave = true } = {}) {
+  if (!items || !items.length || !P) {
+    if (searchSet.length) { searchSet = []; searchRev += 1; wake(); }
+    return 0;
+  }
+  const seen = new Set();
+  const next = [];
+  for (let k = 0; k < items.length; k++) {
+    const raw = items[k];
+    const id = typeof raw === 'string' ? raw : raw?.id;
+    const score = typeof raw === 'string' ? Math.max(0.25, 1 - k * 0.04) : clamp(raw?.score ?? (1 - k * 0.04), 0.2, 1);
+    const idx = cellOf.get(id);
+    if (idx === undefined || seen.has(idx)) continue;
+    seen.add(idx);
+    next.push({ i: idx, score });
+  }
+  searchSet = next;
+  searchRev += 1;
+  const now = performance.now();
+  if (wave) {
+    next.slice(0, 10).forEach(({ i, score }, k) => spread(i, now + k * 75, 0.45 + 0.5 * score));
+  }
+  if (focus && next.length && selected < 0 && !sheetOpen) {
+    const pts = next.slice(0, 8).map((s) => P[s.i]);
+    const c = scale(pts.reduce(add, [0, 0, 0]), 1 / pts.length);
+    meet = { target: mixv(centre, c, 0.45), dist: HOME * 0.82, until: now + 7000 };
+    holdUntil = Math.max(holdUntil, now + 3500);
+  }
+  stir();
+  return next.length;
+}
+function fireBurst(e) {
+  if (!e || !Array.isArray(e.ids) || !P) return 0;
+  const now = performance.now();
+  const cells = e.ids.map((id) => cellOf.get(id)).filter((i) => i !== undefined);
+  const gain = GAIN[e.kind] || 0.95;
+  cells.forEach((i, k) => spread(i, now + k * 120, gain));
+  if (cells.length) {
+    holdUntil = Math.max(holdUntil, now + 2800);
+    if (e.focus !== false && selected < 0 && !sheetOpen && now - lastInput > 3000) {
+      const c = scale(cells.map((i) => P[i]).reduce(add, [0, 0, 0]), 1 / cells.length);
+      meet = { target: mixv(centre, c, 0.42), dist: HOME * 0.84, until: now + 7500 };
+      lastMeet = now;
+    }
+  }
+  stir();
+  return cells.length;
+}
+function regionOfId(id) {
+  const idx = cellOf.get(id);
+  if (idx === undefined || idx >= regionOf.length) return null;
+  const k = regionOf[idx];
+  if (k < 0) return null;
+  const g = regions.find((r) => r.k === k);
+  return g ? { k: g.k, name: g.name, n: g.n } : null;
+}
+
 window.__mind = { get N() { return N; }, get heat() { return heat; }, get hover() { return hoverCell; }, get selected() { return selected; },
-  get looping() { return looping; }, get frames() { return frames; }, get view() { return { dist: cam.dist, goal: cam.goal.dist, home: HOME, wandered, meet: !!meet }; }, get iris() { return { metered: +metered.toFixed(4), iris: +iris.toFixed(3) }; }, gpu: () => { const o = {}; for (const [k, v] of Object.entries(gpuMs)) { v.sort((a, b) => a - b); o[k] = { n: v.length, p50: +v[v.length >> 1].toFixed(2), p90: +v[Math.floor(v.length * 0.9)].toFixed(2) }; } gpuMs = {}; return o; }, get drawn() { return tissue ? [tissue.drawn, tissue.count] : null; }, get built() { return built; }, light, ask, redraw: async () => { building = build(D); await building; building = null; warm(); wake(); }, get near() { return near && { of: near.of, cells: near.cells.length, points: near.tissue.count }; }, level: (i) => flash[i], walk: () => walk(lastHour, 100),
+  get looping() { return looping; }, get frames() { return frames; }, get view() { return { dist: cam.dist, goal: cam.goal.dist, home: HOME, wandered, meet: !!meet }; }, get iris() { return { metered: +metered.toFixed(4), iris: +iris.toFixed(3) }; }, gpu: () => { const o = {}; for (const [k, v] of Object.entries(gpuMs)) { v.sort((a, b) => a - b); o[k] = { n: v.length, p50: +v[v.length >> 1].toFixed(2), p90: +v[Math.floor(v.length * 0.9)].toFixed(2) }; } gpuMs = {}; return o; }, get drawn() { return tissue ? [tissue.drawn, tissue.count] : null; }, get built() { return built; }, light, fireBurst, highlightIds, ask, redraw: async () => { building = build(D); await building; building = null; warm(); wake(); }, get near() { return near && { of: near.of, cells: near.cells.length, points: near.tissue.count }; }, level: (i) => flash[i], walk: () => walk(lastHour, 100),
   // what's lit right now, brightest first: for checking the light against what should be lit
   get lit() { const o = []; for (let i = 0; i < N; i++) if (shownG[i] + shownF[i] > 0.12) o.push({ i, g: +shownG[i].toFixed(2), f: +shownF[i].toFixed(2), fc: +fc[i].toFixed(2), heat: +heat[i].toFixed(2), arrived: arrived.has(D.cells[i].fullId), fire: fireAt[i] >= 0, sel: i === selected, tie: nbrs[selected]?.some(([j]) => j === i) || false }); return o.sort((a, b) => b.g + b.f - a.g - a.f); },
   get litLinks() { const o = []; for (let li = 0; li < NL; li++) { const a = Math.max(LA[li], 0); if (a > 0.05 || lc[li] > 0.05) o.push({ li, s: D.links[li].s, t: D.links[li].t, LA: +LA[li].toFixed(2), LF: +LF[li].toFixed(2), lc: +lc[li].toFixed(2), heat: +linkHeat[li].toFixed(2), at: linkAt[li] >= 0 }); } return o; },
   get regions() { return regions.map((g) => ({ k: g.k, n: g.n, name: g.name, words: g.words, on: g.on })); },
+  regionOfId,
+  hoverId: (id) => { const idx = id ? cellOf.get(id) : undefined; hover(idx === undefined ? -1 : idx); },
+  hoverRegion: (k) => { regionLit = typeof k === 'number' && k >= 0 ? k : -1; wake(); },
+  flyToRegion: (k) => { const g = regions.find((r) => r.k === k); if (g) flyTo(g); },
+  recenter,
   openRoom, closeRoom, pick: (x, y) => pick(x, y), where: (i) => (view ? project(P[i]) : null), byId: (id) => cellOf.get(id) };
 stir();

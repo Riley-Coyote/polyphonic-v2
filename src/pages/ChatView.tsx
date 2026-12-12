@@ -40,6 +40,7 @@ import { sortProjects, useProjectStore } from '@/stores/projectStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
@@ -56,7 +57,7 @@ import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components
 import MessageItem from '@/components/messages/MessageItem';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard, { type WelcomeBackData } from '@/components/chat/WelcomeBackCard';
-import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles } from 'lucide-react';
+import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles, Waypoints } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   DropdownMenu,
@@ -2859,6 +2860,40 @@ export default function ChatView() {
               } else if (data.type === 'chairman_starting' || data.type === 'synthesizing') {
                 setCouncilPhase('speaking');
                 setIsSynthesizing(true);
+              } else if (data.type === 'recall' && Array.isArray(data.items)) {
+                const items = (data.items as Array<Record<string, unknown>>)
+                  .filter((it) => typeof it?.id === 'string' && it.id.trim().length > 0)
+                  .map((it) => ({
+                    id: String(it.id),
+                    excerpt: typeof it.excerpt === 'string' ? it.excerpt : '',
+                    activation: typeof it.activation === 'number' ? it.activation : null,
+                    score: typeof it.score === 'number' ? it.score : null,
+                    tags: Array.isArray(it.tags)
+                      ? it.tags.filter((t): t is string => typeof t === 'string').slice(0, 3)
+                      : [],
+                    timestamp: null,
+                  }));
+                if (items.length > 0) {
+                  const burstAgentId =
+                    typeof data.agent_id === 'string' && data.agent_id
+                      ? data.agent_id
+                      : activeAgentId;
+                  const burstThreadId =
+                    typeof data.thread_id === 'string' && data.thread_id
+                      ? data.thread_id
+                      : tid ?? null;
+                  useLiveMindStore.getState().pushBurst({
+                    key: `sse:${burstThreadId ?? 'none'}:${Date.now()}:${items.map((x) => x.id).join(',')}`,
+                    kind: 'recall',
+                    agentId: burstAgentId,
+                    threadId: burstThreadId,
+                    messageId: null,
+                    at: new Date().toISOString(),
+                    items,
+                    writes: [],
+                    animate: true,
+                  });
+                }
               } else if (data.type === 'content') {
                 fullContent += data.text;
                 setStreamingContent(fullContent);
@@ -3876,6 +3911,29 @@ export default function ChatView() {
             <TooltipContent side="bottom">
               {splitEnabled ? 'Close split view' : 'Split view'}
             </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-lip-button"
+                data-active={activeDrawer === 'live-mind' ? 'true' : undefined}
+                data-testid="chat-live-mind-toggle"
+                aria-expanded={activeDrawer === 'live-mind'}
+                aria-label="Live mind"
+                onClick={() =>
+                  activeDrawer === 'live-mind'
+                    ? closeDrawer()
+                    : openDrawer('live-mind', {
+                        threadId: currentThreadId ?? undefined,
+                        agentId: activeAgentId,
+                      })
+                }
+              >
+                <Waypoints aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Live mind</TooltipContent>
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>

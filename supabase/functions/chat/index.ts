@@ -346,6 +346,26 @@ serve(async (req) => {
           try { controller.enqueue(encoder.encode(": heartbeat\n\n")); } catch { /* closed */ }
         }, 5000);
 
+        // Emit recalled Mnemos engrams immediately so the Live Mind monitor
+        // lights up the active cluster as soon as memory retrieval completes.
+        const recalledItems = (continuity.mnemosResults || [])
+          .slice(0, 12)
+          .map((result: any) => ({
+            id: typeof result?.engram?.id === "string" ? result.engram.id : null,
+            excerpt: typeof result?.engram?.content === "string" ? result.engram.content.slice(0, 220) : "",
+            activation: typeof result?.activation === "number" ? result.activation : null,
+            tags: Array.isArray(result?.engram?.tags) ? result.engram.tags.slice(0, 3) : [],
+          }))
+          .filter((item: { id: string | null }) => Boolean(item.id));
+        if (recalledItems.length > 0) {
+          send({
+            type: "recall",
+            agent_id: agentId,
+            thread_id,
+            items: recalledItems,
+          });
+        }
+
         try {
           // Call upstream chat-completions (OpenRouter or Lovable AI Gateway).
           const orResponse = await fetch(backend.baseUrl, {

@@ -129,6 +129,21 @@ export type MindInsets = {
   head: { left: number; top: number; width: number; height: number };
 };
 
+export type MindRegionInfo = {
+  k: number;
+  n: number;
+  name: string;
+  words: string[];
+  on: boolean;
+};
+
+export type MindBurstEvent = {
+  key: string;
+  kind: 'recall' | 'kept' | 'wake' | 'reflect' | 'cue';
+  ids: string[];
+  focus?: boolean;
+};
+
 export type MindFrameOptions = {
   holdings: () => FeedHoldings | null;
   light: MindLight;
@@ -143,6 +158,14 @@ export type MindFrameOptions = {
   shown: boolean;
   /** Distance from the iframe's bottom edge to `#recall`'s top edge, or `null` when hidden. */
   onFoot?: (fromBottom: number | null) => void;
+  /** Compact inspector monitor styling (smaller vignette, tighter recenter). */
+  compact?: boolean;
+  /** Whether floating region headings start visible (defaults to `true`). */
+  labelsVisible?: boolean;
+  /** Called when the user first drags, zooms, or interacts with the canvas. */
+  onInteract?: () => void;
+  /** Called once region headings are named (or updated). */
+  onRegionsReady?: (regions: MindRegionInfo[]) => void;
   /** Skip the synchronous upfront WebGL2/software-renderer probe (for custom test rigs). */
   skipProbe?: boolean;
 };
@@ -154,9 +177,20 @@ type MindApi = {
   selected: number;
   hover: number;
   built: unknown;
+  regions?: MindRegionInfo[];
   byId: (id: string) => number | undefined;
   pick: (x: number, y: number) => number;
   closeRoom: () => void;
+  highlightIds?: (
+    items: Array<{ id: string; score?: number }> | null,
+    opts?: { focus?: boolean; wave?: boolean },
+  ) => number;
+  fireBurst?: (event: MindBurstEvent) => number;
+  regionOfId?: (id: string) => { k: number; name: string; n: number } | null;
+  hoverId?: (id: string | null) => void;
+  hoverRegion?: (k: number) => void;
+  flyToRegion?: (k: number) => void;
+  recenter?: () => void;
 };
 
 type FrameWindow = Window &
@@ -425,13 +459,15 @@ export function coloursOf(host: HTMLElement): PlaceColours {
  * and toggles daylight `2px` stroke casing via `html[data-ink]` so live theme
  * switches update atomically inside `Post.finish`.
  */
-function dress(doc: Document, light: MindLight) {
+function dress(doc: Document, light: MindLight, compact = false) {
   const floor = 'var(--floor)';
-  const halo = `0 0 2px ${floor},0 0 4px ${floor},0 0 6px ${floor}`;
+  const halo = `0 0 2px ${floor},0 0 6px ${floor},0 0 12px ${floor}`;
   doc.documentElement?.toggleAttribute?.('data-ink', light.invert);
 
   const style = doc.createElement('style');
   style.dataset.polyphonic = 'mind';
+  const vignette = compact ? 'inset 0 0 18px 14px' : 'inset 0 0 28px 26px';
+  const recenterBottom = compact ? '14px' : '28px';
   style.textContent = `html,body{background:${floor};overflow:hidden}
 :root{--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;--display:var(--sans);--own:var(--sans);--house:var(--sans)}
 .hero > .ui:not(.recenter):not(.top):not(.foot),#full,.paper,#loading,.aside{display:none !important}
@@ -447,17 +483,18 @@ html[data-ink] .hero > .ui.foot{text-shadow:0 0 4px ${floor},0 0 6px ${floor}}
 #r-track{order:2;flex:1 0 100%;width:auto;max-width:none;height:44px;margin-top:8px}
 #r-axis{top:26px;height:18px;font:400 11px/1 var(--mono);font-variant-numeric:tabular-nums lining-nums}
 #r-axis span{top:6px}
-#regions{opacity:0;visibility:hidden}
-.region{gap:6px;padding:0 8px;font:500 11px/26px var(--sans);letter-spacing:.01em;color:var(--app-ink-1);text-shadow:${halo}}
-html[data-ink] .region{text-shadow:0 0 4px ${floor},0 0 6px ${floor}}
+#regions{opacity:0;visibility:hidden;transition:opacity .32s cubic-bezier(.2,.7,.2,1)}
+.region{gap:6px;padding:0 11px;font:500 ${compact ? '10.5px' : '11.5px'}/26px var(--sans);letter-spacing:.012em;color:var(--app-ink-1);text-shadow:${halo};background:radial-gradient(ellipse at center,color-mix(in srgb,${floor} 78%,transparent) 0%,color-mix(in srgb,${floor} 38%,transparent) 56%,transparent 100%);transition:opacity .45s var(--ease),background-color var(--quick)}
+html[data-ink] .region{text-shadow:0 0 4px ${floor},0 0 8px ${floor};background:radial-gradient(ellipse at center,color-mix(in srgb,${floor} 84%,transparent) 0%,color-mix(in srgb,${floor} 44%,transparent) 58%,transparent 100%)}
 html[data-ink] .region .nm,html[data-ink] .region .ct{-webkit-text-stroke:2px ${floor};paint-order:stroke fill}
-.region.on{opacity:1}
-.region.on:hover,.region.on:focus-visible{background:none}
-.region .ct{font:inherit;font-weight:400;color:var(--app-ink-1);font-variant-numeric:tabular-nums}
+.region.on{opacity:.94}
+.region.on:hover,.region.on:focus-visible{opacity:1;background:radial-gradient(ellipse at center,color-mix(in srgb,${floor} 92%,transparent) 0%,color-mix(in srgb,${floor} 54%,transparent) 68%,transparent 100%)}
+.region .ct{font:inherit;font-weight:400;color:var(--app-ink-2);font-variant-numeric:tabular-nums}
 .region .wd{font:inherit;color:var(--app-ink-2);font-variant-numeric:tabular-nums}
 #room{visibility:hidden !important;pointer-events:none !important}
-.hero::before{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 28px 26px ${floor}}
-.recenter{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;font-family:var(--sans)}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:${vignette} ${floor}}
+.recenter{bottom:${recenterBottom};padding:7px 14px;background:color-mix(in srgb,${floor} 80%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:inset 0 0 0 var(--hl) color-mix(in srgb,var(--app-ink-1) 14%,transparent);color:var(--app-ink-1);font:500 12px/1 var(--sans)}
+.recenter:hover{background:color-mix(in srgb,${floor} 92%,transparent);box-shadow:inset 0 0 0 var(--hl) color-mix(in srgb,var(--app-ink-1) 24%,transparent)}
 .hero:has(#recall:not([hidden])) .recenter{bottom:104px}`;
 
   const inks = doc.createElement('style');
@@ -481,14 +518,17 @@ export function placeCss(
   insets: MindInsets | null,
   named: boolean,
   quiet = false,
+  labelsHidden = false,
 ): string {
   const px = (n: number) => `${Math.round(n)}px`;
   const at = insets
     ? `:root{--app-left:${px(insets.left)};--app-right:${px(insets.right)};--app-head-left:${px(insets.head.left)};--app-head-top:${px(insets.head.top)};--app-head-width:${px(insets.head.width)};--app-head-height:${px(insets.head.height)}}`
     : '';
-  const names = named
-    ? '#regions{opacity:1;visibility:visible;transition:opacity .5s cubic-bezier(.2,.7,.2,1)}'
-    : '';
+  const names = labelsHidden
+    ? '#regions{opacity:0 !important;visibility:hidden !important;pointer-events:none !important}'
+    : named
+      ? '#regions{opacity:1;visibility:visible;transition:opacity .5s cubic-bezier(.2,.7,.2,1)}'
+      : '';
   const strip = quiet
     ? '#recall{opacity:0;visibility:hidden;transition:opacity .16s linear,visibility 0s linear .16s}@media (prefers-reduced-motion:reduce){#recall{transition:none}}'
     : '';
@@ -539,17 +579,36 @@ async function giveLight(
 
   Post.finish = function (this: unknown, o: object = {}, seed?: number) {
     const page = o as { exposure?: number; bloom?: number };
-    const light = lightNow();
+    const baseLight = lightNow();
+    const cellCount = win.__mind?.N ?? 0;
+    const hasSelected = (win.__mind?.selected ?? -1) >= 0;
+
+    // Calibrate exposure & indigo saturation gently for dense minds (thousands of cells)
+    // so light mode preserves the airy translucent cobalt/indigo watercolor ink instead of
+    // clipping to solid black clumps, and dark mode keeps dense hubs crisp.
+    let exposureScale = 1;
+    let effectiveLight = baseLight;
+    if (baseLight.invert && cellCount > 600) {
+      const wholeScale = Math.max(0.42, Math.min(1, Math.pow(600 / cellCount, 0.38)));
+      exposureScale = hasSelected ? Math.max(wholeScale, 0.78) : wholeScale;
+      const denseTrim = Math.min(0.62, baseLight.trim + 0.18);
+      if (Math.abs(denseTrim - baseLight.trim) > 0.005) {
+        effectiveLight = { ...baseLight, trim: denseTrim };
+      }
+    } else if (!baseLight.invert && cellCount > 1500 && !hasSelected) {
+      exposureScale = 0.86;
+    }
+
     // Atomic sync: trim, data-ink stroke casing, and label inks flip in this exact frame.
-    shows(light);
+    shows(effectiveLight);
     return finish.call(
       this,
       {
         ...o,
-        exposure: (page.exposure ?? 1) * light.exposure,
-        bloom: (page.bloom ?? PAGE_BLOOM) * light.bloom,
-        floor: light.floor,
-        grade: light.grade,
+        exposure: (page.exposure ?? 1) * effectiveLight.exposure * exposureScale,
+        bloom: (page.bloom ?? PAGE_BLOOM) * effectiveLight.bloom,
+        floor: effectiveLight.floor,
+        grade: effectiveLight.grade,
       },
       calm.matches ? 1 : seed,
     );
@@ -625,7 +684,7 @@ function installFeed(
  * `/memory?room=mind`) skip recomputing 3D lobe coordinates.
  */
 const MAX_SESSION_LAYOUTS = 4;
-const SESSION_LAYOUT_PREFIX = 'mnemos.mind.layout.v4.';
+const SESSION_LAYOUT_PREFIX = 'mnemos.mind.layout.v5.';
 const sessionLayouts = new Map<string, string>();
 
 /** An in-memory `Storage` implementation discarded when the iframe is destroyed. */
@@ -789,12 +848,16 @@ export class MindFrame {
   private insets: MindInsets | null = null;
   private named = false;
   private stripQuiet = false;
+  private labelsHidden: boolean;
+  private pendingBurst: MindBurstEvent | null = null;
+  private interacted = false;
 
   constructor(host: HTMLElement, options: MindFrameOptions) {
     this.options = options;
     this.light = options.light;
     this.shown = options.light;
     this.paused = !options.shown;
+    this.labelsHidden = options.labelsVisible === false;
 
     const frame = document.createElement('iframe');
     frame.className = 'poly-mind-frame';
@@ -866,6 +929,69 @@ export class MindFrame {
     this.restyle();
   }
 
+  /** Shows or hides the floating region labels cleanly without rebuilding. */
+  setLabelsVisible(visible: boolean): void {
+    const hidden = !visible;
+    if (this.labelsHidden === hidden) return;
+    this.labelsHidden = hidden;
+    this.restyle();
+  }
+
+  /** Highlights search matches inside the live constellation and glides toward them. */
+  setSearchHighlight(
+    items: Array<{ id: string; score?: number }> | null,
+    opts?: { focus?: boolean; wave?: boolean },
+  ): number {
+    if (this.gone || !this.api?.highlightIds) return 0;
+    return this.api.highlightIds(items, opts);
+  }
+
+  /** Ignites a live recall or newly kept memory wave across cells and linked fibres. */
+  fireBurst(event: MindBurstEvent): number {
+    if (this.gone) return 0;
+    if (!this.api?.fireBurst) {
+      this.pendingBurst = event;
+      return 0;
+    }
+    this.pendingBurst = null;
+    return this.api.fireBurst(event);
+  }
+
+  /** Highlights one memory cell (and its ties) from an external list hover. */
+  hoverMemory(id: string | null): void {
+    if (this.gone || !this.api?.hoverId) return;
+    this.api.hoverId(id);
+  }
+
+  /** Highlights an entire thematic region cluster from an external chip hover. */
+  hoverRegion(k: number): void {
+    if (this.gone || !this.api?.hoverRegion) return;
+    this.api.hoverRegion(k);
+  }
+
+  /** Glides the camera smoothly into a named thematic region. */
+  flyToRegion(k: number): void {
+    if (this.gone || !this.api?.flyToRegion) return;
+    this.api.flyToRegion(k);
+  }
+
+  /** Returns the camera smoothly to the whole-mind home frame. */
+  recenter(): void {
+    if (this.gone || !this.api?.recenter) return;
+    this.api.recenter();
+  }
+
+  /** Returns the currently named regions from the engine. */
+  getRegions(): MindRegionInfo[] {
+    return this.api?.regions ?? [];
+  }
+
+  /** Looks up which named thematic cluster a memory belongs to. */
+  regionOfMemory(id: string): { k: number; name: string; n: number } | null {
+    if (this.gone || !this.api?.regionOfId) return null;
+    return this.api.regionOfId(id);
+  }
+
   /** Focuses one memory (triggering local high-detail rebuild) or restores the whole mind. */
   show(id: string | null): void {
     this.want = id;
@@ -932,7 +1058,7 @@ export class MindFrame {
 
   private restyle(): void {
     if (this.gone || !this.placeStyle) return;
-    const text = placeCss(this.insets, this.named, this.stripQuiet);
+    const text = placeCss(this.insets, this.named, this.stripQuiet, this.labelsHidden);
     if (this.placeStyle.textContent !== text) {
       this.placeStyle.textContent = text;
     }
@@ -1107,7 +1233,7 @@ export class MindFrame {
 
     const applyDress = () => {
       if (this.gone) return;
-      const { inks, place } = dress(doc, this.shown);
+      const { inks, place } = dress(doc, this.shown, Boolean(this.options.compact));
       this.inkStyle = inks;
       this.placeStyle = place;
       this.restyle();
@@ -1204,6 +1330,13 @@ export class MindFrame {
         }
         say();
         this.apply();
+        if (this.pendingBurst && api.fireBurst) {
+          const burst = this.pendingBurst;
+          this.pendingBurst = null;
+          this.later(() => {
+            if (!this.gone) this.api?.fireBurst?.(burst);
+          }, 260);
+        }
         this.watchContext(win);
         this.watchFoot(win);
 
@@ -1212,6 +1345,7 @@ export class MindFrame {
           () => {
             this.named = true;
             this.restyle();
+            this.pollRegionsReady(0);
           },
           calm ? 0 : NAMES_AFTER_MS,
         );
@@ -1302,14 +1436,34 @@ export class MindFrame {
     }
   }
 
+  private pollRegionsReady(attempt: number): void {
+    if (this.gone || !this.options.onRegionsReady) return;
+    const regions = this.api?.regions ?? [];
+    if (regions.some((r) => r.name)) {
+      this.options.onRegionsReady(regions);
+      return;
+    }
+    if (attempt < 15) {
+      this.later(() => this.pollRegionsReady(attempt + 1), 250);
+    }
+  }
+
+  private markInteracted(): void {
+    if (this.interacted || this.gone) return;
+    this.interacted = true;
+    this.options.onInteract?.();
+  }
+
   private bind(win: FrameWindow): void {
     let down: { x: number; y: number; t: number } | null = null;
     win.addEventListener('pointerdown', (e) => {
+      this.markInteracted();
       down =
         e.button === 0
           ? { x: e.clientX, y: e.clientY, t: performance.now() }
           : null;
     });
+    win.addEventListener('wheel', () => this.markInteracted(), { passive: true });
     win.addEventListener('pointerup', (e) => {
       const d = down;
       down = null;
