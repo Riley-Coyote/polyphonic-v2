@@ -33,6 +33,7 @@ const FORGE_AGENT_BLUEPRINT_SCHEMA = {
         "anthropic/claude-opus-4.7",
         "anthropic/claude-sonnet-4.6",
         "anthropic/claude-haiku-4.5",
+        "openai/gpt-6.3-astra",
         "openai/gpt-6.2-astra-pro",
         "openai/gpt-6.2-astra",
         "openai/gpt-6.2-sol",
