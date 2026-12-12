@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { usePaletteStore, type PaletteResult, type Scope } from '@/stores/paletteStore';
-import { buildResults, buildQuickActions, getScopeCounts } from '@/lib/paletteSearch';
+import { buildResults, buildQuickActions, getScopeCounts, searchLiveMessages } from '@/lib/paletteSearch';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -11,10 +11,11 @@ import PaletteResults from './PaletteResults';
 
 const SCOPE_TABS: { value: Scope; label: string; kbd: string }[] = [
   { value: 'all', label: 'All', kbd: '⌘1' },
-  { value: 'threads', label: 'Threads', kbd: '⌘2' },
-  { value: 'memory', label: 'Memory', kbd: '⌘3' },
-  { value: 'files', label: 'Files', kbd: '⌘4' },
-  { value: 'settings', label: 'Settings', kbd: '⌘5' },
+  { value: 'threads', label: 'Chats', kbd: '⌘2' },
+  { value: 'messages', label: 'Messages', kbd: '⌘3' },
+  { value: 'memory', label: 'Memory', kbd: '⌘4' },
+  { value: 'files', label: 'Files', kbd: '⌘5' },
+  { value: 'settings', label: 'Settings', kbd: '⌘6' },
 ];
 
 export default function CommandPaletteV2() {
@@ -71,9 +72,10 @@ export default function CommandPaletteV2() {
         return;
       }
       if (!usePaletteStore.getState().open) return;
-      if (meta && ['1', '2', '3', '4', '5'].includes(e.key)) {
+      if (meta && ['1', '2', '3', '4', '5', '6'].includes(e.key)) {
         e.preventDefault();
-        setScope(SCOPE_TABS[parseInt(e.key, 10) - 1].value);
+        const target = SCOPE_TABS[parseInt(e.key, 10) - 1];
+        if (target) setScope(target.value);
       }
     };
     window.addEventListener('keydown', handler);
@@ -100,9 +102,50 @@ export default function CommandPaletteV2() {
     return () => cancelAnimationFrame(t);
   }, [open]);
 
+  const [liveMessageResults, setLiveMessageResults] = useState<PaletteResult[]>([]);
+  const [searchingMessages, setSearchingMessages] = useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!open || trimmed.length < 2 || (scope !== 'all' && scope !== 'messages')) {
+      setLiveMessageResults([]);
+      setSearchingMessages(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setSearchingMessages(true);
+    const timer = window.setTimeout(() => {
+      void searchLiveMessages(trimmed, handlers)
+        .then((items) => {
+          if (cancelled) return;
+          setLiveMessageResults(items);
+          setSearchingMessages(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setLiveMessageResults([]);
+          setSearchingMessages(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [handlers, open, query, scope]);
+
   const quickActions = useMemo(() => buildQuickActions(handlers), [handlers]);
-  const results = useMemo(() => buildResults(query, scope, handlers), [query, scope, handlers]);
-  const counts = useMemo(() => getScopeCounts(handlers), [handlers]);
+  const staticResults = useMemo(() => buildResults(query, scope, handlers), [query, scope, handlers]);
+  const results = useMemo(() => {
+    if (scope === 'messages') return liveMessageResults;
+    if (scope === 'all' && liveMessageResults.length > 0) {
+      return [...staticResults, ...liveMessageResults];
+    }
+    return staticResults;
+  }, [liveMessageResults, scope, staticResults]);
+  const counts = useMemo(
+    () => getScopeCounts(handlers, liveMessageResults.length),
+    [handlers, liveMessageResults.length],
+  );
 
   const emptyQuery = query.trim().length === 0;
 
@@ -172,7 +215,7 @@ export default function CommandPaletteV2() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search threads, memory, settings…"
+            placeholder="Search chats, messages, rooms, memory…"
             aria-label="Search"
           />
           <span className="palette-esc-chip">Esc</span>
@@ -235,10 +278,14 @@ export default function CommandPaletteV2() {
           <div className="palette-footer-group palette-footer-hints">
             <span><span className="palette-footer-kbd">↑↓</span> Navigate</span>
             <span><span className="palette-footer-kbd">↵</span> Select</span>
-            <span><span className="palette-footer-kbd">⌘1–5</span> Scope</span>
+            <span><span className="palette-footer-kbd">⌘1–6</span> Scope</span>
           </div>
           <div className="palette-footer-group palette-footer-count">
-            <span>{flatItems.length} {flatItems.length === 1 ? 'result' : 'results'}</span>
+            <span>
+              {searchingMessages
+                ? 'Searching messages…'
+                : `${flatItems.length} ${flatItems.length === 1 ? 'result' : 'results'}`}
+            </span>
           </div>
         </footer>
       </div>

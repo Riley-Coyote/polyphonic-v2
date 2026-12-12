@@ -142,6 +142,29 @@ Deno.serve(async (req) => {
     const clientMessageId = typeof body.client_message_id === "string" && body.client_message_id.trim()
       ? body.client_message_id.trim().slice(0, 120)
       : crypto.randomUUID();
+    const rawReplyToId = typeof body.reply_to_id === "string" && body.reply_to_id.trim()
+      ? body.reply_to_id.trim()
+      : null;
+    let verifiedReplyToId: string | null = null;
+    if (rawReplyToId) {
+      const { data: replyRow } = await ctx.admin
+        .from("group_messages")
+        .select("id")
+        .eq("room_id", roomId)
+        .eq("id", rawReplyToId)
+        .maybeSingle();
+      if (replyRow?.id) verifiedReplyToId = replyRow.id;
+    }
+    const rawPreview = body.reply_preview && typeof body.reply_preview === "object"
+      ? (body.reply_preview as Record<string, unknown>)
+      : null;
+    const replyPreview = verifiedReplyToId && rawPreview
+      ? {
+          id: verifiedReplyToId,
+          author: typeof rawPreview.author === "string" ? rawPreview.author.trim().slice(0, 80) : "Message",
+          excerpt: typeof rawPreview.excerpt === "string" ? rawPreview.excerpt.trim().slice(0, 180) : "Message",
+        }
+      : null;
 
     const { data: existing } = await ctx.admin
       .from("group_messages")
@@ -161,9 +184,11 @@ Deno.serve(async (req) => {
         content,
         attachments,
         attachment_ids: attachmentIds,
+        reply_to_id: verifiedReplyToId,
         metadata: {
           client_message_id: clientMessageId,
           sender_kind: "human",
+          ...(replyPreview ? { reply_preview: replyPreview } : {}),
         },
       })
       .select("*")

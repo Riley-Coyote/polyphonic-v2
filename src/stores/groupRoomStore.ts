@@ -23,6 +23,11 @@ import {
   writeLocalTapbacks,
   type TapbackKind,
 } from '@/lib/tapbacks';
+import {
+  clearLocalReplyLink,
+  rememberLocalReplyLink,
+  type QuotedReplyRef,
+} from '@/lib/quotedReplies';
 
 export interface GroupRoundtableState {
   enabled: boolean;
@@ -95,11 +100,14 @@ interface GroupRoomState {
   error: string | null;
   inviteUrl: string | null;
   inviteUrlByRoom: Record<string, string | null>;
+  realtimeDegraded: boolean;
   loadRooms: (userId: string) => Promise<void>;
   loadRoom: (roomId: string) => Promise<GroupRoomBundle>;
   loadOlderMessages: (roomId: string) => Promise<number>;
+  syncLatestRoomMessages: (roomId: string) => Promise<void>;
   subscribeRoom: (roomId: string) => () => void;
   createRoom: (title: string) => Promise<GroupRoom | null>;
+  renameRoom: (roomId: string, title: string, description?: string | null) => Promise<GroupRoom | null>;
   inviteRoom: (roomId: string, inviteeHandle?: string) => Promise<string | null>;
   acceptInvite: (token: string) => Promise<string | null>;
   addAgent: (roomId: string, agentId: string, mentionPolicy: GroupRoomAgent['mention_policy'], displayName?: string) => Promise<void>;
@@ -109,7 +117,7 @@ interface GroupRoomState {
     roomId: string,
     content: string,
     attachments?: AttachmentDescriptor[],
-    options?: { summonTargets?: string[]; senderUserId?: string },
+    options?: { summonTargets?: string[]; senderUserId?: string; replyTo?: QuotedReplyRef | null },
   ) => Promise<GroupMessage | null>;
   requestAgent: (
     job: GroupAgentJob,
@@ -283,6 +291,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   error: null,
   inviteUrl: null,
   inviteUrlByRoom: {},
+  realtimeDegraded: false,
 
   loadRooms: async (userId) => {
     set({ loadingRooms: true, error: null });
@@ -423,9 +432,52 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     }
   },
 
+  syncLatestRoomMessages: async (roomId) => {
+    if (!roomId) return;
+    try {
+      const existing = get().messagesByRoom[roomId] ?? [];
+      const newestPersisted = [...existing].reverse().find((m) => !isOptimisticMessage(m));
+      let query = db
+        .from('group_messages')
+        .select('*')
+        .eq('room_id', roomId)
+        .order('created_at', { ascending: false })
+        .limit(GROUP_MESSAGE_PAGE_SIZE);
+      if (newestPersisted) {
+        query = query.gte('created_at', newestPersisted.created_at);
+      }
+      const { data, error } = await query;
+      if (error || !data || data.length === 0) return;
+      const incoming = ((data as GroupMessage[]).map(normalizeMessage)).reverse();
+      const signed = await signMessageAttachments(incoming);
+      set((state) => {
+        let next = state.messagesByRoom[roomId] ?? [];
+        for (const msg of signed) {
+          next = upsertGroupMessage(next, msg);
+        }
+        return {
+          messagesByRoom: {
+            ...state.messagesByRoom,
+            [roomId]: sortMessages(next),
+          },
+        };
+      });
+    } catch {
+      // Quietly retry on next reconnect / visibility event.
+    }
+  },
+
   subscribeRoom: (roomId) => {
+    let wasDegraded = false;
     const channel = supabase
       .channel(`group-room:${roomId}:${Date.now()}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_rooms', filter: `id=eq.${roomId}` }, (payload) => {
+        const updatedRoom = payload.new as GroupRoom;
+        if (!updatedRoom?.id) return;
+        set((state) => ({
+          rooms: sortRooms(upsertById(state.rooms, updatedRoom)),
+        }));
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_messages', filter: `room_id=eq.${roomId}` }, async (payload) => {
         if (payload.eventType === 'DELETE') return;
         const [message] = await signMessageAttachments([payload.new as GroupMessage]);
@@ -476,8 +528,20 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           },
         }));
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          wasDegraded = true;
+          set({ realtimeDegraded: true });
+        } else if (status === 'SUBSCRIBED') {
+          set({ realtimeDegraded: false });
+          if (wasDegraded) {
+            wasDegraded = false;
+            void get().syncLatestRoomMessages(roomId);
+          }
+        }
+      });
     return () => {
+      set({ realtimeDegraded: false });
       void supabase.removeChannel(channel);
     };
   },
@@ -493,6 +557,32 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     if (room) set((state) => ({ rooms: sortRooms(upsertById(state.rooms, room)), creatingRoom: false }));
     else set({ creatingRoom: false });
     return room ?? null;
+  },
+
+  renameRoom: async (roomId, title, description) => {
+    const cleanTitle = title.trim().slice(0, 80);
+    if (!roomId || !cleanTitle) return null;
+    const { data, error } = await supabase.functions.invoke('group-room-member-update', {
+      body: {
+        room_id: roomId,
+        action: 'rename_room',
+        title: cleanTitle,
+        ...(description !== undefined ? { description } : {}),
+      },
+    });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not rename room.') });
+      return null;
+    }
+    const updated = data?.room as GroupRoom | undefined;
+    if (updated) {
+      set((state) => ({
+        error: null,
+        rooms: sortRooms(upsertById(state.rooms, updated)),
+      }));
+      return updated;
+    }
+    return null;
   },
 
   inviteRoom: async (roomId, inviteeHandle) => {
@@ -619,6 +709,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       const attachmentIds = attachments.map((attachment) => attachment.id);
       const clientMessageId = crypto.randomUUID();
       const summonTargets = options?.summonTargets?.length ? options.summonTargets : undefined;
+      const replyTo = options?.replyTo ?? null;
       const nowIso = new Date().toISOString();
       optimisticId = `optimistic:${clientMessageId}`;
       const optimisticMessage: GroupMessage = {
@@ -635,8 +726,9 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           client_message_id: clientMessageId,
           sender_kind: 'human',
           optimistic: true,
+          ...(replyTo ? { reply_preview: replyTo } : {}),
         },
-        reply_to_id: null,
+        reply_to_id: replyTo?.id ?? null,
         state: 'visible',
         deleted_at: null,
         created_at: nowIso,
@@ -657,6 +749,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
           attachment_ids: attachmentIds,
           client_message_id: clientMessageId,
           ...(summonTargets ? { summon_targets: summonTargets } : {}),
+          ...(replyTo ? { reply_to_id: replyTo.id, reply_preview: replyTo } : {}),
         },
       });
       if (error) throw new Error(await readInvokeError(error, 'Could not send message.'));
@@ -664,7 +757,24 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       const jobs = (data?.jobs ?? []) as GroupAgentJob[];
       const autoJoined = (data?.auto_joined_agents ?? []) as GroupRoomAgent[];
       if (message) {
-        const [signed] = await signMessageAttachments([message]);
+        const [signedRaw] = await signMessageAttachments([message]);
+        let signed = signedRaw;
+        if (replyTo) {
+          if (signed.reply_to_id) {
+            clearLocalReplyLink(signed.id);
+          } else {
+            // Retain quoted reply link smoothly if the deployed function predates reply_to_id.
+            rememberLocalReplyLink(signed.id, replyTo);
+            signed = {
+              ...signed,
+              reply_to_id: replyTo.id,
+              metadata: {
+                ...(signed.metadata ?? {}),
+                reply_preview: replyTo,
+              },
+            };
+          }
+        }
         set((state) => {
           let nextAgents = state.agentsByRoom[roomId] ?? [];
           for (const joined of autoJoined) nextAgents = upsertById(nextAgents, joined);

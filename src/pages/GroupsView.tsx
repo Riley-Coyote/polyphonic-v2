@@ -14,6 +14,7 @@ import {
   Check,
   Columns2,
   Copy,
+  CornerUpLeft,
   Cpu,
   FileUp,
   ImagePlus,
@@ -53,6 +54,17 @@ import {
 import RichBody from '@/components/rich/RichBody';
 import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
 import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
+import { ComposerReplyStrip, MessageReplyQuote } from '@/components/messages/QuotedReplyBanner';
+import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
+import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
+import {
+  makeReplyExcerpt,
+  readLocalReplyLink,
+  readReplyMetadata,
+  scrollToAndHighlightMessage,
+  type QuotedReplyRef,
+} from '@/lib/quotedReplies';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import {
   ComposerTokenPalette,
   ComposerTokenTray,
@@ -267,11 +279,14 @@ export default function GroupsView() {
     creatingRoom,
     error,
     inviteUrlByRoom,
+    realtimeDegraded,
     loadRooms,
     loadRoom,
     loadOlderMessages,
+    syncLatestRoomMessages,
     subscribeRoom,
     createRoom,
+    renameRoom,
     inviteRoom,
     acceptInvite,
     addAgent,
@@ -318,6 +333,15 @@ export default function GroupsView() {
   const [rightPanel, setRightPanel] = useState<RightPanel>('agents');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [typingHumans, setTypingHumans] = useState<Record<string, { label: string; expiresAt: number }>>({});
+  const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const lastTypingBroadcastRef = useRef(0);
+  const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
+  const [unreadAnchorId, setUnreadAnchorId] = useState<string | null>(null);
+  const unreadAnchorCapturedRoomRef = useRef<string | undefined>(undefined);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
   const [showScrollDown, setShowScrollDown] = useState(false);
   const [unseenWhileScrolled, setUnseenWhileScrolled] = useState(0);
   const [atLiveBottom, setAtLiveBottom] = useState(true);
@@ -387,7 +411,28 @@ export default function GroupsView() {
   const updateComposerText = useCallback((nextValue: string) => {
     setComposer(nextValue);
     writeConversationDraft(groupDraftKey(roomId), nextValue);
-  }, [roomId]);
+    const channel = presenceChannelRef.current;
+    if (!channel || !user?.id || !roomId) return;
+    const isTyping = nextValue.trim().length > 0;
+    const now = Date.now();
+    if (!isTyping) {
+      lastTypingBroadcastRef.current = 0;
+      void channel.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
+      });
+      return;
+    }
+    if (now - lastTypingBroadcastRef.current >= 1800) {
+      lastTypingBroadcastRef.current = now;
+      void channel.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: true },
+      });
+    }
+  }, [roomId, selfMember, user?.id]);
 
   useEffect(() => {
     const savedDraft = readConversationDraft(groupDraftKey(roomId));
@@ -407,6 +452,13 @@ export default function GroupsView() {
     setUnseenWhileScrolled(0);
     setAtLiveBottom(true);
     setOpenTapbackMessageId(null);
+    setReplyTarget(null);
+    setUnreadAnchorId(null);
+    unreadAnchorCapturedRoomRef.current = undefined;
+    setTypingHumans({});
+    setFindOpen(false);
+    setFindQuery('');
+    setFindIndex(0);
     dragDepthRef.current = 0;
     uploadBatchIdRef.current = crypto.randomUUID();
     requestAnimationFrame(() => {
@@ -442,10 +494,30 @@ export default function GroupsView() {
     const channel = supabase.channel(`group-presence:${roomId}`, {
       config: { presence: { key: user.id } },
     });
+    presenceChannelRef.current = channel;
     channel
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
         setOnlineUserIds(new Set(Object.keys(state)));
+      })
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        const data = payload as { userId?: string; label?: string; typing?: boolean } | null;
+        if (!data?.userId || data.userId === user.id) return;
+        const actorId = data.userId;
+        if (!data.typing) {
+          setTypingHumans((prev) => {
+            if (!(actorId in prev)) return prev;
+            const next = { ...prev };
+            delete next[actorId];
+            return next;
+          });
+          return;
+        }
+        const label = typeof data.label === 'string' && data.label.trim() ? data.label.trim() : 'Someone';
+        setTypingHumans((prev) => ({
+          ...prev,
+          [actorId]: { label, expiresAt: Date.now() + 3600 },
+        }));
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
@@ -453,9 +525,109 @@ export default function GroupsView() {
         }
       });
     return () => {
+      if (presenceChannelRef.current === channel) {
+        presenceChannelRef.current = null;
+      }
       void supabase.removeChannel(channel);
     };
   }, [roomId, user?.id]);
+
+  // Expire stale remote human typing indicators smoothly.
+  useEffect(() => {
+    const entries = Object.entries(typingHumans);
+    if (entries.length === 0) return undefined;
+    const nextExpiry = Math.min(...entries.map(([, v]) => v.expiresAt));
+    const waitMs = Math.max(200, nextExpiry - Date.now() + 40);
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setTypingHumans((prev) => {
+        const next: typeof prev = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(prev)) {
+          if (v.expiresAt > now) next[k] = v;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [typingHumans]);
+
+  const network = useNetworkStatus({
+    realtimeDegraded,
+    onReconnect: () => {
+      if (roomId) void syncLatestRoomMessages?.(roomId);
+    },
+  });
+
+  // Snapshot the first unread message boundary once per room visit so a calm
+  // "New messages" hairline marks where you left off even after mark_read fires.
+  useEffect(() => {
+    if (!roomId || !selfMember || !user?.id || messages.length === 0) return;
+    if (unreadAnchorCapturedRoomRef.current === roomId) return;
+    unreadAnchorCapturedRoomRef.current = roomId;
+    const lastReadId = selfMember.last_read_message_id;
+    if (!lastReadId) return;
+    const lastReadIdx = messages.findIndex((m) => m.id === lastReadId);
+    if (lastReadIdx < 0) return;
+    const firstUnread = messages
+      .slice(lastReadIdx + 1)
+      .find((m) => m.state === 'visible' && m.role !== 'system' && m.sender_user_id !== user.id);
+    if (firstUnread) {
+      setUnreadAnchorId(firstUnread.id);
+    }
+  }, [messages, roomId, selfMember, user?.id]);
+
+  // In-room Find (⌘F / Ctrl+F) + deep-link highlight (`?highlight=<messageId>`).
+  const findMatchIds = useMemo(() => {
+    const q = findQuery.trim().toLowerCase();
+    if (!findOpen || !q) return [];
+    const ids: string[] = [];
+    for (const m of messages) {
+      if (m.state === 'visible' && m.content && m.content.toLowerCase().includes(q)) {
+        ids.push(m.id);
+      }
+    }
+    return ids;
+  }, [findOpen, findQuery, messages]);
+
+  const safeFindIndex = findMatchIds.length > 0 ? Math.min(findIndex, findMatchIds.length - 1) : 0;
+  const activeFindMessageId = findOpen && findMatchIds.length > 0 ? findMatchIds[safeFindIndex] : null;
+
+  useEffect(() => {
+    setFindIndex(0);
+  }, [findQuery]);
+
+  useEffect(() => {
+    if (!activeFindMessageId) return;
+    scrollToAndHighlightMessage(transcriptRef.current, activeFindMessageId);
+  }, [activeFindMessageId]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && roomId && messages.length > 0) {
+        e.preventDefault();
+        setFindOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [roomId, messages.length]);
+
+  const highlightParam = searchParams.get('highlight');
+  useEffect(() => {
+    if (!highlightParam || !roomId || messages.length === 0) return;
+    if (!messages.some((m) => m.id === highlightParam)) return;
+    const raf = requestAnimationFrame(() => {
+      const ok = scrollToAndHighlightMessage(transcriptRef.current, highlightParam);
+      if (ok) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('highlight');
+        setSearchParams(next, { replace: true });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [highlightParam, messages, roomId, searchParams, setSearchParams]);
 
   const groupArrivals = useGroupMessageArrivals(messages, {
     roomId,
@@ -777,6 +949,17 @@ export default function GroupsView() {
     setPendingAttachments([]);
     setFileError(null);
     uploadBatchIdRef.current = crypto.randomUUID();
+    const sentReplyTarget = replyTarget;
+    if (presenceChannelRef.current && user?.id) {
+      lastTypingBroadcastRef.current = 0;
+      void presenceChannelRef.current.send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: false },
+      });
+    }
+    setReplyTarget(null);
+    setUnreadAnchorId(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
       if (isDesktopShell && !isMobile) {
@@ -795,6 +978,7 @@ export default function GroupsView() {
       }
       if (sentTokens.length > 0) setAttachedTokens(sentTokens);
       if (sentPendingAttachments.length > 0) setPendingAttachments(sentPendingAttachments);
+      if (sentReplyTarget) setReplyTarget(sentReplyTarget);
     };
     try {
       const message = await sendMessage(
@@ -804,6 +988,7 @@ export default function GroupsView() {
         {
           ...(summonTargets.length > 0 ? { summonTargets } : {}),
           ...(user?.id ? { senderUserId: user.id } : {}),
+          ...(sentReplyTarget ? { replyTo: sentReplyTarget } : {}),
         },
       );
       if (!message) {
@@ -1200,6 +1385,11 @@ export default function GroupsView() {
         return;
       }
     }
+    if (event.key === 'Escape' && replyTarget) {
+      event.preventDefault();
+      setReplyTarget(null);
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey && !isMobile) {
       event.preventDefault();
       void handleSend();
@@ -1521,6 +1711,23 @@ export default function GroupsView() {
               </button>
             </div>
 
+            <ConnectionBanner isOnline={network.isOnline} reconnecting={network.reconnecting} />
+            <ConversationFindBar
+              open={findOpen}
+              query={findQuery}
+              matchCount={findMatchIds.length}
+              activeIndex={safeFindIndex}
+              placeholder="Find in room…"
+              onQueryChange={setFindQuery}
+              onPrev={() => setFindIndex((i) => (findMatchIds.length ? (i - 1 + findMatchIds.length) % findMatchIds.length : 0))}
+              onNext={() => setFindIndex((i) => (findMatchIds.length ? (i + 1) % findMatchIds.length : 0))}
+              onClose={() => {
+                setFindOpen(false);
+                setFindQuery('');
+                textareaRef.current?.focus({ preventScroll: true });
+              }}
+            />
+
             {error && (
               <div className="groups-error" role="status">
                 <AlertTriangle size={14} /> {error}
@@ -1570,7 +1777,18 @@ export default function GroupsView() {
                   </div>
                 )}
                 {(() => {
-                  const lastVisible = [...messages].reverse().find((m) => m.state === 'visible' && m.role !== 'system');
+                  const deletedIdsInRoom = new Set(
+                    messages.filter((m) => m.state === 'deleted').map((m) => m.id),
+                  );
+                  const visibleMessages = messages.filter((m) => {
+                    if (m.role === 'system' && m.metadata?.event === 'message_deleted') {
+                      const targetId = typeof m.metadata?.message_id === 'string' ? m.metadata.message_id : null;
+                      if (!targetId || deletedIdsInRoom.has(targetId)) return false;
+                    }
+                    return true;
+                  });
+                  const messagesById = new Map(visibleMessages.map((m) => [m.id, m]));
+                  const lastVisible = [...visibleMessages].reverse().find((m) => m.state === 'visible' && m.role !== 'system');
                   const lastOwnVisibleId = lastVisible && (lastVisible.id.startsWith('optimistic:') || (user?.id && lastVisible.sender_user_id === user.id))
                     ? lastVisible.id
                     : null;
@@ -1594,24 +1812,48 @@ export default function GroupsView() {
                     );
                   };
 
-                  return messages.map((message, index) => {
+                  return visibleMessages.map((message, index) => {
                     const rowKey = getGroupMessageReactKey(message);
-                    const prev = messages[index - 1];
-                    const next = messages[index + 1];
+                    const prev = visibleMessages[index - 1];
+                    const next = visibleMessages[index + 1];
                     const prevDayKey = prev ? formatGroupDayKey(prev.created_at) : null;
                     const curDayKey = formatGroupDayKey(message.created_at);
                     const showDayDivider = Boolean(curDayKey) && curDayKey !== prevDayKey;
+                    const showUnreadDivider = Boolean(unreadAnchorId && message.id === unreadAnchorId);
                     const prevJobs = prev ? jobs.filter((job) => shouldShowGroupJobUnderMessage(job, prev.id)) : EMPTY_JOBS;
                     const rowJobs = jobs.filter((job) => shouldShowGroupJobUnderMessage(job, message.id));
-                    const isGroupedWithPrev = !showDayDivider && prevJobs.length === 0 && sameSenderWithinStreak(prev, message);
+                    const isGroupedWithPrev = !showDayDivider && !showUnreadDivider && prevJobs.length === 0 && sameSenderWithinStreak(prev, message);
                     const isStreakEnd = rowJobs.length > 0 || !sameSenderWithinStreak(message, next);
                     const isLatestOwn = lastOwnVisibleId === message.id;
+
+                    const resolvedReply = (() => {
+                      const linkedId = message.reply_to_id;
+                      if (linkedId) {
+                        const orig = messagesById.get(linkedId);
+                        if (orig) {
+                          return {
+                            id: orig.id,
+                            author: getMessageLabel(orig, membersByUser, agentsByOwnerAndId),
+                            excerpt: makeReplyExcerpt(orig.content, {
+                              attachmentCount: orig.attachments.length,
+                              deleted: orig.state === 'deleted',
+                            }),
+                          };
+                        }
+                      }
+                      return readReplyMetadata(message.metadata, linkedId) ?? readLocalReplyLink(message.id);
+                    })();
 
                     return (
                       <Fragment key={rowKey}>
                         {showDayDivider && (
                           <div className="groups-day-divider" role="separator" aria-label={formatGroupDayLabel(message.created_at)}>
                             <span>{formatGroupDayLabel(message.created_at)}</span>
+                          </div>
+                        )}
+                        {showUnreadDivider && (
+                          <div className="groups-unread-divider" role="separator" aria-label="New messages">
+                            <span>New messages</span>
                           </div>
                         )}
                         <MessageRow
@@ -1626,6 +1868,8 @@ export default function GroupsView() {
                           isGroupedWithPrev={isGroupedWithPrev}
                           isStreakEnd={isStreakEnd}
                           isLatestOwn={isLatestOwn}
+                          quotedReply={resolvedReply}
+                          findActive={activeFindMessageId === message.id}
                           tapbackOpen={openTapbackMessageId === message.id}
                           onToggleTapbackPicker={() =>
                             setOpenTapbackMessageId((cur) => (cur === message.id ? null : message.id))
@@ -1637,6 +1881,13 @@ export default function GroupsView() {
                             if (!roomId || !user?.id) return;
                             void toggleTapback?.(roomId, message.id, kind, user.id, selfDisplayLabel);
                           }}
+                          onReply={(ref) => {
+                            setReplyTarget(ref);
+                            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+                          }}
+                          onJumpToMessage={(targetId) => {
+                            scrollToAndHighlightMessage(transcriptRef.current, targetId);
+                          }}
                           canDelete={message.sender_user_id === user?.id || isManager}
                           onDelete={() => roomId && void deleteMessage(roomId, message.id)}
                           onRemember={(visibility) => roomId && void createMemoryCandidate(roomId, message.id, message.content, visibility)}
@@ -1644,6 +1895,25 @@ export default function GroupsView() {
                       </Fragment>
                     );
                   });
+                })()}
+                {(() => {
+                  const typers = Object.values(typingHumans).map((t) => t.label);
+                  if (typers.length === 0) return null;
+                  const label = typers.length === 1
+                    ? `${typers[0]} is typing…`
+                    : typers.length === 2
+                      ? `${typers[0]} and ${typers[1]} are typing…`
+                      : `${typers[0]} and ${typers.length - 1} others are typing…`;
+                  return (
+                    <div className="groups-human-typing" role="status" aria-live="polite">
+                      <span className="groups-job-dots" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span>{label}</span>
+                    </div>
+                  );
                 })()}
               </div>
             )}
@@ -1732,6 +2002,9 @@ export default function GroupsView() {
                       onSelectContext={() => undefined}
                       listboxId={paletteListboxId}
                     />
+                  )}
+                  {replyTarget && (
+                    <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
                   )}
                   {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
                   {pendingAttachments.length > 0 && (
@@ -1839,6 +2112,9 @@ export default function GroupsView() {
                 </div>
               ) : (
                 <>
+                  {replyTarget && (
+                    <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
+                  )}
                   {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
                   {pendingAttachments.length > 0 && (
                     <div className="groups-file-strip" aria-live="polite">
@@ -1999,6 +2275,13 @@ export default function GroupsView() {
 
           {rightPanel === 'settings' && (
             <SettingsPanel
+              roomTitle={room?.title || ''}
+              canRename={isManager}
+              onRename={async (nextTitle) => {
+                if (!roomId || !renameRoom) return false;
+                const updated = await renameRoom(roomId, nextTitle);
+                return Boolean(updated);
+              }}
               muted={muted}
               inviteHandle={inviteHandle}
               inviteUrl={roomInviteUrl}
@@ -2033,10 +2316,14 @@ function MessageRow({
   isGroupedWithPrev,
   isStreakEnd,
   isLatestOwn,
+  quotedReply,
+  findActive,
   tapbackOpen,
   onToggleTapbackPicker,
   onCloseTapbackPicker,
   onReact,
+  onReply,
+  onJumpToMessage,
   canDelete,
   onDelete,
   onRemember,
@@ -2052,10 +2339,14 @@ function MessageRow({
   isGroupedWithPrev: boolean;
   isStreakEnd: boolean;
   isLatestOwn: boolean;
+  quotedReply?: QuotedReplyRef | null;
+  findActive?: boolean;
   tapbackOpen: boolean;
   onToggleTapbackPicker: () => void;
   onCloseTapbackPicker: () => void;
   onReact: (kind: TapbackKind) => void;
+  onReply?: (ref: QuotedReplyRef) => void;
+  onJumpToMessage?: (targetId: string) => void;
   canDelete: boolean;
   onDelete: () => void;
   onRemember: (visibility: 'private' | 'room') => void;
@@ -2063,6 +2354,14 @@ function MessageRow({
   const [copied, setCopied] = useState(false);
   const [savedScope, setSavedScope] = useState<'private' | 'room' | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteConfirmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (deleteConfirmTimerRef.current !== null) {
+      window.clearTimeout(deleteConfirmTimerRef.current);
+    }
+  }, []);
   const isOptimistic = message.id.startsWith('optimistic:');
   const isSelf = isOptimistic || (Boolean(selfUserId) && message.sender_user_id === selfUserId);
   const label = getMessageLabel(message, membersByUser, agentsByOwnerAndId);
@@ -2113,6 +2412,7 @@ function MessageRow({
       ref={arrivalRef(arrival)}
       className="groups-message"
       data-group-msg-key={rowKey}
+      data-group-msg-id={message.id}
       data-self={isSelf ? 'true' : undefined}
       data-system={isSystem ? 'true' : undefined}
       data-optimistic={isOptimistic ? 'true' : undefined}
@@ -2120,6 +2420,7 @@ function MessageRow({
       data-streak-end={isStreakEnd ? 'true' : undefined}
       data-tapback-open={tapbackOpen ? 'true' : undefined}
       data-actions-open={actionsOpen ? 'true' : undefined}
+      data-find-active={findActive ? 'true' : undefined}
     >
       {!isGroupedWithPrev && (
         <div className="groups-message__meta">
@@ -2188,6 +2489,13 @@ function MessageRow({
               }
             }}
           >
+            {quotedReply && message.state === 'visible' && !isSystem ? (
+              <MessageReplyQuote
+                reply={quotedReply}
+                align={isSelf ? 'right' : 'left'}
+                onJump={onJumpToMessage}
+              />
+            ) : null}
             {message.state === 'deleted' ? (
               <em>Message deleted</em>
             ) : isSystem ? (
@@ -2286,7 +2594,7 @@ function MessageRow({
         <JobCard key={job.id} job={job} agentsByOwnerAndId={agentsByOwnerAndId} />
       ))}
       {canTapback && (
-        <div className="groups-message__actions" data-active={copied || savedScope || tapbackOpen ? 'true' : undefined}>
+        <div className="groups-message__actions" data-active={copied || savedScope || tapbackOpen || confirmingDelete ? 'true' : undefined}>
           <button
             type="button"
             onClick={onToggleTapbackPicker}
@@ -2295,6 +2603,22 @@ function MessageRow({
             <SmilePlus size={12} aria-hidden="true" />
             <span>React</span>
           </button>
+          {onReply ? (
+            <button
+              type="button"
+              onClick={() => {
+                setActionsOpen(false);
+                onReply({
+                  id: message.id,
+                  author: label,
+                  excerpt: makeReplyExcerpt(message.content, { attachmentCount: message.attachments.length }),
+                });
+              }}
+            >
+              <CornerUpLeft size={12} aria-hidden="true" />
+              <span>Reply</span>
+            </button>
+          ) : null}
           {message.content ? (
             <button type="button" onClick={handleCopyMessage} data-confirmed={copied ? 'true' : undefined}>
               <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
@@ -2323,7 +2647,54 @@ function MessageRow({
             </span>
             <span>{savedScope === 'room' ? 'Saved' : 'Room'}</span>
           </button>
-          {canDelete && <button type="button" onClick={onDelete}><Trash2 size={12} aria-hidden="true" /> Delete</button>}
+          {canDelete && (
+            confirmingDelete ? (
+              <span className="groups-delete-confirm">
+                <button
+                  type="button"
+                  className="groups-delete-confirm__yes"
+                  onClick={() => {
+                    if (deleteConfirmTimerRef.current !== null) {
+                      window.clearTimeout(deleteConfirmTimerRef.current);
+                      deleteConfirmTimerRef.current = null;
+                    }
+                    setConfirmingDelete(false);
+                    onDelete();
+                  }}
+                >
+                  Confirm delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (deleteConfirmTimerRef.current !== null) {
+                      window.clearTimeout(deleteConfirmTimerRef.current);
+                      deleteConfirmTimerRef.current = null;
+                    }
+                    setConfirmingDelete(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmingDelete(true);
+                  if (deleteConfirmTimerRef.current !== null) {
+                    window.clearTimeout(deleteConfirmTimerRef.current);
+                  }
+                  deleteConfirmTimerRef.current = window.setTimeout(() => {
+                    setConfirmingDelete(false);
+                    deleteConfirmTimerRef.current = null;
+                  }, 5000);
+                }}
+              >
+                <Trash2 size={12} aria-hidden="true" /> Delete
+              </button>
+            )
+          )}
         </div>
       )}
     </article>
@@ -2587,6 +2958,9 @@ function MemoryPanel({
 }
 
 function SettingsPanel({
+  roomTitle,
+  canRename,
+  onRename,
   muted,
   inviteHandle,
   inviteUrl,
@@ -2597,6 +2971,9 @@ function SettingsPanel({
   onToggleMute,
   onLeave,
 }: {
+  roomTitle: string;
+  canRename: boolean;
+  onRename: (nextTitle: string) => Promise<boolean>;
   muted: boolean;
   inviteHandle: string;
   inviteUrl: string | null;
@@ -2607,9 +2984,66 @@ function SettingsPanel({
   onToggleMute: () => void;
   onLeave: () => void;
 }) {
+  const [titleDraft, setTitleDraft] = useState(roomTitle);
+  const [savingTitle, setSavingTitle] = useState(false);
+  const [savedTitle, setSavedTitle] = useState(false);
+
+  useEffect(() => {
+    setTitleDraft(roomTitle);
+    setSavedTitle(false);
+  }, [roomTitle]);
+
+  const titleChanged = titleDraft.trim().length > 0 && titleDraft.trim() !== roomTitle.trim();
+
+  const submitRename = async () => {
+    if (!titleChanged || savingTitle) return;
+    setSavingTitle(true);
+    const ok = await onRename(titleDraft.trim());
+    setSavingTitle(false);
+    if (ok) {
+      setSavedTitle(true);
+      window.setTimeout(() => setSavedTitle(false), 1800);
+    }
+  };
+
   return (
     <div className="groups-panel">
       <PanelHeader icon={<LinkIcon size={16} />} title="Room" />
+      {canRename && (
+        <div className="groups-rename-form">
+          <div className="groups-invite-box groups-rename-form__row">
+            <input
+              value={titleDraft}
+              onChange={(event) => {
+                setTitleDraft(event.target.value);
+                setSavedTitle(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void submitRename();
+                }
+              }}
+              placeholder="Room name"
+              aria-label="Rename room"
+              maxLength={80}
+            />
+            <button
+              type="button"
+              className="groups-chip-button"
+              disabled={!titleChanged || savingTitle}
+              onClick={() => void submitRename()}
+            >
+              {savingTitle ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+          {savedTitle && (
+            <span className="groups-rename-form__status" role="status">
+              <Check size={12} aria-hidden="true" /> Room name updated
+            </span>
+          )}
+        </div>
+      )}
       <div className="groups-invite-box">
         <input value={inviteHandle} onChange={(event) => onInviteHandle(event.target.value)} placeholder="@handle" aria-label="Invite handle" />
         <button type="button" className="groups-chip-button" onClick={onInvite}><LinkIcon size={13} /> Invite</button>

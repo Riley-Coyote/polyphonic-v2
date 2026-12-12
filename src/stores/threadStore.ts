@@ -77,10 +77,12 @@ interface ThreadState {
   streamingThinking: string;
   hasOlderMessages: boolean;
   loadingOlderMessages: boolean;
+  realtimeDegraded: boolean;
   loadThreads: () => Promise<void>;
   setCurrentThread: (id: string | null) => void;
   loadMessages: (threadId: string) => Promise<void>;
   loadOlderMessages: (threadId: string) => Promise<void>;
+  syncLatestMessages: (threadId: string) => Promise<void>;
   subscribeMessages: (threadId: string) => () => void;
   createThread: (userId: string, agentId?: string, projectId?: string | null, options?: CreateThreadOptions) => Promise<string>;
   addMessage: (msg: Omit<Message, 'id' | 'created_at'> & Partial<Pick<Message, 'id' | 'created_at'>>) => void;
@@ -213,6 +215,7 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   streamingThinking: '',
   hasOlderMessages: false,
   loadingOlderMessages: false,
+  realtimeDegraded: false,
 
   loadThreads: async () => {
     const { data } = await supabase
@@ -293,7 +296,39 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   //      stub window → replace with the canonical DB row. For stream stubs
   //      only, content may differ because Council critique can revise the
   //      persisted body after the client buffered the first body.
+  syncLatestMessages: async (threadId) => {
+    if (!threadId || get().currentThreadId !== threadId) return;
+    try {
+      const existing = get().messages;
+      const latest = existing[existing.length - 1];
+      let query = supabase
+        .from('messages')
+        .select('*')
+        .eq('thread_id', threadId)
+        .or('agent.is.null,and(agent.neq.guardian,agent.neq.observer)')
+        .order('created_at', { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE);
+      if (latest?.created_at) {
+        query = query.gte('created_at', latest.created_at);
+      }
+      const { data } = await query;
+      if (!data || data.length === 0 || get().currentThreadId !== threadId) return;
+      const incoming = (data as Message[]).slice().reverse();
+      set((state) => {
+        if (state.currentThreadId !== threadId) return state;
+        let next = state.messages;
+        for (const row of incoming) {
+          next = mergeRealtimeMessage(next, row);
+        }
+        return next === state.messages ? state : { messages: next };
+      });
+    } catch {
+      // Quietly retry on next reconnect / visibility event.
+    }
+  },
+
   subscribeMessages: (threadId) => {
+    let wasDegraded = false;
     const channel = supabase
       .channel(`thread-messages-${threadId}`)
       .on(
@@ -308,8 +343,20 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
           if (next !== existing) set({ messages: next });
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          wasDegraded = true;
+          set({ realtimeDegraded: true });
+        } else if (status === 'SUBSCRIBED') {
+          set({ realtimeDegraded: false });
+          if (wasDegraded) {
+            wasDegraded = false;
+            void get().syncLatestMessages(threadId);
+          }
+        }
+      });
     return () => {
+      set({ realtimeDegraded: false });
       supabase.removeChannel(channel);
     };
   },

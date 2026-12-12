@@ -1,7 +1,6 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { ForbiddenError, ValidationError, wrapHandler } from "../_shared/errors.ts";
 import {
-  insertSystemMessage,
   jsonResponse,
   loadActiveMember,
   readJson,
@@ -67,12 +66,6 @@ Deno.serve(async (req) => {
       .select("*")
       .single();
     if (error) throw error;
-
-    await insertSystemMessage(ctx.admin, roomId, "A message was deleted.", {
-      event: "message_deleted",
-      actor_user_id: ctx.userId,
-      message_id: messageId,
-    });
 
     return jsonResponse({ message: deleted }, corsHeaders);
   })(req);

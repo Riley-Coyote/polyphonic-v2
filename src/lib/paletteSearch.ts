@@ -1,8 +1,10 @@
 import type { PaletteResult, Scope } from '@/stores/paletteStore';
 import { useThreadStore } from '@/stores/threadStore';
+import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useMemoryStore } from '@/stores/memoryStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { supabase } from '@/integrations/supabase/client';
 
 type MatchRange = [number, number];
 
@@ -62,17 +64,34 @@ const PORTRAIT_SETTING = {
   path: '/profile',
 };
 
+export function buildSnippetAroundMatch(content: string, query: string, maxLength = 96): string {
+  const flat = (content || '').replace(/\s+/g, ' ').trim();
+  if (!flat) return '';
+  if (flat.length <= maxLength) return flat;
+  const idx = flat.toLowerCase().indexOf(query.trim().toLowerCase());
+  if (idx < 0) return `${flat.slice(0, maxLength - 1).trimEnd()}…`;
+  const lead = Math.max(0, idx - Math.floor(maxLength * 0.3));
+  const end = Math.min(flat.length, lead + maxLength);
+  const slice = flat.slice(lead, end).trim();
+  return `${lead > 0 ? '…' : ''}${slice}${end < flat.length ? '…' : ''}`;
+}
+
+export function escapeIlikePattern(query: string): string {
+  return query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function buildResults(
   query: string,
   scope: Scope,
   handlers: NavigationHandlers,
 ): PaletteResult[] {
   const threads = useThreadStore.getState().threads;
+  const groupRooms = useGroupRoomStore.getState().rooms;
   const memories = useMemoryStore.getState().memories;
 
   const out: PaletteResult[] = [];
 
-  // Threads
+  // Threads & Group Rooms
   if (scope === 'all' || scope === 'threads') {
     threads.forEach((t, idx) => {
       const title = t.title || 'Untitled thread';
@@ -87,6 +106,22 @@ export function buildResults(
         hint: '↵ open',
         matches: computeMatches(title, query),
         onActivate: () => handlers.navigate(`/chat/${t.id}`),
+      });
+    });
+
+    groupRooms.forEach((room, idx) => {
+      const title = room.title || 'Untitled room';
+      const score = scoreResult(title, query, Math.max(0, 36 - idx));
+      if (score < 0 && query) return;
+      out.push({
+        id: `group-${room.id}`,
+        scope: 'threads',
+        title,
+        subtitle: 'Group room',
+        glyph: 'group',
+        hint: '↵ open',
+        matches: computeMatches(title, query),
+        onActivate: () => handlers.navigate(`/groups/${room.id}`),
       });
     });
   }
@@ -196,11 +231,93 @@ export function buildQuickActions(handlers: NavigationHandlers): PaletteResult[]
   ];
 }
 
-export function getScopeCounts(handlers: NavigationHandlers): Record<Scope, number> {
+export async function searchLiveMessages(
+  query: string,
+  handlers: Pick<NavigationHandlers, 'navigate'>,
+): Promise<PaletteResult[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+  const pattern = `%${escapeIlikePattern(trimmed)}%`;
+
+  const threadsById = new Map(useThreadStore.getState().threads.map((t) => [t.id, t.title || 'Untitled chat']));
+  const roomsById = new Map(useGroupRoomStore.getState().rooms.map((r) => [r.id, r.title || 'Group room']));
+
+  const [chatRes, groupRes] = await Promise.all([
+    supabase
+      .from('messages')
+      .select('id, thread_id, role, content, created_at, agent')
+      .or('agent.is.null,and(agent.neq.guardian,agent.neq.observer)')
+      .ilike('content', pattern)
+      .order('created_at', { ascending: false })
+      .limit(10),
+    (supabase as unknown as { from: (t: string) => ReturnType<typeof supabase.from> })
+      .from('group_messages')
+      .select('id, room_id, role, content, created_at')
+      .eq('state', 'visible')
+      .neq('role', 'system')
+      .ilike('content', pattern)
+      .order('created_at', { ascending: false })
+      .limit(8),
+  ]);
+
+  const combined: Array<{ createdAt: number; item: PaletteResult }> = [];
+
+  if (!chatRes.error && Array.isArray(chatRes.data)) {
+    for (const row of chatRes.data as Array<{ id: string; thread_id: string; role: string; content: string; created_at: string }>) {
+      if (!row?.id || !row?.thread_id || !row?.content) continue;
+      const snippet = buildSnippetAroundMatch(row.content, trimmed);
+      const threadTitle = threadsById.get(row.thread_id) || 'Chat';
+      const who = row.role === 'user' ? 'You' : 'Reply';
+      combined.push({
+        createdAt: Date.parse(row.created_at) || 0,
+        item: {
+          id: `msg-chat-${row.id}`,
+          scope: 'messages',
+          title: snippet,
+          subtitle: `${threadTitle} · ${who}`,
+          glyph: 'message',
+          hint: '↵ jump',
+          matches: computeMatches(snippet, trimmed),
+          onActivate: () => handlers.navigate(`/chat/${row.thread_id}?highlight=${encodeURIComponent(row.id)}`),
+        },
+      });
+    }
+  }
+
+  if (!groupRes.error && Array.isArray(groupRes.data)) {
+    for (const row of groupRes.data as Array<{ id: string; room_id: string; role: string; content: string; created_at: string }>) {
+      if (!row?.id || !row?.room_id || !row?.content) continue;
+      const snippet = buildSnippetAroundMatch(row.content, trimmed);
+      const roomTitle = roomsById.get(row.room_id) || 'Group room';
+      combined.push({
+        createdAt: Date.parse(row.created_at) || 0,
+        item: {
+          id: `msg-group-${row.id}`,
+          scope: 'messages',
+          title: snippet,
+          subtitle: `Group · ${roomTitle}`,
+          glyph: 'group',
+          hint: '↵ jump',
+          matches: computeMatches(snippet, trimmed),
+          onActivate: () => handlers.navigate(`/groups/${row.room_id}?highlight=${encodeURIComponent(row.id)}`),
+        },
+      });
+    }
+  }
+
+  combined.sort((a, b) => b.createdAt - a.createdAt);
+  return combined.slice(0, 14).map((entry) => entry.item);
+}
+
+export function getScopeCounts(
+  handlers: NavigationHandlers,
+  liveMessageCount = 0,
+): Record<Scope, number> {
   const all = buildResults('', 'all', handlers);
   return {
-    all: all.length,
+    all: all.length + liveMessageCount,
     threads: all.filter((r) => r.scope === 'threads').length,
+    messages: liveMessageCount,
     memory: all.filter((r) => r.scope === 'memory').length,
     files: 0,
     settings: all.filter((r) => r.scope === 'settings').length,

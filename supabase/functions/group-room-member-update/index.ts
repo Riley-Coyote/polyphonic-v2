@@ -176,6 +176,24 @@ Deno.serve(async (req) => {
       return jsonResponse({ member }, corsHeaders);
     }
 
+    if (action === "rename_room") {
+      await requireRoomManager(ctx.admin, roomId, ctx.userId);
+      const nextTitle = requireString(body.title, "title").slice(0, 80);
+      const nextDescription = typeof body.description === "string"
+        ? (body.description.trim().slice(0, 240) || null)
+        : undefined;
+      const updatePayload: Record<string, unknown> = { title: nextTitle };
+      if (nextDescription !== undefined) updatePayload.description = nextDescription;
+      const { data: room, error } = await ctx.admin
+        .from("group_rooms")
+        .update(updatePayload)
+        .eq("id", roomId)
+        .select("*")
+        .single();
+      if (error) throw error;
+      return jsonResponse({ room }, corsHeaders);
+    }
+
     throw new ValidationError("Unsupported member action.");
   })(req);
 });

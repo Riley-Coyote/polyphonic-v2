@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { arrivalRef, useMessageArrivals } from '@/hooks/useMessageArrival';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchBillingSummary } from '@/lib/billingAccount';
 import { useThreadStore } from '@/stores/threadStore';
@@ -57,6 +57,15 @@ import AttachmentSourceControl from '@/components/attachments/AttachmentSourceCo
 import CouncilPanel from '@/components/messages/CouncilPanel';
 import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components/messages/MediaGeneratingCard';
 import MessageItem from '@/components/messages/MessageItem';
+import { ComposerReplyStrip } from '@/components/messages/QuotedReplyBanner';
+import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
+import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
+import {
+  buildReplyPromptPrefix,
+  scrollToAndHighlightMessage,
+  type QuotedReplyRef,
+} from '@/lib/quotedReplies';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard, { type WelcomeBackData } from '@/components/chat/WelcomeBackCard';
 import { AtSign, Camera, Columns2, Eye, FileUp, ImagePlus, PanelRight, Plus, Sparkles, Waypoints } from 'lucide-react';
@@ -651,10 +660,12 @@ type SendMessageOptions = {
   queuedMentions?: ResolvedInlineChatMention[];
   connectedUserMessageId?: string;
   onConnectedRecovery?: () => void;
+  replyTo?: QuotedReplyRef | null;
 };
 
 export default function ChatView() {
   const { threadId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
@@ -732,8 +743,10 @@ export default function ChatView() {
   const threads = useThreadStore((s) => s.threads);
   const loadMessages = useThreadStore((s) => s.loadMessages);
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
+  const syncLatestMessages = useThreadStore((s) => s.syncLatestMessages);
   const hasOlderMessages = useThreadStore((s) => s.hasOlderMessages);
   const loadingOlderMessages = useThreadStore((s) => s.loadingOlderMessages);
+  const realtimeDegraded = useThreadStore((s) => s.realtimeDegraded);
   const subscribeMessages = useThreadStore((s) => s.subscribeMessages);
   const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const createThread = useThreadStore((s) => s.createThread);
@@ -825,6 +838,12 @@ export default function ChatView() {
   const [forgeErrorById, setForgeErrorById] = useState<Record<string, string | null>>({});
   const [landingAutosend] = useState(() => consumeLandingAutosendFlag());
   const [focused, setFocused] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
+  const replyTargetRef = useRef<QuotedReplyRef | null>(null);
+  replyTargetRef.current = replyTarget;
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
   const [firstTurnHandoff, setFirstTurnHandoff] = useState<FirstTurnHandoff | null>(null);
   const [composerSending, setComposerSending] = useState(false);
   const [liveCallOpen, setLiveCallOpen] = useState(false);
@@ -2344,6 +2363,10 @@ export default function ChatView() {
     const sentTokens = isDesktopShell && isComposerTextSend && attachedTokens.length > 0
       ? attachedTokens
       : [];
+    const quotedReplyForSend =
+      options?.replyTo !== undefined
+        ? options.replyTo
+        : (isComposerTextSend && !options?.existingUserMessageId ? replyTargetRef.current : null);
     const baseMessageText = rawTrimmed || 'Attached files.';
     const messageText = sentTokens.length > 0
       ? buildPromptWithTokens(baseMessageText, sentTokens)
@@ -2447,6 +2470,7 @@ export default function ChatView() {
       setInput('');
       setComposerCaret(0);
       setAttachedTokens([]);
+      setReplyTarget(null);
       setPaletteDismissedAt(null);
       clearAttachments();
       uploadBatchIdRef.current = crypto.randomUUID();
@@ -2484,6 +2508,7 @@ export default function ChatView() {
       setInput('');
       setComposerCaret(0);
       setAttachedTokens([]);
+      setReplyTarget(null);
       setPaletteDismissedAt(null);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
       if (!isMobile && useShellVersionStore.getState().version === 'desktop') {
@@ -2507,6 +2532,7 @@ export default function ChatView() {
           client_turn_id: clientTurnId,
           idempotency_key: `chat:${optimisticThreadId}:${clientTurnId}`,
           access_tier: accessTier,
+          ...(quotedReplyForSend ? { reply_to: quotedReplyForSend } : {}),
           ...(connectedChatActive ? { provider_connection_id: currentThread!.provider_connection_id } : {}),
         },
       } as any);
@@ -2635,6 +2661,7 @@ export default function ChatView() {
             client_turn_id: clientTurnId,
             idempotency_key: `chat:${tid}:${clientTurnId}`,
             access_tier: accessTier,
+            ...(quotedReplyForSend ? { reply_to: quotedReplyForSend } : {}),
             ...(connectedChatActive ? { provider_connection_id: currentThread!.provider_connection_id } : {}),
           },
         } as any);
@@ -2729,10 +2756,13 @@ export default function ChatView() {
       const { supabase } = await import('@/integrations/supabase/client');
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const session = (await supabase.auth.getSession()).data.session;
-      const edgeMessageText =
+      const edgeMessageTextRaw =
         !connectedChatActive && requestAgentId === 'luca' && requestRuntimeMode === 'agent' && looksLikeSimulationTurnRequest(messageText)
           ? withClientSimulationTurnDirective(messageText)
           : messageText;
+      const edgeMessageText = quotedReplyForSend
+        ? `${buildReplyPromptPrefix(quotedReplyForSend)}${edgeMessageTextRaw}`
+        : edgeMessageTextRaw;
       const resp = await fetch(`${supabaseUrl}/functions/v1/${connectedChatActive ? 'provider-chat' : 'chat-multi'}`, {
         method: 'POST',
         headers: {
@@ -3401,9 +3431,118 @@ export default function ChatView() {
 
   useEffect(() => {
     setAttachedTokens([]);
+    setReplyTarget(null);
+    setFindOpen(false);
+    setFindQuery('');
+    setFindIndex(0);
     setPaletteDismissedAt(null);
     setPaletteIndex(0);
   }, [currentThreadId, threadId]);
+
+  const network = useNetworkStatus({
+    realtimeDegraded,
+    onReconnect: () => {
+      if (currentThreadId) void syncLatestMessages(currentThreadId);
+    },
+  });
+
+  const findMatchIds = useMemo(() => {
+    const q = findQuery.trim().toLowerCase();
+    if (!findOpen || !q) return [];
+    const ids: string[] = [];
+    for (const m of messages) {
+      if (m.content && m.content.toLowerCase().includes(q)) {
+        ids.push(m.id);
+      }
+    }
+    return ids;
+  }, [findOpen, findQuery, messages]);
+
+  const safeFindIndex = findMatchIds.length > 0 ? Math.min(findIndex, findMatchIds.length - 1) : 0;
+  const activeFindMessageId = findOpen && findMatchIds.length > 0 ? findMatchIds[safeFindIndex] : null;
+
+  useEffect(() => {
+    setFindIndex(0);
+  }, [findQuery]);
+
+  useEffect(() => {
+    if (!activeFindMessageId) return;
+    scrollToAndHighlightMessage(scrollRef.current, activeFindMessageId);
+  }, [activeFindMessageId]);
+
+  // ⌘F / Ctrl+F opens in-conversation Find while viewing a thread.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && currentThreadId && messages.length > 0) {
+        e.preventDefault();
+        setFindOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentThreadId, messages.length]);
+
+  // Deep-link jump from global search (`?highlight=<messageId>`).
+  const highlightParam = searchParams.get('highlight');
+  useEffect(() => {
+    if (!highlightParam || messages.length === 0) return;
+    if (!messages.some((m) => m.id === highlightParam)) return;
+    const raf = requestAnimationFrame(() => {
+      const ok = scrollToAndHighlightMessage(scrollRef.current, highlightParam);
+      if (ok) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('highlight');
+        setSearchParams(next, { replace: true });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [highlightParam, messages, searchParams, setSearchParams]);
+
+  const handleReplyMessage = useCallback((ref: QuotedReplyRef) => {
+    setReplyTarget(ref);
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+  }, []);
+
+  const handleJumpToMessage = useCallback((messageId: string) => {
+    scrollToAndHighlightMessage(scrollRef.current, messageId);
+  }, []);
+
+  const handleRegenerateMessage = useCallback((assistantMessageId: string) => {
+    const list = useThreadStore.getState().messages;
+    const idx = list.findIndex((m) => m.id === assistantMessageId);
+    if (idx <= 0) return;
+    const targetMsg = list[idx];
+    const prevUser = [...list.slice(0, idx)].reverse().find((m) => m.role === 'user');
+    if (!prevUser) return;
+    const md = (targetMsg.metadata && typeof targetMsg.metadata === 'object'
+      ? targetMsg.metadata
+      : {}) as Record<string, unknown>;
+    const rawTarget = md.retry_target && typeof md.retry_target === 'object'
+      ? (md.retry_target as Record<string, unknown>)
+      : null;
+    const retryTarget: ChatRetryTarget | undefined = rawTarget &&
+      (rawTarget.runtimeMode === 'classic' || rawTarget.runtimeMode === 'agent') &&
+      typeof rawTarget.modelId === 'string' &&
+      typeof rawTarget.agentId === 'string' &&
+      typeof rawTarget.targetLabel === 'string'
+      ? {
+          runtimeMode: rawTarget.runtimeMode,
+          modelId: rawTarget.modelId,
+          agentId: rawTarget.agentId,
+          targetLabel: rawTarget.targetLabel,
+          reasoningEffort: normalizeChatModelReasoningEffort(
+            rawTarget.modelId,
+            typeof rawTarget.reasoningEffort === 'string' ? rawTarget.reasoningEffort : null,
+          ),
+        }
+      : undefined;
+    void sendMessageRef.current?.({
+      text: prevUser.content,
+      attachments: (prevUser.attachments || []) as PersistedAttachment[],
+      existingUserMessageId: prevUser.id,
+      target: retryTarget,
+    });
+  }, []);
 
   useEffect(() => {
     if (alcoveOpen) return;
@@ -3815,6 +3954,11 @@ export default function ChatView() {
         }
         sendMessage();
       }
+      return;
+    }
+    if (e.key === 'Escape' && replyTarget) {
+      e.preventDefault();
+      setReplyTarget(null);
       return;
     }
     if (e.key === 'Escape' && alcoveOpen) {
@@ -4655,6 +4799,22 @@ export default function ChatView() {
       onDrop={handleDrop}
     >
       <CanvasPane />
+      <ConnectionBanner isOnline={network.isOnline} reconnecting={network.reconnecting} />
+      <ConversationFindBar
+        open={findOpen}
+        query={findQuery}
+        matchCount={findMatchIds.length}
+        activeIndex={safeFindIndex}
+        placeholder="Find in chat…"
+        onQueryChange={setFindQuery}
+        onPrev={() => setFindIndex((i) => (findMatchIds.length ? (i - 1 + findMatchIds.length) % findMatchIds.length : 0))}
+        onNext={() => setFindIndex((i) => (findMatchIds.length ? (i + 1) % findMatchIds.length : 0))}
+        onClose={() => {
+          setFindOpen(false);
+          setFindQuery('');
+          textareaRef.current?.focus({ preventScroll: true });
+        }}
+      />
       {showDesktopThreadChrome ? (
         <>
           <div className="luca-top-edge" aria-hidden="true">
@@ -5020,6 +5180,7 @@ export default function ChatView() {
             // subscribes to its own row in the store. The parent's per-token
             // streamingContent updates do not re-render existing items.
             const next = messages[i + 1];
+            const hasPrevUser = msg.role === 'assistant' && messages.slice(0, i).some((m) => m.role === 'user');
             return (
               <MessageItem
                 key={msg.id}
@@ -5030,6 +5191,11 @@ export default function ChatView() {
                 inkAnswered={msg.role === 'assistant' ? threadInk.answered.has(msg.id) : undefined}
                 inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
                 onRetryFailed={handleRetryFailedMessage}
+                onReply={handleReplyMessage}
+                onJumpToMessage={handleJumpToMessage}
+                onRegenerate={handleRegenerateMessage}
+                canRegenerate={hasPrevUser && !isStreaming && !connectedChatActive}
+                findActive={activeFindMessageId === msg.id}
               />
             );
                 })}
@@ -5295,6 +5461,9 @@ export default function ChatView() {
           wellOpen={alcoveOpen}
           above={(
             <>
+              {!alcoveOpen && replyTarget && (
+                <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
+              )}
               {!alcoveOpen && renderModelKeyNotice()}
               {!alcoveOpen && renderPendingAttachments()}
             </>

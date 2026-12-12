@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, Check, Copy, RotateCcw, SmilePlus } from 'lucide-react';
+import { Activity, AlertCircle, Check, Copy, CornerUpLeft, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -34,6 +34,12 @@ import {
   TapbackQuickTrigger,
   useTapbackGestures,
 } from '@/components/messages/TapbackControls';
+import { MessageReplyQuote } from '@/components/messages/QuotedReplyBanner';
+import {
+  makeReplyExcerpt,
+  readReplyMetadata,
+  type QuotedReplyRef,
+} from '@/lib/quotedReplies';
 import {
   canReplayLivingInk,
   inkHeardEqual,
@@ -126,6 +132,16 @@ interface Props {
   arrival?: ArrivalKind | null;
   /** Retry sending a user message whose optimistic delivery failed. */
   onRetryFailed?: (msg: Message) => void;
+  /** Start a quoted reply referencing this message. */
+  onReply?: (ref: QuotedReplyRef) => void;
+  /** Jump to and highlight a quoted original message by id. */
+  onJumpToMessage?: (messageId: string) => void;
+  /** Regenerate this assistant message from its preceding user prompt. */
+  onRegenerate?: (messageId: string) => void;
+  /** Whether Regenerate should be offered on this assistant reply. */
+  canRegenerate?: boolean;
+  /** Highlighted as the active in-chat Find match. */
+  findActive?: boolean;
 }
 
 /**
@@ -139,7 +155,19 @@ interface Props {
  * Special branches (permission_request, agent_error, subagent_report) stay
  * in the parent — they're rare and don't need memoization.
  */
-function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arrival, onRetryFailed }: Props) {
+function MessageItemImpl({
+  messageId,
+  nextCreatedAt,
+  inkHeard,
+  inkAnswered,
+  arrival,
+  onRetryFailed,
+  onReply,
+  onJumpToMessage,
+  onRegenerate,
+  canRegenerate = false,
+  findActive = false,
+}: Props) {
   const msg = useThreadStore((s) => s.messages.find((m) => m.id === messageId));
   const toggleMessageTapback = useThreadStore((s) => s.toggleMessageTapback);
   const selfUserId = useAuthStore((s) => s.user?.id ?? 'local-user');
@@ -343,7 +371,20 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
     typeof msgMeta.send_error === 'string' && msgMeta.send_error.trim()
       ? msgMeta.send_error.trim()
       : null;
+  const quotedReply = readReplyMetadata(msgMeta);
   const hasCornerTapback = isDesktopShell && isUserMsg && tapbackSummaries.length > 0;
+  const replyAuthorLabel = isUserMsg ? 'You' : assistantLabel;
+
+  const triggerReply = () => {
+    if (!onReply) return;
+    onReply({
+      id: msg.id,
+      author: replyAuthorLabel,
+      excerpt: makeReplyExcerpt(plainExpressionText(msg.content), {
+        attachmentCount: Array.isArray(msg.attachments) ? msg.attachments.length : 0,
+      }),
+    });
+  };
 
   return (
     <div
@@ -353,12 +394,24 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
       data-has-tapback={hasCornerTapback ? 'true' : undefined}
       data-tapback-open={tapbackOpen ? 'true' : undefined}
       data-send-failed={isSendFailed ? 'true' : undefined}
+      data-find-active={findActive ? 'true' : undefined}
       ref={arrivalRef(arrival)}
     >
       {!omitDesktopAssistantHead ? (
         <div className="msg-sidehead">
           {isDesktopShell && isUserMsg ? (
             <>
+              {onReply ? (
+                <button
+                  type="button"
+                  className="poly-user-action-btn"
+                  onClick={triggerReply}
+                  title="Reply to message"
+                  aria-label="Reply to message"
+                >
+                  <CornerUpLeft size={13} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="poly-user-action-btn"
@@ -430,6 +483,14 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
         {msg.thinking_content && showThinking && !isMultiModelThinking(msg.thinking_content) && (
           <ThinkingBlockComplete content={msg.thinking_content} />
         )}
+
+        {quotedReply ? (
+          <MessageReplyQuote
+            reply={quotedReply}
+            align={isUserMsg ? 'right' : 'left'}
+            onJump={onJumpToMessage}
+          />
+        ) : null}
 
         <RichBody
           source={msg.content}
@@ -637,6 +698,18 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
                 <span>React</span>
               </button>
             ) : null}
+            {onReply ? (
+              <button
+                type="button"
+                className="msg-trace-button"
+                onClick={triggerReply}
+                title="Reply to this message"
+                aria-label="Reply to this message"
+              >
+                <CornerUpLeft size={12} strokeWidth={1.7} aria-hidden="true" />
+                <span>Reply</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="msg-trace-button"
@@ -654,6 +727,18 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
               </span>
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
+            {canRegenerate && onRegenerate ? (
+              <button
+                type="button"
+                className="msg-trace-button"
+                onClick={() => onRegenerate(msg.id)}
+                title="Regenerate response"
+                aria-label="Regenerate response"
+              >
+                <RotateCw size={12} strokeWidth={1.7} aria-hidden="true" />
+                <span>Regenerate</span>
+              </button>
+            ) : null}
             {replayable ? (
               <button
                 type="button"
@@ -730,6 +815,11 @@ const MessageItem = React.memo(
     prev.isLast === next.isLast &&
     prev.inkAnswered === next.inkAnswered &&
     prev.onRetryFailed === next.onRetryFailed &&
+    prev.onReply === next.onReply &&
+    prev.onJumpToMessage === next.onJumpToMessage &&
+    prev.onRegenerate === next.onRegenerate &&
+    prev.canRegenerate === next.canRegenerate &&
+    prev.findActive === next.findActive &&
     inkHeardEqual(prev.inkHeard ?? undefined, next.inkHeard ?? undefined),
 );
 export default MessageItem;

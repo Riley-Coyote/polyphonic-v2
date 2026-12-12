@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 
-export type Scope = 'all' | 'threads' | 'memory' | 'files' | 'settings';
+export type Scope = 'all' | 'threads' | 'messages' | 'memory' | 'files' | 'settings';
 
 export type Glyph =
   | 'thread'
+  | 'message'
+  | 'group'
   | 'memory'
   | 'file'
   | 'setting'
