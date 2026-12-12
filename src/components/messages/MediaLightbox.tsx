@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { sanitizeSvg } from '@/lib/sanitizeSvg';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import VideoPlayer from './VideoPlayer';
 
 export interface MediaLightboxItem {
@@ -332,8 +333,16 @@ function DesktopMediaLightbox({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const wasOpenRef = useRef(false);
-  const prevFocusRef = useRef<HTMLElement | null>(null);
   const dragOriginRef = useRef<{ pointerId: number; x: number; y: number; panX: number; panY: number } | null>(null);
+
+  // Trap Tab / Shift+Tab cleanly inside the fullscreen lightbox and restore focus on close.
+  useDialogFocus({
+    active: open,
+    containerRef: dialogRef,
+    initialFocusRef: dialogRef,
+    trapFocus: true,
+    restoreFocus: true,
+  });
   const didDragRef = useRef(false);
   const touchOriginRef = useRef<{ x: number; y: number; count: number } | null>(null);
   const linkTimerRef = useRef<number | null>(null);
@@ -356,7 +365,6 @@ function DesktopMediaLightbox({
     const opening = open && !wasOpenRef.current;
     wasOpenRef.current = open;
     if (opening) {
-      prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setActiveIndex(safeInitial);
       setZoom(1);
       setPan({ x: 0, y: 0 });
@@ -366,9 +374,6 @@ function DesktopMediaLightbox({
       setPrompt('');
       setCopiedLink(false);
       setCopiedPrompt(false);
-      requestAnimationFrame(() => {
-        dialogRef.current?.focus({ preventScroll: true });
-      });
     }
   }, [open, safeInitial, initialInfoOpen, initialEditOpen, isItemEditable, list]);
 
@@ -378,8 +383,6 @@ function DesktopMediaLightbox({
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
-      prevFocusRef.current?.focus?.({ preventScroll: true });
-      prevFocusRef.current = null;
     };
   }, [open]);
 

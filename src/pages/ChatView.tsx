@@ -57,14 +57,16 @@ import AttachmentSourceControl from '@/components/attachments/AttachmentSourceCo
 import CouncilPanel from '@/components/messages/CouncilPanel';
 import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components/messages/MediaGeneratingCard';
 import MessageItem from '@/components/messages/MessageItem';
-import { ComposerReplyStrip } from '@/components/messages/QuotedReplyBanner';
+import { ComposerEditStrip, ComposerReplyStrip } from '@/components/messages/QuotedReplyBanner';
 import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
 import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
 import {
   buildReplyPromptPrefix,
+  makeReplyExcerpt,
   scrollToAndHighlightMessage,
   type QuotedReplyRef,
 } from '@/lib/quotedReplies';
+import { chatScrollKey, readConversationScroll, saveConversationScroll } from '@/lib/scrollMemory';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import PermissionInline from '@/components/permissions/PermissionInline';
 import WelcomeBackCard, { type WelcomeBackData } from '@/components/chat/WelcomeBackCard';
@@ -752,6 +754,7 @@ export default function ChatView() {
   const createThread = useThreadStore((s) => s.createThread);
   const addMessage = useThreadStore((s) => s.addMessage);
   const patchMessage = useThreadStore((s) => s.patchMessage);
+  const editMessage = useThreadStore((s) => s.editMessage);
   const removeMessage = useThreadStore((s) => s.removeMessage);
   const setStreaming = useThreadStore((s) => s.setStreaming);
   const setStreamingContent = useThreadStore((s) => s.setStreamingContent);
@@ -841,6 +844,8 @@ export default function ChatView() {
   const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
   const replyTargetRef = useRef<QuotedReplyRef | null>(null);
   replyTargetRef.current = replyTarget;
+  const [editingMessage, setEditingMessage] = useState<{ id: string; original: string } | null>(null);
+  const scrollRestoredThreadRef = useRef<string | null>(null);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -1350,16 +1355,62 @@ export default function ChatView() {
     const el = scrollRef.current;
     if (!el) return;
     const pinThreshold = 96;
+    let trailingTimer: number | null = null;
+    const flushScroll = () => {
+      if (!currentThreadId || messages.length === 0) return;
+      if (scrollRestoredThreadRef.current !== currentThreadId) return;
+      if (el.scrollHeight <= el.clientHeight) return;
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      saveConversationScroll(chatScrollKey(currentThreadId), { top: el.scrollTop, atBottom: distance < pinThreshold });
+    };
     const onScroll = () => {
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
       const pinned = distance < pinThreshold;
       userPinnedRef.current = pinned;
       if (pinned) setUnseenWhileScrolled(0);
       setShowScrollDown(!pinned && (isStreaming || messages.length > 0));
+      const now = Date.now();
+      if (now - lastScrollAtRef.current >= 160) {
+        lastScrollAtRef.current = now;
+        flushScroll();
+      }
+      if (trailingTimer !== null) window.clearTimeout(trailingTimer);
+      trailingTimer = window.setTimeout(() => {
+        trailingTimer = null;
+        lastScrollAtRef.current = Date.now();
+        flushScroll();
+      }, 140);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, [isStreaming, messages.length]);
+    window.addEventListener('pagehide', flushScroll);
+    return () => {
+      if (trailingTimer !== null) window.clearTimeout(trailingTimer);
+      flushScroll();
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', flushScroll);
+    };
+  }, [currentThreadId, isStreaming, messages.length]);
+
+  // Restore saved mid-thread scroll position when returning to a conversation.
+  useEffect(() => {
+    if (!currentThreadId || messages.length === 0) return;
+    const hasCurrentMessages = messages.some((m) => !m.thread_id || m.thread_id === currentThreadId);
+    if (!hasCurrentMessages) return;
+    if (scrollRestoredThreadRef.current === currentThreadId) return;
+    scrollRestoredThreadRef.current = currentThreadId;
+    if (searchParams.get('highlight')) return;
+    const saved = readConversationScroll(chatScrollKey(currentThreadId));
+    if (!saved || saved.atBottom || saved.top <= 0) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    userPinnedRef.current = false;
+    setShowScrollDown(true);
+    el.scrollTop = saved.top;
+    requestAnimationFrame(() => {
+      const node = scrollRef.current;
+      if (node && !userPinnedRef.current) node.scrollTop = saved.top;
+    });
+  }, [currentThreadId, messages, searchParams]);
 
   const scrollRafRef = useRef(0);
   // Set after each commit by the arrival check further down (layout effects run first).
@@ -1579,6 +1630,7 @@ export default function ChatView() {
       // inside a conversation. Dropping the current thread clears `messages`
       // in the store and the empty state renders.
       clearHighlightCache();
+      scrollRestoredThreadRef.current = null;
       userPinnedRef.current = true;
       setShowScrollDown(false);
       setUnseenWhileScrolled(0);
@@ -3432,6 +3484,7 @@ export default function ChatView() {
   useEffect(() => {
     setAttachedTokens([]);
     setReplyTarget(null);
+    setEditingMessage(null);
     setFindOpen(false);
     setFindQuery('');
     setFindIndex(0);
@@ -3499,9 +3552,55 @@ export default function ChatView() {
   }, [highlightParam, messages, searchParams, setSearchParams]);
 
   const handleReplyMessage = useCallback((ref: QuotedReplyRef) => {
+    setEditingMessage(null);
     setReplyTarget(ref);
     requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
   }, []);
+
+  const handleStartEditMessage = useCallback((targetMsg: Message) => {
+    if (targetMsg.role !== 'user') return;
+    setReplyTarget(null);
+    setEditingMessage({ id: targetMsg.id, original: targetMsg.content });
+    setInput(targetMsg.content);
+    setComposerCaret(targetMsg.content.length);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(targetMsg.content.length, targetMsg.content.length);
+        handleTextareaInput();
+      }
+    });
+  }, []);
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingMessage(null);
+    const restored = readConversationDraft(draftKeyRef.current);
+    setInput(restored);
+    setComposerCaret(restored.length);
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto';
+        textareaRef.current.focus({ preventScroll: true });
+      }
+    });
+  }, []);
+
+  const handleCommitEdit = useCallback(async () => {
+    if (!editingMessage || !user?.id) return;
+    const trimmed = input.trim();
+    if (!trimmed) {
+      handleCancelEdit();
+      return;
+    }
+    const targetId = editingMessage.id;
+    setEditingMessage(null);
+    setInput(readConversationDraft(draftKeyRef.current));
+    if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    if (trimmed !== editingMessage.original.trim()) {
+      await editMessage(targetId, trimmed, user.id);
+    }
+  }, [editMessage, editingMessage, handleCancelEdit, input, user?.id]);
 
   const handleJumpToMessage = useCallback((messageId: string) => {
     scrollToAndHighlightMessage(scrollRef.current, messageId);
@@ -3545,7 +3644,7 @@ export default function ChatView() {
   }, []);
 
   useEffect(() => {
-    if (alcoveOpen) return;
+    if (alcoveOpen || editingMessage) return;
     if (draftKeyRef.current !== activeDraftKey) {
       draftKeyRef.current = activeDraftKey;
       const restored = readConversationDraft(activeDraftKey);
@@ -3561,7 +3660,7 @@ export default function ChatView() {
     }
     if (landingAutosend && !threadId) return;
     writeConversationDraft(activeDraftKey, input);
-  }, [activeDraftKey, alcoveOpen, input, landingAutosend, threadId]);
+  }, [activeDraftKey, alcoveOpen, editingMessage, input, landingAutosend, threadId]);
 
   const handleRetryFailedMessage = useCallback(
     (failedMsg: Message) => {
@@ -3936,11 +4035,33 @@ export default function ChatView() {
         return;
       }
     }
+    if (
+      e.key === 'ArrowUp'
+      && !e.shiftKey
+      && !e.metaKey
+      && !e.ctrlKey
+      && !e.altKey
+      && !alcoveOpen
+      && !editingMessage
+      && !input.trim()
+      && !isStreaming
+    ) {
+      const lastOwn = [...messages].reverse().find((m) => m.role === 'user' && m.content.trim().length > 0);
+      if (lastOwn) {
+        e.preventDefault();
+        handleStartEditMessage(lastOwn);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
       e.preventDefault();
       // Stop dictation cleanly when the message goes out so the next
       // recognition session starts fresh.
       if (dictationListening) stopDictation();
+      if (editingMessage) {
+        void handleCommitEdit();
+        return;
+      }
       if (alcoveOpen) sendGuardianMessage();
       else {
         if (
@@ -3954,6 +4075,11 @@ export default function ChatView() {
         }
         sendMessage();
       }
+      return;
+    }
+    if (e.key === 'Escape' && editingMessage) {
+      e.preventDefault();
+      handleCancelEdit();
       return;
     }
     if (e.key === 'Escape' && replyTarget) {
@@ -4346,6 +4472,10 @@ export default function ChatView() {
 
   const handleComposerSend = () => {
     if (dictationListening) stopDictation();
+    if (editingMessage) {
+      void handleCommitEdit();
+      return;
+    }
     if (alcoveOpen) {
       void sendGuardianMessage();
     } else {
@@ -5192,6 +5322,7 @@ export default function ChatView() {
                 inkHeard={msg.role === 'user' ? threadInk.heard.get(msg.id) : undefined}
                 onRetryFailed={handleRetryFailedMessage}
                 onReply={handleReplyMessage}
+                onEdit={msg.role === 'user' && !isStreaming ? handleStartEditMessage : undefined}
                 onJumpToMessage={handleJumpToMessage}
                 onRegenerate={handleRegenerateMessage}
                 canRegenerate={hasPrevUser && !isStreaming && !connectedChatActive}
@@ -5461,7 +5592,13 @@ export default function ChatView() {
           wellOpen={alcoveOpen}
           above={(
             <>
-              {!alcoveOpen && replyTarget && (
+              {!alcoveOpen && editingMessage && (
+                <ComposerEditStrip
+                  excerpt={makeReplyExcerpt(editingMessage.original)}
+                  onCancel={handleCancelEdit}
+                />
+              )}
+              {!alcoveOpen && !editingMessage && replyTarget && (
                 <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
               )}
               {!alcoveOpen && renderModelKeyNotice()}

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
+import InlineMath from './InlineMath';
+import InlineMermaid from './InlineMermaid';
+import { remarkInlineMath } from '@/lib/remarkMathInline';
 import MediaLightbox from '@/components/messages/MediaLightbox';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { isPromotableFence } from '@/lib/streamingArtifacts';
@@ -196,10 +199,13 @@ function RichBody({
   const effectAttribute =
     streamWordSpans !== undefined ? streamEffectAttribute : ownStreamState.effectAttribute;
 
-  const remarkPlugins = React.useMemo(
-    () => [remarkGfm, [remarkExpressionColors, { living: livingInk }]],
-    [livingInk],
-  ) as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
+  const mightHaveMath = text.includes('$');
+  const remarkPlugins = React.useMemo(() => {
+    const list: unknown[] = [remarkGfm];
+    if (mightHaveMath) list.push(remarkInlineMath);
+    list.push([remarkExpressionColors, { living: livingInk }]);
+    return list as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
+  }, [livingInk, mightHaveMath]);
 
   const rehypePlugins = React.useMemo(() => {
     const plugins: unknown[] = [];
@@ -278,6 +284,12 @@ function RichBody({
             className?: string;
             children?: React.ReactNode;
           }) {
+            if (codeClass === 'language-math-block') {
+              return <InlineMath source={String(children).replace(/\n$/, '')} display />;
+            }
+            if (codeClass === 'language-math-inline') {
+              return <InlineMath source={String(children)} display={false} />;
+            }
             const lang = /language-(\w+)/.exec(codeClass ?? '')?.[1] ?? null;
             const raw = String(children);
             const isInline = inline ?? (!codeClass && !raw.includes('\n'));
@@ -288,6 +300,9 @@ function RichBody({
             const myIndex = blockCounterRef.current++;
             if (suppressArtifactFences && isPromotableFence(lang || '', codeText)) return null;
             const isOpenStreamingBlock = streaming && openBlockIndex !== null && myIndex === openBlockIndex;
+            if (lang === 'mermaid' && !isOpenStreamingBlock) {
+              return <InlineMermaid source={codeText} />;
+            }
             return <CodeBlock lang={lang} source={codeText} streaming={isOpenStreamingBlock} />;
           },
           img({ src, alt }) {

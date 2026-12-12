@@ -194,6 +194,39 @@ Deno.serve(async (req) => {
       return jsonResponse({ room }, corsHeaders);
     }
 
+    if (action === "edit_message") {
+      const messageId = requireString(body.message_id, "message_id");
+      const nextContent = requireString(body.content, "content").slice(0, 16000);
+      const { data: existing, error: fetchError } = await ctx.admin
+        .from("group_messages")
+        .select("*")
+        .eq("room_id", roomId)
+        .eq("id", messageId)
+        .maybeSingle();
+      if (fetchError) throw fetchError;
+      if (!existing || existing.state !== "visible") {
+        throw new ValidationError("Message was not found.");
+      }
+      if (existing.sender_user_id !== ctx.userId || existing.role !== "user") {
+        throw new ForbiddenError("You can only edit your own messages.");
+      }
+      const editedAt = new Date().toISOString();
+      const { data: message, error: updateError } = await ctx.admin
+        .from("group_messages")
+        .update({
+          content: nextContent,
+          metadata: {
+            ...(existing.metadata ?? {}),
+            edited_at: editedAt,
+          },
+        })
+        .eq("id", messageId)
+        .select("*")
+        .single();
+      if (updateError) throw updateError;
+      return jsonResponse({ message }, corsHeaders);
+    }
+
     throw new ValidationError("Unsupported member action.");
   })(req);
 });

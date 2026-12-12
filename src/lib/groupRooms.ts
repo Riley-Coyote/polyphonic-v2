@@ -225,6 +225,64 @@ export function calculateRoomUnreadCount(
   return visible.filter((message) => new Date(message.created_at).getTime() > lastReadMs).length;
 }
 
+export interface RoomUnreadSummary {
+  unreadCount: number;
+  muted: boolean;
+  hasUnreadMention: boolean;
+}
+
+export function memberMentionKeys(member: GroupRoomMember | null | undefined): Set<string> {
+  const keys = new Set<string>();
+  if (!member) return keys;
+  const handle = member.display_snapshot?.handle?.trim();
+  if (handle) {
+    const k = normalizeGroupMentionKey(handle);
+    if (k) keys.add(k);
+  }
+  const name = member.display_snapshot?.display_name?.trim();
+  if (name) {
+    const k = normalizeGroupMentionKey(name);
+    if (k) keys.add(k);
+    const firstWord = name.split(/\s+/)[0];
+    if (firstWord && firstWord.length >= 2) {
+      const fk = normalizeGroupMentionKey(firstWord);
+      if (fk) keys.add(fk);
+    }
+  }
+  return keys;
+}
+
+export function calculateRoomUnreadSummary(
+  member: GroupRoomMember | null | undefined,
+  messages: GroupMessage[],
+): RoomUnreadSummary {
+  if (!member || member.state !== 'active') {
+    return { unreadCount: 0, muted: false, hasUnreadMention: false };
+  }
+  const visible = messages.filter(
+    (message) => message.state === 'visible' && message.role !== 'system' && canGroupMemberSeeMessage(member, message),
+  );
+  const lastRead = member.last_read_message_id
+    ? visible.find((message) => message.id === member.last_read_message_id)
+    : null;
+  const lastReadMs = lastRead ? new Date(lastRead.created_at).getTime() : 0;
+  const unreadFromOthers = visible.filter((message) => {
+    if (message.sender_user_id === member.user_id) return false;
+    if (!lastRead) return !member.last_read_message_id;
+    return new Date(message.created_at).getTime() > lastReadMs;
+  });
+  const selfKeys = memberMentionKeys(member);
+  const hasUnreadMention = selfKeys.size > 0 && unreadFromOthers.some((message) => {
+    const mentioned = extractGroupMentionKeys(message.content || '');
+    return mentioned.some((k) => k === 'everyone' || selfKeys.has(k));
+  });
+  return {
+    unreadCount: unreadFromOthers.length,
+    muted: Boolean(member.muted),
+    hasUnreadMention,
+  };
+}
+
 export function isQueuedGroupAgentJob(job: GroupAgentJob): boolean {
   return job.status === 'queued';
 }

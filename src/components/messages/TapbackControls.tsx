@@ -143,6 +143,8 @@ export function TapbackPicker({
   onClose: () => void;
 }) {
   const pickerRef = useRef<HTMLDivElement | null>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
   const [side, setSide] = useState<'top' | 'bottom'>('top');
 
   useLayoutEffect(() => {
@@ -165,6 +167,14 @@ export function TapbackPicker({
   useEffect(() => {
     if (!open) return;
 
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const initialIdx = selectedKind
+      ? Math.max(0, TAPBACK_DEFINITIONS.findIndex((d) => d.kind === selectedKind))
+      : 0;
+    const focusRaf = window.requestAnimationFrame(() => {
+      optionRefs.current[initialIdx]?.focus({ preventScroll: true });
+    });
+
     const handlePointerDown = (event: PointerEvent) => {
       const node = pickerRef.current;
       if (node && !node.contains(event.target as Node)) {
@@ -176,18 +186,26 @@ export function TapbackPicker({
         event.preventDefault();
         event.stopPropagation();
         onClose();
+        prevFocusRef.current?.focus?.({ preventScroll: true });
       }
     };
 
     document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('keydown', handleKeyDown, true);
     return () => {
+      window.cancelAnimationFrame(focusRaf);
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
     };
-  }, [open, onClose]);
+  }, [open, onClose, selectedKind]);
 
   if (!open) return null;
+
+  const focusOption = (nextIdx: number) => {
+    const count = TAPBACK_DEFINITIONS.length;
+    const normalized = ((nextIdx % count) + count) % count;
+    optionRefs.current[normalized]?.focus({ preventScroll: true });
+  };
 
   return (
     <div
@@ -198,12 +216,31 @@ export function TapbackPicker({
       role="toolbar"
       aria-label="Tapback reactions"
       onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        const currentIdx = optionRefs.current.findIndex((btn) => btn === document.activeElement);
+        if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          focusOption((currentIdx >= 0 ? currentIdx : 0) + 1);
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          focusOption((currentIdx >= 0 ? currentIdx : 0) - 1);
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          focusOption(0);
+        } else if (event.key === 'End') {
+          event.preventDefault();
+          focusOption(TAPBACK_DEFINITIONS.length - 1);
+        }
+      }}
     >
       {TAPBACK_DEFINITIONS.map((def, index) => {
         const active = selectedKind === def.kind;
         return (
           <button
             key={def.kind}
+            ref={(node) => {
+              optionRefs.current[index] = node;
+            }}
             type="button"
             className="poly-tapback-option"
             data-kind={def.kind}
@@ -239,10 +276,51 @@ export function TapbackBadges({
   onToggleKind: (kind: TapbackKind) => void;
   onOpenPicker?: () => void;
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const pressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearPressTimer = useCallback(() => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearPressTimer, [clearPressTimer]);
+
+  useEffect(() => {
+    if (!detailsOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      if (hostRef.current && !hostRef.current.contains(event.target as Node)) {
+        setDetailsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDetailsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [detailsOpen]);
+
   if (!summaries.length) return null;
+
+  const totalReactions = summaries.reduce((acc, s) => acc + s.count, 0);
+  const hasMultipleOrOther = totalReactions > 1 || summaries.some((s) => !s.reactedBySelf);
+  const srSummary = summaries.map((s) => s.tooltip).join('. ');
 
   return (
     <div
+      ref={hostRef}
       className="poly-tapback-badges"
       data-placement={placement}
       data-align={align}
@@ -258,15 +336,50 @@ export function TapbackBadges({
           title={item.tooltip}
           aria-label={item.reactedBySelf ? `${item.tooltip}. Click to remove.` : `${item.tooltip}. Click to react.`}
           aria-pressed={item.reactedBySelf}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setDetailsOpen((v) => !v);
+          }}
+          onPointerDown={(event) => {
+            if (event.pointerType !== 'touch') return;
+            longPressedRef.current = false;
+            clearPressTimer();
+            pressTimerRef.current = window.setTimeout(() => {
+              longPressedRef.current = true;
+              setDetailsOpen(true);
+            }, 360);
+          }}
+          onPointerUp={clearPressTimer}
+          onPointerCancel={clearPressTimer}
           onClick={(event) => {
             event.stopPropagation();
+            if (longPressedRef.current) {
+              longPressedRef.current = false;
+              return;
+            }
             onToggleKind(item.kind);
           }}
         >
-          <TapbackGlyph kind={item.kind} size={placement === 'corner' ? 13 : 13} />
+          <TapbackGlyph kind={item.kind} size={13} />
           {item.count > 1 && <span className="poly-tapback-badge__count">{item.count}</span>}
         </button>
       ))}
+      {hasMultipleOrOther ? (
+        <button
+          type="button"
+          className="poly-tapback-who-btn"
+          aria-label="See who reacted"
+          aria-expanded={detailsOpen}
+          title="Who reacted"
+          onClick={(event) => {
+            event.stopPropagation();
+            setDetailsOpen((v) => !v);
+          }}
+        >
+          ···
+        </button>
+      ) : null}
       {placement === 'inline' && onOpenPicker ? (
         <button
           type="button"
@@ -281,6 +394,43 @@ export function TapbackBadges({
           <SmilePlus size={12} strokeWidth={1.75} aria-hidden="true" />
         </button>
       ) : null}
+      {detailsOpen ? (
+        <div
+          className="poly-tapback-details"
+          data-align={align}
+          role="dialog"
+          aria-label="Who reacted"
+        >
+          <div className="poly-tapback-details__head">Reactions</div>
+          <div className="poly-tapback-details__list">
+            {summaries.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className="poly-tapback-details__row"
+                data-self={item.reactedBySelf ? 'true' : undefined}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleKind(item.kind);
+                }}
+              >
+                <span className="poly-tapback-details__glyph" data-kind={item.kind}>
+                  <TapbackGlyph kind={item.kind} size={14} />
+                </span>
+                <span className="poly-tapback-details__copy">
+                  <span className="poly-tapback-details__actors">{item.actors.join(', ')}</span>
+                  <span className="poly-tapback-details__label">
+                    {item.label}{item.reactedBySelf ? ' · Tap to remove' : ''}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <span className="sr-only" role="status" aria-live="polite">
+        {srSummary}
+      </span>
     </div>
   );
 }

@@ -25,6 +25,7 @@ import {
   Paperclip,
   PanelRightOpen,
   Pause,
+  Pencil,
   Plus,
   Repeat2,
   RotateCcw,
@@ -54,7 +55,7 @@ import {
 import RichBody from '@/components/rich/RichBody';
 import { MediaGalleryGrid } from '@/components/messages/MediaGalleryGrid';
 import type { MediaLightboxItem } from '@/components/messages/MediaLightbox';
-import { ComposerReplyStrip, MessageReplyQuote } from '@/components/messages/QuotedReplyBanner';
+import { ComposerEditStrip, ComposerReplyStrip, MessageReplyQuote } from '@/components/messages/QuotedReplyBanner';
 import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
 import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
 import {
@@ -64,6 +65,7 @@ import {
   scrollToAndHighlightMessage,
   type QuotedReplyRef,
 } from '@/lib/quotedReplies';
+import { groupScrollKey, readConversationScroll, saveConversationScroll } from '@/lib/scrollMemory';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import {
   ComposerTokenPalette,
@@ -296,6 +298,7 @@ export default function GroupsView() {
     setRoundtableEnabled,
     pauseRoundtable,
     toggleTapback,
+    editMessage,
     deleteMessage,
     updateMember,
     createMemoryCandidate,
@@ -337,6 +340,8 @@ export default function GroupsView() {
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingBroadcastRef = useRef(0);
   const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
+  const [editingMessage, setEditingMessage] = useState<{ id: string; original: string } | null>(null);
+  const lastScrollSaveRef = useRef(0);
   const [unreadAnchorId, setUnreadAnchorId] = useState<string | null>(null);
   const unreadAnchorCapturedRoomRef = useRef<string | undefined>(undefined);
   const [findOpen, setFindOpen] = useState(false);
@@ -410,7 +415,9 @@ export default function GroupsView() {
 
   const updateComposerText = useCallback((nextValue: string) => {
     setComposer(nextValue);
-    writeConversationDraft(groupDraftKey(roomId), nextValue);
+    if (!editingMessage) {
+      writeConversationDraft(groupDraftKey(roomId), nextValue);
+    }
     const channel = presenceChannelRef.current;
     if (!channel || !user?.id || !roomId) return;
     const isTyping = nextValue.trim().length > 0;
@@ -432,7 +439,7 @@ export default function GroupsView() {
         payload: { userId: user.id, label: selfMember ? groupMemberDisplayName(selfMember) : 'Someone', typing: true },
       });
     }
-  }, [roomId, selfMember, user?.id]);
+  }, [editingMessage, roomId, selfMember, user?.id]);
 
   useEffect(() => {
     const savedDraft = readConversationDraft(groupDraftKey(roomId));
@@ -453,6 +460,7 @@ export default function GroupsView() {
     setAtLiveBottom(true);
     setOpenTapbackMessageId(null);
     setReplyTarget(null);
+    setEditingMessage(null);
     setUnreadAnchorId(null);
     unreadAnchorCapturedRoomRef.current = undefined;
     setTypingHumans({});
@@ -699,6 +707,14 @@ export default function GroupsView() {
     const node = transcriptRef.current;
     if (!node) return;
     const pinThreshold = 96;
+    let trailingTimer: number | null = null;
+    const flushScroll = () => {
+      if (!roomId || messages.length === 0) return;
+      if (lastScrolledRoomRef.current !== roomId) return;
+      if (node.scrollHeight <= node.clientHeight) return;
+      const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
+      saveConversationScroll(groupScrollKey(roomId), { top: node.scrollTop, atBottom: distance < pinThreshold });
+    };
     const onScroll = () => {
       const distance = node.scrollHeight - node.scrollTop - node.clientHeight;
       const pinned = distance < pinThreshold;
@@ -706,13 +722,30 @@ export default function GroupsView() {
       setAtLiveBottom(pinned);
       setShowScrollDown(!pinned && messages.length > 0);
       if (pinned) setUnseenWhileScrolled(0);
+      const now = Date.now();
+      if (now - lastScrollSaveRef.current >= 160) {
+        lastScrollSaveRef.current = now;
+        flushScroll();
+      }
+      if (trailingTimer !== null) window.clearTimeout(trailingTimer);
+      trailingTimer = window.setTimeout(() => {
+        trailingTimer = null;
+        lastScrollSaveRef.current = Date.now();
+        flushScroll();
+      }, 140);
     };
     node.addEventListener('scroll', onScroll, { passive: true });
-    return () => node.removeEventListener('scroll', onScroll);
+    window.addEventListener('pagehide', flushScroll);
+    return () => {
+      if (trailingTimer !== null) window.clearTimeout(trailingTimer);
+      flushScroll();
+      node.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', flushScroll);
+    };
   }, [roomId, messages.length]);
 
   // Smoothly glide on live message/job arrivals; stay instant on room open/switch,
-  // and never yank the viewport if the user scrolled up to read earlier messages.
+  // restore mid-room scroll memory when returning, and never yank scrolled readers.
   useEffect(() => {
     const node = transcriptRef.current;
     if (!node) return;
@@ -722,7 +755,17 @@ export default function GroupsView() {
     prevJobCountRef.current = jobs.length;
 
     if (roomChanged) {
+      if (messages.length === 0 && loadingRoomId === roomId) return;
       lastScrolledRoomRef.current = roomId;
+      const saved = !searchParams.get('highlight') ? readConversationScroll(groupScrollKey(roomId)) : null;
+      if (saved && !saved.atBottom && saved.top > 0) {
+        userPinnedRef.current = false;
+        setAtLiveBottom(false);
+        setShowScrollDown(true);
+        setUnseenWhileScrolled(0);
+        node.scrollTop = saved.top;
+        return;
+      }
       userPinnedRef.current = true;
       setAtLiveBottom(true);
       setShowScrollDown(false);
@@ -923,6 +966,19 @@ export default function GroupsView() {
 
   const handleSend = async () => {
     if (!roomId) return;
+    if (editingMessage) {
+      const trimmed = composer.trim();
+      const targetId = editingMessage.id;
+      const original = editingMessage.original;
+      setEditingMessage(null);
+      const restored = readConversationDraft(groupDraftKey(roomId));
+      setComposer(restored);
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      if (trimmed && trimmed !== original.trim()) {
+        await editMessage?.(roomId, targetId, trimmed);
+      }
+      return;
+    }
     const rawComposer = composer;
     const sentTokens = isDesktopShell ? attachedTokens : [];
     const sentPendingAttachments = pendingAttachments;
@@ -959,6 +1015,7 @@ export default function GroupsView() {
       });
     }
     setReplyTarget(null);
+    setEditingMessage(null);
     setUnreadAnchorId(null);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -1228,6 +1285,51 @@ export default function GroupsView() {
     setComposerMultiline(nextHeight > 44 || ta.value.includes('\n'));
   }, []);
 
+  const handleStartEditMessage = useCallback((target: GroupMessage) => {
+    setReplyTarget(null);
+    setEditingMessage({ id: target.id, original: target.content });
+    setComposer(target.content);
+    setComposerCaret(target.content.length);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(target.content.length, target.content.length);
+        syncTextareaHeight(ta);
+      }
+    });
+  }, [syncTextareaHeight]);
+
+  const handleCancelEdit = useCallback(() => {
+    setEditingMessage(null);
+    const restored = readConversationDraft(groupDraftKey(roomId));
+    setComposer(restored);
+    setComposerCaret(restored.length);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.style.height = 'auto';
+        if (restored) syncTextareaHeight(ta);
+        ta.focus({ preventScroll: true });
+      }
+    });
+  }, [roomId, syncTextareaHeight]);
+
+  // Pressing Escape when no inline overlay is active closes the room side panel cleanly.
+  useEffect(() => {
+    const onEscapePanel = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (findOpen || replyTarget || editingMessage || openTapbackMessageId || paletteOpen) return;
+      if (isMobile && mobilePanelOpen) {
+        setMobilePanelOpen(false);
+      } else if (!isMobile && desktopSideOpen) {
+        setDesktopSideOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEscapePanel);
+    return () => window.removeEventListener('keydown', onEscapePanel);
+  }, [desktopSideOpen, editingMessage, findOpen, isMobile, mobilePanelOpen, openTapbackMessageId, paletteOpen, replyTarget]);
+
   const applyComposerWithCaret = useCallback((nextValue: string, nextCaret: number) => {
     updateComposerText(nextValue);
     setComposerCaret(nextCaret);
@@ -1384,6 +1486,30 @@ export default function GroupsView() {
         setAttachedTokens((prev) => prev.slice(0, -1));
         return;
       }
+    }
+    if (
+      event.key === 'ArrowUp'
+      && !event.shiftKey
+      && !event.metaKey
+      && !event.ctrlKey
+      && !event.altKey
+      && !editingMessage
+      && !composer.trim()
+      && user?.id
+    ) {
+      const lastOwn = [...messages]
+        .reverse()
+        .find((m) => m.state === 'visible' && m.role === 'user' && m.sender_user_id === user.id && m.content.trim().length > 0);
+      if (lastOwn) {
+        event.preventDefault();
+        handleStartEditMessage(lastOwn);
+        return;
+      }
+    }
+    if (event.key === 'Escape' && editingMessage) {
+      event.preventDefault();
+      handleCancelEdit();
+      return;
     }
     if (event.key === 'Escape' && replyTarget) {
       event.preventDefault();
@@ -1882,9 +2008,15 @@ export default function GroupsView() {
                             void toggleTapback?.(roomId, message.id, kind, user.id, selfDisplayLabel);
                           }}
                           onReply={(ref) => {
+                            setEditingMessage(null);
                             setReplyTarget(ref);
                             requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
                           }}
+                          onEdit={
+                            message.role === 'user' && message.sender_user_id === user?.id && !message.id.startsWith('optimistic:')
+                              ? () => handleStartEditMessage(message)
+                              : undefined
+                          }
                           onJumpToMessage={(targetId) => {
                             scrollToAndHighlightMessage(transcriptRef.current, targetId);
                           }}
@@ -2003,7 +2135,13 @@ export default function GroupsView() {
                       listboxId={paletteListboxId}
                     />
                   )}
-                  {replyTarget && (
+                  {editingMessage && (
+                    <ComposerEditStrip
+                      excerpt={makeReplyExcerpt(editingMessage.original)}
+                      onCancel={handleCancelEdit}
+                    />
+                  )}
+                  {!editingMessage && replyTarget && (
                     <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
                   )}
                   {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
@@ -2112,7 +2250,13 @@ export default function GroupsView() {
                 </div>
               ) : (
                 <>
-                  {replyTarget && (
+                  {editingMessage && (
+                    <ComposerEditStrip
+                      excerpt={makeReplyExcerpt(editingMessage.original)}
+                      onCancel={handleCancelEdit}
+                    />
+                  )}
+                  {!editingMessage && replyTarget && (
                     <ComposerReplyStrip reply={replyTarget} onCancel={() => setReplyTarget(null)} />
                   )}
                   {fileError && <div className="groups-file-error" role="alert">{fileError}</div>}
@@ -2323,6 +2467,7 @@ function MessageRow({
   onCloseTapbackPicker,
   onReact,
   onReply,
+  onEdit,
   onJumpToMessage,
   canDelete,
   onDelete,
@@ -2346,6 +2491,7 @@ function MessageRow({
   onCloseTapbackPicker: () => void;
   onReact: (kind: TapbackKind) => void;
   onReply?: (ref: QuotedReplyRef) => void;
+  onEdit?: () => void;
   onJumpToMessage?: (targetId: string) => void;
   canDelete: boolean;
   onDelete: () => void;
@@ -2436,6 +2582,9 @@ function MessageRow({
           <time dateTime={message.created_at} title={formatFullDateTime(message.created_at)}>
             {formatTime(message.created_at)}
           </time>
+          {typeof message.metadata?.edited_at === 'string' ? (
+            <span className="poly-msg-edited">edited</span>
+          ) : null}
         </div>
       )}
       <div
@@ -2617,6 +2766,18 @@ function MessageRow({
             >
               <CornerUpLeft size={12} aria-hidden="true" />
               <span>Reply</span>
+            </button>
+          ) : null}
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={() => {
+                setActionsOpen(false);
+                onEdit();
+              }}
+            >
+              <Pencil size={12} aria-hidden="true" />
+              <span>Edit</span>
             </button>
           ) : null}
           {message.content ? (

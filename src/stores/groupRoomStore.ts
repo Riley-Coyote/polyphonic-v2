@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
 import {
   calculateRoomUnreadCount,
+  calculateRoomUnreadSummary,
   isQueuedGroupAgentJob,
   makeGroupModelAgentId,
   type GroupAgentJob,
@@ -12,6 +13,7 @@ import {
   type GroupRoomAgent,
   type GroupRoomBundle,
   type GroupRoomMember,
+  type RoomUnreadSummary,
 } from '@/lib/groupRooms';
 import { getChatModelLabel } from '@/lib/chatRuntime';
 import { isCanonicalAttachment, type AttachmentDescriptor } from '@/types/attachments';
@@ -28,6 +30,11 @@ import {
   rememberLocalReplyLink,
   type QuotedReplyRef,
 } from '@/lib/quotedReplies';
+import {
+  clearLocalMessageEdit,
+  readLocalMessageEdit,
+  rememberLocalMessageEdit,
+} from '@/lib/editedMessages';
 
 export interface GroupRoundtableState {
   enabled: boolean;
@@ -106,6 +113,7 @@ interface GroupRoomState {
   loadOlderMessages: (roomId: string) => Promise<number>;
   syncLatestRoomMessages: (roomId: string) => Promise<void>;
   subscribeRoom: (roomId: string) => () => void;
+  subscribeAllRooms: (userId: string) => () => void;
   createRoom: (title: string) => Promise<GroupRoom | null>;
   renameRoom: (roomId: string, title: string, description?: string | null) => Promise<GroupRoom | null>;
   inviteRoom: (roomId: string, inviteeHandle?: string) => Promise<string | null>;
@@ -132,11 +140,14 @@ interface GroupRoomState {
     actorUserId: string,
     actorLabel?: string,
   ) => Promise<void>;
+  editMessage: (roomId: string, messageId: string, nextContent: string) => Promise<boolean>;
   deleteMessage: (roomId: string, messageId: string) => Promise<void>;
   updateMember: (roomId: string, action: string, input?: Record<string, unknown>) => Promise<void>;
   createMemoryCandidate: (roomId: string, messageId: string, content: string, visibility: 'private' | 'room') => Promise<void>;
   reviewMemoryCandidate: (roomId: string, candidateId: string, action: 'approve' | 'reject') => Promise<void>;
   roomUnreadCount: (roomId: string, userId: string) => number;
+  roomUnreadSummary: (roomId: string, userId: string) => RoomUnreadSummary;
+  totalUnmutedUnreadCount: (userId: string) => number;
   clearError: () => void;
 }
 
@@ -247,10 +258,16 @@ function sortJobs(jobs: GroupAgentJob[]): GroupAgentJob[] {
 }
 
 function normalizeMessage(message: GroupMessage): GroupMessage {
+  const baseMetadata = message.metadata ?? {};
+  const localEdit =
+    message.state === 'visible' && !baseMetadata.edited_at
+      ? readLocalMessageEdit(message.id)
+      : null;
   return {
     ...message,
+    content: localEdit ? localEdit.content : message.content,
     attachments: Array.isArray(message.attachments) ? message.attachments : [],
-    metadata: message.metadata ?? {},
+    metadata: localEdit ? { ...baseMetadata, edited_at: localEdit.editedAt } : baseMetadata,
   };
 }
 
@@ -542,6 +559,44 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       });
     return () => {
       set({ realtimeDegraded: false });
+      void supabase.removeChannel(channel);
+    };
+  },
+
+  subscribeAllRooms: (userId) => {
+    if (!userId) return () => undefined;
+    const channel = supabase
+      .channel(`group-rooms-rail:${userId}:${Date.now()}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'group_messages' }, (payload) => {
+        const incoming = payload.new as GroupMessage | null;
+        if (!incoming?.id || !incoming?.room_id) return;
+        const knownRooms = get().rooms;
+        if (!knownRooms.some((r) => r.id === incoming.room_id)) return;
+        const normalized = normalizeMessage(incoming);
+        set((state) => ({
+          messagesByRoom: {
+            ...state.messagesByRoom,
+            [incoming.room_id]: sortMessages(upsertGroupMessage(state.messagesByRoom[incoming.room_id] ?? [], normalized)),
+          },
+          rooms: sortRooms(
+            state.rooms.map((r) =>
+              r.id === incoming.room_id ? { ...r, updated_at: incoming.created_at || r.updated_at } : r,
+            ),
+          ),
+        }));
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'group_room_members', filter: `user_id=eq.${userId}` }, (payload) => {
+        const updated = payload.new as GroupRoomMember | null;
+        if (!updated?.id || !updated?.room_id) return;
+        set((state) => ({
+          membersByRoom: {
+            ...state.membersByRoom,
+            [updated.room_id]: upsertById(state.membersByRoom[updated.room_id] ?? [], updated),
+          },
+        }));
+      })
+      .subscribe();
+    return () => {
       void supabase.removeChannel(channel);
     };
   },
@@ -1028,6 +1083,50 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     }
   },
 
+  editMessage: async (roomId, messageId, nextContent) => {
+    const trimmed = nextContent.trim();
+    if (!roomId || !messageId || !trimmed) return false;
+    const target = (get().messagesByRoom[roomId] ?? []).find((m) => m.id === messageId);
+    if (!target || target.state !== 'visible') return false;
+    const editedAt = new Date().toISOString();
+    const optimistic: GroupMessage = {
+      ...target,
+      content: trimmed,
+      metadata: {
+        ...(target.metadata ?? {}),
+        edited_at: editedAt,
+      },
+    };
+    rememberLocalMessageEdit(messageId, trimmed, editedAt);
+    set((state) => ({
+      messagesByRoom: {
+        ...state.messagesByRoom,
+        [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], optimistic)),
+      },
+    }));
+
+    if (messageId.startsWith('optimistic:')) return true;
+    try {
+      const { data, error } = await supabase.functions.invoke('group-room-member-update', {
+        body: { room_id: roomId, action: 'edit_message', message_id: messageId, content: trimmed },
+      });
+      if (!error && data?.message) {
+        clearLocalMessageEdit(messageId);
+        const [signed] = await signMessageAttachments([data.message as GroupMessage]);
+        set((state) => ({
+          messagesByRoom: {
+            ...state.messagesByRoom,
+            [roomId]: sortMessages(upsertGroupMessage(state.messagesByRoom[roomId] ?? [], signed)),
+          },
+        }));
+      }
+      return true;
+    } catch {
+      // Retain optimistic + local edit fallback cleanly.
+      return true;
+    }
+  },
+
   deleteMessage: async (roomId, messageId) => {
     const { data, error } = await supabase.functions.invoke('group-message-delete', {
       body: { room_id: roomId, message_id: messageId },
@@ -1083,6 +1182,25 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   roomUnreadCount: (roomId, userId) => {
     const member = get().membersByRoom[roomId]?.find((item) => item.user_id === userId);
     return calculateRoomUnreadCount(member, get().messagesByRoom[roomId] ?? []);
+  },
+  roomUnreadSummary: (roomId, userId) => {
+    const member = get().membersByRoom[roomId]?.find((item) => item.user_id === userId);
+    return calculateRoomUnreadSummary(member, get().messagesByRoom[roomId] ?? []);
+  },
+  totalUnmutedUnreadCount: (userId) => {
+    if (!userId) return 0;
+    const state = get();
+    let total = 0;
+    for (const room of state.rooms) {
+      const member = state.membersByRoom[room.id]?.find((item) => item.user_id === userId);
+      const summary = calculateRoomUnreadSummary(member, state.messagesByRoom[room.id] ?? []);
+      if (!summary.muted) {
+        total += summary.unreadCount;
+      } else if (summary.hasUnreadMention) {
+        total += 1;
+      }
+    }
+    return total;
   },
   clearError: () => set({ error: null }),
 }));

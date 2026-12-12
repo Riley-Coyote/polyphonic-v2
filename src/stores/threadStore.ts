@@ -87,6 +87,7 @@ interface ThreadState {
   createThread: (userId: string, agentId?: string, projectId?: string | null, options?: CreateThreadOptions) => Promise<string>;
   addMessage: (msg: Omit<Message, 'id' | 'created_at'> & Partial<Pick<Message, 'id' | 'created_at'>>) => void;
   patchMessage: (id: string, patch: Partial<Message>) => void;
+  editMessage: (messageId: string, nextContent: string, actorUserId: string) => Promise<boolean>;
   removeMessage: (id: string) => void;
   toggleMessageTapback: (messageId: string, kind: TapbackKind, actorUserId: string, actorLabel?: string) => Promise<void>;
   setStreaming: (s: boolean) => void;
@@ -445,6 +446,36 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     set((s) => ({
       messages: s.messages.map((m) => (m.id === id ? { ...m, ...patch } : m)),
     }));
+  },
+
+  editMessage: async (messageId, nextContent, actorUserId) => {
+    const trimmed = nextContent.trim();
+    if (!messageId || !trimmed || !actorUserId) return false;
+    const target = get().messages.find((m) => m.id === messageId);
+    if (!target || target.role !== 'user') return false;
+    const editedAt = new Date().toISOString();
+    const nextMetadata = {
+      ...(target.metadata ?? {}),
+      edited_at: editedAt,
+    };
+    set((s) => ({
+      messages: s.messages.map((m) =>
+        m.id === messageId ? { ...m, content: trimmed, metadata: nextMetadata } : m,
+      ),
+    }));
+    if (messageId.startsWith('local-') || messageId.startsWith('optimistic:') || messageId.startsWith('guest-')) {
+      return true;
+    }
+    try {
+      await supabase
+        .from('messages')
+        .update({ content: trimmed, metadata: nextMetadata })
+        .eq('id', messageId)
+        .eq('user_id', actorUserId);
+    } catch {
+      // Keep optimistic edit smoothly in memory.
+    }
+    return true;
   },
 
   removeMessage: (id) => {

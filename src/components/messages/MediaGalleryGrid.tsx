@@ -68,6 +68,10 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
   const descriptor = item.title || item.alt || item.filename || (item.kind === 'video' ? `Video ${index + 1}` : `Image ${index + 1}`);
   const triggerLabel = isOverflow ? `View ${overflowCount} more items` : `Open ${descriptor}`;
   const showQuickActions = !isOverflow && !errored && item.kind !== 'video';
+  const tileStyle =
+    !isOverflow && item.kind === 'image' && item.width && item.height && item.width > 0 && item.height > 0
+      ? ({ aspectRatio: `${item.width} / ${item.height}` } as React.CSSProperties)
+      : undefined;
 
   return (
     <div
@@ -75,6 +79,7 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
       data-kind={item.kind}
       data-loaded={loaded ? 'true' : 'false'}
       data-overflow={isOverflow ? 'true' : undefined}
+      style={tileStyle}
     >
       <button
         type="button"
@@ -138,6 +143,8 @@ function MediaTile({ item, index, overflowCount, onOpen }: MediaTileProps) {
             <img
               src={item.src}
               alt={item.alt || ''}
+              width={item.width}
+              height={item.height}
               className="poly-media-tile__img"
               loading="lazy"
               decoding="async"

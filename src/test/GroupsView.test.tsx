@@ -57,6 +57,7 @@ const groupStore = {
   loadOlderMessages: vi.fn(),
   syncLatestRoomMessages: vi.fn(),
   subscribeRoom: vi.fn(() => () => undefined),
+  subscribeAllRooms: vi.fn(() => () => undefined),
   createRoom: vi.fn(),
   renameRoom: vi.fn(),
   inviteRoom: vi.fn(),
@@ -69,11 +70,14 @@ const groupStore = {
   setRoundtableEnabled: vi.fn(),
   pauseRoundtable: vi.fn(),
   toggleTapback: vi.fn(),
+  editMessage: vi.fn(),
   deleteMessage: vi.fn(),
   updateMember: vi.fn(),
   createMemoryCandidate: vi.fn(),
   reviewMemoryCandidate: vi.fn(),
   roomUnreadCount: vi.fn(() => 0),
+  roomUnreadSummary: vi.fn(() => ({ unreadCount: 0, muted: false, hasUnreadMention: false })),
+  totalUnmutedUnreadCount: vi.fn(() => 0),
   clearError: vi.fn(),
 };
 

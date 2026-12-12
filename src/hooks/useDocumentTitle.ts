@@ -18,16 +18,18 @@ import { useEffect } from 'react';
  */
 export function useDocumentTitle(
   title: string,
-  options: { bare?: boolean } = {},
+  options: { bare?: boolean; unreadCount?: number } = {},
 ): void {
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const previous = document.title;
     const brand = 'Polyphonic';
-    const next = options.bare ? title : title === brand ? brand : `${title} — ${brand}`;
-    document.title = next;
+    const base = options.bare ? title : title === brand ? brand : `${title} — ${brand}`;
+    const count = options.unreadCount ?? 0;
+    const prefix = count > 0 ? `(${count > 99 ? '99+' : count}) ` : '';
+    document.title = `${prefix}${base}`;
     return () => {
       document.title = previous;
     };
-  }, [title, options.bare]);
+  }, [title, options.bare, options.unreadCount]);
 }

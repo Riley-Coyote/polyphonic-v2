@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, Check, Copy, CornerUpLeft, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
+import { Activity, AlertCircle, Check, Copy, CornerUpLeft, Pencil, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -134,6 +134,8 @@ interface Props {
   onRetryFailed?: (msg: Message) => void;
   /** Start a quoted reply referencing this message. */
   onReply?: (ref: QuotedReplyRef) => void;
+  /** Begin editing this user message in the composer. */
+  onEdit?: (msg: Message) => void;
   /** Jump to and highlight a quoted original message by id. */
   onJumpToMessage?: (messageId: string) => void;
   /** Regenerate this assistant message from its preceding user prompt. */
@@ -163,6 +165,7 @@ function MessageItemImpl({
   arrival,
   onRetryFailed,
   onReply,
+  onEdit,
   onJumpToMessage,
   onRegenerate,
   canRegenerate = false,
@@ -372,6 +375,7 @@ function MessageItemImpl({
       ? msgMeta.send_error.trim()
       : null;
   const quotedReply = readReplyMetadata(msgMeta);
+  const isEdited = typeof msgMeta.edited_at === 'string' && msgMeta.edited_at.length > 0;
   const hasCornerTapback = isDesktopShell && isUserMsg && tapbackSummaries.length > 0;
   const replyAuthorLabel = isUserMsg ? 'You' : assistantLabel;
 
@@ -401,6 +405,17 @@ function MessageItemImpl({
         <div className="msg-sidehead">
           {isDesktopShell && isUserMsg ? (
             <>
+              {onEdit ? (
+                <button
+                  type="button"
+                  className="poly-user-action-btn"
+                  onClick={() => onEdit(msg)}
+                  title="Edit message"
+                  aria-label="Edit message"
+                >
+                  <Pencil size={12.5} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+              ) : null}
               {onReply ? (
                 <button
                   type="button"
@@ -440,8 +455,12 @@ function MessageItemImpl({
           {showTimestamps && (
             <div className="msg-time">
               {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+              {isEdited ? <span className="poly-msg-edited"> · edited</span> : null}
             </div>
           )}
+          {!showTimestamps && isEdited ? (
+            <span className="poly-msg-edited">edited</span>
+          ) : null}
           <div className={`msg-author${isUserMsg ? ' user' : ''}`} style={!isUserMsg ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
             {isUserMsg ? 'You' : (
               <>
@@ -816,6 +835,7 @@ const MessageItem = React.memo(
     prev.inkAnswered === next.inkAnswered &&
     prev.onRetryFailed === next.onRetryFailed &&
     prev.onReply === next.onReply &&
+    prev.onEdit === next.onEdit &&
     prev.onJumpToMessage === next.onJumpToMessage &&
     prev.onRegenerate === next.onRegenerate &&
     prev.canRegenerate === next.canRegenerate &&

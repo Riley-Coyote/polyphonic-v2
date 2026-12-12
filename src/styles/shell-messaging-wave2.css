@@ -430,19 +430,181 @@
   }
 }
 
-@media (max-width: 767px) {
+@media (hover: none), (max-width: 767px) {
   .poly-find-bar {
     left: 12px;
     right: 12px;
     max-width: none;
   }
   .poly-find-bar__btn {
+    position: relative;
     width: 34px;
     height: 34px;
   }
   .poly-reply-strip__cancel {
+    position: relative;
     width: 36px;
     height: 36px;
+  }
+  /* Invisible 44x44pt Apple HIG touch hit areas on compact chat controls */
+  .att-card__remove,
+  .att-thumb__remove,
+  .groups-roster-pill,
+  .poly-user-action-btn {
+    position: relative;
+  }
+  .scroll-to-bottom-pill::after,
+  .groups-scroll-bottom::after,
+  .att-card__remove::after,
+  .att-thumb__remove::after,
+  .groups-roster-pill::after,
+  .poly-find-bar__btn::after,
+  .poly-reply-strip__cancel::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ── 9. Subtle "Edited" Indicator & Inline Math / Diagram Surfaces ────────── */
+.poly-msg-edited {
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.68rem;
+  font-style: italic;
+  color: hsl(var(--mn-ink-faint, 0 0% 52%));
+  user-select: none;
+}
+
+.poly-math-block {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.03);
+  overflow-x: auto;
+  text-align: center;
+}
+
+.poly-math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.poly-inline-mermaid {
+  margin: 10px 0;
+  border-radius: 12px;
+  border: 0.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.1);
+  background: hsl(var(--mn-raised, 0 0% 7%));
+  overflow: hidden;
+}
+
+:root:not(.dark) .poly-inline-mermaid {
+  border-color: hsl(var(--mn-ink, 0 0% 14%) / 0.12);
+  background: hsl(var(--mn-surface, 40 20% 97%));
+}
+
+.poly-inline-mermaid__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 0.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.08);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.72rem;
+  color: hsl(var(--mn-ink-faint, 0 0% 56%));
+}
+
+.poly-inline-mermaid__toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: hsl(var(--mn-ink-muted, 0 0% 72%));
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.poly-inline-mermaid__toggle:hover {
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.08);
+  color: hsl(var(--mn-ink, 0 0% 94%));
+}
+
+.poly-inline-mermaid__canvas {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+  overflow-x: auto;
+}
+
+.poly-inline-mermaid__canvas svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.poly-inline-mermaid__code {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  color: hsl(var(--mn-ink-muted, 0 0% 78%));
+}
+
+/* Stable placeholder frame for single inline images while decoding */
+.poly-rich-img[data-loaded="false"] {
+  display: block;
+  width: min(100%, 420px);
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  background: hsl(var(--mn-ink, 0 0% 94%) / 0.045);
+}
+
+.poly-rich-img[data-loaded="false"] img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Muted group indicator and @mention badge emphasis in sidebar rail */
+.luca-rail-muted-icon {
+  display: inline-flex;
+  align-items: center;
+  color: hsl(var(--mn-ink-faint, 0 0% 50%));
+  opacity: 0.72;
+}
+
+.luca-rail-badge[data-mention="true"] {
+  background: hsl(var(--mn-ink, 0 0% 94%)) !important;
+  color: hsl(var(--mn-surface, 0 0% 4%)) !important;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .poly-find-bar,
+  .poly-reply-strip,
+  .poly-connection-banner,
+  :root[data-luca-shell] .poly-day-pill[data-stuck="true"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: hsl(var(--mn-raised, 0 0% 9%)) !important;
+    border-color: hsl(var(--mn-ink, 0 0% 94%) / 0.22) !important;
+  }
+  :root:not(.dark) .poly-find-bar,
+  :root:not(.dark) .poly-reply-strip,
+  :root:not(.dark) .poly-connection-banner,
+  :root[data-luca-shell]:not(.dark) .poly-day-pill[data-stuck="true"] {
+    background: hsl(var(--mn-surface, 40 20% 99%)) !important;
+    border-color: hsl(var(--mn-ink, 0 0% 14%) / 0.22) !important;
   }
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Archive,
+  BellOff,
   ChevronRight,
   Columns2,
   Folder,
@@ -140,9 +141,13 @@ export function ChatsRail() {
   const loadProjects = useProjectStore((s) => s.loadProjects);
 
   const rooms = useGroupRoomStore((s) => s.rooms);
+  const membersByRoom = useGroupRoomStore((s) => s.membersByRoom);
+  const messagesByRoom = useGroupRoomStore((s) => s.messagesByRoom);
   const loadRooms = useGroupRoomStore((s) => s.loadRooms);
+  const subscribeAllRooms = useGroupRoomStore((s) => s.subscribeAllRooms);
   const createRoom = useGroupRoomStore((s) => s.createRoom);
-  const roomUnreadCount = useGroupRoomStore((s) => s.roomUnreadCount);
+  const roomUnreadSummary = useGroupRoomStore((s) => s.roomUnreadSummary);
+  const totalUnmutedUnreadCount = useGroupRoomStore((s) => s.totalUnmutedUnreadCount);
 
   const agents = useAgentScopeStore((s) => s.availableAgents);
   const activeAgentScopeId = useAgentScopeStore((s) => s.activeAgentId);
@@ -165,6 +170,30 @@ export function ChatsRail() {
     void loadProjects();
     if (user?.id) void loadRooms(user.id);
   }, [loadThreads, loadProjects, loadRooms, user?.id]);
+
+  // Keep inactive group rooms' unread badges and timestamps updating live.
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    return subscribeAllRooms(user.id);
+  }, [subscribeAllRooms, user?.id]);
+
+  // Reflect unmuted unread count quietly in the browser tab title.
+  const totalUnread = useMemo(
+    () => (user?.id ? totalUnmutedUnreadCount(user.id) : 0),
+    // Depend on rooms/members/messages snapshots so count stays reactive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [membersByRoom, messagesByRoom, rooms, totalUnmutedUnreadCount, user?.id],
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const base = document.title.replace(/^\(\d+\+?\)\s+/, '');
+    const badge = totalUnread > 99 ? '99+' : String(totalUnread);
+    document.title = totalUnread > 0 ? `(${badge}) ${base}` : base;
+    return () => {
+      document.title = document.title.replace(/^\(\d+\+?\)\s+/, '');
+    };
+  }, [totalUnread, location.pathname]);
 
   useEffect(() => {
     if (!showArchived) {
@@ -820,7 +849,12 @@ export function ChatsRail() {
           filteredRooms.map((room) => {
             const active = activeGroupId === room.id;
             const isSecondary = split.enabled && split.secondaryKind === 'group' && split.secondaryId === room.id;
-            const unread = user?.id ? roomUnreadCount(room.id, user.id) : 0;
+            const unreadSummary = user?.id
+              ? roomUnreadSummary(room.id, user.id)
+              : { unreadCount: 0, muted: false, hasUnreadMention: false };
+            const showUnreadBadge =
+              (!unreadSummary.muted && unreadSummary.unreadCount > 0)
+              || unreadSummary.hasUnreadMention;
             const title = plainLabel(room.title, 'Untitled room');
             return (
               <div
@@ -845,9 +879,23 @@ export function ChatsRail() {
                 </button>
                 <div className="luca-rail-row-end">
                   <span className="luca-rail-signal">
-                    {unread > 0 ? (
-                      <span className="luca-rail-badge" aria-label={`${unread} unread`}>
-                        {unread}
+                    {showUnreadBadge ? (
+                      <span
+                        className="luca-rail-badge"
+                        data-mention={unreadSummary.hasUnreadMention ? 'true' : undefined}
+                        aria-label={
+                          unreadSummary.hasUnreadMention
+                            ? `${unreadSummary.unreadCount || 1} unread mention`
+                            : `${unreadSummary.unreadCount} unread`
+                        }
+                      >
+                        {unreadSummary.hasUnreadMention
+                          ? (unreadSummary.unreadCount > 1 ? `@${unreadSummary.unreadCount}` : '@')
+                          : unreadSummary.unreadCount}
+                      </span>
+                    ) : unreadSummary.muted ? (
+                      <span className="luca-rail-muted-icon" title="Notifications muted" aria-label="Notifications muted">
+                        <BellOff size={12} strokeWidth={1.7} aria-hidden="true" />
                       </span>
                     ) : (
                       <span className="luca-rail-meta">

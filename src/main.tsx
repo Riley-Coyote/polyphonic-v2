@@ -4,6 +4,7 @@ import "./index.css";
 import "./styles/shell-tokens.css";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { installGlobalErrorHandlers } from "@/lib/observability";
+import { installMediaPlaybackCoordinator } from "@/lib/mediaCoordinator";
 import { useShellVersionStore } from "@/stores/shellVersionStore";
 import { useThemeStore } from "@/stores/themeStore";
 
@@ -17,6 +18,7 @@ useThemeStore.getState().init();
 // mounts so any boot-time error gets captured. ErrorBoundary catches render
 // errors inside the tree.
 installGlobalErrorHandlers();
+installMediaPlaybackCoordinator();
 
 createRoot(document.getElementById("root")!).render(
   <ErrorBoundary>
