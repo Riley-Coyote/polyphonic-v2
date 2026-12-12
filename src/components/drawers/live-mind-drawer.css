@@ -1,9 +1,9 @@
 /* ==========================================================================
- * LIVE MIND DRAWER — Two-chamber architectural window into a living mind
- * - Zero header bar, zero title text, zero divider lines, zero edge lighting
- * - Upper living Mind chamber flexes organically to eliminate dead space
- * - Lower surfaced thoughts sit inside a calm, subtly elevated rounded tonal
- *   plinth (`--mn-raised`) hugging its content cleanly with frameless SF Pro
+ * UNIFIED COMPANION PANEL — Optional Living Mind + Four-Tab Companion Tray
+ * - Zero left-edge lighting, zero title bar, zero decorative borders
+ * - Upper living Mind chamber collapses cleanly on demand so the tray claims
+ *   full height whenever you want room for creations, state, or saved notes
+ * - Four whisper-minimal tabs: Live · State · Creations · Saved
  * ========================================================================== */
 
 .poly-live-mind-drawer {
@@ -15,11 +15,11 @@
   width: 100%;
 }
 
-/* ── Upper chamber: Living Mind organism filling all space above tray ──── */
+/* ── Upper chamber: Optional Living Mind organism ──────────────────────── */
 .poly-live-mind-viewport {
   background: hsl(var(--mn-surface));
   flex: 1 1 0%;
-  min-height: 240px;
+  min-height: 230px;
   overflow: hidden;
   position: relative;
   width: 100%;
@@ -39,8 +39,38 @@
   z-index: 6;
 }
 
+/* Minimal top strip shown only when the Mind chamber is collapsed */
+.poly-live-mind-collapsed-bar {
+  align-items: center;
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 10px 10px 8px 12px;
+}
+
+.poly-live-mind-reveal-btn {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 7px;
+  padding: 4px 10px 4px 8px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.poly-live-mind-reveal-btn:hover {
+  background: hsl(var(--mn-ink) / 0.06);
+  color: hsl(var(--mn-ink));
+}
+
 .poly-live-mind-dot {
-  background: hsl(var(--mn-ink-muted) / 0.24);
+  background: hsl(var(--mn-ink-muted) / 0.28);
   border-radius: 999px;
   flex: none;
   height: 5px;
@@ -70,6 +100,7 @@
   transition: opacity 200ms ease;
 }
 
+.poly-live-mind-head-actions--always,
 .poly-live-mind-drawer:hover .poly-live-mind-head-actions,
 .poly-live-mind-head-actions:focus-within {
   opacity: 0.96;
@@ -156,20 +187,6 @@
   z-index: 3;
 }
 
-.poly-live-mind-floating-quiet {
-  bottom: 18px;
-  color: hsl(var(--mn-ink-faint) / 0.78);
-  font-size: 0.78rem;
-  left: 20px;
-  letter-spacing: -0.005em;
-  margin: 0;
-  pointer-events: none;
-  position: absolute;
-  right: 20px;
-  text-align: center;
-  z-index: 4;
-}
-
 .poly-live-mind-hover-pill {
   background: hsl(var(--mn-raised) / 0.88);
   border-radius: 999px;
@@ -234,37 +251,298 @@
   color: hsl(var(--mn-ink));
 }
 
-/* ── Lower chamber: Content-hugging matte tonal plinth (zero dead space) ─ */
+/* ── Lower chamber: Rounded matte tonal tray (content-hugging or full-height) ─ */
 .poly-live-mind-tray-wrap {
+  display: flex;
   flex: 0 1 auto;
-  max-height: 50%;
+  flex-direction: column;
+  max-height: 52%;
   min-height: 0;
   padding: 0 10px 10px;
-  display: flex;
-  flex-direction: column;
+}
+
+.poly-live-mind-tray-wrap--full {
+  flex: 1 1 0%;
+  max-height: none;
 }
 
 .poly-live-mind-readout {
   background: hsl(var(--mn-raised));
   border-radius: 14px;
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
   overflow-y: auto;
-  padding: 15px 16px 16px;
+  padding: 12px 16px 16px;
 }
 
 :root[data-luca-shell]:not(.dark) .poly-live-mind-readout {
   background: hsl(var(--mn-ink) / 0.036);
 }
 
-/* Optional analytical metrics header (OFF by default; toggled via sliders icon) */
+/* ── Whisper-minimal four-tab strip ────────────────────────────────────── */
+.poly-shelf-tabs {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+.poly-shelf-tab {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.78rem;
+  font-weight: 500;
+  gap: 5px;
+  letter-spacing: -0.005em;
+  padding: 2px 0;
+  position: relative;
+  transition: color 150ms ease;
+}
+
+.poly-shelf-tab:hover {
+  color: hsl(var(--mn-ink-muted));
+}
+
+.poly-shelf-tab[data-active='true'] {
+  color: hsl(var(--mn-ink));
+}
+
+.poly-shelf-tab[data-active='true']::after {
+  background: hsl(var(--mn-ink) / 0.55);
+  border-radius: 999px;
+  bottom: -4px;
+  content: '';
+  height: 1.5px;
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+
+.poly-shelf-tab:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.poly-shelf-tab-ember {
+  background: hsl(var(--mn-signal, 215 62% 68%));
+  border-radius: 999px;
+  box-shadow: 0 0 6px hsl(var(--mn-signal, 215 62% 68%) / 0.78);
+  height: 4px;
+  width: 4px;
+}
+
+.poly-shelf-tab-count {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.poly-shelf-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.poly-shelf-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poly-shelf-head-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.poly-shelf-label {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.poly-shelf-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poly-shelf-quiet {
+  color: hsl(var(--mn-ink-muted) / 0.72);
+  font-size: 0.8125rem;
+  line-height: 1.52;
+  margin: 2px 0 0;
+}
+
+.poly-shelf-quiet-sm {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+/* ── Live tab: Subagents, Companion Talks, Pending Keeps ───────────────── */
+.poly-shelf-live-row {
+  align-items: flex-start;
+  display: flex;
+  gap: 10px;
+}
+
+.poly-shelf-live-row[data-running='true'] .poly-live-mind-spark--live {
+  background: hsl(var(--mn-signal, 215 62% 68%));
+  box-shadow: 0 0 8px hsl(var(--mn-signal, 215 62% 68%) / 0.75);
+  animation: polyLiveMindBreathe 1.6s ease-in-out infinite;
+}
+
+.poly-shelf-live-copy {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.poly-shelf-live-text {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: hsl(var(--mn-ink) / 0.9);
+  display: -webkit-box;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+  overflow: hidden;
+}
+
+.poly-shelf-live-sub {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.6875rem;
+}
+
+.poly-shelf-consult {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poly-shelf-consult-btn {
+  align-items: flex-start;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+}
+
+.poly-shelf-consult-btn .poly-live-mind-spark[data-pending='true'] {
+  background: hsl(var(--mn-signal, 215 62% 68%));
+  animation: polyLiveMindBreathe 1.4s ease-in-out infinite;
+}
+
+.poly-shelf-consult-head {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.poly-shelf-consult-pair {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.poly-shelf-consult-q {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: hsl(var(--mn-ink) / 0.88);
+  display: -webkit-box;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+  overflow: hidden;
+}
+
+.poly-shelf-consult[data-open='true'] .poly-shelf-consult-q {
+  -webkit-line-clamp: unset;
+  display: block;
+}
+
+.poly-shelf-consult-reply {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.78rem;
+  line-height: 1.48;
+  margin: 0;
+  padding-left: 14px;
+}
+
+.poly-shelf-candidate {
+  background: hsl(var(--mn-ink) / 0.03);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.poly-shelf-candidate-text {
+  color: hsl(var(--mn-ink) / 0.9);
+  font-size: 0.8125rem;
+  line-height: 1.46;
+  margin: 0;
+}
+
+.poly-shelf-candidate-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.poly-shelf-action-link {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0;
+  transition: color 140ms ease;
+}
+
+.poly-shelf-action-link:hover:not(:disabled) {
+  color: hsl(var(--mn-ink));
+}
+
+.poly-shelf-action-link--keep {
+  color: rgb(242 208 140 / 0.92);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-shelf-action-link--keep {
+  color: rgb(168 102 18);
+}
+
+/* ── Optional analytical metrics header inside Live tab ────────────────── */
 .poly-live-mind-metrics-head {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
   padding-bottom: 10px;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.06);
 }
@@ -325,11 +603,11 @@
   font-weight: 400;
 }
 
-/* Frameless typographic memory stream inside the tonal plinth */
+/* ── Choreographed frameless typographic memory stream ─────────────────── */
 .poly-live-mind-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .poly-live-mind-thought {
@@ -349,7 +627,6 @@
   filter: blur(0px);
 }
 
-/* Soft focus-dimming on sibling thoughts when hovering one memory */
 .poly-live-mind-list[data-has-hover='true']
   .poly-live-mind-thought[data-revealed='true']:not([data-hovered='true']):not([data-active='true']) {
   opacity: 0.42;
@@ -384,7 +661,6 @@
   box-shadow: 0 0 0 1.5px hsl(var(--mn-ink) / 0.35);
 }
 
-/* Tiny living synapse spark dot on the left margin */
 .poly-live-mind-spark {
   background: hsl(var(--mn-ink) / 0.22);
   border-radius: 999px;
@@ -430,7 +706,7 @@
   -webkit-line-clamp: 2;
   display: -webkit-box;
   font-family: var(--font-reading, var(--font-ui));
-  font-size: 0.855rem;
+  font-size: 0.85rem;
   font-weight: 400;
   letter-spacing: -0.008em;
   line-height: 1.5;
@@ -442,7 +718,6 @@
   display: block;
 }
 
-/* Progressive disclosure whisper line — aligned cleanly with the thought prose */
 .poly-live-mind-thought-whisper {
   align-items: center;
   color: hsl(var(--mn-ink-faint));
@@ -512,7 +787,6 @@
   height: 100%;
 }
 
-/* Whisper-quiet write imprint at the very bottom (warm champagne dot when memories were formed) */
 .poly-live-mind-writes {
   align-items: center;
   color: hsl(var(--mn-ink-faint));
@@ -547,8 +821,333 @@
   box-shadow: none;
 }
 
+/* ── State tab: Calm hairline inner climate + standing thoughts ────────── */
+.poly-shelf-mood {
+  color: hsl(var(--mn-ink) / 0.9);
+  font-size: 0.855rem;
+  letter-spacing: -0.008em;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.poly-shelf-climate {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.poly-shelf-climate-row {
+  align-items: center;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 84px 1fr 28px;
+}
+
+.poly-shelf-climate-name {
+  color: hsl(var(--mn-ink-muted));
+  font-size: 0.75rem;
+}
+
+.poly-shelf-climate-track {
+  background: hsl(var(--mn-ink) / 0.08);
+  border-radius: 999px;
+  height: 2px;
+  overflow: hidden;
+}
+
+.poly-shelf-climate-fill {
+  background: hsl(var(--mn-ink) / 0.45);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.poly-shelf-climate-pct {
+  color: hsl(var(--mn-ink-faint));
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  text-align: right;
+  transition: opacity 150ms ease;
+}
+
+.poly-shelf-climate-row:hover .poly-shelf-climate-pct {
+  opacity: 1;
+}
+
+.poly-shelf-prose-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poly-shelf-prose-line {
+  color: hsl(var(--mn-ink) / 0.82);
+  font-size: 0.8125rem;
+  line-height: 1.48;
+  margin: 0;
+}
+
+.poly-shelf-footer-link {
+  align-items: center;
+  align-self: flex-start;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 4px;
+  padding: 2px 0;
+  transition: color 140ms ease;
+}
+
+.poly-shelf-footer-link:hover {
+  color: hsl(var(--mn-ink));
+}
+
+/* ── Creations tab: Visual grid, artifacts, cited sources ──────────────── */
+.poly-shelf-visual-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.poly-shelf-visual-tile {
+  appearance: none;
+  aspect-ratio: 4 / 3;
+  background: hsl(var(--mn-surface));
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow: hidden;
+  padding: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.poly-shelf-visual-tile:hover {
+  transform: scale(1.02);
+}
+
+.poly-shelf-visual-media {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.poly-shelf-link-row {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: hsl(var(--mn-ink) / 0.88);
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+  width: calc(100% + 12px);
+}
+
+.poly-shelf-link-row:hover {
+  background: hsl(var(--mn-ink) / 0.055);
+  color: hsl(var(--mn-ink));
+}
+
+.poly-shelf-row-icon {
+  color: hsl(var(--mn-ink-faint));
+  flex: none;
+}
+
+.poly-shelf-link-title {
+  flex: 1 1 0%;
+  font-size: 0.8125rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poly-shelf-link-meta {
+  color: hsl(var(--mn-ink-faint));
+  flex: none;
+  font-size: 0.6875rem;
+}
+
+/* ── Saved tab: Prompts, bookmarked moments, margin scratchpad ─────────── */
+.poly-shelf-inline-btn {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: hsl(var(--mn-ink-muted));
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.72rem;
+  font-weight: 500;
+  gap: 4px;
+  padding: 2px 4px;
+  transition: color 140ms ease;
+}
+
+.poly-shelf-inline-btn:hover {
+  color: hsl(var(--mn-ink));
+}
+
+.poly-shelf-prompt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.poly-shelf-input,
+.poly-shelf-textarea,
+.poly-shelf-margin {
+  background: hsl(var(--mn-surface) / 0.72);
+  border: 0;
+  border-radius: 9px;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  outline: none;
+  padding: 8px 10px;
+  resize: vertical;
+  width: 100%;
+}
+
+.poly-shelf-input::placeholder,
+.poly-shelf-textarea::placeholder,
+.poly-shelf-margin::placeholder {
+  color: hsl(var(--mn-ink-faint));
+}
+
+.poly-shelf-input:focus,
+.poly-shelf-textarea:focus,
+.poly-shelf-margin:focus {
+  background: hsl(var(--mn-surface));
+  box-shadow: 0 0 0 1px hsl(var(--mn-ink) / 0.16);
+}
+
+.poly-shelf-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.poly-shelf-save-btn {
+  appearance: none;
+  background: hsl(var(--mn-ink));
+  border: 0;
+  border-radius: 999px;
+  color: hsl(var(--mn-surface));
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 5px 12px;
+  transition: opacity 140ms ease, transform 110ms ease-out;
+}
+
+.poly-shelf-save-btn:hover {
+  opacity: 0.9;
+}
+
+.poly-shelf-save-btn:active {
+  transform: scale(0.97);
+}
+
+.poly-shelf-saved-row {
+  align-items: flex-start;
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  margin: 0 -6px;
+  padding: 5px 6px;
+  transition: background-color 140ms ease;
+}
+
+.poly-shelf-saved-row:hover {
+  background: hsl(var(--mn-ink) / 0.05);
+}
+
+.poly-shelf-saved-main {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.poly-shelf-saved-title {
+  color: hsl(var(--mn-ink) / 0.92);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.poly-shelf-saved-sub {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: hsl(var(--mn-ink-muted));
+  display: -webkit-box;
+  font-size: 0.76rem;
+  line-height: 1.44;
+  overflow: hidden;
+}
+
+.poly-shelf-saved-sub--bright {
+  color: hsl(var(--mn-ink) / 0.86);
+  font-size: 0.8125rem;
+}
+
+.poly-shelf-remove-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  padding: 3px;
+  transition: opacity 140ms ease, color 140ms ease;
+}
+
+.poly-shelf-saved-row:hover .poly-shelf-remove-btn,
+.poly-shelf-remove-btn:focus-visible {
+  opacity: 1;
+}
+
+.poly-shelf-remove-btn:hover {
+  color: hsl(var(--mn-ink));
+}
+
+.poly-shelf-inserted {
+  color: hsl(var(--mn-signal, 215 62% 68%));
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .poly-live-mind-dot[data-fresh='true'] {
+  .poly-live-mind-dot[data-fresh='true'],
+  .poly-shelf-live-row[data-running='true'] .poly-live-mind-spark--live,
+  .poly-shelf-consult-btn .poly-live-mind-spark[data-pending='true'] {
     animation: none;
   }
 

@@ -889,8 +889,32 @@ export default function ChatView() {
         setTimeout(() => { void sendMessageRef.current?.({ text }); }, 30);
       }
     };
+    const onInsertPrompt = (e: Event) => {
+      const text = String(((e as CustomEvent).detail as { text?: string } | undefined)?.text ?? '');
+      if (!text.trim()) return;
+      setInput((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n\n${text}` : text));
+      requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+    };
+    const onJumpMessage = (e: Event) => {
+      const mid = String(((e as CustomEvent).detail as { messageId?: string } | undefined)?.messageId ?? '');
+      if (!mid) return;
+      const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(mid) : mid;
+      const node = document.querySelector<HTMLElement>(`[data-message-id="${escaped}"]`);
+      if (!node) return;
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      node.animate(
+        [{ opacity: 0.55 }, { opacity: 1 }],
+        { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    };
     window.addEventListener('luca:prefill-composer', onPrefill as EventListener);
-    return () => window.removeEventListener('luca:prefill-composer', onPrefill as EventListener);
+    window.addEventListener('polyphonic:insert-prompt', onInsertPrompt as EventListener);
+    window.addEventListener('polyphonic:jump-message', onJumpMessage as EventListener);
+    return () => {
+      window.removeEventListener('luca:prefill-composer', onPrefill as EventListener);
+      window.removeEventListener('polyphonic:insert-prompt', onInsertPrompt as EventListener);
+      window.removeEventListener('polyphonic:jump-message', onJumpMessage as EventListener);
+    };
   }, []);
   // Observer enclave state. DB rows keep the legacy agent tag "guardian".
   const [guardianMessages, setGuardianMessages] = useState<Array<{ role: string; content: string; created_at?: string }>>([]);

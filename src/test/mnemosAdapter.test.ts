@@ -81,6 +81,8 @@ import { searchMindMemories } from '@/lib/mnemos/mindSearch';
 import { burstFromTraceRow, useLiveMindStore } from '@/stores/liveMindStore';
 import { buildDustGeometry } from '@/components/shell/mindDustEngine';
 import { computeLensGrainCount } from '@/components/shell/mindLensEngine';
+import { extractThreadCreations } from '@/lib/threadCreations';
+import { useCompanionShelfStore } from '@/stores/companionShelfStore';
 
 describe('mnemosAdapter & pure engines (Wave 3A)', () => {
   beforeEach(() => {
@@ -884,6 +886,33 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       expect(computeLensGrainCount(25)).toBeGreaterThan(computeLensGrainCount(0));
       expect(computeLensGrainCount(3000)).toBeGreaterThan(computeLensGrainCount(250));
       expect(computeLensGrainCount(3000)).toBeLessThanOrEqual(400);
+
+      // Unified companion shelf store & thread creations extractor
+      const creations = extractThreadCreations(
+        [
+          {
+            id: 'm-1',
+            thread_id: 't-1',
+            role: 'assistant',
+            content: 'Look at ![Sketch](https://example.com/a.png) and [Apple HIG](https://developer.apple.com/design/).',
+            created_at: '2026-12-11T00:00:00Z',
+          } as never,
+        ],
+        [],
+      );
+      expect(creations.visuals).toHaveLength(1);
+      expect(creations.visuals[0].url).toBe('https://example.com/a.png');
+      expect(creations.sources).toHaveLength(1);
+      expect(creations.sources[0].host).toBe('developer.apple.com');
+
+      const shelf = useCompanionShelfStore.getState();
+      shelf.setTopStage('collapsed');
+      expect(useCompanionShelfStore.getState().topStage).toBe('collapsed');
+      shelf.toggleTopStage();
+      expect(useCompanionShelfStore.getState().topStage).toBe('mind');
+      shelf.addSavedPrompt('Review', 'Critique this cleanly.');
+      expect(useCompanionShelfStore.getState().savedPrompts[0]?.title).toBe('Review');
+      shelf.removeSavedPrompt(useCompanionShelfStore.getState().savedPrompts[0].id);
     });
   });
 });
