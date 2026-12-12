@@ -373,7 +373,14 @@
   }
 }
 
+:root[data-luca-shell] .chat-empty-composer {
+  position: relative;
+  z-index: 30;
+}
+
 :root[data-luca-shell] .poly-newchat-deck-wrap {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 48.5rem;
   margin-top: 10px;
@@ -3153,6 +3160,12 @@
   transition:
     opacity var(--motion-duration-enter, 180ms) var(--motion-ease-give, cubic-bezier(0.22, 1, 0.36, 1)),
     transform var(--motion-duration-enter, 180ms) var(--motion-ease-give, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:root[data-luca-shell] .poly-cmp-palette[data-placement="bottom"] {
+  bottom: auto;
+  top: calc(100% + 8px);
+  transform-origin: top center;
 }
 
 @starting-style {

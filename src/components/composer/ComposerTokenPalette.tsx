@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   BookmarkPlus,
   Columns2,
+  Cpu,
   Eye,
   FileText,
   Film,
@@ -75,11 +76,11 @@ export function buildPaletteEntries({
   }
 
   const matchedMentions = filterMentionAgents(agents, query);
-  const matchedAgents = matchedMentions.filter((entry) => entry.kind !== 'member');
+  const matchedParticipants = matchedMentions.filter((entry) => entry.kind !== 'member');
   const matchedMembers = matchedMentions.filter((entry) => entry.kind === 'member');
   const matchedContext = filterContextItems(contextItems, query);
   return [
-    ...matchedAgents.map((agent): ComposerPaletteEntry => ({
+    ...matchedParticipants.map((agent): ComposerPaletteEntry => ({
       type: 'agent',
       key: `agent:${agent.id}`,
       agent,
@@ -179,6 +180,7 @@ export interface ComposerTokenPaletteProps {
   onSelectAgent: (agent: ComposerMentionAgent) => void;
   onSelectContext: (item: ComposerContextItem) => void;
   listboxId?: string;
+  placement?: 'top' | 'bottom';
 }
 
 export function ComposerTokenPalette({
@@ -198,6 +200,7 @@ export function ComposerTokenPalette({
   onSelectAgent,
   onSelectContext,
   listboxId = 'poly-cmp-palette',
+  placement = 'top',
 }: ComposerTokenPaletteProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
 
@@ -220,7 +223,12 @@ export function ComposerTokenPalette({
       if (entry.type === 'command') pushTo('Commands', entry, flatIndex);
       else if (entry.type === 'skill') pushTo('Skills', entry, flatIndex);
       else if (entry.type === 'agent') {
-        pushTo(entry.agent.kind === 'member' ? 'Members' : 'Agents', entry, flatIndex);
+        const defaultSection = entry.agent.kind === 'member'
+          ? 'Members'
+          : entry.agent.kind === 'model'
+          ? 'Models'
+          : 'Companions';
+        pushTo(entry.agent.section || defaultSection, entry, flatIndex);
       } else pushTo('Context', entry, flatIndex);
     });
     return groups;
@@ -248,13 +256,14 @@ export function ComposerTokenPalette({
       id={listboxId}
       className="poly-cmp-palette"
       role="listbox"
-      aria-label={kind === 'slash' ? 'Commands and skills' : 'Mention agent or context'}
+      aria-label={kind === 'slash' ? 'Commands and skills' : 'Mention model, companion, or context'}
       data-kind={kind}
+      data-placement={placement}
     >
       <div className="poly-cmp-palette__list" ref={listRef}>
         {entries.length === 0 ? (
           <div className="poly-cmp-palette__empty">
-            {kind === 'slash' ? 'No matching commands or skills' : 'No matching agents or context'}
+            {kind === 'slash' ? 'No matching commands or skills' : 'No matching models, companions, or context'}
           </div>
         ) : (
           sections.map((section) => (
@@ -288,6 +297,8 @@ export function ComposerTokenPalette({
                       <span className="poly-cmp-palette__member-avatar" aria-hidden="true">
                         {initialsOf(entry.agent.name)}
                       </span>
+                    ) : entry.agent.kind === 'model' ? (
+                      <Cpu size={14} strokeWidth={1.65} aria-hidden="true" />
                     ) : (
                       <AgentDendrite
                         residentKey={entry.agent.id}
@@ -298,6 +309,7 @@ export function ComposerTokenPalette({
                     );
                   title = highlightMatch(entry.agent.name, query);
                   desc = entry.agent.role || entry.agent.model || '';
+                  hint = entry.agent.kind === 'model' ? (entry.agent.section === 'Bring into room' ? 'Add' : 'Model') : undefined;
                   working = Boolean(entry.agent.working);
                 } else {
                   icon = renderContextIcon(entry.item.kind, 14);
@@ -366,6 +378,8 @@ export function ComposerTokenTray({ tokens, onRemove }: ComposerTokenTrayProps) 
         let icon: ReactNode;
         if (token.kind === 'skill') {
           icon = <Sparkles size={12} strokeWidth={1.75} aria-hidden="true" />;
+        } else if (token.kind === 'agent' && token.targetKind === 'model') {
+          icon = <Cpu size={12} strokeWidth={1.7} aria-hidden="true" />;
         } else if (token.kind === 'agent' && token.agentId) {
           icon = <AgentDendrite residentKey={token.agentId} size={14} group="token" />;
         } else if (token.kind === 'context') {

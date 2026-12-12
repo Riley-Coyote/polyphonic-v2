@@ -57,6 +57,11 @@ import {
 } from "../_shared/agents/council-prompts.ts";
 import { ANIMA_SOUL } from "../_shared/agents/anima-soul.ts";
 import { VEKTOR_SOUL } from "../_shared/agents/vektor-soul.ts";
+import {
+  isBuiltInCompanion,
+  looksLikePeerConsultRequest,
+  makeModelParticipantId,
+} from "../_shared/consult-targets.ts";
 import { appendAttachmentContext } from "../_shared/chat-attachments.ts";
 import {
   buildModelAttachmentContent,
@@ -409,6 +414,8 @@ serve(async (req) => {
         attachment_ids: attachmentIdsInput,
         model: modelOverride,
         runtime_mode: runtimeModeOverride,
+        turn_override: turnOverrideInput,
+        target_agent_id: targetAgentIdOverrideInput,
         memory_enabled: memoryEnabledOverride,
         reasoning_effort: effortOverride,
       ensemble: ensembleOverride,
@@ -543,7 +550,11 @@ serve(async (req) => {
       return fail(new AppError("conflict", "This conversation uses a connected provider. Update the app to continue with that connection.", 409));
     }
 
-    const agentId = resolveThreadAgentId(thread);
+    const turnOverride = turnOverrideInput === true;
+    const requestedTargetAgentId = typeof targetAgentIdOverrideInput === "string" && targetAgentIdOverrideInput.trim()
+      ? targetAgentIdOverrideInput.trim()
+      : null;
+    const threadAgentId = resolveThreadAgentId(thread);
     const storedRuntimeMode = normalizeChatRuntimeMode((thread as Record<string, unknown>)?.runtime_mode, "agent");
     const requestedRuntimeMode = normalizeChatRuntimeMode(
       runtimeModeOverride,
@@ -551,7 +562,12 @@ serve(async (req) => {
         ? "agent"
         : storedRuntimeMode,
     );
-    const classicRuntime = agentId === "luca" && requestedRuntimeMode === "classic";
+    const agentId = turnOverride
+      ? (requestedRuntimeMode === "classic" ? "luca" : (requestedTargetAgentId || threadAgentId))
+      : threadAgentId;
+    const classicRuntime = turnOverride
+      ? requestedRuntimeMode === "classic"
+      : (agentId === "luca" && requestedRuntimeMode === "classic");
     // Memory switch: when memory lives on the person's Mac, never read or
     // write cloud memory, and never silently fall back to it.
     const { data: memoryLocationRow } = await supabase
@@ -590,7 +606,7 @@ serve(async (req) => {
     const classicMemoryAgentIds = classicRuntime && quietMemoryEnabled
       ? getClassicMemoryAgentIds(selectedClassicModel)
       : undefined;
-    if (classicRuntime && bodyModel && bodyModel !== storedSelectedModel) {
+    if (classicRuntime && !turnOverride && bodyModel && bodyModel !== storedSelectedModel) {
       await supabase
         .from("threads")
         .update({ runtime_mode: "classic", selected_model: bodyModel, memory_enabled: quietMemoryEnabled })
@@ -639,12 +655,27 @@ serve(async (req) => {
       .eq("id", agentId)
       .maybeSingle();
 
-    if (agentId !== "luca" && !agentConfig) {
+    const builtInCompanion = isBuiltInCompanion(agentId);
+    if (!builtInCompanion && !agentConfig) {
       return fail(new ValidationError("Agent not found for this thread"));
     }
 
-    const agentName = (agentConfig?.name as string | undefined) || (agentId === "luca" ? "Luca" : agentId);
-    const agentPrompt = (agentConfig?.prompt as string | undefined)?.trim() || (agentId === "luca" ? SYSTEM_PROMPT : "");
+    const builtInDefaultName = agentId === "luca"
+      ? "Luca"
+      : agentId === "anima"
+      ? "Anima"
+      : agentId === "vektor"
+      ? "Vektor"
+      : agentId;
+    const builtInDefaultPrompt = agentId === "luca"
+      ? SYSTEM_PROMPT
+      : agentId === "anima"
+      ? ANIMA_SOUL
+      : agentId === "vektor"
+      ? VEKTOR_SOUL
+      : "";
+    const agentName = (agentConfig?.name as string | undefined) || builtInDefaultName;
+    const agentPrompt = (agentConfig?.prompt as string | undefined)?.trim() || builtInDefaultPrompt;
     const agentModel = normalizeModelId((agentConfig?.model as string | undefined) || null);
     const agentIsSystemLuca = agentId === "luca";
     const agentRuntimeActive = !classicRuntime;
@@ -685,10 +716,12 @@ serve(async (req) => {
     const likelyGeneratedMediaRequest = agentRuntimeActive && agentIsSystemLuca &&
       !runtimeCanRenderMedia && looksLikeImageToolRequest(messageWithAttachments);
     const classicK3ToolsEnabled = classicRuntime && selectedClassicModel === "moonshotai/kimi-k3" && backend.allowTools;
+    const peerConsultRequested = backend.allowTools && !onboardingHandoff && looksLikePeerConsultRequest(messageWithAttachments);
+    const consultOnlyPlanner = peerConsultRequested && (classicRuntime || !agentIsSystemLuca);
     const likelyToolRequest = (agentRuntimeActive || classicK3ToolsEnabled) && agentIsSystemLuca && looksLikeLegacyToolPlannerRequest(messageWithAttachments);
     const shouldRunLegacyToolPlanner =
       !onboardingHandoff &&
-      (forceForgeRequest || (backend.allowTools && (
+      (forceForgeRequest || peerConsultRequested || (backend.allowTools && (
         (agentRuntimeActive && explicitAgentRuntime) || likelyToolRequest
       )));
 
@@ -912,9 +945,11 @@ serve(async (req) => {
       ? ", run_code (disposable cloud sandbox for Python/JS/TS/Bash computation, data analysis, charts, and file transformation)"
       : "";
     const toolCapabilityNote = shouldRunLegacyToolPlanner
-      ? forceForgeRequest
+      ? consultOnlyPlanner
+        ? "\n\nTool available on this turn: consult_peer (consult another frontier model or companion behind the scenes and weave their honest perspective into your reply)."
+        : forceForgeRequest
         ? "\n\nTool available on this turn: forge_agent (draft complete custom-agent blueprints as inline approval cards). Use it only for the explicitly requested custom-agent creation or revision; never alter Luca or another resident agent."
-        : `\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis)${runCodeCapability}, dispatch_subagent, and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent.`
+        : `\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis)${runCodeCapability}, dispatch_subagent, consult_peer (consult any other frontier model or companion), and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent.`
       : "";
     // Renderable artifacts are authored by the model itself, directly in its
     // reply, as fenced code blocks — never via a tool. Advertised on every turn
@@ -991,18 +1026,27 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
     }
 
     const legacyCallerModel = normalizeModelId(
-      settings?.default_model || agentModel || DEFAULT_ENSEMBLE[0],
+      classicRuntime
+        ? selectedClassicModel
+        : settings?.default_model || agentModel || DEFAULT_ENSEMBLE[0],
     ) || DEFAULT_ENSEMBLE[0];
+    const consultFromActor = classicRuntime
+      ? makeModelParticipantId(selectedClassicModel)
+      : agentId;
     const toolPlannerResult = shouldRunLegacyToolPlanner
       ? await runToolPlanner(
           thread_id,
-        userId,
-        baseMessages.slice(1),
-        typeof sourceMessageId === "string" ? sourceMessageId : null,
-        forceForgeRequest,
-        classicK3ToolsEnabled ? selectedClassicModel : null,
-        legacyCallerModel,
-      )
+          userId,
+          baseMessages.slice(1),
+          typeof sourceMessageId === "string" ? sourceMessageId : null,
+          forceForgeRequest,
+          classicK3ToolsEnabled ? selectedClassicModel : null,
+          legacyCallerModel,
+          {
+            consultOnly: consultOnlyPlanner,
+            fromAgent: consultFromActor,
+          },
+        )
       : { toolMessages: [] };
     const toolMessages = toolPlannerResult.toolMessages;
     if (toolMessages.length > 0) {
@@ -1143,6 +1187,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             requestSignal: req.signal,
             enableContinuityWrites: backend.allowMemoryWrites,
             runtimeProfile: classicRuntime ? "classic" : "agent",
+            targetLabel: classicRuntime ? getModelLabel(singleModel) : agentName,
+            guestTurn: turnOverride,
             memoryAgentIds: classicMemoryAgentIds,
             persistedAgentId: classicRuntime ? null : agentId,
             reasoningEffort: effectiveReasoningEffort,
@@ -2019,6 +2065,7 @@ async function runToolPlanner(
   forceForgeOnly = false,
   plannerModel: string | null = null,
   callerModel: string | null = null,
+  extra?: { consultOnly?: boolean; fromAgent?: string },
 ): Promise<ToolPlannerResult> {
   try {
     const controller = new AbortController();
@@ -2036,6 +2083,8 @@ async function runToolPlanner(
         user_id: userId,
         source_message_id: sourceMessageId,
         force_forge_only: forceForgeOnly,
+        consult_only: extra?.consultOnly === true,
+        from_agent: extra?.fromAgent,
         planner_model: plannerModel,
         caller_model: callerModel,
         messages,
@@ -2574,6 +2623,8 @@ async function singleModelStream(
       maxTokens?: number;
       guardForgeToolLeaks?: boolean;
       runtimeProfile?: "classic" | "agent";
+      targetLabel?: string;
+      guestTurn?: boolean;
       memoryAgentIds?: string[];
       persistedAgentId?: string | null;
       continuity?: ContinuityPacket;
@@ -2816,7 +2867,8 @@ async function singleModelStream(
         const streamMetadata: Record<string, unknown> = {
           target_kind: options.runtimeProfile === "classic" ? "model" : "agent",
           target_id: options.runtimeProfile === "classic" ? model : agentId,
-          target_label: options.runtimeProfile === "classic" ? getModelLabel(model) : agentId,
+          target_label: options.targetLabel || (options.runtimeProfile === "classic" ? getModelLabel(model) : agentId),
+          ...(options.guestTurn ? { guest_turn: true } : {}),
           reasoning_effort: normalizeReasoningEffort(model, options.reasoningEffort || "medium"),
           request_id: requestId,
           provider_status: "completed",

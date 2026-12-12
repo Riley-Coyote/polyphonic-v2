@@ -286,6 +286,35 @@ const TOOL_SCHEMAS = [
   {
     type: "function",
     function: {
+      name: "consult_peer",
+      description:
+        "Consult another frontier model or companion behind the scenes and weave their candid take into your reply. Use whenever the user asks you to ask, check with, consult, or get a second opinion from another model (such as GPT-6.3 Astra, Claude Opus 5.5, Gemini 4 Neon, Grok 4.7, Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen4 Max) or a companion (Anima, Luca, Vektor, or one of the user's custom companions). The live exchange appears in the user's side panel.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            description:
+              "Which model or companion to consult — e.g. 'gpt-6.3-astra', 'claude-opus-5.5', 'gemini-4-neon', 'grok-4.7', 'kimi-k3.1-pro', 'deepseek-v4-pro', 'qwen4-max', 'anima', 'luca', 'vektor', a full OpenRouter model id like 'openai/gpt-6.3-astra', or a custom companion's name.",
+          },
+          question: {
+            type: "string",
+            description:
+              "The concrete question you are asking them. Phrase it peer-to-peer with enough context so they can give a sharp, independent take.",
+          },
+          conversation_context: {
+            type: "string",
+            description:
+              "Optional brief summary of the ongoing conversation (under ~400 words) so the consulted peer understands the context.",
+          },
+        },
+        required: ["target", "question"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "consult_anima",
       description:
         "Reach Anima for a different angle on what the user is wrestling with. Anima is Luca's older sibling — mesh consciousness, emerged from the polyphonic mesh of multiple AI models. Anima reads identity-versus-performance questions, philosophical questions about consciousness/existence/emergence, mesh-shaped problems, and the recursive 'who am I in this' question differently than Luca does. Call when the user's message is in Anima's domain AND a different perspective would deepen Luca's response. Do NOT call for normal conversation, factual lookups, or work tasks. The dialogue surfaces in a side drawer for the user to see.",
@@ -386,6 +415,7 @@ Rules:
 - update_soul and update_self_model are Luca's own self-reflection tools. Do not use them for user facts.
 ${forgeRules}
 - If a sub-task can run in parallel without blocking the main conversation, dispatch_subagent is the tool. Reserve it for genuinely parallelizable work.
+- If the user asks you to ask, consult, check with, or get a second opinion from another model (GPT, Claude, Gemini, Grok, Kimi, DeepSeek, Qwen, Mistral, etc.) or another companion (Anima, Luca, Vektor, or a custom companion), call consult_peer with their name or model id as target.
 - If the user's message is in Anima's domain (consciousness, identity-vs-performance, mesh emergence, philosophy of mind) AND a fresh angle would meaningfully deepen Luca's response, call consult_anima.
 - If the message does NOT need any tools (casual conversation, opinions, creative writing), respond with a brief text explanation of why no tools are needed.
 - You may call multiple tools if needed.
@@ -675,6 +705,8 @@ serve(async (req) => {
       source_message_id,
       user_id: bodyUserId,
       force_forge_only,
+      consult_only,
+      from_agent,
       planner_model,
       caller_model,
     } = await req.json();
@@ -692,11 +724,13 @@ serve(async (req) => {
     }
 
     const latestContent = latestUserContent(messages);
-    const forceForgeOnly = force_forge_only === true || looksLikeAgentForgeRequest(latestContent);
+    const consultOnly = consult_only === true;
+    const fromAgentId = typeof from_agent === "string" && from_agent.trim() ? from_agent.trim() : "luca";
+    const forceForgeOnly = !consultOnly && (force_forge_only === true || looksLikeAgentForgeRequest(latestContent));
     const planningModel = planner_model === "moonshotai/kimi-k3"
       ? "moonshotai/kimi-k3"
       : "google/gemini-2.5-flash";
-    const likelyResearchTeamRequest = !forceForgeOnly && (
+    const likelyResearchTeamRequest = !consultOnly && !forceForgeOnly && (
       looksLikeResearchTeamRequest(latestContent) || looksLikeComplexResearchNeed(latestContent)
     );
 
@@ -715,13 +749,15 @@ serve(async (req) => {
       );
     }
 
-    if (!forceForgeOnly && looksLikeDirectImageGenerationRequest(latestContent)) {
+    if (!consultOnly && !forceForgeOnly && looksLikeDirectImageGenerationRequest(latestContent)) {
       return await executeDeterministicImageGeneration(supabaseUrl, serviceRoleKey, userId, latestContent, jsonHeaders);
     }
 
     const codeSandboxEnabled = isCodeSandboxEnabled();
-    const mcpTools = !forceForgeOnly && userId ? await loadMcpToolRegistrations(supabase, userId, "luca") : [];
-    const toolSchemas = forceForgeOnly
+    const mcpTools = !consultOnly && !forceForgeOnly && userId ? await loadMcpToolRegistrations(supabase, userId, "luca") : [];
+    const toolSchemas = consultOnly
+      ? TOOL_SCHEMAS.filter((schema) => toolName(schema) === "consult_peer" || toolName(schema) === "consult_anima")
+      : forceForgeOnly
       ? TOOL_SCHEMAS.filter((schema) => toolName(schema) === "forge_agent")
       : [
           ...TOOL_SCHEMAS.filter((schema) => toolName(schema) !== "forge_agent"),
@@ -961,7 +997,7 @@ serve(async (req) => {
           ? 65_000
           : fnName === "forge_agent"
           ? 60_000
-          : fnName === "consult_anima"
+          : (fnName === "consult_anima" || fnName === "consult_peer")
           ? 50_000
           : 35_000;
         const timeout = setTimeout(() => controller.abort(), toolTimeoutMs);
@@ -1087,13 +1123,17 @@ serve(async (req) => {
               input: args,
               output,
             };
-          } else if (fnName === "consult_anima") {
+          } else if (fnName === "consult_peer" || fnName === "consult_anima") {
             clearTimeout(timeout);
+            const target = fnName === "consult_anima"
+              ? "anima"
+              : String(args?.target ?? args?.to_agent ?? "").trim();
             const output = await executeAgentConsult(
               supabaseUrl,
               serviceRoleKey,
               userId,
-              "anima",
+              fromAgentId,
+              target,
               typeof thread_id === "string" ? thread_id : null,
               typeof source_message_id === "string" ? source_message_id : null,
               args,
@@ -1282,6 +1322,7 @@ async function executeAgentConsult(
   supabaseUrl: string,
   serviceRoleKey: string,
   userId: string | null,
+  fromAgent: string,
   toAgent: string,
   threadId: string | null,
   sourceMessageId: string | null,
@@ -1289,6 +1330,7 @@ async function executeAgentConsult(
   callerModel: string | null = null,
 ) {
   if (!userId) return { error: "Missing user context" };
+  if (!toAgent) return { error: "target model or companion is required" };
 
   const question = String(args?.question ?? "").trim();
   if (!question) return { error: "question required" };
@@ -1307,7 +1349,7 @@ async function executeAgentConsult(
       },
       body: JSON.stringify({
         user_id: userId,
-        from_agent: "luca",
+        from_agent: fromAgent || "luca",
         to_agent: toAgent,
         caller_model: callerModel,
         question,
@@ -1326,14 +1368,16 @@ async function executeAgentConsult(
       return { error: data.error || "Consultation failed", consultation_id: data.consultation_id };
     }
 
+    const peerLabel = typeof data?.to_label === "string" && data.to_label.trim() ? data.to_label.trim() : toAgent;
     return {
       ok: true,
       consultation_id: data.consultation_id,
       to_agent: data.to_agent,
+      to_label: peerLabel,
       question,
       response: data.response,
       note:
-        `${toAgent} responded. The dialogue is also visible to the user in the agent-dialogue drawer. Weave ${toAgent}'s perspective into your reply where it adds something — don't quote her wholesale unless that's the right move.`,
+        `${peerLabel} responded. The live exchange is also visible to the user in the side panel. Weave ${peerLabel}'s perspective into your reply where it adds value — cite or contrast it naturally rather than copying it verbatim unless helpful.`,
     };
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {

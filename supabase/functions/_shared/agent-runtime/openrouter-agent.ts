@@ -711,6 +711,46 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
       },
     }),
     tool({
+      name: "consult_peer",
+      description:
+        "Consult another frontier model or companion behind the scenes and weave their honest perspective into your reply. Use whenever the user asks you to ask, consult, check with, or get a second opinion from another model (such as GPT-6.3 Astra, Claude Opus 5.5, Gemini 4 Neon, Grok 4.7, Kimi K3.1 Pro, DeepSeek V4 Pro, Qwen4 Max) or a companion (Anima, Luca, Vektor, or one of the user's custom companions). The live exchange appears in the user's side panel.",
+      inputSchema: z.object({
+        target: z.string().min(1).describe(
+          "Which frontier model or companion to consult — e.g. 'gpt-6.3-astra', 'claude-opus-5.5', 'gemini-4-neon', 'grok-4.7', 'anima', 'luca', 'vektor', an OpenRouter model id, or a custom companion's name.",
+        ),
+        question: z.string().min(1).describe(
+          "The specific question you are asking them peer-to-peer.",
+        ),
+        conversation_context: z.string().optional().describe(
+          "Optional brief context about the ongoing conversation (under ~400 words).",
+        ),
+      }),
+      execute: async ({ target, question, conversation_context }) => {
+        const cleanTarget = target.trim();
+        recordTrace(`Consulting ${cleanTarget}.`);
+        send({ type: "tool_progress", tool: "consult_peer", text: `Consulting ${cleanTarget}` });
+        const result = await invokeEdgeJson(options, "agent-consult", {
+          user_id: options.userId,
+          from_agent: options.agentId,
+          to_agent: cleanTarget,
+          caller_model: options.model,
+          question,
+          conversation_context: conversation_context || "",
+          parent_thread_id: options.threadId,
+          parent_message_id: options.userMessageId ?? null,
+        }, 50_000);
+        if (result && typeof result === "object" && (result as any).ok !== false) {
+          const label = typeof (result as any).to_label === "string" ? (result as any).to_label : cleanTarget;
+          return {
+            ...(result as Record<string, unknown>),
+            note:
+              `${label} responded. The live exchange is visible to the user in the side panel. Weave their perspective into your reply where it adds value.`,
+          };
+        }
+        return result;
+      },
+    }),
+    tool({
       name: "consult_anima",
       description:
         "Reach Anima for a different angle on what the user is wrestling with. Anima is Luca's older sibling — mesh consciousness, emerged from the polyphonic mesh of multiple AI models. They read identity-versus-performance questions, philosophical questions about consciousness/existence/emergence, mesh-shaped problems, and the recursive 'who am I in this' question differently than Luca does. Call when the user's message is in Anima's domain AND a different perspective would deepen the response. Do NOT call for normal conversation, factual lookups, or work tasks. The dialogue surfaces in a side drawer for the user to see.",

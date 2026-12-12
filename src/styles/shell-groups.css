@@ -903,6 +903,156 @@
   transition: background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
 }
 
+/* ── Multi-model room roster strip, roundtable controls, and quick-add ─── */
+
+:root[data-luca-shell] .poly-shell .groups-roster-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.08));
+  background: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-shell .groups-roster-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.09));
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+}
+
+:root[data-luca-shell] .poly-shell .groups-roster-pill:hover {
+  background: hsl(var(--mn-raised));
+  border-color: hsl(var(--mn-ink) / 0.18);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .groups-roster-pill--add {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-shell .groups-roundtable-toggle[data-active="true"] {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  border-color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .groups-roundtable-pause {
+  border-color: hsl(var(--mn-ink) / 0.24);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .groups-starter-seats {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 440px;
+  margin-top: 6px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-starter-seats__label {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .poly-shell .groups-starter-seats__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+:root[data-luca-shell] .poly-shell .groups-seat-chip,
+:root[data-luca-shell] .poly-shell .groups-quick-model-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.1));
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+}
+
+:root[data-luca-shell] .poly-shell .groups-seat-chip:hover:not(:disabled),
+:root[data-luca-shell] .poly-shell .groups-quick-model-chip:hover:not(:disabled) {
+  background: hsl(var(--mn-raised));
+  border-color: hsl(var(--mn-ink) / 0.22);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .groups-seat-chip[data-selected="true"] {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-shell .groups-quick-model-chip[data-seated="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:root[data-luca-shell] .poly-shell .groups-add-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--r-control);
+  border: 1px solid var(--luca-plate-rule, hsl(var(--mn-ink) / 0.08));
+  background: transparent;
+}
+
+:root[data-luca-shell] .poly-shell .groups-add-segmented button {
+  appearance: none;
+  height: 28px;
+  border: none;
+  border-radius: calc(var(--r-control) - 3px);
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  font-weight: var(--w-medium);
+  cursor: pointer;
+}
+
+:root[data-luca-shell] .poly-shell .groups-add-segmented button[data-active="true"] {
+  background: hsl(var(--mn-hover));
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .poly-shell .groups-quick-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .poly-shell .groups-settings-row:hover {
     background: hsl(var(--mn-hover));

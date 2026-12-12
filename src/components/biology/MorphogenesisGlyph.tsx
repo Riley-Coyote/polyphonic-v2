@@ -127,7 +127,32 @@ export function MorphogenesisGlyph({
 
       {stage === 'intent' && (
         <g className="poly-morph-glyph__core">
-          {intent === 'bring_existing' ? (
+          {intent === 'chat_models' ? (
+            <>
+              {/* Clean multi-model constellation: frontier nodes in dialogue */}
+              <circle cx="60" cy="60" r="31" stroke="currentColor" strokeOpacity="0.22" strokeWidth="0.75" />
+              <line x1="60" y1="29" x2="87" y2="60" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.75" />
+              <line x1="87" y1="60" x2="60" y2="91" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.75" />
+              <line x1="60" y1="91" x2="33" y2="60" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.75" />
+              <line x1="33" y1="60" x2="60" y2="29" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.75" />
+              <line x1="33" y1="60" x2="87" y2="60" stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.65" />
+              <circle cx="60" cy="29" r="3.4" fill="currentColor" fillOpacity="0.82" />
+              <circle cx="87" cy="60" r="3" fill="currentColor" fillOpacity="0.68" />
+              <circle cx="60" cy="91" r="2.8" fill="currentColor" fillOpacity="0.56" />
+              <circle cx="33" cy="60" r="3" fill="currentColor" fillOpacity="0.68" />
+              <circle cx="60" cy="60" r="4.5" stroke="currentColor" strokeOpacity="0.45" strokeWidth="0.9" />
+              <circle cx="60" cy="60" r="1.8" fill="currentColor" fillOpacity="0.9" />
+            </>
+          ) : intent === 'talk_residents' ? (
+            <>
+              {/* Awake twin presence: Luca and Anima resting in resonance */}
+              <circle cx="51" cy="60" r="24" stroke="currentColor" strokeOpacity="0.5" strokeWidth="1.05" />
+              <circle cx="69" cy="60" r="24" stroke="currentColor" strokeOpacity="0.34" strokeWidth="0.9" />
+              <circle cx="48.5" cy="60" r="3.2" fill="currentColor" fillOpacity="0.84" />
+              <circle cx="71.5" cy="60" r="2.6" fill="currentColor" fillOpacity="0.58" />
+              <circle cx="60" cy="60" r="1.4" fill="currentColor" fillOpacity="0.36" />
+            </>
+          ) : intent === 'bring_existing' ? (
             <>
               {/* Paired translucent continuity rings nested in alignment */}
               <circle cx="49.5" cy="60" r="27" stroke="currentColor" strokeOpacity="0.48" strokeWidth="1.05" />

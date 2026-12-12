@@ -21,11 +21,13 @@ import {
   buildPromptWithTokens,
   detectComposerTrigger,
   replaceTriggerRange,
+  resolveInlineChatMentions,
   type ComposerAttachedToken,
   type ComposerContextItem,
   type ComposerMentionAgent,
   type ComposerSkillItem,
   type ComposerSlashCommand,
+  type ResolvedInlineChatMention,
 } from '@/lib/composerTokens';
 import { useAgentSkills } from '@/hooks/useAgentSkills';
 import MacMemoryNotice from '@/components/memory/MacMemoryNotice';
@@ -115,6 +117,7 @@ import {
 import { looksLikeSimulationTurnRequest, withClientSimulationTurnDirective } from '@/lib/simulationTurnIntent';
 import CanvasPane from '@/components/canvas/CanvasPane';
 import {
+  CHAT_MODEL_OPTIONS,
   DEFAULT_CHAT_MODEL,
   defaultRuntimeForAgent,
   getChatModelCapabilities,
@@ -636,6 +639,10 @@ type SendMessageOptions = {
   attachments?: PersistedAttachment[];
   hiddenHandoff?: boolean;
   target?: ChatRetryTarget;
+  turnOverride?: boolean;
+  existingUserMessageId?: string;
+  threadIdOverride?: string;
+  queuedMentions?: ResolvedInlineChatMention[];
   connectedUserMessageId?: string;
   onConnectedRecovery?: () => void;
 };
@@ -777,7 +784,9 @@ export default function ChatView() {
   const [pendingTargetKind, setPendingTargetKind] = useState<'agent' | 'model'>(initialTarget.kind);
   const [pendingAgentId, setPendingAgentId] = useState<string>(() => {
     if (initialTarget.kind !== 'agent') return 'luca';
-    if (initialTarget.id === 'luca') return 'luca';
+    if (initialTarget.id === 'luca' || initialTarget.id === 'anima' || initialTarget.id === 'vektor') {
+      return initialTarget.id;
+    }
     const knownAgents = useAgentSettingsStore.getState().agents;
     return knownAgents.some((a) => a.id === initialTarget.id) ? initialTarget.id : 'luca';
   });
@@ -1038,9 +1047,10 @@ export default function ChatView() {
       return;
     }
 
-    const wantsCustom = target.id !== 'luca';
+    const isBuiltInResident = target.id === 'luca' || target.id === 'anima' || target.id === 'vektor';
+    const wantsCustom = !isBuiltInResident;
     if (wantsCustom && (agentsLoading || agentSettingsLoadedForUser !== user?.id)) return;
-    const persistedAgentStillExists = wantsCustom && agents.some((a) => a.id === target.id);
+    const persistedAgentStillExists = isBuiltInResident || agents.some((a) => a.id === target.id);
     const agentId = persistedAgentStillExists ? target.id : 'luca';
     if (wantsCustom && !persistedAgentStillExists) {
       persistChatTarget({ kind: 'agent', id: 'luca' });
@@ -2270,16 +2280,54 @@ export default function ChatView() {
     const messageText = sentTokens.length > 0
       ? buildPromptWithTokens(baseMessageText, sentTokens)
       : baseMessageText;
-    const requestRuntimeMode = connectedChatActive ? effectiveRuntimeMode : options?.target?.runtimeMode ?? effectiveRuntimeMode;
-    const requestModel = connectedChatActive ? currentThread!.selected_model! : options?.target?.modelId ?? selectedChatModel;
-    const requestAgentId = connectedChatActive ? activeAgentId : options?.target?.agentId ?? activeAgentId;
+
+    // Resolve inline `@model` / `@companion` tags when the user tags another
+    // voice directly inside a regular chat (e.g. `@GPT-6.3 Astra` or `@Anima`).
+    let resolvedMentionTargets: ResolvedInlineChatMention[] = [];
+    if (!connectedChatActive && !hiddenHandoff && !options?.target && !options?.existingUserMessageId && byokEnabled) {
+      const candidateCompanions = agents.map((a) => ({ id: a.id, name: a.name }));
+      resolvedMentionTargets = resolveInlineChatMentions(messageText, sentTokens, candidateCompanions);
+    }
+    const primaryInlineMention = resolvedMentionTargets[0] ?? null;
+    const isDifferentFromThreadDefault = primaryInlineMention
+      ? (primaryInlineMention.kind === 'model'
+        ? !(effectiveRuntimeMode === 'classic' && primaryInlineMention.id === selectedChatModel)
+        : !(effectiveRuntimeMode === 'agent' && primaryInlineMention.id === activeAgentId))
+      : false;
+    const inlineOverrideActive = Boolean(
+      primaryInlineMention && (isDifferentFromThreadDefault || resolvedMentionTargets.length > 1),
+    );
+    const turnOverride = options?.turnOverride === true || inlineOverrideActive;
+    const remainingQueuedMentions: ResolvedInlineChatMention[] = options?.queuedMentions
+      ?? (inlineOverrideActive ? resolvedMentionTargets.slice(1) : []);
+
+    const requestRuntimeMode = connectedChatActive
+      ? effectiveRuntimeMode
+      : options?.target?.runtimeMode
+        ?? (inlineOverrideActive && primaryInlineMention
+          ? (primaryInlineMention.kind === 'model' ? 'classic' : 'agent')
+          : effectiveRuntimeMode);
+    const requestModel = connectedChatActive
+      ? currentThread!.selected_model!
+      : options?.target?.modelId
+        ?? (inlineOverrideActive && primaryInlineMention?.kind === 'model'
+          ? primaryInlineMention.id
+          : selectedChatModel);
+    const requestAgentId = connectedChatActive
+      ? activeAgentId
+      : options?.target?.agentId
+        ?? (inlineOverrideActive && primaryInlineMention
+          ? (primaryInlineMention.kind === 'agent' ? primaryInlineMention.id : 'luca')
+          : activeAgentId);
     const requestMessageAgent = requestRuntimeMode === 'classic' ? null : requestAgentId;
     const requestReasoningEffort = normalizeChatModelReasoningEffort(
       requestModel,
       options?.target?.reasoningEffort ?? thinkingEffort,
     );
     const requestResponderLabel = options?.target?.targetLabel
-      ?? (requestRuntimeMode === 'classic' ? getChatModelLabel(requestModel) : getAgentDisplayName(requestAgentId, agentNameById));
+      ?? (inlineOverrideActive && primaryInlineMention
+        ? primaryInlineMention.label
+        : (requestRuntimeMode === 'classic' ? getChatModelLabel(requestModel) : getAgentDisplayName(requestAgentId, agentNameById)));
     const retryTarget: ChatRetryTarget = {
       runtimeMode: requestRuntimeMode,
       modelId: requestModel,
@@ -2292,6 +2340,7 @@ export default function ChatView() {
       target_kind: requestRuntimeMode === 'classic' ? 'model' : 'agent',
       target_id: requestRuntimeMode === 'classic' ? requestModel : requestAgentId,
       target_label: requestResponderLabel,
+      ...(turnOverride ? { guest_turn: true } : {}),
       reasoning_effort: requestReasoningEffort,
       retry_target: retryTarget,
       retry_text: messageText,
@@ -2302,10 +2351,13 @@ export default function ChatView() {
     if (welcomeBack) setWelcomeBack(null);
 
     inputCaptureRef.current = messageText;
-    persistChatTarget(requestRuntimeMode === 'classic'
-      ? { kind: 'model', id: requestModel }
-      : { kind: 'agent', id: requestAgentId });
-    const isFirstTurn = !hiddenHandoff && !currentThreadId && messages.length === 0 && !options?.text;
+    if (!turnOverride) {
+      persistChatTarget(requestRuntimeMode === 'classic'
+        ? { kind: 'model', id: requestModel }
+        : { kind: 'agent', id: requestAgentId });
+    }
+    const skipUserInsert = Boolean(options?.existingUserMessageId);
+    const isFirstTurn = !hiddenHandoff && !skipUserInsert && !currentThreadId && !options?.threadIdOverride && messages.length === 0 && !options?.text;
 
     /* ── THE SEND MOMENT ──────────────────────────────────────────────
        Everything the eye needs happens here, before the first `await`:
@@ -2318,10 +2370,10 @@ export default function ChatView() {
        early on a duplicate id, and mergeRealtimeMessage keeps the row
        already present. Failure keeps the row and marks it; it never
        erases what you wrote. */
-    const optimisticThreadId = currentThreadId;
+    const optimisticThreadId = options?.threadIdOverride ?? currentThreadId;
     const optimisticId = crypto.randomUUID();
-    const useOptimisticRow = !connectedRetryMessage && !hiddenHandoff && !isFirstTurn && !!optimisticThreadId;
-    const shouldClearComposer = hiddenHandoff || !options?.text || options.text === input;
+    const useOptimisticRow = !connectedRetryMessage && !hiddenHandoff && !skipUserInsert && !isFirstTurn && !!optimisticThreadId;
+    const shouldClearComposer = !skipUserInsert && (hiddenHandoff || !options?.text || options.text === input);
     const clearComposer = () => {
       setInput('');
       setComposerCaret(0);
@@ -2403,13 +2455,15 @@ export default function ChatView() {
       setStreamingMediaGen(null);
     }
 
-    let tid = currentThreadId;
+    let tid = options?.threadIdOverride ?? currentThreadId;
     let createdThread = false;
     if (!tid) {
       try {
-        tid = await createThread(user.id, requestAgentId, null, {
-          runtimeMode: requestRuntimeMode,
-          selectedModel: requestRuntimeMode === 'classic' ? requestModel : null,
+        tid = await createThread(user.id, turnOverride ? activeAgentId : requestAgentId, null, {
+          runtimeMode: turnOverride ? effectiveRuntimeMode : requestRuntimeMode,
+          selectedModel: (turnOverride ? effectiveRuntimeMode : requestRuntimeMode) === 'classic'
+            ? (turnOverride ? selectedChatModel : requestModel)
+            : null,
         });
         createdThread = true;
       } catch (err) {
@@ -2454,7 +2508,10 @@ export default function ChatView() {
       return;
     }
 
-    let persistedUserMessage: Message | null = connectedRetryMessage ?? null;
+    let persistedUserMessage: Message | null = connectedRetryMessage
+      ?? (options?.existingUserMessageId
+        ? ({ id: options.existingUserMessageId, content: messageText } as Message)
+        : null);
     const uploadedAttachmentIds = uploadedAttachments
       .map((attachment) => attachment.descriptor?.id || (attachment.meta?.attachment_id as string | undefined))
       .filter((id): id is string => Boolean(id));
@@ -2491,7 +2548,7 @@ export default function ChatView() {
         console.warn('persist chat error failed', persistError);
       }
     };
-    if (!hiddenHandoff && !connectedRetryMessage) {
+    if (!hiddenHandoff && !connectedRetryMessage && !skipUserInsert) {
       try {
         const inserted = await insertMessageWithFreshSession({
           // Same id the optimistic row already carries, so the persisted row
@@ -2596,6 +2653,7 @@ export default function ChatView() {
     const controller = connectedAbort ?? new AbortController();
     abortRef.current = controller;
     let fullContent = '';
+    let streamAborted = false;
 
     try {
       const { supabase } = await import('@/integrations/supabase/client');
@@ -2621,9 +2679,11 @@ export default function ChatView() {
             attachments: uploadedAttachments,
             model: requestModel,
             runtime_mode: requestRuntimeMode,
+            ...(turnOverride ? { turn_override: true } : {}),
+            ...(turnOverride && requestRuntimeMode === 'agent' ? { target_agent_id: requestAgentId } : {}),
             memory_enabled: memoryEnabled,
             reasoning_effort: requestReasoningEffort,
-            ensemble: byokEnabled && ensembleActive,
+            ensemble: !turnOverride && byokEnabled && ensembleActive,
             agent_mode: requestRuntimeMode === 'agent' ? 'agent' : 'chat',
             client_context: {
               route: window.location.pathname,
@@ -3040,6 +3100,7 @@ export default function ChatView() {
       }
     } catch (e: any) {
       setStreamingMediaGen(null);
+      if (e?.name === 'AbortError') streamAborted = true;
       if (connectedChatActive || e.name !== 'AbortError') {
         const interruptedMessage = connectedChatActive ? 'The answer was interrupted. Refresh history before retrying.' : 'Connection lost while streaming.';
         await persistChatError(interruptedMessage, {
@@ -3073,8 +3134,41 @@ export default function ChatView() {
       activeConnectedUserMessageRef.current = null;
       activeSendTargetRef.current = null;
       loadThreads();
+
+      // If the user tagged multiple models or companions in one message
+      // (e.g. `@GPT-6.3 Astra @Gemini 4 Neon`), chain the remaining guest
+      // replies sequentially so each reads the prior response before replying.
+      if (
+        !streamAborted
+        && !connectedChatActive
+        && remainingQueuedMentions.length > 0
+        && tid
+        && persistedUserMessage?.id
+      ) {
+        const [nextMention, ...restMentions] = remainingQueuedMentions;
+        const nextRuntimeMode: 'classic' | 'agent' = nextMention.kind === 'model' ? 'classic' : 'agent';
+        const nextModelId = nextMention.kind === 'model' ? nextMention.id : selectedChatModel;
+        const nextAgentId = nextMention.kind === 'agent' ? nextMention.id : 'luca';
+        const nextEffort = normalizeChatModelReasoningEffort(nextModelId, thinkingEffort);
+        window.setTimeout(() => {
+          sendMessageRef.current?.({
+            text: messageText,
+            existingUserMessageId: persistedUserMessage!.id,
+            threadIdOverride: tid!,
+            turnOverride: true,
+            queuedMentions: restMentions,
+            target: {
+              runtimeMode: nextRuntimeMode,
+              modelId: nextModelId,
+              agentId: nextAgentId,
+              targetLabel: nextMention.label,
+              reasoningEffort: nextEffort,
+            },
+          });
+        }, 40);
+      }
     }
-  }, [isDesktopShell, attachedTokens, connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
+  }, [isDesktopShell, attachedTokens, connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, agents, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
   // Keep the prefill listener pointed at the latest sendMessage closure.
   useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
 
@@ -3243,13 +3337,73 @@ export default function ChatView() {
 
   const mentionAgents = useMemo<ComposerMentionAgent[]>(() => {
     const roleById = new Map(agents.map((a) => [a.id, a.role]));
-    return availableScopeAgents.map((agent) => ({
-      id: agent.id,
-      name: agent.name,
-      role: roleById.get(agent.id) || undefined,
-      working: isStreaming && activeAgentId === agent.id,
-    }));
-  }, [agents, availableScopeAgents, isStreaming, activeAgentId]);
+    const seenIds = new Set<string>();
+    const coreCompanions: ComposerMentionAgent[] = [];
+    const customCompanions: ComposerMentionAgent[] = [];
+
+    const pushCore = (id: string, name: string) => {
+      if (seenIds.has(id)) return;
+      seenIds.add(id);
+      coreCompanions.push({
+        id,
+        name,
+        kind: 'agent',
+        section: 'Companions',
+        role: 'Companion',
+        working: isStreaming && activeAgentId === id,
+      });
+    };
+
+    pushCore('luca', 'Luca');
+    pushCore('anima', 'Anima');
+
+    for (const agent of availableScopeAgents) {
+      if (seenIds.has(agent.id)) continue;
+      seenIds.add(agent.id);
+      customCompanions.push({
+        id: agent.id,
+        name: agent.name,
+        kind: 'agent',
+        section: 'Your companions',
+        role: roleById.get(agent.id) || 'Companion',
+        working: isStreaming && activeAgentId === agent.id,
+      });
+    }
+
+    const labLabels: Record<string, string> = {
+      anthropic: 'Anthropic',
+      openai: 'OpenAI',
+      google: 'Google',
+      'x-ai': 'xAI',
+      moonshotai: 'Moonshot',
+      deepseek: 'DeepSeek',
+      qwen: 'Qwen',
+      meta: 'Meta',
+      'meta-llama': 'Meta',
+      'z-ai': 'Z.ai',
+      mistralai: 'Mistral',
+      minimax: 'MiniMax',
+    };
+
+    const models: ComposerMentionAgent[] = byokEnabled
+      ? CHAT_MODEL_OPTIONS.map((m) => {
+          const provider = m.id.split('/')[0] || '';
+          return {
+            id: `model:${m.id}`,
+            name: m.name,
+            kind: 'model',
+            section: 'Models',
+            role: labLabels[provider] || provider,
+            model: m.id,
+            featured: m.featured,
+          };
+        })
+      : [];
+
+    // Order Luca & Anima right beside Frontier Models so both are immediately
+    // visible without scrolling, followed by any custom companions.
+    return [...coreCompanions, ...models, ...customCompanions];
+  }, [agents, availableScopeAgents, isStreaming, activeAgentId, byokEnabled]);
 
   const contextItems = useMemo<ComposerContextItem[]>(() => {
     const projectEntries: ComposerContextItem[] = sortProjects(projects.filter((p) => !p.archived))
@@ -3395,9 +3549,23 @@ export default function ChatView() {
     if (!activeTrigger) return;
     const updated = replaceTriggerRange(input, activeTrigger, `@${agent.name} `);
     applyInputWithCaret(updated.value, updated.caret);
+    if (agent.kind === 'model') {
+      const modelId = agent.model || agent.id.replace(/^model:/, '');
+      appendUniqueToken({
+        id: `model:${modelId}`,
+        kind: 'agent',
+        targetKind: 'model',
+        modelId,
+        label: agent.name,
+        value: agent.name,
+        agentId: `model:${modelId}`,
+      });
+      return;
+    }
     appendUniqueToken({
       id: `agent:${agent.id}`,
       kind: 'agent',
+      targetKind: 'agent',
       label: agent.name,
       value: agent.name,
       agentId: agent.id,
@@ -3454,6 +3622,7 @@ export default function ChatView() {
       onSelectAgent={handleSelectMentionAgent}
       onSelectContext={handleSelectContextItem}
       listboxId={paletteListboxId}
+      placement={hasActiveThread ? 'top' : 'bottom'}
     />
   ) : null;
 

@@ -112,24 +112,31 @@ export function normalizeMentionKey(value: string): string {
     .toLowerCase()
     .trim()
     .replace(/^@/, "")
-    .replace(/[^a-z0-9\s_-]/g, "")
+    .replace(/^model:/, "")
+    .replace(/[^a-z0-9.\s_-]/g, "")
     .replace(/[\s_]+/g, "-")
     .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/^-|-$/g, "")
+    .replace(/\.+$/g, "");
 }
 
 export function extractMentionKeys(content: string): string[] {
   const keys = new Set<string>();
-  const re = /(^|[\s([{])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,62})\b/g;
+  const re = /(^|[\s([{])@([a-zA-Z0-9][a-zA-Z0-9._-]{1,62})(?=$|[\s,?!;:)\]])/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(content)) !== null) {
-    const key = normalizeMentionKey(match[2] ?? "");
+    const raw = (match[2] ?? "").replace(/\.+$/, "");
+    const key = normalizeMentionKey(raw);
     if (key) keys.add(key);
   }
   return [...keys];
 }
 
 export function makeAgentHandle(agent: Pick<GroupAgentRow, "agent_id" | "display_name">): string {
+  if (agent.agent_id.toLowerCase().startsWith("model:")) {
+    return normalizeMentionKey(agent.display_name)
+      || normalizeMentionKey(agent.agent_id.slice("model:".length).split("/").pop() || agent.agent_id);
+  }
   return normalizeMentionKey(agent.agent_id) || normalizeMentionKey(agent.display_name);
 }
 

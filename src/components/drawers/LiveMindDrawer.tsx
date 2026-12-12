@@ -32,8 +32,10 @@ import { drawingFirstLine } from '@/lib/mnemos/drawingShape';
 import { nothingToDraw, pulseForFrame, type FeedHoldings } from '@/lib/mnemos/mindFeed';
 import { plural } from '@/lib/mnemos/words';
 import { extractThreadCreations } from '@/lib/threadCreations';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import { selectByThread, useAgentConsultStore } from '@/stores/agentConsultStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useArtifactStore } from '@/stores/artifactStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useCognitiveStore } from '@/stores/cognitiveStore';
@@ -97,10 +99,18 @@ function friendlyWriteLabel(name: string): string | null {
   return name.replace(/_/g, ' ');
 }
 
-function friendlyAgentLabel(raw: string | null | undefined): string {
+function friendlyAgentLabel(raw: string | null | undefined, customNameById?: Map<string, string>): string {
   if (!raw) return 'Companion';
   const clean = raw.trim();
   if (!clean) return 'Companion';
+  const lower = clean.toLowerCase();
+  if (lower === 'luca') return 'Luca';
+  if (lower === 'anima') return 'Anima';
+  if (lower === 'vektor') return 'Vektor';
+  if (lower.startsWith('model:')) return getChatModelLabel(clean.slice('model:'.length));
+  if (clean.includes('/')) return getChatModelLabel(clean);
+  const custom = customNameById?.get(clean) ?? customNameById?.get(lower);
+  if (custom) return custom;
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
@@ -158,6 +168,15 @@ export default function LiveMindDrawer() {
   const drawerPayload = useDrawerStore((s) => s.payload);
 
   const activeThreadId = useThreadStore((s) => s.currentThreadId);
+  const customAgents = useAgentSettingsStore((s) => s.agents);
+  const customNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of customAgents) {
+      map.set(a.id, a.name);
+      map.set(a.id.toLowerCase(), a.name);
+    }
+    return map;
+  }, [customAgents]);
   const threads = useThreadStore((s) => s.threads);
   const messages = useThreadStore((s) => s.messages);
   const isStreaming = useThreadStore((s) => s.isStreaming);
@@ -1029,8 +1048,8 @@ export default function LiveMindDrawer() {
               ) : null}
 
               {consults.length > 0 ? (
-                <section className="poly-shelf-group" aria-label="Companion talks">
-                  <div className="poly-shelf-label">Companion talks</div>
+                <section className="poly-shelf-group" aria-label="Peer consultations">
+                  <div className="poly-shelf-label">Peer talks</div>
                   <div className="poly-shelf-rows">
                     {consults.slice(0, 4).map((c) => {
                       const open = expandedConsultId === c.id;
@@ -1048,7 +1067,7 @@ export default function LiveMindDrawer() {
                             />
                             <span className="poly-shelf-consult-head">
                               <span className="poly-shelf-consult-pair">
-                                {friendlyAgentLabel(c.from_agent)} ↔ {friendlyAgentLabel(c.to_agent)}
+                                {friendlyAgentLabel(c.from_agent, customNameById)} ↔ {friendlyAgentLabel(c.to_agent, customNameById)}
                               </span>
                               <span className="poly-shelf-consult-q">{c.question}</span>
                             </span>

@@ -1,3 +1,22 @@
+import type { AttachmentDescriptor } from '@/types/attachments';
+import { getChatModelLabel } from '@/lib/chatRuntime';
+
+export const GROUP_MODEL_PREFIX = 'model:';
+
+export function isGroupModelAgentId(agentId: string | null | undefined): boolean {
+  return typeof agentId === 'string' && agentId.trim().toLowerCase().startsWith(GROUP_MODEL_PREFIX);
+}
+
+export function extractGroupModelId(agentId: string | null | undefined): string | null {
+  if (!isGroupModelAgentId(agentId)) return null;
+  const rest = String(agentId).trim().slice(GROUP_MODEL_PREFIX.length).trim();
+  return rest || null;
+}
+
+export function makeGroupModelAgentId(modelId: string): string {
+  return `${GROUP_MODEL_PREFIX}${modelId.trim()}`;
+}
+
 export type GroupMessageRole = 'user' | 'assistant' | 'system';
 export type GroupMemberRole = 'owner' | 'admin' | 'member';
 export type GroupMemberState = 'invited' | 'active' | 'left' | 'removed';
@@ -133,25 +152,46 @@ export function normalizeGroupMentionKey(value: string): string {
     .toLowerCase()
     .trim()
     .replace(/^@/, '')
-    .replace(/[^a-z0-9\s_-]/g, '')
+    .replace(/^model:/, '')
+    .replace(/[^a-z0-9.\s_-]/g, '')
     .replace(/[\s_]+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^-|-$/g, '')
+    .replace(/\.+$/g, '');
 }
 
 export function extractGroupMentionKeys(content: string): string[] {
   const keys = new Set<string>();
-  const re = /(^|[\s([{])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,62})\b/g;
+  const re = /(^|[\s([{])@([a-zA-Z0-9][a-zA-Z0-9._-]{1,62})(?=$|[\s,?!;:)\]])/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(content)) !== null) {
-    const key = normalizeGroupMentionKey(match[2] ?? '');
+    const raw = (match[2] ?? '').replace(/\.+$/, '');
+    const key = normalizeGroupMentionKey(raw);
     if (key) keys.add(key);
   }
   return [...keys];
 }
 
 export function groupAgentMentionKey(agent: Pick<GroupRoomAgent, 'agent_id' | 'display_name'>): string {
+  if (isGroupModelAgentId(agent.agent_id)) {
+    const modelId = extractGroupModelId(agent.agent_id) || agent.agent_id;
+    const label = agent.display_name?.trim() || getChatModelLabel(modelId);
+    return normalizeGroupMentionKey(label) || normalizeGroupMentionKey(modelId.split('/').pop() || modelId);
+  }
   return normalizeGroupMentionKey(agent.agent_id) || normalizeGroupMentionKey(agent.display_name);
+}
+
+export function groupParticipantDisplayLabel(
+  agent: GroupRoomAgent,
+  owner?: GroupRoomMember | null,
+  duplicateInRoom = false,
+): string {
+  if (isGroupModelAgentId(agent.agent_id)) {
+    const modelId = extractGroupModelId(agent.agent_id);
+    const label = agent.display_name?.trim() || (modelId ? getChatModelLabel(modelId) : agent.agent_id);
+    return duplicateInRoom && owner ? `${label} · ${groupMemberDisplayName(owner)}` : label;
+  }
+  return groupAgentDisplayLabel(agent, owner);
 }
 
 export function groupMemberDisplayName(member: GroupRoomMember | null | undefined): string {
@@ -192,4 +232,3 @@ export function isQueuedGroupAgentJob(job: GroupAgentJob): boolean {
 export function shouldShowGroupJobUnderMessage(job: GroupAgentJob, messageId: string): boolean {
   return job.trigger_message_id === messageId && job.status !== 'complete';
 }
-import type { AttachmentDescriptor } from '@/types/attachments';

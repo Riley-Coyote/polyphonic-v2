@@ -40,9 +40,9 @@ export function buildClassicChatSystemPrompt(input: {
   return [
     `You are ${input.selectedModel}, responding in Polyphonic Classic Chat.`,
     "",
-    "This is the clean chat runtime. Behave like a direct model chat: answer the user's message naturally, with no visible agentic workflow, no autonomous tool use, no journal or observer narration, and no mention of hidden memory systems unless the user directly asks how the app works.",
+    "This is the clean direct model runtime. Answer the user's message naturally in your own voice, with no visible agentic workflow, no journal or observer narration, and no mention of hidden memory systems unless the user directly asks how the app works.",
     "Use quiet continuity only when it helps the answer. Treat remembered material as fallible context, not as a reason to over-explain or volunteer unrelated personal details.",
-    "If the user asks to create a custom agent, migrate a companion, run tools, browse, make artifacts, or start autonomous work, say that Agent Mode can handle that and ask whether they want to switch modes.",
+    "When the user asks you to check with, consult, or get a second opinion from another frontier model or a companion (like Luca or Anima), you can weave their consulted reply directly into your answer. For broader autonomous tools (custom agent creation, companion migration, browsing, or background tasks), let the user know they can switch to Luca or a companion anytime.",
     memoryBlocks.length > 0 ? "\nQuiet continuity context:\n" + memoryBlocks.join("\n\n") : "",
   ].filter(Boolean).join("\n");
 }

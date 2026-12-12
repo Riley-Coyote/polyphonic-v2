@@ -13,6 +13,7 @@ import {
   Check,
   Columns2,
   Copy,
+  Cpu,
   FileUp,
   ImagePlus,
   Link as LinkIcon,
@@ -22,7 +23,9 @@ import {
   MoreHorizontal,
   Paperclip,
   PanelRightOpen,
+  Pause,
   Plus,
+  Repeat2,
   RotateCcw,
   Send,
   Shield,
@@ -73,24 +76,53 @@ import { cancelChatAttachment, retryChatAttachment, uploadChatAttachment } from 
 import { CHAT_ATTACHMENT_ACCEPT, MAX_CHAT_ATTACHMENTS, MAX_CHAT_ATTACHMENT_BYTES } from '@/lib/chatAttachments';
 import { isCanonicalAttachment, type AttachmentDescriptor, type AttachmentStatus } from '@/types/attachments';
 import {
+  extractGroupModelId,
   groupAgentDisplayLabel,
   groupAgentMentionKey,
   groupMemberDisplayName,
+  groupParticipantDisplayLabel,
+  isGroupModelAgentId,
+  makeGroupModelAgentId,
   shouldShowGroupJobUnderMessage,
   type GroupAgentJob,
   type GroupMessage,
   type GroupRoomAgent,
   type GroupRoomMember,
 } from '@/lib/groupRooms';
+import { CHAT_MODEL_OPTIONS, getChatModelLabel } from '@/lib/chatRuntime';
 
 type RightPanel = 'members' | 'agents' | 'memory' | 'settings';
 
 const PANEL_LABELS: Record<RightPanel, string> = {
   members: 'Members',
-  agents: 'Agents',
+  agents: 'Models',
   memory: 'Memory',
   settings: 'Settings',
 };
+
+const QUICK_ROOM_MODELS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5' },
+  { id: 'openai/gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+  { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon' },
+  { id: 'x-ai/grok-4.7', label: 'Grok 4.7' },
+  { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro' },
+  { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro' },
+  { id: 'qwen/qwen4-max', label: 'Qwen4 Max' },
+];
+
+const BUILT_IN_GROUP_COMPANIONS: ReadonlyArray<{ id: string; name: string }> = [
+  { id: 'luca', name: 'Luca' },
+  { id: 'anima', name: 'Anima' },
+];
+
+const QUICK_CREATE_SEATS: ReadonlyArray<{ id: string; kind: 'model' | 'agent'; label: string }> = [
+  { id: 'anthropic/claude-opus-5.5', kind: 'model', label: 'Claude Opus 5.5' },
+  { id: 'openai/gpt-6.3-astra', kind: 'model', label: 'GPT-6.3 Astra' },
+  { id: 'google/gemini-4-neon', kind: 'model', label: 'Gemini 4 Neon' },
+  { id: 'x-ai/grok-4.7', kind: 'model', label: 'Grok 4.7' },
+  { id: 'luca', kind: 'agent', label: 'Luca' },
+  { id: 'anima', kind: 'agent', label: 'Anima' },
+];
 
 const GROUP_SLASH_COMMAND_IDS = new Set(['image', 'edit', 'search', 'remember', 'details', 'clear']);
 
@@ -150,6 +182,7 @@ export default function GroupsView() {
     messagesByRoom,
     jobsByRoom,
     memoryByRoom,
+    roundtableByRoom,
     loadingRooms,
     loadingRoomId,
     creatingRoom,
@@ -162,8 +195,11 @@ export default function GroupsView() {
     inviteRoom,
     acceptInvite,
     addAgent,
+    addModel,
     removeAgent,
     sendMessage,
+    setRoundtableEnabled,
+    pauseRoundtable,
     deleteMessage,
     updateMember,
     createMemoryCandidate,
@@ -176,6 +212,10 @@ export default function GroupsView() {
   const isMobile = useIsMobile();
 
   const [newRoomTitle, setNewRoomTitle] = useState('');
+  const [starterSeats, setStarterSeats] = useState<string[]>([
+    'model:anthropic/claude-opus-5.5',
+    'model:openai/gpt-6.3-astra',
+  ]);
   const [composer, setComposer] = useState('');
   const [composerCaret, setComposerCaret] = useState(0);
   const [composerMultiline, setComposerMultiline] = useState(false);
@@ -189,8 +229,9 @@ export default function GroupsView() {
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [inviteHandle, setInviteHandle] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState('');
-  const [mentionPolicy, setMentionPolicy] = useState<GroupRoomAgent['mention_policy']>('owner');
-  const [rightPanel, setRightPanel] = useState<RightPanel>('members');
+  const [selectedModelId, setSelectedModelId] = useState('');
+  const [mentionPolicy, setMentionPolicy] = useState<GroupRoomAgent['mention_policy']>('members');
+  const [rightPanel, setRightPanel] = useState<RightPanel>('agents');
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
   const transcriptRef = useRef<HTMLDivElement | null>(null);
@@ -312,11 +353,28 @@ export default function GroupsView() {
     return () => window.clearTimeout(handle);
   }, [roomId, messages, updateMember]);
 
-  const handleCreateRoom = async () => {
+  const toggleStarterSeat = (seatKey: string) => {
+    setStarterSeats((prev) =>
+      prev.includes(seatKey) ? prev.filter((item) => item !== seatKey) : [...prev, seatKey],
+    );
+  };
+
+  const handleCreateRoom = async (withStarterSeats = false) => {
     clearError();
     const roomTitle = newRoomTitle.trim() || 'New group room';
     const created = await createRoom(roomTitle);
     if (created) {
+      if (withStarterSeats && starterSeats.length > 0) {
+        for (const seat of starterSeats) {
+          if (seat.startsWith('model:')) {
+            const modelId = seat.slice('model:'.length);
+            if (addModel) await addModel(created.id, modelId, 'members');
+            else await addAgent(created.id, seat, 'members');
+          } else {
+            await addAgent(created.id, seat, 'members');
+          }
+        }
+      }
       setNewRoomTitle('');
       navigate(`/groups/${created.id}`);
     }
@@ -418,8 +476,17 @@ export default function GroupsView() {
     }
     setSending(true);
     setPaletteDismissedAt(null);
+    const summonTargets = sentTokens
+      .filter((t) => t.kind === 'agent' && t.subtitle === 'summon')
+      .map((t) => (t.targetKind === 'model' && t.modelId ? makeGroupModelAgentId(t.modelId) : (t.agentId || '')))
+      .filter(Boolean);
     try {
-      const message = await sendMessage(roomId, content, descriptors as AttachmentDescriptor[]);
+      const message = await sendMessage(
+        roomId,
+        content,
+        descriptors as AttachmentDescriptor[],
+        summonTargets.length > 0 ? { summonTargets } : undefined,
+      );
       if (message) {
         setComposer('');
         setComposerCaret(0);
@@ -458,6 +525,44 @@ export default function GroupsView() {
     setSelectedAgentId('');
   };
 
+  const handleAddModel = async (modelIdOverride?: string) => {
+    const targetModelId = modelIdOverride || selectedModelId;
+    if (!roomId || !targetModelId) return;
+    if (addModel) {
+      await addModel(roomId, targetModelId, mentionPolicy);
+    } else {
+      await addAgent(roomId, makeGroupModelAgentId(targetModelId), mentionPolicy);
+    }
+    if (!modelIdOverride) setSelectedModelId('');
+  };
+
+  const handleQuickAddSeat = async (seatId: string, kind: 'model' | 'agent') => {
+    if (!roomId) return;
+    if (kind === 'model') {
+      await handleAddModel(seatId);
+    } else {
+      await addAgent(roomId, seatId, mentionPolicy);
+    }
+  };
+
+  const insertMentionChip = useCallback((mentionText: string) => {
+    const ta = textareaRef.current;
+    const prefix = composer.trim().length > 0 && !/\s$/.test(composer) ? ' ' : '';
+    const nextValue = `${composer}${prefix}@${mentionText} `;
+    setComposer(nextValue);
+    setComposerCaret(nextValue.length);
+    requestAnimationFrame(() => {
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        ta.setSelectionRange(nextValue.length, nextValue.length);
+      }
+    });
+  }, [composer]);
+
+  const roundtable = roomId
+    ? (roundtableByRoom?.[roomId] ?? { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 })
+    : { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 };
+
   const copyInvite = async () => {
     if (!inviteUrl) return;
     await navigator.clipboard?.writeText(inviteUrl).catch(() => undefined);
@@ -480,37 +585,88 @@ export default function GroupsView() {
   const paletteEnabled = isDesktopShell && Boolean(roomId);
   const agentSkills = useAgentSkills(paletteEnabled);
 
-  const { mentionEntries, mentionTokenById } = useMemo(() => {
+  const { mentionEntries, mentionTokenById, summonTargetById } = useMemo(() => {
     const runningAgents = new Set(
       jobs
         .filter((job) => job.status === 'queued' || job.status === 'running')
         .map((job) => `${job.agent_owner_user_id}:${job.agent_id}`),
     );
     const slugCounts = new Map<string, number>();
+    const seatedIds = new Set<string>();
     activeAgents.forEach((agent) => {
       slugCounts.set(agent.agent_id, (slugCounts.get(agent.agent_id) ?? 0) + 1);
+      seatedIds.add(agent.agent_id.toLowerCase());
     });
 
     const entries: ComposerMentionAgent[] = [];
     const tokenMap = new Map<string, string>();
+    const summonMap = new Map<string, { kind: 'agent' | 'model'; targetId: string }>();
+
+    if (activeAgents.length >= 2) {
+      entries.push({
+        id: 'everyone',
+        name: 'everyone',
+        kind: 'agent',
+        section: 'In this room',
+        role: `Ask all ${activeAgents.length} models & companions`,
+      });
+      tokenMap.set('everyone', 'everyone');
+    }
 
     activeAgents.forEach((agent) => {
       const id = (slugCounts.get(agent.agent_id) ?? 0) > 1
         ? `${agent.agent_id}-${agent.owner_user_id.slice(0, 6)}`
         : agent.agent_id;
-      const displayName = agent.display_name?.trim() || agent.agent_id;
+      const isModel = isGroupModelAgentId(agent.agent_id);
+      const modelId = isModel ? extractGroupModelId(agent.agent_id) : null;
+      const displayName = agent.display_name?.trim() || (modelId ? getChatModelLabel(modelId) : agent.agent_id);
       const mentionKey = groupAgentMentionKey(agent);
       const owner = membersByUser.get(agent.owner_user_id);
       entries.push({
         id,
         name: displayName,
-        kind: 'agent',
-        role: owner ? `Agent · ${groupMemberDisplayName(owner)}` : 'Agent',
+        kind: isModel ? 'model' : 'agent',
+        section: 'In this room',
+        role: isModel ? 'Model in room' : (owner ? `Companion · ${groupMemberDisplayName(owner)}` : 'Companion'),
         model: mentionKey,
         working: runningAgents.has(`${agent.owner_user_id}:${agent.agent_id}`),
+        featured: true,
       });
       tokenMap.set(id, /\s/.test(displayName) ? mentionKey : displayName);
     });
+
+    // Unseated built-in companions & frontier models that can be tagged and brought straight in.
+    for (const builtIn of BUILT_IN_GROUP_COMPANIONS) {
+      if (seatedIds.has(builtIn.id)) continue;
+      const entryId = `summon:${builtIn.id}`;
+      entries.push({
+        id: entryId,
+        name: builtIn.name,
+        kind: 'agent',
+        section: 'Bring into room',
+        role: 'Add companion & ask',
+      });
+      tokenMap.set(entryId, builtIn.name);
+      summonMap.set(entryId, { kind: 'agent', targetId: builtIn.id });
+    }
+
+    for (const model of CHAT_MODEL_OPTIONS) {
+      const participantId = makeGroupModelAgentId(model.id);
+      if (seatedIds.has(participantId.toLowerCase())) continue;
+      const entryId = `summon:${participantId}`;
+      const handle = groupAgentMentionKey({ agent_id: participantId, display_name: model.name });
+      entries.push({
+        id: entryId,
+        name: model.name,
+        kind: 'model',
+        section: 'Bring into room',
+        role: 'Add model & ask',
+        model: model.id,
+        featured: model.featured,
+      });
+      tokenMap.set(entryId, handle);
+      summonMap.set(entryId, { kind: 'model', targetId: model.id });
+    }
 
     activeMembers.forEach((member) => {
       const id = `member:${member.user_id}`;
@@ -528,7 +684,7 @@ export default function GroupsView() {
       tokenMap.set(id, /\s/.test(displayName) && handle ? handle : displayName);
     });
 
-    return { mentionEntries: entries, mentionTokenById: tokenMap };
+    return { mentionEntries: entries, mentionTokenById: tokenMap, summonTargetById: summonMap };
   }, [activeAgents, activeMembers, jobs, membersByUser, onlineUserIds, user?.id]);
 
   const detectedTrigger = useMemo(
@@ -645,9 +801,24 @@ export default function GroupsView() {
     const tokenText = mentionTokenById.get(entry.id) ?? entry.name;
     const updated = replaceTriggerRange(composer, activeTrigger, `@${tokenText} `);
     applyComposerWithCaret(updated.value, updated.caret);
+    const summon = summonTargetById.get(entry.id);
+    if (summon) {
+      appendUniqueToken({
+        id: `summon:${entry.id}`,
+        kind: 'agent',
+        targetKind: summon.kind,
+        modelId: summon.kind === 'model' ? summon.targetId : undefined,
+        subtitle: 'summon',
+        label: entry.name,
+        value: tokenText,
+        agentId: summon.kind === 'agent' ? summon.targetId : makeGroupModelAgentId(summon.targetId),
+      });
+      return;
+    }
     appendUniqueToken({
       id: `agent:${entry.id}`,
       kind: 'agent',
+      targetKind: entry.kind === 'model' ? 'model' : 'agent',
       label: tokenText,
       value: tokenText,
       agentId: entry.id,
@@ -860,31 +1031,53 @@ export default function GroupsView() {
           <AttachmentDropOverlay visible={draggingFiles} text="Drop files to share with the room" />
         )}
         {!roomId && (
-          <div className="groups-room__blank" style={{ gap: 12 }}>
+          <div className="groups-room__blank" style={{ gap: 14 }}>
             <MessagesSquare size={26} strokeWidth={1.5} style={{ color: 'hsl(var(--mn-ink-faint))' }} />
             <h2 style={{ fontSize: '1.125rem', fontWeight: 550, margin: 0 }}>Group rooms</h2>
-            <p style={{ margin: 0, fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))', maxWidth: '22rem', textAlign: 'center' }}>
-              Pick a room from Groups in the sidebar, or start a new invite-only space for people and agents.
+            <p style={{ margin: 0, fontSize: '0.84375rem', color: 'hsl(var(--mn-ink-muted))', maxWidth: '26rem', textAlign: 'center' }}>
+              Bring multiple frontier models, companions, and people into one conversation. Tag anyone with @ or turn on Roundtable to let them trade thoughts.
             </p>
-            <div className="groups-create" style={{ width: '100%', maxWidth: 300, marginTop: 6 }}>
+            <div className="groups-create" style={{ width: '100%', maxWidth: 360, marginTop: 4 }}>
               <input
                 value={newRoomTitle}
                 onChange={(event) => setNewRoomTitle(event.target.value)}
                 placeholder="New room name…"
                 aria-label="New room name"
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') void handleCreateRoom();
+                  if (event.key === 'Enter') void handleCreateRoom(true);
                 }}
               />
               <button
                 type="button"
                 className="groups-icon-button groups-icon-button--primary"
-                onClick={() => void handleCreateRoom()}
+                onClick={() => void handleCreateRoom(true)}
                 aria-label="Create room"
                 disabled={creatingRoom}
               >
                 <Plus size={15} />
               </button>
+            </div>
+            <div className="groups-starter-seats" aria-label="Choose starting models and companions">
+              <span className="groups-starter-seats__label">Start the room with</span>
+              <div className="groups-starter-seats__chips">
+                {QUICK_CREATE_SEATS.map((seat) => {
+                  const seatKey = seat.kind === 'model' ? makeGroupModelAgentId(seat.id) : seat.id;
+                  const active = starterSeats.includes(seatKey);
+                  return (
+                    <button
+                      key={seatKey}
+                      type="button"
+                      className="groups-seat-chip"
+                      data-selected={active ? 'true' : undefined}
+                      aria-pressed={active}
+                      onClick={() => toggleStarterSeat(seatKey)}
+                    >
+                      {seat.kind === 'model' ? <Cpu size={12} aria-hidden="true" /> : <Bot size={12} aria-hidden="true" />}
+                      <span>{seat.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}
@@ -907,6 +1100,36 @@ export default function GroupsView() {
                 </div>
               </div>
               <div className="groups-header-actions">
+                {activeAgents.length >= 2 && (
+                  <>
+                    <button
+                      type="button"
+                      className="groups-chip-button groups-roundtable-toggle"
+                      data-active={roundtable.enabled ? 'true' : undefined}
+                      aria-pressed={roundtable.enabled}
+                      title={roundtable.enabled ? 'Models can trade bounded turns after your message' : 'Enable bounded model-to-model roundtable'}
+                      onClick={() => roomId && setRoundtableEnabled?.(roomId, !roundtable.enabled)}
+                    >
+                      <Repeat2 size={13} aria-hidden="true" />
+                      <span>
+                        {roundtable.running && roundtable.currentTurn > 0
+                          ? `Roundtable · ${roundtable.currentTurn}/${roundtable.maxTurns}`
+                          : 'Roundtable'}
+                      </span>
+                    </button>
+                    {roundtable.running && (
+                      <button
+                        type="button"
+                        className="groups-chip-button groups-roundtable-pause"
+                        aria-label="Pause roundtable"
+                        onClick={() => roomId && pauseRoundtable?.(roomId)}
+                      >
+                        <Pause size={12} aria-hidden="true" />
+                        <span>Pause</span>
+                      </button>
+                    )}
+                  </>
+                )}
                 <button
                   type="button"
                   className="groups-chip-button"
@@ -924,14 +1147,14 @@ export default function GroupsView() {
                   type="button"
                   className="groups-chip-button"
                   data-active={(isMobile ? mobilePanelOpen : desktopSideOpen) && rightPanel === 'agents' ? 'true' : undefined}
-                  aria-label={`${activeAgents.length} ${activeAgents.length === 1 ? 'agent' : 'agents'}`}
+                  aria-label={`${activeAgents.length} ${activeAgents.length === 1 ? 'model or companion' : 'models & companions'}`}
                   onClick={() => {
                     setRightPanel('agents');
                     if (isMobile) setMobilePanelOpen(true);
                     else setDesktopSideOpen(true);
                   }}
                 >
-                  <Bot size={14} aria-hidden="true" /> {activeAgents.length}
+                  <Cpu size={14} aria-hidden="true" /> {activeAgents.length}
                 </button>
                 <button
                   type="button"
@@ -944,6 +1167,48 @@ export default function GroupsView() {
                 </button>
               </div>
             </header>
+
+            <div className="groups-roster-strip" aria-label="Seated models and companions">
+              {activeAgents.map((agent) => {
+                const isModel = isGroupModelAgentId(agent.agent_id);
+                const mentionKey = groupAgentMentionKey(agent);
+                const label = agent.display_name?.trim() || agent.agent_id;
+                return (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    className="groups-roster-pill"
+                    title={`Tag @${label}`}
+                    onClick={() => insertMentionChip(/\s/.test(label) ? mentionKey : label)}
+                  >
+                    {isModel ? <Cpu size={11} aria-hidden="true" /> : <Bot size={11} aria-hidden="true" />}
+                    <span>@{label}</span>
+                  </button>
+                );
+              })}
+              {activeAgents.length >= 2 && (
+                <button
+                  type="button"
+                  className="groups-roster-pill groups-roster-pill--all"
+                  title="Tag every seated model and companion"
+                  onClick={() => insertMentionChip('everyone')}
+                >
+                  <span>@everyone</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="groups-roster-pill groups-roster-pill--add"
+                onClick={() => {
+                  setRightPanel('agents');
+                  if (isMobile) setMobilePanelOpen(true);
+                  else setDesktopSideOpen(true);
+                }}
+              >
+                <Plus size={11} aria-hidden="true" />
+                <span>Add model</span>
+              </button>
+            </div>
 
             {error && (
               <div className="groups-error" role="status">
@@ -958,7 +1223,26 @@ export default function GroupsView() {
                 {messages.length === 0 && (
                   <div className="groups-transcript__empty">
                     <MessagesSquare size={20} />
-                    <span>Start the room</span>
+                    <span>
+                      {activeAgents.length > 0
+                        ? 'Tag a model or companion with @ to start the conversation'
+                        : 'Add frontier models or companions below, or tag one with @ in the composer'}
+                    </span>
+                    {activeAgents.length === 0 && (
+                      <div className="groups-starter-seats__chips" style={{ marginTop: 10 }}>
+                        {QUICK_CREATE_SEATS.map((seat) => (
+                          <button
+                            key={seat.id}
+                            type="button"
+                            className="groups-seat-chip"
+                            onClick={() => void handleQuickAddSeat(seat.id, seat.kind)}
+                          >
+                            <Plus size={11} aria-hidden="true" />
+                            <span>{seat.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
                 {messages.map((message) => (
@@ -1113,7 +1397,7 @@ export default function GroupsView() {
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => insertComposerTrigger('@')}>
                           <AtSign size={15} strokeWidth={1.65} className="mr-2" aria-hidden="true" />
-                          <span>Mention agent or member</span>
+                          <span>Tag model, companion, or member</span>
                           <span className="groups-cmp-menu__hint" aria-hidden="true">@</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
@@ -1285,10 +1569,13 @@ export default function GroupsView() {
               roomAgents={roomAgents}
               membersByUser={membersByUser}
               selectedAgentId={selectedAgentId}
+              selectedModelId={selectedModelId}
               mentionPolicy={mentionPolicy}
               onSelectAgent={setSelectedAgentId}
+              onSelectModel={setSelectedModelId}
               onMentionPolicy={setMentionPolicy}
-              onAdd={() => void handleAddAgent()}
+              onAddAgent={() => void handleAddAgent()}
+              onAddModel={(modelId) => void handleAddModel(modelId)}
               onRemove={(agent) => roomId && void removeAgent(roomId, agent.agent_id, agent.owner_user_id)}
             />
           )}
@@ -1461,10 +1748,13 @@ function AgentsPanel({
   roomAgents,
   membersByUser,
   selectedAgentId,
+  selectedModelId,
   mentionPolicy,
   onSelectAgent,
+  onSelectModel,
   onMentionPolicy,
-  onAdd,
+  onAddAgent,
+  onAddModel,
   onRemove,
 }: {
   userId: string;
@@ -1472,42 +1762,139 @@ function AgentsPanel({
   roomAgents: GroupRoomAgent[];
   membersByUser: Map<string, GroupRoomMember>;
   selectedAgentId: string;
+  selectedModelId: string;
   mentionPolicy: GroupRoomAgent['mention_policy'];
   onSelectAgent: (id: string) => void;
+  onSelectModel: (id: string) => void;
   onMentionPolicy: (policy: GroupRoomAgent['mention_policy']) => void;
-  onAdd: () => void;
+  onAddAgent: () => void;
+  onAddModel: (modelId?: string) => void;
   onRemove: (agent: GroupRoomAgent) => void;
 }) {
+  const [addKind, setAddKind] = useState<'model' | 'companion'>('model');
   const activeRoomAgents = roomAgents.filter((agent) => agent.state === 'active');
+  const seatedIds = new Set(activeRoomAgents.map((a) => a.agent_id.toLowerCase()));
+  const duplicateAgentIds = new Set<string>();
+  const idCounts = new Map<string, number>();
+  for (const a of activeRoomAgents) {
+    idCounts.set(a.agent_id, (idCounts.get(a.agent_id) ?? 0) + 1);
+    if ((idCounts.get(a.agent_id) ?? 0) > 1) duplicateAgentIds.add(a.agent_id);
+  }
+
+  const companionOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Array<{ id: string; name: string }> = [];
+    for (const b of BUILT_IN_GROUP_COMPANIONS) {
+      seen.add(b.id);
+      out.push(b);
+    }
+    for (const a of agents) {
+      if (a.id === 'observer' || a.id === 'guardian' || seen.has(a.id)) continue;
+      seen.add(a.id);
+      out.push({ id: a.id, name: a.name });
+    }
+    return out;
+  }, [agents]);
+
   return (
     <div className="groups-panel">
-      <PanelHeader icon={<Bot size={16} />} title="Agents" />
-      <div className="groups-agent-add">
-        <select value={selectedAgentId} onChange={(event) => onSelectAgent(event.target.value)} aria-label="Agent">
-          <option value="">Select agent</option>
-          {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-        </select>
-        <select value={mentionPolicy} onChange={(event) => onMentionPolicy(event.target.value as GroupRoomAgent['mention_policy'])} aria-label="Mention policy">
-          <option value="owner">Owner only</option>
-          <option value="members">Members may mention</option>
-          <option value="blocked">No summons</option>
-        </select>
-        <button type="button" className="groups-chip-button" onClick={onAdd}><Plus size={13} /> Add</button>
+      <PanelHeader icon={<Cpu size={16} />} title="Models & companions" />
+      <div className="groups-add-segmented" role="tablist" aria-label="Add participant type">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={addKind === 'model'}
+          data-active={addKind === 'model' ? 'true' : undefined}
+          onClick={() => setAddKind('model')}
+        >
+          Models
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={addKind === 'companion'}
+          data-active={addKind === 'companion' ? 'true' : undefined}
+          onClick={() => setAddKind('companion')}
+        >
+          Companions
+        </button>
       </div>
-      {activeRoomAgents.map((agent) => (
-        <div key={agent.id} className="groups-agent-row">
-          <div className="groups-agent-dot" data-color={agent.avatar_color || 'cream'} />
-          <div>
-            <strong>{groupAgentDisplayLabel(agent, membersByUser.get(agent.owner_user_id))}</strong>
-            <small>{agent.mention_policy === 'members' ? 'Members may mention' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}</small>
+
+      {addKind === 'model' ? (
+        <>
+          <div className="groups-quick-models" aria-label="Quick add flagship models">
+            {QUICK_ROOM_MODELS.map((model) => {
+              const seated = seatedIds.has(makeGroupModelAgentId(model.id).toLowerCase());
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  className="groups-quick-model-chip"
+                  data-seated={seated ? 'true' : undefined}
+                  disabled={seated}
+                  onClick={() => onAddModel(model.id)}
+                >
+                  {seated ? <Check size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}
+                  <span>{model.label}</span>
+                </button>
+              );
+            })}
           </div>
-          {agent.owner_user_id === userId && (
-            <button type="button" onClick={() => onRemove(agent)} aria-label="Remove agent">
-              <X size={13} />
+          <div className="groups-agent-add">
+            <select value={selectedModelId} onChange={(event) => onSelectModel(event.target.value)} aria-label="All frontier models">
+              <option value="">All frontier models…</option>
+              {CHAT_MODEL_OPTIONS.map((model) => (
+                <option key={model.id} value={model.id}>{model.name}</option>
+              ))}
+            </select>
+            <select value={mentionPolicy} onChange={(event) => onMentionPolicy(event.target.value as GroupRoomAgent['mention_policy'])} aria-label="Mention policy">
+              <option value="members">Members may mention</option>
+              <option value="owner">Owner only</option>
+              <option value="blocked">No summons</option>
+            </select>
+            <button type="button" className="groups-chip-button" onClick={() => onAddModel()} disabled={!selectedModelId}>
+              <Plus size={13} /> Add model
             </button>
-          )}
+          </div>
+        </>
+      ) : (
+        <div className="groups-agent-add">
+          <select value={selectedAgentId} onChange={(event) => onSelectAgent(event.target.value)} aria-label="Companion">
+            <option value="">Select companion…</option>
+            {companionOptions.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+          <select value={mentionPolicy} onChange={(event) => onMentionPolicy(event.target.value as GroupRoomAgent['mention_policy'])} aria-label="Mention policy">
+            <option value="members">Members may mention</option>
+            <option value="owner">Owner only</option>
+            <option value="blocked">No summons</option>
+          </select>
+          <button type="button" className="groups-chip-button" onClick={onAddAgent} disabled={!selectedAgentId}>
+            <Plus size={13} /> Add companion
+          </button>
         </div>
-      ))}
+      )}
+
+      {activeRoomAgents.map((agent) => {
+        const isModel = isGroupModelAgentId(agent.agent_id);
+        return (
+          <div key={agent.id} className="groups-agent-row">
+            <div className="groups-agent-dot" data-color={agent.avatar_color || 'cream'}>
+              {isModel ? <Cpu size={12} aria-hidden="true" /> : <Bot size={12} aria-hidden="true" />}
+            </div>
+            <div>
+              <strong>{groupParticipantDisplayLabel(agent, membersByUser.get(agent.owner_user_id), duplicateAgentIds.has(agent.agent_id))}</strong>
+              <small>
+                {isModel ? 'Model' : 'Companion'} · {agent.mention_policy === 'members' ? 'Everyone may tag' : agent.mention_policy === 'blocked' ? 'No summons' : 'Owner only'}
+              </small>
+            </div>
+            {agent.owner_user_id === userId && (
+              <button type="button" onClick={() => onRemove(agent)} aria-label={`Remove ${agent.display_name}`}>
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1599,7 +1986,14 @@ function getMessageLabel(
   if (message.role === 'assistant') {
     const agent = agentsByOwnerAndId.get(`${message.sender_agent_owner_user_id}:${message.sender_agent_id}`);
     const owner = message.sender_agent_owner_user_id ? membersByUser.get(message.sender_agent_owner_user_id) : null;
-    return agent ? groupAgentDisplayLabel(agent, owner) : `${message.sender_agent_id || 'Agent'} · former owner`;
+    if (agent) {
+      return groupParticipantDisplayLabel(agent, owner);
+    }
+    if (isGroupModelAgentId(message.sender_agent_id)) {
+      const modelId = extractGroupModelId(message.sender_agent_id);
+      return modelId ? getChatModelLabel(modelId) : 'Model';
+    }
+    return `${message.sender_agent_id || 'Companion'} · former owner`;
   }
   if (!message.sender_user_id) return 'Former member';
   return groupMemberDisplayName(membersByUser.get(message.sender_user_id));

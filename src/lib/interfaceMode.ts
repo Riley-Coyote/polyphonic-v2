@@ -1,5 +1,10 @@
 export type InterfaceMode = 'companion' | 'guided' | 'studio';
-export type OnboardingIntent = 'create_new' | 'bring_existing' | 'explore_first';
+export type OnboardingIntent =
+  | 'chat_models'
+  | 'talk_residents'
+  | 'create_new'
+  | 'bring_existing'
+  | 'explore_first';
 export type TechnicalComfort = 'low' | 'medium' | 'high';
 export type OnboardingExpectation =
   | 'companion'
@@ -12,6 +17,8 @@ export interface OnboardingPreferences {
   intent: OnboardingIntent;
   comfort: TechnicalComfort;
   expectations: OnboardingExpectation[];
+  startingModel?: string;
+  startingCompanion?: 'luca' | 'anima';
 }
 
 export const INTERFACE_MODE_KEY = 'polyphonic:interfaceMode';
@@ -142,7 +149,11 @@ export function chooseInterfaceMode(preferences: OnboardingPreferences): Interfa
   if (preferences.comfort === 'high' || preferences.expectations.includes('technical')) {
     return 'studio';
   }
-  if (preferences.comfort === 'medium' || preferences.intent === 'bring_existing') {
+  if (
+    preferences.comfort === 'medium'
+    || preferences.intent === 'bring_existing'
+    || preferences.intent === 'chat_models'
+  ) {
     return 'guided';
   }
   return 'companion';

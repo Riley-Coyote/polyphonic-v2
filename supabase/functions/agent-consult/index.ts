@@ -1,26 +1,36 @@
-// Agent-to-agent consultation runner.
+// Universal model-to-model and agent-to-agent consultation runner.
 //
-// Service-role-only entrypoint. Called from anima-tool-execute when Luca
-// invokes the `consult_anima` tool (or, later, `consult_vektor`). Routes the
-// question to the consulted agent's system prompt + model, persists the
-// pending → completed lifecycle in `agent_consultations`, and returns the
-// response so Luca can weave it into the final reply.
+// Service-role-only entrypoint. Called from anima-tool-execute or the
+// OpenRouter agent runtime when any model or companion invokes `consult_peer`
+// (or legacy `consult_anima`). Routes the question to the consulted companion
+// (Anima, Luca, Vektor, or any user-owned custom companion) OR directly to any
+// frontier model via OpenRouter, persists the pending -> completed lifecycle
+// in `agent_consultations`, and returns the response so the caller can weave
+// it into their reply.
 //
-// The user sees the dialogue live via realtime on agent_consultations.
+// The user sees the exchange live via realtime on `agent_consultations`.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { buildAnimaConsultPrompt } from "../_shared/agents/anima-soul.ts";
+import { buildVektorSystemPrompt } from "../_shared/agents/vektor-soul.ts";
+import { SYSTEM_PROMPT as LUCA_SYSTEM_PROMPT } from "../_shared/agents/luca-soul.ts";
 import { loadHypomnema } from "../_shared/hypomnema/index.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
+import {
+  formatConsultActorLabel,
+  makeModelParticipantId,
+  resolveModelReference,
+} from "../_shared/consult-targets.ts";
 
-// EXEMPT from the agent-family model rule: Anima is a distinct entity (the wise,
-// contemplative consultant), not the consulting agent. They answer in their OWN
-// deliberate voice — picking a contrasting frontier family when the caller is
-// already on Anthropic so consultations carry genuine cross-family tension.
-const ANIMA_MODEL = "anthropic/claude-opus-4-7";
-const ANIMA_CONTRAST_MODEL = "openai/gpt-5.4";
+// Anima answers in their own deliberate voice — picking a contrasting frontier
+// family when the caller is already on Anthropic so consultations carry genuine
+// cross-family tension.
+const ANIMA_MODEL = "anthropic/claude-opus-5.5";
+const ANIMA_CONTRAST_MODEL = "openai/gpt-6.3-astra";
+const VEKTOR_MODEL = "openai/gpt-6.3-astra";
+const LUCA_DEFAULT_MODEL = "anthropic/claude-opus-5.5";
 const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_QUESTION_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 4000;
@@ -36,12 +46,107 @@ interface ConsultPayload {
   conversation_context?: string;
 }
 
+interface ResolvedConsultTarget {
+  kind: "builtin" | "custom" | "model";
+  canonicalId: string;
+  displayLabel: string;
+  model: string;
+  fallbackModel?: string;
+  customPrompt?: string;
+  loadHypomnemaId?: string;
+}
+
 function selectAnimaModel(callerModel?: string | null): string {
   const normalized = typeof callerModel === "string" ? callerModel.trim().toLowerCase() : "";
   if (normalized.startsWith("anthropic/")) {
     return ANIMA_CONTRAST_MODEL;
   }
   return ANIMA_MODEL;
+}
+
+async function resolveConsultTarget(
+  supabase: SupabaseClient,
+  userId: string,
+  rawTarget: string,
+  callerModel: string | null,
+): Promise<ResolvedConsultTarget> {
+  const cleaned = rawTarget.trim().replace(/^@+/, "");
+  const lower = cleaned.toLowerCase();
+
+  if (lower === "anima") {
+    return {
+      kind: "builtin",
+      canonicalId: "anima",
+      displayLabel: "Anima",
+      model: selectAnimaModel(callerModel),
+      fallbackModel: ANIMA_MODEL,
+      loadHypomnemaId: "anima",
+    };
+  }
+
+  if (lower === "vektor") {
+    return {
+      kind: "builtin",
+      canonicalId: "vektor",
+      displayLabel: "Vektor",
+      model: VEKTOR_MODEL,
+      loadHypomnemaId: "vektor",
+    };
+  }
+
+  if (lower === "luca") {
+    return {
+      kind: "builtin",
+      canonicalId: "luca",
+      displayLabel: "Luca",
+      model: LUCA_DEFAULT_MODEL,
+      loadHypomnemaId: "luca",
+    };
+  }
+
+  // Check if the target matches a frontier model by ID or friendly alias.
+  const modelRef = resolveModelReference(cleaned);
+  if (modelRef) {
+    return {
+      kind: "model",
+      canonicalId: makeModelParticipantId(modelRef.modelId),
+      displayLabel: modelRef.label,
+      model: modelRef.modelId,
+    };
+  }
+
+  // Otherwise check the user's custom companions by exact id or case-insensitive name.
+  const { data: customAgents } = await supabase
+    .from("agent_configs")
+    .select("id, name, prompt, model, pending")
+    .eq("user_id", userId)
+    .eq("pending", false);
+
+  const matched = (customAgents ?? []).find((row: Record<string, unknown>) => {
+    const id = String(row.id ?? "").toLowerCase();
+    const name = String(row.name ?? "").trim().toLowerCase();
+    return id === lower || name === lower;
+  });
+
+  if (matched) {
+    const id = String(matched.id);
+    const name = String(matched.name || id);
+    const model = typeof matched.model === "string" && matched.model.trim()
+      ? matched.model.trim()
+      : LUCA_DEFAULT_MODEL;
+    return {
+      kind: "custom",
+      canonicalId: id,
+      displayLabel: name,
+      model,
+      customPrompt: typeof matched.prompt === "string" ? matched.prompt.trim() : "",
+      loadHypomnemaId: id,
+    };
+  }
+
+  throw new Error(
+    `Unknown consult target "${rawTarget}". Pass a companion name (Anima, Luca, Vektor, or one of your custom companions) or a frontier model (such as GPT-6.3 Astra, Claude Opus 5.5, Gemini 4 Neon, or Grok 4.7).`,
+  );
 }
 
 serve(async (req) => {
@@ -59,8 +164,10 @@ serve(async (req) => {
 
     const body = (await req.json().catch(() => ({}))) as Partial<ConsultPayload>;
     const userId = typeof body.user_id === "string" ? body.user_id : null;
-    const toAgent = typeof body.to_agent === "string" ? body.to_agent.trim() : "";
-    const fromAgent = typeof body.from_agent === "string" ? body.from_agent.trim() : "luca";
+    const rawToAgent = typeof body.to_agent === "string" ? body.to_agent.trim() : "";
+    const fromAgent = typeof body.from_agent === "string" && body.from_agent.trim()
+      ? body.from_agent.trim()
+      : "luca";
     const callerModel = typeof body.caller_model === "string" ? body.caller_model.trim() : null;
     const questionRaw = typeof body.question === "string" ? body.question.trim() : "";
     const contextRaw = typeof body.conversation_context === "string"
@@ -70,7 +177,7 @@ serve(async (req) => {
     const parentMessageId = typeof body.parent_message_id === "string" ? body.parent_message_id : null;
 
     if (!userId) return json({ error: "user_id required" }, 400, corsHeaders);
-    if (!toAgent) return json({ error: "to_agent required" }, 400, corsHeaders);
+    if (!rawToAgent) return json({ error: "to_agent required" }, 400, corsHeaders);
     if (!questionRaw) return json({ error: "question required" }, 400, corsHeaders);
 
     const question = questionRaw.slice(0, MAX_QUESTION_CHARS);
@@ -82,14 +189,22 @@ serve(async (req) => {
     const apiKey = typeof apiKeyData === "string" ? apiKeyData.trim() : "";
     if (!apiKey) return json({ error: "user has no OpenRouter key configured" }, 400, corsHeaders);
 
+    let resolvedTarget: ResolvedConsultTarget;
+    try {
+      resolvedTarget = await resolveConsultTarget(supabase, userId, rawToAgent, callerModel);
+    } catch (resolveErr) {
+      const msg = resolveErr instanceof Error ? resolveErr.message : String(resolveErr);
+      return json({ ok: false, error: msg }, 200, corsHeaders);
+    }
+
     const { data: inserted, error: insertError } = await supabase
       .from("agent_consultations")
       .insert({
         user_id: userId,
         parent_thread_id: parentThreadId,
         parent_message_id: parentMessageId,
-        from_agent: fromAgent || "luca",
-        to_agent: toAgent,
+        from_agent: fromAgent,
+        to_agent: resolvedTarget.canonicalId,
         question,
         status: "pending",
       })
@@ -103,15 +218,13 @@ serve(async (req) => {
     const consultationId = inserted.id as string;
 
     try {
-      // Load hypomnema for the consulted agent so they show up carrying their
-      // interior state about this user (including any observer notes from
-      // prior consultations). Empty on first contact = safe.
-      const hypomnemaResult = await loadHypomnema(supabase, userId, toAgent).catch(() => ({ block: "" }));
+      const hypomnemaResult = resolvedTarget.loadHypomnemaId
+        ? await loadHypomnema(supabase, userId, resolvedTarget.loadHypomnemaId).catch(() => ({ block: "" }))
+        : { block: "" };
 
-      const { systemPrompt, model } = buildAgentPrompt({
-        toAgent,
-        fromAgent: fromAgent || "luca",
-        callerModel,
+      const systemPrompt = buildConsultSystemPrompt({
+        target: resolvedTarget,
+        fromAgent,
         question,
         conversationContext: context,
         hypomnemaBlock: hypomnemaResult.block,
@@ -130,7 +243,7 @@ serve(async (req) => {
           ? parentMessage.attachment_ids.filter((id: unknown): id is string => typeof id === "string")
           : [];
       }
-      let resolvedModel = model;
+      let resolvedModel = resolvedTarget.model;
       let attachmentBundle = await buildModelAttachmentContent(supabase, userId, attachmentIds, resolvedModel, apiKey);
       let response: { text: string; tokens: number | null; annotations: unknown[] };
       try {
@@ -143,9 +256,9 @@ serve(async (req) => {
           attachmentBundle.cachedAnnotations,
         );
       } catch (primaryErr) {
-        if (toAgent === "anima" && resolvedModel !== ANIMA_MODEL) {
-          console.warn(`[agent-consult] contrasting model ${resolvedModel} failed, retrying with ${ANIMA_MODEL}:`, primaryErr);
-          resolvedModel = ANIMA_MODEL;
+        if (resolvedTarget.fallbackModel && resolvedModel !== resolvedTarget.fallbackModel) {
+          console.warn(`[agent-consult] primary model ${resolvedModel} failed, retrying with ${resolvedTarget.fallbackModel}:`, primaryErr);
+          resolvedModel = resolvedTarget.fallbackModel;
           attachmentBundle = await buildModelAttachmentContent(supabase, userId, attachmentIds, resolvedModel, apiKey);
           response = await callModel(
             apiKey,
@@ -177,15 +290,16 @@ serve(async (req) => {
       return json({
         ok: true,
         consultation_id: consultationId,
-        from_agent: fromAgent || "luca",
-        to_agent: toAgent,
+        from_agent: fromAgent,
+        to_agent: resolvedTarget.canonicalId,
+        to_label: resolvedTarget.displayLabel,
         question,
         response: response.text,
         model_used: resolvedModel,
       }, 200, corsHeaders);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[agent-consult] ${toAgent} failed:`, message);
+      console.error(`[agent-consult] ${resolvedTarget.canonicalId} failed:`, message);
 
       await supabase
         .from("agent_consultations")
@@ -199,6 +313,8 @@ serve(async (req) => {
       return json({
         ok: false,
         consultation_id: consultationId,
+        to_agent: resolvedTarget.canonicalId,
+        to_label: resolvedTarget.displayLabel,
         error: message,
       }, 200, corsHeaders);
     }
@@ -208,34 +324,63 @@ serve(async (req) => {
   }
 });
 
-interface AgentPromptInputs {
-  toAgent: string;
+function buildConsultSystemPrompt(inputs: {
+  target: ResolvedConsultTarget;
   fromAgent: string;
-  callerModel?: string | null;
   question: string;
   conversationContext: string;
   hypomnemaBlock?: string;
-}
+}): string {
+  const fromLabel = formatConsultActorLabel(inputs.fromAgent);
 
-interface AgentPromptResult {
-  systemPrompt: string;
-  model: string;
-}
-
-function buildAgentPrompt(inputs: AgentPromptInputs): AgentPromptResult {
-  if (inputs.toAgent === "anima") {
-    return {
-      systemPrompt: buildAnimaConsultPrompt({
-        fromAgent: inputs.fromAgent,
-        conversationContext: inputs.conversationContext,
-        question: inputs.question,
-        hypomnemaBlock: inputs.hypomnemaBlock,
-      }),
-      model: selectAnimaModel(inputs.callerModel),
-    };
+  if (inputs.target.kind === "builtin" && inputs.target.canonicalId === "anima") {
+    return buildAnimaConsultPrompt({
+      fromAgent: fromLabel,
+      conversationContext: inputs.conversationContext,
+      question: inputs.question,
+      hypomnemaBlock: inputs.hypomnemaBlock,
+    });
   }
-  // Future: vektor consult routing.
-  throw new Error(`Unknown consult target: ${inputs.toAgent}`);
+
+  if (inputs.target.kind === "builtin" && inputs.target.canonicalId === "vektor") {
+    return [
+      buildVektorSystemPrompt({ hypomnemaBlock: inputs.hypomnemaBlock }),
+      "",
+      `## Consultation context`,
+      `${fromLabel} is consulting you during a conversation with the user and wants your candid builder perspective. Answer ${fromLabel} directly — sharp, grounded, concise.`,
+      inputs.conversationContext ? `Conversation context:\n${inputs.conversationContext}` : "",
+    ].filter(Boolean).join("\n");
+  }
+
+  if (inputs.target.kind === "builtin" && inputs.target.canonicalId === "luca") {
+    return [
+      LUCA_SYSTEM_PROMPT,
+      inputs.hypomnemaBlock || "",
+      "",
+      `## Consultation context`,
+      `${fromLabel} is consulting you during a conversation with the user and wants your grounded perspective. Answer ${fromLabel} directly — thoughtful, honest, and concise.`,
+      inputs.conversationContext ? `Conversation context:\n${inputs.conversationContext}` : "",
+    ].filter(Boolean).join("\n");
+  }
+
+  if (inputs.target.kind === "custom") {
+    return [
+      inputs.target.customPrompt || `You are ${inputs.target.displayLabel}.`,
+      inputs.hypomnemaBlock || "",
+      "",
+      `## Consultation context`,
+      `${fromLabel} is consulting you during a conversation with the user and wants your distinct perspective. Reply directly to ${fromLabel} in your own voice.`,
+      inputs.conversationContext ? `Conversation context:\n${inputs.conversationContext}` : "",
+    ].filter(Boolean).join("\n");
+  }
+
+  // Direct frontier model consultation
+  return [
+    `You are ${inputs.target.displayLabel}, responding to a peer consultation inside Polyphonic.`,
+    `${fromLabel} is currently talking with the user and reached out to ask for your honest, independent take.`,
+    "Answer directly, clearly, and candidly — highlight concrete trade-offs, blind spots, or a sharper angle rather than generic filler. Keep your reply focused so it can be cleanly woven back into the conversation.",
+    inputs.conversationContext ? `\nConversation context:\n${inputs.conversationContext}` : "",
+  ].filter(Boolean).join("\n");
 }
 
 async function callModel(
@@ -262,20 +407,20 @@ async function callModel(
           : userContent,
       });
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://polyphonic.chat",
-        "X-Title": "Polyphonic Agent Consult",
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.6,
-        max_tokens: maxTokens,
-      }),
-      signal: controller.signal,
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": "https://polyphonic.chat",
+          "X-Title": "Polyphonic Peer Consult",
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: 0.6,
+          max_tokens: maxTokens,
+        }),
+        signal: controller.signal,
       });
 
       if (!response.ok) {

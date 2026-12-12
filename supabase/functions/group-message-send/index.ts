@@ -2,9 +2,11 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { ValidationError, wrapHandler } from "../_shared/errors.ts";
 import {
   extractMentionKeys,
+  insertSystemMessage,
   jsonResponse,
   loadActiveMember,
   makeAgentHandle,
+  normalizeMentionKey,
   notifyRoomMembers,
   readJson,
   requireAuthedContext,
@@ -12,10 +14,21 @@ import {
   type GroupAgentRow,
 } from "../_shared/group-rooms.ts";
 import {
+  extractModelIdFromParticipant,
+  getFriendlyModelLabel,
+  isBuiltInCompanion,
+  isModelParticipantId,
+  labAvatarColorForModel,
+  makeModelParticipantId,
+  resolveModelReference,
+} from "../_shared/consult-targets.ts";
+import {
   descriptorFromRow,
   MAX_ATTACHMENTS_PER_TURN,
   resolveAttachmentRows,
 } from "../_shared/attachments.ts";
+
+const MAX_MENTION_JOBS_PER_MESSAGE = 6;
 
 function sanitizeAttachments(value: unknown): unknown[] {
   if (!Array.isArray(value)) return [];
@@ -36,11 +49,57 @@ function sanitizeAttachments(value: unknown): unknown[] {
 }
 
 function canRequesterSummon(agent: GroupAgentRow, requesterUserId: string): { allowed: boolean; error?: string } {
-  if (agent.mention_policy === "blocked") return { allowed: false, error: "This agent is not accepting group summons." };
+  if (agent.mention_policy === "blocked") return { allowed: false, error: "This participant is not accepting group summons." };
   if (agent.mention_policy === "owner" && agent.owner_user_id !== requesterUserId) {
-    return { allowed: false, error: "Only the agent owner can summon this agent." };
+    return { allowed: false, error: "Only the owner can summon this participant." };
   }
   return { allowed: true };
+}
+
+function escapeRegExp(source: string): string {
+  return source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasExactDisplayMention(content: string, displayName: string): boolean {
+  const clean = displayName.trim();
+  if (!clean) return false;
+  const re = new RegExp(`(^|[\\s(\\[{])@${escapeRegExp(clean)}(?=$|[\\s,?!;:)\\]]|\\.(?!\\d))`, "i");
+  return re.test(content);
+}
+
+function shortAliasesForParticipant(agent: GroupAgentRow): string[] {
+  const aliases = new Set<string>();
+  aliases.add(makeAgentHandle(agent));
+  aliases.add(normalizeMentionKey(agent.display_name));
+  aliases.add(normalizeMentionKey(agent.display_name).replace(/\./g, ""));
+  if (isModelParticipantId(agent.agent_id)) {
+    const modelId = extractModelIdFromParticipant(agent.agent_id) || "";
+    const [lab, slug] = modelId.split("/");
+    if (slug) {
+      aliases.add(normalizeMentionKey(slug));
+      aliases.add(normalizeMentionKey(slug).replace(/\./g, ""));
+    }
+    const lowerName = agent.display_name.toLowerCase();
+    if (lowerName.startsWith("gpt")) aliases.add("gpt");
+    else if (lowerName.startsWith("claude")) {
+      aliases.add("claude");
+      if (lowerName.includes("opus")) aliases.add("opus");
+      if (lowerName.includes("sonnet")) aliases.add("sonnet");
+      if (lowerName.includes("fable")) aliases.add("fable");
+      if (lowerName.includes("haiku")) aliases.add("haiku");
+    } else if (lowerName.startsWith("gemini")) aliases.add("gemini");
+    else if (lowerName.startsWith("grok")) aliases.add("grok");
+    else if (lowerName.startsWith("kimi")) aliases.add("kimi");
+    else if (lowerName.startsWith("deepseek")) aliases.add("deepseek");
+    else if (lowerName.startsWith("qwen")) aliases.add("qwen");
+    else if (lowerName.startsWith("glm")) aliases.add("glm");
+    else if (lowerName.startsWith("mistral")) aliases.add("mistral");
+    else if (lowerName.startsWith("minimax")) aliases.add("minimax");
+    else if (lab === "meta" || lab === "meta-llama") aliases.add("llama");
+  } else {
+    aliases.add(agent.agent_id.toLowerCase());
+  }
+  return [...aliases].filter(Boolean);
 }
 
 Deno.serve(async (req) => {
@@ -60,6 +119,12 @@ Deno.serve(async (req) => {
     const legacyAttachments = sanitizeAttachments(body.attachments);
     const attachmentIds = Array.isArray(body.attachment_ids)
       ? [...new Set(body.attachment_ids.filter((value): value is string => typeof value === "string" && value.length > 0))]
+      : [];
+    const requestedSummonTargets = Array.isArray(body.summon_targets)
+      ? body.summon_targets
+          .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+          .map((v) => v.trim())
+          .slice(0, MAX_MENTION_JOBS_PER_MESSAGE)
       : [];
     if (attachmentIds.length > MAX_ATTACHMENTS_PER_TURN) throw new ValidationError(`A message can include at most ${MAX_ATTACHMENTS_PER_TURN} attachments.`);
     if (!content && attachmentIds.length === 0 && legacyAttachments.length === 0) throw new ValidationError("Message content or attachment is required.");
@@ -105,24 +170,164 @@ Deno.serve(async (req) => {
       .single();
     if (messageError) throw messageError;
 
-    const mentionKeys = extractMentionKeys(content);
-    const { data: agents, error: agentsError } = await ctx.admin
+    const { data: agentsRaw, error: agentsError } = await ctx.admin
       .from("group_room_agents")
       .select("*")
       .eq("room_id", roomId)
       .eq("state", "active");
     if (agentsError) throw agentsError;
+    const activeAgents: GroupAgentRow[] = [...((agentsRaw ?? []) as GroupAgentRow[])];
 
-    const agentByKey = new Map<string, GroupAgentRow>();
-    for (const agent of (agents ?? []) as GroupAgentRow[]) {
-      agentByKey.set(makeAgentHandle(agent), agent);
-      agentByKey.set(agent.agent_id.toLowerCase(), agent);
-      agentByKey.set(agent.display_name.toLowerCase(), agent);
+    const autoJoinedAgents: GroupAgentRow[] = [];
+    const ensureSeatedParticipant = async (targetRaw: string): Promise<GroupAgentRow | null> => {
+      const cleaned = targetRaw.trim();
+      if (!cleaned) return null;
+      const existingDirect = activeAgents.find(
+        (a) => a.agent_id.toLowerCase() === cleaned.toLowerCase() || makeAgentHandle(a) === normalizeMentionKey(cleaned),
+      );
+      if (existingDirect) return existingDirect;
+
+      let canonicalAgentId: string | null = null;
+      let displayName = "";
+      let avatarColor: string | null = null;
+      let isModel = false;
+
+      if (isModelParticipantId(cleaned)) {
+        const extracted = extractModelIdFromParticipant(cleaned);
+        if (extracted) {
+          canonicalAgentId = makeModelParticipantId(extracted);
+          displayName = getFriendlyModelLabel(extracted);
+          avatarColor = labAvatarColorForModel(extracted);
+          isModel = true;
+        }
+      } else if (isBuiltInCompanion(cleaned)) {
+        const key = cleaned.toLowerCase() as "luca" | "anima" | "vektor";
+        canonicalAgentId = key;
+        displayName = key.charAt(0).toUpperCase() + key.slice(1);
+        avatarColor = key === "luca" ? "blue" : key === "anima" ? "violet" : "ochre";
+      } else {
+        const resolvedModel = resolveModelReference(cleaned);
+        if (resolvedModel) {
+          canonicalAgentId = makeModelParticipantId(resolvedModel.modelId);
+          displayName = resolvedModel.label;
+          avatarColor = labAvatarColorForModel(resolvedModel.modelId);
+          isModel = true;
+        }
+      }
+
+      if (!canonicalAgentId) return null;
+      const alreadySeated = activeAgents.find((a) => a.agent_id === canonicalAgentId);
+      if (alreadySeated) return alreadySeated;
+
+      const { data: seated, error: seatError } = await ctx.admin
+        .from("group_room_agents")
+        .upsert({
+          room_id: roomId,
+          owner_user_id: ctx.userId,
+          agent_id: canonicalAgentId,
+          display_name: displayName,
+          avatar_color: avatarColor,
+          mention_policy: "members",
+          state: "active",
+          removed_at: null,
+          added_by_user_id: ctx.userId,
+          added_at: new Date(Date.now() - 1000).toISOString(),
+        }, { onConflict: "room_id,owner_user_id,agent_id" })
+        .select("*")
+        .single();
+      if (seatError || !seated) return null;
+      const row = seated as GroupAgentRow;
+      activeAgents.push(row);
+      autoJoinedAgents.push(row);
+      await insertSystemMessage(
+        ctx.admin,
+        roomId,
+        isModel ? `${row.display_name} joined the room.` : `${row.display_name} joined as a companion.`,
+        {
+          event: "agent_added",
+          auto_joined_from_mention: true,
+          participant_kind: isModel ? "model" : "agent",
+          actor_user_id: ctx.userId,
+          agent_owner_user_id: ctx.userId,
+          agent_id: canonicalAgentId,
+        },
+      ).catch(() => {});
+      return row;
+    };
+
+    // Auto-seat any explicitly summoned unseated models/companions from the composer `@` menu.
+    const matchedAgents: GroupAgentRow[] = [];
+    const matchedSet = new Set<string>();
+    const pushMatched = (agent: GroupAgentRow) => {
+      const k = `${agent.owner_user_id}:${agent.agent_id}`;
+      if (matchedSet.has(k) || matchedAgents.length >= MAX_MENTION_JOBS_PER_MESSAGE) return;
+      matchedSet.add(k);
+      matchedAgents.push(agent);
+    };
+
+    for (const target of requestedSummonTargets) {
+      const seated = await ensureSeatedParticipant(target);
+      if (seated) pushMatched(seated);
     }
 
-    const matchedAgents = mentionKeys
-      .map((key) => agentByKey.get(key))
-      .filter((agent): agent is GroupAgentRow => Boolean(agent));
+    // Build lookup index for active participants (only map short aliases when unambiguous).
+    const aliasCounts = new Map<string, number>();
+    const aliasesByAgent = new Map<GroupAgentRow, string[]>();
+    for (const agent of activeAgents) {
+      const aliases = shortAliasesForParticipant(agent);
+      aliasesByAgent.set(agent, aliases);
+      for (const alias of aliases) {
+        aliasCounts.set(alias, (aliasCounts.get(alias) ?? 0) + 1);
+      }
+    }
+
+    const agentByKey = new Map<string, GroupAgentRow>();
+    for (const agent of activeAgents) {
+      const exactKeys = [makeAgentHandle(agent), agent.agent_id.toLowerCase(), normalizeMentionKey(agent.display_name)];
+      for (const k of exactKeys) {
+        if (k) agentByKey.set(k, agent);
+      }
+      for (const alias of aliasesByAgent.get(agent) ?? []) {
+        if ((aliasCounts.get(alias) ?? 0) === 1 && !agentByKey.has(alias)) {
+          agentByKey.set(alias, agent);
+        }
+      }
+    }
+
+    // Match multi-word display names (e.g. `@GPT-6.3 Astra`, `@Claude Opus 5.5`) first.
+    const multiWordSeated = activeAgents
+      .filter((a) => a.display_name.includes(" "))
+      .sort((a, b) => b.display_name.length - a.display_name.length);
+    for (const agent of multiWordSeated) {
+      if (hasExactDisplayMention(content, agent.display_name)) {
+        pushMatched(agent);
+      }
+    }
+
+    const mentionKeys = extractMentionKeys(content);
+    const mentionsEveryone = mentionKeys.some((k) => k === "everyone" || k === "all" || k === "room");
+
+    if (mentionsEveryone) {
+      for (const agent of activeAgents) {
+        if (canRequesterSummon(agent, ctx.userId).allowed) {
+          pushMatched(agent);
+        }
+      }
+    } else {
+      for (const key of mentionKeys) {
+        const direct = agentByKey.get(key) ?? agentByKey.get(key.replace(/\./g, ""));
+        if (direct) {
+          pushMatched(direct);
+          continue;
+        }
+        // Quick-summon: if the person typed `@gemini` / `@grok` / `@gpt` / `@anima`
+        // for a frontier model or built-in companion not yet in the room, seat them automatically!
+        if (isBuiltInCompanion(key) || resolveModelReference(key)) {
+          const seated = await ensureSeatedParticipant(key);
+          if (seated) pushMatched(seated);
+        }
+      }
+    }
 
     const mentionRows = matchedAgents.map((agent) => ({
       room_id: roomId,
@@ -137,7 +342,8 @@ Deno.serve(async (req) => {
     }
 
     const jobs: unknown[] = [];
-    for (const agent of matchedAgents) {
+    for (let idx = 0; idx < matchedAgents.length; idx += 1) {
+      const agent = matchedAgents[idx];
       const policy = canRequesterSummon(agent, ctx.userId);
       const idempotencyKey = `room:${roomId}:message:${message.id}:agent:${agent.owner_user_id}:${agent.agent_id}`;
       const row = {
@@ -153,6 +359,7 @@ Deno.serve(async (req) => {
         metadata: {
           mention_policy: agent.mention_policy,
           trigger_content_preview: content.slice(0, 240),
+          mention_order: idx,
         },
       };
       const { data: job, error: jobError } = await ctx.admin
@@ -173,6 +380,6 @@ Deno.serve(async (req) => {
       critical: mentionRows.length > 0,
     });
 
-    return jsonResponse({ message, mentions: mentionRows, jobs }, corsHeaders);
+    return jsonResponse({ message, mentions: mentionRows, jobs, auto_joined_agents: autoJoinedAgents }, corsHeaders);
   })(req);
 });

@@ -19,6 +19,8 @@ import { formatClockTime, formatMonthDayTime } from '@/lib/formatTime';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThreadStore } from '@/stores/threadStore';
+import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import {
   useAgentConsultStore,
   selectByThread,
@@ -38,8 +40,16 @@ const AGENT_LABEL: Record<string, string> = {
 // is the topic, not an observability detail.
 const NEUTRAL_TINT = 'var(--text-tertiary)';
 
-function agentLabel(agent: string): string {
-  return AGENT_LABEL[agent.toLowerCase()] ?? agent.charAt(0).toUpperCase() + agent.slice(1);
+function agentLabel(agent: string, customNameById?: Map<string, string>): string {
+  const clean = agent.trim();
+  if (!clean) return 'Luca';
+  const lower = clean.toLowerCase();
+  if (AGENT_LABEL[lower]) return AGENT_LABEL[lower];
+  if (lower.startsWith('model:')) return getChatModelLabel(clean.slice('model:'.length));
+  if (clean.includes('/')) return getChatModelLabel(clean);
+  const custom = customNameById?.get(clean) ?? customNameById?.get(lower);
+  if (custom) return custom;
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
 function formatTime(iso: string): string {
@@ -75,12 +85,20 @@ function StatusPill({ status }: { status: AgentConsultation['status'] }) {
   );
 }
 
-function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; desktop: boolean }) {
+function ConsultationItem({
+  consult,
+  desktop,
+  customNameById,
+}: {
+  consult: AgentConsultation;
+  desktop: boolean;
+  customNameById: Map<string, string>;
+}) {
   if (desktop) {
     const labelText =
       consult.status === 'pending' ? 'Asking…' : consult.status === 'completed' ? 'Replied' : 'Failed';
-    const fromName = agentLabel(consult.from_agent);
-    const toName = agentLabel(consult.to_agent);
+    const fromName = agentLabel(consult.from_agent, customNameById);
+    const toName = agentLabel(consult.to_agent, customNameById);
     return (
       <article className="poly-consult-item">
         <div className="poly-drawer-card__meta">
@@ -145,9 +163,9 @@ function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; de
         }}
       >
         <span>
-          <span style={{ color: NEUTRAL_TINT }}>{agentLabel(consult.from_agent)}</span>
+          <span style={{ color: NEUTRAL_TINT }}>{agentLabel(consult.from_agent, customNameById)}</span>
           {' → '}
-          <span style={{ color: NEUTRAL_TINT }}>{agentLabel(consult.to_agent)}</span>
+          <span style={{ color: NEUTRAL_TINT }}>{agentLabel(consult.to_agent, customNameById)}</span>
           {' · '}
           {formatTime(consult.created_at)}
         </span>
@@ -171,7 +189,7 @@ function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; de
               marginBottom: 6,
             }}
           >
-            {agentLabel(consult.from_agent)} asked
+            {agentLabel(consult.from_agent, customNameById)} asked
           </div>
           <p style={{ margin: 0, color: 'var(--text-body)', fontSize: 13.5, lineHeight: 1.6 }}>
             {consult.question}
@@ -194,7 +212,7 @@ function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; de
               marginBottom: 6,
             }}
           >
-            {agentLabel(consult.to_agent)} {consult.status === 'pending' ? 'is thinking' : 'said'}
+            {agentLabel(consult.to_agent, customNameById)} {consult.status === 'pending' ? 'is thinking' : 'said'}
           </div>
           {consult.response ? (
             <RichBody source={consult.response} className="rich-body--compact" />
@@ -204,7 +222,7 @@ function ConsultationItem({ consult, desktop }: { consult: AgentConsultation; de
             </p>
           ) : (
             <p style={{ margin: 0, color: 'var(--text-ghost)', fontSize: 13.5, lineHeight: 1.6, fontStyle: 'italic' }}>
-              waiting for {agentLabel(consult.to_agent)}…
+              waiting for {agentLabel(consult.to_agent, customNameById)}…
             </p>
           )}
         </div>
@@ -220,6 +238,15 @@ export default function AgentDialogueDrawer() {
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const threadId = payload?.threadId || currentThreadId;
   const consultations = useAgentConsultStore(selectByThread(threadId));
+  const customAgents = useAgentSettingsStore((s) => s.agents);
+  const customNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of customAgents) {
+      map.set(a.id, a.name);
+      map.set(a.id.toLowerCase(), a.name);
+    }
+    return map;
+  }, [customAgents]);
 
   const counts = useMemo(() => {
     const total = consultations.length;
@@ -255,7 +282,7 @@ export default function AgentDialogueDrawer() {
               className={isDesktopShell ? 'poly-inspector-empty-line' : undefined}
               style={isDesktopShell ? { margin: 0 } : { color: 'var(--text-ghost)', fontSize: 13, lineHeight: 1.7 }}
             >
-              When Luca reaches out to Anima or Vektor for a perspective during this conversation, the back-and-forth shows up here.
+              When any model or companion reaches out to another model or companion for a perspective during this conversation, the back-and-forth shows up here.
             </p>
           </DrawerSection>
         ) : (
@@ -263,7 +290,7 @@ export default function AgentDialogueDrawer() {
             <DrawerSectionLabel>This thread</DrawerSectionLabel>
             <div className={isDesktopShell ? 'poly-consult-list' : undefined}>
               {consultations.map((c) => (
-                <ConsultationItem key={c.id} consult={c} desktop={isDesktopShell} />
+                <ConsultationItem key={c.id} consult={c} desktop={isDesktopShell} customNameById={customNameById} />
               ))}
             </div>
           </DrawerSection>

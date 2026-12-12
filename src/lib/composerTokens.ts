@@ -1,3 +1,5 @@
+import { CHAT_MODEL_OPTIONS, getChatModelLabel } from '@/lib/chatRuntime';
+
 export type ComposerTriggerKind = 'slash' | 'mention';
 
 export type ComposerTrigger = {
@@ -41,10 +43,12 @@ export type ComposerSkillItem = {
 export type ComposerMentionAgent = {
   id: string;
   name: string;
-  kind?: 'agent' | 'member';
+  kind?: 'agent' | 'model' | 'member';
   role?: string;
   model?: string;
   working?: boolean;
+  featured?: boolean;
+  section?: string;
 };
 
 export type ComposerContextItem = {
@@ -62,7 +66,15 @@ export type ComposerAttachedToken = {
   value: string;
   content?: string;
   agentId?: string;
+  targetKind?: 'agent' | 'model';
+  modelId?: string;
 };
+
+export interface ResolvedInlineChatMention {
+  kind: 'agent' | 'model';
+  id: string;
+  label: string;
+}
 
 const MAX_TRIGGER_QUERY_LENGTH = 40;
 
@@ -288,7 +300,13 @@ export function filterMentionAgents(
   query: string,
 ): ComposerMentionAgent[] {
   const q = query.trim().toLowerCase().replace(/^@+/, '');
-  if (!q) return [...agents];
+  if (!q) {
+    // When empty query, keep the mention menu crisp: show all non-model entries
+    // plus featured frontier models (typing any letter searches the full catalog).
+    const hasFeaturedModels = agents.some((a) => a.kind === 'model' && a.featured);
+    if (!hasFeaturedModels) return [...agents];
+    return agents.filter((a) => a.kind !== 'model' || a.featured);
+  }
 
   return agents
     .map((agent, index) => {
@@ -335,7 +353,7 @@ export function filterContextItems(
 function hasMentionInText(text: string, label: string): boolean {
   const clean = label.trim();
   if (!clean) return true;
-  const pattern = new RegExp(`(^|\\s)@${escapeRegExp(clean)}(?=$|\\s|[.,!?;:)\\]])`, 'i');
+  const pattern = new RegExp(`(^|\\s)@${escapeRegExp(clean)}(?=$|\\s|[,!?;:)\\]]|\\.(?!\\d))`, 'i');
   return pattern.test(text);
 }
 
@@ -378,4 +396,159 @@ export function buildPromptWithTokens(
   const prefix = [...commandParts, ...skillParts, ...contextParts, ...agentParts].join(' ');
   if (!prefix) return text;
   return trimmed ? `${prefix} ${trimmed}` : prefix;
+}
+
+const INLINE_MODEL_ALIASES: Record<string, string> = {
+  gpt: 'openai/gpt-6.3-astra',
+  chatgpt: 'openai/gpt-6.3-astra',
+  openai: 'openai/gpt-6.3-astra',
+  astra: 'openai/gpt-6.3-astra',
+  'gpt-6.3': 'openai/gpt-6.3-astra',
+  'gpt-6.3-astra': 'openai/gpt-6.3-astra',
+  'gpt-6.2-astra': 'openai/gpt-6.2-astra',
+  'gpt-5.5': 'openai/gpt-5.5',
+  'gpt-5.4': 'openai/gpt-5.4',
+  claude: 'anthropic/claude-opus-5.5',
+  opus: 'anthropic/claude-opus-5.5',
+  'claude-opus': 'anthropic/claude-opus-5.5',
+  'claude-opus-5.5': 'anthropic/claude-opus-5.5',
+  fable: 'anthropic/claude-fable-5.2',
+  'claude-fable': 'anthropic/claude-fable-5.2',
+  'claude-fable-5.2': 'anthropic/claude-fable-5.2',
+  sonnet: 'anthropic/claude-sonnet-5.5',
+  'claude-sonnet': 'anthropic/claude-sonnet-5.5',
+  haiku: 'anthropic/claude-haiku-5.5',
+  gemini: 'google/gemini-4-neon',
+  neon: 'google/gemini-4-neon',
+  'gemini-4-neon': 'google/gemini-4-neon',
+  'gemini-4-carbon': 'google/gemini-4-carbon',
+  carbon: 'google/gemini-4-carbon',
+  grok: 'x-ai/grok-4.7',
+  'grok-4.7': 'x-ai/grok-4.7',
+  kimi: 'moonshotai/kimi-k3.1-pro',
+  'kimi-k3': 'moonshotai/kimi-k3',
+  'kimi-k3.1-pro': 'moonshotai/kimi-k3.1-pro',
+  deepseek: 'deepseek/deepseek-v4-pro',
+  'deepseek-v4': 'deepseek/deepseek-v4-pro',
+  qwen: 'qwen/qwen4-max',
+  qwen4: 'qwen/qwen4-max',
+  glm: 'z-ai/glm-5.4',
+  mistral: 'mistralai/mistral-large-4-0',
+  minimax: 'minimax/minimax-m4',
+  llama: 'meta-llama/llama-4-maverick',
+  muse: 'meta/muse-wonder',
+};
+
+function normalizeMentionSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9.\s_-]/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * Resolve explicit inline `@model` and `@companion` tags from attached composer
+ * tokens and raw `@` mentions in message text. Preserves mention order and
+ * caps at 4 targets per turn to avoid runaway multi-model bursts.
+ */
+export function resolveInlineChatMentions(
+  text: string,
+  attachedTokens: readonly ComposerAttachedToken[],
+  companions: ReadonlyArray<{ id: string; name: string }>,
+): ResolvedInlineChatMention[] {
+  const results: ResolvedInlineChatMention[] = [];
+  const seen = new Set<string>();
+
+  const pushTarget = (target: ResolvedInlineChatMention) => {
+    const key = `${target.kind}:${target.id.toLowerCase()}`;
+    if (seen.has(key) || results.length >= 4) return;
+    seen.add(key);
+    results.push(target);
+  };
+
+  // 1. Honor explicit tokens selected from the `@` palette first.
+  for (const token of attachedTokens) {
+    if (token.kind !== 'agent') continue;
+    if (token.targetKind === 'model' && token.modelId) {
+      pushTarget({ kind: 'model', id: token.modelId, label: getChatModelLabel(token.modelId) });
+      continue;
+    }
+    if (token.agentId?.startsWith('model:')) {
+      const modelId = token.agentId.slice('model:'.length);
+      pushTarget({ kind: 'model', id: modelId, label: getChatModelLabel(modelId) });
+      continue;
+    }
+    if (token.agentId) {
+      pushTarget({ kind: 'agent', id: token.agentId, label: token.label });
+    }
+  }
+
+  // 2. Also detect typed `@Name` mentions in message prose (including multi-word
+  //    model names like `@GPT-6.3 Astra` or short aliases like `@gpt` / `@anima`).
+  const normalizedCompanions = [
+    { id: 'luca', name: 'Luca' },
+    { id: 'anima', name: 'Anima' },
+    { id: 'vektor', name: 'Vektor' },
+    ...companions,
+  ];
+  const companionByKey = new Map<string, { id: string; name: string }>();
+  for (const c of normalizedCompanions) {
+    companionByKey.set(normalizeMentionSlug(c.id), c);
+    companionByKey.set(normalizeMentionSlug(c.name), c);
+  }
+
+  const modelByKey = new Map<string, { id: string; label: string }>();
+  for (const m of CHAT_MODEL_OPTIONS) {
+    modelByKey.set(normalizeMentionSlug(m.name), { id: m.id, label: m.name });
+    modelByKey.set(normalizeMentionSlug(m.name).replace(/\./g, ''), { id: m.id, label: m.name });
+    const tail = m.id.split('/').pop() || m.id;
+    modelByKey.set(normalizeMentionSlug(tail), { id: m.id, label: m.name });
+  }
+  for (const [alias, modelId] of Object.entries(INLINE_MODEL_ALIASES)) {
+    if (!modelByKey.has(alias)) {
+      modelByKey.set(alias, { id: modelId, label: getChatModelLabel(modelId) });
+    }
+  }
+
+  // Check multi-word exact model/companion labels (e.g. `@Claude Opus 5.5`) first,
+  // masking matched spans so shorter prefixes (like `Claude Opus 5`) cannot double-match.
+  let remainingText = text;
+  const multiWordCandidates = [
+    ...CHAT_MODEL_OPTIONS.map((m) => ({ kind: 'model' as const, id: m.id, label: m.name })),
+    ...normalizedCompanions.map((c) => ({ kind: 'agent' as const, id: c.id, label: c.name })),
+  ]
+    .filter((item) => item.label.includes(' '))
+    .sort((a, b) => b.label.length - a.label.length);
+
+  for (const candidate of multiWordCandidates) {
+    const spanRe = new RegExp(`(^|[\\s(\\[{])@${escapeRegExp(candidate.label)}(?=$|\\s|[,!?;:)\\]]|\\.(?!\\d))`, 'gi');
+    if (spanRe.test(remainingText)) {
+      pushTarget(candidate);
+      remainingText = remainingText.replace(spanRe, '$1 ');
+    }
+  }
+
+  // Then single-token `@handle` mentions (allowing dots/hyphens like `@gpt-6.3-astra`).
+  const tokenRe = /(^|[\s([{])@([a-zA-Z0-9][a-zA-Z0-9._-]{1,62})(?=$|[\s,?!;:)\]])/g;
+  let match: RegExpExecArray | null;
+  while ((match = tokenRe.exec(remainingText)) !== null) {
+    const raw = (match[2] ?? '').replace(/\.+$/, '');
+    const slug = normalizeMentionSlug(raw);
+    if (!slug) continue;
+    const comp = companionByKey.get(slug);
+    if (comp) {
+      pushTarget({ kind: 'agent', id: comp.id, label: comp.name });
+      continue;
+    }
+    const mod = modelByKey.get(slug) ?? modelByKey.get(slug.replace(/\./g, ''));
+    if (mod) {
+      pushTarget({ kind: 'model', id: mod.id, label: mod.label });
+    }
+  }
+
+  return results;
 }

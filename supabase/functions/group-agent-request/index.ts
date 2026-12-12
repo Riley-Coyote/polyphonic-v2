@@ -14,7 +14,18 @@ import {
   type ActiveMember,
   type GroupAgentRow,
 } from "../_shared/group-rooms.ts";
+import {
+  extractModelIdFromParticipant,
+  getFriendlyModelLabel,
+  isBuiltInCompanion,
+  isModelParticipantId,
+} from "../_shared/consult-targets.ts";
+import { SYSTEM_PROMPT as LUCA_SOUL } from "../_shared/agents/luca-soul.ts";
+import { ANIMA_SOUL } from "../_shared/agents/anima-soul.ts";
+import { VEKTOR_SOUL } from "../_shared/agents/vektor-soul.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
+
+const MAX_ROUNDTABLE_TURN = 4;
 
 interface GroupMessageRow {
   id: string;
@@ -32,9 +43,9 @@ interface GroupMessageRow {
 }
 
 function canRequesterSummon(agent: GroupAgentRow, requesterUserId: string): { allowed: boolean; error?: string } {
-  if (agent.mention_policy === "blocked") return { allowed: false, error: "This agent is not accepting group summons." };
+  if (agent.mention_policy === "blocked") return { allowed: false, error: "This participant is not accepting group summons." };
   if (agent.mention_policy === "owner" && agent.owner_user_id !== requesterUserId) {
-    return { allowed: false, error: "Only the agent owner can summon this agent." };
+    return { allowed: false, error: "Only the owner can summon this participant." };
   }
   return { allowed: true };
 }
@@ -79,6 +90,10 @@ function speakerLabel(
   if (message.role === "assistant") {
     const key = `${message.sender_agent_owner_user_id}:${message.sender_agent_id}`;
     const agent = agentsByOwnerAndId.get(key);
+    if (isModelParticipantId(message.sender_agent_id)) {
+      const modelId = extractModelIdFromParticipant(message.sender_agent_id || "");
+      return agent?.display_name || (modelId ? getFriendlyModelLabel(modelId) : message.sender_agent_id || "Model");
+    }
     const owner = message.sender_agent_owner_user_id
       ? membersByUser.get(message.sender_agent_owner_user_id)
       : null;
@@ -108,6 +123,13 @@ async function failJob(admin: any, jobId: string, message: string, metadata: Rec
   return data;
 }
 
+function builtInSoulFor(agentId: string): { prompt: string; defaultModel: string } {
+  const key = agentId.toLowerCase();
+  if (key === "anima") return { prompt: ANIMA_SOUL, defaultModel: "anthropic/claude-opus-5.5" };
+  if (key === "vektor") return { prompt: VEKTOR_SOUL, defaultModel: "openai/gpt-6.3-astra" };
+  return { prompt: LUCA_SOUL, defaultModel: "anthropic/claude-opus-5.5" };
+}
+
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
   if (preflight) return preflight;
@@ -126,6 +148,10 @@ Deno.serve(async (req) => {
     const triggerMessageId = optionalString(body.trigger_message_id);
     const prompt = optionalString(body.prompt);
     const clientRequestId = optionalString(body.client_request_id) || crypto.randomUUID();
+    const rawRoundtableTurn = typeof body.roundtable_turn === "number" ? Math.floor(body.roundtable_turn) : 0;
+    const isRoundtableTurn = body.allow_assistant_trigger === true
+      && rawRoundtableTurn >= 1
+      && rawRoundtableTurn <= MAX_ROUNDTABLE_TURN;
     const member = await loadActiveMember(ctx.admin, roomId, ctx.userId);
 
     const { data: agent, error: agentError } = await ctx.admin
@@ -137,10 +163,10 @@ Deno.serve(async (req) => {
       .eq("state", "active")
       .maybeSingle();
     if (agentError) throw agentError;
-    if (!agent) throw new ForbiddenError("That agent is not active in this room.");
+    if (!agent) throw new ForbiddenError("That participant is not active in this room.");
 
     const policy = canRequesterSummon(agent as GroupAgentRow, ctx.userId);
-    if (!policy.allowed) throw new ForbiddenError(policy.error || "The agent cannot be summoned here.");
+    if (!policy.allowed) throw new ForbiddenError(policy.error || "That participant cannot be summoned here.");
 
     let triggerMessage: GroupMessageRow | null = null;
     if (triggerMessageId) {
@@ -153,16 +179,29 @@ Deno.serve(async (req) => {
       if (error) throw error;
       if (!data) throw new ValidationError("Trigger message was not found.");
       triggerMessage = data as GroupMessageRow;
-      if (triggerMessage.role !== "user") throw new ValidationError("Agents only respond to human messages in group rooms.");
-      if (new Date(triggerMessage.created_at).getTime() < new Date(agent.added_at).getTime()) {
-        throw new ValidationError("That mention is from before the agent joined this room.");
+      if (triggerMessage.role !== "user") {
+        if (!isRoundtableTurn || triggerMessage.role !== "assistant") {
+          throw new ValidationError("Agents only respond to human messages unless Roundtable mode is active.");
+        }
+        // Prevent a model/companion from replying directly to its own message.
+        if (
+          triggerMessage.sender_agent_id === agentId
+          && triggerMessage.sender_agent_owner_user_id === agentOwnerUserId
+        ) {
+          throw new ValidationError("A participant cannot trigger a roundtable reply to itself.");
+        }
+      }
+      if (!isRoundtableTurn && new Date(triggerMessage.created_at).getTime() + 5_000 < new Date(agent.added_at).getTime()) {
+        throw new ValidationError("That mention is from before the participant joined this room.");
       }
     } else if (!prompt) {
       throw new ValidationError("trigger_message_id or prompt is required.");
     }
 
     const idempotencyKey = triggerMessageId
-      ? `room:${roomId}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`
+      ? (isRoundtableTurn
+        ? `room:${roomId}:rt:${rawRoundtableTurn}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`
+        : `room:${roomId}:message:${triggerMessageId}:agent:${agentOwnerUserId}:${agentId}`)
       : `room:${roomId}:manual:${ctx.userId}:${agentOwnerUserId}:${agentId}:${clientRequestId}`;
 
     const { data: existingJob, error: existingJobError } = await ctx.admin
@@ -183,7 +222,7 @@ Deno.serve(async (req) => {
         requester_user_id: ctx.userId,
         agent_owner_user_id: agentOwnerUserId,
         agent_id: agentId,
-        request_kind: triggerMessageId ? "mention" : "manual",
+        request_kind: isRoundtableTurn ? "manual" : triggerMessageId ? "mention" : "manual",
         status: "running",
         idempotency_key: idempotencyKey,
         started_at: new Date().toISOString(),
@@ -191,6 +230,7 @@ Deno.serve(async (req) => {
         metadata: {
           mention_policy: agent.mention_policy,
           client_request_id: clientRequestId,
+          ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
         },
       }, { onConflict: "idempotency_key" })
       .select("*")
@@ -198,27 +238,49 @@ Deno.serve(async (req) => {
     if (jobError) throw jobError;
 
     try {
-      const [{ data: config, error: configError }, { data: apiKeyData, error: keyError }] = await Promise.all([
-        ctx.admin
+      const isDirectModel = isModelParticipantId(agentId);
+      const directModelId = isDirectModel ? extractModelIdFromParticipant(agentId) : null;
+
+      let resolvedModel = "anthropic/claude-opus-5.5";
+      let standingPrompt = "";
+
+      const { data: apiKeyData, error: keyError } = await ctx.admin.rpc("decrypt_user_api_key", { p_user_id: agentOwnerUserId });
+      if (keyError) throw keyError;
+
+      if (isDirectModel) {
+        if (!directModelId) {
+          const failed = await failJob(ctx.admin, job.id, "That model identifier is invalid.", { reason: "invalid_model" });
+          return jsonResponse({ job: failed }, corsHeaders);
+        }
+        resolvedModel = directModelId;
+      } else {
+        const { data: config, error: configError } = await ctx.admin
           .from("agent_configs")
           .select("id, name, model, prompt, pending")
           .eq("user_id", agentOwnerUserId)
           .eq("id", agentId)
-          .maybeSingle(),
-        ctx.admin.rpc("decrypt_user_api_key", { p_user_id: agentOwnerUserId }),
-      ]);
-      if (configError) throw configError;
-      if (!config || config.pending) {
-        const failed = await failJob(ctx.admin, job.id, "The agent is disabled or no longer exists.", { reason: "agent_disabled" });
-        return jsonResponse({ job: failed }, corsHeaders);
+          .maybeSingle();
+        if (configError) throw configError;
+
+        if (config && !config.pending) {
+          resolvedModel = config.model || "anthropic/claude-opus-5.5";
+          standingPrompt = config.prompt || "";
+        } else if (isBuiltInCompanion(agentId)) {
+          const builtIn = builtInSoulFor(agentId);
+          resolvedModel = builtIn.defaultModel;
+          standingPrompt = builtIn.prompt;
+        } else {
+          const failed = await failJob(ctx.admin, job.id, "The companion is disabled or no longer exists.", { reason: "agent_disabled" });
+          return jsonResponse({ job: failed }, corsHeaders);
+        }
       }
-      if (keyError) throw keyError;
+
       const apiKey = typeof apiKeyData === "string" ? apiKeyData.trim() : "";
       if (!apiKey) {
-        const failed = await failJob(ctx.admin, job.id, "The agent owner has not connected an OpenRouter key.", { reason: "missing_api_key" });
+        const failed = await failJob(ctx.admin, job.id, "The owner has not connected an OpenRouter key.", { reason: "missing_api_key" });
         await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
           type: "group_agent_failed",
-          title: "Agent reply failed",
+          title: "Reply failed",
           summary: `${agent.display_name} needs the owner's OpenRouter key before replying.`,
           content: { job_id: job.id, agent_id: agentId, agent_owner_user_id: agentOwnerUserId },
           includeActor: true,
@@ -230,11 +292,11 @@ Deno.serve(async (req) => {
       try {
         await checkAndIncrement(agentOwnerUserId, "byok-chat-message", 500);
       } catch (quotaError) {
-        const message = quotaError instanceof Error ? quotaError.message : "The agent owner has reached today's quota.";
+        const message = quotaError instanceof Error ? quotaError.message : "The owner has reached today's quota.";
         const failed = await failJob(ctx.admin, job.id, message, { reason: "quota_exceeded" });
         await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
           type: "group_agent_failed",
-          title: "Agent reply failed",
+          title: "Reply failed",
           summary: `${agent.display_name} could not reply because the owner's daily quota was reached.`,
           content: { job_id: job.id, agent_id: agentId, agent_owner_user_id: agentOwnerUserId },
           includeActor: true,
@@ -257,6 +319,10 @@ Deno.serve(async (req) => {
         agentsByOwnerAndId.set(`${roomAgent.owner_user_id}:${roomAgent.agent_id}`, roomAgent);
       }
 
+      const activeParticipantNames = ((agents ?? []) as GroupAgentRow[])
+        .filter((row) => row.state === "active")
+        .map((row) => row.display_name || row.agent_id);
+
       const transcript = ((transcriptDesc ?? []) as GroupMessageRow[]).reverse();
       const transcriptBlock = transcript
         .map((message) => {
@@ -268,28 +334,45 @@ Deno.serve(async (req) => {
         })
         .join("\n");
 
-      const systemPrompt = [
-        `You are ${agent.display_name}, participating in a Polyphonic group room.`,
-        `Your owner is ${agentOwnerUserId}. Your visible label is "${agent.display_name} · owner".`,
-        "Reply only as yourself. Do not impersonate the owner or any other member.",
-        "Use only the room transcript visible to the requester and the current trigger. Do not reveal private owner memory as room facts.",
-        "If private owner memory influences tone, keep it implicit and never cite it as evidence.",
-        "High-risk tools are unavailable in group rooms: browser, workspace, social posting, local runtime, and external actions are blocked.",
-        "Do not respond to agent messages, your own messages, stale mentions, or loops.",
-        "Be concise and conversational. If the right response is a clarification, ask it directly.",
-        config.prompt ? `\nYour standing agent instructions:\n${config.prompt}` : "",
-      ].filter(Boolean).join("\n");
+      const roundtableGuidance = isRoundtableTurn
+        ? "Roundtable mode is active: you are reacting directly to the previous model or companion in this multi-model room. Engage with their specific point — build on it, challenge a blind spot, or offer a contrasting angle — in a crisp, natural, concise reply without repeating what is already settled."
+        : "Be concise, natural, and conversational. Add your genuine perspective without repeating other voices in the room.";
+
+      const systemPrompt = isDirectModel
+        ? [
+            `You are ${agent.display_name}, participating directly as a frontier model in a Polyphonic group room.`,
+            activeParticipantNames.length > 1
+              ? `Other AI participants seated in this room: ${activeParticipantNames.filter((n) => n !== agent.display_name).join(", ")}.`
+              : "",
+            "Speak naturally as yourself with no invented companion persona. Do not impersonate any other person, model, or companion.",
+            "Use only the room transcript visible here. Do not claim access to external browsing, workspace files, or private memory.",
+            roundtableGuidance,
+          ].filter(Boolean).join("\n")
+        : [
+            `You are ${agent.display_name}, participating in a Polyphonic group room.`,
+            `Your owner is ${agentOwnerUserId}.`,
+            activeParticipantNames.length > 1
+              ? `Other AI participants seated in this room: ${activeParticipantNames.filter((n) => n !== agent.display_name).join(", ")}.`
+              : "",
+            "Reply only as yourself. Do not impersonate the owner or any other member or model.",
+            "Use only the room transcript visible to the requester and the current trigger. Do not reveal private owner memory as room facts.",
+            "If private owner memory influences tone, keep it implicit and never cite it as evidence.",
+            "High-risk tools are unavailable in group rooms: browser, workspace, social posting, local runtime, and external actions are blocked.",
+            roundtableGuidance,
+            standingPrompt ? `\nYour standing companion instructions:\n${standingPrompt}` : "",
+          ].filter(Boolean).join("\n");
 
       const triggerText = triggerMessage
-        ? `The trigger was this human message:\n${speakerLabel(triggerMessage, membersByUser, agentsByOwnerAndId)}: ${triggerMessage.content}`
+        ? (triggerMessage.role === "assistant"
+          ? `Roundtable turn ${rawRoundtableTurn}: respond to ${speakerLabel(triggerMessage, membersByUser, agentsByOwnerAndId)}'s message:\n${triggerMessage.content}`
+          : `The trigger was this message:\n${speakerLabel(triggerMessage, membersByUser, agentsByOwnerAndId)}: ${triggerMessage.content}`)
         : `The requester asks:\n${prompt}`;
       const triggerAttachmentIds = Array.isArray(triggerMessage?.attachment_ids) ? triggerMessage!.attachment_ids! : [];
-      const model = config.model || "anthropic/claude-opus-4-7";
       const attachmentBundle = await buildModelAttachmentContent(
         ctx.admin,
         ctx.userId,
         triggerAttachmentIds,
-        model,
+        resolvedModel,
         apiKey,
       );
       const userText = `Room transcript:\n${transcriptBlock || "(No visible prior messages.)"}\n\n${triggerText}${attachmentBundle.promptContext}\n\nRespond in the room now.`;
@@ -317,7 +400,7 @@ Deno.serve(async (req) => {
           "X-Title": "Polyphonic Group Rooms",
         },
         body: JSON.stringify({
-          model,
+          model: resolvedModel,
           messages,
           temperature: 0.7,
           max_tokens: 1200,
@@ -358,16 +441,20 @@ Deno.serve(async (req) => {
             provenance: {
               owner_user_id: agentOwnerUserId,
               agent_id: agentId,
+              participant_kind: isDirectModel ? "model" : "agent",
               requested_by_user_id: ctx.userId,
               trigger_message_id: triggerMessageId,
               group_agent_job_id: job.id,
+              ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
             },
             privacy: {
               room_transcript_only: true,
               private_memory_not_disclosed_as_room_fact: true,
               high_risk_tools_blocked: true,
             },
-            model,
+            model: resolvedModel,
+            target_kind: isDirectModel ? "model" : "agent",
+            display_name: agent.display_name,
           },
         })
         .select("*")
@@ -397,11 +484,11 @@ Deno.serve(async (req) => {
 
       return jsonResponse({ job: completed, message: assistantMessage }, corsHeaders);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Agent reply failed.";
+      const message = err instanceof Error ? err.message : "Reply failed.";
       const failed = await failJob(ctx.admin, job.id, message, { reason: "runtime_error" });
       await notifyRoomMembers(ctx.admin, roomId, ctx.userId, {
         type: "group_agent_failed",
-        title: "Agent reply failed",
+        title: "Reply failed",
         summary: `${agent.display_name} could not reply.`,
         content: { job_id: job.id, agent_id: agentId, agent_owner_user_id: agentOwnerUserId, error: message },
         includeActor: true,

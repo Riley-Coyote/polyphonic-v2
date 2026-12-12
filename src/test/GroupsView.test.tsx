@@ -40,6 +40,9 @@ const groupStore = {
   messagesByRoom: { 'room-1': [] },
   jobsByRoom: { 'room-1': [] },
   memoryByRoom: { 'room-1': [] },
+  roundtableByRoom: {
+    'room-1': { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 },
+  },
   loadingRooms: false,
   loadingRoomId: null,
   creatingRoom: false,
@@ -52,9 +55,12 @@ const groupStore = {
   inviteRoom: vi.fn(),
   acceptInvite: vi.fn(),
   addAgent: vi.fn(),
+  addModel: vi.fn(),
   removeAgent: vi.fn(),
   sendMessage: vi.fn(),
   requestAgent: vi.fn(),
+  setRoundtableEnabled: vi.fn(),
+  pauseRoundtable: vi.fn(),
   deleteMessage: vi.fn(),
   updateMember: vi.fn(),
   createMemoryCandidate: vi.fn(),
@@ -140,5 +146,62 @@ describe('GroupsView', () => {
     );
 
     expect(screen.getByRole('status')).toHaveTextContent('Group room backend is not deployed yet.');
+  });
+
+  it('shows starter model chips on the rooms view and Roundtable + Pause when multiple models are seated', () => {
+    groupStore.agentsByRoom = {
+      'room-1': [
+        {
+          id: 'a-1',
+          room_id: 'room-1',
+          owner_user_id: 'user-1',
+          agent_id: 'model:anthropic/claude-opus-5.5',
+          display_name: 'Claude Opus 5.5',
+          avatar_color: 'ochre',
+          mention_policy: 'members',
+          state: 'active',
+          added_by_user_id: 'user-1',
+          added_at: '2026-12-12T00:00:00.000Z',
+          removed_at: null,
+          updated_at: '2026-12-12T00:00:00.000Z',
+        },
+        {
+          id: 'a-2',
+          room_id: 'room-1',
+          owner_user_id: 'user-1',
+          agent_id: 'model:openai/gpt-6.3-astra',
+          display_name: 'GPT-6.3 Astra',
+          avatar_color: 'sage',
+          mention_policy: 'members',
+          state: 'active',
+          added_by_user_id: 'user-1',
+          added_at: '2026-12-12T00:00:00.000Z',
+          removed_at: null,
+          updated_at: '2026-12-12T00:00:00.000Z',
+        },
+      ],
+    };
+    groupStore.roundtableByRoom = {
+      'room-1': { enabled: true, running: true, paused: false, maxTurns: 3, currentTurn: 1 },
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/groups/room-1']}>
+        <Routes>
+          <Route path="/groups/:roomId" element={<GroupsView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('button', { name: /@Claude Opus 5\.5/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /@GPT-6\.3 Astra/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /@everyone/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Roundtable · 1\/3/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause roundtable' })).toBeInTheDocument();
+
+    groupStore.agentsByRoom = { 'room-1': [] };
+    groupStore.roundtableByRoom = {
+      'room-1': { enabled: false, running: false, paused: false, maxTurns: 3, currentTurn: 0 },
+    };
   });
 });

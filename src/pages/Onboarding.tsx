@@ -8,10 +8,12 @@ import MorphogenesisGlyph from '@/components/biology/MorphogenesisGlyph';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore } from '@/stores/threadStore';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import { markOnboarded } from '@/lib/firstRun';
 import { useQuery } from '@tanstack/react-query';
 import { fetchBillingSummary } from '@/lib/billingAccount';
@@ -27,12 +29,36 @@ import {
 
 type Step = 'intent' | 'comfort' | 'expectations' | 'connect' | 'handoff';
 
+const STARTER_MODELS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'anthropic/claude-opus-5.5', label: 'Claude Opus 5.5' },
+  { id: 'openai/gpt-6.3-astra', label: 'GPT-6.3 Astra' },
+  { id: 'google/gemini-4-neon', label: 'Gemini 4 Neon' },
+  { id: 'x-ai/grok-4.7', label: 'Grok 4.7' },
+];
+
+const STARTER_COMPANIONS: ReadonlyArray<{ id: 'luca' | 'anima'; label: string }> = [
+  { id: 'luca', label: 'Luca' },
+  { id: 'anima', label: 'Anima' },
+];
+
 const INTENTS: Array<{
   id: OnboardingIntent;
   title: string;
   body: string;
   icon: typeof Sparkles;
 }> = [
+  {
+    id: 'chat_models',
+    title: 'Chat with frontier models',
+    body: 'Start right away with Claude, GPT, Gemini, Grok, and more — no companion setup needed.',
+    icon: MessageCircle,
+  },
+  {
+    id: 'talk_residents',
+    title: 'Talk with Luca or Anima',
+    body: 'Open straight into Polyphonic’s built-in companions, with lasting memory already awake.',
+    icon: Bot,
+  },
   {
     id: 'create_new',
     title: 'Create someone new',
@@ -93,19 +119,29 @@ const DESKTOP_INTENTS: Array<{
   body: string;
 }> = [
   {
+    id: 'chat_models',
+    title: 'Chat with frontier models',
+    body: 'Talk right away with Claude, GPT, Gemini, Grok, and more — no setup needed.',
+  },
+  {
+    id: 'talk_residents',
+    title: 'Talk with Luca or Anima',
+    body: 'Start with Polyphonic’s built-in minds, with lasting memory already awake.',
+  },
+  {
     id: 'create_new',
-    title: 'Create someone new',
-    body: 'Luca helps shape a living mind from the start — voice, boundaries, and how they remember.',
+    title: 'Create a custom companion',
+    body: 'Shape your own mind with Luca — voice, boundaries, and how they remember.',
   },
   {
     id: 'bring_existing',
     title: 'Bring someone with you',
-    body: 'For a companion you know elsewhere. Review and preserve their continuity before memory goes live.',
+    body: 'Bring a companion you know elsewhere and preserve their continuity.',
   },
   {
     id: 'explore_first',
     title: 'Look around first',
-    body: 'Start quietly with the Polyphonic Guide to see chat, notebook, and memory without connecting a key yet.',
+    body: 'Explore quietly with the Polyphonic Guide before connecting a model account.',
   },
 ];
 
@@ -183,7 +219,11 @@ function nextStep(step: Step): Step {
   return 'handoff';
 }
 
-function previousStep(step: Step, requiresOpenRouter: boolean): Step {
+function previousStep(step: Step, requiresOpenRouter: boolean, isDirectIntent: boolean): Step {
+  if (isDirectIntent) {
+    if (step === 'handoff') return requiresOpenRouter ? 'connect' : 'intent';
+    return 'intent';
+  }
   if (step === 'handoff') return requiresOpenRouter ? 'connect' : 'expectations';
   if (step === 'connect') return 'expectations';
   if (step === 'expectations') return 'comfort';
@@ -195,19 +235,27 @@ function stepIndex(step: Step): number {
 }
 
 function needsOpenRouter(intent: OnboardingIntent): boolean {
-  return intent === 'create_new' || intent === 'bring_existing';
+  return intent === 'chat_models' || intent === 'talk_residents' || intent === 'create_new' || intent === 'bring_existing';
+}
+
+function isFastDirectIntent(intent: OnboardingIntent): boolean {
+  return intent === 'chat_models' || intent === 'talk_residents';
 }
 
 export default function Onboarding() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const createThread = useThreadStore((s) => s.createThread);
+  const setLastChatTarget = useSettingsStore((s) => s.setLastChatTarget);
+  const updateSetting = useSettingsStore((s) => s.updateSetting);
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const applyOnboardingPreferences = useInterfaceModeStore((s) => s.applyOnboardingPreferences);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const [step, setStep] = useState<Step>('intent');
-  const [intent, setIntent] = useState<OnboardingIntent>('create_new');
+  const [intent, setIntent] = useState<OnboardingIntent>('chat_models');
+  const [startingModel, setStartingModel] = useState<string>(STARTER_MODELS[0].id);
+  const [startingCompanion, setStartingCompanion] = useState<'luca' | 'anima'>('luca');
   const [comfort, setComfort] = useState<TechnicalComfort>('medium');
   const [expectations, setExpectations] = useState<OnboardingExpectation[]>(['companion', 'memory']);
   const [keyPreview, setKeyPreview] = useState<string | null>(null);
@@ -216,12 +264,19 @@ export default function Onboarding() {
   const [error, setError] = useState<string | null>(null);
 
   const requiresOpenRouter = needsOpenRouter(intent);
+  const fastDirectIntent = isFastDirectIntent(intent);
   const openRouterConnected = !!keyPreview;
   const requiresConnectStep = requiresOpenRouter && !openRouterConnected;
-  const totalSteps = requiresConnectStep ? 5 : 4;
+  const totalSteps = fastDirectIntent ? (requiresConnectStep ? 2 : 1) : (requiresConnectStep ? 5 : 4);
   const preferences: OnboardingPreferences = useMemo(
-    () => ({ intent, comfort, expectations }),
-    [intent, comfort, expectations],
+    () => ({
+      intent,
+      comfort,
+      expectations,
+      ...(intent === 'chat_models' ? { startingModel } : {}),
+      ...(intent === 'talk_residents' ? { startingCompanion } : {}),
+    }),
+    [intent, comfort, expectations, startingModel, startingCompanion],
   );
   const previewMode = useMemo(() => (
     comfort === 'high' || expectations.includes('technical')
@@ -267,11 +322,23 @@ export default function Onboarding() {
 
   const goBack = () => {
     setError(null);
-    setStep(previousStep(step, requiresConnectStep));
+    setStep(previousStep(step, requiresConnectStep, fastDirectIntent));
   };
 
   const goForward = () => {
     setError(null);
+    if (step === 'intent' && fastDirectIntent) {
+      if (requiresConnectStep) {
+        setStep('connect');
+      } else {
+        void continueToChat();
+      }
+      return;
+    }
+    if (step === 'connect' && fastDirectIntent) {
+      void continueToChat();
+      return;
+    }
     if (step === 'expectations') {
       setStep(requiresConnectStep ? 'connect' : 'handoff');
       return;
@@ -290,7 +357,11 @@ export default function Onboarding() {
   const continueToChat = async () => {
     if (!user) return;
     if (requiresOpenRouter && !openRouterConnected) {
-      setError('Connect OpenRouter before Luca starts an agent or companion-import conversation.');
+      setError(
+        intent === 'chat_models'
+          ? 'Connect OpenRouter before starting a direct model chat.'
+          : 'Connect OpenRouter before Luca starts an agent or companion-import conversation.',
+      );
       setStep('connect');
       return;
     }
@@ -299,13 +370,32 @@ export default function Onboarding() {
     try {
       const mode = applyOnboardingPreferences(preferences);
       setSidebarVisible(mode === 'studio');
+      if (intent === 'chat_models') {
+        await updateSetting('default_model', startingModel);
+        await setLastChatTarget({ kind: 'model', id: startingModel });
+        const threadId = await createThread(user.id, 'luca', null, {
+          runtimeMode: 'classic',
+          selectedModel: startingModel,
+        });
+        await markOnboarded(user.id, undefined, { interfaceMode: mode, preferences });
+        navigate(`/chat/${threadId}`, { replace: true });
+        return;
+      }
+      if (intent === 'talk_residents') {
+        await setLastChatTarget({ kind: 'agent', id: startingCompanion });
+        const threadId = await createThread(user.id, startingCompanion, null, { runtimeMode: 'agent' });
+        await markOnboarded(user.id, undefined, { interfaceMode: mode, preferences });
+        navigate(`/chat/${threadId}`, { replace: true });
+        return;
+      }
+      await setLastChatTarget({ kind: 'agent', id: 'luca' });
       const threadId = await createThread(user.id, 'luca', null, { runtimeMode: 'agent' });
       stashChatHandoff(buildOnboardingHandoffPrompt(preferences), { hidden: true });
       await markOnboarded(user.id, undefined, { interfaceMode: mode, preferences });
       navigate(`/chat/${threadId}`, { replace: true });
     } catch (err) {
-      console.error('[Onboarding] Luca handoff failed', err);
-      setError(err instanceof Error ? err.message : 'Could not open the first Luca thread.');
+      console.error('[Onboarding] chat handoff failed', err);
+      setError(err instanceof Error ? err.message : 'Could not open your first conversation.');
       setLoading(false);
     }
   };
@@ -351,6 +441,21 @@ export default function Onboarding() {
     setLoading(true);
     setError(null);
     try {
+      if (openRouterConnected) {
+        await updateSetting('default_model', startingModel);
+        await setLastChatTarget({ kind: 'model', id: startingModel });
+        await markOnboarded(user.id, undefined, {
+          interfaceMode: 'guided',
+          preferences: {
+            intent: 'chat_models',
+            comfort: 'medium',
+            expectations: ['companion'],
+            startingModel,
+          },
+        });
+        navigate('/chat', { replace: true });
+        return;
+      }
       await markOnboarded(user.id, undefined, {
         interfaceMode: 'guided',
         preferences: { intent: 'explore_first', comfort: 'medium', expectations: ['companion'] },
@@ -365,13 +470,18 @@ export default function Onboarding() {
   };
 
   if (isDesktopShell) {
-    const desktopStepNumber =
-      step === 'intent' ? 1 : step === 'comfort' ? 2 : step === 'expectations' ? 3 : 4;
+    const desktopTotalSteps = fastDirectIntent ? (requiresConnectStep ? 2 : 1) : 4;
+    const desktopStepNumber = fastDirectIntent
+      ? (step === 'intent' ? 1 : 2)
+      : (step === 'intent' ? 1 : step === 'comfort' ? 2 : step === 'expectations' ? 3 : 4);
+    const desktopSegments = Array.from({ length: desktopTotalSteps }, (_, i) => i + 1);
     const selectedIntent = DESKTOP_INTENTS.find((item) => item.id === intent) ?? DESKTOP_INTENTS[0];
     const selectedComfort = DESKTOP_COMFORT.find((item) => item.id === comfort) ?? DESKTOP_COMFORT[1];
     const selectedRoots = DESKTOP_EXPECTATIONS.filter((item) => expectations.includes(item.id)).map(
       (item) => item.title,
     );
+    const startingModelLabel = getChatModelLabel(startingModel);
+    const startingCompanionLabel = startingCompanion === 'anima' ? 'Anima' : 'Luca';
     const paintingState =
       step === 'connect' ? 'auth' : step === 'handoff' ? 'focus' : 'idle';
     const freeCreditsReady = Boolean(freeSummary?.credit_chat_available && (freeSummary?.total_balance ?? 0) > 0);
@@ -390,7 +500,7 @@ export default function Onboarding() {
         <header className="poly-ob-header">
           <span className="poly-ob-wordmark">POLYPHONIC</span>
           <div className="poly-ob-progress" aria-hidden="true">
-            {[1, 2, 3, 4].map((seg) => {
+            {desktopSegments.map((seg) => {
               const segState =
                 seg < desktopStepNumber
                   ? 'complete'
@@ -408,13 +518,15 @@ export default function Onboarding() {
               );
             })}
           </div>
-          <span className="poly-ob-step-count">Step {desktopStepNumber} of 4</span>
+          <span className="poly-ob-step-count">
+            {desktopTotalSteps === 1 ? 'Ready' : `Step ${desktopStepNumber} of ${desktopTotalSteps}`}
+          </span>
         </header>
 
         <main className="poly-ob-main" aria-labelledby="onboarding-title">
           <section
             className="poly-ob-shell"
-            aria-label={`Onboarding step ${desktopStepNumber} of 4`}
+            aria-label={`Onboarding step ${desktopStepNumber} of ${desktopTotalSteps}`}
           >
             <div className="poly-ob-specimen">
               <MorphogenesisGlyph
@@ -422,7 +534,7 @@ export default function Onboarding() {
                 intent={intent}
                 comfort={comfort}
                 branchCount={expectations.length}
-                size={84}
+                size={68}
                 className="poly-ob-glyph"
               />
               <p className="poly-ob-caption">{STAGE_CAPTIONS[step]}</p>
@@ -436,7 +548,7 @@ export default function Onboarding() {
                       How would you like to begin?
                     </h1>
                     <p className="poly-ob-subtitle">
-                      Polyphonic is a place to raise minds with lasting memory. Choose where your first conversation starts.
+                      Talk directly to any frontier model by name, step in with Luca or Anima, or shape your own companion whenever you are ready.
                     </p>
                   </div>
                   <div
@@ -447,25 +559,58 @@ export default function Onboarding() {
                     {DESKTOP_INTENTS.map((item, idx) => {
                       const selected = intent === item.id;
                       return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          tabIndex={selected ? 0 : -1}
-                          data-selected={selected ? 'true' : undefined}
-                          className="poly-ob-option"
-                          onClick={() => setIntent(item.id)}
-                          onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_INTENTS, idx, (id) => setIntent(id as OnboardingIntent))}
-                        >
-                          <span className="poly-ob-option__copy">
-                            <span className="poly-ob-option__title">{item.title}</span>
-                            <span className="poly-ob-option__body">{item.body}</span>
-                          </span>
-                          <span className="poly-ob-indicator" aria-hidden="true">
-                            <span className="poly-ob-indicator__dot" />
-                          </span>
-                        </button>
+                        <div key={item.id} className="poly-ob-option-wrap" data-selected={selected ? 'true' : undefined}>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            tabIndex={selected ? 0 : -1}
+                            data-selected={selected ? 'true' : undefined}
+                            className="poly-ob-option poly-ob-option--compact"
+                            onClick={() => setIntent(item.id)}
+                            onKeyDown={(e) => handleRadioKeyDown(e, DESKTOP_INTENTS, idx, (id) => setIntent(id as OnboardingIntent))}
+                          >
+                            <span className="poly-ob-option__copy">
+                              <span className="poly-ob-option__title">{item.title}</span>
+                              <span className="poly-ob-option__body">{item.body}</span>
+                            </span>
+                            <span className="poly-ob-indicator" aria-hidden="true">
+                              <span className="poly-ob-indicator__dot" />
+                            </span>
+                          </button>
+                          {selected && item.id === 'chat_models' && (
+                            <div className="poly-ob-chips" role="group" aria-label="Choose a starting model">
+                              {STARTER_MODELS.map((model) => (
+                                <button
+                                  key={model.id}
+                                  type="button"
+                                  className="poly-ob-chip"
+                                  data-selected={startingModel === model.id ? 'true' : undefined}
+                                  aria-pressed={startingModel === model.id}
+                                  onClick={() => setStartingModel(model.id)}
+                                >
+                                  {model.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {selected && item.id === 'talk_residents' && (
+                            <div className="poly-ob-chips" role="group" aria-label="Choose Luca or Anima">
+                              {STARTER_COMPANIONS.map((companion) => (
+                                <button
+                                  key={companion.id}
+                                  type="button"
+                                  className="poly-ob-chip"
+                                  data-selected={startingCompanion === companion.id ? 'true' : undefined}
+                                  aria-pressed={startingCompanion === companion.id}
+                                  onClick={() => setStartingCompanion(companion.id)}
+                                >
+                                  {companion.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -560,10 +705,14 @@ export default function Onboarding() {
                 <>
                   <div className="poly-ob-head">
                     <h1 id="onboarding-title" className="poly-ob-title">
-                      Connect OpenRouter before Luca begins.
+                      {intent === 'chat_models'
+                        ? `Connect OpenRouter to start with ${startingModelLabel}.`
+                        : intent === 'talk_residents'
+                        ? `Connect OpenRouter to talk with ${startingCompanionLabel}.`
+                        : 'Connect OpenRouter before Luca begins.'}
                     </h1>
                     <p className="poly-ob-subtitle">
-                      Your conversations run through your own OpenRouter account, keeping model access under your control.
+                      Your conversations run through your own OpenRouter account, keeping every frontier model under your control.
                     </p>
                   </div>
                   <div className="poly-ob-connect-card">
@@ -659,7 +808,7 @@ export default function Onboarding() {
                     onClick={skipOnboarding}
                     disabled={loading}
                   >
-                    Skip
+                    {openRouterConnected ? 'Skip straight to chat' : 'Skip'}
                   </button>
                 )}
               </div>
@@ -692,7 +841,15 @@ export default function Onboarding() {
                     onClick={goForward}
                     disabled={loading || (step === 'connect' && !openRouterConnected)}
                   >
-                    <span>Continue</span>
+                    <span>
+                      {loading
+                        ? 'Opening chat…'
+                        : (step === 'intent' && fastDirectIntent && !requiresConnectStep) || (step === 'connect' && fastDirectIntent)
+                        ? intent === 'chat_models'
+                          ? `Chat with ${startingModelLabel}`
+                          : `Talk with ${startingCompanionLabel}`
+                        : 'Continue'}
+                    </span>
                     <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
                   </button>
                 ) : (

@@ -57,6 +57,14 @@ const LUCA_AGENT: ChatTargetAgentOption = {
   locked: true,
 };
 
+const ANIMA_AGENT: ChatTargetAgentOption = {
+  id: 'anima',
+  name: 'Anima',
+  role: 'resident',
+  avatar_color: 'violet',
+  locked: true,
+};
+
 const LAB_LABELS: Record<string, string> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
@@ -111,6 +119,8 @@ function featuredModels(): ChatModelOption[] {
 function normalizeAgentName(agent: Pick<AgentConfig, 'id' | 'name'> | undefined, fallbackId: string): string {
   if (agent?.name) return agent.name;
   if (fallbackId === 'luca') return 'Luca';
+  if (fallbackId === 'anima') return 'Anima';
+  if (fallbackId === 'vektor') return 'Vektor';
   return fallbackId;
 }
 
@@ -180,8 +190,10 @@ export function ChatTargetPicker({
   const agents = useMemo(() => {
     if (agentsOverride && agentsOverride.length > 0) return agentsOverride;
     const visible = allAgents.filter((agent) => agent.id !== 'observer' && agent.id !== 'guardian');
-    if (visible.some((agent) => agent.id === 'luca')) return visible;
-    return [LUCA_AGENT, ...visible];
+    const result: ChatTargetAgentOption[] = [];
+    if (!visible.some((agent) => agent.id === 'luca')) result.push(LUCA_AGENT);
+    if (!visible.some((agent) => agent.id === 'anima')) result.push(ANIMA_AGENT);
+    return [...result, ...visible];
   }, [agentsOverride, allAgents]);
 
   const classicModelGroups = useMemo(() => groupModelsByLab(CHAT_MODEL_OPTIONS, true), []);
@@ -500,144 +512,165 @@ export function ChatTargetPicker({
   );
 
   const agentRoleLabel = (agent: ChatTargetAgentOption, isLuca: boolean) => {
-    if (isLuca) return isDesktopShell ? 'Resident' : 'Agent';
-    if (!agent.role) return isDesktopShell ? 'Resident' : '';
+    if (isLuca || agent.id === 'anima') return isDesktopShell ? 'Companion' : 'Agent';
+    if (!agent.role) return isDesktopShell ? 'Companion' : '';
     return isDesktopShell ? `${agent.role.charAt(0).toUpperCase()}${agent.role.slice(1)}` : agent.role;
   };
 
+  const renderAgentsSection = () =>
+    filteredAgents.length > 0 ? (
+      <div className={isDesktopShell ? 'poly-target-menu__group' : undefined}>
+        {isDesktopShell ? sectionHeader('Companions') : sectionHeader('Agents')}
+        {filteredAgents.map((agent) => {
+          const isActive = activeTarget.kind === 'agent' && activeTarget.id === agent.id;
+          const isLuca = agent.id === 'luca';
+          return (
+            <button
+              key={`agent-${agent.id}`}
+              type="button"
+              role="menuitemradio"
+              aria-checked={isActive}
+              className={isDesktopShell ? 'poly-target-menu__item' : undefined}
+              data-active={isActive ? 'true' : undefined}
+              onClick={() => {
+                onSelectAgent(agent.id);
+                closeMenu(false);
+              }}
+              style={itemStyle(isActive)}
+              onMouseEnter={isDesktopShell ? undefined : (e) => {
+                if (!isActive) e.currentTarget.style.background = 'var(--overlay-hover)';
+              }}
+              onMouseLeave={isDesktopShell ? undefined : (e) => {
+                if (!isActive) e.currentTarget.style.background = 'transparent';
+              }}
+            >
+              {isDesktopShell ? (
+                <span
+                  className="poly-target-menu__dot"
+                  style={{
+                    background: isLuca ? 'hsl(var(--mn-ink) / 0.86)' : resolveAgentColor(agent.avatar_color),
+                  }}
+                  aria-hidden="true"
+                />
+              ) : isLuca ? (
+                <Ghost size={13} strokeWidth={1.5} style={{ color: 'var(--blue-accent)', flexShrink: 0 }} aria-hidden="true" />
+              ) : (
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: resolveAgentColor(agent.avatar_color),
+                    display: 'inline-block',
+                    flexShrink: 0,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {normalizeAgentName(agent, agent.id)}
+              </span>
+              <span style={mutedBadgeStyle}>{agentRoleLabel(agent, isLuca)}</span>
+              {renderCheck(isActive)}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
+  const renderFeaturedSection = () =>
+    (isDesktopShell ? showFeatured : featured.length > 0) ? (
+      <div className={isDesktopShell ? 'poly-target-menu__group' : undefined}>
+        {sectionHeader(isDesktopShell ? 'Frontier models' : 'Just released')}
+        {featured.map((model) => {
+          const modelId = normalizeChatModelId(model.id);
+          const isActive = activeTarget.kind === 'model' && normalizeChatModelId(activeTarget.id) === modelId;
+          return (
+            <button
+              key={`featured-${model.id}`}
+              type="button"
+              role="menuitemradio"
+              aria-checked={isActive}
+              className={isDesktopShell ? 'poly-target-menu__item' : undefined}
+              data-active={isActive ? 'true' : undefined}
+              onClick={() => {
+                onSelectModel(model.id);
+                closeMenu(false);
+              }}
+              style={itemStyle(isActive)}
+              onMouseEnter={isDesktopShell ? undefined : (e) => {
+                if (!isActive) e.currentTarget.style.background = 'var(--overlay-hover)';
+              }}
+              onMouseLeave={isDesktopShell ? undefined : (e) => {
+                if (!isActive) e.currentTarget.style.background = 'transparent';
+              }}
+            >
+              {isDesktopShell ? null : (
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: 'var(--blue-accent)',
+                    boxShadow: '0 0 8px color-mix(in srgb, var(--blue-accent) 60%, transparent)',
+                    flexShrink: 0,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {model.name}
+              </span>
+              <span
+                className={isDesktopShell ? 'poly-target-menu__pill' : undefined}
+                style={
+                  isDesktopShell
+                    ? undefined
+                    : {
+                        fontSize: 10,
+                        color: 'var(--blue-accent)',
+                        fontFamily: 'var(--font-sans)',
+                        letterSpacing: '0.005em',
+                        padding: '2px 8px',
+                        border: '1px solid color-mix(in srgb, var(--blue-accent) 45%, transparent)',
+                        background: 'color-mix(in srgb, var(--blue-accent) 10%, transparent)',
+                        borderRadius: 999,
+                        flexShrink: 0,
+                      }
+                }
+              >
+                New
+              </span>
+              {renderCheck(isActive)}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
+  const preferModelsFirst = isDesktopShell && activeTarget.kind === 'model' && activeLab === 'all' && !normalizedQuery;
+
   const renderMenuBody = () => (
     <>
-      {filteredAgents.length > 0 && (
-        <div className={isDesktopShell ? 'poly-target-menu__group' : undefined}>
-          {sectionHeader('Agents')}
-          {filteredAgents.map((agent) => {
-            const isActive = activeTarget.kind === 'agent' && activeTarget.id === agent.id;
-            const isLuca = agent.id === 'luca';
-            return (
-              <button
-                key={`agent-${agent.id}`}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isActive}
-                className={isDesktopShell ? 'poly-target-menu__item' : undefined}
-                data-active={isActive ? 'true' : undefined}
-                onClick={() => {
-                  onSelectAgent(agent.id);
-                  closeMenu(false);
-                }}
-                style={itemStyle(isActive)}
-                onMouseEnter={isDesktopShell ? undefined : (e) => {
-                  if (!isActive) e.currentTarget.style.background = 'var(--overlay-hover)';
-                }}
-                onMouseLeave={isDesktopShell ? undefined : (e) => {
-                  if (!isActive) e.currentTarget.style.background = 'transparent';
-                }}
-              >
-                {isDesktopShell ? (
-                  <span
-                    className="poly-target-menu__dot"
-                    style={{
-                      background: isLuca ? 'hsl(var(--mn-ink) / 0.86)' : resolveAgentColor(agent.avatar_color),
-                    }}
-                    aria-hidden="true"
-                  />
-                ) : isLuca ? (
-                  <Ghost size={13} strokeWidth={1.5} style={{ color: 'var(--blue-accent)', flexShrink: 0 }} aria-hidden="true" />
-                ) : (
-                  <span
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: '50%',
-                      background: resolveAgentColor(agent.avatar_color),
-                      display: 'inline-block',
-                      flexShrink: 0,
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {normalizeAgentName(agent, agent.id)}
-                </span>
-                <span style={mutedBadgeStyle}>{agentRoleLabel(agent, isLuca)}</span>
-                {renderCheck(isActive)}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {isDesktopShell && filteredAgents.length > 0 && (showFeatured || modelGroups.length > 0) ? (
-        <div className="poly-target-menu__rule" role="separator" />
-      ) : null}
-
-      {(isDesktopShell ? showFeatured : featured.length > 0) && (
-        <div className={isDesktopShell ? 'poly-target-menu__group' : undefined}>
-          {sectionHeader('Just released')}
-          {featured.map((model) => {
-            const modelId = normalizeChatModelId(model.id);
-            const isActive = activeTarget.kind === 'model' && normalizeChatModelId(activeTarget.id) === modelId;
-            return (
-              <button
-                key={`featured-${model.id}`}
-                type="button"
-                role="menuitemradio"
-                aria-checked={isActive}
-                className={isDesktopShell ? 'poly-target-menu__item' : undefined}
-                data-active={isActive ? 'true' : undefined}
-                onClick={() => {
-                  onSelectModel(model.id);
-                  closeMenu(false);
-                }}
-                style={itemStyle(isActive)}
-                onMouseEnter={isDesktopShell ? undefined : (e) => {
-                  if (!isActive) e.currentTarget.style.background = 'var(--overlay-hover)';
-                }}
-                onMouseLeave={isDesktopShell ? undefined : (e) => {
-                  if (!isActive) e.currentTarget.style.background = 'transparent';
-                }}
-              >
-                {isDesktopShell ? null : (
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: 'var(--blue-accent)',
-                      boxShadow: '0 0 8px color-mix(in srgb, var(--blue-accent) 60%, transparent)',
-                      flexShrink: 0,
-                    }}
-                    aria-hidden="true"
-                  />
-                )}
-                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {model.name}
-                </span>
-                <span
-                  className={isDesktopShell ? 'poly-target-menu__pill' : undefined}
-                  style={
-                    isDesktopShell
-                      ? undefined
-                      : {
-                          fontSize: 10,
-                          color: 'var(--blue-accent)',
-                          fontFamily: 'var(--font-sans)',
-                          letterSpacing: '0.005em',
-                          padding: '2px 8px',
-                          border: '1px solid color-mix(in srgb, var(--blue-accent) 45%, transparent)',
-                          background: 'color-mix(in srgb, var(--blue-accent) 10%, transparent)',
-                          borderRadius: 999,
-                          flexShrink: 0,
-                        }
-                  }
-                >
-                  New
-                </span>
-                {renderCheck(isActive)}
-              </button>
-            );
-          })}
-        </div>
+      {preferModelsFirst ? (
+        <>
+          {renderFeaturedSection()}
+          {showFeatured && filteredAgents.length > 0 ? (
+            <div className="poly-target-menu__rule" role="separator" />
+          ) : null}
+          {renderAgentsSection()}
+          {filteredAgents.length > 0 && modelGroups.length > 0 ? (
+            <div className="poly-target-menu__rule" role="separator" />
+          ) : null}
+        </>
+      ) : (
+        <>
+          {renderAgentsSection()}
+          {isDesktopShell && filteredAgents.length > 0 && (showFeatured || modelGroups.length > 0) ? (
+            <div className="poly-target-menu__rule" role="separator" />
+          ) : null}
+          {renderFeaturedSection()}
+        </>
       )}
 
       {modelGroups.map(([lab, models]) => (

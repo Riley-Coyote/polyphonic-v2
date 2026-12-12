@@ -136,8 +136,17 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
   const hasMultipleAssistantVoices = useThreadStore((s) => {
     const seen = new Set<string>();
     for (const m of s.messages) {
-      if (m.role === 'assistant' && m.agent) {
-        seen.add(m.agent);
+      if (m.role !== 'assistant') continue;
+      const md = ((m as { metadata?: Record<string, unknown> | null }).metadata || {});
+      if (md.guest_turn === true) return true;
+      const voiceKey =
+        (typeof md.target_kind === 'string' && typeof md.target_id === 'string'
+          ? `${md.target_kind}:${md.target_id}`
+          : null)
+        || (m.agent ? `agent:${m.agent}` : null)
+        || (m.model ? `model:${m.model}` : null);
+      if (voiceKey) {
+        seen.add(voiceKey);
         if (seen.size > 1) return true;
       }
     }
@@ -239,14 +248,20 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
 
   if (!msg) return null;
 
+  const msgMeta = ((msg as { metadata?: Record<string, unknown> | null }).metadata || {});
+  const isGuestTurn = msgMeta.guest_turn === true;
   const threadRuntimeMode = normalizeThreadRuntimeMode(currentThread?.runtime_mode, 'agent');
-  const isClassicAssistant =
-    msg.role === 'assistant' && threadRuntimeMode === 'classic' && !msg.agent;
-  const assistantLabel = isClassicAssistant
-    ? getChatModelLabel((msg.model as string | null) || currentThread?.selected_model || null)
-    : msg.agent === 'guardian'
-      ? 'Observer'
-      : getAgentDisplayName(msg.agent, agentNameById);
+  const isModelReply =
+    msg.role === 'assistant'
+    && (msgMeta.target_kind === 'model' || (threadRuntimeMode === 'classic' && !msg.agent && msgMeta.target_kind !== 'agent'));
+  const assistantLabel =
+    typeof msgMeta.target_label === 'string' && msgMeta.target_label.trim()
+      ? msgMeta.target_label.trim()
+      : isModelReply
+      ? getChatModelLabel((msg.model as string | null) || currentThread?.selected_model || null)
+      : msg.agent === 'guardian'
+        ? 'Observer'
+        : getAgentDisplayName(msg.agent, agentNameById);
   const assistantHarness = harnessIdFromRuntimeId(
     (msg.model as string | null) || currentThread?.selected_model || msg.agent || assistantLabel,
   );
@@ -256,7 +271,8 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
     (currentThread?.participating_agent_ids ?? []).filter(Boolean),
   );
   const isMultiAgentChat =
-    uniqueParticipants.size > 1
+    isGuestTurn
+    || uniqueParticipants.size > 1
     || hasMultipleAssistantVoices
     || msg.agent === 'guardian'
     || msg.agent === 'observer';
@@ -298,7 +314,9 @@ function MessageItemImpl({ messageId, nextCreatedAt, inkHeard, inkAnswered, arri
                     className="luca-message-runtime"
                   />
                 ) : null}
-                <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
+                {!isModelReply ? (
+                  <AgentFace id={msg.agent || 'luca'} name={assistantLabel} size={14} variant="inline" />
+                ) : null}
               </>
             )}
           </div>

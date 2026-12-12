@@ -1063,7 +1063,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 12px 24px max(28px, env(safe-area-inset-bottom));
+  padding: 6px 24px max(18px, env(safe-area-inset-bottom));
 }
 
 :root[data-luca-shell] .poly-ob-shell {
@@ -1071,21 +1071,21 @@
   max-width: 540px;
   display: flex;
   flex-direction: column;
-  padding-bottom: clamp(8px, 3vh, 28px);
+  padding-bottom: 4px;
 }
 
 :root[data-luca-shell] .poly-ob-specimen {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: 6px;
+  margin-bottom: 10px;
   user-select: none;
 }
 
 :root[data-luca-shell] .poly-ob-glyph {
-  width: 84px;
-  height: 84px;
+  width: 64px;
+  height: 64px;
   opacity: 0.92;
 }
 
@@ -1104,7 +1104,7 @@
 
 :root[data-luca-shell] .poly-ob-head {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 14px;
 }
 
 :root[data-luca-shell] .poly-ob-title {
@@ -1159,11 +1159,20 @@
 }
 
 :root[data-luca-shell] .poly-ob-option--compact {
-  padding: 11px 18px;
+  padding: 10px 18px;
 }
 
-:root[data-luca-shell] .poly-ob-option + .poly-ob-option {
+:root[data-luca-shell] .poly-ob-option + .poly-ob-option,
+:root[data-luca-shell] .poly-ob-option-wrap + .poly-ob-option-wrap {
   border-top: 0.5px solid var(--luca-plate-rule);
+}
+
+:root[data-luca-shell] .poly-ob-option-wrap[data-selected="true"] {
+  background: var(--luca-plate-strong);
+}
+
+:root[data-luca-shell] .poly-ob-option-wrap[data-selected="true"] .poly-ob-option {
+  background: transparent;
 }
 
 :root[data-luca-shell] .poly-ob-option:hover {
@@ -1241,6 +1250,59 @@
 :root[data-luca-shell] .poly-ob-option[data-selected="true"] .poly-ob-indicator__dot {
   opacity: 1;
   transform: scale(1);
+}
+
+/* ── Inline starter model / resident chips inside onboarding choice ───── */
+
+:root[data-luca-shell] .poly-ob-option-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+:root[data-luca-shell] .poly-ob-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 18px 11px;
+}
+
+:root[data-luca-shell] .poly-ob-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 0.5px solid var(--luca-plate-edge);
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: var(--w-medium);
+  letter-spacing: -0.004em;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-standard),
+    border-color var(--motion-duration-fast) var(--motion-ease-standard),
+    color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-ob-chip:hover {
+  color: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink) / 0.28);
+}
+
+:root[data-luca-shell] .poly-ob-chip[data-selected="true"] {
+  background: hsl(var(--mn-ink));
+  border-color: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .poly-ob-chip:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
 }
 
 /* ── Connect OpenRouter plate ─────────────────────────────────────────── */
@@ -1356,7 +1418,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 :root[data-luca-shell] .poly-ob-actions__left,

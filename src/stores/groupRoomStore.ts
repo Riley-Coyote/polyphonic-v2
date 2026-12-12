@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import {
   calculateRoomUnreadCount,
   isQueuedGroupAgentJob,
+  makeGroupModelAgentId,
   type GroupAgentJob,
   type GroupAttachment,
   type GroupMemoryCandidate,
@@ -12,7 +13,52 @@ import {
   type GroupRoomBundle,
   type GroupRoomMember,
 } from '@/lib/groupRooms';
+import { getChatModelLabel } from '@/lib/chatRuntime';
 import { isCanonicalAttachment, type AttachmentDescriptor } from '@/types/attachments';
+
+export interface GroupRoundtableState {
+  enabled: boolean;
+  running: boolean;
+  paused: boolean;
+  maxTurns: number;
+  currentTurn: number;
+}
+
+const DEFAULT_ROUNDTABLE_MAX_TURNS = 3;
+const ROUNDTABLE_PREFS_KEY = 'polyphonic:groupRoundtable:v1';
+const roundtableRunGeneration = new Map<string, number>();
+
+function loadRoundtablePrefs(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(ROUNDTABLE_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveRoundtablePref(roomId: string, enabled: boolean): void {
+  try {
+    const current = loadRoundtablePrefs();
+    current[roomId] = enabled;
+    localStorage.setItem(ROUNDTABLE_PREFS_KEY, JSON.stringify(current));
+  } catch {
+    // Non-critical preference cache.
+  }
+}
+
+function defaultRoundtableState(roomId: string): GroupRoundtableState {
+  const prefs = loadRoundtablePrefs();
+  return {
+    enabled: Boolean(prefs[roomId]),
+    running: false,
+    paused: false,
+    maxTurns: DEFAULT_ROUNDTABLE_MAX_TURNS,
+    currentTurn: 0,
+  };
+}
 
 type Db = typeof supabase & Record<string, any>;
 
@@ -23,6 +69,7 @@ interface GroupRoomState {
   messagesByRoom: Record<string, GroupMessage[]>;
   jobsByRoom: Record<string, GroupAgentJob[]>;
   memoryByRoom: Record<string, GroupMemoryCandidate[]>;
+  roundtableByRoom: Record<string, GroupRoundtableState>;
   loadingRooms: boolean;
   loadingRoomId: string | null;
   creatingRoom: boolean;
@@ -34,10 +81,21 @@ interface GroupRoomState {
   createRoom: (title: string) => Promise<GroupRoom | null>;
   inviteRoom: (roomId: string, inviteeHandle?: string) => Promise<string | null>;
   acceptInvite: (token: string) => Promise<string | null>;
-  addAgent: (roomId: string, agentId: string, mentionPolicy: GroupRoomAgent['mention_policy']) => Promise<void>;
+  addAgent: (roomId: string, agentId: string, mentionPolicy: GroupRoomAgent['mention_policy'], displayName?: string) => Promise<void>;
+  addModel: (roomId: string, modelId: string, mentionPolicy?: GroupRoomAgent['mention_policy']) => Promise<void>;
   removeAgent: (roomId: string, agentId: string, ownerUserId: string) => Promise<void>;
-  sendMessage: (roomId: string, content: string, attachments?: AttachmentDescriptor[]) => Promise<GroupMessage | null>;
-  requestAgent: (job: GroupAgentJob) => Promise<void>;
+  sendMessage: (
+    roomId: string,
+    content: string,
+    attachments?: AttachmentDescriptor[],
+    options?: { summonTargets?: string[] },
+  ) => Promise<GroupMessage | null>;
+  requestAgent: (
+    job: GroupAgentJob,
+    options?: { roundtableTurn?: number; allowAssistantTrigger?: boolean },
+  ) => Promise<GroupMessage | null>;
+  setRoundtableEnabled: (roomId: string, enabled: boolean) => void;
+  pauseRoundtable: (roomId: string) => void;
   deleteMessage: (roomId: string, messageId: string) => Promise<void>;
   updateMember: (roomId: string, action: string, input?: Record<string, unknown>) => Promise<void>;
   createMemoryCandidate: (roomId: string, messageId: string, content: string, visibility: 'private' | 'room') => Promise<void>;
@@ -128,6 +186,7 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
   messagesByRoom: {},
   jobsByRoom: {},
   memoryByRoom: {},
+  roundtableByRoom: {},
   loadingRooms: false,
   loadingRoomId: null,
   creatingRoom: false,
@@ -207,6 +266,9 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
         messagesByRoom: { ...state.messagesByRoom, [roomId]: bundle.messages },
         jobsByRoom: { ...state.jobsByRoom, [roomId]: bundle.jobs },
         memoryByRoom: { ...state.memoryByRoom, [roomId]: bundle.memoryCandidates },
+        roundtableByRoom: state.roundtableByRoom[roomId]
+          ? state.roundtableByRoom
+          : { ...state.roundtableByRoom, [roomId]: defaultRoundtableState(roomId) },
         loadingRoomId: null,
       }));
       return bundle;
@@ -310,49 +372,277 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     return typeof data?.room_id === 'string' ? data.room_id : null;
   },
 
-  addAgent: async (roomId, agentId, mentionPolicy) => {
-    const { error } = await supabase.functions.invoke('group-room-agent-save', {
-      body: { room_id: roomId, agent_id: agentId, mention_policy: mentionPolicy },
+  addAgent: async (roomId, agentId, mentionPolicy, displayName) => {
+    const { data, error } = await supabase.functions.invoke('group-room-agent-save', {
+      body: {
+        room_id: roomId,
+        agent_id: agentId,
+        mention_policy: mentionPolicy,
+        ...(displayName ? { display_name: displayName } : {}),
+      },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not add agent.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Could not add participant.') });
+      return;
+    }
+    const saved = data?.agent as GroupRoomAgent | undefined;
+    if (saved) {
+      set((state) => ({
+        agentsByRoom: {
+          ...state.agentsByRoom,
+          [roomId]: upsertById(state.agentsByRoom[roomId] ?? [], saved),
+        },
+      }));
+    }
+  },
+
+  addModel: async (roomId, modelId, mentionPolicy = 'members') => {
+    const participantId = makeGroupModelAgentId(modelId);
+    const displayName = getChatModelLabel(modelId);
+    await get().addAgent(roomId, participantId, mentionPolicy, displayName);
   },
 
   removeAgent: async (roomId, agentId, ownerUserId) => {
     const { error } = await supabase.functions.invoke('group-room-agent-save', {
       body: { room_id: roomId, agent_id: agentId, owner_user_id: ownerUserId, action: 'remove' },
     });
-    if (error) set({ error: await readInvokeError(error, 'Could not remove agent.') });
+    if (error) set({ error: await readInvokeError(error, 'Could not remove participant.') });
   },
 
-  sendMessage: async (roomId, content, attachments = []) => {
+  setRoundtableEnabled: (roomId, enabled) => {
+    saveRoundtablePref(roomId, enabled);
+    if (!enabled) {
+      roundtableRunGeneration.set(roomId, (roundtableRunGeneration.get(roomId) ?? 0) + 1);
+    }
+    set((state) => {
+      const prev = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+      return {
+        roundtableByRoom: {
+          ...state.roundtableByRoom,
+          [roomId]: {
+            ...prev,
+            enabled,
+            running: enabled ? prev.running : false,
+            paused: false,
+            currentTurn: enabled ? prev.currentTurn : 0,
+          },
+        },
+      };
+    });
+  },
+
+  pauseRoundtable: (roomId) => {
+    roundtableRunGeneration.set(roomId, (roundtableRunGeneration.get(roomId) ?? 0) + 1);
+    set((state) => {
+      const prev = state.roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+      return {
+        roundtableByRoom: {
+          ...state.roundtableByRoom,
+          [roomId]: {
+            ...prev,
+            running: false,
+            paused: true,
+          },
+        },
+      };
+    });
+  },
+
+  sendMessage: async (roomId, content, attachments = [], options) => {
+    // Any new human message supersedes an in-progress roundtable loop.
+    const nextGen = (roundtableRunGeneration.get(roomId) ?? 0) + 1;
+    roundtableRunGeneration.set(roomId, nextGen);
+    set((state) => {
+      const prev = state.roundtableByRoom[roomId];
+      if (!prev?.running) return state;
+      return {
+        roundtableByRoom: {
+          ...state.roundtableByRoom,
+          [roomId]: { ...prev, running: false, paused: false, currentTurn: 0 },
+        },
+      };
+    });
+
     try {
       if (attachments.some((attachment) => attachment.status !== 'ready')) {
         throw new Error('Every attachment must finish processing before sending.');
       }
       const attachmentIds = attachments.map((attachment) => attachment.id);
       const clientMessageId = crypto.randomUUID();
+      const summonTargets = options?.summonTargets?.length ? options.summonTargets : undefined;
       const { data, error } = await supabase.functions.invoke('group-message-send', {
-        body: { room_id: roomId, content, attachment_ids: attachmentIds, client_message_id: clientMessageId },
+        body: {
+          room_id: roomId,
+          content,
+          attachment_ids: attachmentIds,
+          client_message_id: clientMessageId,
+          ...(summonTargets ? { summon_targets: summonTargets } : {}),
+        },
       });
       if (error) throw new Error(await readInvokeError(error, 'Could not send message.'));
       const message = data?.message as GroupMessage | undefined;
       const jobs = (data?.jobs ?? []) as GroupAgentJob[];
+      const autoJoined = (data?.auto_joined_agents ?? []) as GroupRoomAgent[];
       if (message) {
         const [signed] = await signMessageAttachments([message]);
+        set((state) => {
+          let nextAgents = state.agentsByRoom[roomId] ?? [];
+          for (const joined of autoJoined) nextAgents = upsertById(nextAgents, joined);
+          return {
+            agentsByRoom: autoJoined.length
+              ? { ...state.agentsByRoom, [roomId]: nextAgents }
+              : state.agentsByRoom,
+            messagesByRoom: {
+              ...state.messagesByRoom,
+              [roomId]: sortMessages(upsertById(state.messagesByRoom[roomId] ?? [], signed)),
+            },
+            jobsByRoom: {
+              ...state.jobsByRoom,
+              [roomId]: sortJobs([...(state.jobsByRoom[roomId] ?? []), ...jobs]),
+            },
+          };
+        });
+      }
+
+      const queuedJobs = jobs.filter(isQueuedGroupAgentJob);
+
+      // Run queued mention jobs sequentially in the background so each tagged
+      // model or companion sees the prior reply before answering. When
+      // Roundtable mode is enabled for the room, follow with up to maxTurns
+      // bounded exchanges between the other seated models/companions.
+      void (async () => {
+        let lastAssistantMessage: GroupMessage | null = null;
+        let lastSpeakerKey: string | null = null;
+
+        for (const job of queuedJobs) {
+          if (roundtableRunGeneration.get(roomId) !== nextGen) return;
+          const reply = await get().requestAgent(job);
+          if (reply) {
+            lastAssistantMessage = reply;
+            lastSpeakerKey = `${job.agent_owner_user_id}:${job.agent_id}`;
+          }
+        }
+
+        if (roundtableRunGeneration.get(roomId) !== nextGen) return;
+        const rtState = get().roundtableByRoom[roomId] ?? defaultRoundtableState(roomId);
+        if (!rtState.enabled || !message) return;
+
+        const seated = (get().agentsByRoom[roomId] ?? []).filter(
+          (a) => a.state === 'active' && a.mention_policy !== 'blocked',
+        );
+        if (seated.length < 2) return;
+
+        // If nobody was tagged specifically while Roundtable is on, open the
+        // floor with the first seated participant answering the user message.
+        if (!lastAssistantMessage) {
+          const opener = seated[0];
+          const openerReply = await get().requestAgent({
+            id: crypto.randomUUID(),
+            room_id: roomId,
+            trigger_message_id: message.id,
+            requester_user_id: message.sender_user_id,
+            agent_owner_user_id: opener.owner_user_id,
+            agent_id: opener.agent_id,
+            request_kind: 'manual',
+            status: 'queued',
+            idempotency_key: `rt-open:${roomId}:${message.id}:${opener.agent_id}`,
+            error: null,
+            response_message_id: null,
+            started_at: null,
+            completed_at: null,
+            metadata: {},
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+          if (!openerReply || roundtableRunGeneration.get(roomId) !== nextGen) return;
+          lastAssistantMessage = openerReply;
+          lastSpeakerKey = `${opener.owner_user_id}:${opener.agent_id}`;
+        }
+
+        const maxTurns = Math.min(4, Math.max(1, rtState.maxTurns || DEFAULT_ROUNDTABLE_MAX_TURNS));
         set((state) => ({
-          messagesByRoom: {
-            ...state.messagesByRoom,
-            [roomId]: sortMessages(upsertById(state.messagesByRoom[roomId] ?? [], signed)),
-          },
-          jobsByRoom: {
-            ...state.jobsByRoom,
-            [roomId]: sortJobs([...(state.jobsByRoom[roomId] ?? []), ...jobs]),
+          roundtableByRoom: {
+            ...state.roundtableByRoom,
+            [roomId]: {
+              ...(state.roundtableByRoom[roomId] ?? rtState),
+              running: true,
+              paused: false,
+              currentTurn: 0,
+            },
           },
         }));
-      }
-      for (const job of jobs.filter(isQueuedGroupAgentJob)) {
-        void get().requestAgent(job);
-      }
+
+        let cursorIdx = seated.findIndex((a) => `${a.owner_user_id}:${a.agent_id}` === lastSpeakerKey);
+        for (let turn = 1; turn <= maxTurns; turn += 1) {
+          if (roundtableRunGeneration.get(roomId) !== nextGen) break;
+          const liveRt = get().roundtableByRoom[roomId];
+          if (!liveRt?.enabled || liveRt.paused || !lastAssistantMessage) break;
+
+          // Pick the next seated participant who isn't the speaker who just spoke.
+          let candidate: GroupRoomAgent | null = null;
+          for (let offset = 1; offset <= seated.length; offset += 1) {
+            const idx = (Math.max(cursorIdx, 0) + offset) % seated.length;
+            const nextAgent = seated[idx];
+            if (`${nextAgent.owner_user_id}:${nextAgent.agent_id}` !== lastSpeakerKey) {
+              candidate = nextAgent;
+              cursorIdx = idx;
+              break;
+            }
+          }
+          if (!candidate) break;
+
+          set((state) => ({
+            roundtableByRoom: {
+              ...state.roundtableByRoom,
+              [roomId]: {
+                ...(state.roundtableByRoom[roomId] ?? rtState),
+                running: true,
+                paused: false,
+                currentTurn: turn,
+              },
+            },
+          }));
+
+          const rtReply = await get().requestAgent(
+            {
+              id: crypto.randomUUID(),
+              room_id: roomId,
+              trigger_message_id: lastAssistantMessage.id,
+              requester_user_id: message.sender_user_id,
+              agent_owner_user_id: candidate.owner_user_id,
+              agent_id: candidate.agent_id,
+              request_kind: 'manual',
+              status: 'queued',
+              idempotency_key: `rt:${turn}:${roomId}:${lastAssistantMessage.id}:${candidate.agent_id}`,
+              error: null,
+              response_message_id: null,
+              started_at: null,
+              completed_at: null,
+              metadata: { roundtable_turn: turn },
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            { roundtableTurn: turn, allowAssistantTrigger: true },
+          );
+          if (!rtReply || roundtableRunGeneration.get(roomId) !== nextGen) break;
+          lastAssistantMessage = rtReply;
+          lastSpeakerKey = `${candidate.owner_user_id}:${candidate.agent_id}`;
+        }
+
+        if (roundtableRunGeneration.get(roomId) === nextGen) {
+          set((state) => ({
+            roundtableByRoom: {
+              ...state.roundtableByRoom,
+              [roomId]: {
+                ...(state.roundtableByRoom[roomId] ?? rtState),
+                running: false,
+                currentTurn: 0,
+              },
+            },
+          }));
+        }
+      })();
+
       return message ?? null;
     } catch (error) {
       set({ error: setError(error) });
@@ -360,17 +650,34 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
     }
   },
 
-  requestAgent: async (job) => {
-    const { error } = await supabase.functions.invoke('group-agent-request', {
+  requestAgent: async (job, options) => {
+    const { data, error } = await supabase.functions.invoke('group-agent-request', {
       body: {
         room_id: job.room_id,
         agent_owner_user_id: job.agent_owner_user_id,
         agent_id: job.agent_id,
         trigger_message_id: job.trigger_message_id,
         client_request_id: job.id,
+        ...(options?.roundtableTurn ? { roundtable_turn: options.roundtableTurn } : {}),
+        ...(options?.allowAssistantTrigger ? { allow_assistant_trigger: true } : {}),
       },
     });
-    if (error) set({ error: await readInvokeError(error, 'Agent request failed.') });
+    if (error) {
+      set({ error: await readInvokeError(error, 'Participant request failed.') });
+      return null;
+    }
+    const replyMessage = data?.message as GroupMessage | undefined;
+    if (replyMessage) {
+      const [signed] = await signMessageAttachments([replyMessage]);
+      set((state) => ({
+        messagesByRoom: {
+          ...state.messagesByRoom,
+          [job.room_id]: sortMessages(upsertById(state.messagesByRoom[job.room_id] ?? [], signed)),
+        },
+      }));
+      return signed;
+    }
+    return null;
   },
 
   deleteMessage: async (roomId, messageId) => {
