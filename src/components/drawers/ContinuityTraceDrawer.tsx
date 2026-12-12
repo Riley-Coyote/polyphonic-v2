@@ -15,6 +15,11 @@ import { supabase } from '@/integrations/supabase/client';
 import { getChatModelLabel } from '@/lib/chatRuntime';
 import { formatMonthDayTime, formatRelativeWords } from '@/lib/formatTime';
 import { useDrawerStore } from '@/stores/drawerStore';
+import {
+  burstFromTraceRow,
+  useLiveMindStore,
+  type RawContinuityTraceRow,
+} from '@/stores/liveMindStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 type TraceStatus =
@@ -581,7 +586,17 @@ export default function ContinuityTraceDrawer({
         if (traceError) {
           setError(traceError.message || 'Trace could not be loaded.');
         } else {
-          setTrace((data as TraceRow | null) || null);
+          const loaded = (data as TraceRow | null) || null;
+          setTrace(loaded);
+          if (loaded) {
+            const burst = burstFromTraceRow(loaded as RawContinuityTraceRow, {
+              kind: 'replay',
+              animate: true,
+            });
+            if (burst) {
+              useLiveMindStore.getState().pushBurst(burst);
+            }
+          }
         }
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : 'Trace could not be loaded.');

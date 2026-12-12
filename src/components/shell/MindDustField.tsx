@@ -1,17 +1,9 @@
 import * as React from 'react';
-import {
-  getSessionMindLayout,
-  subscribeSessionMindLayout,
-} from '@/components/memory/mind/mindFrame';
 import { useAuthStore } from '@/stores/authStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
-import {
-  MindDustRenderer,
-  buildDustGeometry,
-  type DustAnchorRect,
-  type DustLiveSnapshot,
-} from './mindDustEngine';
+import type { DustAnchorRect, DustLiveSnapshot } from './mindDustEngine';
+import { MindLensRenderer } from './mindLensEngine';
 
 export interface MindDustHandle {
   captureAnchor: () => { rect: DustAnchorRect; snapshot: DustLiveSnapshot } | null;
@@ -19,6 +11,8 @@ export interface MindDustHandle {
 
 export interface MindDustFieldProps {
   agentId: string;
+  /** Circular diameter in CSS pixels. Defaults to 50. */
+  size?: number;
   width?: number;
   height?: number;
   working?: boolean;
@@ -64,28 +58,31 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
+/**
+ * Self-contained circular watch-crystal Mind Lens with live Synaptic Lightning,
+ * rim refraction, distinct recall vs. memory-formation signatures, lived-in
+ * afterglow, mind maturation density, and microscope-rack hover focus.
+ */
 export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps>(
   function MindDustField(
-    { agentId, width = 142, height = 46, working = false, hidden = false, className },
+    { agentId, size, width, height, working = false, hidden = false, className },
     ref,
   ) {
+    const diameter = size ?? width ?? height ?? 50;
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    const rendererRef = React.useRef<MindDustRenderer | null>(null);
+    const rendererRef = React.useRef<MindLensRenderer | null>(null);
     const dark = useIsDarkTheme();
     const reducedMotion = useReducedMotion();
 
     const user = useAuthStore((s) => s.user);
     const engrams = useMemoryStore((s) => s.engrams);
-    const connections = useMemoryStore((s) => s.connections);
     const loadedKey = useMemoryStore((s) => s.loadedKey);
     const loadAll = useMemoryStore((s) => s.loadAll);
 
     const latestBurst = useLiveMindStore((s) => s.latestBurst);
     const waveSeq = useLiveMindStore((s) => s.waveSeq);
 
-    const [layoutRev, setLayoutRev] = React.useState(0);
-
-    // Quietly hydrate memories in the background so every grain reflects a real engram.
+    // Quietly hydrate real memory count so lens density genuinely reflects mind maturation.
     React.useEffect(() => {
       if (!user?.id) return;
       const key = `${user.id}:${agentId}`;
@@ -93,35 +90,26 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
       void loadAll(user.id, agentId);
     }, [user?.id, agentId, loadedKey, loadAll]);
 
-    // Adopt exact Mnemos v5 3D layout coordinates automatically whenever computed.
-    React.useEffect(() => {
-      return subscribeSessionMindLayout((updatedAgent) => {
-        if (updatedAgent === agentId) setLayoutRev((v) => v + 1);
-      });
-    }, [agentId]);
-
-    const agentEngrams = React.useMemo(
-      () => engrams.filter((e) => (e.agent_id || 'luca') === agentId),
+    const memoryCount = React.useMemo(
+      () =>
+        engrams.reduce(
+          (acc, e) =>
+            (e.agent_id || 'luca') === agentId && e.state !== 'archived' && e.state !== 'rejected'
+              ? acc + 1
+              : acc,
+          0,
+        ),
       [engrams, agentId],
     );
-    const agentConnections = React.useMemo(
-      () => connections.filter((c) => (c.agent_id || 'luca') === agentId),
-      [connections, agentId],
-    );
-
-    const geometry = React.useMemo(() => {
-      const cached = getSessionMindLayout(agentId);
-      return buildDustGeometry(agentEngrams, agentConnections, cached, agentId);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [agentEngrams, agentConnections, agentId, layoutRev]);
 
     React.useEffect(() => {
       const canvas = canvasRef.current;
       if (!canvas) return undefined;
-      const renderer = new MindDustRenderer(canvas, {
+      const renderer = new MindLensRenderer(canvas, {
         dark,
         working,
         reducedMotion,
+        profile: { agentId, memoryCount },
       });
       rendererRef.current = renderer;
       return () => {
@@ -132,8 +120,8 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
     }, []);
 
     React.useEffect(() => {
-      rendererRef.current?.setGeometry(geometry);
-    }, [geometry]);
+      rendererRef.current?.setProfile({ agentId, memoryCount });
+    }, [agentId, memoryCount]);
 
     React.useEffect(() => {
       rendererRef.current?.setTheme(dark);
@@ -147,15 +135,25 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
       rendererRef.current?.setReducedMotion(reducedMotion);
     }, [reducedMotion]);
 
-    // Ignite real recalled grains whenever a live burst arrives for this agent.
+    // Fire distinct real electrical signatures on recall, replay, and newly formed memories.
     React.useEffect(() => {
-      if (!latestBurst || latestBurst.agentId !== agentId || latestBurst.items.length === 0) {
+      if (!latestBurst || latestBurst.agentId !== agentId || !latestBurst.animate) return;
+      const renderer = rendererRef.current;
+      if (!renderer) return;
+
+      if (latestBurst.kind === 'kept') {
+        renderer.triggerMemoryBorn(latestBurst.key, 0.98);
         return;
       }
-      rendererRef.current?.fireIds(
-        latestBurst.items.map((it) => it.id),
-        1,
-      );
+
+      if (latestBurst.items.length > 0) {
+        renderer.triggerRecall(latestBurst.items, latestBurst.kind === 'replay' ? 0.96 : 0.92);
+      }
+      if (latestBurst.writes.length > 0) {
+        window.setTimeout(() => {
+          rendererRef.current?.triggerMemoryBorn(`${latestBurst.key}:write`, 0.94);
+        }, 320);
+      }
     }, [latestBurst, waveSeq, agentId]);
 
     React.useImperativeHandle(ref, () => ({
@@ -175,7 +173,7 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
     return (
       <span
         className={`poly-mind-dust${working ? ' poly-mind-dust--working' : ''}${hidden ? ' poly-mind-dust--hidden' : ''}${className ? ` ${className}` : ''}`}
-        style={{ width, height }}
+        style={{ width: diameter, height: diameter }}
         data-mind-dust={agentId}
         data-testid="mind-dust-field"
         aria-hidden="true"

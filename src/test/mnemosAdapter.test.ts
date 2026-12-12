@@ -80,6 +80,7 @@ import {
 import { searchMindMemories } from '@/lib/mnemos/mindSearch';
 import { burstFromTraceRow, useLiveMindStore } from '@/stores/liveMindStore';
 import { buildDustGeometry } from '@/components/shell/mindDustEngine';
+import { computeLensGrainCount } from '@/components/shell/mindLensEngine';
 
 describe('mnemosAdapter & pure engines (Wave 3A)', () => {
   beforeEach(() => {
@@ -877,6 +878,12 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       expect(geom.count).toBe(2);
       expect(geom.ids).toEqual(['e1', 'e2']);
       expect(geom.neighbors.get(0)?.[0]?.j).toBe(1);
+
+      // Mind Lens maturation curve grows smoothly from airy young mind to deep seasoned chamber
+      expect(computeLensGrainCount(0)).toBe(110);
+      expect(computeLensGrainCount(25)).toBeGreaterThan(computeLensGrainCount(0));
+      expect(computeLensGrainCount(3000)).toBeGreaterThan(computeLensGrainCount(250));
+      expect(computeLensGrainCount(3000)).toBeLessThanOrEqual(400);
     });
   });
 });

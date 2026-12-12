@@ -778,35 +778,27 @@
   position: relative;
 }
 
-/* Invisible feathered elliptical mist veil ONLY behind the top-center dust field so
- * scrolled messages melt softly beneath the glistening grains with zero hard edge or bar. */
+/* ── Crisp Circular Watch-Crystal Mind Lens (ZERO shaded backdrop haze) ── */
 :root[data-luca-shell] .poly-companion-dock--dust {
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
-:root[data-luca-shell] .poly-companion-dock--dust .poly-companion-dock__group::before {
-  background: radial-gradient(
-    ellipse 64% 72% at 50% 46%,
-    hsl(var(--mn-surface) / 0.96) 0%,
-    hsl(var(--mn-surface) / 0.88) 44%,
-    hsl(var(--mn-surface) / 0.44) 72%,
-    transparent 100%
-  );
-  content: '';
-  inset: -6px -26px -10px;
-  pointer-events: none;
-  position: absolute;
-  z-index: -1;
-}
-
-/* ── Borderless Glistening Mind Dust Field (Retina optical sand field) ── */
 :root[data-luca-shell] .poly-mind-dust {
+  border-radius: 50%;
+  box-shadow: 0 4px 16px -4px rgb(0 0 0 / 0.78);
   display: inline-flex;
   flex: 0 0 auto;
+  overflow: hidden;
   position: relative;
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 160ms ease;
+}
+
+:root[data-luca-shell]:not(.dark) .poly-mind-dust {
+  box-shadow:
+    0 0 0 0.5px rgb(15 18 28 / 0.12),
+    0 4px 14px -5px rgb(15 18 28 / 0.16);
 }
 
 :root[data-luca-shell] .poly-mind-dust--hidden {
@@ -815,24 +807,25 @@
 }
 
 :root[data-luca-shell] .poly-mind-dust__canvas {
+  border-radius: 50%;
   display: block;
   height: 100%;
   width: 100%;
 }
 
 :root[data-luca-shell] .poly-companion-dock__trigger--dust {
-  gap: 1px;
+  gap: 4px;
   padding: 0 6px;
 }
 
 :root[data-luca-shell] .poly-companion-dock__trigger--dust:active .poly-mind-dust {
-  transform: scale(0.965);
+  transform: scale(0.96);
   transition: transform 110ms ease-out;
 }
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .poly-companion-dock__trigger--dust:hover .poly-mind-dust {
-    transform: scale(1.04);
+    transform: scale(1.05);
   }
 }
 

@@ -212,8 +212,7 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
   }, [openExpandedMind, residentKey, name]);
 
   const size = compact ? 38 : 42;
-  const dustWidth = compact ? 104 : 132;
-  const dustHeight = compact ? 54 : 68;
+  const lensSize = compact ? 44 : 50;
 
   return (
     <div
@@ -234,8 +233,7 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
             <MindDustField
               ref={dustRef}
               agentId={residentKey}
-              width={dustWidth}
-              height={dustHeight}
+              size={lensSize}
               working={working}
               hidden={isExpandedHere}
             />

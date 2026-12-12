@@ -54,6 +54,7 @@ function ExpandedMindContent() {
 
   const dustCanvasRef = useRef<HTMLCanvasElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const apertureRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<MindDustRenderer | null>(null);
 
   const [mindDrawn, setMindDrawn] = useState(false);
@@ -202,6 +203,21 @@ function ExpandedMindContent() {
         backdropRef.current.style.opacity = String(bgAlpha);
       }
 
+      // Dilate the circular watch-crystal aperture ring smoothly from exact originRect past screen bounds
+      if (apertureRef.current) {
+        const rect = originRectRef.current;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxDiag = Math.hypot(window.innerWidth, window.innerHeight);
+        const startD = Math.max(36, Math.min(rect.width, rect.height));
+        const scale = 1 + clampedP * ((maxDiag * 1.15) / startD);
+        const ringAlpha = Math.max(0, 1 - smoothstep(0.18, 0.72, clampedP));
+        apertureRef.current.style.width = `${startD}px`;
+        apertureRef.current.style.height = `${startD}px`;
+        apertureRef.current.style.transform = `translate3d(${cx - startD / 2}px, ${cy - startD / 2}px, 0) scale(${scale.toFixed(3)})`;
+        apertureRef.current.style.opacity = ringAlpha.toFixed(3);
+      }
+
       // Crossfade dust layer smoothly out once full dendritic MindStage is drawn.
       const targetDustAlpha = stageReadyRef.current ? 0 : 1;
       st.dustAlpha += (targetDustAlpha - st.dustAlpha) * Math.min(1, dt * 5.2);
@@ -262,6 +278,7 @@ function ExpandedMindContent() {
       aria-label={`${expanded.agentName}’s mind`}
     >
       <div className="poly-mind-portal__backdrop" ref={backdropRef} aria-hidden="true" />
+      <div className="poly-mind-portal__aperture" ref={apertureRef} aria-hidden="true" />
 
       <div className="poly-mind-portal__bar">
         <button
