@@ -66,7 +66,11 @@ export async function getFirstRunState(userId: string): Promise<FirstRunState> {
 }
 
 export async function isFirstRun(userId: string): Promise<boolean> {
-  return (await getFirstRunState(userId)) === 'first';
+  const state = await getFirstRunState(userId);
+  // Only a confirmed existing account may bypass future server checks. An
+  // unknown result can be a transient failed read for a genuinely new user.
+  if (state === 'not_first') rememberOnboardedUser(userId);
+  return state === 'first';
 }
 
 /**

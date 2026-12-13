@@ -14,7 +14,7 @@ import {
 } from "@/stores/shellVersionStore";
 import { usePortraitGateStore } from "@/stores/portraitGateStore";
 import { useThreadStore } from "@/stores/threadStore";
-import { hasCachedOnboardedUser, isFirstRun, rememberOnboardedUser } from "./lib/firstRun";
+import { hasCachedOnboardedUser, isFirstRun } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
@@ -240,7 +240,6 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
         navigate('/onboarding', { replace: true });
         return;
       }
-      rememberOnboardedUser(user.id);
       clearedUserRef.current = user.id;
       setChecking(false);
     });

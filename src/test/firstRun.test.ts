@@ -74,6 +74,7 @@ function setupDbMock() {
 
 describe('first-run onboarding gate', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     dbMock.from.mockReset();
     dbMock.state.threadCount = 0;
     dbMock.state.messageCount = 0;
@@ -105,12 +106,21 @@ describe('first-run onboarding gate', () => {
     await expect(isFirstRun('user-1')).resolves.toBe(false);
   });
 
-  it('fails open when activity checks cannot be read', async () => {
-    const { getFirstRunState, isFirstRun } = await import('@/lib/firstRun');
+  it('fails open without permanently caching onboarding when activity checks cannot be read', async () => {
+    const { getFirstRunState, hasCachedOnboardedUser, isFirstRun } = await import('@/lib/firstRun');
     dbMock.state.threadError = { message: 'network failure' };
 
     await expect(getFirstRunState('user-1')).resolves.toBe('unknown');
     await expect(isFirstRun('user-1')).resolves.toBe(false);
+    expect(hasCachedOnboardedUser('user-1')).toBe(false);
+  });
+
+  it('caches only accounts confirmed to be past onboarding', async () => {
+    const { hasCachedOnboardedUser, isFirstRun } = await import('@/lib/firstRun');
+    dbMock.state.threadCount = 1;
+
+    await expect(isFirstRun('user-1')).resolves.toBe(false);
+    expect(hasCachedOnboardedUser('user-1')).toBe(true);
   });
 
   it('marks onboarding complete in user_settings with the chosen mode and preferences', async () => {
