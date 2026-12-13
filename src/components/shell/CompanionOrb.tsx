@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { Circle, Sparkles } from 'lucide-react';
 import {
   CompanionOrbRenderer,
   InkSimulation,
@@ -176,7 +175,6 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
 }: CompanionOrbDockProps) {
   const dustRef = React.useRef<MindDustHandle>(null);
   const markMode = useLiveMindStore((s) => s.companionMarkMode);
-  const toggleMarkMode = useLiveMindStore((s) => s.toggleCompanionMarkMode);
   const openExpandedMind = useLiveMindStore((s) => s.openExpandedMind);
   const expandedMind = useLiveMindStore((s) => s.expandedMind);
   const latestBurst = useLiveMindStore((s) => s.latestBurst);
@@ -260,26 +258,6 @@ export const CompanionOrbDock = React.memo(function CompanionOrbDock({
             {hideLabel ? null : <span className="poly-companion-dock__name">{name}</span>}
           </div>
         )}
-
-        {allowMindDust ? (
-          <button
-            type="button"
-            className="poly-companion-dock__mode-btn"
-            data-testid="companion-mark-mode-toggle"
-            aria-label={showDust ? 'Switch to fluid ink emblem' : 'Switch to live mind field'}
-            title={showDust ? 'Switch to fluid ink emblem' : 'Switch to live mind field'}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleMarkMode();
-            }}
-          >
-            {showDust ? (
-              <Circle size={12} strokeWidth={1.8} aria-hidden="true" />
-            ) : (
-              <Sparkles size={12} strokeWidth={1.8} aria-hidden="true" />
-            )}
-          </button>
-        ) : null}
       </div>
     </div>
   );

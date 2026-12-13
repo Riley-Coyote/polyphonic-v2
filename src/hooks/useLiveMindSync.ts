@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import {
@@ -6,6 +6,7 @@ import {
   useLiveMindStore,
   type RawContinuityTraceRow,
 } from '@/stores/liveMindStore';
+import { useMemoryStore, type Engram } from '@/stores/memoryStore';
 import { useThreadStore } from '@/stores/threadStore';
 
 /**
@@ -18,6 +19,7 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
   const isStreaming = useThreadStore((s) => s.isStreaming);
   const messagesCount = useThreadStore((s) => s.messages.length);
   const pushBurst = useLiveMindStore((s) => s.pushBurst);
+  const wasStreamingRef = useRef(false);
 
   const pollTrace = useCallback(
     async (animate: boolean) => {
@@ -30,6 +32,7 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
           )
           .eq('user_id', user.id)
           .eq('thread_id', threadId)
+          .eq('agent_id', agentId)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -44,25 +47,34 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
         // Silent background observer.
       }
     },
-    [user?.id, threadId, enabled, pushBurst],
+    [user?.id, threadId, agentId, enabled, pushBurst],
   );
 
-  // When a turn is actively streaming or finishes, pick up the real trace promptly.
+  // Sync the finalized trace cleanly right after a live turn finishes (SSE
+  // already delivers recall live during streaming; no aggressive 1.5s poll loop).
   useEffect(() => {
-    if (!user?.id || !threadId || !enabled) return;
-    if (isStreaming) {
-      const id = window.setInterval(() => {
-        void pollTrace(true);
-      }, 1500);
-      return () => window.clearInterval(id);
+    if (!user?.id || !threadId || !enabled) {
+      wasStreamingRef.current = isStreaming;
+      return;
     }
+    const justFinished = wasStreamingRef.current && !isStreaming;
+    wasStreamingRef.current = isStreaming;
+    if (isStreaming || !justFinished) return;
+
     const afterDone = window.setTimeout(() => {
       void pollTrace(true);
     }, 650);
-    return () => window.clearTimeout(afterDone);
+    const afterWrites = window.setTimeout(() => {
+      void pollTrace(false);
+    }, 3800);
+    return () => {
+      window.clearTimeout(afterDone);
+      window.clearTimeout(afterWrites);
+    };
   }, [user?.id, threadId, enabled, isStreaming, messagesCount, pollTrace]);
 
-  // Listen for newly written engrams in real time so fresh grains crystallize live.
+  // Listen for newly written engrams in real time so fresh grains crystallize live
+  // AND nascent minds (0 -> 1 memory) immediately awaken inside the Mind stage.
   useEffect(() => {
     if (!user?.id || !enabled) return;
     const channel = supabase
@@ -76,13 +88,44 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
           filter: `user_id=eq.${user.id}`,
         },
         (payload) => {
-          const row = payload.new as {
+          const row = payload.new as Partial<Engram> & {
             id?: string;
             agent_id?: string | null;
             content?: string | null;
             created_at?: string | null;
           };
           if (!row?.id || (row.agent_id || 'luca') !== agentId) return;
+
+          // If memoryStore is currently scoped to this agent, upsert the fresh
+          // engram right away so a brand-new mind lights up on screen immediately.
+          const memState = useMemoryStore.getState();
+          if (memState.loadedKey === `${user.id}:${agentId}` && typeof row.content === 'string') {
+            const nowIso = row.created_at || new Date().toISOString();
+            memState.upsertEngram({
+              id: row.id,
+              user_id: user.id,
+              agent_id: agentId,
+              content: row.content,
+              engram_type: row.engram_type ?? 'episodic',
+              strength: typeof row.strength === 'number' ? row.strength : 0.75,
+              stability: typeof row.stability === 'number' ? row.stability : 1,
+              accessibility: typeof row.accessibility === 'number' ? row.accessibility : 0.9,
+              emotional_valence: typeof row.emotional_valence === 'number' ? row.emotional_valence : 0,
+              emotional_arousal: typeof row.emotional_arousal === 'number' ? row.emotional_arousal : 0.3,
+              surprise_score: typeof row.surprise_score === 'number' ? row.surprise_score : 0.4,
+              source_context: (row.source_context && typeof row.source_context === 'object' ? row.source_context : {}) as Record<string, unknown>,
+              tags: Array.isArray(row.tags) ? row.tags : [],
+              state: row.state ?? 'active',
+              last_accessed_at: row.last_accessed_at || nowIso,
+              access_count: typeof row.access_count === 'number' ? row.access_count : 1,
+              created_at: nowIso,
+              updated_at: row.updated_at || nowIso,
+              content_integrity_status: row.content_integrity_status ?? 'valid',
+              content_integrity_reason: row.content_integrity_reason ?? null,
+              content_hidden_at: row.content_hidden_at ?? null,
+            });
+          }
+
           pushBurst({
             key: `kept:${row.id}`,
             kind: 'kept',
@@ -100,7 +143,7 @@ export function useLiveMindSync(agentId: string, threadId: string | null, enable
                 timestamp: row.created_at ?? null,
               },
             ],
-            writes: [],
+            writes: [{ name: 'mnemos_encode', status: 'written_after_turn' }],
             animate: true,
           });
         },

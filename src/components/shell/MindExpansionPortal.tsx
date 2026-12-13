@@ -7,6 +7,7 @@ import {
   type MindState,
 } from '@/components/memory/mind/mindFrame';
 import { useNotebookData } from '@/components/memory/notebook/useNotebookData';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
 import {
@@ -135,7 +136,8 @@ function ExpandedMindContent() {
   phaseRef.current = expanded.phase;
   const originRectRef = useRef(expanded.originRect);
   originRectRef.current = expanded.originRect;
-  const stageReady = expanded.phase !== 'closing' && mindDrawn && bloomSettled;
+  const isEmptyMind = !loading && bundle.memories.memories.length === 0;
+  const stageReady = expanded.phase !== 'closing' && (mindDrawn || isEmptyMind) && bloomSettled;
   const stageReadyRef = useRef(stageReady);
   stageReadyRef.current = stageReady;
 
@@ -297,6 +299,7 @@ function ExpandedMindContent() {
             className="poly-mind-portal__secondary"
             data-testid="mind-portal-open-mnemos"
             onClick={() => {
+              useAgentScopeStore.getState().setActiveAgent(expanded.agentId);
               finishClose();
               navigate('/memory?room=mind');
             }}

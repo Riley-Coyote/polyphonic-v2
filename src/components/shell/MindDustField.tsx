@@ -196,11 +196,15 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
       rendererRef.current?.setReducedMotion(reducedMotion);
     }, [reducedMotion]);
 
+    const lastTriggeredWaveRef = React.useRef<number>(waveSeq);
+
     // Fire distinct real electrical signatures on recall, replay, and newly formed memories.
     React.useEffect(() => {
+      if (waveSeq === lastTriggeredWaveRef.current) return;
       if (!latestBurst || latestBurst.agentId !== agentId || !latestBurst.animate) return;
       const renderer = rendererRef.current;
       if (!renderer) return;
+      lastTriggeredWaveRef.current = waveSeq;
 
       if (latestBurst.kind === 'kept') {
         renderer.triggerMemoryBorn(latestBurst.key, 0.98);
@@ -211,9 +215,10 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
         renderer.triggerRecall(latestBurst.items, latestBurst.kind === 'replay' ? 0.96 : 0.92);
       }
       if (latestBurst.writes.length > 0) {
-        window.setTimeout(() => {
+        const timerId = window.setTimeout(() => {
           rendererRef.current?.triggerMemoryBorn(`${latestBurst.key}:write`, 0.94);
         }, 320);
+        return () => window.clearTimeout(timerId);
       }
     }, [latestBurst, waveSeq, agentId]);
 

@@ -39,6 +39,12 @@ export interface LiveMindWrite {
   reason?: string | null;
 }
 
+export interface ActiveMindContext {
+  agentId: string;
+  agentName: string;
+  threadId: string | null;
+}
+
 export interface LiveMindBurst {
   /** Deduplication key (e.g. trace id + update time, or engram id). */
   key: string;
@@ -151,6 +157,8 @@ export function burstFromTraceRow(
 }
 
 interface LiveMindState {
+  /** Live chat target currently in focus (companion or Model-Mind + active thread). */
+  activeContext: ActiveMindContext | null;
   latestBurst: LiveMindBurst | null;
   recentBursts: LiveMindBurst[];
   /** Incremented whenever a burst should ignite a wave on the live Mind canvas. */
@@ -159,8 +167,9 @@ interface LiveMindState {
   companionMarkMode: CompanionMarkMode;
   /** Active full-viewport Mind expansion morph session from top-of-chat. */
   expandedMind: ExpandedMindSession | null;
+  setActiveContext: (ctx: ActiveMindContext | null) => void;
   pushBurst: (burst: LiveMindBurst) => void;
-  replayCurrent: () => void;
+  replayCurrent: (scope?: { agentId?: string; threadId?: string | null }) => void;
   setCompanionMarkMode: (mode: CompanionMarkMode) => void;
   toggleCompanionMarkMode: () => void;
   openExpandedMind: (
@@ -172,20 +181,111 @@ interface LiveMindState {
   clear: () => void;
 }
 
-const MAX_RECENT = 8;
+const MAX_RECENT = 16;
+const SSE_TRACE_MERGE_WINDOW_MS = 45_000;
+
+function itemSignature(items: readonly LiveMindItem[]): string {
+  return items.map((i) => i.id).join(',');
+}
+
+function sameWriteList(a: readonly LiveMindWrite[], b: readonly LiveMindWrite[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].name !== b[i].name || a[i].status !== b[i].status) return false;
+  }
+  return true;
+}
+
+function matchesScope(
+  burst: LiveMindBurst,
+  scope?: { agentId?: string; threadId?: string | null },
+): boolean {
+  if (!scope) return true;
+  if (scope.agentId && burst.agentId !== scope.agentId) return false;
+  if (scope.threadId && burst.threadId && burst.threadId !== scope.threadId) return false;
+  return true;
+}
 
 export const useLiveMindStore = create<LiveMindState>((set) => ({
+  activeContext: null,
   latestBurst: null,
   recentBursts: [],
   waveSeq: 0,
   companionMarkMode: readInitialMarkMode(),
   expandedMind: null,
-  pushBurst: (burst) =>
+  setActiveContext: (ctx) =>
     set((state) => {
-      const existingSameKey = state.latestBurst?.key === burst.key;
-      if (existingSameKey && !burst.animate) {
+      const cur = state.activeContext;
+      if (
+        cur === ctx ||
+        (cur &&
+          ctx &&
+          cur.agentId === ctx.agentId &&
+          cur.agentName === ctx.agentName &&
+          cur.threadId === ctx.threadId)
+      ) {
         return state;
       }
+      return { activeContext: ctx };
+    }),
+  pushBurst: (burst) =>
+    set((state) => {
+      const existingByKey = state.recentBursts.find((b) => b.key === burst.key);
+      if (existingByKey) {
+        // Already seen this exact burst key. Never re-trigger waveSeq from
+        // polling or realtime echoes — only explicit `replayCurrent()` or a
+        // brand-new `replay` burst replays an existing trace.
+        if (burst.kind !== 'replay') {
+          const writesUnchanged = sameWriteList(existingByKey.writes, burst.writes);
+          const msgUnchanged = existingByKey.messageId === burst.messageId;
+          if (writesUnchanged && msgUnchanged) {
+            return state;
+          }
+          const updated: LiveMindBurst = {
+            ...existingByKey,
+            writes: burst.writes.length >= existingByKey.writes.length ? burst.writes : existingByKey.writes,
+            messageId: burst.messageId ?? existingByKey.messageId,
+            at: burst.at || existingByKey.at,
+            animate: false,
+          };
+          return {
+            latestBurst: state.latestBurst?.key === updated.key ? updated : state.latestBurst,
+            recentBursts: state.recentBursts.map((b) => (b.key === updated.key ? updated : b)),
+          };
+        }
+      }
+
+      // If a DB `trace:` burst arrives shortly after a live `sse:` recall burst
+      // for the exact same turn (same agent, thread, and recalled memory IDs),
+      // upgrade the record in place with `messageId` + `writes` without
+      // re-triggering a second animation wave or wiping revealed rows.
+      const incomingSig = itemSignature(burst.items);
+      if (burst.kind === 'recall' && burst.key.startsWith('trace:') && incomingSig) {
+        const incomingTs = Date.parse(burst.at) || Date.now();
+        const match = state.recentBursts.find((prev) => {
+          if (prev.agentId !== burst.agentId) return false;
+          if ((prev.threadId ?? null) !== (burst.threadId ?? null)) return false;
+          if (itemSignature(prev.items) !== incomingSig) return false;
+          const prevTs = Date.parse(prev.at) || 0;
+          return Math.abs(incomingTs - prevTs) <= SSE_TRACE_MERGE_WINDOW_MS;
+        });
+        if (match) {
+          const merged: LiveMindBurst = {
+            ...match,
+            key: burst.key,
+            messageId: burst.messageId ?? match.messageId,
+            writes: burst.writes.length >= match.writes.length ? burst.writes : match.writes,
+            at: burst.at || match.at,
+            animate: false,
+          };
+          const filtered = state.recentBursts.filter((b) => b.key !== match.key && b.key !== burst.key);
+          return {
+            latestBurst: state.latestBurst?.key === match.key ? merged : state.latestBurst,
+            recentBursts: [merged, ...filtered].slice(0, MAX_RECENT),
+          };
+        }
+      }
+
       const filtered = state.recentBursts.filter((b) => b.key !== burst.key);
       return {
         latestBurst: burst,
@@ -193,15 +293,22 @@ export const useLiveMindStore = create<LiveMindState>((set) => ({
         waveSeq: burst.animate ? state.waveSeq + 1 : state.waveSeq,
       };
     }),
-  replayCurrent: () =>
+  replayCurrent: (scope) =>
     set((state) => {
-      if (!state.latestBurst) return state;
+      const target =
+        (state.latestBurst && matchesScope(state.latestBurst, scope) ? state.latestBurst : null) ??
+        state.recentBursts.find((b) => matchesScope(b, scope)) ??
+        null;
+      if (!target) return state;
+      const replayed: LiveMindBurst = {
+        ...target,
+        kind: 'replay',
+        animate: true,
+      };
+      const filtered = state.recentBursts.filter((b) => b.key !== target.key);
       return {
-        latestBurst: {
-          ...state.latestBurst,
-          kind: 'replay',
-          animate: true,
-        },
+        latestBurst: replayed,
+        recentBursts: [replayed, ...filtered].slice(0, MAX_RECENT),
         waveSeq: state.waveSeq + 1,
       };
     }),

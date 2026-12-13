@@ -6,14 +6,12 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Circle,
   ExternalLink,
   FileCode2,
   Maximize2,
   Plus,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
@@ -33,6 +31,7 @@ import { nothingToDraw, pulseForFrame, type FeedHoldings } from '@/lib/mnemos/mi
 import { plural } from '@/lib/mnemos/words';
 import { extractThreadCreations } from '@/lib/threadCreations';
 import { getChatModelLabel } from '@/lib/chatRuntime';
+import { isModelMindId, resolveModelMindId } from '@/lib/modelMinds';
 import { selectByThread, useAgentConsultStore } from '@/stores/agentConsultStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
@@ -49,9 +48,11 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import {
   burstFromTraceRow,
   useLiveMindStore,
+  type LiveMindBurst,
   type RawContinuityTraceRow,
 } from '@/stores/liveMindStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
+import { useMemoryStore, type Engram } from '@/stores/memoryStore';
 import { useSubAgentStore } from '@/stores/subAgentStore';
 import { useThreadStore } from '@/stores/threadStore';
 import './live-mind-drawer.css';
@@ -111,6 +112,19 @@ function friendlyAgentLabel(raw: string | null | undefined, customNameById?: Map
   if (clean.includes('/')) return getChatModelLabel(clean);
   const custom = customNameById?.get(clean) ?? customNameById?.get(lower);
   if (custom) return custom;
+  if (isModelMindId(clean)) {
+    const words = clean
+      .slice('model-'.length)
+      .split('-')
+      .filter(Boolean)
+      .map((part) => {
+        if (part === 'gpt') return 'GPT';
+        if (part === 'glm') return 'GLM';
+        if (part === 'r1') return 'R1';
+        return part.charAt(0).toUpperCase() + part.slice(1);
+      });
+    if (words.length > 0) return words.join(' ');
+  }
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
@@ -182,29 +196,61 @@ export default function LiveMindDrawer() {
   const isStreaming = useThreadStore((s) => s.isStreaming);
   const messagesCount = messages.length;
 
-  const threadId =
+  const activeContext = useLiveMindStore((s) => s.activeContext);
+  const payloadThreadId =
     typeof drawerPayload?.threadId === 'string' && drawerPayload.threadId
       ? drawerPayload.threadId
-      : activeThreadId;
+      : null;
+  const payloadAgentId =
+    typeof drawerPayload?.agentId === 'string' && drawerPayload.agentId
+      ? drawerPayload.agentId
+      : null;
   const replayMessageId =
     typeof drawerPayload?.messageId === 'string' && drawerPayload.messageId
       ? drawerPayload.messageId
       : null;
 
+  // In live chat mode, ALWAYS track the active thread & active composer target
+  // rather than freezing whatever stale agent/thread was in drawerPayload when
+  // the panel was first opened. Only pin to drawerPayload when replaying a
+  // specific historical message trace.
+  const threadId = replayMessageId
+    ? payloadThreadId ?? activeThreadId
+    : activeThreadId ?? activeContext?.threadId ?? payloadThreadId ?? null;
+
   const activeThread = useMemo(
     () => threads.find((t) => t.id === threadId) ?? null,
     [threads, threadId],
   );
-  const agentId =
-    (typeof drawerPayload?.agentId === 'string' && drawerPayload.agentId) ||
-    activeThread?.primary_agent_id ||
-    activeThread?.agent_id ||
-    'luca';
-  const resolvedAgentName = useAgentScopeStore(
-    (s) =>
-      s.availableAgents.find((a) => a.id === agentId)?.name ??
-      (agentId === 'luca' ? 'Luca' : agentId),
+  const threadAgentId = useMemo(() => {
+    if (!activeThread) return null;
+    if (activeThread.runtime_mode === 'classic' && activeThread.selected_model) {
+      return resolveModelMindId(activeThread.selected_model);
+    }
+    return activeThread.primary_agent_id || activeThread.agent_id || null;
+  }, [activeThread]);
+
+  const agentId = replayMessageId
+    ? payloadAgentId || threadAgentId || activeContext?.agentId || 'luca'
+    : activeContext?.agentId || threadAgentId || payloadAgentId || 'luca';
+
+  const scopedAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === agentId)?.name ?? null,
   );
+  const resolvedAgentName = useMemo(() => {
+    if (!replayMessageId && activeContext?.agentId === agentId && activeContext.agentName?.trim()) {
+      return activeContext.agentName.trim();
+    }
+    if (
+      activeThread?.runtime_mode === 'classic' &&
+      activeThread.selected_model &&
+      resolveModelMindId(activeThread.selected_model) === agentId
+    ) {
+      return getChatModelLabel(activeThread.selected_model);
+    }
+    if (scopedAgentName?.trim()) return scopedAgentName.trim();
+    return friendlyAgentLabel(agentId, customNameById);
+  }, [replayMessageId, activeContext, agentId, activeThread, scopedAgentName, customNameById]);
 
   // Unified shelf state: 4 quiet tabs + optional/collapsible upper Mind stage
   const activeTab = useCompanionShelfStore((s) => s.activeTab);
@@ -238,17 +284,17 @@ export default function LiveMindDrawer() {
     agentName: resolvedAgentName,
   });
   const displayName =
+    resolvedAgentName ||
     bundle.life.identity.agentName ||
     bundle.life.identity.name ||
-    resolvedAgentName;
+    'Companion';
 
   // Live recall, subagents, companion consultations, pending memory keeps
   const latestBurst = useLiveMindStore((s) => s.latestBurst);
+  const recentBursts = useLiveMindStore((s) => s.recentBursts);
   const waveSeq = useLiveMindStore((s) => s.waveSeq);
   const pushBurst = useLiveMindStore((s) => s.pushBurst);
   const replayCurrent = useLiveMindStore((s) => s.replayCurrent);
-  const companionMarkMode = useLiveMindStore((s) => s.companionMarkMode);
-  const toggleCompanionMarkMode = useLiveMindStore((s) => s.toggleCompanionMarkMode);
 
   const subAgentsRecord = useSubAgentStore((s) => s.agents);
   const consults = useAgentConsultStore(selectByThread(threadId));
@@ -257,12 +303,19 @@ export default function LiveMindDrawer() {
   const commitCandidate = useMemoryCandidatesStore((s) => s.commit);
   const rejectCandidate = useMemoryCandidatesStore((s) => s.reject);
 
-  // Inner weather / state store
-  const emotionalWeather = useCognitiveStore((s) => s.emotionalWeather);
-  const beliefs = useCognitiveStore((s) => s.beliefs);
-  const thoughts = useCognitiveStore((s) => s.thoughts);
+  // Inner weather / state store — strictly scoped so one mind's climate never
+  // flashes inside another mind's State tab while switching targets.
+  const rawEmotionalWeather = useCognitiveStore((s) => s.emotionalWeather);
+  const rawBeliefs = useCognitiveStore((s) => s.beliefs);
+  const rawThoughts = useCognitiveStore((s) => s.thoughts);
   const cognitiveScope = useCognitiveStore((s) => s.scope);
   const loadCognitive = useCognitiveStore((s) => s.load);
+  const cognitiveMatchesAgent = Boolean(
+    user?.id && cognitiveScope?.userId === user.id && cognitiveScope?.agentId === agentId,
+  );
+  const emotionalWeather = cognitiveMatchesAgent ? rawEmotionalWeather : null;
+  const beliefs = cognitiveMatchesAgent ? rawBeliefs : [];
+  const thoughts = cognitiveMatchesAgent ? rawThoughts : [];
 
   // Thread artifacts store
   const threadArtifacts = useArtifactStore((s) => (threadId ? s.byThread[threadId] : undefined));
@@ -289,9 +342,10 @@ export default function LiveMindDrawer() {
   }, [activeTab, threadId, loadArtifactsForThread]);
 
   const threadSubAgents = useMemo(() => {
+    if (!threadId) return [];
     const list = Object.values(subAgentsRecord);
     return list
-      .filter((sa) => !threadId || !sa.threadId || sa.threadId === threadId)
+      .filter((sa) => sa.threadId === threadId)
       .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
       .slice(0, 6);
   }, [subAgentsRecord, threadId]);
@@ -378,10 +432,24 @@ export default function LiveMindDrawer() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Clear transient selections cleanly whenever switching mind or thread.
+  useEffect(() => {
+    setPickedId(null);
+    setHoveredMindId(null);
+    setHoveredRowId(null);
+    setExpandedConsultId(null);
+  }, [agentId, threadId]);
+
+  const animatedBurstRef = useRef<string>('');
+  const wasStreamingRef = useRef<boolean>(false);
+
   // Load latest real trace for the requested message or active thread.
   const fetchLatestTrace = useCallback(
     async (opts: { animate?: boolean; kind?: 'recall' | 'replay' } = {}) => {
       if (!user?.id) return;
+      // On an empty new chat (no thread yet and no replay message), keep the
+      // panel calm instead of pulling traces from unrelated past threads.
+      if (!replayMessageId && !threadId) return;
       try {
         let query = supabase
           .from('continuity_turn_traces')
@@ -393,9 +461,7 @@ export default function LiveMindDrawer() {
         if (replayMessageId) {
           query = query.eq('assistant_message_id', replayMessageId);
         } else if (threadId) {
-          query = query.eq('thread_id', threadId);
-        } else {
-          query = query.eq('agent_id', agentId);
+          query = query.eq('thread_id', threadId).eq('agent_id', agentId);
         }
 
         const { data, error } = await query
@@ -418,21 +484,30 @@ export default function LiveMindDrawer() {
     [user?.id, replayMessageId, threadId, agentId, pushBurst],
   );
 
+  // Initial calm load when switching threads or opening the drawer: animate
+  // only when explicitly replaying a message trace, never flashing static history.
   useEffect(() => {
-    void fetchLatestTrace({ animate: true, kind: replayMessageId ? 'replay' : 'recall' });
+    void fetchLatestTrace({
+      animate: Boolean(replayMessageId),
+      kind: replayMessageId ? 'replay' : 'recall',
+    });
   }, [fetchLatestTrace, replayMessageId]);
 
+  // After a live turn finishes streaming, fetch the finalized trace once (for
+  // recall + async memory writes). Never poll on an interval during streaming:
+  // SSE + Realtime already deliver live recall cleanly without re-firing loops.
   useEffect(() => {
-    if (!user?.id || replayMessageId) return;
-    if (isStreaming) {
-      const interval = window.setInterval(() => {
-        void fetchLatestTrace({ animate: true, kind: 'recall' });
-      }, 1400);
-      return () => window.clearInterval(interval);
+    if (!user?.id || replayMessageId || !threadId) {
+      wasStreamingRef.current = isStreaming;
+      return;
     }
+    const justFinished = wasStreamingRef.current && !isStreaming;
+    wasStreamingRef.current = isStreaming;
+    if (isStreaming || !justFinished) return;
+
     const afterDone = window.setTimeout(() => {
       void fetchLatestTrace({ animate: true, kind: 'recall' });
-    }, 600);
+    }, 650);
     const afterWrites = window.setTimeout(() => {
       void fetchLatestTrace({ animate: false, kind: 'recall' });
     }, 3800);
@@ -440,7 +515,7 @@ export default function LiveMindDrawer() {
       window.clearTimeout(afterDone);
       window.clearTimeout(afterWrites);
     };
-  }, [user?.id, isStreaming, messagesCount, replayMessageId, fetchLatestTrace]);
+  }, [user?.id, threadId, isStreaming, messagesCount, replayMessageId, fetchLatestTrace]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -457,6 +532,8 @@ export default function LiveMindDrawer() {
         (payload) => {
           const row = payload.new as RawContinuityTraceRow | undefined;
           if (!row?.id) return;
+          const rowAgent = (row.agent_id || 'luca').trim() || 'luca';
+          if (rowAgent !== agentId) return;
           if (threadId && row.thread_id && row.thread_id !== threadId) return;
           const burst = burstFromTraceRow(row, { kind: 'recall', animate: true });
           if (burst) pushBurst(burst);
@@ -471,7 +548,7 @@ export default function LiveMindDrawer() {
           filter: `user_id=eq.${user.id}`,
         },
         (payload) => {
-          const row = payload.new as {
+          const row = payload.new as Partial<Engram> & {
             id?: string;
             agent_id?: string | null;
             content?: string | null;
@@ -479,11 +556,42 @@ export default function LiveMindDrawer() {
           };
           if (!row?.id) return;
           if ((row.agent_id || 'luca') !== agentId) return;
+
+          // Upsert immediately into memoryStore when scoped to this agent so a
+          // brand-new 0-memory mind awakens live into a 1-memory constellation.
+          const memState = useMemoryStore.getState();
+          if (memState.loadedKey === `${user.id}:${agentId}` && typeof row.content === 'string') {
+            const nowIso = row.created_at || new Date().toISOString();
+            memState.upsertEngram({
+              id: row.id,
+              user_id: user.id,
+              agent_id: agentId,
+              content: row.content,
+              engram_type: row.engram_type ?? 'episodic',
+              strength: typeof row.strength === 'number' ? row.strength : 0.75,
+              stability: typeof row.stability === 'number' ? row.stability : 1,
+              accessibility: typeof row.accessibility === 'number' ? row.accessibility : 0.9,
+              emotional_valence: typeof row.emotional_valence === 'number' ? row.emotional_valence : 0,
+              emotional_arousal: typeof row.emotional_arousal === 'number' ? row.emotional_arousal : 0.3,
+              surprise_score: typeof row.surprise_score === 'number' ? row.surprise_score : 0.4,
+              source_context: (row.source_context && typeof row.source_context === 'object' ? row.source_context : {}) as Record<string, unknown>,
+              tags: Array.isArray(row.tags) ? row.tags : [],
+              state: row.state ?? 'active',
+              last_accessed_at: row.last_accessed_at || nowIso,
+              access_count: typeof row.access_count === 'number' ? row.access_count : 1,
+              created_at: nowIso,
+              updated_at: row.updated_at || nowIso,
+              content_integrity_status: row.content_integrity_status ?? 'valid',
+              content_integrity_reason: row.content_integrity_reason ?? null,
+              content_hidden_at: row.content_hidden_at ?? null,
+            });
+          }
+
           frameRef.current?.fireBurst({
             key: `kept:${row.id}`,
             kind: 'kept',
             ids: [row.id],
-            focus: true,
+            focus: false,
           });
         },
       )
@@ -494,8 +602,9 @@ export default function LiveMindDrawer() {
     };
   }, [user?.id, agentId, threadId, pushBurst]);
 
-  // Mount the compact WebGL2 MindFrame ONLY when the upper Mind stage is open.
-  const canMountMind = mindVisible && memories.length > 0 && !emptyReason;
+  // Mount the compact WebGL2 MindFrame ONLY when the upper Mind stage is open
+  // and the active agent's memories have loaded with at least one awake cell.
+  const canMountMind = mindVisible && !loading && memories.length > 0 && !emptyReason;
   const labelsVisibleRef = useRef(labelsVisible);
   labelsVisibleRef.current = labelsVisible;
 
@@ -541,8 +650,27 @@ export default function LiveMindDrawer() {
     frameRef.current?.pick(pickedId);
   }, [pickedId]);
 
-  const burstForAgent =
-    latestBurst && latestBurst.agentId === agentId ? latestBurst : null;
+  // Match the burst strictly to BOTH the active mind AND active thread so a
+  // brand-new chat never inherits recalled memories from a different conversation.
+  const burstForAgent = useMemo<LiveMindBurst | null>(() => {
+    const pool: LiveMindBurst[] = [];
+    if (latestBurst) pool.push(latestBurst);
+    for (const b of recentBursts) {
+      if (b.key !== latestBurst?.key) pool.push(b);
+    }
+
+    if (replayMessageId) {
+      return pool.find((b) => b.messageId === replayMessageId) ?? null;
+    }
+    if (!threadId) {
+      return null;
+    }
+    return (
+      pool.find(
+        (b) => b.agentId === agentId && (b.threadId === threadId || b.threadId === null),
+      ) ?? null
+    );
+  }, [latestBurst, recentBursts, replayMessageId, threadId, agentId]);
 
   const enrichedItems = useMemo(() => {
     if (!burstForAgent) return [];
@@ -561,9 +689,16 @@ export default function LiveMindDrawer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [burstForAgent, mindVisible, mindState.kind, regionsVersion, byId]);
 
-  // Choreographed Synapse -> Typography reveal (runs immediately when Mind is collapsed too!)
+  // Choreographed Synapse -> Typography reveal:
+  // - Static historical traces (`animate === false`) reveal immediately with
+  //   zero collapse/reflicker.
+  // - Live arriving turns & explicit user replays animate once per unique
+  //   `(burstKey, waveSeq)` and never re-wipe already revealed rows.
+  // - Camera focusing runs only on explicit Replay, never yanking the camera
+  //   during live turns.
   const burstKey = burstForAgent?.key ?? '';
   const burstKind = burstForAgent?.kind ?? 'recall';
+  const burstShouldAnimate = Boolean(burstForAgent?.animate);
   const burstItemIdsKey = useMemo(
     () => (burstForAgent ? burstForAgent.items.map((i) => i.id).join(',') : ''),
     [burstForAgent],
@@ -581,53 +716,63 @@ export default function LiveMindDrawer() {
       return;
     }
 
-    if (reducedMotion || (mindVisible && mindState.kind === 'cannot')) {
+    const animToken = `${burstKey}:${waveSeq}`;
+    const alreadyAnimated = animatedBurstRef.current === animToken;
+    const shouldFocusCamera = burstKind === 'replay';
+
+    // Static history load, reduced motion, unavailable canvas, or already-animated
+    // wave: show every recalled memory cleanly right away without flickering.
+    if (
+      !burstShouldAnimate ||
+      alreadyAnimated ||
+      reducedMotion ||
+      (canMountMind && mindState.kind === 'cannot')
+    ) {
       setRevealedCount(burstItemIds.length);
       setIgnitingIndex(-1);
       setWritesVisible(true);
-      if (mindVisible && mindState.kind === 'drawn') {
+      if (burstShouldAnimate && !alreadyAnimated && canMountMind && mindState.kind === 'drawn') {
+        animatedBurstRef.current = animToken;
         frameRef.current?.fireBurst({
-          key: `${burstKey}:${waveSeq}`,
+          key: animToken,
           kind: burstKind === 'kept' ? 'kept' : 'recall',
           ids: burstItemIds,
-          focus: true,
+          focus: shouldFocusCamera,
         });
       }
       return;
     }
 
-    if (mindVisible && mindState.kind !== 'drawn') {
-      setRevealedCount(0);
-      setIgnitingIndex(-1);
-      setWritesVisible(false);
+    if (canMountMind && mindState.kind !== 'drawn') {
       return;
     }
 
+    animatedBurstRef.current = animToken;
     const timers: number[] = [];
     const total = burstItemIds.length;
-    const stepMs = mindVisible
+    const stepMs = canMountMind
       ? total <= 5
-        ? 340
-        : Math.max(190, Math.round(1700 / total))
-      : 110;
+        ? 300
+        : Math.max(170, Math.round(1500 / total))
+      : 100;
 
     setRevealedCount(0);
     setIgnitingIndex(-1);
     setWritesVisible(false);
 
     burstItemIds.forEach((id, idx) => {
-      const fireAt = 70 + idx * stepMs;
-      const revealAt = fireAt + (mindVisible ? 145 : 60);
+      const fireAt = 60 + idx * stepMs;
+      const revealAt = fireAt + (canMountMind ? 130 : 50);
 
       timers.push(
         window.setTimeout(() => {
           setIgnitingIndex(idx);
-          if (mindVisible) {
+          if (canMountMind) {
             frameRef.current?.fireBurst({
-              key: `${burstKey}:${waveSeq}:${idx}`,
+              key: `${animToken}:${idx}`,
               kind: burstKind === 'kept' ? 'kept' : 'recall',
               ids: [id],
-              focus: idx === 0,
+              focus: shouldFocusCamera && idx === 0,
             });
           }
         }, fireAt),
@@ -640,7 +785,7 @@ export default function LiveMindDrawer() {
       );
     });
 
-    const settleAt = 70 + total * stepMs + 380;
+    const settleAt = 60 + total * stepMs + 340;
     timers.push(
       window.setTimeout(() => {
         setIgnitingIndex(-1);
@@ -651,7 +796,16 @@ export default function LiveMindDrawer() {
     return () => {
       for (const id of timers) window.clearTimeout(id);
     };
-  }, [burstKey, burstKind, burstItemIds, waveSeq, mindVisible, mindState.kind, reducedMotion]);
+  }, [
+    burstKey,
+    burstKind,
+    burstShouldAnimate,
+    burstItemIds,
+    waveSeq,
+    canMountMind,
+    mindState.kind,
+    reducedMotion,
+  ]);
 
   const activeClusters = useMemo(() => {
     const map = new Map<number, { k: number; name: string; count: number }>();
@@ -787,10 +941,16 @@ export default function LiveMindDrawer() {
     }, 1100);
   };
 
+  const isBrandNewMind =
+    !loading &&
+    memories.length === 0 &&
+    bundle.life.memory.states.archived === 0;
+
   return (
     <div
       className="poly-live-mind-drawer"
       data-testid="live-mind-drawer"
+      data-agent-id={agentId}
       data-metrics={showMetrics ? 'true' : 'false'}
       data-mind-stage={topStage}
       data-active-tab={activeTab}
@@ -798,17 +958,25 @@ export default function LiveMindDrawer() {
       {mindVisible ? (
         <div className="poly-live-mind-viewport" data-testid="live-mind-viewport">
           <div className="poly-live-mind-floating-top">
-            <span
-              aria-hidden="true"
-              className="poly-live-mind-dot"
-              data-fresh={isFresh ? 'true' : undefined}
-            />
+            <div className="poly-live-mind-identity" data-testid="live-mind-identity">
+              <span
+                aria-hidden="true"
+                className="poly-live-mind-dot"
+                data-fresh={isFresh ? 'true' : undefined}
+              />
+              <span className="poly-live-mind-identity-name">{displayName}</span>
+              {showMetrics && !loading ? (
+                <span className="poly-live-mind-identity-meta">
+                  · {memories.length === 0 ? 'new' : plural(memories.length, 'memory', 'memories')}
+                </span>
+              ) : null}
+            </div>
             <div className="poly-live-mind-head-actions">
               <button
                 type="button"
                 className="poly-live-mind-icon-btn"
-                aria-label="Hide mind view"
-                title="Hide mind view"
+                aria-label="Hide mind graph"
+                title="Hide mind graph"
                 data-testid="live-mind-stage-toggle"
                 onClick={toggleTopStage}
               >
@@ -824,7 +992,7 @@ export default function LiveMindDrawer() {
                 onClick={() => {
                   setActiveTab('live');
                   setPickedId(null);
-                  replayCurrent();
+                  replayCurrent({ agentId, threadId });
                 }}
               >
                 <RotateCcw size={13.5} strokeWidth={1.65} />
@@ -835,7 +1003,8 @@ export default function LiveMindDrawer() {
                 aria-label={labelsVisible ? 'Hide cluster names' : 'Show cluster names'}
                 title={labelsVisible ? 'Hide cluster names' : 'Show cluster names'}
                 aria-pressed={labelsVisible}
-                data-active={labelsVisible ? 'true' : undefined}
+                disabled={!canMountMind}
+                data-active={labelsVisible && canMountMind ? 'true' : undefined}
                 data-testid="live-mind-labels-toggle"
                 onClick={() => setLabelsVisible((v) => !v)}
               >
@@ -856,33 +1025,11 @@ export default function LiveMindDrawer() {
               <button
                 type="button"
                 className="poly-live-mind-icon-btn"
-                aria-label={
-                  companionMarkMode === 'dust'
-                    ? 'Switch top mark to fluid ink emblem'
-                    : 'Switch top mark to synaptic lens'
-                }
-                title={
-                  companionMarkMode === 'dust'
-                    ? 'Top mark: synaptic lens (click for fluid emblem)'
-                    : 'Top mark: fluid emblem (click for synaptic lens)'
-                }
-                data-active={companionMarkMode === 'dust' ? 'true' : undefined}
-                data-testid="live-mind-mark-toggle"
-                onClick={toggleCompanionMarkMode}
-              >
-                {companionMarkMode === 'dust' ? (
-                  <Sparkles size={13.5} strokeWidth={1.65} />
-                ) : (
-                  <Circle size={13.5} strokeWidth={1.65} />
-                )}
-              </button>
-              <button
-                type="button"
-                className="poly-live-mind-icon-btn"
-                aria-label="Open full mind view"
-                title="Open full mind view"
+                aria-label={`Open ${displayName}’s full mind`}
+                title={`Open ${displayName}’s full mind`}
                 data-testid="live-mind-expand"
                 onClick={() => {
+                  useAgentScopeStore.getState().setActiveAgent(agentId);
                   closeDrawer();
                   navigate('/memory?room=mind');
                 }}
@@ -904,6 +1051,25 @@ export default function LiveMindDrawer() {
                 <p className="poly-live-mind-status-overlay">{CANNOT_DRAW}</p>
               ) : null}
             </>
+          ) : isBrandNewMind ? (
+            <div
+              className="poly-live-mind-nascent"
+              data-testid="live-mind-nascent"
+              data-streaming={isStreaming ? 'true' : undefined}
+            >
+              <div className="poly-live-mind-nascent-seed" aria-hidden="true">
+                <span className="poly-live-mind-nascent-halo" />
+                <span className="poly-live-mind-nascent-core" />
+              </div>
+              <div className="poly-live-mind-nascent-copy">
+                <p className="poly-live-mind-nascent-title">A new mind</p>
+                <p className="poly-live-mind-nascent-sub">
+                  {isStreaming
+                    ? `Listening for ${displayName}’s first memories…`
+                    : `Memories take shape here as you talk with ${displayName}.`}
+                </p>
+              </div>
+            </div>
           ) : (
             <p className="poly-live-mind-status-overlay">
               {loading ? DRAWING : emptyReason ? emptyReason(displayName) : DRAWING}
@@ -926,6 +1092,7 @@ export default function LiveMindDrawer() {
                 className="poly-live-mind-picked-btn"
                 onClick={() => {
                   const targetId = pickedMemory.id;
+                  useAgentScopeStore.getState().setActiveAgent(agentId);
                   closeDrawer();
                   navigate(`/memory?room=mind&id=${encodeURIComponent(targetId)}`);
                 }}
@@ -955,7 +1122,7 @@ export default function LiveMindDrawer() {
               className="poly-live-mind-dot"
               data-fresh={isFresh ? 'true' : undefined}
             />
-            <span>Show mind</span>
+            <span>Show mind · {displayName}</span>
             <ChevronDown size={13} strokeWidth={1.7} aria-hidden="true" />
           </button>
           <div className="poly-live-mind-head-actions poly-live-mind-head-actions--always">
@@ -1232,6 +1399,7 @@ export default function LiveMindDrawer() {
                               type="button"
                               className="poly-live-mind-whisper-open"
                               onClick={() => {
+                                useAgentScopeStore.getState().setActiveAgent(agentId);
                                 closeDrawer();
                                 navigate(`/memory?room=mind&id=${encodeURIComponent(item.id)}`);
                               }}

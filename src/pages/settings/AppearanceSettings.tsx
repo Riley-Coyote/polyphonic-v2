@@ -4,6 +4,7 @@ import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellVersionStore, type ShellVersion } from '@/stores/shellVersionStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
+import { useLiveMindStore, type CompanionMarkMode } from '@/stores/liveMindStore';
 import {
   DARK_PALETTES,
   LIGHT_PALETTES,
@@ -176,6 +177,8 @@ export default function AppearanceSettings() {
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
   const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
+  const companionMarkMode = useLiveMindStore((s) => s.companionMarkMode);
+  const setCompanionMarkMode = useLiveMindStore((s) => s.setCompanionMarkMode);
   const effectiveStageBg: EmptyStageBg = emptyStageBg === 'liquid' ? 'horizon' : emptyStageBg;
 
   const time = useClock();
@@ -384,8 +387,8 @@ export default function AppearanceSettings() {
           <Section
             number={nextSectionNum()}
             name="Stage"
-            title="Empty chat stage"
-            desc="Choose the ambient surface that greets you when starting a fresh conversation."
+            title="Chat stage & presence"
+            desc="Choose the ambient backdrop on new chats and the emblem at the top of active conversations."
           >
             <div className="set-row">
               <div className="set-row-copy">
@@ -416,6 +419,40 @@ export default function AppearanceSettings() {
                         className="poly-seg-btn"
                         data-testid={`appearance-stage-bg-${opt.id}`}
                         onClick={() => setEmptyStageBg(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </SegTrack>
+              </div>
+            </div>
+            <div className="set-row">
+              <div className="set-row-copy">
+                <div className="set-row-label">Chat header emblem</div>
+                <div className="set-row-desc">
+                  {companionMarkMode === 'dust'
+                    ? 'Synaptic lens that glimmers with live recall and opens the full mind on click.'
+                    : 'Monochrome fluid ink sphere pinned above the conversation.'}
+                </div>
+              </div>
+              <div className="set-row-control">
+                <SegTrack aria-label="Chat header emblem">
+                  {([
+                    { id: 'dust', label: 'Synaptic lens' },
+                    { id: 'orb', label: 'Fluid ink' },
+                  ] as Array<{ id: CompanionMarkMode; label: string }>).map((opt) => {
+                    const active = companionMarkMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        tabIndex={active ? 0 : -1}
+                        className="poly-seg-btn"
+                        data-testid={`appearance-companion-mark-${opt.id}`}
+                        onClick={() => setCompanionMarkMode(opt.id)}
                       >
                         {opt.label}
                       </button>

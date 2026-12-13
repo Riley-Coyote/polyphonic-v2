@@ -1691,6 +1691,17 @@ export default function ChatView() {
   useAgentConsultRealtime(threadId);
   useLiveMindSync(activeMindAgentId, currentThreadId, isDesktopShell && Boolean(currentThreadId));
 
+  // Keep the right Live Mind drawer (and browser tab title) in live lockstep
+  // with whichever companion or Model-Mind is currently active in this chat —
+  // including empty new-chat target switches before the first message is sent.
+  useEffect(() => {
+    useLiveMindStore.getState().setActiveContext({
+      agentId: activeMindAgentId,
+      agentName: currentResponderLabel,
+      threadId: currentThreadId ?? null,
+    });
+  }, [activeMindAgentId, currentResponderLabel, currentThreadId]);
+
   // Welcome back awareness + dynamic placeholder
   useEffect(() => {
     if (!user) return;
@@ -3141,13 +3152,13 @@ export default function ChatView() {
                   const burstAgentId =
                     typeof data.agent_id === 'string' && data.agent_id
                       ? data.agent_id
-                      : activeAgentId;
+                      : (requestAgentId || activeMindAgentId);
                   const burstThreadId =
                     typeof data.thread_id === 'string' && data.thread_id
                       ? data.thread_id
                       : tid ?? null;
                   useLiveMindStore.getState().pushBurst({
-                    key: `sse:${burstThreadId ?? 'none'}:${Date.now()}:${items.map((x) => x.id).join(',')}`,
+                    key: `sse:${burstThreadId ?? 'none'}:${burstAgentId}:${items.map((x) => x.id).join(',')}`,
                     kind: 'recall',
                     agentId: burstAgentId,
                     threadId: burstThreadId,
@@ -4567,10 +4578,7 @@ export default function ChatView() {
                 onClick={() =>
                   activeDrawer === 'live-mind'
                     ? closeDrawer()
-                    : openDrawer('live-mind', {
-                        threadId: currentThreadId ?? undefined,
-                        agentId: activeMindAgentId,
-                      })
+                    : openDrawer('live-mind', {})
                 }
               >
                 <Waypoints aria-hidden="true" />
@@ -4623,7 +4631,7 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, activeMindAgentId, classicChatActive, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;

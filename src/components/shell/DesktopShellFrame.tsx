@@ -12,6 +12,7 @@ import { useSidebarStore } from '@/stores/sidebarStore';
 import { useShellStore } from '@/stores/shellStore';
 import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
+import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
 import { ShellLip, fallbackTitleForRoute } from './ShellLip';
@@ -60,6 +61,7 @@ export function DesktopShellFrame({
   const mnemosMode = useViewTabStore((s) => s.mnemosMode);
   const mindTab = useViewTabStore((s) => s.mindTab);
   const profileTab = useViewTabStore((s) => s.profileTab);
+  const activeMindName = useLiveMindStore((s) => s.activeContext?.agentName ?? null);
   const prevSplitRef = useRef(splitEnabled);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
@@ -76,13 +78,17 @@ export function DesktopShellFrame({
       mindTab,
       profileTab,
     });
+    const chatFallback =
+      location.pathname.startsWith('/chat') && activeMindName
+        ? activeMindName
+        : fallback.title;
     const raw = (
       isSplitRoute && splitFocusedPane === 'secondary'
         ? splitSecondaryTitle
         : lipTitle
-    )?.trim() || fallback.title;
+    )?.trim() || chatFallback;
     document.title = raw && raw !== 'Polyphonic' ? `${raw} — Polyphonic` : 'Polyphonic';
-  }, [location.pathname, lipTitle, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab]);
+  }, [location.pathname, lipTitle, activeMindName, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab]);
 
   // Auto-collapse the 220px context rail when entering desktop split view so
   // both conversation panes keep full reading measure (matching Mac beta.14).

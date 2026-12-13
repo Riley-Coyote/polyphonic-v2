@@ -418,6 +418,7 @@ export function useNotebookData({
   const beliefs = useMemoryStore((s) => s.beliefs);
   const legacyMemories = useMemoryStore((s) => s.memories);
   const memLoading = useMemoryStore((s) => s.loading);
+  const memLoadedKey = useMemoryStore((s) => s.loadedKey);
   const loadErrors = useMemoryStore((s) => s.loadErrors);
   const loadAllMemory = useMemoryStore((s) => s.loadAll);
   const upsertEngram = useMemoryStore((s) => s.upsertEngram);
@@ -425,12 +426,17 @@ export function useNotebookData({
 
   const journalEntries = useCognitiveStore((s) => s.journalEntries);
   const activityLog = useCognitiveStore((s) => s.activityLog);
+  const cognitiveScope = useCognitiveStore((s) => s.scope);
   const loadCognitive = useCognitiveStore((s) => s.load);
 
   const candidates = useMemoryCandidatesStore((s) => s.items);
   const loadCandidates = useMemoryCandidatesStore((s) => s.load);
 
   const key = userId ? cacheKey(userId, agentId) : '';
+  const memoryMatchesAgent = Boolean(userId && memLoadedKey === key);
+  const cognitiveMatchesAgent = Boolean(
+    userId && cognitiveScope?.userId === userId && cognitiveScope?.agentId === agentId,
+  );
   const extras = useNotebookExtrasStore((s) =>
     key ? s.byKey[key] ?? EMPTY_EXTRAS : EMPTY_EXTRAS,
   );
@@ -480,7 +486,17 @@ export function useNotebookData({
   ]);
 
   const cloudBundle = useMemo<NotebookBundle>(() => {
-    const rawEngrams: CloudEngramRow[] = engrams
+    const scopedEngrams = memoryMatchesAgent ? engrams : [];
+    const scopedConnections = memoryMatchesAgent ? connections : [];
+    const scopedBeliefs = memoryMatchesAgent ? beliefs : [];
+    const scopedLegacyMemories = memoryMatchesAgent ? legacyMemories : [];
+    const scopedJournalEntries = cognitiveMatchesAgent ? journalEntries : [];
+    const scopedActivityLog = cognitiveMatchesAgent ? activityLog : [];
+    const scopedCandidatesCount = candidates.filter(
+      (c) => (c.agent_id || 'luca') === agentId && c.status === 'pending',
+    ).length;
+
+    const rawEngrams: CloudEngramRow[] = scopedEngrams
       .filter((e) => !localArchivedIds[e.id])
       .map((e) => {
         const edit = localEdits[e.id];
@@ -505,9 +521,9 @@ export function useNotebookData({
         };
       });
 
-    const localArchivedCount = engrams.filter((e) => localArchivedIds[e.id]).length;
+    const localArchivedCount = scopedEngrams.filter((e) => localArchivedIds[e.id]).length;
 
-    const rawConnections: CloudConnectionRow[] = connections.map((c) => ({
+    const rawConnections: CloudConnectionRow[] = scopedConnections.map((c) => ({
       id: c.id,
       source_id: c.source_id,
       target_id: c.target_id,
@@ -517,7 +533,7 @@ export function useNotebookData({
       formed_by: (c as unknown as { formed_by?: string | null }).formed_by ?? null,
     }));
 
-    const rawBeliefs: CloudBeliefRow[] = beliefs.map((b) => {
+    const rawBeliefs: CloudBeliefRow[] = scopedBeliefs.map((b) => {
       const loose = b as unknown as Record<string, unknown>;
       return {
         id: b.id,
@@ -538,9 +554,9 @@ export function useNotebookData({
     });
 
     const baseJournal: CloudJournalRow[] =
-      extras.journalExtras && extras.journalExtras.length >= journalEntries.length
+      extras.journalExtras && extras.journalExtras.length >= scopedJournalEntries.length
         ? extras.journalExtras
-        : journalEntries.map((j) => ({
+        : scopedJournalEntries.map((j) => ({
             id: j.id,
             content: j.content,
             mood: j.mood,
@@ -551,7 +567,7 @@ export function useNotebookData({
           }));
     const rawJournal = mergeJournalAndThoughtStream(baseJournal, extras.thoughtStream);
 
-    const rawActivity: CloudActivityLogRow[] = activityLog.map((a) => ({
+    const rawActivity: CloudActivityLogRow[] = scopedActivityLog.map((a) => ({
       id: a.id,
       activity_type: a.activity_type,
       title: a.title,
@@ -562,7 +578,7 @@ export function useNotebookData({
       content_integrity_status: a.content_integrity_status ?? null,
     }));
 
-    const rawLegacy: CloudLegacyMemoryRow[] = legacyMemories.map((m) => ({
+    const rawLegacy: CloudLegacyMemoryRow[] = scopedLegacyMemories.map((m) => ({
       id: m.id,
       content: m.content,
       memory_type: m.memory_type,
@@ -609,7 +625,7 @@ export function useNotebookData({
       group_memory_candidates: extras.groupCandidates,
       continuity_turn_traces: extras.turnTraces,
       memory_events: extras.memoryEvents,
-      pendingCandidatesCount: candidates.length,
+      pendingCandidatesCount: scopedCandidatesCount,
       macStatus: extras.macStatus,
     });
 
@@ -636,7 +652,8 @@ export function useNotebookData({
     agentId,
     agentName,
     beliefs,
-    candidates.length,
+    candidates,
+    cognitiveMatchesAgent,
     connections,
     engrams,
     extras,
@@ -644,6 +661,7 @@ export function useNotebookData({
     legacyMemories,
     localArchivedIds,
     localEdits,
+    memoryMatchesAgent,
     user?.user_metadata?.full_name,
     user?.user_metadata?.name,
     userId,
@@ -841,7 +859,9 @@ export function useNotebookData({
 
   return {
     bundle,
-    loading: previewBundle ? false : memLoading || (extrasLoading && extras.fetchedAt === 0),
+    loading: previewBundle
+      ? false
+      : !skipFetch && Boolean(userId) && (!memoryMatchesAgent || memLoading || (extrasLoading && extras.fetchedAt === 0)),
     loadErrorSummary,
     importCount: previewBundle ? null : extras.importCount,
     isMacMode,
