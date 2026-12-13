@@ -56,6 +56,7 @@ import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverla
 import AttachmentChip from '@/components/attachments/AttachmentChip';
 import AttachmentSourceControl from '@/components/attachments/AttachmentSourceControl';
 import CouncilPanel from '@/components/messages/CouncilPanel';
+import { ReasoningBlock, type ReasoningBlockState } from '@/components/messages/ReasoningBlock';
 import MediaGeneratingCard, { type MediaGeneratingCardProps } from '@/components/messages/MediaGeneratingCard';
 import MessageItem from '@/components/messages/MessageItem';
 import { ComposerEditStrip, ComposerReplyStrip } from '@/components/messages/QuotedReplyBanner';
@@ -296,23 +297,7 @@ function LucaOnlyPill({
   );
 }
 
-/* ─── Thinking Block (4-state: waiting → streaming → settling → complete) ─── */
-type ThinkingState = 'waiting' | 'streaming' | 'settling' | 'complete';
-
-function peekContent(text: string): string {
-  const lines = text.split('\n').filter(Boolean);
-  return lines.slice(-2).join('\n');
-}
-
-function thinkingLabel(state: ThinkingState): string {
-  switch (state) {
-    case 'waiting': return 'thinking\u2026';
-    case 'streaming': return 'reasoning\u2026';
-    case 'settling': return 'settling\u2026';
-    case 'complete': return 'thought';
-  }
-}
-
+/* ─── Agent trace formatting for reasoning disclosure ─── */
 function compactTraceValue(value: unknown, max = 180): string {
   if (value == null) return '';
   const raw = typeof value === 'string' ? value : JSON.stringify(value);
@@ -405,7 +390,7 @@ function agentTraceLine(data: any): string | null {
   if (!data || typeof data !== 'object') return null;
   const tool = humanToolName(data.tool);
   if (data.type === 'agent_runtime') {
-    return data.status === 'starting' ? 'Preparing Luca.' : `Luca ${data.status || 'updated'}.`;
+    return null;
   }
   if (data.type === 'tool_progress') {
     return typeof data.text === 'string' ? data.text : `${tool} is running.`;
@@ -420,78 +405,6 @@ function agentTraceLine(data: any): string | null {
     return output ? `${tool} finished: ${output}` : `${tool} finished.`;
   }
   return null;
-}
-
-function ThinkingBlock({
-  content,
-  state,
-  duration,
-  customLabel,
-}: {
-  content: string;
-  state: ThinkingState;
-  duration?: number;
-  /** Overrides the state-derived label. Used to fold the council phase
-   *  indicator (voices / deliberating / reviewing / speaking) into this
-   *  same beautiful element instead of a separate 3-dot widget. */
-  customLabel?: string | null;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const isActive = state === 'waiting' || state === 'streaming' || state === 'settling';
-
-  const peek = useMemo(() => peekContent(content), [content]);
-
-  if (!content && state === 'complete') return null;
-
-  const dataState = state;
-
-  return (
-    <div className={`thinking-block${expanded ? ' expanded' : ''}`} data-state={dataState}>
-      {/* Header */}
-      <div
-        className="thinking-header"
-        onClick={() => setExpanded(!expanded)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(!expanded); } }}
-      >
-        {/* 3x3 Murmur Dot Grid — prime-derived timing per dot */}
-        <div className="thinking-dots" aria-hidden="true">
-          {Array.from({ length: 9 }).map((_, i) => <span key={i} className="td" />)}
-        </div>
-
-        {/* Shimmer label */}
-        <span className="thinking-label">{customLabel || thinkingLabel(state)}</span>
-
-        {/* Single status figure (token estimate when complete, duration while running) */}
-        {state === 'complete' && content ? (
-          <span className="thinking-timer">{Math.ceil(content.length / 4)} tokens</span>
-        ) : duration != null && duration > 0 ? (
-          <span className="thinking-timer">{Math.round(duration)}s</span>
-        ) : null}
-
-        {/* Chevron */}
-        <span className="thinking-chevron" aria-hidden="true">›</span>
-      </div>
-
-      {/* Peek window — visible during streaming/settling, hidden when expanded */}
-      {content && (
-        <div className="thinking-peek">
-          <div className="thinking-peek-inner">{peek}</div>
-        </div>
-      )}
-
-      {/* Full body — revealed when expanded */}
-      <div className="thinking-body">
-        <div className="thinking-body-content">
-          <div className="thinking-body-text">
-            {content}
-            {isActive && <span className="streaming-cursor-inline" />}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /* ─── Multi-model helpers ─── */
@@ -5494,13 +5407,13 @@ export default function ChatView() {
                 const showInSingleMode = !streamingContent || streamingThinking;
                 if (!isCouncilActive && !showInSingleMode) return null;
 
-                const state: ThinkingState =
+                const state: ReasoningBlockState =
                   streamingContent && streamingThinking ? 'settling'
                   : streamingThinking ? 'streaming'
                   : 'waiting';
 
                 return (
-                  <ThinkingBlock
+                  <ReasoningBlock
                     content={streamingThinking || ''}
                     state={state}
                     customLabel={councilLabel}

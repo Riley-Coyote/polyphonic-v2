@@ -424,11 +424,24 @@ serve(async (req) => {
                 const delta = chunk.choices?.[0]?.delta;
                 if (!delta) continue;
 
-                // Handle thinking/reasoning content
+                // Handle thinking/reasoning content (including modern reasoning_details summaries/text)
                 if (delta.reasoning || delta.reasoning_content) {
                   const thinkText = delta.reasoning || delta.reasoning_content || "";
                   fullThinking += thinkText;
                   send({ type: "thinking", text: thinkText });
+                } else if (Array.isArray(delta.reasoning_details)) {
+                  const detailText = delta.reasoning_details
+                    .map((d: any) =>
+                      d?.type === "reasoning.encrypted"
+                        ? ""
+                        : (typeof d?.text === "string" ? d.text : typeof d?.summary === "string" ? d.summary : ""),
+                    )
+                    .filter(Boolean)
+                    .join("");
+                  if (detailText) {
+                    fullThinking += detailText;
+                    send({ type: "thinking", text: detailText });
+                  }
                 }
 
                 // Handle regular content

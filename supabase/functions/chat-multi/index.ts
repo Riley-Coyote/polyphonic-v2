@@ -1625,6 +1625,19 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
                   const thinkText = delta.reasoning || delta.reasoning_content || "";
                   synthesisThinking += thinkText;
                   send({ type: "thinking", text: thinkText });
+                } else if (Array.isArray(delta.reasoning_details)) {
+                  const detailText = delta.reasoning_details
+                    .map((d: any) =>
+                      d?.type === "reasoning.encrypted"
+                        ? ""
+                        : (typeof d?.text === "string" ? d.text : typeof d?.summary === "string" ? d.summary : ""),
+                    )
+                    .filter(Boolean)
+                    .join("");
+                  if (detailText) {
+                    synthesisThinking += detailText;
+                    send({ type: "thinking", text: detailText });
+                  }
                 }
 
                 if (delta.content) {
@@ -2745,6 +2758,19 @@ async function singleModelStream(
               const t = delta.reasoning || delta.reasoning_content || "";
               fullThinking += t;
               send({ type: "thinking", text: t });
+            } else if (Array.isArray(delta.reasoning_details)) {
+              const detailText = delta.reasoning_details
+                .map((d: any) =>
+                  d?.type === "reasoning.encrypted"
+                    ? ""
+                    : (typeof d?.text === "string" ? d.text : typeof d?.summary === "string" ? d.summary : ""),
+                )
+                .filter(Boolean)
+                .join("");
+              if (detailText) {
+                fullThinking += detailText;
+                send({ type: "thinking", text: detailText });
+              }
             }
             if (Array.isArray(delta.reasoning_details)) {
               reasoningDetails.push(...delta.reasoning_details);

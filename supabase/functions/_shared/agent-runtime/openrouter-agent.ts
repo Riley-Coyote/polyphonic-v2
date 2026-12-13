@@ -294,7 +294,6 @@ async function runOpenRouterAgentSdkTurn(
   };
   const runtimeTools = buildRuntimeTools(options, send, recordTrace);
 
-  recordTrace("Preparing Luca.");
   send({
     type: "agent_runtime",
     runtime: "openrouter_agent_sdk",

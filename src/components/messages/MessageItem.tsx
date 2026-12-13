@@ -9,6 +9,7 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import RichBody from '@/components/rich/RichBody';
 import CouncilPanel from '@/components/messages/CouncilPanel';
+import { ReasoningBlock } from '@/components/messages/ReasoningBlock';
 import MessageAttachment from '@/components/attachments/MessageAttachment';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
 import ImagePreview from '@/components/attachments/ImagePreview';
@@ -72,43 +73,6 @@ function getAgentDisplayName(agentId: string | null | undefined, names: Map<stri
   if (fromStore) return fromStore;
   if (agentId === 'guardian' || agentId === 'observer') return 'Observer';
   return agentId.charAt(0).toUpperCase() + agentId.slice(1);
-}
-
-interface ThinkingBlockProps { content: string; state: 'complete' }
-// Local minimal ThinkingBlock for "complete" state only — the live streaming
-// variant lives in ChatView and is only used inside the streaming bubble.
-function ThinkingBlockComplete({ content }: { content: string }) {
-  const [expanded, setExpanded] = useState(false);
-  if (!content) return null;
-  return (
-    <div className={`thinking-block${expanded ? ' expanded' : ''}`} data-state="complete">
-      <div
-        className="thinking-header"
-        onClick={() => setExpanded((v) => !v)}
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setExpanded((v) => !v);
-          }
-        }}
-      >
-        <div className="thinking-dots" aria-hidden="true">
-          {Array.from({ length: 9 }).map((_, i) => <span key={i} className="td" />)}
-        </div>
-        <span className="thinking-label">thought</span>
-        <span className="thinking-timer">{Math.ceil(content.length / 4)} tokens</span>
-        <span className="thinking-chevron" aria-hidden="true">›</span>
-      </div>
-      <div className="thinking-body">
-        <div className="thinking-body-content">
-          <div className="thinking-body-text">{content}</div>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // Stable empty array reference so the artifact selector returns the same
@@ -459,7 +423,7 @@ function MessageItemImpl({
           />
         ) : null}
         {msg.thinking_content && showThinking && !isMultiModelThinking(msg.thinking_content) && (
-          <ThinkingBlockComplete content={msg.thinking_content} />
+          <ReasoningBlock content={msg.thinking_content} state="complete" />
         )}
 
         {quotedReply ? (
