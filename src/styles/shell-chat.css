@@ -313,6 +313,7 @@
 :root[data-luca-shell] .chat-empty-composer {
   position: relative;
   z-index: 30;
+  background: transparent !important;
 }
 
 :root[data-luca-shell] .poly-newchat-deck-wrap {
@@ -3311,8 +3312,9 @@
     --edge-box-top: 90px;
     inset: -44px 0 0 0;
   }
-  :root[data-luca-shell] .poly-shell[data-mobile="true"] .chat-empty-composer {
-    padding-bottom: 6px !important;
+  :root[data-luca-shell] .poly-shell .chat-empty-composer {
+    background: transparent !important;
+    padding: 0 !important;
   }
 }
 
