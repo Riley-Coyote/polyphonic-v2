@@ -174,4 +174,44 @@ describe('Hypomnema write resilience', () => {
       }),
     ]);
   });
+
+  it('authors reflections in the explicit authorModel voice and parses structured content parts', async () => {
+    const { supabase, inserts } = createSupabaseStub();
+    let sentBody: Record<string, unknown> | null = null;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes('/chat/completions')) {
+        sentBody = JSON.parse(String(init?.body || '{}'));
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              content: [{
+                type: 'text',
+                text: JSON.stringify({
+                  content: 'written directly in my own GPT voice.',
+                  domain: 'meta',
+                  tags: ['voice'],
+                  confidence: 0.8,
+                  revises_existing_id: null,
+                  revision_reason: null,
+                }),
+              }],
+            },
+          }],
+          usage: { total_tokens: 51 },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }), { status: 200 });
+    }));
+
+    const result = await writeHypomnemaEntry(supabase, 'openrouter-key', {
+      ...baseInput(),
+      agentId: 'model-gpt-astra',
+      authorModel: 'openai/gpt-6.3-astra',
+    });
+
+    expect(result.status).toBe('wrote');
+    expect(sentBody?.model).toBe('openai/gpt-6.3-astra');
+    expect(sentBody?.reasoning).toEqual({ max_tokens: 256, exclude: true });
+    expect(inserts[0].row.meta).toEqual({ author_model: 'openai/gpt-6.3-astra' });
+  });
 });

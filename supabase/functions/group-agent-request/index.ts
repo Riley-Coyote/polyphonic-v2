@@ -343,10 +343,21 @@ Deno.serve(async (req) => {
 
       const activeHumans = ((members ?? []) as ActiveMember[]).filter((m) => m.state === "active");
       const isSoloOwnerRoom = activeHumans.length === 1 && activeHumans[0]?.user_id === agentOwnerUserId;
+      // Respect Mac-memory privacy: never read or write cloud memory when the owner
+      // stores their Mnemos archive locally on their Mac.
+      const { data: ownerMemSettings } = isSoloOwnerRoom
+        ? await ctx.admin
+            .from("memory_settings")
+            .select("memory_location")
+            .eq("user_id", agentOwnerUserId)
+            .maybeSingle()
+        : { data: null };
+      const ownerUsesMacMemory = (ownerMemSettings as { memory_location?: string } | null)?.memory_location === "mac";
+      const soloCloudMemoryAllowed = isSoloOwnerRoom && !ownerUsesMacMemory;
       // Only solo owner multi-model rooms read/write private per-mind memory so
       // multi-human rooms strictly preserve privacy boundaries.
       let ownMindContinuityBlock = "";
-      if (isSoloOwnerRoom && memoryAgentId) {
+      if (soloCloudMemoryAllowed && memoryAgentId) {
         const hyp = await loadHypomnema(ctx.admin, agentOwnerUserId, memoryAgentId).catch(() => ({ block: "" }));
         if (hyp.block?.trim()) {
           ownMindContinuityBlock = `\nYour own prior reflections (written in your own voice — use quietly only when genuinely helpful):\n${hyp.block}`;
@@ -490,7 +501,7 @@ Deno.serve(async (req) => {
 
       // In solo multi-model rooms, let each mind encode this exchange into its
       // OWN Mnemos graph and write its reflection in its OWN model handwriting.
-      if (isSoloOwnerRoom && memoryAgentId) {
+      if (soloCloudMemoryAllowed && memoryAgentId) {
         const triggerInputText = triggerMessage?.content || prompt || "";
         const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
         const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";

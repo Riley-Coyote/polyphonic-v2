@@ -166,7 +166,7 @@ export async function ensureModelMindConfig(
     is_system: false,
     locked: false,
     personality: {
-      inner_life: true,
+      inner_life: false,
       thought_verbosity: 1,
       voice_description: "",
       proactive_autonomy: false,

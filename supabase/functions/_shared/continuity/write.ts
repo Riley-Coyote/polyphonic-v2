@@ -59,10 +59,12 @@ export interface ContinuityWriteOptions {
     sourceMessageId?: string | null;
     apiKey?: string | null;
     authHeader?: string;
-    runtimeProfile?: "classic" | "agent";
+    runtimeProfile?: "classic" | "model_mind" | "agent";
     memoryAgentIds?: string[];
     /** Speaking model slug for this turn so memories stay in the mind's own handwriting. */
     authorModel?: string | null;
+    /** When true (e.g. inline @tag guest turn), never overwrite threads.primary_agent_id. */
+    preservePrimaryAgent?: boolean;
     pendingRevisions?: PendingRevision[];
   recentTurns?: Array<{ role: string; content: string }>;
   observers?: ContinuityObserverContribution[];
@@ -107,8 +109,13 @@ export function queueContinuityTurnWrites(
   deps: ContinuityWriteDeps = {},
 ): ContinuityWriteReport {
     const agentId = normalizeRequiredAgentId(opts.agentId);
-    const runtimeProfile = opts.runtimeProfile === "classic" ? "classic" : "agent";
+    const runtimeProfile = opts.runtimeProfile === "classic"
+      ? "classic"
+      : opts.runtimeProfile === "model_mind"
+        ? "model_mind"
+        : "agent";
     const quietClassic = runtimeProfile === "classic";
+    const isModelMindProfile = runtimeProfile === "model_mind";
     const memoryAgentIds = agentId ? normalizeMemoryAgentIds(agentId, opts.memoryAgentIds) : [];
     const operations: ContinuityWriteOperation[] = [];
   const log = deps.log || ((message: string, detail?: unknown) => console.log(message, detail ?? ""));
@@ -175,8 +182,8 @@ export function queueContinuityTurnWrites(
 
     queue(
       "pending_revisions",
-      !quietClassic && dialecticEnabled && hasTurn && pendingRevisions.length > 0 && Boolean(apiKey),
-      quietClassic ? "classic quiet runtime" : !dialecticEnabled ? "dialectic disabled" : pendingRevisions.length === 0 ? "no pending revisions" : apiKey ? "empty turn" : "no api key",
+      !quietClassic && !isModelMindProfile && dialecticEnabled && hasTurn && pendingRevisions.length > 0 && Boolean(apiKey),
+      quietClassic ? "classic quiet runtime" : isModelMindProfile ? "model-mind lightweight runtime" : !dialecticEnabled ? "dialectic disabled" : pendingRevisions.length === 0 ? "no pending revisions" : apiKey ? "empty turn" : "no api key",
     () => (deps.finalizePendingRevisions || finalizePendingRevisions)(
       opts.supabase,
       apiKey,
@@ -212,8 +219,8 @@ export function queueContinuityTurnWrites(
 
     queue(
       "observer_watch",
-      !quietClassic && hasTurn && Boolean(agentId) && agentId !== "observer" && Boolean(opts.authHeader),
-      quietClassic ? "classic quiet runtime" : !agentId ? "no agent id" : agentId === "observer" ? "observer self-thread" : opts.authHeader ? "empty turn" : "no auth header",
+      !quietClassic && !isModelMindProfile && hasTurn && Boolean(agentId) && agentId !== "observer" && Boolean(opts.authHeader),
+      quietClassic ? "classic quiet runtime" : isModelMindProfile ? "model-mind lightweight runtime" : !agentId ? "no agent id" : agentId === "observer" ? "observer self-thread" : opts.authHeader ? "empty turn" : "no auth header",
     () => dispatchFunction("observer-watch", {
       thread_id: opts.threadId,
       agent_id: agentId,
@@ -223,8 +230,8 @@ export function queueContinuityTurnWrites(
 
     queue(
       "mnemos_dialectic",
-      !quietClassic && dialecticEnabled && hasTurn && Boolean(agentId) && agentId !== "observer" && Boolean(opts.authHeader),
-      quietClassic ? "classic quiet runtime" : !dialecticEnabled ? "dialectic disabled" : !agentId ? "no agent id" : agentId === "observer" ? "observer self-thread" : opts.authHeader ? "empty turn" : "no auth header",
+      !quietClassic && !isModelMindProfile && dialecticEnabled && hasTurn && Boolean(agentId) && agentId !== "observer" && Boolean(opts.authHeader),
+      quietClassic ? "classic quiet runtime" : isModelMindProfile ? "model-mind lightweight runtime" : !dialecticEnabled ? "dialectic disabled" : !agentId ? "no agent id" : agentId === "observer" ? "observer self-thread" : opts.authHeader ? "empty turn" : "no auth header",
     () => dispatchFunction("mnemos-dialectic", {
       thread_id: opts.threadId,
       agent_id: agentId,
@@ -237,8 +244,8 @@ export function queueContinuityTurnWrites(
   // distiller's system prompt is tuned per-agent inside the function.
     queue(
       "skills_distill",
-      !quietClassic && hasTurn && Boolean(agentId) && Boolean(opts.authHeader),
-      quietClassic ? "classic quiet runtime" : !agentId ? "no agent id" : opts.authHeader ? "empty turn" : "no auth header",
+      !quietClassic && !isModelMindProfile && hasTurn && Boolean(agentId) && Boolean(opts.authHeader),
+      quietClassic ? "classic quiet runtime" : isModelMindProfile ? "model-mind lightweight runtime" : !agentId ? "no agent id" : opts.authHeader ? "empty turn" : "no auth header",
     () => dispatchFunction("skills-distill", {
       thread_id: opts.threadId,
       agent_id: agentId,
@@ -267,6 +274,7 @@ export function queueContinuityTurnWrites(
         opts.threadId,
         metadataAgentId,
         participating,
+        { preservePrimaryAgent: opts.preservePrimaryAgent === true },
       );
     },
   );
@@ -590,6 +598,7 @@ async function updateThreadAgentMetadata(
   threadId: string,
   primaryAgentId: string,
   participatingAgentIds: string[],
+  options: { preservePrimaryAgent?: boolean } = {},
 ): Promise<void> {
   const unique = [...new Set([primaryAgentId, ...participatingAgentIds])];
   const { data: current } = await supabase
@@ -600,7 +609,10 @@ async function updateThreadAgentMetadata(
   const existing = Array.isArray(current?.participating_agent_ids) ? current.participating_agent_ids : [];
   const merged = [...new Set([...existing, ...unique])];
   const update: Record<string, unknown> = { participating_agent_ids: merged };
-  if (!current?.primary_agent_id || current.primary_agent_id === "luca" && primaryAgentId !== "luca") {
+  if (
+    !options.preservePrimaryAgent &&
+    (!current?.primary_agent_id || (current.primary_agent_id === "luca" && primaryAgentId !== "luca"))
+  ) {
     update.primary_agent_id = primaryAgentId;
   }
   await supabase.from("threads").update(update).eq("id", threadId);

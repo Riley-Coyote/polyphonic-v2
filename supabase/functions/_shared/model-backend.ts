@@ -273,7 +273,15 @@ export async function resolveRoleModel(
   role: AutonomousRole,
   opts?: { overrideColumn?: string },
 ): Promise<string> {
-  const primary = await resolveAgentPrimaryModel(supabase, userId, agentId);
+  const norm = normAgentLocal(agentId);
+  const primary = await resolveAgentPrimaryModel(supabase, userId, norm);
+
+  // Voice reflections, dreams, and softenings for any non-Luca mind MUST stay
+  // anchored to that mind's own model so Luca's global user_settings override
+  // never ghostwrites another companion or Model-Mind's memories.
+  if (role === "voice" && norm !== "luca") {
+    return primary;
+  }
 
   const override = await resolveRoleOverride(supabase, userId, role, opts?.overrideColumn);
   if (override) return override;

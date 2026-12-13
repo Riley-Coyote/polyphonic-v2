@@ -443,4 +443,86 @@ describe('Continuity Kernel write path', () => {
       reason: 'no agent id',
     }));
   });
+
+  it('uses lightweight model_mind profile for Model-Minds and preserves primary_agent_id on guest turns', async () => {
+    const fetchCalls: FetchCall[] = [];
+    const encoded: string[] = [];
+    const threadUpdates: Array<Record<string, unknown>> = [];
+    const threadAwareSupabase = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: table === 'threads'
+                ? { primary_agent_id: 'luca', participating_agent_ids: ['luca'] }
+                : null,
+              error: null,
+            }),
+          }),
+        }),
+        update: (payload: Record<string, unknown>) => {
+          if (table === 'threads') threadUpdates.push(payload);
+          return { eq: async () => ({ error: null }) };
+        },
+        insert: async () => ({ error: null }),
+      }),
+    };
+
+    const report = queueContinuityTurnWrites({
+      supabase: threadAwareSupabase,
+      userId: 'u1',
+      threadId: 't-luca',
+      agentId: 'model-gpt-astra',
+      runtimeProfile: 'model_mind',
+      authorModel: 'openai/gpt-6.3-astra',
+      preservePrimaryAgent: true,
+      userMessage: '@gpt what is your take?',
+      agentResponse: 'here is my independent take.',
+      sourceMessageId: 'm-gpt',
+      apiKey: 'openrouter-key',
+      authHeader: 'Bearer user-jwt',
+      pendingRevisions: [],
+    }, {
+      env: (name) => {
+        if (name === 'DIALECTIC_ENABLED') return 'true';
+        if (name === 'SUPABASE_URL') return 'https://example.supabase.co';
+        if (name === 'SUPABASE_SERVICE_ROLE_KEY') return 'service-role';
+        return undefined;
+      },
+      fetch: async (url, init) => {
+        fetchCalls.push({
+          url: String(url),
+          body: parseBody(init?.body),
+          auth: String((init?.headers as Record<string, string>)?.Authorization || ''),
+        });
+        return new Response('{}', { status: 200 });
+      },
+      encodeMnemosExchange: async (_supabase, _userId, agentId, _msg, _resp, _key, _turns, _src, _tid, authorModel) => {
+        encoded.push(`${agentId}:${authorModel}`);
+      },
+      log: () => {},
+      warn: () => {},
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(encoded).toEqual(['model-gpt-astra:openai/gpt-6.3-astra']);
+    expect(fetchCalls.map((c) => c.url)).toEqual(['https://example.supabase.co/functions/v1/hypomnema-gate']);
+    expect(fetchCalls[0].body.chain_write).toEqual([
+      expect.objectContaining({
+        agent_id: 'model-gpt-astra',
+        author_model: 'openai/gpt-6.3-astra',
+      }),
+    ]);
+    for (const skipped of ['pending_revisions', 'observer_watch', 'mnemos_dialectic', 'skills_distill']) {
+      expect(report.operations).toContainEqual(expect.objectContaining({
+        name: skipped,
+        status: 'skipped',
+        reason: 'model-mind lightweight runtime',
+      }));
+    }
+    expect(threadUpdates).toEqual([
+      { participating_agent_ids: ['luca', 'model-gpt-astra'] },
+    ]);
+  });
 });

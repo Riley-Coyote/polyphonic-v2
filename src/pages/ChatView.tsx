@@ -1222,7 +1222,6 @@ export default function ChatView() {
     setPendingChatModelId(modelId);
     setPendingAgentId('luca');
     persistChatTarget({ kind: 'model', id: modelId });
-    void updateSetting('default_model', modelId);
     setEnsembleArmed(false);
     setEnsembleLocked(false);
 
@@ -1254,7 +1253,6 @@ export default function ChatView() {
     selectedChatModel,
     user,
     createThread,
-    updateSetting,
     updateThreadSelectedModel,
   ]);
   const activeChatTarget: ChatTarget = classicChatActive

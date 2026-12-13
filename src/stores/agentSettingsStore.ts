@@ -473,6 +473,8 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
       prompt: '',
       personality: {
         ...DEFAULT_PERSONALITY,
+        inner_life: false,
+        proactive_autonomy: false,
         model_mind: true,
         model_line: descriptor.modelLine,
         name_customized: false,

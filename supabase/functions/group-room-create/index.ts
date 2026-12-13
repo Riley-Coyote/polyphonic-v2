@@ -8,6 +8,13 @@ import {
   readJson,
   requireAuthedContext,
 } from "../_shared/group-rooms.ts";
+import {
+  extractModelIdFromParticipant,
+  getFriendlyModelLabel,
+  isModelParticipantId,
+  labAvatarColorForModel,
+} from "../_shared/consult-targets.ts";
+import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -58,23 +65,48 @@ Deno.serve(async (req) => {
 
     let agents: unknown[] = [];
     if (agentIds.length) {
-      const { data: configs, error: configsError } = await ctx.admin
-        .from("agent_configs")
-        .select("id, name, avatar_color")
-        .eq("user_id", ctx.userId)
-        .eq("pending", false)
-        .in("id", agentIds);
-      if (configsError) throw configsError;
-      const rows = (configs ?? []).map((agent: { id: string; name?: string | null; avatar_color?: string | null }) => ({
-        room_id: room.id,
-        owner_user_id: ctx.userId,
-        agent_id: agent.id,
-        display_name: agent.name || agent.id,
-        avatar_color: agent.avatar_color ?? null,
-        mention_policy: "owner",
-        state: "active",
-        added_by_user_id: ctx.userId,
-      }));
+      const modelParticipantIds = agentIds.filter((id) => isModelParticipantId(id));
+      const companionIds = agentIds.filter((id) => !isModelParticipantId(id));
+      const rows: Array<Record<string, unknown>> = [];
+
+      if (companionIds.length) {
+        const { data: configs, error: configsError } = await ctx.admin
+          .from("agent_configs")
+          .select("id, name, avatar_color")
+          .eq("user_id", ctx.userId)
+          .eq("pending", false)
+          .in("id", companionIds);
+        if (configsError) throw configsError;
+        for (const agent of (configs ?? []) as Array<{ id: string; name?: string | null; avatar_color?: string | null }>) {
+          rows.push({
+            room_id: room.id,
+            owner_user_id: ctx.userId,
+            agent_id: agent.id,
+            display_name: agent.name || agent.id,
+            avatar_color: agent.avatar_color ?? null,
+            mention_policy: "owner",
+            state: "active",
+            added_by_user_id: ctx.userId,
+          });
+        }
+      }
+
+      for (const participantId of modelParticipantIds) {
+        const modelId = extractModelIdFromParticipant(participantId);
+        if (!modelId) continue;
+        const mind = await ensureModelMindConfig(ctx.admin, ctx.userId, modelId);
+        rows.push({
+          room_id: room.id,
+          owner_user_id: ctx.userId,
+          agent_id: participantId,
+          display_name: mind.name || getFriendlyModelLabel(modelId),
+          avatar_color: mind.avatar_color || labAvatarColorForModel(modelId),
+          mention_policy: "owner",
+          state: "active",
+          added_by_user_id: ctx.userId,
+        });
+      }
+
       if (rows.length) {
         const { data: inserted, error: insertAgentsError } = await ctx.admin
           .from("group_room_agents")

@@ -224,13 +224,33 @@ serve(async (req) => {
     const consultationId = inserted.id as string;
 
     try {
-      const hypomnemaResult = resolvedTarget.loadHypomnemaId
+      const { data: memoryLocationRow } = await supabase
+        .from("memory_settings")
+        .select("memory_location")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const macMemory = (memoryLocationRow as { memory_location?: string } | null)?.memory_location === "mac";
+
+      const hypomnemaResult = !macMemory && resolvedTarget.loadHypomnemaId
         ? await loadHypomnema(supabase, userId, resolvedTarget.loadHypomnemaId).catch(() => ({ block: "" }))
         : { block: "" };
 
+      let resolvedFromLabel = formatConsultActorLabel(fromAgent);
+      if (fromAgent && !["luca", "anima", "vektor"].includes(fromAgent.toLowerCase()) && !fromAgent.toLowerCase().startsWith("model:")) {
+        const { data: fromCfg } = await supabase
+          .from("agent_configs")
+          .select("name")
+          .eq("user_id", userId)
+          .eq("id", fromAgent)
+          .maybeSingle();
+        if (typeof fromCfg?.name === "string" && fromCfg.name.trim()) {
+          resolvedFromLabel = fromCfg.name.trim();
+        }
+      }
+
       const systemPrompt = buildConsultSystemPrompt({
         target: resolvedTarget,
-        fromAgent,
+        fromAgent: resolvedFromLabel,
         question,
         conversationContext: context,
         hypomnemaBlock: hypomnemaResult.block,
@@ -380,11 +400,15 @@ function buildConsultSystemPrompt(inputs: {
     ].filter(Boolean).join("\n");
   }
 
-  // Direct frontier model consultation
+  // Direct frontier model consultation (using its persistent Model-Mind continuity)
   return [
     `You are ${inputs.target.displayLabel}, responding to a peer consultation inside Polyphonic.`,
+    inputs.target.customPrompt ? inputs.target.customPrompt : "",
     `${fromLabel} is currently talking with the user and reached out to ask for your honest, independent take.`,
     "Answer directly, clearly, and candidly — highlight concrete trade-offs, blind spots, or a sharper angle rather than generic filler. Keep your reply focused so it can be cleanly woven back into the conversation.",
+    inputs.hypomnemaBlock
+      ? `\nYour own prior reflections (written in your own voice — use quietly only when genuinely helpful):\n${inputs.hypomnemaBlock}`
+      : "",
     inputs.conversationContext ? `\nConversation context:\n${inputs.conversationContext}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -438,8 +462,19 @@ async function callModel(
       const choice = data?.choices?.[0];
       lastFinishReason = choice?.finish_reason || "unknown";
       if (lastFinishReason !== "stop") continue;
-      const text = choice?.message?.content;
-      if (typeof text !== "string" || !text.trim()) {
+      const rawContent = choice?.message?.content;
+      const text = typeof rawContent === "string"
+        ? rawContent
+        : Array.isArray(rawContent)
+          ? rawContent
+              .map((part: unknown) => {
+                if (typeof part === "string") return part;
+                if (part && typeof part === "object" && "text" in part) return String((part as { text?: unknown }).text ?? "");
+                return "";
+              })
+              .join("")
+          : "";
+      if (!text.trim()) {
         throw new Error("Empty response from model");
       }
 

@@ -124,4 +124,46 @@ describe('Unified Model-Mind identity & self-authored Mnemos architecture', () =
     expect(chatView).toContain('useLiveMindSync(activeMindAgentId');
     expect(chatView).toContain('ensureModelMind(user.id, requestModel)');
   });
+
+  it('protects existing companions, Mac memory privacy, guest turns, and reasoning models', () => {
+    const chatView = readRepoFile('src/pages/ChatView.tsx');
+    const chatMulti = readRepoFile('supabase/functions/chat-multi/index.ts');
+    const continuityWrite = readRepoFile('supabase/functions/_shared/continuity/write.ts');
+    const modelBackend = readRepoFile('supabase/functions/_shared/model-backend.ts');
+    const hypomnemaWrite = readRepoFile('supabase/functions/_shared/hypomnema/write.ts');
+    const consult = readRepoFile('supabase/functions/agent-consult/index.ts');
+    const groupReq = readRepoFile('supabase/functions/group-agent-request/index.ts');
+    const modelMindsBackend = readRepoFile('supabase/functions/_shared/model-minds.ts');
+
+    // Picking a frontier model in ChatView must NOT overwrite Luca's default_model
+    const handleModelBlock = chatView.slice(
+      chatView.indexOf('const handleModelChange = useCallback'),
+      chatView.indexOf('const activeChatTarget: ChatTarget'),
+    );
+    expect(handleModelBlock).not.toContain("updateSetting('default_model'");
+
+    // Guest @model/@agent turns preserve the thread's primary agent
+    expect(chatMulti).toContain('preservePrimaryAgent: Boolean(options.guestTurn)');
+    expect(continuityWrite).toContain('!options.preservePrimaryAgent');
+
+    // Model-Mind direct chats use lightweight continuity profile (no wasted observer/skills LLM calls)
+    expect(chatMulti).toContain('isModelMind ? "model_mind" : "classic"');
+    expect(continuityWrite).toContain('const isModelMindProfile = runtimeProfile === "model_mind"');
+
+    // Luca's global voice_model override never ghostwrites non-Luca companions or Model-Minds
+    expect(modelBackend).toContain('if (role === "voice" && norm !== "luca")');
+
+    // Hypomnema writer handles reasoning models, structured content blocks, and real user names
+    expect(hypomnemaWrite).toContain('payload.reasoning = { max_tokens: 256, exclude: true }');
+    expect(hypomnemaWrite).toContain('extractOpenRouterText(');
+    expect(hypomnemaWrite).not.toContain('riley said:');
+
+    // Consultations inject the Model-Mind's own Hypomnema & respect Mac memory privacy
+    expect(consult).toContain('inputs.hypomnemaBlock');
+    expect(consult).toContain('memory_location');
+    expect(groupReq).toContain('ownerUsesMacMemory');
+
+    // Auto-created Model-Minds default inner_life to false so background crons don't burn credits
+    expect(modelMindsBackend).toContain('inner_life: false');
+  });
 });

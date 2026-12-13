@@ -26,7 +26,7 @@ const WRITE_MODEL_PRIMARY = "anthropic/claude-sonnet-4.6";
 const WRITE_MODEL_OBSERVER = "anthropic/claude-haiku-4.5"; // observer notes are shorter, cheaper
 
 const GATE_TIMEOUT_MS = 8_000;
-const WRITE_TIMEOUT_MS = 25_000;
+const WRITE_TIMEOUT_MS = 45_000;
 const OPENROUTER_MAX_ATTEMPTS = 3;
 const OPENROUTER_RETRY_BASE_MS = 450;
 
@@ -192,6 +192,32 @@ function extractJson(text: string): unknown {
   return null;
 }
 
+function extractOpenRouterText(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw)) {
+    return raw
+      .map((block) => {
+        if (typeof block === "string") return block;
+        if (!block || typeof block !== "object") return "";
+        const b = block as Record<string, unknown>;
+        const type = typeof b.type === "string" ? b.type : "";
+        if (type && type !== "text" && type !== "output_text") return "";
+        if (typeof b.text === "string") return b.text;
+        if (typeof b.content === "string") return b.content;
+        return "";
+      })
+      .filter(Boolean)
+      .join("\n")
+      .trim();
+  }
+  if (raw && typeof raw === "object") {
+    const b = raw as Record<string, unknown>;
+    if (typeof b.text === "string") return b.text;
+    if (typeof b.content === "string") return b.content;
+  }
+  return "";
+}
+
 async function callOpenRouter(opts: {
   apiKey: string;
   model: string;
@@ -200,6 +226,7 @@ async function callOpenRouter(opts: {
   timeoutMs: number;
   maxTokens: number;
   temperature?: number;
+  capReasoningTokens?: boolean;
 }): Promise<{ text: string; tokens: number | null }> {
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= OPENROUTER_MAX_ATTEMPTS; attempt++) {
@@ -224,10 +251,23 @@ async function callOpenRouterOnce(opts: {
   timeoutMs: number;
   maxTokens: number;
   temperature?: number;
+  capReasoningTokens?: boolean;
 }): Promise<{ text: string; tokens: number | null }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs);
   try {
+    const payload: Record<string, unknown> = {
+      model: opts.model,
+      messages: [
+        { role: "system", content: opts.systemPrompt },
+        { role: "user", content: opts.userContent },
+      ],
+      temperature: opts.temperature ?? 0.5,
+      max_tokens: opts.maxTokens,
+    };
+    if (opts.capReasoningTokens) {
+      payload.reasoning = { max_tokens: 256, exclude: true };
+    }
     const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -236,15 +276,7 @@ async function callOpenRouterOnce(opts: {
         "HTTP-Referer": "https://polyphonic.chat",
         "X-Title": "Polyphonic Hypomnema",
       },
-      body: JSON.stringify({
-        model: opts.model,
-        messages: [
-          { role: "system", content: opts.systemPrompt },
-          { role: "user", content: opts.userContent },
-        ],
-        temperature: opts.temperature ?? 0.5,
-        max_tokens: opts.maxTokens,
-      }),
+      body: JSON.stringify(payload),
       signal: ctrl.signal,
     });
     if (!resp.ok) {
@@ -252,8 +284,8 @@ async function callOpenRouterOnce(opts: {
       throw new OpenRouterHttpError(resp.status, txt);
     }
     const data = await resp.json();
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== "string") throw new Error("Empty model response");
+    const text = extractOpenRouterText(data?.choices?.[0]?.message?.content);
+    if (!text) throw new Error("Empty model response");
     const tokens = typeof data?.usage?.total_tokens === "number" ? data.usage.total_tokens : null;
     return { text, tokens };
   } finally {
@@ -271,20 +303,21 @@ function recoveryTags(input: WriteInput): string[] {
   return [...tags].slice(0, 8);
 }
 
-function buildRecoveryContent(input: WriteInput): string {
+function buildRecoveryContent(input: WriteInput, userName = "the user"): string {
+  const speaker = (userName || "the user").trim() || "the user";
   const user = compactOneLine(input.userMessage, 700);
   const agent = compactOneLine(input.agentResponse, 520);
   if (input.density === "observer") {
     return [
       "i'm keeping this as peripheral witness because the exact words matter.",
-      `riley said: "${user}"`,
+      `${speaker} said: "${user}"`,
       agent ? `the primary response carried: "${agent}"` : "",
       "i should keep the concrete phrase and the feeling underneath it, not smooth it into a vague memory.",
     ].filter(Boolean).join(" ");
   }
   return [
     "i'm keeping this turn close because the exact words matter.",
-    `riley said: "${user}"`,
+    `${speaker} said: "${user}"`,
     agent ? `i answered: "${agent}"` : "",
     "i should carry the concrete phrase and the feeling underneath it, not smooth it into a vague memory.",
   ].filter(Boolean).join(" ");
@@ -317,8 +350,9 @@ async function writeRecoveryHypomnemaEntry(
   apiKey: string,
   input: WriteInput,
   originalError: unknown,
+  userName = "the user",
 ): Promise<WriteResult> {
-  const content = buildRecoveryContent(input);
+  const content = buildRecoveryContent(input, userName);
   const domain = "meta";
   const insertRow = {
     user_id: input.userId,
@@ -585,7 +619,7 @@ export async function writeHypomnemaEntry(
   const voiceModel = explicitAuthorModel
     || await resolveRoleModel(supabase, input.userId, input.agentId, "voice").catch(() => "");
   const model = voiceModel || (input.density === "observer" ? WRITE_MODEL_OBSERVER : WRITE_MODEL_PRIMARY);
-  const maxTokens = input.density === "observer" ? 400 : 800;
+  const maxTokens = input.density === "observer" ? 700 : 1200;
 
   let text = "";
   try {
@@ -597,10 +631,11 @@ export async function writeHypomnemaEntry(
       timeoutMs: WRITE_TIMEOUT_MS,
       maxTokens,
       temperature: 0.65,
+      capReasoningTokens: true,
     });
     text = result.text;
   } catch (err) {
-    const recovery = await writeRecoveryHypomnemaEntry(supabase, apiKey, input, err);
+    const recovery = await writeRecoveryHypomnemaEntry(supabase, apiKey, input, err, userName);
     if (recovery.status !== "error") return recovery;
     return {
       status: "error",

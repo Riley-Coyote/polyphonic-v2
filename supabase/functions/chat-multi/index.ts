@@ -1054,7 +1054,9 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
     const legacyCallerModel = normalizeModelId(
       classicRuntime
         ? selectedClassicModel
-        : settings?.default_model || agentModel || DEFAULT_ENSEMBLE[0],
+        : agentIsSystemLuca
+          ? settings?.default_model || agentModel || DEFAULT_ENSEMBLE[0]
+          : agentModel || settings?.default_model || DEFAULT_ENSEMBLE[0],
     ) || DEFAULT_ENSEMBLE[0];
     const consultFromActor = classicRuntime
       ? makeModelParticipantId(selectedClassicModel)
@@ -1212,7 +1214,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             clientTurnId,
             requestSignal: req.signal,
             enableContinuityWrites: backend.allowMemoryWrites && quietMemoryEnabled,
-            runtimeProfile: classicRuntime && !isModelMind ? "classic" : "agent",
+            runtimeProfile: classicRuntime ? (isModelMind ? "model_mind" : "classic") : "agent",
             targetLabel: classicRuntime ? (modelMindRow?.name || getModelLabel(singleModel)) : agentName,
             guestTurn: turnOverride,
             memoryAgentIds: classicMemoryAgentIds,
@@ -2649,7 +2651,7 @@ async function singleModelStream(
       reasoningParams?: Record<string, unknown>;
       maxTokens?: number;
       guardForgeToolLeaks?: boolean;
-      runtimeProfile?: "classic" | "agent";
+      runtimeProfile?: "classic" | "model_mind" | "agent";
       targetLabel?: string;
       guestTurn?: boolean;
       memoryAgentIds?: string[];
@@ -2978,9 +2980,10 @@ async function singleModelStream(
               runtimeProfile: options.runtimeProfile,
               memoryAgentIds: options.memoryAgentIds,
               authorModel: usedModel || options.authorModel || model,
+              preservePrimaryAgent: Boolean(options.guestTurn),
               pendingRevisions: pendingRevisions || [],
               recentTurns: messages || [],
-              observers: options.runtimeProfile === "classic" ? [] : singleObservers,
+              observers: options.runtimeProfile === "classic" || options.runtimeProfile === "model_mind" ? [] : singleObservers,
               traceId: continuityTraceId,
             });
           }
