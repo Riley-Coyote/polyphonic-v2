@@ -18,6 +18,28 @@ import {
 export type ParamStyle = ModelParameterStyle;
 export type ReasoningEffort = ModelReasoningEffort;
 
+/** Normalize legacy model IDs before routing, reasoning lookup, or memory scoping. */
+export function normalizeModelId(model: string | null | undefined): string | null {
+  if (!model) return null;
+
+  const normalized = model.trim();
+  const aliases: Record<string, string> = {
+    'anthropic/claude-sonnet-4-20250514': 'anthropic/claude-sonnet-4',
+    'anthropic/claude-haiku-4-5': 'anthropic/claude-haiku-4.5',
+    'anthropic/claude-haiku-4-5-20251001': 'anthropic/claude-haiku-4.5',
+    'anthropic/claude-opus-4-8': 'anthropic/claude-opus-4.8',
+    'anthropic/claude-4.8-opus-20260528': 'anthropic/claude-opus-4.8',
+    'anthropic/claude-opus-4-7': 'anthropic/claude-opus-4.7',
+    'anthropic/claude-4.7-opus-20260416': 'anthropic/claude-opus-4.7',
+    'anthropic/claude-opus-4-5': 'anthropic/claude-opus-4.5',
+    'anthropic/claude-4.5-opus-20251124': 'anthropic/claude-opus-4.5',
+    'anthropic/claude-opus-4-1': 'anthropic/claude-opus-4.1',
+    'anthropic/claude-4.1-opus-20250805': 'anthropic/claude-opus-4.1',
+  };
+
+  return aliases[normalized] || normalized;
+}
+
 interface ModelMeta {
   reasoning: true;
   paramStyle: ParamStyle;
