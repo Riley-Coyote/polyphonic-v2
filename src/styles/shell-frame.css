@@ -403,12 +403,54 @@
   flex-direction: column;
   align-items: center;
   width: var(--luca-frame-places);
-  padding: 7px 0 12px;
-  gap: 14px;
+  padding: 6px 0 12px;
+  gap: 12px;
   z-index: 3;
   isolation: isolate;
   user-select: none;
   -webkit-user-select: none;
+}
+
+:root[data-luca-shell] .luca-places-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
+}
+
+:root[data-luca-shell] .luca-place-brand {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .luca-place-brand:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus, var(--mn-ink)));
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-luca-shell] .luca-place-brand:hover {
+    background: var(--luca-frame-plate);
+    transform: scale(1.04);
+  }
+}
+
+:root[data-luca-shell] .luca-place-brand:active {
+  transform: scale(0.96);
 }
 
 :root[data-luca-shell] .luca-places-group {
@@ -1809,6 +1851,7 @@
   :root[data-luca-shell] .luca-lip-history,
   :root[data-luca-shell] .luca-lip-brand,
   :root[data-luca-shell] .luca-lip-brand__word,
+  :root[data-luca-shell] .luca-place-brand,
   :root[data-luca-shell] .luca-rail-chevron svg,
   :root[data-luca-shell] .luca-rail-chev,
   :root[data-luca-shell] .luca-rail-row,

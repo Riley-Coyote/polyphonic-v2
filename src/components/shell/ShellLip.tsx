@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import PolyphonicMark from '@/components/PolyphonicMark';
 import { useSidebarStore } from '@/stores/sidebarStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
 import { useThreadStore } from '@/stores/threadStore';
@@ -82,7 +81,6 @@ export function ShellLip() {
   const setSplitFocused = useShellStore((s) => s.setSplitFocused);
 
   const threads = useThreadStore((s) => s.threads);
-  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const rooms = useGroupRoomStore((s) => s.rooms);
 
   const memoryTab = useViewTabStore((s) => s.memoryTab);
@@ -288,25 +286,6 @@ export function ShellLip() {
       style={{ ['--card-left' as string]: `${cardLeft}px` }}
       aria-label="Workspace navigation bar"
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            className="luca-lip-brand"
-            aria-label="Polyphonic — New chat"
-            onClick={() => {
-              setCurrentThread(null);
-              navigate('/chat');
-            }}
-            data-testid="shell-lip-brand"
-          >
-            <PolyphonicMark size={20} />
-            <span className="luca-lip-brand__word">Polyphonic</span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">New chat</TooltipContent>
-      </Tooltip>
-
       <Tooltip>
         <TooltipTrigger asChild>
           <button
