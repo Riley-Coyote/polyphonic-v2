@@ -257,7 +257,95 @@ function refresh(): void {
   wake();
 }
 
+function scanHost(host: HTMLElement): void {
+  const scope = scopeOf(host);
+  let foundAny = false;
+  let index = 0;
+  for (const el of host.querySelectorAll<HTMLElement>(GESTURE)) {
+    foundAny = true;
+    const key = inkGestureKey(
+      scope,
+      index++,
+      el.textContent ?? "",
+      el.dataset.expressionMotion ?? "",
+      el.dataset.expressionPressure ?? "",
+    );
+    if (gestures.get(el) === key) continue;
+    gestures.set(el, key);
+    if (still() || forced()) played.mark(key);
+    el.dataset.inkGesture = played.has(key) ? "done" : "pending";
+    intersections?.observe(el);
+  }
+  index = 0;
+  for (const el of host.querySelectorAll<HTMLElement>(FIELD)) {
+    foundAny = true;
+    const fieldScope = `${scope}:${index++}`;
+    const stops = (el.dataset.inkField ?? "")
+      .split("~")
+      .map(parseExpressionColor);
+    if (!stops.length || stops.length > 6 || stops.some((s) => !s)) continue;
+    const seed = Number(el.dataset.inkFieldSeed);
+    if (!Number.isFinite(seed) || seed < 0 || seed >= 1) continue;
+    const key = `${fieldScope}:${el.dataset.inkFieldSeed}:${el.dataset.inkField}:${el.textContent?.length}`;
+    const born = births.get(key) ?? Date.now();
+    births.set(key, born);
+    if (births.size > 1000) {
+      const first = births.keys().next().value;
+      if (first !== undefined) births.delete(first);
+    }
+    const known = fields.get(el);
+    if (known) {
+      known.dirty = true;
+      known.key = key;
+      known.seed = seed;
+      known.stops = stops as RGB[];
+      known.born = born;
+      continue;
+    }
+    fields.set(el, {
+      element: el,
+      key,
+      born,
+      seed,
+      stops: stops as RGB[],
+      parts: [],
+      ground: [0, 0, 0],
+      hush: false,
+      wet: false,
+      box: emptyRect(),
+      dirty: true,
+      due: 0,
+      eligible: false,
+    });
+    intersections?.observe(el);
+  }
+  if (foundAny) wake();
+}
+
+function pruneHost(host: HTMLElement): void {
+  if (gestures.size === 0 && fields.size === 0) return;
+  for (const el of gestures.keys()) {
+    if (!host.contains(el)) continue;
+    gestures.delete(el);
+    if (!fields.has(el)) {
+      sleeping.delete(el);
+      intersections?.unobserve(el);
+    }
+  }
+  for (const [el, field] of fields) {
+    if (!host.contains(el)) continue;
+    plain(field);
+    fields.delete(el);
+    if (!gestures.has(el)) {
+      sleeping.delete(el);
+      intersections?.unobserve(el);
+    }
+  }
+  if (fields.size === 0 && gestures.size === 0) stop();
+}
+
 function invalidate(): void {
+  if (fields.size === 0 && gestures.size === 0) return;
   for (const field of fields.values()) {
     field.dirty = true;
     field.due = 0;
@@ -534,6 +622,7 @@ function listen(): void {
         })
       : undefined;
   mutations = new MutationObserver((records) => {
+    const hasActiveInk = fields.size > 0 || gestures.size > 0;
     const relevant = records.some((record) => {
       if (
         record.attributeName === "style" &&
@@ -548,15 +637,25 @@ function listen(): void {
         (record.target as HTMLElement).hasAttribute("data-md-stream-word")
       )
         return false;
-      return [...hosts.keys()].some(
-        (host) => host.contains(record.target) || record.target.contains(host),
-      );
+      for (const host of hosts.keys()) {
+        if (host.contains(record.target)) return true;
+        if (
+          record.target.contains(host) &&
+          (hasActiveInk ||
+            record.attributeName === "data-ink-answered" ||
+            record.attributeName === "data-md-stream-effect" ||
+            record.attributeName === "hidden")
+        ) {
+          return true;
+        }
+      }
+      return false;
     });
     if (relevant) {
       refresh();
       // A theme switch must not wait for the slower resting tick to regain
       // reading contrast. Ordinary hover/stream changes retain their cadence.
-      if (records.some((record) => record.target === document.documentElement))
+      if (fields.size > 0 && records.some((record) => record.target === document.documentElement))
         appearance();
     }
   });
@@ -590,16 +689,19 @@ export function attachLivingInk(
   )
     return undefined;
   if (!hosts.size) listen();
-  hosts.set(host, (hosts.get(host) ?? 0) + 1);
-  refresh();
+  const prevCount = hosts.get(host) ?? 0;
+  hosts.set(host, prevCount + 1);
+  if (prevCount === 0) scanHost(host);
   let attached = true;
   return () => {
     if (!attached) return;
     attached = false;
     const remaining = (hosts.get(host) ?? 1) - 1;
     if (remaining) hosts.set(host, remaining);
-    else hosts.delete(host);
-    refresh();
+    else {
+      hosts.delete(host);
+      pruneHost(host);
+    }
     if (hosts.size) return;
     stop();
     mutations?.disconnect();

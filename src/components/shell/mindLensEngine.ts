@@ -88,17 +88,67 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+function createGlowSprite(
+  innerColor: string,
+  midColor: string,
+  outerColor: string,
+  size = 24,
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const half = size / 2;
+  const g = ctx.createRadialGradient(half, half, 0, half, half, half);
+  g.addColorStop(0, innerColor);
+  g.addColorStop(0.45, midColor);
+  g.addColorStop(1, outerColor);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return c;
+}
+
+const DARK_GRAIN_FILLS: string[] = Array.from({ length: 16 }, (_, idx) => {
+  const mixW = idx / 15;
+  const rr = Math.round(138 + (252 - 138) * mixW);
+  const gg = Math.round(158 + (254 - 158) * mixW);
+  const bb = Math.round(202 + (255 - 202) * mixW);
+  return `rgb(${rr},${gg},${bb})`;
+});
+
+const GOLD_GRAIN_FILLS: string[] = Array.from({ length: 8 }, (_, idx) => {
+  const w = idx / 7;
+  const rr = Math.round(235 + 20 * w);
+  const gg = Math.round(215 + 32 * w);
+  const bb = Math.round(168 + 62 * w);
+  return `rgb(${rr},${gg},${bb})`;
+});
+
+const LIGHT_GRAIN_FILLS: string[] = Array.from({ length: 12 }, (_, idx) => {
+  const warm = idx / 11;
+  const rr = Math.round(40 - 24 * warm);
+  const gg = Math.round(48 + 38 * warm);
+  const bb = Math.round(74 + 148 * warm);
+  return `rgb(${rr},${gg},${bb})`;
+});
+
 /**
- * Pure maturation curve: a brand-new companion starts airy and delicate (~110
- * grains), deepening smoothly into a rich luminous chamber (~400 grains) as
- * their mind matures into hundreds and thousands of memories.
+ * Pure maturation curve: a brand-new companion starts airy and delicate (~100
+ * grains), deepening smoothly into a rich luminous chamber (~340 desktop /
+ * ~220 mobile grains) as their mind matures into hundreds and thousands of
+ * memories.
  */
 export function computeLensGrainCount(memoryCount: number): number {
   const safe = Math.max(0, Number.isFinite(memoryCount) ? memoryCount : 0);
-  if (safe <= 0) return 110;
-  // Logarithmic maturation curve: 10 -> ~165, 100 -> ~240, 500 -> ~310, 3000+ -> ~395
+  const narrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+  const minCount = narrow ? 90 : 110;
+  const maxSpan = narrow ? 130 : 230;
+  if (safe <= 0) return minCount;
+  // Logarithmic maturation curve: 10 -> ~150, 100 -> ~215, 500 -> ~275, 3000+ -> ~340
   const t = Math.min(1, Math.log10(1 + safe) / Math.log10(3500));
-  return Math.round(115 + t * 285);
+  return Math.round(minCount + t * maxSpan);
 }
 
 function buildLensChamber(agentId: string, memoryCount: number): LensGrain[] {
@@ -235,10 +285,24 @@ export class MindLensRenderer {
 
   private rafId = 0;
   private lastMs = 0;
+  private lastPaintMs = 0;
   private startMs = performance.now();
   private nextAmbientMs = performance.now() + 2600;
   private nextThinkMs = performance.now() + 450;
   private stopped = false;
+  private visible = true;
+  private cachedCss = 50;
+  private cachedDpr = 2;
+  private ro: ResizeObserver | null = null;
+  private io: IntersectionObserver | null = null;
+  private bgCache: HTMLCanvasElement | null = null;
+  private bgCacheKey = '';
+  private overlayCache: HTMLCanvasElement | null = null;
+  private overlayCacheKey = '';
+  private glowBlueDark: HTMLCanvasElement | null = null;
+  private glowGoldDark: HTMLCanvasElement | null = null;
+  private glowBlueLight: HTMLCanvasElement | null = null;
+  private glowGoldLight: HTMLCanvasElement | null = null;
 
   constructor(canvas: HTMLCanvasElement, options: MindLensOptions) {
     this.canvas = canvas;
@@ -254,9 +318,55 @@ export class MindLensRenderer {
     this.profileKey = `${options.profile.agentId}:${computeLensGrainCount(options.profile.memoryCount)}`;
     this.grains = buildLensChamber(options.profile.agentId, options.profile.memoryCount);
 
+    this.glowBlueDark = createGlowSprite(
+      'rgba(195, 224, 255, 0.92)',
+      'rgba(110, 168, 255, 0.44)',
+      'rgba(70, 120, 255, 0)',
+    );
+    this.glowGoldDark = createGlowSprite(
+      'rgba(255, 240, 200, 0.94)',
+      'rgba(255, 198, 112, 0.48)',
+      'rgba(255, 180, 90, 0)',
+    );
+    this.glowBlueLight = createGlowSprite(
+      'rgba(22, 84, 218, 0.85)',
+      'rgba(22, 84, 218, 0.32)',
+      'rgba(22, 84, 218, 0)',
+    );
+    this.glowGoldLight = createGlowSprite(
+      'rgba(198, 126, 24, 0.85)',
+      'rgba(198, 126, 24, 0.32)',
+      'rgba(198, 126, 24, 0)',
+    );
+
+    this.syncDimensions();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => {
+        if (this.stopped) return;
+        this.syncDimensions();
+        if (this.reducedMotion) this.drawFrame(performance.now());
+      });
+      this.ro.observe(canvas);
+    }
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.io = new IntersectionObserver(
+        (entries) => {
+          if (this.stopped) return;
+          const nextVis = entries[0]?.isIntersecting ?? true;
+          this.visible = nextVis;
+          if (nextVis && !this.rafId && !document.hidden) {
+            this.lastMs = performance.now();
+            this.rafId = requestAnimationFrame(this.loop);
+          }
+        },
+        { rootMargin: '80px' },
+      );
+      this.io.observe(canvas);
+    }
+
     this.lastMs = performance.now();
-    this.drawFrame();
-    this.loop();
+    this.drawFrame(this.lastMs);
+    this.rafId = requestAnimationFrame(this.loop);
   }
 
   setProfile(profile: MindLensProfile): void {
@@ -532,6 +642,12 @@ export class MindLensRenderer {
     this.stopped = true;
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = 0;
+    this.ro?.disconnect();
+    this.ro = null;
+    this.io?.disconnect();
+    this.io = null;
+    this.bgCache = null;
+    this.overlayCache = null;
   }
 
   private projectPoint(
@@ -559,31 +675,137 @@ export class MindLensRenderer {
     };
   }
 
-  private resizeIfNeeded(): { css: number; dpr: number } {
-    const dpr = Math.max(2.5, Math.min(3.5, window.devicePixelRatio || 2));
-    const css = Math.max(36, this.canvas.clientWidth || 50);
-    const backing = Math.round(css * dpr);
+  private syncDimensions(): void {
+    const narrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const rawDpr = (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 1;
+    this.cachedDpr = narrow ? Math.min(2, Math.max(1.5, rawDpr)) : Math.min(2.5, Math.max(2, rawDpr));
+    this.cachedCss = Math.max(36, this.canvas.clientWidth || 50);
+    const backing = Math.round(this.cachedCss * this.cachedDpr);
     if (this.canvas.width !== backing || this.canvas.height !== backing) {
       this.canvas.width = backing;
       this.canvas.height = backing;
     }
-    return { css, dpr };
   }
 
-  private loop = (): void => {
-    if (this.stopped) return;
+  private ensureStaticLayers(css: number, dpr: number, dark: boolean): void {
+    const backing = Math.round(css * dpr);
+    const half = css / 2;
+    const R = half - 1.0;
+    const key = `${backing}:${dark ? 'd' : 'l'}`;
+
+    if (this.bgCacheKey !== key && typeof document !== 'undefined') {
+      const c = this.bgCache ?? document.createElement('canvas');
+      c.width = backing;
+      c.height = backing;
+      const g = c.getContext('2d');
+      if (g) {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, css, css);
+        g.beginPath();
+        g.arc(half, half, R, 0, Math.PI * 2);
+        g.clip();
+        if (dark) {
+          const bg = g.createRadialGradient(half * 0.86, half * 0.72, R * 0.08, half, half, R);
+          bg.addColorStop(0, '#10131a');
+          bg.addColorStop(0.56, '#07080b');
+          bg.addColorStop(1, '#020304');
+          g.fillStyle = bg;
+        } else {
+          const bg = g.createRadialGradient(half * 0.82, half * 0.68, R * 0.08, half, half, R);
+          bg.addColorStop(0, '#ffffff');
+          bg.addColorStop(0.62, '#f2f4f8');
+          bg.addColorStop(1, '#e5e9f2');
+          g.fillStyle = bg;
+        }
+        g.fillRect(0, 0, css, css);
+        this.bgCache = c;
+        this.bgCacheKey = key;
+      }
+    }
+
+    if (this.overlayCacheKey !== key && typeof document !== 'undefined') {
+      const c = this.overlayCache ?? document.createElement('canvas');
+      c.width = backing;
+      c.height = backing;
+      const g = c.getContext('2d');
+      if (g) {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, css, css);
+        // Watch-crystal depth meniscus + whisper-fine top glass sheen
+        g.save();
+        g.beginPath();
+        g.arc(half, half, R, 0, Math.PI * 2);
+        g.clip();
+        const sheen = g.createRadialGradient(
+          half * 0.72,
+          half * 0.42,
+          R * 0.05,
+          half * 0.78,
+          half * 0.56,
+          R * 0.92,
+        );
+        if (dark) {
+          sheen.addColorStop(0, 'rgba(255, 255, 255, 0.095)');
+          sheen.addColorStop(0.35, 'rgba(255, 255, 255, 0.02)');
+          sheen.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
+        } else {
+          sheen.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+          sheen.addColorStop(0.4, 'rgba(255, 255, 255, 0.06)');
+          sheen.addColorStop(1, 'rgba(18, 28, 48, 0.07)');
+        }
+        g.fillStyle = sheen;
+        g.fillRect(0, 0, css, css);
+        g.restore();
+
+        // Precision watchmaker specular rim stroke
+        g.beginPath();
+        g.arc(half, half, R, 0, Math.PI * 2);
+        const rimGrad = g.createLinearGradient(0, half - R, 0, half + R);
+        if (dark) {
+          rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+          rimGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.08)');
+          rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.045)');
+        } else {
+          rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+          rimGrad.addColorStop(0.45, 'rgba(20, 26, 40, 0.15)');
+          rimGrad.addColorStop(1, 'rgba(20, 26, 40, 0.22)');
+        }
+        g.lineWidth = 0.9;
+        g.strokeStyle = rimGrad;
+        g.stroke();
+
+        this.overlayCache = c;
+        this.overlayCacheKey = key;
+      }
+    }
+  }
+
+  private loop = (now = performance.now()): void => {
+    this.rafId = 0;
+    if (this.stopped || !this.visible) return;
     this.rafId = requestAnimationFrame(this.loop);
     if (document.hidden) return;
     if (this.reducedMotion && this.arcs.length === 0 && this.rimFlashes.length === 0) return;
-    this.drawFrame();
+
+    // Full 60fps when firing, thinking, or hovered; calm 24fps at quiet rest so
+    // scrolling, taps, and transitions keep full CPU/GPU headroom.
+    const active =
+      this.working
+      || this.hover > 0.02
+      || this.targetHover > 0.02
+      || this.arcs.length > 0
+      || this.rimFlashes.length > 0;
+    const minInterval = active ? 16 : 40;
+    if (now - this.lastPaintMs < minInterval) return;
+    this.lastPaintMs = now;
+    this.drawFrame(now);
   };
 
-  private drawFrame(): void {
+  private drawFrame(now = performance.now()): void {
     const ctx = this.ctx;
     if (!ctx) return;
 
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastMs) / 1000));
+    const dt = Math.min(0.06, Math.max(0.001, (now - this.lastMs) / 1000));
     this.lastMs = now;
     const elapsedSec = (now - this.startMs) / 1000;
 
@@ -613,12 +835,18 @@ export class MindLensRenderer {
     const decayAfterglow = Math.exp(-dt / 85);
     for (let i = 0; i < this.grains.length; i++) {
       const g = this.grains[i];
-      g.fire *= decayFire;
-      g.goldFire *= decayGold;
-      g.afterglow *= decayAfterglow;
-      if (g.fire < 0.004) g.fire = 0;
-      if (g.goldFire < 0.004) g.goldFire = 0;
-      if (g.afterglow < 0.004) g.afterglow = 0;
+      if (g.fire > 0) {
+        g.fire *= decayFire;
+        if (g.fire < 0.004) g.fire = 0;
+      }
+      if (g.goldFire > 0) {
+        g.goldFire *= decayGold;
+        if (g.goldFire < 0.004) g.goldFire = 0;
+      }
+      if (g.afterglow > 0) {
+        g.afterglow *= decayAfterglow;
+        if (g.afterglow < 0.004) g.afterglow = 0;
+      }
     }
 
     // Propagate arc hits & prune expired arcs
@@ -652,35 +880,26 @@ export class MindLensRenderer {
       }
     }
 
-    const { css, dpr } = this.resizeIfNeeded();
+    const css = this.cachedCss;
+    const dpr = this.cachedDpr;
     const dark = this.dark;
     const half = css / 2;
     const R = half - 1.0;
+
+    this.ensureStaticLayers(css, dpr, dark);
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, css, css);
 
-    // 1. Crisp circular optical glass chamber (Obsidian in Dark, Alabaster-Quartz in Light)
+    // 1. Cached crisp circular optical glass chamber (0 gradient allocations)
     ctx.save();
     ctx.beginPath();
     ctx.arc(half, half, R, 0, Math.PI * 2);
     ctx.clip();
 
-    if (dark) {
-      const bg = ctx.createRadialGradient(half * 0.86, half * 0.72, R * 0.08, half, half, R);
-      bg.addColorStop(0, '#10131a');
-      bg.addColorStop(0.56, '#07080b');
-      bg.addColorStop(1, '#020304');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, css, css);
-    } else {
-      const bg = ctx.createRadialGradient(half * 0.82, half * 0.68, R * 0.08, half, half, R);
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(0.62, '#f2f4f8');
-      bg.addColorStop(1, '#e5e9f2');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, css, css);
+    if (this.bgCache) {
+      ctx.drawImage(this.bgCache, 0, 0, css, css);
     }
 
     const effYaw = this.yaw + this.yawOffset;
@@ -739,7 +958,6 @@ export class MindLensRenderer {
         );
         const drawCount = Math.max(2, Math.ceil(strike * projPts.length));
 
-        // Delicate outer optical bloom
         ctx.beginPath();
         ctx.moveTo(projPts[0].sx, projPts[0].sy);
         for (let k = 1; k < drawCount; k++) ctx.lineTo(projPts[k].sx, projPts[k].sy);
@@ -755,7 +973,6 @@ export class MindLensRenderer {
         }
         ctx.stroke();
 
-        // Razor-fine incandescent core filament
         ctx.beginPath();
         ctx.moveTo(projPts[0].sx, projPts[0].sy);
         for (let k = 1; k < drawCount; k++) ctx.lineTo(projPts[k].sx, projPts[k].sy);
@@ -774,11 +991,13 @@ export class MindLensRenderer {
       ctx.restore();
     }
 
-    // 4. All 3D suspended crystalline sand grains (maturation-scaled, microscope-racked on hover)
+    // 4. All 3D suspended crystalline sand grains (zero per-grain gradient or string allocations)
     ctx.save();
     ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
     const dofSharpness = 0.78 + this.hover * 0.35;
     const sizeScale = css / 52;
+    const blueSprite = dark ? this.glowBlueDark : this.glowBlueLight;
+    const goldSprite = dark ? this.glowGoldDark : this.glowGoldLight;
 
     for (let i = 0; i < this.grains.length; i++) {
       const g = this.grains[i];
@@ -786,133 +1005,82 @@ export class MindLensRenderer {
       const py = g.y + Math.cos(g.x * 2.8 - t * 0.85 + g.phase) * driftAmp;
       const pz = g.z + Math.sin(g.x * 2.4 + g.y * 2.1 + t * 0.7) * driftAmp;
 
-      const p = this.projectPoint(px, py, pz, cy, sy, cp, sp, half, scale);
-      const depth = Math.max(0, Math.min(1, (p.z + 0.9) / 1.8));
-      const dof = Math.max(0.22, 1 - Math.abs(p.z - 0.12) * dofSharpness);
-      const glint =
-        Math.pow(
-          Math.max(0, Math.sin(g.seed + effYaw * 4.2 + elapsedSec * (0.62 * speedMul))),
-          14,
-        ) *
-        (0.45 + 0.55 * dof) *
-        (1 + this.hover * 0.38);
+      const x1 = px * cy + pz * sy;
+      const z1 = -px * sy + pz * cy;
+      const y2 = py * cp - z1 * sp;
+      const z2 = py * sp + z1 * cp;
+      const persp = 3.1 / Math.max(0.9, 3.1 - z2);
+      const sx = half + x1 * persp * scale;
+      const sy2 = half - y2 * persp * scale;
 
-      const peakFire = Math.max(g.fire, g.goldFire);
-      const baseR = 0.52 * sizeScale * g.radius * (0.78 + 0.34 * p.persp);
+      const depth = Math.max(0, Math.min(1, (z2 + 0.9) / 1.8));
+      const dof = Math.max(0.22, 1 - Math.abs(z2 - 0.12) * dofSharpness);
+      const sinGlint = Math.sin(g.seed + effYaw * 4.2 + elapsedSec * (0.62 * speedMul));
+      let glint = 0;
+      if (sinGlint > 0.72) {
+        const s2 = sinGlint * sinGlint;
+        const s4 = s2 * s2;
+        const s8 = s4 * s4;
+        glint = (s8 * s4 * s2) * (0.45 + 0.55 * dof) * (1 + this.hover * 0.38);
+      }
+
+      const peakFire = g.fire > g.goldFire ? g.fire : g.goldFire;
+      const baseR = 0.52 * sizeScale * g.radius * (0.78 + 0.34 * persp);
       const r = baseR + peakFire * (0.9 * sizeScale) + glint * (0.34 * sizeScale) + g.afterglow * (0.16 * sizeScale);
-
       const restA =
         (0.18 + 0.52 * depth) * (0.58 + 0.42 * dof) * (1 + this.hover * 0.18) + g.afterglow * 0.24;
       const alpha = Math.min(1, restA + glint * 0.65 + peakFire * 0.96);
 
       if (dark) {
-        if (peakFire > 0.12 || glint > 0.36 || g.afterglow > 0.25) {
+        if ((peakFire > 0.12 || glint > 0.36 || g.afterglow > 0.25) && blueSprite && goldSprite) {
           const haloR = r * 3.15;
-          const hg = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, haloR);
-          if (g.goldFire > g.fire) {
-            const ha = Math.min(0.8, g.goldFire * 0.64);
-            hg.addColorStop(0, `rgba(255, 240, 200, ${ha.toFixed(3)})`);
-            hg.addColorStop(0.45, `rgba(255, 198, 112, ${(ha * 0.48).toFixed(3)})`);
-            hg.addColorStop(1, 'rgba(255, 180, 90, 0)');
-          } else {
-            const ha = Math.min(0.76, g.fire * 0.54 + glint * 0.24 + g.afterglow * 0.14);
-            hg.addColorStop(0, `rgba(195, 224, 255, ${ha.toFixed(3)})`);
-            hg.addColorStop(0.45, `rgba(110, 168, 255, ${(ha * 0.44).toFixed(3)})`);
-            hg.addColorStop(1, 'rgba(70, 120, 255, 0)');
-          }
-          ctx.fillStyle = hg;
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, haloR, 0, Math.PI * 2);
-          ctx.fill();
+          const isGold = g.goldFire > g.fire;
+          ctx.globalAlpha = isGold
+            ? Math.min(0.8, g.goldFire * 0.64)
+            : Math.min(0.76, g.fire * 0.54 + glint * 0.24 + g.afterglow * 0.14);
+          ctx.drawImage(isGold ? goldSprite : blueSprite, sx - haloR, sy2 - haloR, haloR * 2, haloR * 2);
         }
 
+        ctx.globalAlpha = alpha;
         if (g.goldFire > g.fire) {
-          const w = Math.min(1, g.goldFire);
-          const rr = Math.round(235 + 20 * w);
-          const gg = Math.round(215 + 32 * w);
-          const bb = Math.round(168 + 62 * w);
-          ctx.fillStyle = `rgba(${rr},${gg},${bb},${alpha.toFixed(3)})`;
+          ctx.fillStyle = GOLD_GRAIN_FILLS[Math.min(7, Math.round(Math.min(1, g.goldFire) * 7))];
         } else {
           const mixW = Math.min(1, g.fire * 0.95 + glint * 0.86 + depth * 0.32 + g.afterglow * 0.25);
-          const rr = Math.round(138 + (252 - 138) * mixW);
-          const gg = Math.round(158 + (254 - 158) * mixW);
-          const bb = Math.round(202 + (255 - 202) * mixW);
-          ctx.fillStyle = `rgba(${rr},${gg},${bb},${alpha.toFixed(3)})`;
+          ctx.fillStyle = DARK_GRAIN_FILLS[Math.min(15, Math.round(mixW * 15))];
         }
       } else {
-        if (peakFire > 0.14) {
+        if (peakFire > 0.14 && blueSprite && goldSprite) {
           const haloR = r * 2.9;
-          const hg = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, haloR);
-          if (g.goldFire > g.fire) {
-            const ha = Math.min(0.46, g.goldFire * 0.4);
-            hg.addColorStop(0, `rgba(198, 126, 24, ${ha.toFixed(3)})`);
-            hg.addColorStop(1, 'rgba(198, 126, 24, 0)');
-          } else {
-            const ha = Math.min(0.42, g.fire * 0.36);
-            hg.addColorStop(0, `rgba(22, 84, 218, ${ha.toFixed(3)})`);
-            hg.addColorStop(1, 'rgba(22, 84, 218, 0)');
-          }
-          ctx.fillStyle = hg;
-          ctx.beginPath();
-          ctx.arc(p.sx, p.sy, haloR, 0, Math.PI * 2);
-          ctx.fill();
+          const isGold = g.goldFire > g.fire;
+          ctx.globalAlpha = isGold ? Math.min(0.46, g.goldFire * 0.4) : Math.min(0.42, g.fire * 0.36);
+          ctx.drawImage(isGold ? goldSprite : blueSprite, sx - haloR, sy2 - haloR, haloR * 2, haloR * 2);
         }
 
+        ctx.globalAlpha = Math.min(0.95, alpha * 0.9);
         if (g.goldFire > g.fire) {
-          ctx.fillStyle = `rgba(176, 102, 16, ${Math.min(0.96, alpha).toFixed(3)})`;
+          ctx.fillStyle = 'rgb(176,102,16)';
         } else {
           const warm = Math.min(1, g.fire + g.afterglow * 0.35);
-          const rr = Math.round(40 - 24 * warm);
-          const gg = Math.round(48 + 38 * warm);
-          const bb = Math.round(74 + 148 * warm);
-          ctx.fillStyle = `rgba(${rr},${gg},${bb},${Math.min(0.95, alpha * 0.9).toFixed(3)})`;
+          ctx.fillStyle = LIGHT_GRAIN_FILLS[Math.min(11, Math.round(warm * 11))];
         }
       }
 
-      ctx.beginPath();
-      ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
-      ctx.fill();
+      if (r <= 1.15) {
+        const d = r * 1.85;
+        ctx.fillRect(sx - r * 0.92, sy2 - r * 0.92, d, d);
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx, sy2, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
-
-    // 5. Watch-crystal depth meniscus + whisper-fine top glass sheen
-    const sheen = ctx.createRadialGradient(
-      half * 0.72,
-      half * 0.42,
-      R * 0.05,
-      half * 0.78,
-      half * 0.56,
-      R * 0.92,
-    );
-    if (dark) {
-      sheen.addColorStop(0, `rgba(255, 255, 255, ${(0.085 + this.hover * 0.035).toFixed(3)})`);
-      sheen.addColorStop(0.35, 'rgba(255, 255, 255, 0.02)');
-      sheen.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
-    } else {
-      sheen.addColorStop(0, `rgba(255, 255, 255, ${(0.7 + this.hover * 0.1).toFixed(3)})`);
-      sheen.addColorStop(0.4, 'rgba(255, 255, 255, 0.06)');
-      sheen.addColorStop(1, 'rgba(18, 28, 48, 0.07)');
-    }
-    ctx.fillStyle = sheen;
-    ctx.fillRect(0, 0, css, css);
     ctx.restore(); // end circular clip
 
-    // 6. Precision watchmaker specular rim stroke
-    ctx.beginPath();
-    ctx.arc(half, half, R, 0, Math.PI * 2);
-    const rimGrad = ctx.createLinearGradient(0, half - R, 0, half + R);
-    if (dark) {
-      rimGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.22 + this.hover * 0.1).toFixed(3)})`);
-      rimGrad.addColorStop(0.5, `rgba(255, 255, 255, ${(0.075 + this.hover * 0.04).toFixed(3)})`);
-      rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.045)');
-    } else {
-      rimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-      rimGrad.addColorStop(0.45, `rgba(20, 26, 40, ${(0.14 + this.hover * 0.06).toFixed(3)})`);
-      rimGrad.addColorStop(1, 'rgba(20, 26, 40, 0.22)');
+    // 5 & 6. Cached watch-crystal sheen + specular rim stroke (0 gradient allocations)
+    if (this.overlayCache) {
+      ctx.drawImage(this.overlayCache, 0, 0, css, css);
     }
-    ctx.lineWidth = 0.9;
-    ctx.strokeStyle = rimGrad;
-    ctx.stroke();
 
     // 7. Live Rim Refraction: curved glass edge catches directional flashes when lightning strikes nearby
     if (this.rimFlashes.length > 0) {
@@ -927,7 +1095,7 @@ export class MindLensRenderer {
         const alpha = env * fl.gain;
         if (alpha < 0.02) continue;
 
-        const span = 0.48; // ~27 deg localized refraction arc on each side
+        const span = 0.48;
         ctx.beginPath();
         ctx.arc(half, half, R, fl.angle - span, fl.angle + span);
         ctx.lineWidth = 1.65;
@@ -942,7 +1110,6 @@ export class MindLensRenderer {
         }
         ctx.stroke();
 
-        // Tighter bright prism crest right at the flash apex
         ctx.beginPath();
         ctx.arc(half, half, R, fl.angle - span * 0.42, fl.angle + span * 0.42);
         ctx.lineWidth = 0.9;

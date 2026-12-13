@@ -88,6 +88,27 @@ function stop(): void {
   lastFrameMs = 0;
 }
 
+function scanHost(host: HTMLElement): void {
+  let added = false;
+  for (const word of host.querySelectorAll<HTMLElement>(WET_WORD_SELECTOR)) {
+    if (word.closest(SUPPRESSED_SELECTOR) || words.has(word)) continue;
+    words.set(word, null);
+    intersections?.observe(word);
+    added = true;
+  }
+  if (added) wake();
+}
+
+function pruneHost(host: HTMLElement): void {
+  if (words.size === 0) return;
+  for (const word of words.keys()) {
+    if (!host.contains(word)) continue;
+    intersections?.unobserve(word);
+    words.delete(word);
+  }
+  if (words.size === 0) stop();
+}
+
 function refresh(): void {
   const next = new Set<HTMLElement>();
   for (const host of hosts.keys()) {
@@ -224,11 +245,13 @@ function wake(): void {
 }
 
 function recheck(): void {
+  if (words.size === 0) return;
   for (const word of words.keys()) words.set(word, null);
   wake();
 }
 
 function onAppearanceSettled(event: Event): void {
+  if (words.size === 0) return;
   const target = event.target as Node | null;
   if (
     target &&
@@ -286,9 +309,21 @@ function listen(): void {
           withoutLight((record.target as HTMLElement).getAttribute("style"))
       )
         return false;
-      return [...hosts.keys()].some(
-        (host) => host.contains(record.target) || record.target.contains(host),
-      );
+      for (const host of hosts.keys()) {
+        if (host.contains(record.target)) return true;
+        // Ancestor attribute changes only matter when wet words exist (or when
+        // suppressing/showing via hidden/data-md-stream-effect/data-ink-answered).
+        if (
+          record.target.contains(host) &&
+          (words.size > 0 ||
+            record.attributeName === "data-ink-answered" ||
+            record.attributeName === "data-md-stream-effect" ||
+            record.attributeName === "hidden")
+        ) {
+          return true;
+        }
+      }
+      return false;
     });
     if (relevant) {
       refresh();
@@ -312,7 +347,7 @@ function listen(): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
-  if (!light) return;
+  if (!light || words.size === 0) return;
   light.targetX = event.clientX;
   light.targetY = event.clientY;
   light.at = performance.now();
@@ -338,16 +373,19 @@ export function attachInkLight(
     light = { x, y, targetX: x, targetY: y, at: -Infinity };
   }
   if (hosts.size === 0) listen();
-  hosts.set(host, (hosts.get(host) ?? 0) + 1);
-  refresh();
+  const prevCount = hosts.get(host) ?? 0;
+  hosts.set(host, prevCount + 1);
+  if (prevCount === 0) scanHost(host);
   let attached = true;
   return () => {
     if (!attached) return;
     attached = false;
     const remaining = (hosts.get(host) ?? 1) - 1;
     if (remaining) hosts.set(host, remaining);
-    else hosts.delete(host);
-    refresh();
+    else {
+      hosts.delete(host);
+      pruneHost(host);
+    }
     if (hosts.size > 0) return;
     stop();
     mutations?.disconnect();

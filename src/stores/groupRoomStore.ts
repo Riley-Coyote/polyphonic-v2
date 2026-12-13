@@ -336,9 +336,13 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
       if (roomsError) throw roomsError;
       if (messagesError) throw messagesError;
 
-      const messagesByRoom: Record<string, GroupMessage[]> = {};
+      const groupedMessages: Record<string, GroupMessage[]> = {};
       for (const message of ((messages ?? []) as GroupMessage[])) {
-        messagesByRoom[message.room_id] = sortMessages([...(messagesByRoom[message.room_id] ?? []), message]);
+        (groupedMessages[message.room_id] ??= []).push(message);
+      }
+      const messagesByRoom: Record<string, GroupMessage[]> = {};
+      for (const [roomId, roomMsgs] of Object.entries(groupedMessages)) {
+        messagesByRoom[roomId] = sortMessages(roomMsgs);
       }
       const membersByRoom = { ...get().membersByRoom };
       for (const member of (memberships ?? []) as GroupRoomMember[]) {

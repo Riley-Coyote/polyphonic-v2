@@ -1729,7 +1729,7 @@
   border-radius: var(--luca-card-radius) !important;
   background-color: hsl(var(--mn-surface)) !important;
   background-image: var(--mn-card-finish, none);
-  background-attachment: fixed;
+  background-attachment: scroll;
   background-position: 0 0;
   background-size: 256px 256px;
   border: none !important;
@@ -1852,9 +1852,9 @@
   /* Retokenize MobileAppBar & MobileNavDrawer for seamless iOS edge parity + 44pt targets */
   :root[data-luca-shell] .mobile-app-bar {
     display: flex;
-    background: color-mix(in srgb, hsl(var(--mn-surface)) 86%, transparent);
-    backdrop-filter: blur(20px) saturate(1.16);
-    -webkit-backdrop-filter: blur(20px) saturate(1.16);
+    background: color-mix(in srgb, hsl(var(--mn-surface)) 94%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     color: hsl(var(--mn-ink));
     border-bottom: none;
   }
@@ -2213,9 +2213,7 @@
   font-size: 11.5px;
   line-height: 1.4;
   letter-spacing: -0.004em;
-  background: hsl(var(--mn-raised) / 0.94);
-  backdrop-filter: blur(22px) saturate(1.14);
-  -webkit-backdrop-filter: blur(22px) saturate(1.14);
+  background: hsl(var(--mn-raised) / 0.98);
   box-shadow:
     inset 0 1px 0 hsl(var(--mn-ink) / 0.05),
     inset 0 0 0 1px hsl(var(--mn-ink) / 0.045),
@@ -2228,9 +2226,7 @@
   border: 0;
   border-radius: 10px;
   padding: 11px 13px 12px;
-  background: hsl(var(--mn-raised) / 0.94);
-  backdrop-filter: blur(22px) saturate(1.14);
-  -webkit-backdrop-filter: blur(22px) saturate(1.14);
+  background: hsl(var(--mn-raised) / 0.98);
   box-shadow:
     inset 0 1px 0 hsl(var(--mn-ink) / 0.05),
     inset 0 0 0 1px hsl(var(--mn-ink) / 0.045),

@@ -38,7 +38,7 @@
   min-width: 0;
   overflow: hidden;
   background: var(--mn-card-finish, none), hsl(var(--mn-surface)) !important;
-  background-attachment: fixed !important;
+  background-attachment: scroll !important;
   background-position: 0 0 !important;
   background-size: 256px 256px, 100% 100% !important;
 }
@@ -73,43 +73,15 @@
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-:root[data-luca-shell] .luca-top-edge-blur {
-  --edge-blur: 1px;
-  --edge-in: 0px;
-  --edge-mask: linear-gradient(
-    to top,
-    transparent var(--edge-in),
-    #000 calc(var(--edge-in) + 16px)
-  );
-  -webkit-backdrop-filter: blur(var(--edge-blur));
-  backdrop-filter: blur(var(--edge-blur));
-  inset: 0;
-  -webkit-mask-image: var(--edge-mask);
-  mask-image: var(--edge-mask);
-  position: absolute;
+/* Progressive edge blur spans are retired in favor of the GPU-free 5-stop
+ * mask-image & surface gradient veil (eliminates 10 full-width per-frame
+ * backdrop-filter compositing passes on desktop and iOS Safari). */
+:root[data-luca-shell] .luca-top-edge-blur,
+:root[data-luca-shell] .luca-scroll-edge-blur {
+  display: none !important;
 }
 
-:root[data-luca-shell] .luca-top-edge-blur:nth-child(2) {
-  --edge-blur: 2px;
-  --edge-in: 5px;
-}
-
-:root[data-luca-shell] .luca-top-edge-blur:nth-child(3) {
-  --edge-blur: 4px;
-  --edge-in: 10px;
-}
-
-:root[data-luca-shell] .luca-top-edge-blur:nth-child(4) {
-  --edge-blur: 8px;
-  --edge-in: 15px;
-}
-
-:root[data-luca-shell] .luca-top-edge-blur:nth-child(5) {
-  --edge-blur: 16px;
-  --edge-in: 20px;
-}
-
-/* ── 5-Layer Progressive Bottom Scroll Edge (conversation-shell.css:721-813) ─ */
+/* ── Bottom Scroll Edge Veil (GPU-composited gradient, zero stacked blurs) ─ */
 :root[data-luca-shell] .luca-scroll-edge {
   --edge-box-top: 108px;
   position: absolute;
@@ -122,45 +94,10 @@
   transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-:root[data-luca-shell] .luca-scroll-edge-blur,
 :root[data-luca-shell] .luca-scroll-edge-dim {
   inset: 0;
   pointer-events: none;
   position: absolute;
-}
-
-:root[data-luca-shell] .luca-scroll-edge-blur {
-  --edge-blur: 1px;
-  --edge-to: -16px;
-  --edge-mask: linear-gradient(
-    to top,
-    #000 calc(var(--edge-box-top) + var(--edge-to)),
-    transparent calc(var(--edge-box-top) + var(--edge-to) + 16px)
-  );
-  -webkit-backdrop-filter: blur(var(--edge-blur));
-  backdrop-filter: blur(var(--edge-blur));
-  -webkit-mask-image: var(--edge-mask);
-  mask-image: var(--edge-mask);
-}
-
-:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(2) {
-  --edge-blur: 2px;
-  --edge-to: -22px;
-}
-
-:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(3) {
-  --edge-blur: 4px;
-  --edge-to: -28px;
-}
-
-:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(4) {
-  --edge-blur: 8px;
-  --edge-to: -34px;
-}
-
-:root[data-luca-shell] .luca-scroll-edge-blur:nth-child(5) {
-  --edge-blur: 16px;
-  --edge-to: -40px;
 }
 
 /* Grain-registered mask dim — never wipes out bead-blasted card grain */
@@ -174,7 +111,7 @@
     transparent calc(var(--edge-box-top) + 26px)
   );
   background: var(--mn-card-finish, none), hsl(var(--mn-surface));
-  background-attachment: fixed;
+  background-attachment: scroll;
   background-position: 0 0;
   background-size: 256px 256px, 100% 100%;
   -webkit-mask-image: var(--edge-dim);
@@ -286,8 +223,8 @@
   padding: 7px 8px !important;
   background: color-mix(in srgb, hsl(var(--mn-raised)) 64%, transparent) !important;
   background-color: color-mix(in srgb, hsl(var(--mn-raised)) 64%, transparent) !important;
-  backdrop-filter: blur(26px) saturate(1.12) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(1.12) !important;
+  backdrop-filter: blur(14px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1) !important;
   box-shadow: none !important;
 }
 
@@ -320,8 +257,8 @@
 
 :root[data-luca-shell] .chat-view--empty[data-has-painting="true"] [data-testid="welcome-back-card"] {
   background: color-mix(in srgb, hsl(var(--mn-raised)) 62%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(1.1);
-  -webkit-backdrop-filter: blur(20px) saturate(1.1);
+  backdrop-filter: blur(12px) saturate(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(1.08);
 }
 
 :root[data-luca-shell]:not(.dark) .chat-view--empty[data-has-painting="true"] [data-testid="welcome-back-card"] {
@@ -1363,9 +1300,9 @@
   [data-day-stuck] > .luca-day-label,
   .luca-day-label[data-stuck]
 ) {
-  background-color: color-mix(in srgb, var(--mn-plate-strong) 94%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.15);
-  backdrop-filter: blur(20px) saturate(1.15);
+  background-color: color-mix(in srgb, var(--mn-plate-strong) 96%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* Floating scroll-to-bottom pill above overlay composer dock */

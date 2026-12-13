@@ -107,8 +107,9 @@ function isConstrainedClient() {
 }
 
 export function prefetchPrimaryNavRoutes(options: { includeHeavy?: boolean } = {}) {
+  if (isConstrainedClient()) return;
   scheduleIdle(() => {
-    const paths = options.includeHeavy && !isConstrainedClient()
+    const paths = options.includeHeavy
       ? [...lightPrimaryNavPaths, ...heavyPrimaryNavPaths]
       : lightPrimaryNavPaths;
     for (const path of paths) {

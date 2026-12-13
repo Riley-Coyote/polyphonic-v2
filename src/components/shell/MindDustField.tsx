@@ -1,9 +1,46 @@
 import * as React from 'react';
+import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useMemoryStore } from '@/stores/memoryStore';
 import type { DustAnchorRect, DustLiveSnapshot } from './mindDustEngine';
 import { MindLensRenderer } from './mindLensEngine';
+
+const COUNT_CACHE_TTL_MS = 5 * 60_000;
+const memoryCountCache = new Map<string, { count: number; at: number }>();
+const inflightCountRequests = new Map<string, Promise<number>>();
+
+async function fetchLightweightMemoryCount(userId: string, agentId: string): Promise<number> {
+  const key = `${userId}:${agentId}`;
+  const cached = memoryCountCache.get(key);
+  if (cached && Date.now() - cached.at < COUNT_CACHE_TTL_MS) {
+    return cached.count;
+  }
+  const existing = inflightCountRequests.get(key);
+  if (existing) return existing;
+
+  const job = (async () => {
+    try {
+      const { count, error } = await supabase
+        .from('engrams')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .eq('agent_id', agentId)
+        .neq('state', 'archived')
+        .is('content_hidden_at', null);
+      if (error || typeof count !== 'number') return cached?.count ?? 0;
+      memoryCountCache.set(key, { count, at: Date.now() });
+      return count;
+    } catch {
+      return cached?.count ?? 0;
+    } finally {
+      inflightCountRequests.delete(key);
+    }
+  })();
+
+  inflightCountRequests.set(key, job);
+  return job;
+}
 
 export interface MindDustHandle {
   captureAnchor: () => { rect: DustAnchorRect; snapshot: DustLiveSnapshot } | null;
@@ -75,32 +112,51 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
     const reducedMotion = useReducedMotion();
 
     const user = useAuthStore((s) => s.user);
-    const engrams = useMemoryStore((s) => s.engrams);
     const loadedKey = useMemoryStore((s) => s.loadedKey);
-    const loadAll = useMemoryStore((s) => s.loadAll);
+    const loadedCount = useMemoryStore((s) => {
+      if (!user?.id || s.loadedKey !== `${user.id}:${agentId}`) return null;
+      let n = 0;
+      for (const e of s.engrams) {
+        if ((e.agent_id || 'luca') === agentId && e.state !== 'archived' && e.state !== 'rejected') {
+          n += 1;
+        }
+      }
+      return n;
+    });
 
     const latestBurst = useLiveMindStore((s) => s.latestBurst);
     const waveSeq = useLiveMindStore((s) => s.waveSeq);
 
-    // Quietly hydrate real memory count so lens density genuinely reflects mind maturation.
+    const [fetchedCount, setFetchedCount] = React.useState<number>(() => {
+      if (!user?.id) return 0;
+      return memoryCountCache.get(`${user.id}:${agentId}`)?.count ?? 0;
+    });
+
+    // Lightweight HEAD count query (0 bytes payload) — never triggers the full
+    // multi-megabyte `memoryStore.loadAll()` dump on chat screens.
     React.useEffect(() => {
       if (!user?.id) return;
       const key = `${user.id}:${agentId}`;
-      if (loadedKey === key) return;
-      void loadAll(user.id, agentId);
-    }, [user?.id, agentId, loadedKey, loadAll]);
+      if (loadedKey === key && loadedCount !== null) {
+        memoryCountCache.set(key, { count: loadedCount, at: Date.now() });
+        setFetchedCount(loadedCount);
+        return;
+      }
+      const cached = memoryCountCache.get(key);
+      if (cached && Date.now() - cached.at < COUNT_CACHE_TTL_MS) {
+        setFetchedCount(cached.count);
+        return;
+      }
+      let cancelled = false;
+      void fetchLightweightMemoryCount(user.id, agentId).then((count) => {
+        if (!cancelled) setFetchedCount(count);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [user?.id, agentId, loadedKey, loadedCount]);
 
-    const memoryCount = React.useMemo(
-      () =>
-        engrams.reduce(
-          (acc, e) =>
-            (e.agent_id || 'luca') === agentId && e.state !== 'archived' && e.state !== 'rejected'
-              ? acc + 1
-              : acc,
-          0,
-        ),
-      [engrams, agentId],
-    );
+    const memoryCount = loadedCount ?? fetchedCount;
 
     React.useEffect(() => {
       const canvas = canvasRef.current;

@@ -785,7 +785,10 @@ export default function ChatView() {
   const projects = useProjectStore((s) => s.projects);
   const agentsLoading = useAgentSettingsStore((s) => s.loading);
   const loadAgentSettings = useAgentSettingsStore((s) => s.load);
-  const currentThread = threads.find((t) => t.id === currentThreadId);
+  const currentThread = useMemo(
+    () => threads.find((t) => t.id === currentThreadId),
+    [threads, currentThreadId],
+  );
   useEffect(() => {
     if (currentThread?.funding_mode === 'account_credits') navigate(`/chat/credits/${currentThread.id}`, { replace: true });
   }, [currentThread?.id, currentThread?.funding_mode, navigate]);
@@ -898,6 +901,10 @@ export default function ChatView() {
   const activeMindAgentId = classicChatActive
     ? resolveModelMindId(selectedChatModel)
     : activeAgentId;
+  const handleOpenActiveMindRoom = useCallback(() => {
+    if (!activeMindAgentId) return;
+    navigate(`/agents/${activeMindAgentId}`);
+  }, [activeMindAgentId, navigate]);
   const activeMessageAgent = classicChatActive ? activeMindAgentId : activeAgentId;
   const memoryEnabled = currentThread?.memory_enabled !== false;
 
@@ -4979,11 +4986,7 @@ export default function ChatView() {
             working={isStreaming}
             compact={isMobile}
             allowMindDust={true}
-            onOpenRoom={
-              activeMindAgentId
-                ? () => navigate(`/agents/${activeMindAgentId}`)
-                : undefined
-            }
+            onOpenRoom={activeMindAgentId ? handleOpenActiveMindRoom : undefined}
           />
         </>
       ) : null}
@@ -5329,7 +5332,15 @@ export default function ChatView() {
             // subscribes to its own row in the store. The parent's per-token
             // streamingContent updates do not re-render existing items.
             const next = messages[i + 1];
-            const hasPrevUser = msg.role === 'assistant' && messages.slice(0, i).some((m) => m.role === 'user');
+            let hasPrevUser = false;
+            if (msg.role === 'assistant') {
+              for (let k = 0; k < i; k += 1) {
+                if (messages[k].role === 'user') {
+                  hasPrevUser = true;
+                  break;
+                }
+              }
+            }
             return (
               <MessageItem
                 key={msg.id}

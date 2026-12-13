@@ -57,7 +57,9 @@ export function ShellMarksLayer({
     const parent = layer?.parentElement;
     if (!layer || !parent) return;
 
+    let pendingRaf = 0;
     const sync = () => {
+      pendingRaf = 0;
       const group = groupRef.current;
       if (!group) return;
       const active = parent.querySelector<HTMLElement>(selector);
@@ -70,12 +72,17 @@ export function ShellMarksLayer({
       group.show(id, rect);
     };
 
+    const scheduleSync = () => {
+      if (pendingRaf) return;
+      pendingRaf = requestAnimationFrame(sync);
+    };
+
     sync();
-    const raf = requestAnimationFrame(sync);
-    const ro = new ResizeObserver(sync);
+    scheduleSync();
+    const ro = new ResizeObserver(scheduleSync);
     ro.observe(parent);
 
-    const mo = new MutationObserver(sync);
+    const mo = new MutationObserver(scheduleSync);
     mo.observe(parent, {
       subtree: true,
       childList: true,
@@ -84,7 +91,7 @@ export function ShellMarksLayer({
     });
 
     return () => {
-      cancelAnimationFrame(raf);
+      if (pendingRaf) cancelAnimationFrame(pendingRaf);
       ro.disconnect();
       mo.disconnect();
     };

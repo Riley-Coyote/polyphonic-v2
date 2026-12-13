@@ -1116,8 +1116,14 @@ export function AlpinePaintingCanvas({
       }
     };
 
+    let lastPaintTs = 0;
     const tick = (now: number) => {
-      render(now);
+      // Painterly drifting clouds & long swells look identical at ~30fps while
+      // cutting full-viewport WebGL fragment shader load in half on desktop & mobile.
+      if (now - lastPaintTs >= 32) {
+        lastPaintTs = now;
+        render(now);
+      }
       if (!reduced && !document.hidden && !disposed) {
         rafId = requestAnimationFrame(tick);
       } else {
@@ -1168,7 +1174,8 @@ export function AlpinePaintingCanvas({
     };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isNarrow = window.innerWidth <= 768;
+      const dpr = Math.min(window.devicePixelRatio || 1, isNarrow ? 1.25 : 1.5);
       const host = containedRef.current ? stageRef.current : null;
       const w = host && host.clientWidth > 0 ? host.clientWidth : window.innerWidth;
       const h = host && host.clientHeight > 0 ? host.clientHeight : window.innerHeight;
@@ -1198,6 +1205,25 @@ export function AlpinePaintingCanvas({
       setGlReady(false);
     };
 
+    let seaLoadedStarted = false;
+    let dayLoadedStarted = false;
+    const ensureActiveThemeTextures = () => {
+      if (theme.dark) {
+        if (!seaLoadedStarted) {
+          seaLoadedStarted = true;
+          loadTex(stillSeaMoonriseUrl, seaTex, 'seaTex', 'sea');
+          loadTex(stillSeaMaskUrl, seaMaskTex, 'seaMask');
+          loadTex(stillSeaBaseUrl, seaBaseTex, 'seaBase');
+        }
+      } else if (!dayLoadedStarted) {
+        dayLoadedStarted = true;
+        loadTex(paleAlpineMistUrl, dayTex, 'dayTex', 'day');
+        loadTex(paleAlpineMaskUrl, dayMaskTex, 'dayMask');
+        loadTex(paleAlpineFlowUrl, dayFlowTex, 'dayFlow');
+        loadTex(paleAlpineBaseUrl, dayBaseTex, 'dayBase');
+      }
+    };
+
     const themeObserver = new MutationObserver(() => {
       const nextTheme = sampleTheme();
       const modeChanged = nextTheme.dark !== theme.dark;
@@ -1207,6 +1233,7 @@ export function AlpinePaintingCanvas({
         curFloor = [...theme.floor];
         curVeil = targetParams(stateRef.current, intensityRef.current, theme.dark).veil;
       }
+      ensureActiveThemeTextures();
       syncReady();
     });
     themeObserver.observe(document.documentElement, {
@@ -1220,13 +1247,7 @@ export function AlpinePaintingCanvas({
       }
     };
 
-    loadTex(stillSeaMoonriseUrl, seaTex, 'seaTex', 'sea');
-    loadTex(stillSeaMaskUrl, seaMaskTex, 'seaMask');
-    loadTex(stillSeaBaseUrl, seaBaseTex, 'seaBase');
-    loadTex(paleAlpineMistUrl, dayTex, 'dayTex', 'day');
-    loadTex(paleAlpineMaskUrl, dayMaskTex, 'dayMask');
-    loadTex(paleAlpineFlowUrl, dayFlowTex, 'dayFlow');
-    loadTex(paleAlpineBaseUrl, dayBaseTex, 'dayBase');
+    ensureActiveThemeTextures();
 
     resize();
     start();

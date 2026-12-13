@@ -574,17 +574,18 @@ export class CompanionOrbRenderer {
     this.size();
     this.draw();
 
+    if (typeof ResizeObserver !== 'undefined') {
+      this.ro = new ResizeObserver(() => {
+        if (this.disposed) return;
+        const prevW = this.canvas.width;
+        const prevH = this.canvas.height;
+        this.size();
+        if (still && (this.canvas.width !== prevW || this.canvas.height !== prevH)) this.draw();
+      });
+      this.ro.observe(canvas);
+    }
+
     if (still) {
-      if (typeof ResizeObserver !== 'undefined') {
-        this.ro = new ResizeObserver(() => {
-          if (this.disposed) return;
-          const prevW = this.canvas.width;
-          const prevH = this.canvas.height;
-          this.size();
-          if (this.canvas.width !== prevW || this.canvas.height !== prevH) this.draw();
-        });
-        this.ro.observe(canvas);
-      }
       return;
     }
 
@@ -605,7 +606,7 @@ export class CompanionOrbRenderer {
 
   private size(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(3, Math.max(2, (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 2));
+    const dpr = Math.min(2, Math.max(1.5, (typeof window !== 'undefined' ? window.devicePixelRatio : 2) || 2));
     const cssW = rect.width || this.canvas.clientWidth || 44;
     const cssH = rect.height || this.canvas.clientHeight || 44;
     const w = Math.max(2, Math.round(cssW * dpr));
@@ -618,18 +619,23 @@ export class CompanionOrbRenderer {
 
   private loop(): void {
     this.lastTime = performance.now();
+    let lastDraw = this.lastTime;
     const tick = (now: number) => {
       this.raf = 0;
       if (this.disposed || !this.seen || document.hidden) return;
-      const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
-      this.acc += dt;
-      this.lastTime = now;
-      while (this.acc >= 1 / 120) {
-        this.ink.step(1 / 120);
-        this.acc -= 1 / 120;
+      const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
+      const minInterval = isNarrow ? 32 : 24;
+      if (now - lastDraw >= minInterval) {
+        const dt = Math.min(0.1, Math.max(0, (now - this.lastTime) / 1000));
+        this.acc += dt;
+        this.lastTime = now;
+        lastDraw = now;
+        while (this.acc >= 1 / 120) {
+          this.ink.step(1 / 120);
+          this.acc -= 1 / 120;
+        }
+        this.draw();
       }
-      this.size();
-      this.draw();
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
@@ -638,11 +644,12 @@ export class CompanionOrbRenderer {
   draw(): void {
     const gl = this.gl;
     if (!gl || this.disposed) return;
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth <= 768;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.uniform2f(this.uniforms.uRes, this.canvas.width, this.canvas.height);
     gl.uniform4fv(this.uniforms.uB, this.ink.blobs());
     gl.uniform3fv(this.uniforms.uS, this.ink.stretch());
-    gl.uniform1i(this.uniforms.uSS, Math.min(this.canvas.width, this.canvas.height) < 360 ? 2 : 1);
+    gl.uniform1i(this.uniforms.uSS, !isNarrow && Math.min(this.canvas.width, this.canvas.height) < 160 ? 2 : 1);
     gl.uniform1f(this.uniforms.uWhite, 1 - 0.45 * this.ink.dusk);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

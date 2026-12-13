@@ -14,7 +14,7 @@ import {
 } from "@/stores/shellVersionStore";
 import { usePortraitGateStore } from "@/stores/portraitGateStore";
 import { useThreadStore } from "@/stores/threadStore";
-import { isFirstRun } from "./lib/firstRun";
+import { hasCachedOnboardedUser, isFirstRun, rememberOnboardedUser } from "./lib/firstRun";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
@@ -205,9 +205,14 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
       return;
     }
     // Already determined this user is past first-run — do not re-check or
-    // gate on subsequent navigations. This is what keeps section-to-section
-    // clicks from flashing the loading screen.
+    // gate on subsequent navigations. Also honor durable per-user local cache
+    // so returning users never stall behind a full-screen loading gate on refresh.
     if (clearedUserRef.current === user.id) return;
+    if (hasCachedOnboardedUser(user.id)) {
+      clearedUserRef.current = user.id;
+      setChecking(false);
+      return;
+    }
 
     let cancelled = false;
     setChecking(true);
@@ -235,6 +240,7 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
         navigate('/onboarding', { replace: true });
         return;
       }
+      rememberOnboardedUser(user.id);
       clearedUserRef.current = user.id;
       setChecking(false);
     });
@@ -434,11 +440,13 @@ function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [location.pathname]);
 
-  // Warm only lightweight primary chunks on idle. Heavy diagnostic surfaces
-  // stay hover/on-demand so the first companion/chat session stays fast.
+  // Warm only lightweight primary chunks well after first paint settles, and
+  // skip eager prefetching on mobile so the active chat keeps full bandwidth.
   useEffect(() => {
-    prefetchPrimaryNavRoutes();
-  }, []);
+    if (isMobile) return;
+    const t = window.setTimeout(() => prefetchPrimaryNavRoutes(), 2400);
+    return () => window.clearTimeout(t);
+  }, [isMobile]);
 
   useSubagentRealtime();
 

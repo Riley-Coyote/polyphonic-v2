@@ -653,7 +653,21 @@ class FineRenderer {
   private tick = (now: number) => {
     this.frame = 0;
     if (this.reduce.matches || document.hidden || !this.marks.size) return;
-    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
+    let anyWorking = false;
+    for (const m of this.marks) {
+      if (m.visible && m.working) {
+        anyWorking = true;
+        break;
+      }
+    }
+    const elapsed = now - this.last;
+    // Resting 18px rail icons breathe slowly; pacing resting frames to ~20fps
+    // avoids unnecessary 60Hz sidebar repaints while keeping active turns at 60fps.
+    if (!anyWorking && elapsed < 48) {
+      if (this.marks.size) this.frame = requestAnimationFrame(this.tick);
+      return;
+    }
+    const dt = Math.max(0, Math.min(0.06, elapsed / 1000));
     this.last = now;
     for (const choir of this.choirs.values()) {
       const active: FineMark[] = [];

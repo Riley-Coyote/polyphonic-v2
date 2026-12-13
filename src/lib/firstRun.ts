@@ -11,6 +11,26 @@ import type { InterfaceMode, OnboardingPreferences } from '@/lib/interfaceMode';
  */
 export type FirstRunState = 'first' | 'not_first' | 'unknown';
 
+const ONBOARDED_CACHE_PREFIX = 'polyphonic:onboardedUser:';
+
+export function hasCachedOnboardedUser(userId: string | null | undefined): boolean {
+  if (!userId || typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(`${ONBOARDED_CACHE_PREFIX}${userId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function rememberOnboardedUser(userId: string | null | undefined): void {
+  if (!userId || typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${ONBOARDED_CACHE_PREFIX}${userId}`, '1');
+  } catch {
+    // Ignore private-mode / quota errors.
+  }
+}
+
 export async function getFirstRunState(userId: string): Promise<FirstRunState> {
   const settled = await Promise.allSettled([
     supabase.from('threads').select('id', { count: 'exact', head: true }).eq('user_id', userId),
@@ -102,7 +122,10 @@ export async function markOnboarded(
 
   if (existing) {
     const existingName = (existing as { display_name?: string | null }).display_name;
-    if (Object.keys(patch).length === 0 && existingName?.trim()) return;
+    if (Object.keys(patch).length === 0 && existingName?.trim()) {
+      rememberOnboardedUser(userId);
+      return;
+    }
     // Ensure a profile row has at least a placeholder display_name so the
     // first-run check flips to false, without overwriting a real name.
     if (Object.keys(patch).length === 0) patch.display_name = 'Anon';
@@ -110,11 +133,13 @@ export async function markOnboarded(
     if (updateErr) {
       throw new Error(`markOnboarded: profile update failed: ${updateErr.message}`);
     }
+    rememberOnboardedUser(userId);
   } else {
     if (Object.keys(patch).length === 0) patch.display_name = 'Anon';
     const { error: insertErr } = await supabase.from('profiles').insert({ user_id: userId, ...patch });
     if (insertErr) {
       throw new Error(`markOnboarded: profile insert failed: ${insertErr.message}`);
     }
+    rememberOnboardedUser(userId);
   }
 }
