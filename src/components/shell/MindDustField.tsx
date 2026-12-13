@@ -94,7 +94,9 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
       () =>
         engrams.reduce(
           (acc, e) =>
-            (e.agent_id || 'luca') === agentId && e.state !== 'archived' && e.state !== 'rejected'
+            (e.agent_id || 'luca') === agentId &&
+              e.state !== 'archived' &&
+              e.content_integrity_status !== 'rejected'
               ? acc + 1
               : acc,
           0,
