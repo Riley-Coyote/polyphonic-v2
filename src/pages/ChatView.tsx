@@ -1047,7 +1047,6 @@ export default function ChatView() {
   const pendingMediaRetryRef = useRef<string | null>(null);
   // Alive-feeling features
   const [welcomeBack, setWelcomeBack] = useState<WelcomeBackData | null>(null);
-  const [dynamicPlaceholder, setDynamicPlaceholder] = useState('Message Luca...');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -1745,17 +1744,16 @@ export default function ChatView() {
     });
   }, [activeMindAgentId, currentResponderLabel, currentThreadId]);
 
-  // Welcome back awareness + dynamic placeholder
+  // Welcome back awareness (never mutates composer placeholder text)
   useEffect(() => {
     if (!user) return;
     if (classicChatActive) {
       setWelcomeBack(null);
-      setDynamicPlaceholder(`Message ${getChatModelLabel(selectedChatModel)}...`);
       return;
     }
     // Guard against the agent flipping mid-flight (e.g. landing seeds luca →
     // the user's adopted agent): a superseded run must not win the last write
-    // and leave a stale "<other agent> wants to tell you something…".
+    // and leave stale welcome-back state.
     let canceled = false;
     (async () => {
       const { supabase } = await import('@/integrations/supabase/client');
@@ -1781,7 +1779,6 @@ export default function ChatView() {
           type: 'initiation',
           content: visibleInitiations[0].message,
         });
-        setDynamicPlaceholder("What's on your mind?");
         return;
       }
 
@@ -1812,7 +1809,6 @@ export default function ChatView() {
           type: 'thought',
           content: a.summary || a.title || 'something happened while you were away',
         });
-        setDynamicPlaceholder(a.title || 'while you were away...');
         return;
       }
 
@@ -1851,7 +1847,6 @@ export default function ChatView() {
             type: isDream ? 'thought' : 'journal',
             content: snippet,
           });
-          setDynamicPlaceholder(isDream ? `${currentAgentLabel} dreamed about something...` : `${currentAgentLabel} has been reflecting...`);
           return;
         }
 
@@ -1870,21 +1865,12 @@ export default function ChatView() {
         if (visibleRecentThought.length > 0) {
           const thought = plainExpressionText(visibleRecentThought[0].content);
           setWelcomeBack({ type: 'thought', content: thought.slice(0, 150) + (thought.length > 150 ? '…' : '') });
-          setDynamicPlaceholder(`${currentAgentLabel} has been thinking...`);
           return;
         }
       }
-
-      // Time-of-day placeholder
-      const hour = new Date().getHours();
-      if (hour >= 23 || hour < 5) {
-        setDynamicPlaceholder('still here...');
-      } else {
-        setDynamicPlaceholder(`Message ${currentAgentLabel}...`);
-      }
     })();
     return () => { canceled = true; };
-  }, [user, activeAgentId, currentAgentLabel, classicChatActive, selectedChatModel]);
+  }, [user, activeAgentId, classicChatActive]);
 
   const handleTextareaInput = () => {
     // `field-sizing: content` does this natively and keeps the height off the
@@ -4829,7 +4815,7 @@ export default function ChatView() {
               disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
               ariaLabel={alcoveOpen ? 'Ask Observer' : isDesktopShell ? 'Start a new conversation' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
               sendLabel={composerSendLabel}
-              placeholder={alcoveOpen ? 'Ask the Observer...' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : isDesktopShell ? (classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : 'What’s on your mind?') : dynamicPlaceholder}
+              placeholder={alcoveOpen ? 'Ask the Observer…' : modelKeyMissing ? 'Add a model key to start chatting…' : ensembleActive ? (isDesktopShell ? 'Ask the ensemble…' : 'Message Luca (ensemble)\u2026') : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : activeAgentId !== 'luca' ? `Message ${currentAgentLabel}…` : isDesktopShell ? 'What’s on your mind?' : `Message ${currentAgentLabel}…`}
               enterKeyHint={isMobile ? 'enter' : 'send'}
               textareaRef={textareaRef}
               onKeyDown={handleKeyDown}
@@ -5655,7 +5641,7 @@ export default function ChatView() {
           disabledReason={unsupportedConnectedAttachments ? 'Connected accounts currently support text chat; remove the files to continue.' : attachmentSendBlocked ? 'Wait for files to finish processing' : undefined}
           ariaLabel={alcoveOpen ? 'Ask Observer' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}` : 'Message Luca'}
           sendLabel={composerSendLabel}
-          placeholder={alcoveOpen ? (modelKeyMissing ? 'Add a model key to ask Observer…' : 'Ask the Observer...') : modelKeyMissing ? 'Add a model key to continue…' : ensembleActive ? 'Message Luca (ensemble)\u2026' : dynamicPlaceholder}
+          placeholder={alcoveOpen ? (modelKeyMissing ? 'Add a model key to ask Observer…' : 'Ask the Observer…') : modelKeyMissing ? 'Add a model key to continue…' : ensembleActive ? 'Ask the ensemble…' : classicChatActive ? `Message ${getChatModelLabel(selectedChatModel)}…` : `Message ${currentAgentLabel}…`}
           enterKeyHint={isMobile ? 'enter' : 'send'}
           textareaRef={textareaRef}
           onKeyDown={handleKeyDown}
