@@ -9,6 +9,7 @@ import {
   getModelDefaultMaxOutputTokens,
   getModelHistoryRowLimit,
   getModelLabel,
+  normalizeModelId,
   normalizeReasoningEffort,
   shouldPreserveReasoningDetails,
   type ReasoningEffort,
@@ -190,27 +191,6 @@ const DEFAULT_ENSEMBLE = [
 ];
 
 const DEFAULT_SYNTHESIS_MODEL = "anthropic/claude-opus-4-7";
-
-function normalizeModelId(model: string | null | undefined): string | null {
-  if (!model) return null;
-
-  const normalized = model.trim();
-  const aliases: Record<string, string> = {
-    "anthropic/claude-sonnet-4-20250514": "anthropic/claude-sonnet-4",
-    "anthropic/claude-haiku-4-5": "anthropic/claude-haiku-4.5",
-    "anthropic/claude-haiku-4-5-20251001": "anthropic/claude-haiku-4.5",
-    "anthropic/claude-opus-4-8": "anthropic/claude-opus-4.8",
-    "anthropic/claude-4.8-opus-20260528": "anthropic/claude-opus-4.8",
-    "anthropic/claude-opus-4-7": "anthropic/claude-opus-4.7",
-    "anthropic/claude-4.7-opus-20260416": "anthropic/claude-opus-4.7",
-    "anthropic/claude-opus-4-5": "anthropic/claude-opus-4.5",
-    "anthropic/claude-4.5-opus-20251124": "anthropic/claude-opus-4.5",
-    "anthropic/claude-opus-4-1": "anthropic/claude-opus-4.1",
-    "anthropic/claude-4.1-opus-20250805": "anthropic/claude-opus-4.1",
-  };
-
-  return aliases[normalized] || normalized;
-}
 
 const SIMPLE_OPENING_RISK_RE =
   /\b(suicid(?:e|al)?|self[-\s]?harm|kill myself|kms|hurt myself|end it all|can't go on|cant go on|don't want to live|dont want to live|want to die|overdose|cut myself|panic attack|abuse|unsafe|hurt someone|kill someone|gun|weapon)\b/i;

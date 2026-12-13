@@ -100,12 +100,18 @@ export function extractThreadCreations(
     if (Array.isArray(msg.attachments)) {
       for (const att of msg.attachments) {
         if (!att) continue;
-        const mime = (att.mimeType || '').toLowerCase();
-        const url = att.url || att.dataUrl || '';
-        if (mime.startsWith('image/')) {
-          pushVisual(url, att.name || 'Attachment', 'image', mid);
-        } else if (mime.startsWith('video/')) {
-          pushVisual(url, att.name || 'Video', 'video', mid);
+        // Current messages store these fields on the descriptor/meta envelope;
+        // retain support for the flat fields used by older saved messages.
+        const legacy = att as typeof att & { mimeType?: string; dataUrl?: string; name?: string };
+        const metaMime = typeof att.meta?.mime === 'string' ? att.meta.mime : '';
+        const mime = (att.descriptor?.mimeType || legacy.mimeType || metaMime).toLowerCase();
+        const url = att.url || legacy.dataUrl || att.descriptor?.preview?.url || '';
+        const name = att.descriptor?.name || legacy.name ||
+          (typeof att.meta?.name === 'string' ? att.meta.name : '');
+        if (att.type === 'image' || mime.startsWith('image/')) {
+          pushVisual(url, name || 'Attachment', 'image', mid);
+        } else if (att.descriptor?.kind === 'video' || mime.startsWith('video/')) {
+          pushVisual(url, name || 'Video', 'video', mid);
         }
       }
     }

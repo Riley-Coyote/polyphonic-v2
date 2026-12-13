@@ -161,12 +161,12 @@ const QUICK_CREATE_SEATS: ReadonlyArray<{ id: string; kind: 'model' | 'agent'; l
 const GROUP_SLASH_COMMANDS: readonly ComposerSlashCommand[] = [
   {
     id: 'roundtable',
-    label: 'Roundtable',
-    trigger: '/roundtable',
+    command: '/roundtable',
+    label: '/roundtable',
     description: 'Toggle bounded model-to-model turns',
+    icon: 'split',
     mode: 'action',
-    section: 'Workspace',
-    keywords: ['roundtable', 'loop', 'models', 'discuss'],
+    aliases: ['loop', 'models', 'discuss'],
   },
   ...BUILT_IN_SLASH_COMMANDS
     .filter((cmd) => cmd.id === 'details' || cmd.id === 'clear')

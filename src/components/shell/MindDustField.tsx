@@ -27,6 +27,7 @@ async function fetchLightweightMemoryCount(userId: string, agentId: string): Pro
         .eq('user_id', userId)
         .eq('agent_id', agentId)
         .neq('state', 'archived')
+        .neq('content_integrity_status', 'rejected')
         .is('content_hidden_at', null);
       if (error || typeof count !== 'number') return cached?.count ?? 0;
       memoryCountCache.set(key, { count, at: Date.now() });
@@ -117,7 +118,11 @@ export const MindDustField = React.forwardRef<MindDustHandle, MindDustFieldProps
       if (!user?.id || s.loadedKey !== `${user.id}:${agentId}`) return null;
       let n = 0;
       for (const e of s.engrams) {
-        if ((e.agent_id || 'luca') === agentId && e.state !== 'archived' && e.state !== 'rejected') {
+        if (
+          (e.agent_id || 'luca') === agentId &&
+          e.state !== 'archived' &&
+          e.content_integrity_status !== 'rejected'
+        ) {
           n += 1;
         }
       }
