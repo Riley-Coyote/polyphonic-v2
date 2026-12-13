@@ -49,6 +49,7 @@ describe('Wave Three messaging craft & accessibility', () => {
         summaries={[
           {
             kind: 'heart',
+            emoji: '❤️',
             label: 'Love',
             count: 2,
             reactedBySelf: true,

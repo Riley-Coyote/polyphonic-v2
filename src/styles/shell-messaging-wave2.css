@@ -458,6 +458,7 @@
   .att-card__remove::after,
   .att-thumb__remove::after,
   .groups-roster-pill::after,
+  .poly-user-action-btn::after,
   .poly-find-bar__btn::after,
   .poly-reply-strip__cancel::after {
     content: "";

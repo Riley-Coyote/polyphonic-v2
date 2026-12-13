@@ -1,9 +1,21 @@
 /* ==========================================================================
- * POLYPHONIC — APPLE MESSAGES-STYLE TAPBACK REACTIONS
- * Frosted thought-bubble picker with cascading tail dots, staggered glyph
- * wave, corner-anchored bubble badges with surface cutout rings, and crisp
- * spring pop-in motion. Honors prefers-reduced-motion cleanly.
+ * POLYPHONIC — AUTHENTIC APPLE TAPBACKS & FULL EMOJI REACTIONS
+ * Liquid-glass floating thought-cloud bar with full-color native emojis,
+ * cohesive solid cloud tail dots, lazy searchable emoji drawer, corner
+ * iMessage reaction badges with cutout rings, and crisp spring motion.
  * ========================================================================== */
+
+.poly-emoji-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
 
 /* Relative anchor wrapper around message bubbles for corner tapbacks & picker */
 .poly-tapback-host {
@@ -22,31 +34,32 @@
   width: 100%;
 }
 
-/* Give user bubbles graceful top breathing room when a corner badge lands */
+/* Give bubbles graceful top breathing room when a corner badge lands */
 .poly-tapback-host--has-corner {
-  margin-top: 10px;
+  margin-top: 12px;
   transition: margin-top 220ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
-/* ── Floating iMessage Thought-Bubble Tapback Picker ────────────────────── */
+/* ── Floating Apple Messages Thought-Cloud Tapback Pill ─────────────────── */
 .poly-tapback-picker {
   position: absolute;
-  bottom: calc(100% + 12px);
+  bottom: calc(100% + 14px);
   z-index: 50;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 5px 6px;
+  gap: 2px;
+  padding: 5px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, hsl(var(--mn-raised, 0 0% 8%)) 88%, transparent);
-  border: 0.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.14);
-  -webkit-backdrop-filter: blur(26px) saturate(1.45);
-  backdrop-filter: blur(26px) saturate(1.45);
+  background: rgb(29 29 34 / 0.96);
+  border: 0.5px solid rgb(255 255 255 / 0.15);
+  -webkit-backdrop-filter: blur(28px) saturate(1.75);
+  backdrop-filter: blur(28px) saturate(1.75);
   box-shadow:
-    0 2px 6px rgb(0 0 0 / 0.28),
-    0 14px 36px -8px rgb(0 0 0 / 0.58);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
+    0 4px 12px rgb(0 0 0 / 0.36),
+    0 16px 38px -8px rgb(0 0 0 / 0.68);
   transform-origin: bottom left;
-  animation: polyTapbackBarIn 260ms cubic-bezier(0.32, 1.38, 0.64, 1) both;
+  animation: polyTapbackBarIn 220ms cubic-bezier(0.32, 1.38, 0.64, 1) both;
 }
 
 .poly-tapback-picker[data-align="right"] {
@@ -62,42 +75,47 @@
 }
 
 :root:not(.dark) .poly-tapback-picker {
-  background: color-mix(in srgb, hsl(var(--mn-surface, 40 20% 98%)) 92%, transparent);
-  border-color: hsl(var(--mn-ink, 0 0% 10%) / 0.1);
+  background: rgb(255 255 255 / 0.96);
+  border-color: rgb(0 0 0 / 0.08);
   box-shadow:
-    0 2px 8px rgb(0 0 0 / 0.08),
-    0 14px 34px -10px rgb(0 0 0 / 0.18);
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 4px 14px rgb(0 0 0 / 0.09),
+    0 18px 40px -10px rgb(0 0 0 / 0.18);
 }
 
-/* Iconic cascading iMessage thought-bubble tail dots */
+/* Iconic cohesive Apple thought-cloud tail dots (solid, elevated, non-wireframe) */
 .poly-tapback-picker::before,
 .poly-tapback-picker::after {
   content: "";
   position: absolute;
   border-radius: 999px;
-  background: color-mix(in srgb, hsl(var(--mn-raised, 0 0% 8%)) 92%, transparent);
-  border: 0.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.14);
+  background: #232328;
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 2px 6px rgb(0 0 0 / 0.42);
   pointer-events: none;
 }
 
 :root:not(.dark) .poly-tapback-picker::before,
 :root:not(.dark) .poly-tapback-picker::after {
-  background: color-mix(in srgb, hsl(var(--mn-surface, 40 20% 98%)) 95%, transparent);
-  border-color: hsl(var(--mn-ink, 0 0% 10%) / 0.1);
+  background: #ffffff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.07),
+    0 2px 6px rgb(0 0 0 / 0.14);
 }
 
 .poly-tapback-picker::before {
-  width: 9px;
-  height: 9px;
-  bottom: -5px;
+  width: 11px;
+  height: 11px;
+  bottom: -6px;
   left: 18px;
 }
 
 .poly-tapback-picker::after {
-  width: 5px;
-  height: 5px;
-  bottom: -10px;
-  left: 14px;
+  width: 6px;
+  height: 6px;
+  bottom: -13px;
+  left: 13px;
 }
 
 .poly-tapback-picker[data-align="right"]::before {
@@ -107,12 +125,12 @@
 
 .poly-tapback-picker[data-align="right"]::after {
   left: auto;
-  right: 14px;
+  right: 13px;
 }
 
 .poly-tapback-picker[data-side="bottom"] {
   bottom: auto;
-  top: calc(100% + 12px);
+  top: calc(100% + 14px);
   transform-origin: top left;
   animation-name: polyTapbackBarInBottom;
 }
@@ -123,18 +141,18 @@
 
 .poly-tapback-picker[data-side="bottom"]::before {
   bottom: auto;
-  top: -5px;
+  top: -6px;
 }
 
 .poly-tapback-picker[data-side="bottom"]::after {
   bottom: auto;
-  top: -10px;
+  top: -13px;
 }
 
 @keyframes polyTapbackBarIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.72);
+    transform: translate3d(0, 8px, 0) scale(0.76);
   }
   to {
     opacity: 1;
@@ -145,7 +163,7 @@
 @keyframes polyTapbackBarInBottom {
   from {
     opacity: 0;
-    transform: translate3d(0, -8px, 0) scale(0.72);
+    transform: translate3d(0, -8px, 0) scale(0.76);
   }
   to {
     opacity: 1;
@@ -159,25 +177,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: hsl(var(--mn-ink-muted, 0 0% 72%));
   cursor: pointer;
-  animation: polyTapbackGlyphIn 280ms cubic-bezier(0.32, 1.36, 0.64, 1) calc(var(--tb-idx, 0) * 20ms) both;
+  animation: polyTapbackGlyphIn 190ms cubic-bezier(0.32, 1.36, 0.64, 1) calc(var(--tb-idx, 0) * 10ms) both;
   transition:
-    transform 180ms cubic-bezier(0.22, 1.35, 0.56, 1),
+    transform 190ms cubic-bezier(0.22, 1.42, 0.54, 1),
     background-color 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
-    color 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+    box-shadow 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
 }
 
 @keyframes polyTapbackGlyphIn {
   from {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.78);
+    opacity: 0.45;
+    transform: translate3d(0, 5px, 0) scale(0.8);
   }
   to {
     opacity: 1;
@@ -187,35 +204,420 @@
 
 @media (hover: hover) and (pointer: fine) {
   .poly-tapback-option:hover {
-    background: hsl(var(--mn-ink, 0 0% 94%) / 0.08);
-    color: hsl(var(--mn-ink, 0 0% 94%));
-    transform: translate3d(0, -3px, 0) scale(1.18);
+    background: rgb(255 255 255 / 0.1);
+    transform: translate3d(0, -4px, 0) scale(1.26);
+    z-index: 2;
   }
-  .poly-tapback-option[data-kind="heart"]:hover:not([data-active="true"]) {
-    color: #ff4f6e;
+  :root:not(.dark) .poly-tapback-option:hover {
+    background: rgb(0 0 0 / 0.06);
   }
 }
 
 .poly-tapback-option:active {
-  transform: scale(0.88);
+  transform: scale(0.86);
   transition-duration: 75ms;
 }
 
-.poly-tapback-option:focus-visible {
-  outline: 1.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.48);
+.poly-tapback-option:focus-visible,
+.poly-tapback-more:focus-visible {
+  outline: 1.5px solid hsl(var(--mn-ink, 0 0% 94%) / 0.5);
   outline-offset: 1px;
 }
 
 .poly-tapback-option[data-active="true"] {
-  background: hsl(var(--mn-act, 210.1 100% 52%));
-  color: #ffffff;
-  box-shadow: 0 2px 8px -2px hsl(var(--mn-act, 210.1 100% 52%) / 0.55);
+  background: rgb(10 132 255 / 0.24);
+  box-shadow: inset 0 0 0 1.5px rgb(10 132 255 / 0.78);
 }
 
-.poly-tapback-option[data-active="true"][data-kind="heart"] {
-  background: #ff4568;
-  color: #ffffff;
-  box-shadow: 0 2px 10px -2px rgb(255 69 104 / 0.52);
+:root:not(.dark) .poly-tapback-option[data-active="true"] {
+  background: rgb(0 122 255 / 0.16);
+  box-shadow: inset 0 0 0 1.5px rgb(0 122 255 / 0.72);
+}
+
+.poly-tapback-divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: rgb(255 255 255 / 0.13);
+  flex: none;
+}
+
+:root:not(.dark) .poly-tapback-divider {
+  background: rgb(0 0 0 / 0.1);
+}
+
+.poly-tapback-more {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #f3f3f6;
+  cursor: pointer;
+  animation: polyTapbackGlyphIn 190ms cubic-bezier(0.32, 1.36, 0.64, 1) calc(var(--tb-idx, 6) * 10ms) both;
+  transition:
+    transform 170ms cubic-bezier(0.22, 1.35, 0.56, 1),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+:root:not(.dark) .poly-tapback-more {
+  background: rgb(0 0 0 / 0.08);
+  color: #1c1c1e;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .poly-tapback-more:hover {
+    background: rgb(255 255 255 / 0.22);
+    color: #ffffff;
+    transform: scale(1.08);
+  }
+  :root:not(.dark) .poly-tapback-more:hover {
+    background: rgb(0 0 0 / 0.13);
+    color: #000000;
+  }
+}
+
+.poly-tapback-more[data-active="true"] {
+  background: rgb(10 132 255 / 0.24);
+  color: #66b2ff;
+  box-shadow: inset 0 0 0 1px rgb(10 132 255 / 0.6);
+}
+
+:root:not(.dark) .poly-tapback-more[data-active="true"] {
+  background: rgb(0 122 255 / 0.15);
+  color: #007aff;
+  box-shadow: inset 0 0 0 1px rgb(0 122 255 / 0.52);
+}
+
+.poly-tapback-more:active {
+  transform: scale(0.9);
+  transition-duration: 75ms;
+}
+
+/* ── Full Searchable Emoji Reaction Drawer ──────────────────────────────── */
+.poly-emoji-drawer {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 65;
+  width: min(322px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #17171b;
+  border: 0.5px solid rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 20px 52px -10px rgb(0 0 0 / 0.82),
+    0 4px 16px rgb(0 0 0 / 0.45);
+  transform: translate3d(var(--emoji-shift-x, 0px), 0, 0);
+  transform-origin: bottom left;
+  animation: polyEmojiDrawerIn 190ms cubic-bezier(0.22, 1.18, 0.52, 1) both;
+}
+
+.poly-emoji-drawer[data-align="right"] {
+  left: auto;
+  right: 0;
+  transform-origin: bottom right;
+}
+
+.poly-emoji-drawer[data-side="bottom"] {
+  bottom: auto;
+  top: calc(100% + 10px);
+  transform-origin: top left;
+}
+
+.poly-emoji-drawer[data-side="bottom"][data-align="right"] {
+  transform-origin: top right;
+}
+
+:root:not(.dark) .poly-emoji-drawer {
+  background: #ffffff;
+  border-color: rgb(0 0 0 / 0.12);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.96),
+    0 18px 48px -12px rgb(0 0 0 / 0.24),
+    0 4px 14px rgb(0 0 0 / 0.1);
+}
+
+.poly-emoji-drawer--loading {
+  padding: 18px;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.78rem;
+  color: hsl(var(--mn-ink-faint, 0 0% 56%));
+}
+
+@keyframes polyEmojiDrawerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--emoji-shift-x, 0px), 6px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--emoji-shift-x, 0px), 0, 0) scale(1);
+  }
+}
+
+.poly-emoji-drawer__search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 10px 10px 8px;
+}
+
+.poly-emoji-drawer__search-icon {
+  position: absolute;
+  left: 20px;
+  color: hsl(var(--mn-ink-faint, 0 0% 54%));
+  pointer-events: none;
+}
+
+.poly-emoji-drawer__search {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 30px;
+  border: 0.5px solid rgb(255 255 255 / 0.1);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.06);
+  color: hsl(var(--mn-ink, 0 0% 94%));
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.8rem;
+  outline: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.poly-emoji-drawer__search::placeholder {
+  color: hsl(var(--mn-ink-faint, 0 0% 54%));
+}
+
+.poly-emoji-drawer__search:focus {
+  border-color: rgb(10 132 255 / 0.65);
+  background: rgb(255 255 255 / 0.09);
+}
+
+:root:not(.dark) .poly-emoji-drawer__search {
+  border-color: rgb(0 0 0 / 0.09);
+  background: rgb(0 0 0 / 0.045);
+  color: hsl(var(--mn-ink, 0 0% 12%));
+}
+
+:root:not(.dark) .poly-emoji-drawer__search:focus {
+  border-color: rgb(0 122 255 / 0.55);
+  background: rgb(0 0 0 / 0.03);
+}
+
+.poly-emoji-drawer__search-clear {
+  appearance: none;
+  position: absolute;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+  color: hsl(var(--mn-ink-muted, 0 0% 72%));
+  cursor: pointer;
+}
+
+:root:not(.dark) .poly-emoji-drawer__search-clear {
+  background: rgb(0 0 0 / 0.08);
+  color: hsl(var(--mn-ink-muted, 0 0% 35%));
+}
+
+.poly-emoji-drawer__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 0 8px 6px;
+  border-bottom: 0.5px solid rgb(255 255 255 / 0.08);
+}
+
+:root:not(.dark) .poly-emoji-drawer__tabs {
+  border-bottom-color: rgb(0 0 0 / 0.07);
+}
+
+.poly-emoji-drawer__tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint, 0 0% 56%));
+  font-size: 15px;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 140ms ease;
+}
+
+.poly-emoji-drawer__tab:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.07);
+}
+
+:root:not(.dark) .poly-emoji-drawer__tab:hover {
+  background: rgb(0 0 0 / 0.05);
+}
+
+.poly-emoji-drawer__tab[data-active="true"] {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.12);
+  color: hsl(var(--mn-ink, 0 0% 94%));
+}
+
+:root:not(.dark) .poly-emoji-drawer__tab[data-active="true"] {
+  background: rgb(0 0 0 / 0.08);
+  color: hsl(var(--mn-ink, 0 0% 12%));
+}
+
+.poly-emoji-drawer__body {
+  height: 238px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 8px 10px;
+  scrollbar-width: thin;
+}
+
+.poly-emoji-drawer__section + .poly-emoji-drawer__section {
+  margin-top: 8px;
+}
+
+.poly-emoji-drawer__heading {
+  padding: 2px 4px 5px;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: hsl(var(--mn-ink-faint, 0 0% 54%));
+}
+
+.poly-emoji-drawer__grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.poly-emoji-drawer__cell {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1.38, 0.56, 1), background-color 110ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .poly-emoji-drawer__cell:hover {
+    background: rgb(255 255 255 / 0.11);
+    transform: scale(1.2);
+  }
+  :root:not(.dark) .poly-emoji-drawer__cell:hover {
+    background: rgb(0 0 0 / 0.07);
+  }
+}
+
+.poly-emoji-drawer__cell[data-active="true"] {
+  background: rgb(10 132 255 / 0.24);
+  box-shadow: inset 0 0 0 1px rgb(10 132 255 / 0.72);
+}
+
+:root:not(.dark) .poly-emoji-drawer__cell[data-active="true"] {
+  background: rgb(0 122 255 / 0.15);
+  box-shadow: inset 0 0 0 1px rgb(0 122 255 / 0.65);
+}
+
+.poly-emoji-drawer__cell:active {
+  transform: scale(0.9);
+}
+
+.poly-emoji-drawer__direct {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 0.5px solid rgb(10 132 255 / 0.45);
+  border-radius: 10px;
+  background: rgb(10 132 255 / 0.14);
+  color: hsl(var(--mn-ink, 0 0% 94%));
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.poly-emoji-drawer__direct-glyph {
+  font-size: 20px;
+}
+
+.poly-emoji-drawer__empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: hsl(var(--mn-ink-faint, 0 0% 54%));
+}
+
+.poly-emoji-drawer__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-top: 0.5px solid rgb(255 255 255 / 0.08);
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.73rem;
+  color: hsl(var(--mn-ink-faint, 0 0% 58%));
+}
+
+:root:not(.dark) .poly-emoji-drawer__footer {
+  border-top-color: rgb(0 0 0 / 0.07);
+}
+
+.poly-emoji-drawer__preview {
+  font-size: 16px;
+}
+
+.poly-emoji-drawer__preview-name {
+  color: hsl(var(--mn-ink-muted, 0 0% 78%));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root:not(.dark) .poly-emoji-drawer__preview-name {
+  color: hsl(var(--mn-ink-muted, 0 0% 26%));
+}
+
+.poly-emoji-drawer__hint {
+  color: hsl(var(--mn-ink-faint, 0 0% 52%));
 }
 
 /* ── Tapback Badges (corner-anchored on bubbles & inline pill strip on prose) ── */
@@ -227,14 +629,14 @@
 
 .poly-tapback-badges[data-placement="corner"] {
   position: absolute;
-  top: -12px;
-  left: -10px;
+  top: -15px;
+  left: -8px;
   z-index: 4;
 }
 
 .poly-tapback-badges[data-placement="corner"][data-align="left"] {
   left: auto;
-  right: -10px;
+  right: -8px;
 }
 
 .poly-tapback-badges[data-placement="inline"] {
@@ -248,14 +650,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 26px;
-  height: 24px;
+  gap: 4px;
+  min-width: 28px;
+  height: 26px;
   padding: 0 7px;
-  border: none;
+  border: 0.5px solid rgb(255 255 255 / 0.1);
   border-radius: 999px;
-  background: hsl(var(--mn-hover, 0 0% 10%));
-  color: hsl(var(--mn-ink-muted, 0 0% 78%));
+  background: #232328;
+  color: hsl(var(--mn-ink, 0 0% 94%));
   font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 11px;
   font-weight: 600;
@@ -267,35 +669,45 @@
   transition:
     transform 160ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1)),
     background-color 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
-    color 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
+    border-color 140ms var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1));
 }
 
-/* Overlapping iMessage corner cutout ring + tiny bubble anchor dot */
+:root:not(.dark) .poly-tapback-badge {
+  background: #ececef;
+  border-color: rgb(0 0 0 / 0.08);
+  color: hsl(var(--mn-ink, 0 0% 14%));
+}
+
+/* Authentic Apple Messages corner bubble badge with cutout halo + cohesive tail dot */
 .poly-tapback-badges[data-placement="corner"] .poly-tapback-badge {
-  height: 25px;
-  min-width: 25px;
-  padding: 0 6px;
+  height: 27px;
+  min-width: 27px;
+  padding: 0 7px;
+  border: none;
+  background: #2c2c30;
   box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.14),
     0 0 0 2.5px hsl(var(--mn-surface, 0 0% 1.6%)),
-    0 3px 10px -2px rgb(0 0 0 / 0.45);
+    0 4px 12px -2px rgb(0 0 0 / 0.52);
 }
 
 :root:not(.dark) .poly-tapback-badges[data-placement="corner"] .poly-tapback-badge {
-  background: hsl(var(--mn-raised, 40 12% 93%));
+  background: #e9e9ed;
   color: hsl(var(--mn-ink, 0 0% 14%));
   box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.8),
     0 0 0 2.5px hsl(var(--mn-surface, 40 20% 98%)),
-    0 2px 8px -2px rgb(0 0 0 / 0.16);
+    0 3px 10px -2px rgb(0 0 0 / 0.18);
 }
 
-/* Tiny iconic iMessage corner tail dot on single corner tapback */
+/* Iconic Apple Messages cascading corner tail dot on the leading corner badge */
 .poly-tapback-badges[data-placement="corner"] .poly-tapback-badge:first-child::after {
   content: "";
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  bottom: -2px;
+  bottom: -2.5px;
   right: 2px;
   background: inherit;
   box-shadow: 0 0 0 1.5px hsl(var(--mn-surface, 0 0% 1.6%));
@@ -307,18 +719,28 @@
   left: 2px;
 }
 
-.poly-tapback-badge[data-self="true"] {
-  background: hsl(var(--mn-act, 210.1 100% 52%));
+/* Self-reacted corner badge: vibrant Apple iMessage blue Tapback pill */
+.poly-tapback-badges[data-placement="corner"] .poly-tapback-badge[data-self="true"] {
+  background: linear-gradient(180deg, #1a8dff 0%, #0a78f0 100%);
   color: #ffffff;
 }
 
-.poly-tapback-badge[data-self="true"][data-kind="heart"] {
-  background: #ff4568;
+:root:not(.dark) .poly-tapback-badges[data-placement="corner"] .poly-tapback-badge[data-self="true"] {
+  background: linear-gradient(180deg, #1b88ff 0%, #0073f5 100%);
   color: #ffffff;
 }
 
-.poly-tapback-badge:not([data-self="true"])[data-kind="heart"] {
-  color: #ff5c7a;
+/* Self-reacted inline chip under prose: crisp tinted pill keeping emoji vibrant */
+.poly-tapback-badges[data-placement="inline"] .poly-tapback-badge[data-self="true"] {
+  background: rgb(10 132 255 / 0.2);
+  border-color: rgb(10 132 255 / 0.58);
+  color: #d7ecff;
+}
+
+:root:not(.dark) .poly-tapback-badges[data-placement="inline"] .poly-tapback-badge[data-self="true"] {
+  background: rgb(0 122 255 / 0.14);
+  border-color: rgb(0 122 255 / 0.45);
+  color: #0058c4;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -358,19 +780,19 @@
   }
 }
 
-/* Subtle inline "+" tapback pill next to existing inline reactions */
+/* Subtle inline "+" reaction pill next to existing inline reactions */
 .poly-tapback-add {
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: none;
+  border: 0.5px solid rgb(255 255 255 / 0.08);
   border-radius: 999px;
   background: hsl(var(--mn-ink, 0 0% 94%) / 0.055);
-  color: hsl(var(--mn-ink-faint, 0 0% 54%));
+  color: hsl(var(--mn-ink-faint, 0 0% 56%));
   cursor: pointer;
   opacity: 0;
   transition:
@@ -378,6 +800,10 @@
     background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     transform 140ms var(--motion-ease-arrival, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+:root:not(.dark) .poly-tapback-add {
+  border-color: rgb(0 0 0 / 0.08);
 }
 
 .groups-message:hover .poly-tapback-add,
@@ -399,7 +825,7 @@
   transform: scale(0.92);
 }
 
-/* Hover-revealed quiet trigger beside user bubbles */
+/* Hover-revealed quiet trigger inside user message action footer */
 .poly-tapback-trigger {
   appearance: none;
   display: inline-flex;
@@ -413,20 +839,11 @@
   background: transparent;
   color: hsl(var(--mn-ink-faint, 0 0% 54%));
   cursor: pointer;
-  opacity: 0;
   transition:
     opacity var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     background-color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     color var(--motion-duration-leave, 150ms) var(--motion-ease-give, cubic-bezier(0.2, 0, 0, 1)),
     scale var(--motion-duration-press, 640ms) var(--motion-ease-press);
-}
-
-.msg-row:hover .poly-tapback-trigger,
-.msg-row:focus-within .poly-tapback-trigger,
-.groups-message:hover .poly-tapback-trigger,
-.groups-message:focus-within .poly-tapback-trigger,
-.poly-tapback-trigger[data-active="true"] {
-  opacity: 1;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -449,7 +866,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
+  height: 24px;
   min-width: 24px;
   padding: 0 5px;
   border: none;
@@ -538,19 +955,14 @@
 }
 
 .poly-tapback-details__glyph {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   background: hsl(var(--mn-ink, 0 0% 94%) / 0.08);
-  color: hsl(var(--mn-ink, 0 0% 94%));
-}
-
-.poly-tapback-details__glyph[data-kind="heart"] {
-  color: #ff5c7a;
 }
 
 .poly-tapback-details__copy {
@@ -583,15 +995,31 @@
   }
   .poly-tapback-picker {
     padding: 6px 8px;
-    gap: 4px;
+    gap: 3px;
   }
   .poly-tapback-option {
     position: relative;
     width: 38px;
     height: 38px;
   }
+  .poly-tapback-more {
+    position: relative;
+    width: 34px;
+    height: 34px;
+  }
+  .poly-emoji-drawer {
+    width: min(312px, calc(100vw - 20px));
+  }
+  .poly-emoji-drawer__grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .poly-emoji-drawer__cell {
+    height: 38px;
+    font-size: 22px;
+  }
   /* Invisible Apple HIG 44x44pt touch hit areas without bloating visual pills */
   .poly-tapback-option::after,
+  .poly-tapback-more::after,
   .poly-tapback-badge::before,
   .poly-tapback-add::after,
   .poly-tapback-who-btn::after,
@@ -610,6 +1038,7 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .poly-tapback-picker,
+  .poly-emoji-drawer,
   .poly-tapback-details {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -617,6 +1046,7 @@
     border: 1px solid hsl(var(--mn-ink, 0 0% 94%) / 0.22) !important;
   }
   :root:not(.dark) .poly-tapback-picker,
+  :root:not(.dark) .poly-emoji-drawer,
   :root:not(.dark) .poly-tapback-details {
     background: hsl(var(--mn-surface, 40 20% 99%)) !important;
     border-color: hsl(var(--mn-ink, 0 0% 14%) / 0.22) !important;
@@ -626,21 +1056,28 @@
 @media (prefers-reduced-motion: reduce) {
   .poly-tapback-host--has-corner,
   .poly-tapback-option,
+  .poly-tapback-more,
   .poly-tapback-badge,
   .poly-tapback-add,
-  .poly-tapback-trigger {
+  .poly-tapback-trigger,
+  .poly-emoji-drawer__cell {
     transition: none !important;
   }
   .poly-tapback-picker,
   .poly-tapback-option,
-  .poly-tapback-badge {
+  .poly-tapback-more,
+  .poly-tapback-badge,
+  .poly-emoji-drawer {
     animation: none !important;
   }
   .poly-tapback-option:hover,
+  .poly-tapback-more:hover,
   .poly-tapback-badge:hover,
   .poly-tapback-option:active,
+  .poly-tapback-more:active,
   .poly-tapback-badge:active,
-  .poly-tapback-trigger:active {
+  .poly-tapback-trigger:active,
+  .poly-emoji-drawer__cell:hover {
     transform: none !important;
     scale: none !important;
   }

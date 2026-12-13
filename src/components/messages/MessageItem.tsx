@@ -23,7 +23,7 @@ import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/component
 import { arrivalRef, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
 import {
-  getSelfTapbackKind,
+  getSelfTapbackKinds,
   resolveMessageTapbacks,
   summarizeTapbacks,
   type TapbackKind,
@@ -306,8 +306,8 @@ function MessageItemImpl({
     () => summarizeTapbacks(tapbacks, selfUserId),
     [tapbacks, selfUserId],
   );
-  const selfTapbackKind = useMemo(
-    () => getSelfTapbackKind(tapbacks, selfUserId),
+  const selfTapbackKinds = useMemo(
+    () => getSelfTapbackKinds(tapbacks, selfUserId),
     [tapbacks, selfUserId],
   );
 
@@ -390,6 +390,8 @@ function MessageItemImpl({
     });
   };
 
+  const omitDesktopUserSidehead = isDesktopShell && isUserMsg;
+
   return (
     <div
       className={`msg-row${isUserMsg ? ' msg-row--user' : ''}`}
@@ -401,57 +403,10 @@ function MessageItemImpl({
       data-find-active={findActive ? 'true' : undefined}
       ref={arrivalRef(arrival)}
     >
-      {!omitDesktopAssistantHead ? (
+      {omitDesktopUserSidehead ? (
+        <span className="sr-only">You</span>
+      ) : !omitDesktopAssistantHead ? (
         <div className="msg-sidehead">
-          {isDesktopShell && isUserMsg ? (
-            <>
-              {onEdit ? (
-                <button
-                  type="button"
-                  className="poly-user-action-btn"
-                  onClick={() => onEdit(msg)}
-                  title="Edit message"
-                  aria-label="Edit message"
-                >
-                  <Pencil size={12.5} strokeWidth={1.7} aria-hidden="true" />
-                </button>
-              ) : null}
-              {onReply ? (
-                <button
-                  type="button"
-                  className="poly-user-action-btn"
-                  onClick={triggerReply}
-                  title="Reply to message"
-                  aria-label="Reply to message"
-                >
-                  <CornerUpLeft size={13} strokeWidth={1.7} aria-hidden="true" />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="poly-user-action-btn"
-                data-confirmed={copied ? 'true' : undefined}
-                onClick={handleCopy}
-                title={copied ? 'Copied' : 'Copy message'}
-                aria-label={copied ? 'Copied message' : 'Copy message'}
-              >
-                <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
-                  {copied ? (
-                    <Check size={13} strokeWidth={1.8} aria-hidden="true" />
-                  ) : (
-                    <Copy size={13} strokeWidth={1.7} aria-hidden="true" />
-                  )}
-                </span>
-              </button>
-              <TapbackQuickTrigger
-                open={tapbackOpen}
-                onToggle={toggleTapbackOpen}
-              />
-              <span className="sr-only" role="status" aria-live="polite">
-                {copied ? 'Copied to clipboard' : ''}
-              </span>
-            </>
-          ) : null}
           {showTimestamps && (
             <div className="msg-time">
               {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
@@ -482,11 +437,11 @@ function MessageItemImpl({
       ) : null}
 
       <div className="msg-body" {...tapbackGestures}>
-        {isDesktopShell ? (
+        {isDesktopShell && isUserMsg ? (
           <TapbackPicker
             open={tapbackOpen}
-            align={isUserMsg ? 'right' : 'left'}
-            selectedKind={selfTapbackKind}
+            align="right"
+            selectedKinds={selfTapbackKinds}
             onSelect={handleTapback}
             onClose={closeTapback}
           />
@@ -704,6 +659,15 @@ function MessageItemImpl({
         {msg.role === 'assistant' && (
           <div className="msg-actions" data-active={tapbackOpen ? 'true' : undefined}>
             {isDesktopShell ? (
+              <TapbackPicker
+                open={tapbackOpen}
+                align="left"
+                selectedKinds={selfTapbackKinds}
+                onSelect={handleTapback}
+                onClose={closeTapback}
+              />
+            ) : null}
+            {isDesktopShell ? (
               <button
                 type="button"
                 className="msg-trace-button"
@@ -818,6 +782,64 @@ function MessageItemImpl({
               <span>Retry</span>
             </button>
           ) : null}
+        </div>
+      ) : null}
+
+      {omitDesktopUserSidehead ? (
+        <div className="msg-user-footer" data-active={tapbackOpen || copied ? 'true' : undefined}>
+          {showTimestamps ? (
+            <span className="msg-user-footer__time">
+              {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+              {isEdited ? <span className="poly-msg-edited"> · edited</span> : null}
+            </span>
+          ) : isEdited ? (
+            <span className="poly-msg-edited">edited</span>
+          ) : null}
+          <TapbackQuickTrigger
+            open={tapbackOpen}
+            onToggle={toggleTapbackOpen}
+          />
+          {onReply ? (
+            <button
+              type="button"
+              className="poly-user-action-btn"
+              onClick={triggerReply}
+              title="Reply to message"
+              aria-label="Reply to message"
+            >
+              <CornerUpLeft size={13} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+          ) : null}
+          {onEdit ? (
+            <button
+              type="button"
+              className="poly-user-action-btn"
+              onClick={() => onEdit(msg)}
+              title="Edit message"
+              aria-label="Edit message"
+            >
+              <Pencil size={12.5} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="poly-user-action-btn"
+            data-confirmed={copied ? 'true' : undefined}
+            onClick={handleCopy}
+            title={copied ? 'Copied' : 'Copy message'}
+            aria-label={copied ? 'Copied message' : 'Copy message'}
+          >
+            <span className="poly-confirm-icon" key={copied ? 'check' : 'copy'}>
+              {copied ? (
+                <Check size={13} strokeWidth={1.8} aria-hidden="true" />
+              ) : (
+                <Copy size={13} strokeWidth={1.7} aria-hidden="true" />
+              )}
+            </span>
+          </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {copied ? 'Copied to clipboard' : ''}
+          </span>
         </div>
       ) : null}
     </div>

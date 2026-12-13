@@ -1,4 +1,4 @@
-export type TapbackKind =
+export type ClassicTapbackKind =
   | 'heart'
   | 'thumbs_up'
   | 'thumbs_down'
@@ -6,25 +6,106 @@ export type TapbackKind =
   | 'exclaim'
   | 'question';
 
+/**
+ * Reaction identifier: either one of the six classic Apple Tapback ids
+ * (stored for full backwards compatibility) or any valid Unicode emoji string.
+ */
+export type TapbackKind = ClassicTapbackKind | (string & {});
+
 export interface TapbackDefinition {
-  kind: TapbackKind;
+  kind: ClassicTapbackKind;
+  emoji: string;
   label: string;
   verb: string;
 }
 
 export const TAPBACK_DEFINITIONS: readonly TapbackDefinition[] = [
-  { kind: 'heart', label: 'Love', verb: 'loved' },
-  { kind: 'thumbs_up', label: 'Like', verb: 'liked' },
-  { kind: 'thumbs_down', label: 'Dislike', verb: 'disliked' },
-  { kind: 'haha', label: 'Laugh', verb: 'laughed at' },
-  { kind: 'exclaim', label: 'Emphasize', verb: 'emphasized' },
-  { kind: 'question', label: 'Question', verb: 'questioned' },
+  { kind: 'heart', emoji: '❤️', label: 'Love', verb: 'loved' },
+  { kind: 'thumbs_up', emoji: '👍', label: 'Like', verb: 'liked' },
+  { kind: 'thumbs_down', emoji: '👎', label: 'Dislike', verb: 'disliked' },
+  { kind: 'haha', emoji: '😂', label: 'Laugh', verb: 'laughed at' },
+  { kind: 'exclaim', emoji: '‼️', label: 'Emphasize', verb: 'emphasized' },
+  { kind: 'question', emoji: '❓', label: 'Question', verb: 'questioned' },
 ] as const;
 
-const VALID_TAPBACK_KINDS = new Set<string>(TAPBACK_DEFINITIONS.map((item) => item.kind));
+const CLASSIC_BY_KIND = new Map<string, TapbackDefinition>(
+  TAPBACK_DEFINITIONS.map((item) => [item.kind, item]),
+);
+
+const CLASSIC_EMOJI_ALIASES: Record<string, ClassicTapbackKind> = {
+  '❤': 'heart',
+  '❤️': 'heart',
+  '👍': 'thumbs_up',
+  '👍🏻': 'thumbs_up',
+  '👍🏼': 'thumbs_up',
+  '👍🏽': 'thumbs_up',
+  '👍🏾': 'thumbs_up',
+  '👍🏿': 'thumbs_up',
+  '👎': 'thumbs_down',
+  '😂': 'haha',
+  '‼': 'exclaim',
+  '‼️': 'exclaim',
+  '❗': 'exclaim',
+  '❓': 'question',
+  '❔': 'question',
+};
+
+const EMOJI_CHAR_RE = /\p{Extended_Pictographic}/u;
+const MAX_REACTION_LENGTH = 28;
+const MAX_REACTIONS_PER_ACTOR = 12;
+
+function hasDisallowedReactionChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f || value[i] === '<' || value[i] === '>') {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isValidEmojiReaction(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_REACTION_LENGTH) return false;
+  if (hasDisallowedReactionChar(trimmed)) return false;
+  // Allow standard emojis, keycap sequences (1️⃣, 💯), and regional flag pairs.
+  if (EMOJI_CHAR_RE.test(trimmed)) return true;
+  if (/[\u{1F1E6}-\u{1F1FF}]{2}/u.test(trimmed)) return true;
+  if (/^[0-9#*]\uFE0F?\u20E3$/u.test(trimmed)) return true;
+  return false;
+}
+
+/**
+ * Normalizes a reaction identifier so classic Tapback emojis map cleanly onto
+ * their canonical IDs (preventing duplicate ❤️ vs heart badges) while allowing
+ * any arbitrary Unicode emoji string.
+ */
+export function normalizeTapbackKind(value: unknown): TapbackKind | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (CLASSIC_BY_KIND.has(trimmed)) return trimmed as ClassicTapbackKind;
+  const alias = CLASSIC_EMOJI_ALIASES[trimmed];
+  if (alias) return alias;
+  if (isValidEmojiReaction(trimmed)) return trimmed;
+  return null;
+}
 
 export function isTapbackKind(value: unknown): value is TapbackKind {
-  return typeof value === 'string' && VALID_TAPBACK_KINDS.has(value);
+  return normalizeTapbackKind(value) !== null;
+}
+
+export function getTapbackEmoji(kind: TapbackKind): string {
+  return CLASSIC_BY_KIND.get(kind)?.emoji ?? kind;
+}
+
+export function getTapbackLabel(kind: TapbackKind): string {
+  return CLASSIC_BY_KIND.get(kind)?.label ?? kind;
+}
+
+export function isClassicTapbackKind(kind: TapbackKind): kind is ClassicTapbackKind {
+  return CLASSIC_BY_KIND.has(kind);
 }
 
 export interface TapbackEntry {
@@ -36,6 +117,7 @@ export interface TapbackEntry {
 
 export interface TapbackSummary {
   kind: TapbackKind;
+  emoji: string;
   label: string;
   count: number;
   reactedBySelf: boolean;
@@ -44,7 +126,49 @@ export interface TapbackSummary {
 }
 
 const LOCAL_TAPBACKS_KEY = 'polyphonic:tapbacks:v1';
+const RECENT_EMOJIS_KEY = 'polyphonic:recentEmojis:v1';
 const MAX_LOCAL_TAPBACK_MESSAGES = 400;
+const MAX_RECENT_EMOJIS = 18;
+
+export const DEFAULT_RECENT_EMOJIS: readonly string[] = [
+  '🔥',
+  '✨',
+  '👀',
+  '💯',
+  '🙌',
+  '🥹',
+  '🤯',
+  '🙏',
+  '🎉',
+  '👏',
+  '🫡',
+  '🫶',
+] as const;
+
+export function readRecentEmojis(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_EMOJIS_KEY);
+    if (!raw) return [...DEFAULT_RECENT_EMOJIS];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...DEFAULT_RECENT_EMOJIS];
+    const valid = parsed.filter((item): item is string => isValidEmojiReaction(item));
+    return valid.length > 0 ? valid.slice(0, MAX_RECENT_EMOJIS) : [...DEFAULT_RECENT_EMOJIS];
+  } catch {
+    return [...DEFAULT_RECENT_EMOJIS];
+  }
+}
+
+export function recordRecentEmoji(kind: TapbackKind): string[] {
+  const emoji = getTapbackEmoji(kind);
+  if (!isValidEmojiReaction(emoji)) return readRecentEmojis();
+  const next = [emoji, ...readRecentEmojis().filter((item) => item !== emoji)].slice(0, MAX_RECENT_EMOJIS);
+  try {
+    localStorage.setItem(RECENT_EMOJIS_KEY, JSON.stringify(next));
+  } catch {
+    // Non-critical preference cache.
+  }
+  return next;
+}
 
 export function parseTapbacksFromMetadata(
   metadata: Record<string, unknown> | null | undefined,
@@ -52,16 +176,20 @@ export function parseTapbacksFromMetadata(
   const raw = metadata?.tapbacks;
   if (!Array.isArray(raw)) return [];
   const entries: TapbackEntry[] = [];
+  const seen = new Set<string>();
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const record = item as Record<string, unknown>;
-    const kind = record.kind;
+    const kind = normalizeTapbackKind(record.kind);
     const actorId = typeof record.actorId === 'string'
       ? record.actorId
       : typeof record.actor_id === 'string'
         ? record.actor_id
         : '';
-    if (!isTapbackKind(kind) || !actorId) continue;
+    if (!kind || !actorId) continue;
+    const dedupeKey = `${actorId}::${kind}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
     const actorLabel = typeof record.actorLabel === 'string'
       ? record.actorLabel
       : typeof record.actor_label === 'string'
@@ -80,25 +208,34 @@ export function hasServerTapbacksField(
 }
 
 /**
- * Pure iMessage tapback toggle:
- * - Tapping the same tapback you already placed removes it.
- * - Tapping a different tapback swaps your tapback on that message.
+ * Full emoji reaction toggle:
+ * - Tapping an emoji you already placed removes that reaction.
+ * - Tapping another emoji adds it alongside your other reactions on the message.
  */
 export function toggleTapbackEntries(
   entries: readonly TapbackEntry[],
   actorId: string,
-  kind: TapbackKind,
+  rawKind: TapbackKind,
   actorLabel?: string,
   nowIso: string = new Date().toISOString(),
 ): TapbackEntry[] {
-  if (!actorId) return [...entries];
-  const existing = entries.find((entry) => entry.actorId === actorId);
-  const withoutActor = entries.filter((entry) => entry.actorId !== actorId);
-  if (existing && existing.kind === kind) {
-    return withoutActor;
+  const kind = normalizeTapbackKind(rawKind);
+  if (!actorId || !kind) return [...entries];
+
+  const existingIndex = entries.findIndex(
+    (entry) => entry.actorId === actorId && normalizeTapbackKind(entry.kind) === kind,
+  );
+  if (existingIndex >= 0) {
+    return entries.filter((_, index) => index !== existingIndex);
   }
+
+  const actorCount = entries.reduce((count, entry) => (entry.actorId === actorId ? count + 1 : count), 0);
+  if (actorCount >= MAX_REACTIONS_PER_ACTOR) {
+    return [...entries];
+  }
+
   return [
-    ...withoutActor,
+    ...entries,
     {
       kind,
       actorId,
@@ -108,12 +245,31 @@ export function toggleTapbackEntries(
   ];
 }
 
+export function getSelfTapbackKinds(
+  entries: readonly TapbackEntry[],
+  selfActorId: string,
+): Set<TapbackKind> {
+  const result = new Set<TapbackKind>();
+  if (!selfActorId) return result;
+  for (const entry of entries) {
+    if (entry.actorId !== selfActorId) continue;
+    const normalized = normalizeTapbackKind(entry.kind);
+    if (normalized) result.add(normalized);
+  }
+  return result;
+}
+
 export function getSelfTapbackKind(
   entries: readonly TapbackEntry[],
   selfActorId: string,
 ): TapbackKind | null {
   if (!selfActorId) return null;
-  return entries.find((entry) => entry.actorId === selfActorId)?.kind ?? null;
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    if (entries[i].actorId === selfActorId) {
+      return normalizeTapbackKind(entries[i].kind);
+    }
+  }
+  return null;
 }
 
 export function summarizeTapbacks(
@@ -122,16 +278,26 @@ export function summarizeTapbacks(
 ): TapbackSummary[] {
   if (!entries.length) return [];
   const grouped = new Map<TapbackKind, TapbackEntry[]>();
+  const order: TapbackKind[] = [];
   for (const entry of entries) {
-    const bucket = grouped.get(entry.kind);
-    if (bucket) bucket.push(entry);
-    else grouped.set(entry.kind, [entry]);
+    const kind = normalizeTapbackKind(entry.kind);
+    if (!kind) continue;
+    const bucket = grouped.get(kind);
+    if (bucket) {
+      bucket.push({ ...entry, kind });
+    } else {
+      order.push(kind);
+      grouped.set(kind, [{ ...entry, kind }]);
+    }
   }
 
   const summaries: TapbackSummary[] = [];
-  for (const def of TAPBACK_DEFINITIONS) {
-    const bucket = grouped.get(def.kind);
+  for (const kind of order) {
+    const bucket = grouped.get(kind);
     if (!bucket?.length) continue;
+    const classic = CLASSIC_BY_KIND.get(kind);
+    const emoji = classic?.emoji ?? kind;
+    const label = classic?.label ?? emoji;
     const reactedBySelf = Boolean(selfActorId) && bucket.some((entry) => entry.actorId === selfActorId);
     const actors = bucket.map((entry) => {
       if (selfActorId && entry.actorId === selfActorId) return 'You';
@@ -141,13 +307,17 @@ export function summarizeTapbacks(
     const subject = uniqueActors.length <= 2
       ? uniqueActors.join(' and ')
       : `${uniqueActors.slice(0, 2).join(', ')} and ${uniqueActors.length - 2} more`;
+    const tooltip = classic
+      ? `${subject} ${classic.verb} this`
+      : `${subject} reacted ${emoji}`;
     summaries.push({
-      kind: def.kind,
-      label: def.label,
+      kind,
+      emoji,
+      label,
       count: bucket.length,
       reactedBySelf,
       actors: uniqueActors,
-      tooltip: `${subject} ${def.verb} this`,
+      tooltip,
     });
   }
   return summaries;
@@ -211,16 +381,20 @@ export function clearLocalTapbacks(messageId: string): void {
 }
 
 /**
- * Merges persisted server metadata tapbacks with any local pending fallback.
- * Once the server returns a `tapbacks` array on the row, the server is authoritative.
+ * Merges persisted server metadata tapbacks with any pending local fallback.
+ * Local entries are cleared as soon as the server confirms a write; if present,
+ * they preserve pending custom emoji reactions until the backend deploys.
  */
 export function resolveMessageTapbacks(
   messageId: string,
   metadata: Record<string, unknown> | null | undefined,
 ): TapbackEntry[] {
+  const local = readLocalTapbacks(messageId);
+  if (local !== null) {
+    return local;
+  }
   if (hasServerTapbacksField(metadata)) {
     return parseTapbacksFromMetadata(metadata);
   }
-  const local = readLocalTapbacks(messageId);
-  return local ?? [];
+  return [];
 }

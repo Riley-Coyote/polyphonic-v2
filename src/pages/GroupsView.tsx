@@ -114,7 +114,7 @@ import {
 } from '@/lib/groupRooms';
 import { CHAT_MODEL_OPTIONS, getChatModelLabel } from '@/lib/chatRuntime';
 import {
-  getSelfTapbackKind,
+  getSelfTapbackKinds,
   resolveMessageTapbacks,
   summarizeTapbacks,
   type TapbackKind,
@@ -122,7 +122,6 @@ import {
 import {
   TapbackBadges,
   TapbackPicker,
-  TapbackQuickTrigger,
   useTapbackGestures,
 } from '@/components/messages/TapbackControls';
 
@@ -2526,8 +2525,8 @@ function MessageRow({
     () => summarizeTapbacks(tapbacks, selfUserId),
     [tapbacks, selfUserId],
   );
-  const selfTapbackKind = useMemo(
-    () => getSelfTapbackKind(tapbacks, selfUserId),
+  const selfTapbackKinds = useMemo(
+    () => getSelfTapbackKinds(tapbacks, selfUserId),
     [tapbacks, selfUserId],
   );
   const hasCornerTapback = isSelf && tapbackSummaries.length > 0;
@@ -2599,20 +2598,13 @@ function MessageRow({
             {formatTime(message.created_at)}
           </time>
         )}
-        {isSelf && canTapback && (
-          <TapbackQuickTrigger
-            open={tapbackOpen}
-            onToggle={onToggleTapbackPicker}
-            className="groups-tapback-side-trigger"
-          />
-        )}
         <div
           className={`poly-tapback-host ${isSelf ? 'poly-tapback-host--self' : 'poly-tapback-host--other'}${hasCornerTapback ? ' poly-tapback-host--has-corner' : ''}`}
         >
           <TapbackPicker
             open={tapbackOpen}
             align={isSelf ? 'right' : 'left'}
-            selectedKind={selfTapbackKind}
+            selectedKinds={selfTapbackKinds}
             onSelect={onReact}
             onClose={onCloseTapbackPicker}
           />
@@ -2747,7 +2739,7 @@ function MessageRow({
           <button
             type="button"
             onClick={onToggleTapbackPicker}
-            data-confirmed={selfTapbackKind ? 'true' : undefined}
+            data-confirmed={selfTapbackKinds.size > 0 ? 'true' : undefined}
           >
             <SmilePlus size={12} aria-hidden="true" />
             <span>React</span>
