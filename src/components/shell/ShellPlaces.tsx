@@ -3,12 +3,10 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bot,
-  CreditCard,
   Globe,
   HelpCircle,
   History,
   LogOut,
-  MessageSquareText,
   MessagesSquare,
   Moon,
   NotebookText,
@@ -291,19 +289,7 @@ export function ShellPlaces() {
               }}
             >
               <UserCog size={15} strokeWidth={1.7} aria-hidden="true" />
-              <span>Account</span>
-            </button>
-
-            <button
-              type="button"
-              className="luca-avatar-menu__item"
-              onClick={() => {
-                setMenuOpen(false);
-                navigate('/settings/account');
-              }}
-            >
-              <CreditCard size={15} strokeWidth={1.7} aria-hidden="true" />
-              <span>Manage subscription</span>
+              <span>Account & billing</span>
             </button>
 
             <button
@@ -328,32 +314,6 @@ export function ShellPlaces() {
             >
               <Upload size={15} strokeWidth={1.7} aria-hidden="true" />
               <span>Import memories</span>
-            </button>
-
-            {portraitUnlocked ? (
-              <button
-                type="button"
-                className="luca-avatar-menu__item"
-                onClick={() => {
-                  setMenuOpen(false);
-                  navigate('/profile');
-                }}
-              >
-                <User size={15} strokeWidth={1.7} aria-hidden="true" />
-                <span>Your portrait</span>
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              className="luca-avatar-menu__item"
-              onClick={() => {
-                setMenuOpen(false);
-                navigate('/imessage');
-              }}
-            >
-              <MessageSquareText size={15} strokeWidth={1.7} aria-hidden="true" />
-              <span>iMessage</span>
             </button>
 
             <button

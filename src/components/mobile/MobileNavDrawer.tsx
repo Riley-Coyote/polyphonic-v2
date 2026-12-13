@@ -18,11 +18,13 @@ import {
   Plus,
   Search,
   Settings,
-  Sparkles,
   Sun,
   User,
   X,
 } from 'lucide-react';
+import PolyphonicMark from '@/components/PolyphonicMark';
+import { resolveThreadMindId } from '@/lib/railMindGrouping';
+import { resolveModelMindDescriptor } from '@/lib/modelMinds';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
@@ -132,7 +134,7 @@ export default function MobileNavDrawer() {
   const threads = useThreadStore((s) => s.threads);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const loadThreads = useThreadStore((s) => s.loadThreads);
-  const createThread = useThreadStore((s) => s.createThread);
+  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const projects = useProjectStore((s) => s.projects);
   const loadProjects = useProjectStore((s) => s.loadProjects);
   const openContextDrawer = useDrawerStore((s) => s.open);
@@ -400,11 +402,9 @@ export default function MobileNavDrawer() {
     close();
   };
 
-  const handleNewChat = async () => {
-    if (!user) return;
-    const id = await createThread(user.id);
-    navigate(`/chat/${id}`);
-    close();
+  const handleNewChat = () => {
+    setCurrentThread(null);
+    go('/chat');
   };
 
   const handleOpenActivity = () => {
@@ -426,18 +426,42 @@ export default function MobileNavDrawer() {
     navigate('/', { replace: true });
   };
 
-  const renderThreadRow = (thread: Thread) => (
-    <button
-      key={thread.id}
-      type="button"
-      className="mobile-thread-row"
-      data-active={thread.id === currentThreadId ? 'true' : undefined}
-      aria-current={thread.id === currentThreadId ? 'page' : undefined}
-      onClick={() => go(`/chat/${thread.id}`)}
-    >
-      <span className="mobile-thread-title">{thread.title || 'New conversation'}</span>
-    </button>
-  );
+  const mindNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const agent of availableAgents) {
+      map.set(agent.id, agent.name);
+    }
+    return map;
+  }, [availableAgents]);
+
+  const renderThreadRow = (thread: Thread) => {
+    const ownerId = resolveThreadMindId(thread);
+    const ownerLabel =
+      ownerId !== 'luca'
+        ? mindNameById.get(ownerId)
+          || (thread.selected_model ? resolveModelMindDescriptor(thread.selected_model).defaultName : null)
+        : null;
+    return (
+      <button
+        key={thread.id}
+        type="button"
+        className="mobile-thread-row"
+        data-active={thread.id === currentThreadId ? 'true' : undefined}
+        aria-current={thread.id === currentThreadId ? 'page' : undefined}
+        onClick={() => go(`/chat/${thread.id}`)}
+      >
+        <span className="mobile-thread-title">{thread.title || 'New conversation'}</span>
+        {ownerLabel ? (
+          <span
+            className="luca-rail-meta"
+            style={{ marginLeft: 'auto', paddingLeft: 8, maxWidth: '42%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {ownerLabel}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
 
   let spent = 0;
 
@@ -467,7 +491,7 @@ export default function MobileNavDrawer() {
       >
         <div className="mobile-nav-top">
           <div className="mobile-nav-brand">
-            <Sparkles size={18} strokeWidth={1.7} />
+            <PolyphonicMark size={20} />
             <span>Polyphonic</span>
           </div>
           <button type="button" className="mobile-nav-icon-btn" onClick={close} aria-label="Close navigation menu">
@@ -578,18 +602,12 @@ export default function MobileNavDrawer() {
             <span>New chat</span>
           </button>
 
-          {/* Direct mobile shortcuts for previously unreachable surfaces */}
+          {/* Direct mobile shortcuts — balanced 2x2 grid (theme toggle lives in footer) */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '8px 0 14px' }}>
             <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/groups')}>
               <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Groups</span>
             </button>
-            {showClassicResearch && (
-              <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/research')}>
-                <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
-                <span className="luca-rail-label">Research</span>
-              </button>
-            )}
             <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/workspace')}>
               <span className="luca-rail-face"><FolderCode size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Files</span>
@@ -602,19 +620,12 @@ export default function MobileNavDrawer() {
               <span className="luca-rail-face"><HelpCircle size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Help guide</span>
             </button>
-            <button
-              type="button"
-              className="luca-rail-row"
-              style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }}
-              onClick={toggleAppearance}
-            >
-              <span className="luca-rail-face">
-                {resolvedDark ? <Sun size={15} strokeWidth={1.6} /> : <Moon size={15} strokeWidth={1.6} />}
-              </span>
-              <span className="luca-rail-label">
-                {resolvedDark ? 'Paper mode' : 'Black mode'}
-              </span>
-            </button>
+            {showClassicResearch && (
+              <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))', gridColumn: '1 / -1' }} onClick={() => go('/research')}>
+                <span className="luca-rail-face"><FlaskConical size={15} strokeWidth={1.6} /></span>
+                <span className="luca-rail-label">Research</span>
+              </button>
+            )}
           </div>
 
           <div className="mobile-nav-threads">
@@ -718,6 +729,15 @@ export default function MobileNavDrawer() {
           </div>
 
           <div className="mobile-nav-footer-actions">
+            <button
+              type="button"
+              className="mobile-nav-footer-btn"
+              onClick={toggleAppearance}
+              aria-label={resolvedDark ? 'Switch to Paper mode' : 'Switch to Black mode'}
+              title={resolvedDark ? 'Switch to Paper' : 'Switch to Black'}
+            >
+              {resolvedDark ? <Sun size={18} strokeWidth={1.7} aria-hidden="true" /> : <Moon size={18} strokeWidth={1.7} aria-hidden="true" />}
+            </button>
             <button
               type="button"
               className="mobile-nav-footer-btn"

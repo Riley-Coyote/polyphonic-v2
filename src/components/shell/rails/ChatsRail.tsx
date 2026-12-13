@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Archive,
+  ArchiveRestore,
   BellOff,
   ChevronRight,
   Columns2,
   Folder,
   FolderOpen,
   Hash,
+  ListFilter,
+  MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
@@ -25,6 +28,13 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SessionPeek } from '@/components/shell/rails/SessionPeek';
 import { useAuthStore } from '@/stores/authStore';
@@ -32,12 +42,18 @@ import { useThreadStore, type Thread } from '@/stores/threadStore';
 import { useProjectStore, sortProjects, threadsForProject } from '@/stores/projectStore';
 import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useLiveMindStore } from '@/stores/liveMindStore';
 import { formatShortcut, useShellStore } from '@/stores/shellStore';
 import { formatRelativeCompact } from '@/lib/formatTime';
 import { plainExpressionTail, plainExpressionText } from '@/lib/ink';
+import { buildMindBranches, resolveThreadMindId } from '@/lib/railMindGrouping';
 import { AgentDendrite } from '../AgentDendrite';
 import { ShellMarksLayer } from '../ShellMarks';
 import { RailFold } from '@/components/shell/rails/RailFold';
+
+const MIND_PREVIEW_LIMIT = 6;
+const VISIBLE_MINDS_LIMIT = 4;
+const RAIL_COLLAPSE_KEY = 'polyphonic:railCollapse:v2';
 
 function plainLabel(raw: string | null | undefined, fallback: string): string {
   const trimmed = raw?.trim();
@@ -52,11 +68,9 @@ function formatAgo(iso?: string | null): string {
   return formatted === '—' ? '' : formatted;
 }
 
-const PROJECT_COLLAPSE_KEY = 'polyphonic:projectCollapse';
-
 function loadCollapsed(): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(PROJECT_COLLAPSE_KEY);
+    const raw = localStorage.getItem(RAIL_COLLAPSE_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -65,33 +79,37 @@ function loadCollapsed(): Record<string, boolean> {
 
 function saveCollapsed(state: Record<string, boolean>) {
   try {
-    localStorage.setItem(PROJECT_COLLAPSE_KEY, JSON.stringify(state));
+    localStorage.setItem(RAIL_COLLAPSE_KEY, JSON.stringify(state));
   } catch {
     /* ignore */
   }
 }
 
-interface ThreadContextMenuProps {
+interface ThreadMenuActionsProps {
   thread: Thread;
   onStartRename: (thread: Thread) => void;
   onTogglePin: (thread: Thread) => void;
+  onOpenSplit: (thread: Thread, label: string) => void;
   onArchive: (thread: Thread) => void;
   onDelete: (thread: Thread) => void;
+  label: string;
   children: ReactNode;
 }
 
 function ThreadContextMenu({
   thread,
+  label,
   onStartRename,
   onTogglePin,
+  onOpenSplit,
   onArchive,
   onDelete,
   children,
-}: ThreadContextMenuProps) {
+}: ThreadMenuActionsProps) {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
+      <ContextMenuContent className="poly-context-menu w-44">
         <ContextMenuItem onSelect={() => onStartRename(thread)}>
           <Pencil size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
           <span>Rename</span>
@@ -104,9 +122,265 @@ function ThreadContextMenu({
           )}
           <span>{thread.pinned ? 'Unpin' : 'Pin'}</span>
         </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onOpenSplit(thread, label)}>
+          <Columns2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+          <span>Open in split</span>
+        </ContextMenuItem>
         <ContextMenuItem onSelect={() => onArchive(thread)}>
           <Archive size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
           <span>Archive</span>
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          className="text-destructive focus:text-destructive"
+          onSelect={() => onDelete(thread)}
+        >
+          <Trash2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+          <span>Delete</span>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+interface RailThreadRowProps {
+  thread: Thread;
+  mindName?: string | null;
+  isActive: boolean;
+  isSecondary: boolean;
+  isLast: boolean;
+  onSelect: (thread: Thread) => void;
+  onStartRename: (thread: Thread) => void;
+  onTogglePin: (thread: Thread) => void;
+  onOpenSplit: (thread: Thread, label: string) => void;
+  onArchive: (thread: Thread) => void;
+  onDelete: (thread: Thread) => void;
+}
+
+function RailThreadRow({
+  thread,
+  mindName,
+  isActive,
+  isSecondary,
+  isLast,
+  onSelect,
+  onStartRename,
+  onTogglePin,
+  onOpenSplit,
+  onArchive,
+  onDelete,
+}: RailThreadRowProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const label = plainLabel(thread.title, 'New conversation');
+  const ago = formatAgo(thread.updated_at);
+
+  return (
+    <ThreadContextMenu
+      thread={thread}
+      label={label}
+      onStartRename={onStartRename}
+      onTogglePin={onTogglePin}
+      onOpenSplit={onOpenSplit}
+      onArchive={onArchive}
+      onDelete={onDelete}
+    >
+      <div
+        className="luca-rail-session luca-rail-session--split"
+        data-mark-id={`thread-${thread.id}`}
+        data-active={isActive ? 'true' : undefined}
+        data-current={isActive ? '' : undefined}
+        data-secondary={isSecondary ? 'true' : undefined}
+        data-menu-open={menuOpen ? 'true' : undefined}
+        data-last={isLast ? '' : undefined}
+      >
+        <SessionPeek
+          title={label}
+          mindName={mindName}
+          updatedAt={thread.updated_at}
+          summary={thread.continuity_summary}
+        >
+          <button
+            type="button"
+            className="luca-rail-session-btn"
+            data-rail-item="true"
+            data-active={isActive ? 'true' : undefined}
+            aria-current={isActive ? 'page' : undefined}
+            onClick={() => onSelect(thread)}
+          >
+            {thread.pinned ? (
+              <Pin size={11} strokeWidth={1.7} className="luca-rail-session-pin" aria-hidden="true" />
+            ) : thread.starred ? (
+              <Star size={11} strokeWidth={1.7} className="luca-rail-session-pin" aria-hidden="true" />
+            ) : null}
+            <span className="luca-rail-session-title">{label}</span>
+            {ago ? (
+              <span className="luca-rail-session-ago luca-rail-hide-on-hover" aria-hidden="true">
+                {ago}
+              </span>
+            ) : null}
+          </button>
+        </SessionPeek>
+
+        <div className="luca-rail-session-actions">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-rail-row-action"
+                tabIndex={-1}
+                aria-label={`Open ${label} in split pane`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenSplit(thread, label);
+                }}
+              >
+                <Columns2 size={13} strokeWidth={1.7} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Open in split pane</TooltipContent>
+          </Tooltip>
+
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="luca-rail-row-action"
+                tabIndex={-1}
+                aria-label={`More actions for ${label}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <MoreHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              side="right"
+              align="start"
+              sideOffset={6}
+              className="poly-context-menu w-44"
+            >
+              <DropdownMenuItem onSelect={() => onStartRename(thread)}>
+                <Pencil size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                <span>Rename</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onTogglePin(thread)}>
+                {thread.pinned ? (
+                  <PinOff size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                ) : (
+                  <Pin size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                )}
+                <span>{thread.pinned ? 'Unpin' : 'Pin'}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onOpenSplit(thread, label)}>
+                <Columns2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                <span>Open in split</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onArchive(thread)}>
+                <Archive size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                <span>Archive</span>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onSelect={() => onDelete(thread)}
+              >
+                <Trash2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                <span>Delete</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </ThreadContextMenu>
+  );
+}
+
+interface ArchivedThreadRowProps {
+  thread: Thread;
+  isActive: boolean;
+  isLast: boolean;
+  onSelect: (thread: Thread) => void;
+  onRestore: (thread: Thread) => void;
+  onDelete: (thread: Thread) => void;
+}
+
+function ArchivedThreadRow({
+  thread,
+  isActive,
+  isLast,
+  onSelect,
+  onRestore,
+  onDelete,
+}: ArchivedThreadRowProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const label = plainLabel(thread.title, 'Archived chat');
+  const ago = formatAgo(thread.updated_at);
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          className="luca-rail-session luca-rail-session--split luca-rail-session--single-action"
+          data-mark-id={`archived-${thread.id}`}
+          data-active={isActive ? 'true' : undefined}
+          data-current={isActive ? '' : undefined}
+          data-menu-open={menuOpen ? 'true' : undefined}
+          data-last={isLast ? '' : undefined}
+        >
+          <button
+            type="button"
+            className="luca-rail-session-btn"
+            data-rail-item="true"
+            data-active={isActive ? 'true' : undefined}
+            onClick={() => onSelect(thread)}
+          >
+            <span className="luca-rail-session-title">{label}</span>
+            {ago ? (
+              <span className="luca-rail-session-ago luca-rail-hide-on-hover" aria-hidden="true">
+                {ago}
+              </span>
+            ) : null}
+          </button>
+
+          <div className="luca-rail-session-actions">
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="luca-rail-row-action"
+                  tabIndex={-1}
+                  aria-label={`Actions for archived chat ${label}`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <MoreHorizontal size={14} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="right"
+                align="start"
+                sideOffset={6}
+                className="poly-context-menu w-44"
+              >
+                <DropdownMenuItem onSelect={() => onRestore(thread)}>
+                  <ArchiveRestore size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                  <span>Unarchive</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onSelect={() => onDelete(thread)}
+                >
+                  <Trash2 size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+                  <span>Delete</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="poly-context-menu w-44">
+        <ContextMenuItem onSelect={() => onRestore(thread)}>
+          <ArchiveRestore size={14} strokeWidth={1.7} className="mr-2" aria-hidden="true" />
+          <span>Unarchive</span>
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
@@ -131,7 +405,7 @@ export function ChatsRail() {
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
   const isStreaming = useThreadStore((s) => s.isStreaming);
   const loadThreads = useThreadStore((s) => s.loadThreads);
-  const createThread = useThreadStore((s) => s.createThread);
+  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const updateThreadTitle = useThreadStore((s) => s.updateThreadTitle);
   const updateThreadPinned = useThreadStore((s) => s.updateThreadPinned);
   const updateThreadArchived = useThreadStore((s) => s.updateThreadArchived);
@@ -151,13 +425,15 @@ export function ChatsRail() {
 
   const agents = useAgentScopeStore((s) => s.availableAgents);
   const activeAgentScopeId = useAgentScopeStore((s) => s.activeAgentId);
+  const liveMindContext = useLiveMindStore((s) => s.activeContext);
   const openInSecondaryPane = useShellStore((s) => s.openInSecondaryPane);
   const split = useShellStore((s) => s.split);
 
   const [filterOpen, setFilterOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
-  const [showAllThreads, setShowAllThreads] = useState(false);
+  const [expandedAllByMind, setExpandedAllByMind] = useState<Record<string, boolean>>({});
+  const [showMoreMinds, setShowMoreMinds] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [archived, setArchived] = useState<Thread[]>([]);
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -180,7 +456,6 @@ export function ChatsRail() {
   // Reflect unmuted unread count quietly in the browser tab title.
   const totalUnread = useMemo(
     () => (user?.id ? totalUnmutedUnreadCount(user.id) : 0),
-    // Depend on rooms/members/messages snapshots so count stays reactive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [membersByRoom, messagesByRoom, rooms, totalUnmutedUnreadCount, user?.id],
   );
@@ -218,29 +493,22 @@ export function ChatsRail() {
   const setExpandedState = useCallback((key: string, expanded: boolean) => {
     setCollapsed((prev) => {
       const nextCollapsed = !expanded;
-      if (Boolean(prev[key]) === nextCollapsed) return prev;
+      if (prev[key] === nextCollapsed) return prev;
       const next = { ...prev, [key]: nextCollapsed };
       saveCollapsed(next);
       return next;
     });
   }, []);
 
-  const toggleExpandedKey = useCallback((key: string) => {
-    setCollapsed((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      saveCollapsed(next);
-      return next;
-    });
-  }, []);
-
-  const handleNewChat = async (agentId?: string, projectId?: string | null) => {
-    if (!user) {
-      navigate('/chat');
-      return;
-    }
-    const id = await createThread(user.id, agentId, projectId);
-    navigate(`/chat/${id}`);
-  };
+  // Open a clean unsaved draft rather than creating empty "New conversation" rows.
+  const handleStartDraft = useCallback((opts?: { agentId?: string; projectId?: string | null }) => {
+    setCurrentThread(null);
+    const params = new URLSearchParams();
+    if (opts?.agentId) params.set('agent', opts.agentId);
+    if (opts?.projectId) params.set('project', opts.projectId);
+    const qs = params.toString();
+    navigate(qs ? `/chat?${qs}` : '/chat');
+  }, [navigate, setCurrentThread]);
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,65 +538,102 @@ export function ChatsRail() {
     void updateThreadPinned(thread.id, !thread.pinned);
   }, [updateThreadPinned]);
 
+  const handleOpenSplit = useCallback((thread: Thread, label: string) => {
+    openInSecondaryPane('thread', thread.id, label);
+  }, [openInSecondaryPane]);
+
   const handleArchive = useCallback((thread: Thread) => {
     const isViewing = location.pathname === `/chat/${thread.id}`;
     void updateThreadArchived(thread.id, true);
     if (isViewing) navigate('/chat');
   }, [location.pathname, navigate, updateThreadArchived]);
 
+  const handleUnarchive = useCallback((thread: Thread) => {
+    setArchived((prev) => prev.filter((item) => item.id !== thread.id));
+    void (async () => {
+      await updateThreadArchived(thread.id, false);
+      await loadThreads();
+    })();
+  }, [loadThreads, updateThreadArchived]);
+
   const handleDelete = useCallback((thread: Thread) => {
     const isViewing = location.pathname === `/chat/${thread.id}`;
+    setArchived((prev) => prev.filter((item) => item.id !== thread.id));
     void deleteThread(thread.id);
     if (isViewing) navigate('/chat');
   }, [deleteThread, location.pathname, navigate]);
 
+  const onChatHome = location.pathname === '/chat';
+  const activeGroupId = location.pathname.startsWith('/groups/')
+    ? location.pathname.slice('/groups/'.length).split('/')[0]
+    : null;
+  const activeProjectId = location.pathname.startsWith('/projects/')
+    ? location.pathname.slice('/projects/'.length).split('/')[0]
+    : null;
+  const activeThreadFromPath = location.pathname.startsWith('/chat/')
+    ? location.pathname.slice('/chat/'.length).split('/')[0]
+    : currentThreadId;
+
+  const activeDraftMindId = liveMindContext?.agentId || activeAgentScopeId || 'luca';
   const q = query.trim().toLowerCase();
-  const visibleThreads = useMemo(
-    () => threads.filter((t) => !q || plainLabel(t.title, 'New conversation').toLowerCase().includes(q)),
+
+  const { activeBranches, idleMinds, mindNameById } = useMemo(
+    () =>
+      buildMindBranches({
+        threads,
+        agents,
+        activeMindId: onChatHome ? activeDraftMindId : null,
+        activeMindName: onChatHome ? liveMindContext?.agentName : null,
+        query: q,
+      }),
+    [threads, agents, onChatHome, activeDraftMindId, liveMindContext?.agentName, q],
+  );
+
+  const { primaryBranches, overflowBranches } = useMemo(() => {
+    if (q || activeBranches.length <= VISIBLE_MINDS_LIMIT) {
+      return { primaryBranches: activeBranches, overflowBranches: [] as typeof activeBranches };
+    }
+    const pinnedIds = new Set<string>(['luca']);
+    if (onChatHome && activeDraftMindId) pinnedIds.add(activeDraftMindId);
+    if (activeThreadFromPath && location.pathname.startsWith('/chat/')) {
+      const openThread = threads.find((t) => t.id === activeThreadFromPath);
+      if (openThread && !openThread.project_id) {
+        pinnedIds.add(resolveThreadMindId(openThread));
+      }
+    }
+    const primary: typeof activeBranches = [];
+    const overflow: typeof activeBranches = [];
+    // First include pinned/active minds, then fill up to VISIBLE_MINDS_LIMIT in recency order.
+    for (const branch of activeBranches) {
+      if (pinnedIds.has(branch.id) || primary.length < VISIBLE_MINDS_LIMIT) {
+        primary.push(branch);
+      } else {
+        overflow.push(branch);
+      }
+    }
+    // Keep exact original recency/Luca ordering inside primary if pinned pushed count slightly over
+    if (primary.length > VISIBLE_MINDS_LIMIT) {
+      const trimmed: typeof activeBranches = [];
+      for (const b of primary) {
+        if (pinnedIds.has(b.id) || trimmed.length < VISIBLE_MINDS_LIMIT) trimmed.push(b);
+        else overflow.unshift(b);
+      }
+      return { primaryBranches: trimmed, overflowBranches: overflow };
+    }
+    return { primaryBranches: primary, overflowBranches: overflow };
+  }, [activeBranches, q, onChatHome, activeDraftMindId, activeThreadFromPath, location.pathname, threads]);
+
+  const hiddenMindsCount = overflowBranches.length + idleMinds.length;
+
+  const visibleProjectThreads = useMemo(
+    () =>
+      threads.filter(
+        (t) =>
+          Boolean(t.project_id)
+          && (!q || plainLabel(t.title, 'New conversation').toLowerCase().includes(q)),
+      ),
     [threads, q],
   );
-
-  const secondaryAgents = useMemo(
-    () => agents.filter((a) => a.id !== 'luca'),
-    [agents],
-  );
-  const secondaryAgentIds = useMemo(
-    () => new Set(secondaryAgents.map((a) => a.id)),
-    [secondaryAgents],
-  );
-
-  const threadsBySecondaryAgent = useMemo(() => {
-    const map = new Map<string, Thread[]>();
-    for (const t of visibleThreads) {
-      if (t.project_id) continue;
-      const aid = t.primary_agent_id || t.agent_id;
-      if (!aid || !secondaryAgentIds.has(aid)) continue;
-      const list = map.get(aid);
-      if (list) list.push(t);
-      else map.set(aid, [t]);
-    }
-    return map;
-  }, [visibleThreads, secondaryAgentIds]);
-
-  const looseThreads = useMemo(
-    () => visibleThreads.filter((t) => !t.project_id),
-    [visibleThreads],
-  );
-  const pinnedThreads = useMemo(() => looseThreads.filter((t) => t.pinned), [looseThreads]);
-  const starredThreads = useMemo(
-    () => looseThreads.filter((t) => !t.pinned && t.starred),
-    [looseThreads],
-  );
-  const recentThreads = useMemo(
-    () => looseThreads.filter((t) => !t.pinned && !t.starred),
-    [looseThreads],
-  );
-
-  const orderedLoose = useMemo(
-    () => [...pinnedThreads, ...starredThreads, ...recentThreads],
-    [pinnedThreads, starredThreads, recentThreads],
-  );
-  const displayedLoose = showAllThreads || q ? orderedLoose : orderedLoose.slice(0, 14);
 
   const activeProjects = useMemo(
     () => sortProjects(projects.filter((p) => !p.archived)),
@@ -340,21 +645,7 @@ export function ChatsRail() {
     [rooms, q],
   );
 
-  const onChatHome = location.pathname === '/chat';
-  const activeGroupId = location.pathname.startsWith('/groups/')
-    ? location.pathname.slice('/groups/'.length).split('/')[0]
-    : null;
-  const activeProjectId = location.pathname.startsWith('/projects/')
-    ? location.pathname.slice('/projects/'.length).split('/')[0]
-    : null;
-  const activeAgentRouteId = location.pathname.startsWith('/agents/')
-    ? location.pathname.slice('/agents/'.length).split('/')[0]
-    : null;
-  const activeThreadFromPath = location.pathname.startsWith('/chat/')
-    ? location.pathname.slice('/chat/'.length).split('/')[0]
-    : currentThreadId;
-
-  const watchKey = `${location.pathname}:${activeThreadFromPath ?? ''}:${JSON.stringify(collapsed)}:${displayedLoose.length}:${filteredRooms.length}:${filterOpen}:${showArchived}`;
+  const watchKey = `${location.pathname}:${activeThreadFromPath ?? ''}:${onChatHome ? activeDraftMindId : ''}:${JSON.stringify(collapsed)}:${JSON.stringify(expandedAllByMind)}:${activeBranches.length}:${filteredRooms.length}:${filterOpen}:${showMoreMinds}:${showArchived}`;
 
   const getVisibleRailItems = useCallback((): HTMLElement[] => {
     const root = railRef.current;
@@ -376,7 +667,6 @@ export function ChatsRail() {
     }
   }, [getVisibleRailItems]);
 
-  // Keep exactly one roving Tab stop inside the sidebar list.
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
     const insideRail = active && railRef.current?.contains(active) ? active : null;
@@ -454,6 +744,156 @@ export function ChatsRail() {
 
   const newChatShortcut = formatShortcut('⌘N', 'Ctrl+N');
 
+  const renderMindBranch = (branch: (typeof activeBranches)[number]) => {
+    const expandKey = `mind:${branch.id}`;
+    const hasThreads = branch.threads.length > 0;
+    const hasActiveThread = branch.threads.some(
+      (t) => location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id,
+    );
+    const isDraftActive = onChatHome && activeDraftMindId === branch.id;
+    const defaultExpanded =
+      Boolean(q)
+      || branch.id === 'luca'
+      || hasActiveThread
+      || isDraftActive;
+    const isExpanded =
+      hasThreads
+      && (q ? true : collapsed[expandKey] === undefined ? defaultExpanded : !collapsed[expandKey]);
+    const showAllForMind = Boolean(q) || Boolean(expandedAllByMind[branch.id]);
+    const displayedThreads = showAllForMind
+      ? branch.threads
+      : branch.threads.slice(0, MIND_PREVIEW_LIMIT);
+    const hiddenCount = branch.threads.length - displayedThreads.length;
+    const isWorking = isStreaming && (liveMindContext?.agentId || activeAgentScopeId) === branch.id;
+
+    return (
+      <div key={branch.id} className="luca-rail-branch">
+        <div
+          className="luca-rail-row luca-rail-row--split"
+          data-mark-id={`mind-${branch.id}`}
+          data-main={branch.id === 'luca' ? 'true' : undefined}
+          data-active={isDraftActive ? 'true' : undefined}
+        >
+          <button
+            type="button"
+            className="luca-rail-row-btn"
+            data-rail-item="true"
+            data-active={isDraftActive ? 'true' : undefined}
+            data-expand-key={hasThreads ? expandKey : undefined}
+            aria-current={isDraftActive ? 'page' : undefined}
+            aria-expanded={hasThreads ? isExpanded : undefined}
+            onClick={() => {
+              if (hasThreads && !isExpanded) {
+                setExpandedState(expandKey, true);
+              }
+              handleStartDraft({ agentId: branch.id });
+            }}
+          >
+            <span
+              className="luca-rail-face"
+              data-face={branch.isModelMind ? 'model' : 'agent'}
+            >
+              <AgentDendrite
+                residentKey={branch.id}
+                size={18}
+                group="rail"
+                working={isWorking}
+              />
+            </span>
+            <span className="luca-rail-label">{branch.name}</span>
+          </button>
+
+          {hasThreads ? (
+            <button
+              type="button"
+              className="luca-rail-chevron"
+              tabIndex={-1}
+              data-expanded={isExpanded ? 'true' : 'false'}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? `Collapse ${branch.name}` : `Expand ${branch.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpandedState(expandKey, !isExpanded);
+              }}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          ) : null}
+
+          <div className="luca-rail-row-end">
+            {!isExpanded && hasThreads ? (
+              <span className="luca-rail-signal luca-rail-hide-on-hover">
+                <span className="luca-rail-meta">{branch.threads.length}</span>
+              </span>
+            ) : null}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="luca-rail-row-add"
+                  tabIndex={-1}
+                  aria-label={`New chat with ${branch.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleStartDraft({ agentId: branch.id });
+                  }}
+                >
+                  <Plus size={14} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">New chat with {branch.name}</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+
+        <RailFold
+          open={isExpanded}
+          className="luca-rail-sessions"
+          data-threaded="true"
+        >
+          {displayedThreads.map((t, idx) => {
+            const isLast = idx === displayedThreads.length - 1;
+            if (renamingId === t.id) return renderRenameForm(t, isLast);
+            const isActive = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
+            const isSecondary = split.enabled && split.secondaryKind === 'thread' && split.secondaryId === t.id;
+            return (
+              <RailThreadRow
+                key={t.id}
+                thread={t}
+                mindName={branch.name}
+                isActive={isActive}
+                isSecondary={isSecondary}
+                isLast={isLast}
+                onSelect={(thread) => navigate(`/chat/${thread.id}`)}
+                onStartRename={handleStartRename}
+                onTogglePin={handleTogglePin}
+                onOpenSplit={handleOpenSplit}
+                onArchive={handleArchive}
+                onDelete={handleDelete}
+              />
+            );
+          })}
+        </RailFold>
+
+        {isExpanded && !q && branch.threads.length > MIND_PREVIEW_LIMIT ? (
+          <button
+            type="button"
+            className="luca-rail-tail"
+            data-rail-item="true"
+            onClick={() =>
+              setExpandedAllByMind((prev) => ({
+                ...prev,
+                [branch.id]: !prev[branch.id],
+              }))
+            }
+          >
+            {showAllForMind ? 'Show fewer' : `Show ${hiddenCount} more…`}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div
       ref={railRef}
@@ -467,13 +907,13 @@ export function ChatsRail() {
       }}
     >
       <ShellMarksLayer
-        selector=".luca-rail-row[data-active='true']"
+        selector=".luca-rail-row[data-active='true'], .luca-rail-session[data-active='true']"
         pieceClassName="luca-mark"
         material="plate"
         watchKey={watchKey}
       />
 
-      {/* Chats */}
+      {/* Chats — truthful mind-grouped branches */}
       <div className="luca-rail-section">
         <div className="luca-rail-section-head">
           <span>Chats</span>
@@ -483,8 +923,9 @@ export function ChatsRail() {
                 <button
                   type="button"
                   className="luca-rail-section-add"
+                  data-active={filterOpen ? 'true' : undefined}
                   tabIndex={-1}
-                  aria-label={filterOpen ? 'Close filter' : 'Filter chats'}
+                  aria-label={filterOpen ? 'Close filter' : 'Filter list'}
                   onClick={() => {
                     setFilterOpen((v) => !v);
                     if (filterOpen) setQuery('');
@@ -493,12 +934,12 @@ export function ChatsRail() {
                   {filterOpen ? (
                     <X size={14} strokeWidth={1.75} aria-hidden="true" />
                   ) : (
-                    <Search size={14} strokeWidth={1.75} aria-hidden="true" />
+                    <ListFilter size={14} strokeWidth={1.75} aria-hidden="true" />
                   )}
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom">
-                {filterOpen ? 'Close filter' : 'Filter chats'}
+                {filterOpen ? 'Close filter' : 'Filter list'}
               </TooltipContent>
             </Tooltip>
             <Tooltip>
@@ -508,7 +949,7 @@ export function ChatsRail() {
                   className="luca-rail-section-add"
                   tabIndex={-1}
                   aria-label="New chat"
-                  onClick={() => void handleNewChat()}
+                  onClick={() => handleStartDraft()}
                 >
                   <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
                 </button>
@@ -544,258 +985,56 @@ export function ChatsRail() {
           </div>
         ) : null}
 
-        {/* Pinned Luca companion entry */}
-        <button
-          type="button"
-          className="luca-rail-row"
-          data-rail-item="true"
-          data-mark-id="luca-home"
-          data-main="true"
-          data-active={onChatHome ? 'true' : undefined}
-          aria-current={onChatHome ? 'page' : undefined}
-          onClick={() => navigate('/chat')}
-        >
-          <span className="luca-rail-face" data-face="agent">
-            <AgentDendrite
-              residentKey="luca"
-              size={18}
-              group="rail"
-              working={isStreaming && activeAgentScopeId === 'luca'}
-            />
-          </span>
-          <span className="luca-rail-label">Luca</span>
-        </button>
-
-        {/* Recent threads nested one uniform step under Luca */}
-        {displayedLoose.length > 0 ? (
-          <div className="luca-rail-sessions" data-threaded="true">
-            {displayedLoose.map((t, idx) => {
-              const isLast = idx === displayedLoose.length - 1;
-              if (renamingId === t.id) return renderRenameForm(t, isLast);
-              const isActive = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
-              const isSecondary = split.enabled && split.secondaryKind === 'thread' && split.secondaryId === t.id;
-              const label = plainLabel(t.title, 'New conversation');
-              return (
-                <ThreadContextMenu
-                  key={t.id}
-                  thread={t}
-                  onStartRename={handleStartRename}
-                  onTogglePin={handleTogglePin}
-                  onArchive={handleArchive}
-                  onDelete={handleDelete}
-                >
-                  <div
-                    className="luca-rail-session luca-rail-session--split"
-                    data-active={isActive ? 'true' : undefined}
-                    data-current={isActive ? '' : undefined}
-                    data-secondary={isSecondary ? 'true' : undefined}
-                    data-last={isLast ? '' : undefined}
-                  >
-                    <SessionPeek title={label} updatedAt={t.updated_at} summary={t.continuity_summary}>
-                    <button
-                      type="button"
-                      className="luca-rail-session-btn"
-                      data-rail-item="true"
-                      data-active={isActive ? 'true' : undefined}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => navigate(`/chat/${t.id}`)}
-                    >
-                      {t.pinned ? (
-                        <Pin size={11} strokeWidth={1.7} className="luca-rail-session-pin" aria-hidden="true" />
-                      ) : t.starred ? (
-                        <Star size={11} strokeWidth={1.7} className="luca-rail-session-pin" aria-hidden="true" />
-                      ) : null}
-                      <span className="luca-rail-session-title">{label}</span>
-                    </button>
-                    </SessionPeek>
-                    <div className="luca-rail-row-end">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            className="luca-rail-row-add"
-                            tabIndex={-1}
-                            aria-label={`Open ${label} in split pane`}
-                            onClick={() => openInSecondaryPane('thread', t.id, label)}
-                          >
-                            <Columns2 size={14} strokeWidth={1.7} aria-hidden="true" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="right">Open in split pane</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </div>
-                </ThreadContextMenu>
-              );
-            })}
+        {primaryBranches.length === 0 && q ? (
+          <div className="luca-rail-tail" style={{ cursor: 'default', paddingLeft: 10 }}>
+            No matching chats
           </div>
-        ) : null}
-
-        {!q && orderedLoose.length > 14 ? (
-          <button
-            type="button"
-            className="luca-rail-tail"
-            data-rail-item="true"
-            onClick={() => setShowAllThreads((v) => !v)}
-          >
-            {showAllThreads ? 'Show fewer' : `Show ${orderedLoose.length - 14} more…`}
-          </button>
-        ) : null}
-      </div>
-
-      {/* Projects — uniform indentation, fixed chevron column, matching tree line */}
-      <div className="luca-rail-section">
-        <div className="luca-rail-section-head">
-          <span>Projects</span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="luca-rail-section-add"
-                tabIndex={-1}
-                aria-label="New project"
-                onClick={() => navigate('/projects')}
-              >
-                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">New project</TooltipContent>
-          </Tooltip>
-        </div>
-
-        {activeProjects.length === 0 ? (
-          <button
-            type="button"
-            className="luca-rail-tail"
-            data-rail-item="true"
-            onClick={() => navigate('/projects')}
-          >
-            Create a project…
-          </button>
         ) : (
-          activeProjects.map((project) => {
-            const pThreads = threadsForProject(visibleThreads, project.id);
-            const hasThreads = pThreads.length > 0;
-            const isExpanded = !collapsed[project.id];
-            const isBriefActive = activeProjectId === project.id;
-            return (
-              <div key={project.id}>
-                <div
-                  className="luca-rail-row luca-rail-row--split"
-                  data-mark-id={`project-${project.id}`}
-                  data-active={isBriefActive ? 'true' : undefined}
-                >
-                  <button
-                    type="button"
-                    className="luca-rail-row-btn"
-                    data-rail-item="true"
-                    data-active={isBriefActive ? 'true' : undefined}
-                    data-expand-key={hasThreads ? project.id : undefined}
-                    aria-current={isBriefActive ? 'page' : undefined}
-                    aria-expanded={hasThreads ? isExpanded : undefined}
-                    onClick={() => {
-                      if (hasThreads) toggleExpandedKey(project.id);
-                      else navigate(`/projects/${project.id}`);
-                    }}
-                    onDoubleClick={() => navigate(`/projects/${project.id}`)}
-                  >
-                    <span className="luca-rail-face" data-face="icon">
-                      {isExpanded ? (
-                        <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
-                      ) : (
-                        <Folder size={15} strokeWidth={1.6} aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="luca-rail-label">{project.name}</span>
-                  </button>
-                  {hasThreads ? (
-                    <button
-                      type="button"
-                      className="luca-rail-chevron"
-                      tabIndex={-1}
-                      data-expanded={isExpanded ? 'true' : 'false'}
-                      aria-expanded={isExpanded}
-                      aria-label={isExpanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleExpandedKey(project.id);
-                      }}
-                    >
-                      <ChevronRight aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  <div className="luca-rail-row-end">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          className="luca-rail-row-add"
-                          tabIndex={-1}
-                          aria-label={`New chat in ${project.name}`}
-                          onClick={() => void handleNewChat(undefined, project.id)}
-                        >
-                          <Plus size={14} strokeWidth={1.8} aria-hidden="true" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="right">New chat in {project.name}</TooltipContent>
-                    </Tooltip>
-                  </div>
-                </div>
-
-                <RailFold
-                  open={isExpanded && hasThreads}
-                  className="luca-rail-sessions"
-                  data-threaded="true"
-                >
-                  {pThreads.map((t, idx) => {
-                    const isLast = idx === pThreads.length - 1;
-                    if (renamingId === t.id) return renderRenameForm(t, isLast);
-                    const active = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
-                    return (
-                      <ThreadContextMenu
-                        key={t.id}
-                        thread={t}
-                        onStartRename={handleStartRename}
-                        onTogglePin={handleTogglePin}
-                        onArchive={handleArchive}
-                        onDelete={handleDelete}
-                      >
-                        <SessionPeek title={plainLabel(t.title, 'New conversation')} updatedAt={t.updated_at} summary={t.continuity_summary}>
-                        <button
-                          type="button"
-                          className="luca-rail-session"
-                          data-rail-item="true"
-                          data-active={active ? 'true' : undefined}
-                          data-current={active ? '' : undefined}
-                          data-last={isLast ? '' : undefined}
-                          aria-current={active ? 'page' : undefined}
-                          onClick={() => navigate(`/chat/${t.id}`)}
-                        >
-                          <span className="luca-rail-session-title">
-                            {plainLabel(t.title, 'New conversation')}
-                          </span>
-                        </button>
-                        </SessionPeek>
-                      </ThreadContextMenu>
-                    );
-                  })}
-                </RailFold>
-              </div>
-            );
-          })
+          primaryBranches.map(renderMindBranch)
         )}
 
-        <button
-          type="button"
-          className="luca-rail-tail"
-          data-rail-item="true"
-          onClick={() => navigate('/projects')}
-        >
-          Manage projects…
-        </button>
+        {/* Quiet disclosure for older & unused minds so Groups and Projects stay above the fold */}
+        {hiddenMindsCount > 0 ? (
+          <div className="luca-rail-more-group">
+            <button
+              type="button"
+              className="luca-rail-tail luca-rail-more-toggle"
+              data-rail-item="true"
+              aria-expanded={showMoreMinds}
+              onClick={() => setShowMoreMinds((v) => !v)}
+            >
+              <ChevronRight
+                size={12}
+                strokeWidth={2}
+                className="luca-rail-more-chev"
+                data-expanded={showMoreMinds ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+              <span>More minds</span>
+              <span className="luca-rail-meta">{hiddenMindsCount}</span>
+            </button>
+            <RailFold open={showMoreMinds} className="luca-rail-more-list">
+              {overflowBranches.map(renderMindBranch)}
+              {idleMinds.map((mind) => (
+                <button
+                  key={mind.id}
+                  type="button"
+                  className="luca-rail-row"
+                  data-rail-item="true"
+                  onClick={() => handleStartDraft({ agentId: mind.id })}
+                >
+                  <span className="luca-rail-face" data-face="agent">
+                    <AgentDendrite residentKey={mind.id} size={18} group="rail" />
+                  </span>
+                  <span className="luca-rail-label">{mind.name}</span>
+                </button>
+              ))}
+            </RailFold>
+          </div>
+        ) : null}
       </div>
 
-      {/* Groups — capsule unread badge pills, SF Pro tabular-nums timestamps */}
+      {/* Groups — elevated above the fold beside active minds */}
       <div className="luca-rail-section">
         <div className="luca-rail-section-head">
           <span>Groups</span>
@@ -923,81 +1162,88 @@ export function ChatsRail() {
           })
         )}
 
-        <button
-          type="button"
-          className="luca-rail-tail"
-          data-rail-item="true"
-          onClick={() => navigate('/groups')}
-        >
-          All group rooms…
-        </button>
+        {filteredRooms.length > 0 ? (
+          <button
+            type="button"
+            className="luca-rail-tail"
+            data-rail-item="true"
+            onClick={() => navigate('/groups')}
+          >
+            All group rooms…
+          </button>
+        ) : null}
       </div>
 
-      {/* Agents — consistent framing, fixed chevron column, uniform tree line */}
-      {secondaryAgents.length > 0 ? (
-        <div className="luca-rail-section">
-          <div className="luca-rail-section-head">
-            <span>Agents</span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className="luca-rail-section-add"
-                  tabIndex={-1}
-                  aria-label="Browse agents"
-                  onClick={() => navigate('/agents')}
-                >
-                  <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Browse agents</TooltipContent>
-            </Tooltip>
-          </div>
-          {secondaryAgents.map((agent) => {
-            const agentSessions = (threadsBySecondaryAgent.get(agent.id) ?? []).slice(0, 6);
-            const hasSessions = agentSessions.length > 0;
-            const expandKey = `agent:${agent.id}`;
-            const hasActiveSession = agentSessions.some(
-              (s) => location.pathname.startsWith('/chat/') && activeThreadFromPath === s.id,
-            );
-            const isExpanded = hasSessions && (collapsed[expandKey] === undefined ? hasActiveSession : !collapsed[expandKey]);
-            const isAgentActive = activeAgentRouteId === agent.id;
+      {/* Projects — consistent click-to-open, arrow-to-fold, full row actions */}
+      <div className="luca-rail-section">
+        <div className="luca-rail-section-head">
+          <span>Projects</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="luca-rail-section-add"
+                tabIndex={-1}
+                aria-label="New project"
+                onClick={() => navigate('/projects')}
+              >
+                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">New project</TooltipContent>
+          </Tooltip>
+        </div>
 
+        {activeProjects.length === 0 ? (
+          <button
+            type="button"
+            className="luca-rail-tail"
+            data-rail-item="true"
+            onClick={() => navigate('/projects')}
+          >
+            Create a project…
+          </button>
+        ) : (
+          activeProjects.map((project) => {
+            const pThreads = threadsForProject(visibleProjectThreads, project.id);
+            const hasThreads = pThreads.length > 0;
+            const expandKey = `project:${project.id}`;
+            const isExpanded = hasThreads && (q ? true : !collapsed[expandKey]);
+            const isBriefActive = activeProjectId === project.id;
             return (
-              <div key={agent.id}>
+              <div key={project.id}>
                 <div
                   className="luca-rail-row luca-rail-row--split"
-                  data-mark-id={`agent-${agent.id}`}
-                  data-active={isAgentActive ? 'true' : undefined}
+                  data-mark-id={`project-${project.id}`}
+                  data-active={isBriefActive ? 'true' : undefined}
                 >
                   <button
                     type="button"
                     className="luca-rail-row-btn"
                     data-rail-item="true"
-                    data-active={isAgentActive ? 'true' : undefined}
-                    data-expand-key={hasSessions ? expandKey : undefined}
-                    aria-current={isAgentActive ? 'page' : undefined}
-                    aria-expanded={hasSessions ? isExpanded : undefined}
-                    onClick={() => navigate(`/agents/${agent.id}`)}
+                    data-active={isBriefActive ? 'true' : undefined}
+                    data-expand-key={hasThreads ? expandKey : undefined}
+                    aria-current={isBriefActive ? 'page' : undefined}
+                    aria-expanded={hasThreads ? isExpanded : undefined}
+                    onClick={() => navigate(`/projects/${project.id}`)}
                   >
-                    <span className="luca-rail-face" data-face="agent">
-                      <AgentDendrite
-                        residentKey={agent.id}
-                        size={18}
-                        group="rail"
-                        working={isStreaming && activeAgentScopeId === agent.id}
-                      />
+                    <span className="luca-rail-face" data-face="icon">
+                      {isExpanded ? (
+                        <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+                      ) : (
+                        <Folder size={15} strokeWidth={1.6} aria-hidden="true" />
+                      )}
                     </span>
-                    <span className="luca-rail-label">{agent.name}</span>
+                    <span className="luca-rail-label">{project.name}</span>
                   </button>
-                  {hasSessions ? (
+                  {hasThreads ? (
                     <button
                       type="button"
                       className="luca-rail-chevron"
                       tabIndex={-1}
                       data-expanded={isExpanded ? 'true' : 'false'}
                       aria-expanded={isExpanded}
-                      aria-label={isExpanded ? `Collapse ${agent.name} sessions` : `Expand ${agent.name} sessions`}
+                      aria-label={isExpanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         setExpandedState(expandKey, !isExpanded);
@@ -1007,19 +1253,27 @@ export function ChatsRail() {
                     </button>
                   ) : null}
                   <div className="luca-rail-row-end">
+                    {!isExpanded && hasThreads ? (
+                      <span className="luca-rail-signal luca-rail-hide-on-hover">
+                        <span className="luca-rail-meta">{pThreads.length}</span>
+                      </span>
+                    ) : null}
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
                           type="button"
                           className="luca-rail-row-add"
                           tabIndex={-1}
-                          aria-label={`New chat with ${agent.name}`}
-                          onClick={() => void handleNewChat(agent.id)}
+                          aria-label={`New chat in ${project.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStartDraft({ projectId: project.id });
+                          }}
                         >
                           <Plus size={14} strokeWidth={1.8} aria-hidden="true" />
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent side="right">New chat with {agent.name}</TooltipContent>
+                      <TooltipContent side="right">New chat in {project.name}</TooltipContent>
                     </Tooltip>
                   </div>
                 </div>
@@ -1029,47 +1283,46 @@ export function ChatsRail() {
                   className="luca-rail-sessions"
                   data-threaded="true"
                 >
-                  {agentSessions.map((session, idx) => {
-                    const isLast = idx === agentSessions.length - 1;
-                    if (renamingId === session.id) return renderRenameForm(session, isLast);
-                    const active =
-                      location.pathname.startsWith('/chat/') && activeThreadFromPath === session.id;
+                  {pThreads.map((t, idx) => {
+                    const isLast = idx === pThreads.length - 1;
+                    if (renamingId === t.id) return renderRenameForm(t, isLast);
+                    const active = location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id;
+                    const isSecondary = split.enabled && split.secondaryKind === 'thread' && split.secondaryId === t.id;
+                    const ownerName = mindNameById.get(resolveThreadMindId(t)) || null;
                     return (
-                      <ThreadContextMenu
-                        key={session.id}
-                        thread={session}
+                      <RailThreadRow
+                        key={t.id}
+                        thread={t}
+                        mindName={ownerName}
+                        isActive={active}
+                        isSecondary={isSecondary}
+                        isLast={isLast}
+                        onSelect={(thread) => navigate(`/chat/${thread.id}`)}
                         onStartRename={handleStartRename}
                         onTogglePin={handleTogglePin}
+                        onOpenSplit={handleOpenSplit}
                         onArchive={handleArchive}
                         onDelete={handleDelete}
-                      >
-                        <SessionPeek title={plainLabel(session.title, 'New conversation')} updatedAt={session.updated_at} summary={session.continuity_summary}>
-                        <button
-                          type="button"
-                          className="luca-rail-session"
-                          data-rail-item="true"
-                          data-active={active ? 'true' : undefined}
-                          data-current={active ? '' : undefined}
-                          data-last={isLast ? '' : undefined}
-                          aria-current={active ? 'page' : undefined}
-                          onClick={() => navigate(`/chat/${session.id}`)}
-                        >
-                          <span className="luca-rail-session-title">
-                            {plainLabel(session.title, 'New conversation')}
-                          </span>
-                        </button>
-                        </SessionPeek>
-                      </ThreadContextMenu>
+                      />
                     );
                   })}
                 </RailFold>
               </div>
             );
-          })}
-        </div>
-      ) : null}
+          })
+        )}
 
-      {/* Archived footer toggle */}
+        <button
+          type="button"
+          className="luca-rail-tail"
+          data-rail-item="true"
+          onClick={() => navigate('/projects')}
+        >
+          Manage projects…
+        </button>
+      </div>
+
+      {/* Archived footer toggle — with Unarchive & Delete */}
       <div className="luca-rail-section">
         <button
           type="button"
@@ -1091,18 +1344,15 @@ export function ChatsRail() {
               </span>
             ) : (
               archived.map((t, idx) => (
-                <button
+                <ArchivedThreadRow
                   key={t.id}
-                  type="button"
-                  className="luca-rail-session"
-                  data-rail-item="true"
-                  data-last={idx === archived.length - 1 ? '' : undefined}
-                  onClick={() => navigate(`/chat/${t.id}`)}
-                >
-                  <span className="luca-rail-session-title">
-                    {plainLabel(t.title, 'Archived chat')}
-                  </span>
-                </button>
+                  thread={t}
+                  isActive={location.pathname.startsWith('/chat/') && activeThreadFromPath === t.id}
+                  isLast={idx === archived.length - 1}
+                  onSelect={(thread) => navigate(`/chat/${thread.id}`)}
+                  onRestore={handleUnarchive}
+                  onDelete={handleDelete}
+                />
               ))
             )}
           </div>

@@ -37,7 +37,7 @@ import { LiveCallOverlay } from '@/components/voice/LiveCallOverlay';
 import { speak, stopSpeaking } from '@/lib/voicePlayback';
 import { useDictation } from '@/hooks/useDictation';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
-import { resolveModelMindId } from '@/lib/modelMinds';
+import { isModelMindConfig, isModelMindId, resolveModelMindId } from '@/lib/modelMinds';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { sortProjects, useProjectStore } from '@/stores/projectStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -820,12 +820,55 @@ export default function ChatView() {
   const [pendingChatModelId, setPendingChatModelId] = useState(() => (
     initialTarget.kind === 'model' ? initialTarget.id : useSettingsStore.getState().default_model || DEFAULT_CHAT_MODEL
   ));
+  const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const [agentSettingsLoadedForUser, setAgentSettingsLoadedForUser] = useState<string | null>(null);
   const activeAgentId = currentThread?.agent_id || pendingAgentId;
 
   const persistChatTarget = useCallback((target: ChatTarget) => {
     void setLastChatTarget(target);
   }, [setLastChatTarget]);
+
+  // Honor `/chat?agent=<id>` and `/chat?project=<id>` draft deep links from
+  // the sidebar without eagerly creating empty "New conversation" DB rows.
+  useEffect(() => {
+    if (threadId) {
+      setPendingProjectId(null);
+      return;
+    }
+    const requestedAgent = searchParams.get('agent')?.trim() || '';
+    const requestedProject = searchParams.get('project')?.trim() || '';
+    if (!requestedAgent && !requestedProject) return;
+
+    if (requestedProject) {
+      setPendingProjectId(requestedProject);
+    }
+
+    if (requestedAgent) {
+      const matchedConfig = agents.find((a) => a.id === requestedAgent);
+      const treatsAsModelMind = isModelMindId(requestedAgent) || isModelMindConfig(matchedConfig);
+      if (treatsAsModelMind) {
+        const resolvedModel =
+          matchedConfig?.model
+          || CHAT_MODEL_OPTIONS.find((opt) => resolveModelMindId(opt.id) === requestedAgent)?.id
+          || DEFAULT_CHAT_MODEL;
+        setPendingTargetKind('model');
+        setPendingChatModelId(resolvedModel);
+        setPendingAgentId('luca');
+        persistChatTarget({ kind: 'model', id: resolvedModel });
+      } else {
+        setPendingTargetKind('agent');
+        setPendingAgentId(requestedAgent);
+        persistChatTarget({ kind: 'agent', id: requestedAgent });
+      }
+      setEnsembleArmed(false);
+      setEnsembleLocked(false);
+    }
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('agent');
+    next.delete('project');
+    setSearchParams(next, { replace: true });
+  }, [threadId, searchParams, setSearchParams, agents, persistChatTarget]);
   // NOTE: ensemble is intentionally NOT read from settings here. The composer
   // toggle (⌘E / shift-click) is the sole source of truth so the visual state
   // always matches reality. The Settings page's `multi_model_enabled` row is
@@ -1642,12 +1685,12 @@ export default function ChatView() {
       // the drawer's Chat row and New chat both looked like no-ops from
       // inside a conversation. Dropping the current thread clears `messages`
       // in the store and the empty state renders.
+      setCurrentThread(null);
       clearHighlightCache();
       scrollRestoredThreadRef.current = null;
       userPinnedRef.current = true;
       setShowScrollDown(false);
       setUnseenWhileScrolled(0);
-      setCurrentThread(null);
       return;
     }
     // Wipe the per-block syntax-highlight cache so a long session doesn't
@@ -2284,7 +2327,8 @@ export default function ChatView() {
     const messageText = input.trim();
     let tid = currentThreadId;
     if (!tid) {
-      tid = await createThread(user.id, pendingTargetKind === 'agent' ? pendingAgentId : 'luca', null, { runtimeMode: 'agent' });
+      tid = await createThread(user.id, pendingTargetKind === 'agent' ? pendingAgentId : 'luca', pendingProjectId, { runtimeMode: 'agent' });
+      setPendingProjectId(null);
       navigate(`/chat/${tid}`, { replace: true });
     }
 
@@ -2644,12 +2688,13 @@ export default function ChatView() {
     let createdThread = false;
     if (!tid) {
       try {
-        tid = await createThread(user.id, turnOverride ? activeMindAgentId : requestAgentId, null, {
+        tid = await createThread(user.id, turnOverride ? activeMindAgentId : requestAgentId, pendingProjectId, {
           runtimeMode: turnOverride ? effectiveRuntimeMode : requestRuntimeMode,
           selectedModel: (turnOverride ? effectiveRuntimeMode : requestRuntimeMode) === 'classic'
             ? (turnOverride ? selectedChatModel : requestModel)
             : null,
         });
+        setPendingProjectId(null);
         createdThread = true;
       } catch (err) {
         sendInFlightRef.current = false;
@@ -4542,11 +4587,15 @@ export default function ChatView() {
     const hasDistinctThreadTitle =
       Boolean(normalizedThreadTitle)
       && normalizedThreadTitle.toLowerCase() !== currentResponderLabel.trim().toLowerCase();
+    const pendingProjectName =
+      isEmpty && pendingProjectId
+        ? projects.find((p) => p.id === pendingProjectId)?.name?.trim() || undefined
+        : undefined;
     setLip({
       title: isEmpty
         ? 'New chat'
         : (hasDistinctThreadTitle ? normalizedThreadTitle : ''),
-      parent: undefined,
+      parent: pendingProjectName,
       centerNode: undefined,
       actionsNode: (
         <>
@@ -4631,7 +4680,7 @@ export default function ChatView() {
       ),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile, isDesktopShell, isEmpty, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, activeMindAgentId, classicChatActive, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+  }, [isMobile, isDesktopShell, isEmpty, pendingProjectId, projects, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, activeMindAgentId, classicChatActive, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;

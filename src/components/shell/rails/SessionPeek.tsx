@@ -4,6 +4,7 @@ import { formatRelativeCompact } from '@/lib/formatTime';
 
 interface SessionPeekProps {
   title: string;
+  mindName?: string | null;
   updatedAt?: string | null;
   summary?: string | null;
   children: ReactElement;
@@ -16,13 +17,26 @@ function fullDate(iso?: string | null): string {
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** Hover preview for a rail session: when it was last active plus its summary. */
-export function SessionPeek({ title, updatedAt, summary, children }: SessionPeekProps) {
+function isRelativeToken(token: string): boolean {
+  return token === 'now' || /^\d+[mhd]$/.test(token);
+}
+
+/** Hover preview for a rail session: full title, mind, last active time, and optional summary. */
+export function SessionPeek({ title, mindName, updatedAt, summary, children }: SessionPeekProps) {
   const ago = updatedAt ? formatRelativeCompact(updatedAt) : '';
-  const when = [ago && ago !== '—' ? ago : '', fullDate(updatedAt)].filter(Boolean).join(' · ');
+  const formattedDate = fullDate(updatedAt);
+  const whenParts: string[] = [];
+  if (mindName?.trim()) whenParts.push(mindName.trim());
+  if (ago && ago !== '—' && isRelativeToken(ago)) {
+    whenParts.push(ago);
+  }
+  if (formattedDate) {
+    whenParts.push(formattedDate);
+  }
+  const meta = whenParts.join(' · ');
   const text = summary?.trim();
   return (
-    <HoverCard openDelay={450} closeDelay={80}>
+    <HoverCard openDelay={480} closeDelay={80}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent
         side="right"
@@ -31,11 +45,9 @@ export function SessionPeek({ title, updatedAt, summary, children }: SessionPeek
         collisionPadding={12}
         className="poly-session-peek"
       >
-        <p className="poly-session-peek__title truncate">{title}</p>
-        {when ? <p className="poly-session-peek__meta truncate">{when}</p> : null}
-        <p className={`poly-session-peek__body line-clamp-3${text ? '' : ' poly-session-peek__body--empty'}`}>
-          {text || 'No summary yet — it appears after a few exchanges.'}
-        </p>
+        <p className="poly-session-peek__title">{title}</p>
+        {meta ? <p className="poly-session-peek__meta truncate">{meta}</p> : null}
+        {text ? <p className="poly-session-peek__body line-clamp-3">{text}</p> : null}
       </HoverCardContent>
     </HoverCard>
   );

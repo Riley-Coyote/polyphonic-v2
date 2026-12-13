@@ -713,7 +713,8 @@
   height: 14px;
 }
 
-:root[data-luca-shell] .luca-rail-section-add:hover {
+:root[data-luca-shell] .luca-rail-section-add:hover,
+:root[data-luca-shell] .luca-rail-section-add[data-active="true"] {
   background: hsl(var(--mn-ink) / 0.07);
   color: hsl(var(--mn-ink));
 }
@@ -865,6 +866,10 @@
   flex-shrink: 0;
 }
 
+:root[data-luca-shell] .luca-rail-face[data-face="model"] .luca-agent-dendrite:not(.luca-agent-dendrite--original) {
+  box-shadow: inset 0 0 0 1px hsl(var(--mn-ink) / 0.16);
+}
+
 :root[data-luca-shell] .luca-rail-label {
   flex: 1 1 0%;
   min-width: 0;
@@ -974,7 +979,7 @@
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .luca-rail-chevron,
   :root[data-luca-shell] .luca-rail-chev {
-    opacity: 0;
+    opacity: 0.34;
   }
   :root[data-luca-shell] .luca-rail-row:hover .luca-rail-chevron,
   :root[data-luca-shell] .luca-rail-row:focus-within .luca-rail-chevron,
@@ -1141,7 +1146,7 @@
   gap: 0;
 }
 
-/* Let titles use the old date column; reveal actions inside the row's inset. */
+/* Compact dual hover action tray (Split + More menu) on thread rows */
 :root[data-luca-shell] .luca-rail-session--split > .luca-rail-row-end {
   position: absolute;
   top: 0;
@@ -1154,13 +1159,70 @@
   right: 0;
 }
 
-:root[data-luca-shell] .luca-rail-session--split:focus-within .luca-rail-session-btn {
-  padding-right: 36px;
+:root[data-luca-shell] .luca-rail-session-actions {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .luca-rail-session-actions .luca-rail-row-action {
+  width: 24px;
+  height: 24px;
+}
+
+:root[data-luca-shell] .luca-rail-session[data-menu-open="true"] .luca-rail-row-action,
+:root[data-luca-shell] .luca-rail-session:focus-within .luca-rail-session-actions .luca-rail-row-action {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-luca-shell] .luca-rail-session[data-menu-open="true"] .luca-rail-hide-on-hover,
+:root[data-luca-shell] .luca-rail-session:focus-within:has(.luca-rail-session-actions) .luca-rail-hide-on-hover {
+  visibility: hidden;
+}
+
+:root[data-luca-shell] .luca-rail-session[data-menu-open="true"]:not([data-active="true"]) {
+  background: hsl(var(--mn-ink) / 0.055);
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .luca-rail-session--split:focus-within .luca-rail-session-btn,
+:root[data-luca-shell] .luca-rail-session--split[data-menu-open="true"] .luca-rail-session-btn {
+  padding-right: 54px;
+}
+
+:root[data-luca-shell] .luca-rail-session--single-action:focus-within .luca-rail-session-btn,
+:root[data-luca-shell] .luca-rail-session--single-action[data-menu-open="true"] .luca-rail-session-btn {
+  padding-right: 30px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .luca-rail-session--split:hover .luca-rail-session-btn {
-    padding-right: 36px;
+    padding-right: 54px;
+  }
+  :root[data-luca-shell] .luca-rail-session--single-action:hover .luca-rail-session-btn {
+    padding-right: 30px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  :root[data-luca-shell] .luca-rail-session-actions .luca-rail-row-action {
+    opacity: 0.72;
+    pointer-events: auto;
+  }
+  :root[data-luca-shell] .luca-rail-session--split .luca-rail-hide-on-hover {
+    display: none;
+  }
+  :root[data-luca-shell] .luca-rail-session--split .luca-rail-session-btn {
+    padding-right: 54px;
+  }
+  :root[data-luca-shell] .luca-rail-session--single-action .luca-rail-session-btn {
+    padding-right: 30px;
   }
 }
 
@@ -1225,6 +1287,14 @@
   background: hsl(var(--mn-ink) / 0.075);
 }
 
+/* Inside a marks-enabled rail, the gliding spring plate owns the active fill */
+:root[data-luca-shell] [data-shell-rail] .luca-rail-session[data-active="true"],
+:root[data-luca-shell] [data-shell-rail] .luca-rail-session[data-current],
+:root[data-luca-shell]:not(.dark) [data-shell-rail] .luca-rail-session[data-active="true"],
+:root[data-luca-shell]:not(.dark) [data-shell-rail] .luca-rail-session[data-current] {
+  background: transparent;
+}
+
 :root[data-luca-shell] .luca-rail-session--editing {
   padding: 0 4px 0 6px;
 }
@@ -1268,6 +1338,39 @@
 :root[data-luca-shell] .luca-rail-tail:hover {
   background: hsl(var(--mn-ink) / 0.045);
   color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .luca-rail-branch + .luca-rail-branch {
+  margin-top: 2px;
+}
+
+:root[data-luca-shell] .luca-rail-more-group {
+  margin-top: 2px;
+}
+
+:root[data-luca-shell] .luca-rail-more-toggle {
+  gap: 8px;
+  padding: 0 8px 0 10px;
+}
+
+:root[data-luca-shell] .luca-rail-more-toggle .luca-rail-meta {
+  margin-left: auto;
+}
+
+:root[data-luca-shell] .luca-rail-more-chev {
+  flex: none;
+  color: hsl(var(--mn-ink-faint));
+  transition: transform var(--motion-duration-fast) var(--motion-ease-drawer);
+}
+
+:root[data-luca-shell] .luca-rail-more-chev[data-expanded="true"] {
+  transform: rotate(90deg);
+}
+
+:root[data-luca-shell] .luca-rail-more-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 1px;
 }
 
 :root[data-luca-shell] .luca-rail-search-btn {
@@ -1955,23 +2058,33 @@
     min-height: calc(56px + env(safe-area-inset-bottom, 0px));
     padding-top: 8px;
     padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
-    border-top: none;
-    align-items: center;
+    border-top: 0.5px solid hsl(var(--mn-ink) / 0.08);
+    align-items: flex-start;
+    gap: 4px;
   }
   :root[data-luca-shell] .mobile-nav-footer-account {
-    grid-template-rows: auto auto;
-    gap: 2px;
+    grid-template-rows: 44px auto;
+    gap: 0;
   }
-  :root[data-luca-shell] .mobile-nav-footer-identity,
-  :root[data-luca-shell] .mobile-nav-footer-signout {
+  :root[data-luca-shell] .mobile-nav-footer-identity {
     min-height: 44px;
-    height: auto;
+    height: 44px;
     border-color: transparent;
   }
+  :root[data-luca-shell] .mobile-nav-footer-signout {
+    min-height: 30px;
+    height: 30px;
+    border-color: transparent;
+  }
+  :root[data-luca-shell] .mobile-nav-footer-actions {
+    height: 44px;
+    gap: 0;
+    align-items: center;
+  }
   :root[data-luca-shell] .mobile-nav-footer-btn {
-    min-width: 44px;
+    min-width: 40px;
     min-height: 44px;
-    width: 44px;
+    width: 40px;
     height: 44px;
     border-color: transparent;
   }
