@@ -50,6 +50,26 @@ interface ChatTargetPickerProps {
 
 type LabFilter = 'all' | 'agents' | string;
 
+const MODEL_MIND_NOTICE_STORAGE_KEY = 'polyphonic:modelMindsNoticeDismissed:v1';
+
+function readModelMindNoticeDismissed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(MODEL_MIND_NOTICE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function persistModelMindNoticeDismissed(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MODEL_MIND_NOTICE_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+}
+
 const LUCA_AGENT: ChatTargetAgentOption = {
   id: 'luca',
   name: 'Luca',
@@ -166,6 +186,7 @@ export function ChatTargetPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeLab, setActiveLab] = useState<LabFilter>('all');
+  const [modelNoticeDismissed, setModelNoticeDismissed] = useState<boolean>(readModelMindNoticeDismissed);
   const [scrollFade, setScrollFade] = useState({ top: false, bottom: false });
   const [tabsFade, setTabsFade] = useState({ left: false, right: false });
   const [pos, setPos] = useState<{
@@ -254,6 +275,11 @@ export function ChatTargetPicker({
     return groupModelsByLab(matching, false);
   }, [activeLab, normalizedQuery]);
 
+  const showModelMindNotice = !modelNoticeDismissed && activeLab !== 'agents' && !normalizedQuery;
+  const dismissModelMindNotice = useCallback(() => {
+    setModelNoticeDismissed(true);
+    persistModelMindNoticeDismissed();
+  }, []);
   const showFeatured = isDesktopShell && activeLab === 'all' && !normalizedQuery && featured.length > 0;
   const modelGroups = isDesktopShell ? filteredModelGroups : classicModelGroups;
   const hasDesktopResults =
@@ -936,6 +962,25 @@ export function ChatTargetPicker({
                 {renderMenuBody()}
               </div>
 
+              {showModelMindNotice ? (
+                <div className="poly-target-menu__notice" role="note">
+                  <span className="poly-target-menu__notice-text">
+                    Each model now keeps their own separate memory. Companions stay unchanged.
+                  </span>
+                  <button
+                    type="button"
+                    className="poly-target-menu__notice-dismiss"
+                    aria-label="Dismiss memory notice"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissModelMindNotice();
+                    }}
+                  >
+                    <X size={11} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
+
               {startsNewChat ? (
                 <div className="poly-target-menu__hint">Switching starts a new chat</div>
               ) : null}
@@ -964,6 +1009,50 @@ export function ChatTargetPicker({
             }}
           >
             {renderMenuBody()}
+            {showModelMindNotice ? (
+              <div
+                role="note"
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 4,
+                  padding: '7px 8px 6px 10px',
+                  borderTop: '1px solid var(--border-subtle, rgba(255,255,255,0.08))',
+                  color: 'var(--text-whisper)',
+                  fontSize: 11,
+                  lineHeight: 1.38,
+                  fontFamily: 'var(--font-sans)',
+                }}
+              >
+                <span>Each model now keeps their own separate memory. Companions stay unchanged.</span>
+                <button
+                  type="button"
+                  aria-label="Dismiss memory notice"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismissModelMindNotice();
+                  }}
+                  style={{
+                    flexShrink: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 20,
+                    height: 20,
+                    marginTop: -2,
+                    border: 'none',
+                    borderRadius: 6,
+                    background: 'transparent',
+                    color: 'var(--text-whisper)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <X size={11} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
           </div>
         ),
         document.body,

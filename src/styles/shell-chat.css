@@ -2093,7 +2093,8 @@
 
 :root[data-luca-shell] .poly-target-menu__tab:focus-visible,
 :root[data-luca-shell] .poly-target-menu__search-clear:focus-visible,
-:root[data-luca-shell] .poly-target-menu__empty-reset:focus-visible {
+:root[data-luca-shell] .poly-target-menu__empty-reset:focus-visible,
+:root[data-luca-shell] .poly-target-menu__notice-dismiss:focus-visible {
   outline: 1.5px solid hsl(var(--mn-ink) / 0.45);
   outline-offset: 1px;
 }
@@ -2315,6 +2316,58 @@
   background: hsl(var(--mn-ink) / 0.14);
 }
 
+:root[data-luca-shell] .poly-target-menu__notice {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-top: 0.5px solid hsl(var(--mn-ink) / 0.08);
+  background: hsl(var(--mn-raised));
+  color: hsl(var(--mn-ink-muted));
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+:root[data-luca-shell] .poly-target-menu__notice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .poly-target-menu__notice-dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: -2px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+:root[data-luca-shell] .poly-target-menu__notice-dismiss:hover {
+  color: hsl(var(--mn-ink));
+  background: hsl(var(--mn-ink) / 0.06);
+}
+
+:root[data-luca-shell] .poly-target-menu[data-sheet="true"] .poly-target-menu__notice {
+  padding: 10px 14px 10px 18px;
+  font-size: 12px;
+}
+
+:root[data-luca-shell] .poly-target-menu[data-sheet="true"] .poly-target-menu__notice-dismiss {
+  width: 26px;
+  height: 26px;
+}
+
 :root[data-luca-shell] .poly-target-menu__hint {
   flex-shrink: 0;
   padding: 7px 14px 8px;
@@ -2324,6 +2377,11 @@
   font-family: var(--font-ui);
   font-size: 11px;
   line-height: 1.25;
+}
+
+:root[data-luca-shell] .poly-target-menu__notice + .poly-target-menu__hint {
+  border-top-color: hsl(var(--mn-ink) / 0.05);
+  padding-top: 6px;
 }
 
 :root[data-luca-shell] .poly-target-menu[data-sheet="true"] .poly-target-menu__hint {

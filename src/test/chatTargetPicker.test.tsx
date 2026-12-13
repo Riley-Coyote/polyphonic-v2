@@ -26,6 +26,7 @@ const SAMPLE_AGENTS: readonly ChatTargetAgentOption[] = [
 ];
 
 beforeEach(() => {
+  window.localStorage.removeItem('polyphonic:modelMindsNoticeDismissed:v1');
   document.documentElement.setAttribute('data-luca-shell', '');
 });
 
@@ -58,6 +59,17 @@ describe('ChatTargetPicker desktop composer placement', () => {
     const menu = screen.getByRole('menu', { name: 'Choose agent or model' });
     expect(menu).toHaveClass('poly-target-menu');
     expect(screen.getByText('Switching starts a new chat')).toBeInTheDocument();
+    expect(
+      screen.getByText('Each model now keeps their own separate memory. Companions stay unchanged.'),
+    ).toBeInTheDocument();
+
+    // Dismissing the quiet model-memory notice keeps the menu open and persists dismissal
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss memory notice' }));
+    expect(screen.getByRole('menu', { name: 'Choose agent or model' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('Each model now keeps their own separate memory. Companions stay unchanged.'),
+    ).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('polyphonic:modelMindsNoticeDismissed:v1')).toBe('1');
 
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Anima/i }));
     expect(onSelectAgent).toHaveBeenCalledWith('anima');
