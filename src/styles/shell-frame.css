@@ -109,61 +109,43 @@
   color: var(--luca-frame-ink);
 }
 
-/* Top-left brand lockup: 20px pulled-ring mark anchored on the 44px rail axis (x = 22px) */
+/* Top-left keystone brand mark: solo 20px orb with equal 12px top/left/right corner cushion */
 :root[data-luca-shell] .luca-lip-brand {
   appearance: none;
   position: absolute;
-  left: 8px;
-  top: 4px;
+  left: calc((var(--luca-frame-places, 44px) - 28px) / 2);
+  top: calc((var(--luca-frame-places, 44px) - 28px) / 2);
+  width: 28px;
   height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 7px 0 4px;
+  justify-content: center;
+  padding: 0;
   margin: 0;
   border: 0;
-  border-radius: var(--r-chip);
+  border-radius: var(--r-pill);
   background: transparent;
-  font-family: var(--font-ui);
-  font-size: 0.84375rem;
-  font-weight: var(--w-semibold, 600);
-  letter-spacing: -0.018em;
-  line-height: 1;
-  color: var(--luca-frame-ink);
   cursor: pointer;
   z-index: 2;
-  transition: background var(--motion-duration-fast) var(--motion-ease-standard);
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
 }
 
 :root[data-luca-shell] .luca-lip-brand:focus-visible {
   outline: 2px solid hsl(var(--mn-focus, var(--mn-ink)));
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-luca-shell] .luca-lip-brand:hover {
     background: var(--luca-frame-plate);
+    transform: scale(1.04);
   }
 }
 
-:root[data-luca-shell] .luca-lip-brand__word {
-  overflow: hidden;
-  white-space: nowrap;
-  max-width: 112px;
-  opacity: 0.94;
-  transition:
-    opacity var(--motion-duration-standard) var(--motion-ease-standard),
-    max-width var(--luca-frame-slide);
-}
-
-:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-brand {
-  padding: 0 4px;
-  gap: 0;
-}
-
-:root[data-luca-shell] .luca-lip[data-rail-open="false"] .luca-lip-brand__word {
-  opacity: 0;
-  max-width: 0;
+:root[data-luca-shell] .luca-lip-brand:active {
+  transform: scale(0.96);
 }
 
 /* Sidebar toggle sits at the sidebar's right edge when open, beside back/forward when collapsed */
@@ -403,54 +385,12 @@
   flex-direction: column;
   align-items: center;
   width: var(--luca-frame-places);
-  padding: 6px 0 12px;
-  gap: 12px;
+  padding: 7px 0 12px;
+  gap: 14px;
   z-index: 3;
   isolation: isolate;
   user-select: none;
   -webkit-user-select: none;
-}
-
-:root[data-luca-shell] .luca-places-brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 2px;
-}
-
-:root[data-luca-shell] .luca-place-brand {
-  appearance: none;
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  margin: 0;
-  border: none;
-  border-radius: var(--r-pill);
-  background: transparent;
-  cursor: pointer;
-  transition:
-    transform var(--motion-duration-fast) var(--motion-ease-standard),
-    background-color var(--motion-duration-fast) var(--motion-ease-standard);
-}
-
-:root[data-luca-shell] .luca-place-brand:focus-visible {
-  outline: 2px solid hsl(var(--mn-focus, var(--mn-ink)));
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  :root[data-luca-shell] .luca-place-brand:hover {
-    background: var(--luca-frame-plate);
-    transform: scale(1.04);
-  }
-}
-
-:root[data-luca-shell] .luca-place-brand:active {
-  transform: scale(0.96);
 }
 
 :root[data-luca-shell] .luca-places-group {
@@ -1850,8 +1790,6 @@
   :root[data-luca-shell] .luca-lip-toggle,
   :root[data-luca-shell] .luca-lip-history,
   :root[data-luca-shell] .luca-lip-brand,
-  :root[data-luca-shell] .luca-lip-brand__word,
-  :root[data-luca-shell] .luca-place-brand,
   :root[data-luca-shell] .luca-rail-chevron svg,
   :root[data-luca-shell] .luca-rail-chev,
   :root[data-luca-shell] .luca-rail-row,

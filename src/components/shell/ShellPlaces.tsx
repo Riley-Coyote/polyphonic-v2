@@ -19,9 +19,7 @@ import {
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import PolyphonicMark from '@/components/PolyphonicMark';
 import { useAuthStore } from '@/stores/authStore';
-import { useThreadStore } from '@/stores/threadStore';
 import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
@@ -66,7 +64,6 @@ export function ShellPlaces() {
 
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
-  const setCurrentThread = useThreadStore((s) => s.setCurrentThread);
   const setPaletteOpen = usePaletteStore((s) => s.setOpen);
   const activeDrawer = useDrawerStore((s) => s.active);
   const openDrawer = useDrawerStore((s) => s.open);
@@ -120,28 +117,7 @@ export function ShellPlaces() {
         watchKey={`${activePlace}:${resolvedDark}:${portraitUnlocked}`}
       />
 
-      {/* Top anchor: solo Polyphonic mark aligned with sidebar header, mirroring the bottom account badge */}
-      <div className="luca-places-brand">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              className="luca-place-brand"
-              aria-label="Polyphonic — New chat"
-              data-testid="shell-place-brand"
-              onClick={() => {
-                setCurrentThread(null);
-                navigate('/chat');
-              }}
-            >
-              <PolyphonicMark size={22} />
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Polyphonic · New chat</TooltipContent>
-        </Tooltip>
-      </div>
-
-      {/* Global Search */}
+      {/* Top: global Search */}
       <div className="luca-places-group">
         <Tooltip>
           <TooltipTrigger asChild>
