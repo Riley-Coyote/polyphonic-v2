@@ -51,6 +51,7 @@ function ExpandedMindContent() {
   const { bundle, loading } = useNotebookData({
     agentId: expanded.agentId,
     agentName: expanded.agentName,
+    lightweight: true,
   });
 
   const dustCanvasRef = useRef<HTMLCanvasElement>(null);

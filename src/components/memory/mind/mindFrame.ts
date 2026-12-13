@@ -191,6 +191,7 @@ type MindApi = {
   hoverRegion?: (k: number) => void;
   flyToRegion?: (k: number) => void;
   recenter?: () => void;
+  refreshMemories?: () => void;
 };
 
 type FrameWindow = Window &
@@ -1012,6 +1013,12 @@ export class MindFrame {
   recenter(): void {
     if (this.gone || !this.api?.recenter) return;
     this.api.recenter();
+  }
+
+  /** Prompts the live Mind engine to ingest newly added/edited/removed memories promptly. */
+  refreshMemories(): void {
+    if (this.gone || !this.api?.refreshMemories) return;
+    this.api.refreshMemories();
   }
 
   /** Returns the currently named regions from the engine. */

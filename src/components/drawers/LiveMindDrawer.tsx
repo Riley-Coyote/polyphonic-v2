@@ -5,6 +5,8 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   ExternalLink,
   FileCode2,
@@ -230,27 +232,83 @@ export default function LiveMindDrawer() {
     return activeThread.primary_agent_id || activeThread.agent_id || null;
   }, [activeThread]);
 
-  const agentId = replayMessageId
+  const baseAgentId = replayMessageId
     ? payloadAgentId || threadAgentId || activeContext?.agentId || 'luca'
     : activeContext?.agentId || threadAgentId || payloadAgentId || 'luca';
 
-  const scopedAgentName = useAgentScopeStore(
-    (s) => s.availableAgents.find((a) => a.id === agentId)?.name ?? null,
+  const threadParticipants = useMemo(() => {
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    const add = (raw: string | null | undefined) => {
+      const clean = typeof raw === 'string' ? raw.trim() : '';
+      if (!clean || seen.has(clean)) return;
+      seen.add(clean);
+      ordered.push(clean);
+    };
+    add(baseAgentId);
+    if (Array.isArray(activeThread?.participating_agent_ids)) {
+      for (const participant of activeThread.participating_agent_ids) {
+        add(participant);
+      }
+    }
+    return ordered;
+  }, [baseAgentId, activeThread?.participating_agent_ids]);
+
+  const [pinnedAgentOverride, setPinnedAgentOverride] = useState<string | null>(null);
+  const [mindMenuOpen, setMindMenuOpen] = useState(false);
+  const identityWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPinnedAgentOverride(null);
+    setMindMenuOpen(false);
+  }, [threadId, baseAgentId]);
+
+  useEffect(() => {
+    if (!mindMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (identityWrapRef.current && !identityWrapRef.current.contains(e.target as Node)) {
+        setMindMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMindMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mindMenuOpen]);
+
+  const agentId =
+    pinnedAgentOverride && threadParticipants.includes(pinnedAgentOverride)
+      ? pinnedAgentOverride
+      : baseAgentId;
+
+  const availableAgents = useAgentScopeStore((s) => s.availableAgents);
+  const resolveLabelForAgent = useCallback(
+    (targetAgentId: string): string => {
+      if (!replayMessageId && activeContext?.agentId === targetAgentId && activeContext.agentName?.trim()) {
+        return activeContext.agentName.trim();
+      }
+      if (
+        activeThread?.runtime_mode === 'classic' &&
+        activeThread.selected_model &&
+        resolveModelMindId(activeThread.selected_model) === targetAgentId
+      ) {
+        return getChatModelLabel(activeThread.selected_model);
+      }
+      const fromScope = availableAgents.find((a) => a.id === targetAgentId)?.name;
+      if (fromScope?.trim()) return fromScope.trim();
+      return friendlyAgentLabel(targetAgentId, customNameById);
+    },
+    [replayMessageId, activeContext, activeThread, availableAgents, customNameById],
   );
-  const resolvedAgentName = useMemo(() => {
-    if (!replayMessageId && activeContext?.agentId === agentId && activeContext.agentName?.trim()) {
-      return activeContext.agentName.trim();
-    }
-    if (
-      activeThread?.runtime_mode === 'classic' &&
-      activeThread.selected_model &&
-      resolveModelMindId(activeThread.selected_model) === agentId
-    ) {
-      return getChatModelLabel(activeThread.selected_model);
-    }
-    if (scopedAgentName?.trim()) return scopedAgentName.trim();
-    return friendlyAgentLabel(agentId, customNameById);
-  }, [replayMessageId, activeContext, agentId, activeThread, scopedAgentName, customNameById]);
+  const resolvedAgentName = useMemo(
+    () => resolveLabelForAgent(agentId),
+    [resolveLabelForAgent, agentId],
+  );
 
   // Unified shelf state: 4 quiet tabs + optional/collapsible upper Mind stage
   const activeTab = useCompanionShelfStore((s) => s.activeTab);
@@ -279,9 +337,10 @@ export default function LiveMindDrawer() {
     }
   }, [replayMessageId, setActiveTab, setTopStage]);
 
-  const { bundle, loading } = useNotebookData({
+  const { bundle, loading, correctMemory, forgetMemory } = useNotebookData({
     agentId,
     agentName: resolvedAgentName,
+    lightweight: true,
   });
   const displayName =
     resolvedAgentName ||
@@ -432,18 +491,51 @@ export default function LiveMindDrawer() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Inline memory editing & one-step let-go confirmation right inside the drawer.
+  const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [confirmForgetId, setConfirmForgetId] = useState<string | null>(null);
+  const [forgetBusyId, setForgetBusyId] = useState<string | null>(null);
+
+  // Turn-by-turn recall history & freshly kept memories for this thread + mind.
+  const [threadTraces, setThreadTraces] = useState<LiveMindBurst[]>([]);
+  const [selectedTraceIndex, setSelectedTraceIndex] = useState<number | null>(null);
+  const [scrubSeq, setScrubSeq] = useState(0);
+  const [sessionKept, setSessionKept] = useState<
+    Array<{ id: string; agentId: string; threadId: string | null; excerpt: string; at: string }>
+  >([]);
+
   // Clear transient selections cleanly whenever switching mind or thread.
   useEffect(() => {
     setPickedId(null);
     setHoveredMindId(null);
     setHoveredRowId(null);
     setExpandedConsultId(null);
+    setEditingMemoryId(null);
+    setEditDraft('');
+    setConfirmForgetId(null);
+    setThreadTraces([]);
+    setSelectedTraceIndex(null);
   }, [agentId, threadId]);
+
+  useEffect(() => {
+    setEditingMemoryId(null);
+    setConfirmForgetId(null);
+  }, [pickedId]);
+
+  // Snap back to live latest turn whenever a new reply starts streaming.
+  useEffect(() => {
+    if (isStreaming) {
+      setSelectedTraceIndex(null);
+    }
+  }, [isStreaming]);
 
   const animatedBurstRef = useRef<string>('');
   const wasStreamingRef = useRef<boolean>(false);
 
-  // Load latest real trace for the requested message or active thread.
+  // Load recent turn traces for the requested message or active thread (powers
+  // both the calm initial recall readout and turn-by-turn recall scrubbing).
   const fetchLatestTrace = useCallback(
     async (opts: { animate?: boolean; kind?: 'recall' | 'replay' } = {}) => {
       if (!user?.id) return;
@@ -466,16 +558,25 @@ export default function LiveMindDrawer() {
 
         const { data, error } = await query
           .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+          .limit(replayMessageId ? 1 : 12);
 
-        if (error || !data) return;
-        const burst = burstFromTraceRow(data as RawContinuityTraceRow, {
-          kind: opts.kind ?? (replayMessageId ? 'replay' : 'recall'),
-          animate: opts.animate ?? Boolean(replayMessageId),
-        });
-        if (burst) {
-          pushBurst(burst);
+        if (error || !Array.isArray(data) || data.length === 0) return;
+
+        const chronological: LiveMindBurst[] = [];
+        for (let i = data.length - 1; i >= 0; i -= 1) {
+          const parsed = burstFromTraceRow(data[i] as RawContinuityTraceRow, {
+            kind: i === 0 ? (opts.kind ?? (replayMessageId ? 'replay' : 'recall')) : 'recall',
+            animate: i === 0 ? (opts.animate ?? Boolean(replayMessageId)) : false,
+          });
+          if (parsed) chronological.push(parsed);
+        }
+
+        if (!replayMessageId) {
+          setThreadTraces(chronological);
+        }
+        const newest = chronological[chronological.length - 1];
+        if (newest) {
+          pushBurst(newest);
         }
       } catch {
         // Silent read path — keep monitor calm.
@@ -536,7 +637,20 @@ export default function LiveMindDrawer() {
           if (rowAgent !== agentId) return;
           if (threadId && row.thread_id && row.thread_id !== threadId) return;
           const burst = burstFromTraceRow(row, { kind: 'recall', animate: true });
-          if (burst) pushBurst(burst);
+          if (burst) {
+            pushBurst(burst);
+            if (!replayMessageId) {
+              setThreadTraces((prev) => {
+                const idx = prev.findIndex((t) => t.key.startsWith(`trace:${row.id}:`));
+                if (idx >= 0) {
+                  const next = prev.slice();
+                  next[idx] = { ...burst, animate: false };
+                  return next;
+                }
+                return [...prev, { ...burst, animate: false }].slice(-12);
+              });
+            }
+          }
         },
       )
       .on(
@@ -557,16 +671,19 @@ export default function LiveMindDrawer() {
           if (!row?.id) return;
           if ((row.agent_id || 'luca') !== agentId) return;
 
+          const nowIso = row.created_at || new Date().toISOString();
+          const text = typeof row.content === 'string' ? row.content : '';
+
           // Upsert immediately into memoryStore when scoped to this agent so a
-          // brand-new 0-memory mind awakens live into a 1-memory constellation.
+          // brand-new 0-memory mind awakens live into a 1-memory constellation
+          // and young minds bloom new cells in real time.
           const memState = useMemoryStore.getState();
-          if (memState.loadedKey === `${user.id}:${agentId}` && typeof row.content === 'string') {
-            const nowIso = row.created_at || new Date().toISOString();
+          if (memState.loadedKey === `${user.id}:${agentId}` && text) {
             memState.upsertEngram({
               id: row.id,
               user_id: user.id,
               agent_id: agentId,
-              content: row.content,
+              content: text,
               engram_type: row.engram_type ?? 'episodic',
               strength: typeof row.strength === 'number' ? row.strength : 0.75,
               stability: typeof row.stability === 'number' ? row.stability : 1,
@@ -587,11 +704,31 @@ export default function LiveMindDrawer() {
             });
           }
 
-          frameRef.current?.fireBurst({
-            key: `kept:${row.id}`,
-            kind: 'kept',
-            ids: [row.id],
-            focus: false,
+          if (text) {
+            setSessionKept((prev) => {
+              const filtered = prev.filter((item) => item.id !== row.id);
+              return [
+                {
+                  id: row.id as string,
+                  agentId,
+                  threadId: threadId ?? null,
+                  excerpt: drawingFirstLine(text),
+                  at: nowIso,
+                },
+                ...filtered,
+              ].slice(0, 6);
+            });
+          }
+
+          // Prompt the live Mind engine to bloom the new cell on young minds right away.
+          window.requestAnimationFrame(() => {
+            frameRef.current?.refreshMemories();
+            frameRef.current?.fireBurst({
+              key: `kept:${row.id}`,
+              kind: 'kept',
+              ids: [row.id as string],
+              focus: false,
+            });
           });
         },
       )
@@ -600,7 +737,7 @@ export default function LiveMindDrawer() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [user?.id, agentId, threadId, pushBurst]);
+  }, [user?.id, agentId, threadId, replayMessageId, pushBurst]);
 
   // Mount the compact WebGL2 MindFrame ONLY when the upper Mind stage is open
   // and the active agent's memories have loaded with at least one awake cell.
@@ -652,7 +789,16 @@ export default function LiveMindDrawer() {
 
   // Match the burst strictly to BOTH the active mind AND active thread so a
   // brand-new chat never inherits recalled memories from a different conversation.
+  // When scrubbed to an earlier turn in `threadTraces`, display that turn cleanly.
+  const scrubbedBurst = useMemo<LiveMindBurst | null>(() => {
+    if (selectedTraceIndex === null || replayMessageId) return null;
+    const hit = threadTraces[selectedTraceIndex];
+    if (!hit) return null;
+    return { ...hit, animate: true };
+  }, [selectedTraceIndex, replayMessageId, threadTraces]);
+
   const burstForAgent = useMemo<LiveMindBurst | null>(() => {
+    if (scrubbedBurst) return scrubbedBurst;
     const pool: LiveMindBurst[] = [];
     if (latestBurst) pool.push(latestBurst);
     for (const b of recentBursts) {
@@ -667,10 +813,47 @@ export default function LiveMindDrawer() {
     }
     return (
       pool.find(
-        (b) => b.agentId === agentId && (b.threadId === threadId || b.threadId === null),
+        (b) =>
+          b.kind !== 'kept' &&
+          b.agentId === agentId &&
+          (b.threadId === threadId || b.threadId === null),
       ) ?? null
     );
-  }, [latestBurst, recentBursts, replayMessageId, threadId, agentId]);
+  }, [scrubbedBurst, latestBurst, recentBursts, replayMessageId, threadId, agentId]);
+
+  // Newly formed ("Just kept") memories for this mind & thread, shown with a
+  // warm-gold spark right in the Live feed so young minds show what they chose
+  // to remember immediately after a turn.
+  const keptMemories = useMemo(() => {
+    const byMemId = new Map<string, { id: string; excerpt: string; at: string }>();
+    for (const item of sessionKept) {
+      if (item.agentId !== agentId) continue;
+      if (threadId && item.threadId && item.threadId !== threadId) continue;
+      const liveMem = byId.get(item.id);
+      byMemId.set(item.id, {
+        id: item.id,
+        excerpt: liveMem ? drawingFirstLine(liveMem.content) : item.excerpt,
+        at: item.at,
+      });
+    }
+    for (const b of recentBursts) {
+      if (b.kind !== 'kept' || b.agentId !== agentId) continue;
+      if (threadId && b.threadId && b.threadId !== threadId) continue;
+      for (const it of b.items) {
+        if (byMemId.has(it.id)) continue;
+        const liveMem = byId.get(it.id);
+        if (!liveMem && !it.excerpt) continue;
+        byMemId.set(it.id, {
+          id: it.id,
+          excerpt: liveMem ? drawingFirstLine(liveMem.content) : it.excerpt,
+          at: b.at,
+        });
+      }
+    }
+    return [...byMemId.values()].slice(0, 5);
+  }, [sessionKept, recentBursts, agentId, threadId, byId]);
+
+  const effectiveWaveSeq = scrubbedBurst ? scrubSeq : waveSeq;
 
   const enrichedItems = useMemo(() => {
     if (!burstForAgent) return [];
@@ -716,7 +899,7 @@ export default function LiveMindDrawer() {
       return;
     }
 
-    const animToken = `${burstKey}:${waveSeq}`;
+    const animToken = `${burstKey}:${effectiveWaveSeq}`;
     const alreadyAnimated = animatedBurstRef.current === animToken;
     const shouldFocusCamera = burstKind === 'replay';
 
@@ -801,7 +984,7 @@ export default function LiveMindDrawer() {
     burstKind,
     burstShouldAnimate,
     burstItemIds,
-    waveSeq,
+    effectiveWaveSeq,
     canMountMind,
     mindState.kind,
     reducedMotion,
@@ -885,6 +1068,11 @@ export default function LiveMindDrawer() {
     setCandidateBusyId(id);
     try {
       await commitCandidate(id);
+      const nowIso = new Date().toISOString();
+      setSessionKept((prev) => [
+        { id, agentId, threadId: threadId ?? null, excerpt: drawingFirstLine(content), at: nowIso },
+        ...prev.filter((item) => item.id !== id),
+      ].slice(0, 6));
       // Fire warm golden memory-birth celebration in top watch-crystal lens + living Mind!
       pushBurst({
         key: `kept:${id}`,
@@ -892,7 +1080,7 @@ export default function LiveMindDrawer() {
         agentId,
         threadId: threadId ?? null,
         messageId: null,
-        at: new Date().toISOString(),
+        at: nowIso,
         items: [
           {
             id,
@@ -900,12 +1088,13 @@ export default function LiveMindDrawer() {
             activation: 1,
             score: 1,
             tags: [],
-            timestamp: new Date().toISOString(),
+            timestamp: nowIso,
           },
         ],
         writes: [{ name: 'mnemos_encode', status: 'written_after_turn' }],
         animate: true,
       });
+      window.requestAnimationFrame(() => frameRef.current?.refreshMemories());
     } catch {
       // Keep calm on transient network failure.
     } finally {
@@ -941,6 +1130,80 @@ export default function LiveMindDrawer() {
     }, 1100);
   };
 
+  const handleStartEditMemory = useCallback(
+    (id: string) => {
+      const mem = byId.get(id);
+      if (!mem) return;
+      setConfirmForgetId(null);
+      setEditingMemoryId(id);
+      setEditDraft(mem.content);
+    },
+    [byId],
+  );
+
+  const handleSaveEditMemory = useCallback(async () => {
+    if (!editingMemoryId || editSaving) return;
+    const mem = byId.get(editingMemoryId);
+    const trimmed = editDraft.trim();
+    if (!mem || !trimmed || trimmed === mem.content.trim()) {
+      setEditingMemoryId(null);
+      return;
+    }
+    setEditSaving(true);
+    try {
+      await correctMemory(mem.id, trimmed, mem.content);
+      setSessionKept((prev) =>
+        prev.map((item) =>
+          item.id === mem.id ? { ...item, excerpt: drawingFirstLine(trimmed) } : item,
+        ),
+      );
+      setEditingMemoryId(null);
+      window.requestAnimationFrame(() => frameRef.current?.refreshMemories());
+    } catch {
+      // Toast is already surfaced by useNotebookData.
+    } finally {
+      setEditSaving(false);
+    }
+  }, [editingMemoryId, editSaving, editDraft, byId, correctMemory]);
+
+  const handleConfirmForgetMemory = useCallback(
+    async (id: string) => {
+      if (forgetBusyId) return;
+      setForgetBusyId(id);
+      try {
+        await forgetMemory(id);
+        setConfirmForgetId(null);
+        setEditingMemoryId((cur) => (cur === id ? null : cur));
+        setPickedId((cur) => (cur === id ? null : cur));
+        setSessionKept((prev) => prev.filter((item) => item.id !== id));
+        window.requestAnimationFrame(() => frameRef.current?.refreshMemories());
+      } catch {
+        // Toast is already surfaced by useNotebookData.
+      } finally {
+        setForgetBusyId(null);
+      }
+    },
+    [forgetBusyId, forgetMemory],
+  );
+
+  const handleScrubTurn = useCallback(
+    (nextIdx: number) => {
+      if (threadTraces.length === 0) return;
+      const clamped = Math.max(0, Math.min(threadTraces.length - 1, nextIdx));
+      setPickedId(null);
+      setSelectedTraceIndex(clamped === threadTraces.length - 1 ? null : clamped);
+      setScrubSeq((s) => s + 1);
+    },
+    [threadTraces.length],
+  );
+
+  const activeTurnNumber =
+    threadTraces.length > 0
+      ? (selectedTraceIndex ?? threadTraces.length - 1) + 1
+      : 0;
+  const isScrubbingPast =
+    selectedTraceIndex !== null && selectedTraceIndex < threadTraces.length - 1;
+
   const isBrandNewMind =
     !loading &&
     memories.length === 0 &&
@@ -958,18 +1221,75 @@ export default function LiveMindDrawer() {
       {mindVisible ? (
         <div className="poly-live-mind-viewport" data-testid="live-mind-viewport">
           <div className="poly-live-mind-floating-top">
-            <div className="poly-live-mind-identity" data-testid="live-mind-identity">
-              <span
-                aria-hidden="true"
-                className="poly-live-mind-dot"
-                data-fresh={isFresh ? 'true' : undefined}
-              />
-              <span className="poly-live-mind-identity-name">{displayName}</span>
-              {showMetrics && !loading ? (
-                <span className="poly-live-mind-identity-meta">
-                  · {memories.length === 0 ? 'new' : plural(memories.length, 'memory', 'memories')}
-                </span>
-              ) : null}
+            <div
+              ref={identityWrapRef}
+              className={`poly-live-mind-identity${threadParticipants.length > 1 ? ' poly-live-mind-identity--interactive' : ''}`}
+              data-testid="live-mind-identity"
+            >
+              {threadParticipants.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    className="poly-live-mind-identity-btn"
+                    aria-expanded={mindMenuOpen}
+                    aria-haspopup="menu"
+                    data-testid="live-mind-switcher-btn"
+                    onClick={() => setMindMenuOpen((open) => !open)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="poly-live-mind-dot"
+                      data-fresh={isFresh ? 'true' : undefined}
+                    />
+                    <span className="poly-live-mind-identity-name">{displayName}</span>
+                    {showMetrics && !loading ? (
+                      <span className="poly-live-mind-identity-meta">
+                        · {memories.length === 0 ? 'new' : plural(memories.length, 'memory', 'memories')}
+                      </span>
+                    ) : null}
+                    <ChevronDown size={11.5} strokeWidth={1.8} className="poly-live-mind-identity-chev" aria-hidden="true" />
+                  </button>
+                  {mindMenuOpen ? (
+                    <div className="poly-live-mind-identity-menu" role="menu" data-testid="live-mind-switcher-menu">
+                      {threadParticipants.map((pid) => {
+                        const label = resolveLabelForAgent(pid);
+                        const selected = pid === agentId;
+                        return (
+                          <button
+                            key={pid}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={selected}
+                            data-active={selected ? 'true' : undefined}
+                            className="poly-live-mind-identity-opt"
+                            onClick={() => {
+                              setPinnedAgentOverride(pid === baseAgentId ? null : pid);
+                              setMindMenuOpen(false);
+                            }}
+                          >
+                            <span>{label}</span>
+                            {selected ? <Check size={12} strokeWidth={2} aria-hidden="true" /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="poly-live-mind-dot"
+                    data-fresh={isFresh ? 'true' : undefined}
+                  />
+                  <span className="poly-live-mind-identity-name">{displayName}</span>
+                  {showMetrics && !loading ? (
+                    <span className="poly-live-mind-identity-meta">
+                      · {memories.length === 0 ? 'new' : plural(memories.length, 'memory', 'memories')}
+                    </span>
+                  ) : null}
+                </>
+              )}
             </div>
             <div className="poly-live-mind-head-actions">
               <button
@@ -992,7 +1312,11 @@ export default function LiveMindDrawer() {
                 onClick={() => {
                   setActiveTab('live');
                   setPickedId(null);
-                  replayCurrent({ agentId, threadId });
+                  if (scrubbedBurst) {
+                    setScrubSeq((s) => s + 1);
+                  } else {
+                    replayCurrent({ agentId, threadId });
+                  }
                 }}
               >
                 <RotateCcw size={13.5} strokeWidth={1.65} />
@@ -1084,28 +1408,115 @@ export default function LiveMindDrawer() {
 
           {pickedMemory ? (
             <div className="poly-live-mind-picked-bar" data-testid="live-mind-picked-bar">
-              <span className="poly-live-mind-picked-copy">
-                {drawingFirstLine(pickedMemory.content)}
-              </span>
-              <button
-                type="button"
-                className="poly-live-mind-picked-btn"
-                onClick={() => {
-                  const targetId = pickedMemory.id;
-                  useAgentScopeStore.getState().setActiveAgent(agentId);
-                  closeDrawer();
-                  navigate(`/memory?room=mind&id=${encodeURIComponent(targetId)}`);
-                }}
-              >
-                Open
-              </button>
-              <button
-                type="button"
-                className="poly-live-mind-picked-btn"
-                onClick={() => setPickedId(null)}
-              >
-                Reset
-              </button>
+              {editingMemoryId === pickedMemory.id ? (
+                <div className="poly-live-mind-inline-edit" data-testid="live-mind-inline-editor">
+                  <textarea
+                    className="poly-live-mind-inline-textarea"
+                    rows={2}
+                    autoFocus
+                    aria-label="Edit memory wording"
+                    value={editDraft}
+                    disabled={editSaving}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setEditingMemoryId(null);
+                      } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleSaveEditMemory();
+                      }
+                    }}
+                  />
+                  <div className="poly-live-mind-inline-footer">
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn"
+                      disabled={editSaving}
+                      onClick={() => setEditingMemoryId(null)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn poly-live-mind-picked-btn--save"
+                      disabled={editSaving || !editDraft.trim()}
+                      onClick={() => void handleSaveEditMemory()}
+                    >
+                      {editSaving ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              ) : confirmForgetId === pickedMemory.id ? (
+                <div className="poly-live-mind-inline-confirm" data-testid="live-mind-inline-forget-confirm">
+                  <span>Release this memory?</span>
+                  <span className="poly-live-mind-picked-actions">
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn poly-live-mind-picked-btn--danger"
+                      disabled={forgetBusyId === pickedMemory.id}
+                      onClick={() => void handleConfirmForgetMemory(pickedMemory.id)}
+                    >
+                      {forgetBusyId === pickedMemory.id ? 'Releasing…' : 'Let go'}
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn"
+                      disabled={forgetBusyId === pickedMemory.id}
+                      onClick={() => setConfirmForgetId(null)}
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                </div>
+              ) : (
+                <div className="poly-live-mind-picked-row">
+                  <span className="poly-live-mind-picked-copy">
+                    {drawingFirstLine(pickedMemory.content)}
+                  </span>
+                  <span className="poly-live-mind-picked-actions">
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn"
+                      data-testid="live-mind-picked-edit"
+                      onClick={() => handleStartEditMemory(pickedMemory.id)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn poly-live-mind-picked-btn--danger"
+                      data-testid="live-mind-picked-forget"
+                      onClick={() => {
+                        setEditingMemoryId(null);
+                        setConfirmForgetId(pickedMemory.id);
+                      }}
+                    >
+                      Let go
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn"
+                      onClick={() => {
+                        const targetId = pickedMemory.id;
+                        useAgentScopeStore.getState().setActiveAgent(agentId);
+                        closeDrawer();
+                        navigate(`/memory?room=mind&id=${encodeURIComponent(targetId)}`);
+                      }}
+                    >
+                      Open
+                    </button>
+                    <button
+                      type="button"
+                      className="poly-live-mind-picked-btn"
+                      aria-label="Clear selected memory"
+                      onClick={() => setPickedId(null)}
+                    >
+                      <X size={12} strokeWidth={1.8} />
+                    </button>
+                  </span>
+                </div>
+              )}
             </div>
           ) : null}
         </div>
@@ -1319,6 +1730,183 @@ export default function LiveMindDrawer() {
                 </div>
               ) : null}
 
+              {keptMemories.length > 0 ? (
+                <section className="poly-shelf-group" aria-label="Just kept" data-testid="live-mind-kept-section">
+                  <div className="poly-shelf-label">Just kept</div>
+                  <div className="poly-live-mind-list">
+                    {keptMemories.map((km) => {
+                      const active = pickedId === km.id;
+                      const editable = byId.has(km.id);
+                      return (
+                        <div
+                          key={`kept:${km.id}`}
+                          className="poly-live-mind-thought"
+                          data-revealed="true"
+                          data-active={active ? 'true' : undefined}
+                          onMouseEnter={() => {
+                            setHoveredRowId(km.id);
+                            frameRef.current?.hoverMemory(km.id);
+                          }}
+                          onMouseLeave={() => {
+                            setHoveredRowId((cur) => (cur === km.id ? null : cur));
+                            frameRef.current?.hoverMemory(null);
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="poly-live-mind-thought-btn"
+                            onClick={() => setPickedId(active ? null : km.id)}
+                          >
+                            <span className="poly-live-mind-spark poly-live-mind-spark--gold" aria-hidden="true" />
+                            <span className="poly-live-mind-thought-body">
+                              <span className="poly-live-mind-thought-text">{km.excerpt}</span>
+                            </span>
+                          </button>
+                          {active && editable ? (
+                            <div className="poly-live-mind-thought-whisper" data-visible="true">
+                              <span>Kept {formatAgeShort(km.at, nowMs)}</span>
+                              <span className="poly-live-mind-whisper-actions">
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-whisper-open"
+                                  onClick={() => handleStartEditMemory(km.id)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-whisper-open poly-live-mind-whisper-open--danger"
+                                  onClick={() => {
+                                    setEditingMemoryId(null);
+                                    setConfirmForgetId(km.id);
+                                  }}
+                                >
+                                  Let go
+                                </button>
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-whisper-open"
+                                  onClick={() => {
+                                    useAgentScopeStore.getState().setActiveAgent(agentId);
+                                    closeDrawer();
+                                    navigate(`/memory?room=mind&id=${encodeURIComponent(km.id)}`);
+                                  }}
+                                >
+                                  <span>Open</span>
+                                  <ArrowUpRight size={11} strokeWidth={1.8} aria-hidden="true" />
+                                </button>
+                              </span>
+                            </div>
+                          ) : null}
+                          {!mindVisible && editingMemoryId === km.id ? (
+                            <div className="poly-live-mind-inline-edit poly-live-mind-inline-edit--row">
+                              <textarea
+                                className="poly-live-mind-inline-textarea"
+                                rows={2}
+                                autoFocus
+                                aria-label="Edit memory wording"
+                                value={editDraft}
+                                disabled={editSaving}
+                                onChange={(e) => setEditDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    setEditingMemoryId(null);
+                                  } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleSaveEditMemory();
+                                  }
+                                }}
+                              />
+                              <div className="poly-live-mind-inline-footer">
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-picked-btn"
+                                  disabled={editSaving}
+                                  onClick={() => setEditingMemoryId(null)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-picked-btn poly-live-mind-picked-btn--save"
+                                  disabled={editSaving || !editDraft.trim()}
+                                  onClick={() => void handleSaveEditMemory()}
+                                >
+                                  {editSaving ? 'Saving…' : 'Save'}
+                                </button>
+                              </div>
+                            </div>
+                          ) : !mindVisible && confirmForgetId === km.id ? (
+                            <div className="poly-live-mind-inline-confirm poly-live-mind-inline-confirm--row">
+                              <span>Release this memory?</span>
+                              <span className="poly-live-mind-picked-actions">
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-picked-btn poly-live-mind-picked-btn--danger"
+                                  disabled={forgetBusyId === km.id}
+                                  onClick={() => void handleConfirmForgetMemory(km.id)}
+                                >
+                                  {forgetBusyId === km.id ? 'Releasing…' : 'Let go'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="poly-live-mind-picked-btn"
+                                  disabled={forgetBusyId === km.id}
+                                  onClick={() => setConfirmForgetId(null)}
+                                >
+                                  Cancel
+                                </button>
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+
+              {threadTraces.length > 1 && !replayMessageId ? (
+                <div className="poly-live-mind-scrubber" data-testid="live-mind-turn-scrubber">
+                  <div className="poly-live-mind-scrubber-nav">
+                    <button
+                      type="button"
+                      className="poly-live-mind-scrubber-btn"
+                      aria-label="Previous turn recall"
+                      disabled={activeTurnNumber <= 1}
+                      data-testid="live-mind-turn-prev"
+                      onClick={() => handleScrubTurn(activeTurnNumber - 2)}
+                    >
+                      <ChevronLeft size={13} strokeWidth={1.8} />
+                    </button>
+                    <span className="poly-live-mind-scrubber-label">
+                      Turn {activeTurnNumber} of {threadTraces.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="poly-live-mind-scrubber-btn"
+                      aria-label="Next turn recall"
+                      disabled={activeTurnNumber >= threadTraces.length}
+                      data-testid="live-mind-turn-next"
+                      onClick={() => handleScrubTurn(activeTurnNumber)}
+                    >
+                      <ChevronRight size={13} strokeWidth={1.8} />
+                    </button>
+                  </div>
+                  {isScrubbingPast ? (
+                    <button
+                      type="button"
+                      className="poly-live-mind-scrubber-latest"
+                      data-testid="live-mind-turn-latest"
+                      onClick={() => handleScrubTurn(threadTraces.length - 1)}
+                    >
+                      Latest
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
               {enrichedItems.length > 0 ? (
                 <div
                   className="poly-live-mind-list"
@@ -1330,11 +1918,14 @@ export default function LiveMindDrawer() {
                     const igniting = idx === ignitingIndex;
                     const active = pickedId === item.id;
                     const hovered = hoveredRowId === item.id;
+                    const editable = byId.has(item.id);
                     const rawVal = item.activation ?? item.score;
                     const resonanceLabel = formatResonance(rawVal);
                     const ratio =
                       rawVal !== null ? Math.max(0.14, Math.min(1, rawVal / maxStrength)) : 0.45;
                     const revealDetail = showMetrics || hovered || active;
+                    const editingHere = !mindVisible && editingMemoryId === item.id;
+                    const confirmingHere = !mindVisible && confirmForgetId === item.id;
 
                     return (
                       <div
@@ -1395,25 +1986,112 @@ export default function LiveMindDrawer() {
                             </span>
                           ) : null}
                           {active ? (
-                            <button
-                              type="button"
-                              className="poly-live-mind-whisper-open"
-                              onClick={() => {
-                                useAgentScopeStore.getState().setActiveAgent(agentId);
-                                closeDrawer();
-                                navigate(`/memory?room=mind&id=${encodeURIComponent(item.id)}`);
-                              }}
-                            >
-                              <span>Open</span>
-                              <ArrowUpRight size={11} strokeWidth={1.8} aria-hidden="true" />
-                            </button>
+                            <span className="poly-live-mind-whisper-actions">
+                              {editable ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="poly-live-mind-whisper-open"
+                                    data-testid="live-mind-row-edit"
+                                    onClick={() => handleStartEditMemory(item.id)}
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="poly-live-mind-whisper-open poly-live-mind-whisper-open--danger"
+                                    data-testid="live-mind-row-forget"
+                                    onClick={() => {
+                                      setEditingMemoryId(null);
+                                      setConfirmForgetId(item.id);
+                                    }}
+                                  >
+                                    Let go
+                                  </button>
+                                </>
+                              ) : null}
+                              <button
+                                type="button"
+                                className="poly-live-mind-whisper-open"
+                                onClick={() => {
+                                  useAgentScopeStore.getState().setActiveAgent(agentId);
+                                  closeDrawer();
+                                  navigate(`/memory?room=mind&id=${encodeURIComponent(item.id)}`);
+                                }}
+                              >
+                                <span>Open</span>
+                                <ArrowUpRight size={11} strokeWidth={1.8} aria-hidden="true" />
+                              </button>
+                            </span>
                           ) : null}
                         </div>
+                        {editingHere ? (
+                          <div className="poly-live-mind-inline-edit poly-live-mind-inline-edit--row">
+                            <textarea
+                              className="poly-live-mind-inline-textarea"
+                              rows={2}
+                              autoFocus
+                              aria-label="Edit memory wording"
+                              value={editDraft}
+                              disabled={editSaving}
+                              onChange={(e) => setEditDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setEditingMemoryId(null);
+                                } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleSaveEditMemory();
+                                }
+                              }}
+                            />
+                            <div className="poly-live-mind-inline-footer">
+                              <button
+                                type="button"
+                                className="poly-live-mind-picked-btn"
+                                disabled={editSaving}
+                                onClick={() => setEditingMemoryId(null)}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                className="poly-live-mind-picked-btn poly-live-mind-picked-btn--save"
+                                disabled={editSaving || !editDraft.trim()}
+                                onClick={() => void handleSaveEditMemory()}
+                              >
+                                {editSaving ? 'Saving…' : 'Save'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : confirmingHere ? (
+                          <div className="poly-live-mind-inline-confirm poly-live-mind-inline-confirm--row">
+                            <span>Release this memory?</span>
+                            <span className="poly-live-mind-picked-actions">
+                              <button
+                                type="button"
+                                className="poly-live-mind-picked-btn poly-live-mind-picked-btn--danger"
+                                disabled={forgetBusyId === item.id}
+                                onClick={() => void handleConfirmForgetMemory(item.id)}
+                              >
+                                {forgetBusyId === item.id ? 'Releasing…' : 'Let go'}
+                              </button>
+                              <button
+                                type="button"
+                                className="poly-live-mind-picked-btn"
+                                disabled={forgetBusyId === item.id}
+                                onClick={() => setConfirmForgetId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
-              ) : threadSubAgents.length === 0 && consults.length === 0 && agentCandidates.length === 0 ? (
+              ) : keptMemories.length === 0 && threadSubAgents.length === 0 && consults.length === 0 && agentCandidates.length === 0 ? (
                 <p className="poly-shelf-quiet">
                   {isStreaming
                     ? 'Listening…'

@@ -373,6 +373,13 @@ export interface UseNotebookDataOptions {
   overrideBundle?: NotebookBundle;
   /** Skip network fetches (useful when rendering static rails or previews). */
   skipFetch?: boolean;
+  /**
+   * Lightweight graph-only mode (used by the right-hand Live Mind drawer and
+   * full-screen expansion portal): loads only the core memory graph & links
+   * instead of fetching 15 extra notebook tables (digests, journals, imports,
+   * softening proposals, belief queues, Mac bridge status).
+   */
+  lightweight?: boolean;
 }
 
 export interface UseNotebookDataResult {
@@ -399,6 +406,7 @@ export function useNotebookData({
   agentName,
   overrideBundle,
   skipFetch = false,
+  lightweight = false,
 }: UseNotebookDataOptions): UseNotebookDataResult {
   const user = useAuthStore((s) => s.user);
   const userId = user?.id ?? null;
@@ -453,12 +461,14 @@ export function useNotebookData({
   useEffect(() => {
     if (overrideBundle || skipFetch || !userId) return;
     void loadAllMemory(userId, agentId);
+    if (lightweight) return;
     void loadCognitive(userId, agentId);
     void loadCandidates(userId, agentId);
     void fetchExtras(userId, agentId, false);
   }, [
     agentId,
     fetchExtras,
+    lightweight,
     loadAllMemory,
     loadCandidates,
     loadCognitive,
@@ -469,6 +479,10 @@ export function useNotebookData({
 
   const refresh = useCallback(async () => {
     if (overrideBundle || !userId) return;
+    if (lightweight) {
+      await loadAllMemory(userId, agentId, true);
+      return;
+    }
     await Promise.all([
       loadAllMemory(userId, agentId, true),
       loadCognitive(userId, agentId),
@@ -478,6 +492,7 @@ export function useNotebookData({
   }, [
     agentId,
     fetchExtras,
+    lightweight,
     loadAllMemory,
     loadCandidates,
     loadCognitive,
@@ -783,7 +798,7 @@ export function useNotebookData({
           );
         }
         removeEngram(id);
-        if (userId) {
+        if (userId && !lightweight) {
           void fetchExtras(userId, agentId, true);
         }
         toast.success('Memory let go', {
@@ -803,6 +818,7 @@ export function useNotebookData({
       clearLocalArchived,
       engrams,
       fetchExtras,
+      lightweight,
       markLocalArchived,
       previewBundle,
       removeEngram,
@@ -861,7 +877,9 @@ export function useNotebookData({
     bundle,
     loading: previewBundle
       ? false
-      : !skipFetch && Boolean(userId) && (!memoryMatchesAgent || memLoading || (extrasLoading && extras.fetchedAt === 0)),
+      : !skipFetch &&
+        Boolean(userId) &&
+        (!memoryMatchesAgent || memLoading || (!lightweight && extrasLoading && extras.fetchedAt === 0)),
     loadErrorSummary,
     importCount: previewBundle ? null : extras.importCount,
     isMacMode,

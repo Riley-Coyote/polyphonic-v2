@@ -1483,7 +1483,8 @@ function bindPage() {
 
 let lastMade = null, grown = false, lastRedraw = performance.now();
 const REDRAW_EVERY = 120_000, LINKS_EVERY = 10 * 60_000;
-async function look(now = false) {
+const redrawEveryFor = (n) => (n <= 40 ? 1500 : n <= 250 ? 12_000 : REDRAW_EVERY);
+async function look(now = false, forceImmediate = false) {
   if (!D) return;                                            // nothing drawn yet: the first drawing reads what it needs
   if (document.hidden && !now && !building && L.identity.agentId && telling(L.identity.agentId)) {
     // behind other windows it draws nothing, but still tells you when it asks you something
@@ -1506,15 +1507,16 @@ async function look(now = false) {
   if ((await readMemories()) || grown) {
     const shaped = shape(mems);
     const before = new Set(D.cells.map((c) => c.fullId));
-    // a new memory is drawn in within REDRAW_EVERY. New links between memories already drawn wait for the next
-    // redraw, or LINKS_EVERY: recall makes them all the time, and redrawing the whole mind for each, every minute and
-    // a half while you talked to it, was most of what this page cost
+    // a new memory is drawn in within redrawEveryFor(n): near-instant (~1.5s) on
+    // young minds (<= 40 cells) so fresh memories bloom live, scaling smoothly up
+    // to 120s for huge archives. New links wait for LINKS_EVERY.
     const cellsMoved = shaped.cells.length !== D.cells.length || shaped.cells.some((c) => !before.has(c.fullId));
     const linksMoved = !cellsMoved && shaped.links.length !== D.links.length;
+    const minRedrawGap = forceImmediate && shaped.cells.length <= 250 ? 0 : redrawEveryFor(shaped.cells.length);
     if (cellsMoved || (linksMoved && performance.now() - lastRedraw > LINKS_EVERY)) {
-      // a redraw costs a few seconds of work, so a growing mind is drawn again at most every REDRAW_EVERY, and never
-      // behind other windows; until then what's new waits, and arrives white-hot when it's drawn
-      if (performance.now() - lastRedraw < REDRAW_EVERY || document.hidden) grown = true;
+      // a redraw costs a few seconds of work on large minds, so a growing mind is drawn again at most every minRedrawGap,
+      // and never behind other windows; until then what's new waits, and arrives white-hot when it's drawn
+      if (performance.now() - lastRedraw < minRedrawGap || document.hidden) grown = true;
       else {
         grown = false; lastRedraw = performance.now();
         // a redraw that fails leaves the drawing on screen, and is tried again: left marked busy, it was never again
@@ -1764,5 +1766,6 @@ window.__mind = { get N() { return N; }, get heat() { return heat; }, get hover(
   hoverRegion: (k) => { regionLit = typeof k === 'number' && k >= 0 ? k : -1; wake(); },
   flyToRegion: (k) => { const g = regions.find((r) => r.k === k); if (g) flyTo(g); },
   recenter,
+  refreshMemories: () => { void look(true, true); },
   openRoom, closeRoom, pick: (x, y) => pick(x, y), where: (i) => (view ? project(P[i]) : null), byId: (id) => cellOf.get(id) };
 stir();

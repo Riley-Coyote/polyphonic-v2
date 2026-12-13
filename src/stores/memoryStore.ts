@@ -9,6 +9,41 @@ export const ENGRAM_MAX_ROWS = 5000;
 export const CONNECTION_PAGE_SIZE = 1000;
 export const CONNECTION_MAX_ROWS = 10000;
 const LOAD_ALL_CACHE_TTL_MS = 60_000;
+const AGENT_SNAPSHOT_TTL_MS = 3 * 60_000;
+const AGENT_SNAPSHOT_MAX = 4;
+
+interface AgentMemorySnapshot {
+  engrams: Engram[];
+  connections: Connection[];
+  beliefs: Belief[];
+  memories: Memory[];
+  loadedAt: number;
+}
+
+const agentSnapshotCache = new Map<string, AgentMemorySnapshot>();
+
+function saveAgentSnapshot(key: string, snap: AgentMemorySnapshot) {
+  if (agentSnapshotCache.has(key)) {
+    agentSnapshotCache.delete(key);
+  }
+  agentSnapshotCache.set(key, snap);
+  while (agentSnapshotCache.size > AGENT_SNAPSHOT_MAX) {
+    const oldest = agentSnapshotCache.keys().next().value;
+    if (oldest) agentSnapshotCache.delete(oldest);
+    else break;
+  }
+}
+
+function syncCurrentSnapshot(state: Pick<MemoryState, 'loadedKey' | 'loadedAt' | 'engrams' | 'connections' | 'beliefs' | 'memories'>) {
+  if (!state.loadedKey) return;
+  saveAgentSnapshot(state.loadedKey, {
+    engrams: state.engrams,
+    connections: state.connections,
+    beliefs: state.beliefs,
+    memories: state.memories,
+    loadedAt: state.loadedAt || Date.now(),
+  });
+}
 
 export function isReadableEngram(
   engram: Pick<Engram, 'state' | 'content_hidden_at' | 'content_integrity_status'>,
@@ -479,6 +514,28 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
     ) {
       return;
     }
+
+    // Instant switch between recently viewed minds (e.g. flipping Luca <-> Astra
+    // in the right drawer) without re-downloading thousands of engrams & links.
+    if (!force && state.loadedKey !== key) {
+      const cached = agentSnapshotCache.get(key);
+      if (cached && Date.now() - cached.loadedAt < AGENT_SNAPSHOT_TTL_MS) {
+        // Touch LRU order
+        saveAgentSnapshot(key, cached);
+        set({
+          engrams: cached.engrams,
+          connections: cached.connections,
+          beliefs: cached.beliefs,
+          memories: cached.memories,
+          loading: false,
+          loadErrors: {},
+          loadedKey: key,
+          loadedAt: cached.loadedAt,
+        });
+        return;
+      }
+    }
+
     const existing = inflightLoadAll.get(key);
     if (existing && !force) return existing;
 
@@ -541,13 +598,22 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           nextErrors.beliefs = msg;
         }
 
+        const now = Date.now();
         set({
           ...patch,
           loadErrors: nextErrors,
           loading: false,
           loadedKey: key,
-          loadedAt: Date.now(),
+          loadedAt: now,
         });
+
+        // Cache clean snapshots for fast multi-mind switching.
+        if (engRes.ok && connRes.ok) {
+          const latest = get();
+          if (latest.loadedKey === key) {
+            syncCurrentSnapshot(latest);
+          }
+        }
       } catch (err) {
         set({ loading: false });
         throw err;
@@ -571,8 +637,12 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       next[i] = { ...next[i], ...e };
       set({ engrams: next });
     }
+    syncCurrentSnapshot(get());
   },
-  removeEngram: (id) => set({ engrams: get().engrams.filter((e) => e.id !== id) }),
+  removeEngram: (id) => {
+    set({ engrams: get().engrams.filter((e) => e.id !== id) });
+    syncCurrentSnapshot(get());
+  },
   upsertConnection: (c) => {
     const list = get().connections;
     const i = list.findIndex((x) => x.id === c.id);
@@ -582,7 +652,11 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
       next[i] = { ...next[i], ...c };
       set({ connections: next });
     }
+    syncCurrentSnapshot(get());
   },
-  removeConnection: (id) => set({ connections: get().connections.filter((c) => c.id !== id) }),
+  removeConnection: (id) => {
+    set({ connections: get().connections.filter((c) => c.id !== id) });
+    syncCurrentSnapshot(get());
+  },
   });
 });

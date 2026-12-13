@@ -9,7 +9,7 @@
   "notice": "Copyright 2026 Riley Ralmuto. Licensed under the Apache License, Version 2.0 (LICENSE, beside this file); see NOTICE. The JetBrains Mono font is under the SIL Open Font License 1.1 (fonts/OFL-JetBrainsMono.txt).",
   "patches": [
     "mind/build.js: bound sparse/unlinked singleton communities into organic topic/era lobes (K <= 28) with layout-only scaffolding, intra-lobe nearest-neighbor scaling, and airier large-lobe breathing room so dense minds stay legible and lay out in under a second.",
-    "mind/mind.js & engine/glyphs.js: parallel glyph atlas without blocking on font load, cap blur workers at 6, expose window.__mindClasses for CSP-safe light patching, deepen QUIET_OPEN microscope focus (0.94), fade region labels when zoomed close, expose highlightIds/fireBurst/regionOfId/hoverId/hoverRegion/flyToRegion/recenter hooks, and bump layout cache key to v5.",
+    "mind/mind.js & engine/glyphs.js: parallel glyph atlas without blocking on font load, cap blur workers at 6, expose window.__mindClasses for CSP-safe light patching, deepen QUIET_OPEN microscope focus (0.94), fade region labels when zoomed close, expose highlightIds/fireBurst/regionOfId/hoverId/hoverRegion/flyToRegion/recenter/refreshMemories hooks, scale redraw interval adaptively for young minds (<= 40 cells -> 1.5s), and bump layout cache key to v5.",
     "shared/regions.js: filter conversational filler, discourse meta-words, role words, and contractions from region headings so lobes surface real topics."
   ],
   "leftOut": {
@@ -34,8 +34,8 @@
     },
     {
       "path": "mind/mind.js",
-      "bytes": 107810,
-      "sha256": "5a8e35d1c7a0de3aeb1f30b9a39ead7fe5ac56ea705106216f6f7dc4e0f85839"
+      "bytes": 108028,
+      "sha256": "f364bd3e48c9561c2dab46892055736151e26912d72a951e1325b5a7b665d090"
     },
     {
       "path": "mind/build.js",
@@ -158,5 +158,5 @@
       "sha256": "0c56bfe653b16d2992ab85229d948503ac7721937ac82b37a74c1527985b7a52"
     }
   ],
-  "totalBytes": 465301
+  "totalBytes": 465519
 }
