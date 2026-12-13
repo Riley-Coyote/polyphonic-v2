@@ -14,6 +14,7 @@
 
 import type { ConsolidationReport } from "./consolidation.ts";
 import { generateAutonomous } from "../autonomous-generation.ts";
+import { resolveRoleModel } from "../model-backend.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic supabase client
 type SupabaseClient = { from: (table: string) => any; rpc: (fn: string, params?: Record<string, unknown>) => any };
@@ -89,9 +90,11 @@ async function generateDreamNarrative(
   openrouterApiKey: string
 ): Promise<string> {
   const prompt = buildDreamPrompt(report);
+  // Dream in the mind's own model voice so inner-life prose matches its handwriting.
+  const voiceModel = await resolveRoleModel(supabase, userId, agentId, "voice").catch(() => "anthropic/claude-haiku-4.5");
   const generated = await generateAutonomous<string>({
     apiKey: openrouterApiKey,
-    model: "anthropic/claude-haiku-4.5",
+    model: voiceModel,
     writer: "mnemos-dreaming",
     messages: [
       { role: "system", content: DREAMING_SYSTEM_PROMPT },

@@ -24,6 +24,9 @@ import { SYSTEM_PROMPT as LUCA_SOUL } from "../_shared/agents/luca-soul.ts";
 import { ANIMA_SOUL } from "../_shared/agents/anima-soul.ts";
 import { VEKTOR_SOUL } from "../_shared/agents/vektor-soul.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";
+import { ensureModelMindConfig } from "../_shared/model-minds.ts";
+import { loadHypomnema } from "../_shared/hypomnema/read.ts";
+import { encodeMnemosExchange } from "../_shared/continuity/write.ts";
 
 const MAX_ROUNDTABLE_TURN = 4;
 
@@ -243,6 +246,7 @@ Deno.serve(async (req) => {
 
       let resolvedModel = "anthropic/claude-opus-5.5";
       let standingPrompt = "";
+      let memoryAgentId = agentId;
 
       const { data: apiKeyData, error: keyError } = await ctx.admin.rpc("decrypt_user_api_key", { p_user_id: agentOwnerUserId });
       if (keyError) throw keyError;
@@ -253,6 +257,9 @@ Deno.serve(async (req) => {
           return jsonResponse({ job: failed }, corsHeaders);
         }
         resolvedModel = directModelId;
+        const mind = await ensureModelMindConfig(ctx.admin, agentOwnerUserId, directModelId);
+        memoryAgentId = mind.id;
+        standingPrompt = mind.prompt || "";
       } else {
         const { data: config, error: configError } = await ctx.admin
           .from("agent_configs")
@@ -334,6 +341,18 @@ Deno.serve(async (req) => {
         })
         .join("\n");
 
+      const activeHumans = ((members ?? []) as ActiveMember[]).filter((m) => m.state === "active");
+      const isSoloOwnerRoom = activeHumans.length === 1 && activeHumans[0]?.user_id === agentOwnerUserId;
+      // Only solo owner multi-model rooms read/write private per-mind memory so
+      // multi-human rooms strictly preserve privacy boundaries.
+      let ownMindContinuityBlock = "";
+      if (isSoloOwnerRoom && memoryAgentId) {
+        const hyp = await loadHypomnema(ctx.admin, agentOwnerUserId, memoryAgentId).catch(() => ({ block: "" }));
+        if (hyp.block?.trim()) {
+          ownMindContinuityBlock = `\nYour own prior reflections (written in your own voice — use quietly only when genuinely helpful):\n${hyp.block}`;
+        }
+      }
+
       const roundtableGuidance = isRoundtableTurn
         ? "Roundtable mode is active: you are reacting directly to the previous model or companion in this multi-model room. Engage with their specific point — build on it, challenge a blind spot, or offer a contrasting angle — in a crisp, natural, concise reply without repeating what is already settled."
         : "Be concise, natural, and conversational. Add your genuine perspective without repeating other voices in the room.";
@@ -345,8 +364,12 @@ Deno.serve(async (req) => {
               ? `Other AI participants seated in this room: ${activeParticipantNames.filter((n) => n !== agent.display_name).join(", ")}.`
               : "",
             "Speak naturally as yourself with no invented companion persona. Do not impersonate any other person, model, or companion.",
-            "Use only the room transcript visible here. Do not claim access to external browsing, workspace files, or private memory.",
+            isSoloOwnerRoom
+              ? "Focus on the room conversation. Keep any personal continuity subtle and natural."
+              : "Use only the room transcript visible here. Do not claim access to external browsing, workspace files, or private memory.",
             roundtableGuidance,
+            standingPrompt ? `\nYour standing instructions:\n${standingPrompt}` : "",
+            ownMindContinuityBlock,
           ].filter(Boolean).join("\n")
         : [
             `You are ${agent.display_name}, participating in a Polyphonic group room.`,
@@ -355,11 +378,14 @@ Deno.serve(async (req) => {
               ? `Other AI participants seated in this room: ${activeParticipantNames.filter((n) => n !== agent.display_name).join(", ")}.`
               : "",
             "Reply only as yourself. Do not impersonate the owner or any other member or model.",
-            "Use only the room transcript visible to the requester and the current trigger. Do not reveal private owner memory as room facts.",
+            isSoloOwnerRoom
+              ? "Focus on the room conversation while keeping your own lived continuity grounded and natural."
+              : "Use only the room transcript visible to the requester and the current trigger. Do not reveal private owner memory as room facts.",
             "If private owner memory influences tone, keep it implicit and never cite it as evidence.",
             "High-risk tools are unavailable in group rooms: browser, workspace, social posting, local runtime, and external actions are blocked.",
             roundtableGuidance,
             standingPrompt ? `\nYour standing companion instructions:\n${standingPrompt}` : "",
+            ownMindContinuityBlock,
           ].filter(Boolean).join("\n");
 
       const triggerText = triggerMessage
@@ -448,11 +474,12 @@ Deno.serve(async (req) => {
               ...(isRoundtableTurn ? { roundtable_turn: rawRoundtableTurn } : {}),
             },
             privacy: {
-              room_transcript_only: true,
+              room_transcript_only: !isSoloOwnerRoom,
               private_memory_not_disclosed_as_room_fact: true,
               high_risk_tools_blocked: true,
             },
             model: resolvedModel,
+            model_mind_id: memoryAgentId,
             target_kind: isDirectModel ? "model" : "agent",
             display_name: agent.display_name,
           },
@@ -460,6 +487,54 @@ Deno.serve(async (req) => {
         .select("*")
         .single();
       if (assistantError) throw assistantError;
+
+      // In solo multi-model rooms, let each mind encode this exchange into its
+      // OWN Mnemos graph and write its reflection in its OWN model handwriting.
+      if (isSoloOwnerRoom && memoryAgentId) {
+        const triggerInputText = triggerMessage?.content || prompt || "";
+        const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+        const serviceRole = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+        const mindWritePromise = (async () => {
+          await encodeMnemosExchange(
+            ctx.admin,
+            agentOwnerUserId,
+            memoryAgentId,
+            triggerInputText,
+            assistantText,
+            apiKey,
+            [],
+            assistantMessage.id,
+            null,
+            resolvedModel,
+          ).catch(() => {});
+          if (supabaseUrl && serviceRole && triggerInputText.trim()) {
+            await fetch(`${supabaseUrl}/functions/v1/hypomnema-gate`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${serviceRole}`,
+              },
+              body: JSON.stringify({
+                user_id: agentOwnerUserId,
+                user_message: triggerInputText,
+                agent_response: assistantText,
+                recent_turns: [],
+                chain_write: [{
+                  agent_id: memoryAgentId,
+                  thread_id: null,
+                  source_message_id: assistantMessage.id,
+                  density: "primary",
+                  primary_in_thread: true,
+                  author_model: resolvedModel,
+                }],
+              }),
+            }).catch(() => {});
+          }
+        })();
+        const er = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+        if (er?.waitUntil) er.waitUntil(mindWritePromise);
+        else void mindWritePromise;
+      }
 
       const { data: completed, error: completedError } = await ctx.admin
         .from("group_agent_jobs")

@@ -8,6 +8,8 @@ import {
   requireAuthedContext,
   requireString,
 } from "../_shared/group-rooms.ts";
+import { extractModelIdFromParticipant, isModelParticipantId } from "../_shared/consult-targets.ts";
+import { resolveModelMindId } from "../_shared/model-minds.ts";
 
 function normalizeVisibility(value: unknown): "private" | "room" {
   return value === "room" ? "room" : "private";
@@ -93,6 +95,10 @@ Deno.serve(async (req) => {
       if (error) throw error;
 
       if (action === "approve" && candidate.visibility === "private" && candidate.user_id) {
+        const rawCandidateAgent = typeof candidate.agent_id === "string" ? candidate.agent_id : null;
+        const resolvedAgentId = rawCandidateAgent && isModelParticipantId(rawCandidateAgent)
+          ? resolveModelMindId(extractModelIdFromParticipant(rawCandidateAgent) || rawCandidateAgent)
+          : rawCandidateAgent;
         await ctx.admin.from("memories").insert({
           user_id: candidate.user_id,
           content: candidate.content,
@@ -105,6 +111,7 @@ Deno.serve(async (req) => {
             group_memory_candidate_id: candidateId,
             source_message_id: candidate.source_message_id,
             approved_by_user_id: ctx.userId,
+            ...(resolvedAgentId ? { agent_id: resolvedAgentId } : {}),
           },
           tags: ["group-room"],
           needs_confirmation: false,

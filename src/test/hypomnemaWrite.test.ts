@@ -105,7 +105,7 @@ describe('Hypomnema write resilience', () => {
     expect(result.status).toBe('wrote');
     expect(chatCalls).toBe(2);
     expect(inserts[0].row.content).toContain('ember bridge');
-    expect(inserts[0].row.meta).toBeUndefined();
+    expect(inserts[0].row.meta).toEqual({ author_model: 'anthropic/claude-sonnet-4.6' });
   });
 
   it('writes a low-confidence recovery entry when reflection fails after retries', async () => {

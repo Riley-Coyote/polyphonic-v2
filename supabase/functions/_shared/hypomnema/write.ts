@@ -19,6 +19,7 @@ import { loadPrompt } from "./prompts.ts";
 import { loadImportedHypomnemaRows } from "./read.ts";
 import { embedOne } from "../embeddings.ts";
 import { detectContinuityCarrySignal } from "./salience.ts";
+import { resolveRoleModel } from "../model-backend.ts";
 
 const GATE_MODEL = "anthropic/claude-haiku-4.5";
 const WRITE_MODEL_PRIMARY = "anthropic/claude-sonnet-4.6";
@@ -47,7 +48,7 @@ export interface GateResult {
 }
 
 export interface WriteInput {
-  agentId: string;          // 'luca' | 'anima' | 'vektor'
+  agentId: string;          // 'luca' | 'anima' | 'vektor' | 'model-*' | custom slug
   userId: string;
   threadId: string | null;
   sourceMessageId: string | null;
@@ -56,6 +57,11 @@ export interface WriteInput {
   userMessage: string;
   agentResponse: string;
   recentTurns: Array<{ role: string; content: string }>;
+  /**
+   * Exact speaking model for this turn so the reflection is authored in the
+   * mind's own model handwriting rather than ghostwritten by another model.
+   */
+  authorModel?: string | null;
   /** Observer-density only — fills {PRIMARY_AGENT_NAME} and {INJECT_PRIMARY_RESPONSE}. */
   primaryAgentName?: string;
   primaryResponse?: string;
@@ -573,7 +579,12 @@ export async function writeHypomnemaEntry(
       ? "Write your observer note for this turn. JSON only as specified."
       : "Write your hypomnema entry for this turn. JSON only as specified.";
 
-  const model = input.density === "observer" ? WRITE_MODEL_OBSERVER : WRITE_MODEL_PRIMARY;
+  // Author the reflection in the agent's OWN model voice so every memory stays
+  // in the mind's authentic handwriting (preventing cross-model decoherence).
+  const explicitAuthorModel = typeof input.authorModel === "string" ? input.authorModel.trim() : "";
+  const voiceModel = explicitAuthorModel
+    || await resolveRoleModel(supabase, input.userId, input.agentId, "voice").catch(() => "");
+  const model = voiceModel || (input.density === "observer" ? WRITE_MODEL_OBSERVER : WRITE_MODEL_PRIMARY);
   const maxTokens = input.density === "observer" ? 400 : 800;
 
   let text = "";
@@ -666,6 +677,7 @@ export async function writeHypomnemaEntry(
           source: "reflection",
           meta: {
             ...existingMeta,
+            author_model: model,
             last_revision_source: {
               thread_id: input.threadId,
               source_message_id: input.sourceMessageId,
@@ -694,6 +706,9 @@ export async function writeHypomnemaEntry(
     confidence,
     source: input.density === "observer" ? "observer" : "reflection",
     active_attention: true,
+    meta: {
+      author_model: model,
+    },
   };
 
   const { data: inserted, error: insErr } = await supabase

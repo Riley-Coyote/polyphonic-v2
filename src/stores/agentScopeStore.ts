@@ -12,6 +12,7 @@ interface State {
   loading: boolean;
   load: (userId: string, preferredId?: string | null) => Promise<void>;
   setActiveAgent: (id: string) => void;
+  upsertAvailableAgent: (agent: AgentScope) => void;
 }
 
 export const useAgentScopeStore = create<State>((set, get) => ({
@@ -58,4 +59,15 @@ export const useAgentScopeStore = create<State>((set, get) => ({
     set({ availableAgents: agents, activeAgentId, loading: false });
   },
   setActiveAgent: (id) => set({ activeAgentId: id }),
+  upsertAvailableAgent: (agent) =>
+    set((state) => {
+      const id = String(agent.id || '').trim();
+      if (!id) return state;
+      const name = String(agent.name || id).trim() || id;
+      const next = state.availableAgents.some((a) => a.id === id)
+        ? state.availableAgents.map((a) => (a.id === id ? { id, name } : a))
+        : [...state.availableAgents, { id, name }];
+      next.sort((a, b) => (a.id === 'luca' ? -1 : b.id === 'luca' ? 1 : a.name.localeCompare(b.name)));
+      return { availableAgents: next };
+    }),
 }));

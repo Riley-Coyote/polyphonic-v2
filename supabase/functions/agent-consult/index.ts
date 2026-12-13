@@ -23,6 +23,7 @@ import {
   makeModelParticipantId,
   resolveModelReference,
 } from "../_shared/consult-targets.ts";
+import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 
 // Anima answers in their own deliberate voice — picking a contrasting frontier
 // family when the caller is already on Anthropic so consultations carry genuine
@@ -105,13 +106,18 @@ async function resolveConsultTarget(
   }
 
   // Check if the target matches a frontier model by ID or friendly alias.
+  // Lazily ensure its persistent Model-Mind identity so it brings its own
+  // self-authored Hypomnema context into the consultation.
   const modelRef = resolveModelReference(cleaned);
   if (modelRef) {
+    const mind = await ensureModelMindConfig(supabase, userId, modelRef.modelId);
     return {
       kind: "model",
-      canonicalId: makeModelParticipantId(modelRef.modelId),
-      displayLabel: modelRef.label,
+      canonicalId: mind.id || makeModelParticipantId(modelRef.modelId),
+      displayLabel: mind.name || modelRef.label,
       model: modelRef.modelId,
+      customPrompt: mind.prompt || undefined,
+      loadHypomnemaId: mind.id,
     };
   }
 

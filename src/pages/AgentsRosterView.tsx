@@ -15,6 +15,7 @@ import { SkeletonBar, SkeletonReveal } from '@/components/shell/LoadingLanguage'
 import { useAuthStore } from '@/stores/authStore';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { isModelMindConfig } from '@/lib/modelMinds';
 import { useThreadStore } from '@/stores/threadStore';
 import { useTokenGateStore } from '@/stores/tokenGateStore';
 import { useShellStore } from '@/stores/shellStore';
@@ -167,7 +168,7 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
   }, [isPreview, user?.id, tokenGateStatus, hydrateTokenGate]);
 
   const customAgentCount = useMemo(
-    () => storeAgents.filter((a) => !a.locked && !a.is_system).length,
+    () => storeAgents.filter((a) => !a.locked && !a.is_system && !isModelMindConfig(a)).length,
     [storeAgents],
   );
   const hasAdditionalAgentAccess =
@@ -242,7 +243,11 @@ export const AgentsRosterView: React.FC<AgentsRosterViewProps> = ({
               name: a.name || a.id,
               handle: a.id.toLowerCase(),
               role: a.role || (a.id === 'luca' ? 'resident companion' : 'custom'),
-              roleBadge: a.id === 'luca' || a.is_system ? 'RESIDENT' : 'WEB MIND',
+              roleBadge: isModelMindConfig(a)
+                ? 'MODEL MIND'
+                : a.id === 'luca' || a.is_system
+                  ? 'RESIDENT'
+                  : 'WEB MIND',
               model: a.model,
               modelDisplay: formatModelDisplay(a.model),
               status: a.status === 'errored' ? 'errored' : a.status === 'off' ? 'off' : 'resting',

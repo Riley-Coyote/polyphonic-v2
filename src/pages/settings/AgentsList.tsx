@@ -15,6 +15,7 @@ import {
 } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import { resolveAgentColor } from '@/lib/agentColors';
+import { isModelMindConfig } from '@/lib/modelMinds';
 
 export default function AgentsList() {
   const navigate = useNavigate();
@@ -44,7 +45,9 @@ export default function AgentsList() {
   const target = confirmDeleteId
     ? agents.find((a) => a.id === confirmDeleteId)
     : null;
-  const customAgentCount = agents.filter((a) => !a.locked && !a.is_system).length;
+  const customAgentCount = agents.filter(
+    (a) => !a.locked && !a.is_system && !isModelMindConfig(a),
+  ).length;
   const hasAdditionalAgentAccess = tokenGateStatus === 'verified' || tokenGateStatus === 'bypass';
   const checkingAdditionalAgentAccess =
     customAgentCount >= 1 && (tokenGateStatus === 'unknown' || tokenGateStatus === 'checking');
@@ -181,6 +184,8 @@ export default function AgentsList() {
                       ? 'resident'
                       : a.is_system
                       ? 'system'
+                      : isModelMindConfig(a)
+                      ? 'model mind'
                       : a.created_by === 'luca'
                       ? 'by luca'
                       : 'custom'}

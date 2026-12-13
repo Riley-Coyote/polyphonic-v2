@@ -15,6 +15,7 @@ import {
   getClassicMemoryAgentIds,
   normalizeChatRuntimeMode,
 } from "../_shared/classic-chat.ts";
+import { isModelMindId, resolveModelMindId } from "../_shared/model-minds.ts";
 
 type Body = {
   thread_id?: string;
@@ -95,9 +96,13 @@ serve(async (req) => {
       ? body.focus.trim().slice(0, 2000)
       : String(latestUserMessage?.content || thread.title || "where did this thread leave off?").slice(0, 2000);
 
-  const agentId = resolveThreadAgentId(thread);
+  const rawAgentId = resolveThreadAgentId(thread);
   const runtimeMode = normalizeChatRuntimeMode(thread.runtime_mode, "agent");
-  const classicRuntime = agentId === "luca" && runtimeMode === "classic";
+  const classicRuntime = (rawAgentId === "luca" || isModelMindId(rawAgentId)) && runtimeMode === "classic";
+  const agentId = classicRuntime && thread.selected_model
+    ? resolveModelMindId(thread.selected_model)
+    : rawAgentId;
+  const isModelMind = isModelMindId(agentId);
   const memoryEnabled = thread.memory_enabled !== false;
 
   const packet = await loadContinuityPacket(supabase, {
@@ -108,12 +113,12 @@ serve(async (req) => {
     memoryAgentIds: classicRuntime ? getClassicMemoryAgentIds(thread.selected_model) : undefined,
     includeIdentity: !classicRuntime,
     includePendingRevisions: !classicRuntime && agentId === "luca",
-    includeHypomnema: !classicRuntime,
+    includeHypomnema: (!classicRuntime || isModelMind) && memoryEnabled,
     includeFunctionalMemory: memoryEnabled,
     includeMnemos: memoryEnabled,
     includeSkills: !classicRuntime && agentId === "luca",
     includeEmotionalState: !classicRuntime,
-    includeBeliefs: !classicRuntime,
+    includeBeliefs: (!classicRuntime || isModelMind) && memoryEnabled,
     continuityBridgeMode: classicRuntime ? "classic" : "agent",
   });
 

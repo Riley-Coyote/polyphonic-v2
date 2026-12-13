@@ -21,6 +21,7 @@
 import type { CompanionRoleBadge } from '@/lib/identity';
 import { fingerprintFromSeed } from '@/lib/identity';
 import { getChatModelLabel } from '@/lib/chatRuntime';
+import { isModelMindConfig } from '@/lib/modelMinds';
 import type { SketchbookLineageRef } from '@/components/agents/SketchbookLightbox';
 
 /* --------------------------------------------------------------------------
@@ -322,12 +323,17 @@ function cleanHandle(raw: string): string {
 
 function resolveRoleBadge(opts: {
   id: string;
+  role?: string | null;
+  personality?: Record<string, unknown> | null;
   isSystem: boolean;
   createdBy?: string | null;
   imessageLinked: boolean;
   hasWebConfig: boolean;
 }): CompanionRoleBadge {
   if (opts.id === 'luca' || opts.id === 'anima' || opts.isSystem) return 'RESIDENT';
+  if (isModelMindConfig({ id: opts.id, role: opts.role, personality: opts.personality })) {
+    return 'MODEL MIND';
+  }
   if (!opts.hasWebConfig && opts.imessageLinked) return 'COMPANION';
   if (opts.imessageLinked) return 'FORGED';
   return opts.createdBy === 'luca' ? 'FORGED' : 'WEB MIND';
@@ -588,6 +594,8 @@ export async function loadAgentsRoster(userId: string): Promise<AgentsRosterItem
         role: cfg.role || (cfg.id === 'luca' ? 'resident companion' : 'custom'),
         roleBadge: resolveRoleBadge({
           id: cfg.id,
+          role: cfg.role,
+          personality,
           isSystem: Boolean(cfg.is_system),
           createdBy: cfg.created_by,
           imessageLinked: Boolean(linked),
@@ -1343,6 +1351,11 @@ export async function loadAgentRoomData(
     role,
     roleBadge: resolveRoleBadge({
       id: agentId,
+      role: config?.role ?? role,
+      personality:
+        config?.personality && typeof config.personality === 'object'
+          ? (config.personality as Record<string, unknown>)
+          : null,
       isSystem: Boolean(config?.is_system || agentId === 'luca'),
       createdBy: config?.created_by,
       imessageLinked: Boolean(linkedIMessage),

@@ -16,6 +16,9 @@ import {
   type RoomUnreadSummary,
 } from '@/lib/groupRooms';
 import { getChatModelLabel } from '@/lib/chatRuntime';
+import { resolveModelMindId } from '@/lib/modelMinds';
+import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { useAuthStore } from '@/stores/authStore';
 import { isCanonicalAttachment, type AttachmentDescriptor } from '@/types/attachments';
 import {
   clearLocalTapbacks,
@@ -691,7 +694,13 @@ export const useGroupRoomStore = create<GroupRoomState>((set, get) => ({
 
   addModel: async (roomId, modelId, mentionPolicy = 'members') => {
     const participantId = makeGroupModelAgentId(modelId);
-    const displayName = getChatModelLabel(modelId);
+    const mindId = resolveModelMindId(modelId);
+    const existingMind = useAgentSettingsStore.getState().agents.find((a) => a.id === mindId);
+    const displayName = existingMind?.name || getChatModelLabel(modelId);
+    const userId = useAuthStore.getState().user?.id;
+    if (userId) {
+      void useAgentSettingsStore.getState().ensureModelMind(userId, modelId);
+    }
     await get().addAgent(roomId, participantId, mentionPolicy, displayName);
   },
 

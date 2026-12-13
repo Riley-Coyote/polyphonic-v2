@@ -10,6 +10,7 @@
 
 import type { Engram } from "./types.ts";
 import { generateAutonomous } from "../autonomous-generation.ts";
+import { resolveRoleModel } from "../model-backend.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic supabase client
 type SupabaseClient = { from: (table: string) => any; rpc: (fn: string, params?: Record<string, unknown>) => any };
@@ -216,7 +217,7 @@ export async function runSofteningCycle(
 
     try {
       const originalHash = simpleHash(engram.content);
-      const model = options.model ?? "anthropic/claude-haiku-4.5";
+      const model = options.model ?? await resolveRoleModel(supabase, userId, agentId, "voice").catch(() => "anthropic/claude-haiku-4.5");
       const softened = await compressContent(supabase, userId, agentId, engram.content, openrouterApiKey, model);
       const validator = validateSofteningProposal(engram.content, softened);
 

@@ -61,6 +61,8 @@ export interface ContinuityWriteOptions {
     authHeader?: string;
     runtimeProfile?: "classic" | "agent";
     memoryAgentIds?: string[];
+    /** Speaking model slug for this turn so memories stay in the mind's own handwriting. */
+    authorModel?: string | null;
     pendingRevisions?: PendingRevision[];
   recentTurns?: Array<{ role: string; content: string }>;
   observers?: ContinuityObserverContribution[];
@@ -95,6 +97,7 @@ export interface ContinuityWriteDeps {
     recentTurns?: Array<{ role: string; content: string }>,
     sourceMessageId?: string | null,
     threadId?: string | null,
+    authorModel?: string | null,
   ) => Promise<unknown> | unknown;
   updateThreadAgentMetadata?: typeof updateThreadAgentMetadata;
 }
@@ -197,6 +200,7 @@ export function queueContinuityTurnWrites(
           stripCurrentTurnFromRecentTurns(opts.recentTurns || [], opts.userMessage, opts.agentResponse),
           opts.sourceMessageId ?? null,
           opts.threadId,
+          opts.authorModel ?? null,
         )
       )),
       {
@@ -341,6 +345,7 @@ export async function encodeMnemosExchange(
   recentTurns: Array<{ role: string; content: string }> = [],
   sourceMessageId?: string | null,
   threadId?: string | null,
+  authorModel?: string | null,
 ): Promise<MnemosEncodeOperationDetail> {
   const resolvedAgentId = normalizeRequiredAgentId(agentId);
   if (!resolvedAgentId) {
@@ -363,6 +368,7 @@ export async function encodeMnemosExchange(
         source_context: {
           ...encoding.source_context,
           agent_id: resolvedAgentId,
+          ...(authorModel ? { author_model: authorModel } : {}),
           source_message_id: sourceMessageId ?? null,
           thread_id: threadId ?? null,
         },
@@ -506,6 +512,7 @@ export function buildHypomnemaGatePayload(opts: ContinuityWriteOptions): Record<
       source_message_id: opts.sourceMessageId ?? null,
       density: "primary",
       primary_in_thread: true,
+      ...(opts.authorModel ? { author_model: opts.authorModel } : {}),
     },
   ];
 

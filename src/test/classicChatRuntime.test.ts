@@ -66,21 +66,20 @@ describe('Chat runtime targets', () => {
     expect(() => connectedChatRequest({ ...thread, selected_model: null }, saved)).toThrow();
   });
 
-  it('keeps chat-multi classic mode direct and quiet', () => {
+  it('gives direct models isolated per-model-line Model-Minds with self-authored memory', () => {
     const source = readRepoFile('supabase/functions/chat-multi/index.ts');
     const helper = readRepoFile('supabase/functions/_shared/classic-chat.ts');
 
     expect(source).toContain('buildClassicChatSystemPrompt');
+    expect(source).toContain('ensureModelMindConfig');
     expect(source).toContain('getClassicMemoryAgentIds(selectedClassicModel)');
-    expect(source).toContain('includeIdentity: !classicRuntime');
-    expect(source).toContain('includeHypomnema: !classicRuntime');
+    expect(source).toContain('includeHypomnema: (!classicRuntime || isModelMind)');
     expect(source).toContain('includeSkills: !classicRuntime');
     expect(source).toContain('const useEnsemble = agentRuntimeActive && backend.allowEnsemble && multiModelEnabled && agentIsSystemLuca;');
-    expect(source).toContain('persistedAgentId: classicRuntime ? null : agentId');
-    expect(source).toContain('runtimeProfile: classicRuntime ? "classic" : "agent"');
-    expect(helper).toContain('classic:shared');
-    expect(helper).toContain('classic:family:${getModelFamily(modelId)}');
-    expect(helper).toContain('no visible agentic workflow');
+    expect(source).toContain('persistedAgentId: classicRuntime ? (modelMindRow?.id ?? null) : agentId');
+    expect(source).toContain('authorModel: singleModel');
+    expect(helper).toContain('resolveModelMindId');
+    expect(helper).toContain('no invented companion persona');
   });
 
   it('tracks the Supabase columns Lovable must apply before publish', () => {

@@ -35,6 +35,8 @@ interface ChainWriteTarget {
   source_message_id?: string | null;
   density?: "primary" | "observer";
   primary_in_thread?: boolean;
+  /** Exact model that authored this turn so reflection stays in its own handwriting. */
+  author_model?: string | null;
   /** Observer-density only: the primary agent's name + response + the
    *  observer's own contribution to the turn (consult/council output). */
   primary_agent_name?: string;
@@ -123,6 +125,7 @@ serve(async (req) => {
           source_message_id: target.source_message_id ?? null,
           density: target.density ?? "primary",
           primary_in_thread: target.primary_in_thread ?? (target.density !== "observer"),
+          ...(target.author_model ? { author_model: target.author_model } : {}),
           user_message: userMessage,
           agent_response: agentResponse,
           recent_turns: recentTurns,

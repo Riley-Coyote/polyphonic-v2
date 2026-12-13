@@ -20,6 +20,7 @@ import {
   makeModelParticipantId,
   resolveModelReference,
 } from "../_shared/consult-targets.ts";
+import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 
 type MentionPolicy = "owner" | "members" | "blocked";
 
@@ -96,9 +97,10 @@ Deno.serve(async (req) => {
       if (!resolved) {
         throw new ValidationError("That model identifier is not valid.");
       }
+      const mind = await ensureModelMindConfig(ctx.admin, ownerUserId, resolved.modelId);
       canonicalAgentId = makeModelParticipantId(resolved.modelId);
-      displayName = displayName || resolved.label;
-      avatarColor = labAvatarColorForModel(resolved.modelId);
+      displayName = displayName || mind.name || resolved.label;
+      avatarColor = mind.avatar_color || labAvatarColorForModel(resolved.modelId);
       participantKind = "model";
     } else {
       const { data: config, error: configError } = await ctx.admin

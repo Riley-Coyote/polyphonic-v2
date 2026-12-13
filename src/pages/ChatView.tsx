@@ -37,6 +37,7 @@ import { LiveCallOverlay } from '@/components/voice/LiveCallOverlay';
 import { speak, stopSpeaking } from '@/lib/voicePlayback';
 import { useDictation } from '@/hooks/useDictation';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
+import { resolveModelMindId } from '@/lib/modelMinds';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { sortProjects, useProjectStore } from '@/stores/projectStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -894,7 +895,10 @@ export default function ChatView() {
     [activeModelCapabilities],
   );
   const effectiveRuntimeMode = classicChatActive ? 'classic' : 'agent';
-  const activeMessageAgent = classicChatActive ? null : activeAgentId;
+  const activeMindAgentId = classicChatActive
+    ? resolveModelMindId(selectedChatModel)
+    : activeAgentId;
+  const activeMessageAgent = classicChatActive ? activeMindAgentId : activeAgentId;
   const memoryEnabled = currentThread?.memory_enabled !== false;
 
   // Dictation — Web Speech API → composer textarea. Final segments append
@@ -1155,7 +1159,10 @@ export default function ChatView() {
     [agents]
   );
   const currentAgentLabel = getAgentDisplayName(activeAgentId, agentNameById);
-  const currentResponderLabel = classicChatActive ? getChatModelLabel(selectedChatModel) : currentAgentLabel;
+  const activeModelMindLabel = classicChatActive ? agentNameById.get(activeMindAgentId) : undefined;
+  const currentResponderLabel = classicChatActive
+    ? (activeModelMindLabel || getChatModelLabel(selectedChatModel))
+    : currentAgentLabel;
   // Empty-thread hero identity — a custom agent shows its own deterministic
   // signature shape + name; Luca keeps the default sphere/echo/torus +
   // "polyphonic" wordmark.
@@ -1226,7 +1233,8 @@ export default function ChatView() {
         return;
       }
       if (!user) return;
-      const nextThreadId = await createThread(user.id, 'luca', null, {
+      const nextMindId = resolveModelMindId(modelId);
+      const nextThreadId = await createThread(user.id, nextMindId, null, {
         runtimeMode: 'classic',
         selectedModel: modelId,
       });
@@ -1672,9 +1680,11 @@ export default function ChatView() {
     }
   }, [artifactsByThread, currentThreadId, markCanvasSeen, openCanvas]);
 
-  // Live agent-to-agent consultations (Luca → Anima for now).
+  // Live agent-to-agent consultations & Live Mind synaptic activity (unified
+  // across companions AND Model-Minds so every frontier model lights up its own
+  // Mnemos graph in real time).
   useAgentConsultRealtime(threadId);
-  useLiveMindSync(activeAgentId, currentThreadId, isDesktopShell && !classicChatActive && Boolean(currentThreadId));
+  useLiveMindSync(activeMindAgentId, currentThreadId, isDesktopShell && Boolean(currentThreadId));
 
   // Welcome back awareness + dynamic placeholder
   useEffect(() => {
@@ -2460,17 +2470,28 @@ export default function ChatView() {
       ? activeAgentId
       : options?.target?.agentId
         ?? (inlineOverrideActive && primaryInlineMention
-          ? (primaryInlineMention.kind === 'agent' ? primaryInlineMention.id : 'luca')
-          : activeAgentId);
-    const requestMessageAgent = requestRuntimeMode === 'classic' ? null : requestAgentId;
+          ? (primaryInlineMention.kind === 'agent'
+            ? primaryInlineMention.id
+            : resolveModelMindId(primaryInlineMention.id))
+          : (requestRuntimeMode === 'classic' ? resolveModelMindId(requestModel) : activeAgentId));
+    const requestMessageAgent = requestAgentId;
     const requestReasoningEffort = normalizeChatModelReasoningEffort(
       requestModel,
       options?.target?.reasoningEffort ?? thinkingEffort,
     );
     const requestResponderLabel = options?.target?.targetLabel
       ?? (inlineOverrideActive && primaryInlineMention
-        ? primaryInlineMention.label
-        : (requestRuntimeMode === 'classic' ? getChatModelLabel(requestModel) : getAgentDisplayName(requestAgentId, agentNameById)));
+        ? (primaryInlineMention.kind === 'model'
+          ? (agentNameById.get(resolveModelMindId(primaryInlineMention.id)) || primaryInlineMention.label)
+          : primaryInlineMention.label)
+        : (requestRuntimeMode === 'classic'
+          ? (agentNameById.get(resolveModelMindId(requestModel)) || getChatModelLabel(requestModel))
+          : getAgentDisplayName(requestAgentId, agentNameById)));
+    // Lazily materialize a persistent Model-Mind the moment a user talks to or
+    // tags a frontier model (never before first contact).
+    if (user && !connectedChatActive && byokEnabled && requestRuntimeMode === 'classic' && requestModel) {
+      void useAgentSettingsStore.getState().ensureModelMind(user.id, requestModel);
+    }
     const retryTarget: ChatRetryTarget = {
       runtimeMode: requestRuntimeMode,
       modelId: requestModel,
@@ -2607,7 +2628,7 @@ export default function ChatView() {
     let createdThread = false;
     if (!tid) {
       try {
-        tid = await createThread(user.id, turnOverride ? activeAgentId : requestAgentId, null, {
+        tid = await createThread(user.id, turnOverride ? activeMindAgentId : requestAgentId, null, {
           runtimeMode: turnOverride ? effectiveRuntimeMode : requestRuntimeMode,
           selectedModel: (turnOverride ? effectiveRuntimeMode : requestRuntimeMode) === 'classic'
             ? (turnOverride ? selectedChatModel : requestModel)
@@ -4543,7 +4564,7 @@ export default function ChatView() {
                     ? closeDrawer()
                     : openDrawer('live-mind', {
                         threadId: currentThreadId ?? undefined,
-                        agentId: activeAgentId,
+                        agentId: activeMindAgentId,
                       })
                 }
               >
@@ -4955,14 +4976,14 @@ export default function ChatView() {
             <span className="luca-top-edge-blur" />
           </div>
           <CompanionOrbDock
-            residentKey={classicChatActive ? (selectedChatModel || activeAgentId) : activeAgentId}
+            residentKey={activeMindAgentId}
             name={currentResponderLabel}
             working={isStreaming}
             compact={isMobile}
-            allowMindDust={!classicChatActive}
+            allowMindDust={true}
             onOpenRoom={
-              !classicChatActive && activeAgentId
-                ? () => navigate(`/agents/${activeAgentId}`)
+              activeMindAgentId
+                ? () => navigate(`/agents/${activeMindAgentId}`)
                 : undefined
             }
           />

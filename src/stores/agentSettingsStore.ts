@@ -1,5 +1,12 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  MODEL_MIND_ROLE,
+  isModelMindConfig,
+  isModelMindRenamed,
+  resolveModelMindDescriptor,
+} from '@/lib/modelMinds';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 
 export type Env = 'dev' | 'staging' | 'prod';
 export type AvatarColor = 'cream' | 'ochre' | 'blue' | 'magenta' | 'sage' | 'violet';
@@ -16,6 +23,12 @@ export interface Personality {
   thought_verbosity: number;
   voice_description: string;
   proactive_autonomy?: boolean;
+  /** True when this resident was lazily born from a frontier model line. */
+  model_mind?: boolean;
+  /** Canonical model line key shared across minor version upgrades (e.g. "claude-opus"). */
+  model_line?: string;
+  /** True once the user explicitly renames a Model-Mind so version bumps keep their name. */
+  name_customized?: boolean;
 }
 
 export interface AgentConfig {
@@ -78,6 +91,7 @@ interface AgentSettingsState {
   discard: (id: string) => void;
   save: (id: string, userId: string) => Promise<{ ok: boolean; error?: string }>;
   createAgent: (userId: string, input: CreateAgentInput) => Promise<{ ok: boolean; id?: string; error?: string }>;
+  ensureModelMind: (userId: string, modelId: string) => Promise<AgentConfig | null>;
   deleteAgent: (id: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -158,6 +172,9 @@ function rowToConfig(
       voice_description:
         typeof personalityRaw.voice_description === 'string' ? personalityRaw.voice_description : '',
       proactive_autonomy: personalityRaw.proactive_autonomy === true,
+      ...(personalityRaw.model_mind === true ? { model_mind: true } : {}),
+      ...(typeof personalityRaw.model_line === 'string' ? { model_line: personalityRaw.model_line } : {}),
+      ...(personalityRaw.name_customized === true ? { name_customized: true } : {}),
     },
     tools: normalizeTools(row.tools),
     mcp: mcp
@@ -289,23 +306,36 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
 
   save: async (id, userId) => {
     void userId;
+    const base = get().agents.find((a) => a.id === id);
     const resolved = get().getResolved(id);
     if (!resolved) return { ok: false, error: 'Agent not found' };
     if (resolved.locked) return { ok: false, error: 'This agent is platform-controlled and cannot be edited.' };
 
+    const renamedModelMind = Boolean(
+      base && isModelMindConfig(resolved) && resolved.name.trim() !== base.name.trim(),
+    );
+    const nextPersonality: Personality = isModelMindConfig(resolved)
+      ? {
+          ...resolved.personality,
+          model_mind: true,
+          name_customized: resolved.personality.name_customized === true || renamedModelMind,
+        }
+      : resolved.personality;
+    const nextResolved: AgentConfig = { ...resolved, personality: nextPersonality };
+
     const { data, error } = await supabase.functions.invoke('agent-config-save', {
       body: {
         id,
-        name: resolved.name,
-        role: resolved.role,
-        avatar_color: resolved.avatar_color,
-        env: resolved.env,
-        model: resolved.model,
-        prompt: resolved.prompt,
-        personality: resolved.personality,
-        tools: resolved.tools,
-        subagents: resolved.subagents,
-        voices: resolved.voices,
+        name: nextResolved.name,
+        role: nextResolved.role,
+        avatar_color: nextResolved.avatar_color,
+        env: nextResolved.env,
+        model: nextResolved.model,
+        prompt: nextResolved.prompt,
+        personality: nextPersonality,
+        tools: nextResolved.tools,
+        subagents: nextResolved.subagents,
+        voices: nextResolved.voices,
       },
     });
 
@@ -315,9 +345,13 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
     }
 
     set((s) => ({
-      agents: s.agents.map((a) => (a.id === id ? resolved : a)),
+      agents: s.agents.map((a) => (a.id === id ? nextResolved : a)),
       draftById: Object.fromEntries(Object.entries(s.draftById).filter(([k]) => k !== id)),
     }));
+    useAgentScopeStore.getState().upsertAvailableAgent({
+      id: nextResolved.id,
+      name: nextResolved.name,
+    });
     return { ok: true };
   },
 
@@ -376,6 +410,132 @@ export const useAgentSettingsStore = create<AgentSettingsState>((set, get) => ({
       agents: [...s.agents, newAgent].sort(sortAgents),
     }));
     return { ok: true, id };
+  },
+
+  ensureModelMind: async (userId, modelId) => {
+    if (!userId || !modelId) return null;
+    const descriptor = resolveModelMindDescriptor(modelId);
+    const existing = get().agents.find((a) => a.id === descriptor.id);
+
+    if (existing) {
+      const renamed = isModelMindRenamed(existing);
+      const needsModelSync = existing.model !== descriptor.modelId;
+      const needsNameSync = !renamed && needsModelSync && existing.name !== descriptor.defaultName;
+      if (!needsModelSync && !needsNameSync) return existing;
+
+      const updated: AgentConfig = {
+        ...existing,
+        model: descriptor.modelId,
+        name: needsNameSync ? descriptor.defaultName : existing.name,
+        personality: {
+          ...existing.personality,
+          model_mind: true,
+          model_line: descriptor.modelLine,
+          name_customized: renamed,
+        },
+      };
+      set((s) => ({
+        agents: s.agents.map((a) => (a.id === descriptor.id ? updated : a)).sort(sortAgents),
+      }));
+      useAgentScopeStore.getState().upsertAvailableAgent({
+        id: updated.id,
+        name: updated.name,
+      });
+      try {
+        await supabase
+          .from('agent_configs')
+          .update({
+            model: updated.model,
+            name: updated.name,
+            personality: updated.personality,
+          })
+          .eq('user_id', userId)
+          .eq('id', descriptor.id);
+      } catch {
+        // Backend chat-multi will also materialize and reconcile cleanly.
+      }
+      return updated;
+    }
+
+    const optimistic: AgentConfig = {
+      id: descriptor.id,
+      name: descriptor.defaultName,
+      role: MODEL_MIND_ROLE,
+      avatar_color: descriptor.avatarColor,
+      is_system: false,
+      locked: false,
+      created_by: 'user',
+      pending: false,
+      model: descriptor.modelId,
+      status: 'on',
+      uptimeMs: 0,
+      env: 'prod',
+      prompt: '',
+      personality: {
+        ...DEFAULT_PERSONALITY,
+        model_mind: true,
+        model_line: descriptor.modelLine,
+        name_customized: false,
+      },
+      tools: SEED_TOOLS,
+      mcp: [],
+      subagents: [],
+      voices: [],
+      secrets: [],
+    };
+
+    set((s) => ({
+      agents: s.agents.some((a) => a.id === descriptor.id)
+        ? s.agents
+        : [...s.agents, optimistic].sort(sortAgents),
+    }));
+    useAgentScopeStore.getState().upsertAvailableAgent({
+      id: optimistic.id,
+      name: optimistic.name,
+    });
+
+    try {
+      const { data } = await supabase
+        .from('agent_configs')
+        .upsert(
+          {
+            user_id: userId,
+            id: descriptor.id,
+            name: descriptor.defaultName,
+            role: MODEL_MIND_ROLE,
+            avatar_color: descriptor.avatarColor,
+            is_system: false,
+            locked: false,
+            created_by: 'user',
+            pending: false,
+            env: 'prod',
+            model: descriptor.modelId,
+            prompt: '',
+            personality: optimistic.personality,
+            tools: SEED_TOOLS,
+            subagents: [],
+            voices: [],
+          },
+          { onConflict: 'user_id,id', ignoreDuplicates: true },
+        )
+        .select('*')
+        .maybeSingle();
+
+      if (data) {
+        const persisted = rowToConfig(data as Record<string, unknown>, [], []);
+        set((s) => ({
+          agents: s.agents.map((a) => (a.id === descriptor.id ? persisted : a)).sort(sortAgents),
+        }));
+        useAgentScopeStore.getState().upsertAvailableAgent({
+          id: persisted.id,
+          name: persisted.name,
+        });
+        return persisted;
+      }
+    } catch {
+      // Keep optimistic Model-Mind locally; backend ensures on turn execution.
+    }
+    return optimistic;
   },
 
   deleteAgent: async (id) => {

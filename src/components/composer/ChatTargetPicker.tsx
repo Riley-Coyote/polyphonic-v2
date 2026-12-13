@@ -20,6 +20,7 @@ import {
   normalizeChatModelId,
   type ChatModelOption,
 } from '@/lib/chatRuntime';
+import { isModelMindConfig, isModelMindRenamed, resolveModelMindId } from '@/lib/modelMinds';
 
 export type ChatTarget =
   | { kind: 'agent'; id: string }
@@ -189,12 +190,29 @@ export function ChatTargetPicker({
 
   const agents = useMemo(() => {
     if (agentsOverride && agentsOverride.length > 0) return agentsOverride;
-    const visible = allAgents.filter((agent) => agent.id !== 'observer' && agent.id !== 'guardian');
+    // Keep un-renamed Model-Minds inside the Frontier Models list so the Agents
+    // section stays calm and only surfaces Luca, Anima, custom companions, and
+    // Model-Minds the user explicitly gave a custom name.
+    const visible = allAgents.filter(
+      (agent) =>
+        agent.id !== 'observer'
+        && agent.id !== 'guardian'
+        && (!isModelMindConfig(agent) || isModelMindRenamed(agent)),
+    );
     const result: ChatTargetAgentOption[] = [];
     if (!visible.some((agent) => agent.id === 'luca')) result.push(LUCA_AGENT);
     if (!visible.some((agent) => agent.id === 'anima')) result.push(ANIMA_AGENT);
     return [...result, ...visible];
   }, [agentsOverride, allAgents]);
+
+  const modelMindNameByModelId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const agent of allAgents) {
+      if (!isModelMindConfig(agent)) continue;
+      map.set(agent.id, agent.name);
+    }
+    return map;
+  }, [allAgents]);
 
   const classicModelGroups = useMemo(() => groupModelsByLab(CHAT_MODEL_OPTIONS, true), []);
   const allLabGroups = useMemo(() => groupModelsByLab(CHAT_MODEL_OPTIONS, false), []);
@@ -249,7 +267,7 @@ export function ChatTargetPicker({
     : undefined;
   const activeName = activeTarget.kind === 'agent'
     ? normalizeAgentName(activeAgent, activeTarget.id)
-    : getChatModelLabel(activeModelId);
+    : (modelMindNameByModelId.get(resolveModelMindId(activeModelId)) || getChatModelLabel(activeModelId));
   const activeIconColor = activeTarget.kind === 'agent'
     ? (activeTarget.id === 'luca' ? 'var(--blue-accent)' : resolveAgentColor(activeAgent?.avatar_color))
     : 'var(--blue-accent)';

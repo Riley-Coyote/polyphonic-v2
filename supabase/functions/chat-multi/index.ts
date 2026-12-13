@@ -94,6 +94,10 @@ import {
   getClassicMemoryAgentIds,
   normalizeChatRuntimeMode,
 } from "../_shared/classic-chat.ts";
+import {
+  ensureModelMindConfig,
+  isModelMindId,
+} from "../_shared/model-minds.ts";
 
 /** Council v2 — all proposers run on the same model so voice diversity comes from
  *  SOULs, not models (Self-MoA finding). Same model for cross-pollination too. */
@@ -562,12 +566,12 @@ serve(async (req) => {
         ? "agent"
         : storedRuntimeMode,
     );
-    const agentId = turnOverride
+    const initialAgentId = turnOverride
       ? (requestedRuntimeMode === "classic" ? "luca" : (requestedTargetAgentId || threadAgentId))
       : threadAgentId;
     const classicRuntime = turnOverride
       ? requestedRuntimeMode === "classic"
-      : (agentId === "luca" && requestedRuntimeMode === "classic");
+      : ((initialAgentId === "luca" || isModelMindId(initialAgentId)) && requestedRuntimeMode === "classic");
     // Memory switch: when memory lives on the person's Mac, never read or
     // write cloud memory, and never silently fall back to it.
     const { data: memoryLocationRow } = await supabase
@@ -603,17 +607,36 @@ serve(async (req) => {
       selectedClassicModel,
       requestedReasoningEffort,
     );
+    // Unified Model-Mind: lazily materialize a persistent per-model-line mind
+    // on first contact so every frontier model owns its own isolated Mnemos
+    // graph and authors reflections strictly in its own model handwriting.
+    const modelMindRow = classicRuntime && backend.keySource === "user"
+      ? await ensureModelMindConfig(supabase, userId, selectedClassicModel)
+      : null;
+    const agentId = modelMindRow?.id || initialAgentId;
+    const isModelMind = isModelMindId(agentId);
     const classicMemoryAgentIds = classicRuntime && quietMemoryEnabled
-      ? getClassicMemoryAgentIds(selectedClassicModel)
+      ? (modelMindRow ? [modelMindRow.id] : getClassicMemoryAgentIds(selectedClassicModel))
       : undefined;
-    if (classicRuntime && !turnOverride && bodyModel && bodyModel !== storedSelectedModel) {
+    if (classicRuntime && !turnOverride && (bodyModel || modelMindRow)) {
+      const existingParticipants = Array.isArray((thread as Record<string, unknown>)?.participating_agent_ids)
+        ? ((thread as Record<string, unknown>).participating_agent_ids as string[])
+        : [];
+      const nextParticipants = modelMindRow
+        ? [...new Set([...existingParticipants, modelMindRow.id])]
+        : existingParticipants;
       await supabase
         .from("threads")
-        .update({ runtime_mode: "classic", selected_model: bodyModel, memory_enabled: quietMemoryEnabled })
+        .update({
+          runtime_mode: "classic",
+          selected_model: selectedClassicModel,
+          memory_enabled: quietMemoryEnabled,
+          ...(modelMindRow ? { agent_id: modelMindRow.id, primary_agent_id: modelMindRow.id, participating_agent_ids: nextParticipants } : {}),
+        })
         .eq("id", thread_id)
         .eq("user_id", userId);
     }
-    if (agentId !== "luca" && backend.keySource !== "user") {
+    if (!classicRuntime && agentId !== "luca" && backend.keySource !== "user") {
       const message = "Custom agents require your own OpenRouter key. Add a key in Settings -> Models, then try this agent again.";
       if (idempotencyKey) {
         await recordIdempotentResponse(supabase, idempotencyKey, userId, "chat-send", {
@@ -656,7 +679,7 @@ serve(async (req) => {
       .maybeSingle();
 
     const builtInCompanion = isBuiltInCompanion(agentId);
-    if (!builtInCompanion && !agentConfig) {
+    if (!builtInCompanion && !agentConfig && !modelMindRow) {
       return fail(new ValidationError("Agent not found for this thread"));
     }
 
@@ -666,17 +689,17 @@ serve(async (req) => {
       ? "Anima"
       : agentId === "vektor"
       ? "Vektor"
-      : agentId;
+      : (modelMindRow?.name || agentId);
     const builtInDefaultPrompt = agentId === "luca"
       ? SYSTEM_PROMPT
       : agentId === "anima"
       ? ANIMA_SOUL
       : agentId === "vektor"
       ? VEKTOR_SOUL
-      : "";
+      : (modelMindRow?.prompt || "");
     const agentName = (agentConfig?.name as string | undefined) || builtInDefaultName;
     const agentPrompt = (agentConfig?.prompt as string | undefined)?.trim() || builtInDefaultPrompt;
-    const agentModel = normalizeModelId((agentConfig?.model as string | undefined) || null);
+    const agentModel = normalizeModelId((agentConfig?.model as string | undefined) || modelMindRow?.model || null);
     const agentIsSystemLuca = agentId === "luca";
     const agentRuntimeActive = !classicRuntime;
     const attachmentResolutionModel = normalizeModelId(
@@ -806,14 +829,14 @@ serve(async (req) => {
         apiKey,
         memoryAgentIds: classicMemoryAgentIds,
         historyLimit: getModelHistoryRowLimit(selectedClassicModel, backend.historyLimit),
-        includeIdentity: !classicRuntime,
+        includeIdentity: !classicRuntime || Boolean(agentPrompt),
         includePendingRevisions: !classicRuntime && agentIsSystemLuca && backend.allowMemoryWrites,
-        includeHypomnema: !classicRuntime,
+        includeHypomnema: (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
         includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
         includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
         includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
         includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
-        includeBeliefs: !macMemory && !classicRuntime && backend.billingTier !== "guest",
+        includeBeliefs: !macMemory && (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
         continuityBridgeMode: classicRuntime ? "classic" : "agent",
       });
       logContinuityDiagnostics(continuity, "chat-multi.continuity");
@@ -898,8 +921,11 @@ serve(async (req) => {
       const enrichedSystemPrompt = classicRuntime
         ? buildClassicChatSystemPrompt({
             selectedModel: selectedClassicModel,
+            mindName: agentName,
+            customPrompt: agentPrompt,
             continuityBridge: continuity.continuityBridge,
             continuityNote,
+            hypomnemaBlock: continuity.hypomnema.block,
             functionalMemoryBlock: continuity.functionalMemoryBlock,
             mnemosBlock: continuity.mnemosBlock,
             projectContextBlock,
@@ -1185,12 +1211,13 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             idempotencyKey,
             clientTurnId,
             requestSignal: req.signal,
-            enableContinuityWrites: backend.allowMemoryWrites,
-            runtimeProfile: classicRuntime ? "classic" : "agent",
-            targetLabel: classicRuntime ? getModelLabel(singleModel) : agentName,
+            enableContinuityWrites: backend.allowMemoryWrites && quietMemoryEnabled,
+            runtimeProfile: classicRuntime && !isModelMind ? "classic" : "agent",
+            targetLabel: classicRuntime ? (modelMindRow?.name || getModelLabel(singleModel)) : agentName,
             guestTurn: turnOverride,
             memoryAgentIds: classicMemoryAgentIds,
-            persistedAgentId: classicRuntime ? null : agentId,
+            persistedAgentId: classicRuntime ? (modelMindRow?.id ?? null) : agentId,
+            authorModel: singleModel,
             reasoningEffort: effectiveReasoningEffort,
             continuity,
             autonomousMemory: autonomousMemoryResult,
@@ -2627,6 +2654,7 @@ async function singleModelStream(
       guestTurn?: boolean;
       memoryAgentIds?: string[];
       persistedAgentId?: string | null;
+      authorModel?: string | null;
       continuity?: ContinuityPacket;
       autonomousMemory?: AutonomousMemoryArtifactsResult | null;
       userMessageId?: string | null;
@@ -2941,14 +2969,15 @@ async function singleModelStream(
               supabase,
               threadId,
               agentId,
-            userId,
-            userMessage,
-            agentResponse: fullContent,
-            sourceMessageId: insertedMessage?.id ?? null,
+              userId,
+              userMessage,
+              agentResponse: fullContent,
+              sourceMessageId: insertedMessage?.id ?? null,
               apiKey,
               authHeader,
               runtimeProfile: options.runtimeProfile,
               memoryAgentIds: options.memoryAgentIds,
+              authorModel: usedModel || options.authorModel || model,
               pendingRevisions: pendingRevisions || [],
               recentTurns: messages || [],
               observers: options.runtimeProfile === "classic" ? [] : singleObservers,

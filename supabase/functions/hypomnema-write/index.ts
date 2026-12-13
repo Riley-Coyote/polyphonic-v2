@@ -22,6 +22,7 @@ interface WritePayload {
   source_message_id?: string | null;
   density?: "primary" | "observer";
   primary_in_thread?: boolean;
+  author_model?: string | null;
   user_message: string;
   agent_response: string;
   recent_turns?: Array<{ role: string; content: string }>;
@@ -73,6 +74,7 @@ serve(async (req) => {
       sourceMessageId: body.source_message_id ?? null,
       density,
       primaryInThread: body.primary_in_thread ?? (density === "primary"),
+      authorModel: typeof body.author_model === "string" ? body.author_model : null,
       userMessage,
       agentResponse,
       recentTurns: Array.isArray(body.recent_turns) ? body.recent_turns : [],

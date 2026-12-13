@@ -5,6 +5,7 @@ import {
   normalizeThreadRuntimeMode,
   type ThreadRuntimeMode,
 } from '@/lib/chatRuntime';
+import { resolveModelMindId } from '@/lib/modelMinds';
 import type { AttachmentDescriptor } from '@/types/attachments';
 import {
   clearLocalTapbacks,
@@ -562,12 +563,13 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     if (get().threads.find((thread) => thread.id === threadId)?.provider_connection_id != null) {
       throw new Error('Start a new connected conversation to choose another model.');
     }
+    const nextAgentId = modelId ? resolveModelMindId(modelId) : 'luca';
     await supabase
       .from('threads')
       .update({
-        agent_id: 'luca',
-        primary_agent_id: 'luca',
-        participating_agent_ids: ['luca'],
+        agent_id: nextAgentId,
+        primary_agent_id: nextAgentId,
+        participating_agent_ids: [nextAgentId],
         selected_model: modelId,
         runtime_mode: 'classic',
       })
@@ -577,9 +579,9 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         t.id === threadId
           ? {
               ...t,
-              agent_id: 'luca',
-              primary_agent_id: 'luca',
-              participating_agent_ids: ['luca'],
+              agent_id: nextAgentId,
+              primary_agent_id: nextAgentId,
+              participating_agent_ids: [nextAgentId],
               selected_model: modelId,
               runtime_mode: 'classic',
             }

@@ -22,6 +22,7 @@ import { AgentFace } from '@/components/shell/AgentFace';
 import { HarnessLogo, harnessHasLogo, harnessIdFromRuntimeId } from '@/components/shell/HarnessLogo';
 import { arrivalRef, type ArrivalKind } from '@/hooks/useMessageArrival';
 import { getChatModelLabel, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
+import { isModelMindId } from '@/lib/modelMinds';
 import {
   getSelfTapbackKinds,
   resolveMessageTapbacks,
@@ -330,17 +331,20 @@ function MessageItemImpl({
   const msgMeta = ((msg as { metadata?: Record<string, unknown> | null }).metadata || {});
   const isGuestTurn = msgMeta.guest_turn === true;
   const threadRuntimeMode = normalizeThreadRuntimeMode(currentThread?.runtime_mode, 'agent');
+  const isModelMindReply = msg.role === 'assistant' && isModelMindId(msg.agent);
   const isModelReply =
     msg.role === 'assistant'
-    && (msgMeta.target_kind === 'model' || (threadRuntimeMode === 'classic' && !msg.agent && msgMeta.target_kind !== 'agent'));
+    && (isModelMindReply || msgMeta.target_kind === 'model' || (threadRuntimeMode === 'classic' && !msg.agent && msgMeta.target_kind !== 'agent'));
+  const customModelMindName = isModelMindReply && msg.agent ? agentNameById.get(msg.agent) : undefined;
   const assistantLabel =
-    typeof msgMeta.target_label === 'string' && msgMeta.target_label.trim()
-      ? msgMeta.target_label.trim()
-      : isModelReply
-      ? getChatModelLabel((msg.model as string | null) || currentThread?.selected_model || null)
-      : msg.agent === 'guardian'
-        ? 'Observer'
-        : getAgentDisplayName(msg.agent, agentNameById);
+    customModelMindName
+      || (typeof msgMeta.target_label === 'string' && msgMeta.target_label.trim()
+        ? msgMeta.target_label.trim()
+        : isModelReply
+        ? getChatModelLabel((msg.model as string | null) || currentThread?.selected_model || null)
+        : msg.agent === 'guardian'
+          ? 'Observer'
+          : getAgentDisplayName(msg.agent, agentNameById));
   const assistantHarness = harnessIdFromRuntimeId(
     (msg.model as string | null) || currentThread?.selected_model || msg.agent || assistantLabel,
   );

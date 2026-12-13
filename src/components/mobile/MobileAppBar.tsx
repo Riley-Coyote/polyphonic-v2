@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { DEFAULT_CHAT_MODEL, getChatModelLabel, normalizeChatTargetPreference, normalizeThreadRuntimeMode } from '@/lib/chatRuntime';
+import { resolveModelMindId } from '@/lib/modelMinds';
 import { getMobileSurfaceMeta } from '@/lib/mobileShell';
 import { useAuthStore } from '@/stores/authStore';
 import { useDrawerStore } from '@/stores/drawerStore';
@@ -284,7 +285,7 @@ export default function MobileAppBar() {
               onSelect={() =>
                 openContextDrawer('live-mind', {
                   threadId: activeThreadId ?? undefined,
-                  agentId: activeAgentId,
+                  agentId: classicChatActive ? resolveModelMindId(selectedChatModel) : activeAgentId,
                 })
               }
             >

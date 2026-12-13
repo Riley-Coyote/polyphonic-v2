@@ -158,7 +158,8 @@ Deno.serve(async (req) => {
         403,
       );
     }
-    if (!existing) {
+    const isModelMindCreate = !existing && body.role === "model_mind" && agentId.startsWith("model-");
+    if (!existing && !isModelMindCreate) {
       const entitlement = await ensureCanCreateCustomAgent(admin, userId, userEmail);
       if (!entitlement.ok) {
         return jsonResponse(entitlement.body, entitlement.status);
@@ -200,6 +201,25 @@ Deno.serve(async (req) => {
           ? existingRole
           : "custom";
 
+    const basePersonality = (
+      body.personality !== undefined && body.personality && typeof body.personality === "object" && !Array.isArray(body.personality)
+        ? body.personality
+        : existing?.personality && typeof existing.personality === "object" && !Array.isArray(existing.personality)
+          ? existing.personality
+          : { inner_life: true, thought_verbosity: 1, voice_description: "" }
+    ) as Record<string, unknown>;
+    const isModelMind = resolvedRole === "model_mind" || agentId.startsWith("model-") || basePersonality.model_mind === true;
+    const renamedModelMind = Boolean(
+      isModelMind && existing && bodyNameTrimmed.length > 0 && bodyNameTrimmed !== existingName,
+    );
+    const resolvedPersonality = isModelMind
+      ? {
+          ...basePersonality,
+          model_mind: true,
+          name_customized: basePersonality.name_customized === true || renamedModelMind,
+        }
+      : basePersonality;
+
     const merged = {
       user_id: userId,
       id: agentId,
@@ -214,9 +234,7 @@ Deno.serve(async (req) => {
       env: body.env ?? existing?.env ?? "prod",
       prompt: body.prompt !== undefined ? body.prompt : existing?.prompt ?? null,
       model: body.model !== undefined ? body.model : existing?.model ?? null,
-      personality:
-        body.personality !== undefined ? body.personality : existing?.personality ??
-          { inner_life: true, thought_verbosity: 1, voice_description: "" },
+      personality: resolvedPersonality,
       tools: body.tools !== undefined ? body.tools : existing?.tools ?? [],
       subagents:
         body.subagents !== undefined ? body.subagents : existing?.subagents ?? [],

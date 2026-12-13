@@ -47,7 +47,8 @@ export async function countEditableCustomAgents(admin: any, userId: string): Pro
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("is_system", false)
-    .eq("locked", false);
+    .eq("locked", false)
+    .neq("role", "model_mind");
 
   if (error) {
     console.error("[custom-agent-entitlements] custom agent count failed:", error);
