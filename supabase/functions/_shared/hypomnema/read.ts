@@ -12,7 +12,6 @@
  * Ordering: by recency × confidence × foundational. Cap ~600 tokens (~2400 chars).
  */
 
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sanitizeContinuityBoundaryText } from "../continuity/exclusions.ts";
 
 const TOKEN_CAP = 600;
@@ -113,7 +112,7 @@ export interface HypomnemaPreviewItem {
  * already wraps this in Promise.allSettled and the empty case is safe.
  */
 export async function loadHypomnema(
-  supabase: SupabaseClient,
+  supabase: SupabaseLike,
   userId: string,
   agentId: string,
 ): Promise<LoadHypomnemaResult> {

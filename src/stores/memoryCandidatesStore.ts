@@ -29,7 +29,7 @@ interface MemoryCandidatesState {
   load: (userId: string, agentId?: string) => Promise<void>;
   subscribe: (userId: string, agentId?: string) => () => void;
   pin: (id: string) => Promise<void>;
-  commit: (id: string) => Promise<void>;
+  commit: (id: string) => Promise<boolean>;
   edit: (id: string, patch: Partial<Pick<MemoryCandidate, 'content' | 'memory_type'>>) => Promise<void>;
   reject: (id: string) => Promise<void>;
 }
@@ -126,8 +126,10 @@ export const useMemoryCandidatesStore = create<MemoryCandidatesState>((set, get)
     set({ items: prev.filter((i) => i.id !== id) });
     try {
       await callAction(id, 'commit');
+      return true;
     } catch {
       set({ items: prev });
+      return false;
     }
   },
 

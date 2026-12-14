@@ -72,6 +72,8 @@ describe('resetClientSessionStores', () => {
       selectedEngram: { id: 'engram-1' } as never,
       loading: true,
       loadErrors: { memories: 'failed' },
+      loadedKey: 'user-1:luca',
+      loadedAt: 1,
     });
     useHypomnemaStore.setState({ entries: [{ id: 'hyp-1' } as never], loading: true });
     useCognitiveStore.setState({
@@ -136,6 +138,8 @@ describe('resetClientSessionStores', () => {
       selectedEngram: null,
       loading: false,
       loadErrors: {},
+      loadedKey: null,
+      loadedAt: 0,
     });
     expect(useHypomnemaStore.getState()).toMatchObject({ entries: [], loading: false });
     expect(useCognitiveStore.getState()).toMatchObject({

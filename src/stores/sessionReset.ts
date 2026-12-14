@@ -15,7 +15,7 @@ import { useHandleStore } from '@/stores/handleStore';
 import { useHypomnemaStore } from '@/stores/hypomnemaStore';
 import { useImportStore } from '@/stores/importStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
-import { useMemoryStore } from '@/stores/memoryStore';
+import { invalidateMemoryLoads, useMemoryStore } from '@/stores/memoryStore';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { useObservabilityStore } from '@/stores/observabilityStore';
 import { useObserverStore } from '@/stores/observerStore';
@@ -39,6 +39,7 @@ export function resetClientSessionStores(): void {
   });
   useProjectStore.setState({ projects: [], loading: false, error: null });
   useAttachmentStore.setState({ pending: [] });
+  invalidateMemoryLoads();
   useMemoryStore.setState({
     engrams: [],
     connections: [],
@@ -47,6 +48,8 @@ export function resetClientSessionStores(): void {
     selectedEngram: null,
     loading: false,
     loadErrors: {},
+    loadedKey: null,
+    loadedAt: 0,
     filters: { engram_type: null, state: null, sort: 'recency', search: '' },
   });
   useHypomnemaStore.setState({ entries: [], loading: false });

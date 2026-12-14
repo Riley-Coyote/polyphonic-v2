@@ -187,6 +187,9 @@ interface MemoryState {
   loadedAt: number;
   upsertEngram: (e: Engram) => void;
   removeEngram: (id: string) => void;
+  /** Apply a mutation to its originating scope without inserting it into the active mind. */
+  upsertEngramInScope: (scopeKey: string, e: Engram) => void;
+  removeEngramInScope: (scopeKey: string, id: string) => void;
   upsertConnection: (c: Connection) => void;
   removeConnection: (id: string) => void;
 }
@@ -247,6 +250,16 @@ function formatLoadError(error: { message?: string; code?: string; details?: str
 }
 
 const inflightLoadAll = new Map<string, Promise<void>>();
+// Only the most recently requested user+agent scope may commit to the shared
+// store. Older requests still finish (and can be reused), but never overwrite
+// the mind the person switched to while their network request was in flight.
+let latestLoadAllKey: string | null = null;
+
+/** Prevent pending reads from repopulating account data after logout. */
+export function invalidateMemoryLoads(): void {
+  latestLoadAllKey = null;
+  agentSnapshotCache.clear();
+}
 
 export const useMemoryStore = create<MemoryState>((set, get) => {
   const setLoadError = (layer: MemoryLoadLayer, error: { message?: string; code?: string; details?: string; hint?: string } | null) => {
@@ -506,6 +519,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
 
   loadAll: async (userId, agentId = 'luca', force = false) => {
     const key = `${userId}:${agentId}`;
+    latestLoadAllKey = key;
     const state = get();
     if (
       !force &&
@@ -559,6 +573,8 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           fetchConnectionsRows(userId, agentId),
           fetchBeliefsRows(userId, agentId),
         ]);
+
+        if (latestLoadAllKey !== key) return;
 
         // Commit engrams & connections in a single atomic state update so The Mind
         // never mounts with loaded engrams and zero connections.
@@ -615,7 +631,7 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
           }
         }
       } catch (err) {
-        set({ loading: false });
+        if (latestLoadAllKey === key) set({ loading: false });
         throw err;
       }
     })();
@@ -642,6 +658,34 @@ export const useMemoryStore = create<MemoryState>((set, get) => {
   removeEngram: (id) => {
     set({ engrams: get().engrams.filter((e) => e.id !== id) });
     syncCurrentSnapshot(get());
+  },
+  upsertEngramInScope: (scopeKey, e) => {
+    if (!scopeKey) return;
+    if (get().loadedKey === scopeKey) {
+      get().upsertEngram(e);
+      return;
+    }
+    const cached = agentSnapshotCache.get(scopeKey);
+    if (!cached) return;
+    const list = cached.engrams;
+    const index = list.findIndex((item) => item.id === e.id);
+    const engrams = index === -1
+      ? [e, ...list]
+      : list.map((item, i) => (i === index ? { ...item, ...e } : item));
+    saveAgentSnapshot(scopeKey, { ...cached, engrams });
+  },
+  removeEngramInScope: (scopeKey, id) => {
+    if (!scopeKey) return;
+    if (get().loadedKey === scopeKey) {
+      get().removeEngram(id);
+      return;
+    }
+    const cached = agentSnapshotCache.get(scopeKey);
+    if (!cached) return;
+    saveAgentSnapshot(scopeKey, {
+      ...cached,
+      engrams: cached.engrams.filter((e) => e.id !== id),
+    });
   },
   upsertConnection: (c) => {
     const list = get().connections;

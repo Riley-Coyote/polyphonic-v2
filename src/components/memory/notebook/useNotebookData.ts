@@ -429,8 +429,8 @@ export function useNotebookData({
   const memLoadedKey = useMemoryStore((s) => s.loadedKey);
   const loadErrors = useMemoryStore((s) => s.loadErrors);
   const loadAllMemory = useMemoryStore((s) => s.loadAll);
-  const upsertEngram = useMemoryStore((s) => s.upsertEngram);
-  const removeEngram = useMemoryStore((s) => s.removeEngram);
+  const upsertEngramInScope = useMemoryStore((s) => s.upsertEngramInScope);
+  const removeEngramInScope = useMemoryStore((s) => s.removeEngramInScope);
 
   const journalEntries = useCognitiveStore((s) => s.journalEntries);
   const activityLog = useCognitiveStore((s) => s.activityLog);
@@ -689,6 +689,7 @@ export function useNotebookData({
       const trimmed = nextContent.trim();
       if (!trimmed || trimmed === prevContent.trim()) return;
       const nowIso = new Date().toISOString();
+      const scopeKey = userId ? cacheKey(userId, agentId) : '';
 
       if (previewBundle) {
         setPreviewBundle((cur) => {
@@ -714,7 +715,7 @@ export function useNotebookData({
       const prevEngram = engrams.find((e) => e.id === id);
       markLocalEdit(id, trimmed, nowIso);
       if (prevEngram) {
-        upsertEngram({ ...prevEngram, content: trimmed, updated_at: nowIso });
+        upsertEngramInScope(scopeKey, { ...prevEngram, content: trimmed, updated_at: nowIso });
       }
 
       try {
@@ -741,14 +742,14 @@ export function useNotebookData({
         });
       } catch (err) {
         clearLocalEdit(id);
-        if (prevEngram) upsertEngram(prevEngram);
+        if (prevEngram) upsertEngramInScope(scopeKey, prevEngram);
         toast.error("Couldn't save that correction", {
           description: err instanceof Error ? err.message : 'Please try again.',
         });
         throw err;
       }
     },
-    [clearLocalEdit, engrams, markLocalEdit, previewBundle, upsertEngram],
+    [agentId, clearLocalEdit, engrams, markLocalEdit, previewBundle, upsertEngramInScope, userId],
   );
 
   const forgetMemory = useCallback(
@@ -780,6 +781,7 @@ export function useNotebookData({
       }
 
       const prevEngram = engrams.find((e) => e.id === id);
+      const scopeKey = userId ? cacheKey(userId, agentId) : '';
       markLocalArchived(id);
 
       try {
@@ -797,7 +799,7 @@ export function useNotebookData({
               'Could not archive memory.',
           );
         }
-        removeEngram(id);
+        removeEngramInScope(scopeKey, id);
         if (userId && !lightweight) {
           void fetchExtras(userId, agentId, true);
         }
@@ -806,7 +808,7 @@ export function useNotebookData({
         });
       } catch (err) {
         clearLocalArchived(id);
-        if (prevEngram) upsertEngram(prevEngram);
+        if (prevEngram) upsertEngramInScope(scopeKey, prevEngram);
         toast.error("Couldn't let that memory go", {
           description: err instanceof Error ? err.message : 'Please try again.',
         });
@@ -821,8 +823,8 @@ export function useNotebookData({
       lightweight,
       markLocalArchived,
       previewBundle,
-      removeEngram,
-      upsertEngram,
+      removeEngramInScope,
+      upsertEngramInScope,
       userId,
     ],
   );

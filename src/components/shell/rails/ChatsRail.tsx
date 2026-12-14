@@ -172,7 +172,6 @@ function RailThreadRow({
 }: RailThreadRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const label = plainLabel(thread.title, 'New conversation');
-  const ago = formatAgo(thread.updated_at);
 
   return (
     <ThreadContextMenu
@@ -213,11 +212,6 @@ function RailThreadRow({
               <Star size={11} strokeWidth={1.7} className="luca-rail-session-pin" aria-hidden="true" />
             ) : null}
             <span className="luca-rail-session-title">{label}</span>
-            {ago ? (
-              <span className="luca-rail-session-ago luca-rail-hide-on-hover" aria-hidden="true">
-                {ago}
-              </span>
-            ) : null}
           </button>
         </SessionPeek>
 
@@ -313,7 +307,6 @@ function ArchivedThreadRow({
 }: ArchivedThreadRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const label = plainLabel(thread.title, 'Archived chat');
-  const ago = formatAgo(thread.updated_at);
 
   return (
     <ContextMenu>
@@ -334,11 +327,6 @@ function ArchivedThreadRow({
             onClick={() => onSelect(thread)}
           >
             <span className="luca-rail-session-title">{label}</span>
-            {ago ? (
-              <span className="luca-rail-session-ago luca-rail-hide-on-hover" aria-hidden="true">
-                {ago}
-              </span>
-            ) : null}
           </button>
 
           <div className="luca-rail-session-actions">

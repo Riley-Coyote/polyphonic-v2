@@ -710,6 +710,95 @@ describe('mnemosAdapter & pure engines (Wave 3A)', () => {
       await useMemoryStore.getState().loadAll('u1', 'luca', true);
       expect(engramCalls).toBe(2);
     });
+
+    it('keeps the newest mind selected when an older memory load finishes later', async () => {
+      type PendingQuery = {
+        table: string;
+        resolve: (value: { data: unknown[]; error: null }) => void;
+      };
+      const pending: Record<string, PendingQuery[]> = { luca: [], astra: [] };
+
+      mocks.from.mockImplementation((table: string) => {
+        let agentId = '';
+        const respond = () => new Promise<{ data: unknown[]; error: null }>((resolve) => {
+          pending[agentId].push({ table, resolve });
+        });
+        const builder = {
+          select: () => builder,
+          eq: (field: string, value: string) => {
+            if (field === 'agent_id') agentId = value;
+            return builder;
+          },
+          order: () => builder,
+          limit: respond,
+          range: respond,
+        };
+        return builder;
+      });
+
+      const finish = (agentId: 'luca' | 'astra') => {
+        for (const query of pending[agentId].splice(0)) {
+          query.resolve({
+            data: query.table === 'engrams'
+              ? [{
+                  id: `memory-${agentId}`,
+                  user_id: 'race-user',
+                  agent_id: agentId,
+                  content: `${agentId} memory`,
+                  state: 'active',
+                  created_at: '2026-12-14T00:00:00.000Z',
+                }]
+              : [],
+            error: null,
+          });
+        }
+      };
+
+      const lucaLoad = useMemoryStore.getState().loadAll('race-user', 'luca');
+      const astraLoad = useMemoryStore.getState().loadAll('race-user', 'astra');
+
+      finish('astra');
+      await astraLoad;
+      expect(useMemoryStore.getState().loadedKey).toBe('race-user:astra');
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['astra memory']);
+
+      finish('luca');
+      await lucaLoad;
+      expect(useMemoryStore.getState().loadedKey).toBe('race-user:astra');
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['astra memory']);
+    });
+
+    it('rolls back an originating mind without inserting its memory into the active mind', async () => {
+      const original = {
+        id: 'scope-memory',
+        user_id: 'scope-user',
+        agent_id: 'luca',
+        content: 'Original wording',
+        state: 'active',
+        created_at: '2026-12-14T00:00:00.000Z',
+      };
+      useMemoryStore.setState({
+        loadedKey: 'scope-user:luca',
+        loadedAt: Date.now(),
+        engrams: [original as never],
+        connections: [],
+        beliefs: [],
+        memories: [],
+      });
+      useMemoryStore.getState().upsertEngram(original as never);
+      useMemoryStore.setState({
+        loadedKey: 'scope-user:astra',
+        loadedAt: Date.now(),
+        engrams: [{ ...original, id: 'astra-memory', agent_id: 'astra', content: 'Astra only' } as never],
+      });
+
+      useMemoryStore.getState().upsertEngramInScope('scope-user:luca', original as never);
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['Astra only']);
+
+      await useMemoryStore.getState().loadAll('scope-user', 'luca');
+      expect(useMemoryStore.getState().loadedKey).toBe('scope-user:luca');
+      expect(useMemoryStore.getState().engrams.map((e) => e.content)).toEqual(['Original wording']);
+    });
   });
 
   describe('herbarium, regions, dial, memoryArrange, mindFeed & vendored manifest', () => {
