@@ -803,6 +803,7 @@ async function stream(entry, run) {
 async function perform(i, run) {
   const entry = buildRow(i);
   $('#messages').append(entry.row);
+  stackNotes();
   follow(entry.row);
 
   if (entry.m.you) {
@@ -876,6 +877,7 @@ function readAll() {
     if (entry.gesture && entry.mark === 'glow') GESTURE.glow(entry.gesture, false);
     if (entry.m.inkOver != null) inkOver(ENTRIES[entry.m.inkOver], S.run, false);
   }
+  stackNotes();
   S.complete = true;
 }
 
@@ -887,6 +889,7 @@ async function replay(i) {
   const old = ENTRIES[i];
   const entry = buildRow(i);
   old.row.replaceWith(entry.row);
+  stackNotes();
   entry.row.scrollIntoView({ block: 'center', behavior: S.calm ? 'auto' : 'smooth' });
   await sleep(520);
   if (run !== S.run) return;
@@ -916,6 +919,22 @@ function buildIndex() {
   });
 }
 
+// Margin notes take no height in the wide layout, so a long note could run
+// into the next one. Stack them the way margin notes stack in a book: each one
+// starts below the one before it, never above its own line.
+const wide = window.matchMedia('(min-width: 1181px)');
+function stackNotes() {
+  let floor = -Infinity;
+  for (const n of document.querySelectorAll('.row__note')) {
+    n.style.marginTop = '';
+    if (!wide.matches) continue;
+    const top = n.getBoundingClientRect().top + window.scrollY;
+    const shift = Math.max(0, floor + 12 - top);
+    if (shift) n.style.marginTop = `${shift}px`;
+    floor = top + shift + n.scrollHeight;
+  }
+}
+
 function redoLayoutBits() {
   for (const entry of ENTRIES) {
     if (!entry?.row.isConnected) continue;
@@ -924,6 +943,7 @@ function redoLayoutBits() {
       if (ph.mark === 'keep' && entry.ribbon) placeRibbon(ph, entry);
     }
   }
+  stackNotes();
 }
 
 // ── wiring ────────────────────────────────────────────────
