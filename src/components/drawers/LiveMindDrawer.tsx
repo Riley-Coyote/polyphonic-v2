@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   ArrowUpRight,
   Bookmark,
@@ -500,6 +501,7 @@ export default function LiveMindDrawer() {
 
   // Turn-by-turn recall history & freshly kept memories for this thread + mind.
   const [threadTraces, setThreadTraces] = useState<LiveMindBurst[]>([]);
+  const traceRequestRef = useRef(0);
   const [selectedTraceIndex, setSelectedTraceIndex] = useState<number | null>(null);
   const [scrubSeq, setScrubSeq] = useState(0);
   const [sessionKept, setSessionKept] = useState<
@@ -508,6 +510,7 @@ export default function LiveMindDrawer() {
 
   // Clear transient selections cleanly whenever switching mind or thread.
   useEffect(() => {
+    traceRequestRef.current += 1;
     setPickedId(null);
     setHoveredMindId(null);
     setHoveredRowId(null);
@@ -542,6 +545,7 @@ export default function LiveMindDrawer() {
       // On an empty new chat (no thread yet and no replay message), keep the
       // panel calm instead of pulling traces from unrelated past threads.
       if (!replayMessageId && !threadId) return;
+      const requestId = ++traceRequestRef.current;
       try {
         let query = supabase
           .from('continuity_turn_traces')
@@ -560,6 +564,7 @@ export default function LiveMindDrawer() {
           .order('created_at', { ascending: false })
           .limit(replayMessageId ? 1 : 12);
 
+        if (requestId !== traceRequestRef.current) return;
         if (error || !Array.isArray(data) || data.length === 0) return;
 
         const chronological: LiveMindBurst[] = [];
@@ -793,9 +798,9 @@ export default function LiveMindDrawer() {
   const scrubbedBurst = useMemo<LiveMindBurst | null>(() => {
     if (selectedTraceIndex === null || replayMessageId) return null;
     const hit = threadTraces[selectedTraceIndex];
-    if (!hit) return null;
+    if (!hit || hit.agentId !== agentId || (hit.threadId && hit.threadId !== threadId)) return null;
     return { ...hit, animate: true };
-  }, [selectedTraceIndex, replayMessageId, threadTraces]);
+  }, [selectedTraceIndex, replayMessageId, threadTraces, agentId, threadId]);
 
   const burstForAgent = useMemo<LiveMindBurst | null>(() => {
     if (scrubbedBurst) return scrubbedBurst;
@@ -1067,7 +1072,11 @@ export default function LiveMindDrawer() {
   const handleKeepCandidate = async (id: string, content: string) => {
     setCandidateBusyId(id);
     try {
-      await commitCandidate(id);
+      const committed = await commitCandidate(id);
+      if (!committed) {
+        toast.error('Couldn’t keep that memory', { description: 'Please try again.' });
+        return;
+      }
       const nowIso = new Date().toISOString();
       setSessionKept((prev) => [
         { id, agentId, threadId: threadId ?? null, excerpt: drawingFirstLine(content), at: nowIso },

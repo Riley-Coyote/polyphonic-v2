@@ -38,6 +38,7 @@ import { speak, stopSpeaking } from '@/lib/voicePlayback';
 import { useDictation } from '@/hooks/useDictation';
 import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { isModelMindConfig, isModelMindId, resolveModelMindId } from '@/lib/modelMinds';
+import { resolvePendingProjectId } from '@/lib/draftOwnership';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { sortProjects, useProjectStore } from '@/stores/projectStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -750,12 +751,10 @@ export default function ChatView() {
       return;
     }
     const requestedAgent = searchParams.get('agent')?.trim() || '';
-    const requestedProject = searchParams.get('project')?.trim() || '';
+    const requestedProject = resolvePendingProjectId(searchParams, false);
+    // An agent-only or plain chat draft explicitly leaves any prior project.
+    setPendingProjectId(requestedProject);
     if (!requestedAgent && !requestedProject) return;
-
-    if (requestedProject) {
-      setPendingProjectId(requestedProject);
-    }
 
     if (requestedAgent) {
       const matchedConfig = agents.find((a) => a.id === requestedAgent);
@@ -780,7 +779,8 @@ export default function ChatView() {
 
     const next = new URLSearchParams(searchParams);
     next.delete('agent');
-    next.delete('project');
+    // Keep project ownership in the draft URL until the first message creates
+    // its thread, so a later agent-only or plain draft can explicitly clear it.
     setSearchParams(next, { replace: true });
   }, [threadId, searchParams, setSearchParams, agents, persistChatTarget]);
   // NOTE: ensemble is intentionally NOT read from settings here. The composer

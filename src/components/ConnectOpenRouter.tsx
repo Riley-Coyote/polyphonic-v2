@@ -101,6 +101,12 @@ export default function ConnectOpenRouter({
             Cancel sign-in
           </button>
         )}
+        {phase === "success" && (
+          <p role="status" className="poly-openrouter-connect__note">
+            Connected. New OpenRouter accounts start with no credits, so{' '}
+            <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer">add a few dollars</a> before chatting.
+          </p>
+        )}
         {error && (
           <p role="alert" className="poly-openrouter-connect__error">
             {error}
@@ -135,6 +141,12 @@ export default function ConnectOpenRouter({
         <span>{buttonText}</span>
       </button>
       {phase === "connecting" && <button type="button" onClick={() => { flow.current?.abort(); setPhase('idle'); }} style={{ ...styles.button, background: 'transparent', color: 'var(--text-secondary)', border: 'none', boxShadow: 'none' }}>Cancel sign-in</button>}
+      {phase === "success" && (
+        <p role="status" style={{ fontFamily: "var(--font-sans)", fontSize: 12, lineHeight: 1.5, color: "var(--text-secondary)", margin: 0 }}>
+          Connected. New OpenRouter accounts start with no credits, so{' '}
+          <a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-primary)", textDecoration: "underline" }}>add a few dollars</a> before chatting.
+        </p>
+      )}
       {error && (
         <p
           role="alert"

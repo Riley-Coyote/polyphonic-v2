@@ -20,7 +20,7 @@ import {
   isBuiltInCompanion,
   isModelParticipantId,
 } from "../_shared/consult-targets.ts";
-import { SYSTEM_PROMPT as LUCA_SOUL } from "../_shared/agents/luca-soul.ts";
+import { LUCA_SOUL } from "../_shared/agents/luca-soul.ts";
 import { ANIMA_SOUL } from "../_shared/agents/anima-soul.ts";
 import { VEKTOR_SOUL } from "../_shared/agents/vektor-soul.ts";
 import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/attachments.ts";

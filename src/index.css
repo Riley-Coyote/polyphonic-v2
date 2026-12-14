@@ -8378,7 +8378,7 @@ a.luca-download-trigger {
 
 .import-companion-card {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
   gap: 24px;
   align-items: center;
   margin-bottom: 34px;
@@ -8421,7 +8421,8 @@ a.luca-download-trigger {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  min-width: 176px;
+  width: 100%;
+  min-width: 0;
 }
 
 .import-key-status {
