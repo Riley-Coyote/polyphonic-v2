@@ -3655,6 +3655,7 @@ export type Database = {
       }
       memories: {
         Row: {
+          access_count: number | null
           agent_id: string
           confidence: number
           confidence_source: string | null
@@ -3671,6 +3672,7 @@ export type Database = {
           id: string
           is_deleted: boolean | null
           is_watchlist: boolean
+          last_accessed_at: string | null
           memory_type: string
           narrative_thread: string | null
           needs_confirmation: boolean | null
@@ -3686,6 +3688,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          access_count?: number | null
           agent_id?: string
           confidence?: number
           confidence_source?: string | null
@@ -3702,6 +3705,7 @@ export type Database = {
           id?: string
           is_deleted?: boolean | null
           is_watchlist?: boolean
+          last_accessed_at?: string | null
           memory_type?: string
           narrative_thread?: string | null
           needs_confirmation?: boolean | null
@@ -3716,6 +3720,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          access_count?: number | null
           agent_id?: string
           confidence?: number
           confidence_source?: string | null
@@ -3732,6 +3737,7 @@ export type Database = {
           id?: string
           is_deleted?: boolean | null
           is_watchlist?: boolean
+          last_accessed_at?: string | null
           memory_type?: string
           narrative_thread?: string | null
           needs_confirmation?: boolean | null
@@ -5678,6 +5684,7 @@ export type Database = {
       user_settings: {
         Row: {
           auto_title: boolean
+          belief_model: string | null
           clockbar_visible: boolean
           created_at: string
           default_model: string
@@ -5691,9 +5698,11 @@ export type Database = {
           image_provider: string
           interface_density: string
           interface_mode: string
+          journal_model: string | null
           landing_agent_id: string | null
           last_chat_target_id: string
           last_chat_target_kind: string
+          memory_model: string | null
           multi_model_enabled: boolean | null
           observer_models: string[] | null
           onboarding_completed_at: string | null
@@ -5713,6 +5722,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           auto_title?: boolean
+          belief_model?: string | null
           clockbar_visible?: boolean
           created_at?: string
           default_model?: string
@@ -5726,9 +5736,11 @@ export type Database = {
           image_provider?: string
           interface_density?: string
           interface_mode?: string
+          journal_model?: string | null
           landing_agent_id?: string | null
           last_chat_target_id?: string
           last_chat_target_kind?: string
+          memory_model?: string | null
           multi_model_enabled?: boolean | null
           observer_models?: string[] | null
           onboarding_completed_at?: string | null
@@ -5747,6 +5759,7 @@ export type Database = {
         }
         Update: {
           auto_title?: boolean
+          belief_model?: string | null
           clockbar_visible?: boolean
           created_at?: string
           default_model?: string
@@ -5760,9 +5773,11 @@ export type Database = {
           image_provider?: string
           interface_density?: string
           interface_mode?: string
+          journal_model?: string | null
           landing_agent_id?: string | null
           last_chat_target_id?: string
           last_chat_target_kind?: string
+          memory_model?: string | null
           multi_model_enabled?: boolean | null
           observer_models?: string[] | null
           onboarding_completed_at?: string | null

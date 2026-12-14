@@ -120,6 +120,13 @@
       "when": 1797009202294,
       "tag": "0016_lock_mnemos_cohort_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797235281371,
+      "tag": "0017_add_missing_model_and_memory_columns",
+      "breakpoints": true
     }
   ]
 }
