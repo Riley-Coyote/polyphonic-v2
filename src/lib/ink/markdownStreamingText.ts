@@ -291,11 +291,79 @@ const STREAMING_PACE: StreamingWordPace = {
   gapMs: streamingWordGapMs,
 };
 
+/** Natural phrasing pauses appended after punctuation on ordinary prose words. */
+export const STREAMING_COMMA_PAUSE_MS = 115;
+export const STREAMING_DASH_PAUSE_MS = 170;
+export const STREAMING_SENTENCE_PAUSE_MS = 220;
+export const STREAMING_CONNECTIVE_NUDGE_MS = -6;
+
+const SHORT_CONNECTIVES = new Set([
+  "a",
+  "an",
+  "the",
+  "to",
+  "of",
+  "in",
+  "on",
+  "at",
+  "and",
+  "or",
+  "for",
+  "but",
+  "is",
+  "it",
+  "as",
+  "by",
+  "with",
+  "from",
+]);
+
+const ABBREVIATIONS = /^(?:dr|mr|mrs|ms|prof|st|vs|etc|e\.g|i\.e|fig|no|vol|inc|jr|sr)\.$/i;
+
+/**
+ * Natural phrasing cadence delta (ms) added after a spoken word based on its
+ * punctuation or connective role. Scales cleanly toward zero under heavy
+ * backlog so bulk catch-up still honors `STREAMING_TAIL_BUDGET_MS`.
+ */
+export function naturalPhrasingDeltaMs(text: string, backlog = 1): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  // Strip trailing closing quotes/brackets so `word."` still breathes at sentence end.
+  const core = trimmed.replace(/["'”’)\]]+$/, "");
+  if (!core) return 0;
+
+  let delta = 0;
+  if (
+    /[.!?…]$/.test(core) &&
+    !ABBREVIATIONS.test(core) &&
+    !/^\d+\.$/.test(core) &&
+    !/\d+\.\d+$/.test(core)
+  ) {
+    delta = STREAMING_SENTENCE_PAUSE_MS;
+  } else if (/[—–:]$/.test(core)) {
+    delta = STREAMING_DASH_PAUSE_MS;
+  } else if (/[,;]$/.test(core)) {
+    delta = STREAMING_COMMA_PAUSE_MS;
+  } else if (
+    backlog <= 2 &&
+    /^[a-z]+$/.test(core) &&
+    SHORT_CONNECTIVES.has(core)
+  ) {
+    return STREAMING_CONNECTIVE_NUDGE_MS;
+  }
+
+  if (delta <= 0) return 0;
+  if (backlog <= 3) return delta;
+  const scale = Math.max(0, 1 - (backlog - 3) / 18);
+  return Math.round(delta * scale);
+}
+
 /** One word's gap and length, with its living ink. */
 function inkPace(
   pace: StreamingWordPace,
   index: number,
   backlog: number,
+  text: string,
   ink: StreamingWordInk | undefined,
 ): { durationMs: number; gapMs: number } {
   if (ink?.tempo === "linger") {
@@ -308,7 +376,15 @@ function inkPace(
   if (ink?.tempo === "rush") {
     return { durationMs: pace.durationMs, gapMs: STREAMING_RUSH_GAP_MS };
   }
-  return { durationMs: pace.durationMs, gapMs: pace.gapMs(index, backlog) };
+  const baseGap = pace.gapMs(index, backlog);
+  if (pace.durationMs <= 0) {
+    return { durationMs: pace.durationMs, gapMs: baseGap };
+  }
+  const phrasing = naturalPhrasingDeltaMs(text, backlog);
+  return {
+    durationMs: pace.durationMs,
+    gapMs: Math.max(STREAMING_GAP_MIN_MS, baseGap + phrasing),
+  };
 }
 
 export type StreamingWordStart = {
@@ -374,7 +450,7 @@ export function createStreamingWordSchedule(): StreamingWordSchedule {
       if (ahead) assigned = Math.min(assigned, ahead.atMs);
       const behind = startAt[index - 1];
       if (behind) assigned = Math.max(assigned, behind.atMs);
-      const timing = inkPace(pace, index, backlog, ink);
+      const timing = inkPace(pace, index, backlog, text, ink);
       startAt[index] = { atMs: assigned, durationMs: timing.durationMs, text };
       nextFreeMs = assigned + timing.gapMs;
       if (assigned > latestMs) latestMs = assigned;

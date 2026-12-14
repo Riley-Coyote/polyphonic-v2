@@ -14,6 +14,7 @@ import {
   type DarkPaletteId,
   type EmptyStageBg,
   type LightPaletteId,
+  type LivingInkMode,
 } from '@/stores/themeStore';
 import { Toggle, RadioGroup } from '@/components/settings/FormControls';
 import { Section } from '@/components/settings/Section';
@@ -171,12 +172,14 @@ export default function AppearanceSettings() {
   const darkPalette = useThemeStore((s) => s.darkPalette);
   const lightPalette = useThemeStore((s) => s.lightPalette);
   const emptyStageBg = useThemeStore((s) => s.emptyStageBg);
+  const livingInkMode = useThemeStore((s) => s.livingInkMode);
 
   const setMode = useThemeStore((s) => s.setMode);
   const setDarkPalette = useThemeStore((s) => s.setDarkPalette);
   const setLightPalette = useThemeStore((s) => s.setLightPalette);
   const setPairedTheme = useThemeStore((s) => s.setPairedTheme);
   const setEmptyStageBg = useThemeStore((s) => s.setEmptyStageBg);
+  const setLivingInkMode = useThemeStore((s) => s.setLivingInkMode);
   const companionMarkMode = useLiveMindStore((s) => s.companionMarkMode);
   const setCompanionMarkMode = useLiveMindStore((s) => s.setCompanionMarkMode);
   const effectiveStageBg: EmptyStageBg = emptyStageBg === 'liquid' ? 'horizon' : emptyStageBg;
@@ -524,6 +527,43 @@ export default function AppearanceSettings() {
           title="Conversation details"
           desc="Preferences saved across sessions."
         >
+          <div className="set-row">
+            <div className="set-row-copy">
+              <div className="set-row-label">Living Ink</div>
+              <div className="set-row-desc">
+                {livingInkMode === 'full'
+                  ? 'Full expressive ink with rich pigment, wet sheen, and gentle text cadence.'
+                  : livingInkMode === 'calm'
+                    ? 'Keeps color and typographic emphasis while turning off text motion and shimmer.'
+                    : 'Plain monochrome text with all Living Ink styling turned off.'}
+              </div>
+            </div>
+            <div className="set-row-control">
+              <SegTrack aria-label="Living Ink mode">
+                {([
+                  { id: 'full', label: 'Full' },
+                  { id: 'calm', label: 'Calm' },
+                  { id: 'plain', label: 'Plain' },
+                ] as Array<{ id: LivingInkMode; label: string }>).map((opt) => {
+                  const active = livingInkMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      tabIndex={active ? 0 : -1}
+                      className="poly-seg-btn"
+                      data-testid={`appearance-living-ink-${opt.id}`}
+                      onClick={() => setLivingInkMode(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </SegTrack>
+            </div>
+          </div>
           <div className="set-row">
             <div className="set-row-copy">
               <div className="set-row-label">Show timestamps</div>

@@ -79,7 +79,16 @@ let intersections: IntersectionObserver | null = null;
 let media: MediaQueryList[] = [];
 
 function paused(): boolean {
-  return document.hidden || media.some((query) => query.matches);
+  const mode =
+    typeof document !== "undefined"
+      ? document.documentElement.dataset.livingInkMode
+      : undefined;
+  return (
+    document.hidden ||
+    mode === "calm" ||
+    mode === "plain" ||
+    media.some((query) => query.matches)
+  );
 }
 
 function stop(): void {
@@ -340,6 +349,7 @@ function listen(): void {
       "style",
       "hidden",
       "data-ink-answered",
+      "data-living-ink-mode",
       "data-md-stream-effect",
       "data-expression-wet-word",
     ],

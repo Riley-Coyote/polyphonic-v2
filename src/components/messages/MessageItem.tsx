@@ -7,6 +7,7 @@ import { useAgentSettingsStore } from '@/stores/agentSettingsStore';
 import { useArtifactStore } from '@/stores/artifactStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useThemeStore } from '@/stores/themeStore';
 import RichBody from '@/components/rich/RichBody';
 import CouncilPanel from '@/components/messages/CouncilPanel';
 import { ReasoningBlock } from '@/components/messages/ReasoningBlock';
@@ -166,6 +167,7 @@ function MessageItemImpl({
     return false;
   });
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const livingInkMode = useThemeStore((s) => s.livingInkMode);
   const openDrawer = useDrawerStore((s) => s.open);
   const closeDrawer = useDrawerStore((s) => s.close);
   const isTraceOpen = useDrawerStore(
@@ -192,7 +194,7 @@ function MessageItemImpl({
   // Child <RichBody> attaches Living Ink before this parent effect fires, so
   // `canReplayLivingInk(messageId)` reflects mounted pigment/gesture nodes.
   useEffect(() => {
-    if (!mayHaveInk) {
+    if (!mayHaveInk || livingInkMode !== 'full') {
       setReplayable(false);
       return undefined;
     }
@@ -209,7 +211,7 @@ function MessageItemImpl({
     return () => {
       for (const mql of queries) mql.removeEventListener('change', sync);
     };
-  }, [mayHaveInk, messageId, msgContent]);
+  }, [mayHaveInk, livingInkMode, messageId, msgContent]);
 
   const markCopied = useCallback(() => {
     setCopied(true);
@@ -438,6 +440,11 @@ function MessageItemImpl({
           source={msg.content}
           messageId={msg.id}
           inkHeard={msg.role === 'user' ? inkHeard : undefined}
+          freshFade={
+            msg.role === 'assistant' &&
+            !inkAnswered &&
+            (Boolean(arrival) || Date.now() - Date.parse(msg.created_at) < 90_000)
+          }
           suppressArtifactFences
         />
 

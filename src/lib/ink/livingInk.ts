@@ -61,8 +61,12 @@ const ignoredStyle = (value: string | null) =>
   (value ?? "")
     .replace(/--ink-(?:paint|light|film-tint)\s*:[^;]*(;|$)/g, "")
     .trim();
-const still = () => media[0]?.matches === true;
-const forced = () => media[1]?.matches === true;
+const inkMode = () =>
+  typeof document !== "undefined"
+    ? document.documentElement.dataset.livingInkMode
+    : undefined;
+const still = () => media[0]?.matches === true || inkMode() === "calm";
+const forced = () => media[1]?.matches === true || inkMode() === "plain";
 
 function emptyRect(): DOMRect {
   if (typeof DOMRect === "function") return new DOMRect();
@@ -112,7 +116,7 @@ export function canReplayLivingInk(messageId: string): boolean {
     !forced() &&
     messageHosts(messageId).some((host) =>
       host.querySelector(
-        "[data-ink-field], [data-expression-motion], [data-expression-pressure='land']",
+        "[data-ink-field], [data-expression-motion], [data-expression-pressure='land'], [data-expression-fade]",
       ),
     )
   );
@@ -135,9 +139,16 @@ export function replayLivingInk(messageId: string): void {
       for (const part of field.parts) part.arrived = undefined;
       field.due = 0;
     }
-  for (const root of roots)
+  for (const root of roots) {
     for (const el of root.querySelectorAll("[data-ink-giving]"))
       el.removeAttribute("data-ink-giving");
+    for (const el of root.querySelectorAll<HTMLElement>("[data-expression-fade]")) {
+      el.removeAttribute("data-ink-fade-warm");
+      el.dataset.inkFade = "replaying";
+      void el.offsetWidth;
+      el.dataset.inkFade = "fresh";
+    }
+  }
   stop();
   wake();
 }
@@ -440,7 +451,7 @@ function paint(): void {
         part.element.closest<HTMLElement>("[data-md-stream-word]");
       if (
         part.arrived === undefined &&
-        (!word || Number(getComputedStyle(word).opacity) >= 0.99)
+        (!word || Number(getComputedStyle(word).opacity) >= 0.12)
       )
         part.arrived = at;
     }
@@ -450,14 +461,14 @@ function paint(): void {
     const phase = livingInkPhase(age, still());
     const streaming = field.element.closest("[data-md-stream-effect]") !== null;
     for (const part of field.parts) {
-      // The stream remains responsible for entrance/holds. Pigment follows,
-      // never hides a word; history and Reduce Motion open fully painted.
+      // Pigment begins gently within its authored hue (0.62 -> 1.0) as each word
+      // emerges so it never flashes from authored color down to neutral gray and back.
       const filled = still()
         ? 1
         : part.arrived !== undefined
-          ? Math.max(0, Math.min(1, (at - part.arrived - 280) / 400))
+          ? 0.62 + 0.38 * Math.max(0, Math.min(1, (at - part.arrived) / 420))
           : streaming
-            ? 0
+            ? 0.62
             : 1;
       const samples = Math.min(
         17,
@@ -486,10 +497,13 @@ function paint(): void {
         phase,
         field.seed,
       );
+      const sheenAlpha = document.documentElement.classList.contains("dark")
+        ? 0.44
+        : 0.54;
       writes.push([
         part.element,
         `linear-gradient(90deg,${colors.join(",")})`,
-        `rgb(${sheen.map((c) => Math.round(c * 255)).join(" ")} / 0.42)`,
+        `rgb(${sheen.map((c) => Math.round(c * 255)).join(" ")} / ${sheenAlpha})`,
       ]);
     }
     field.due = at + 1000 / livingInkRate(age);
@@ -655,7 +669,10 @@ function listen(): void {
       refresh();
       // A theme switch must not wait for the slower resting tick to regain
       // reading contrast. Ordinary hover/stream changes retain their cadence.
-      if (fields.size > 0 && records.some((record) => record.target === document.documentElement))
+      if (
+        (fields.size > 0 || gestures.size > 0) &&
+        records.some((record) => record.target === document.documentElement)
+      )
         appearance();
     }
   });
@@ -670,6 +687,7 @@ function listen(): void {
       "style",
       "hidden",
       "data-ink-answered",
+      "data-living-ink-mode",
       "data-md-stream-effect",
       "data-ink-field",
       "data-ink-field-seed",

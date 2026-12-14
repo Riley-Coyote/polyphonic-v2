@@ -8,6 +8,7 @@ import InlineMermaid from './InlineMermaid';
 import { remarkInlineMath } from '@/lib/remarkMathInline';
 import MediaLightbox from '@/components/messages/MediaLightbox';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { useThemeStore, type LivingInkMode } from '@/stores/themeStore';
 import { isPromotableFence } from '@/lib/streamingArtifacts';
 import {
   attachInkLight,
@@ -46,6 +47,10 @@ interface RichBodyProps {
   streamWordSpans?: boolean;
   /** Override `data-md-stream-effect` attribute when driven externally. */
   streamEffectAttribute?: string;
+  /** True when the message is fresh (arriving live / unanswered) so `fade` plays once. */
+  freshFade?: boolean;
+  /** Optional local override for Full / Calm / Plain comfort mode (used by non-persistent previews). */
+  livingInkModeOverride?: LivingInkMode;
 }
 
 /**
@@ -159,6 +164,48 @@ function RichInlineImage({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+type FadeStateContextValue = {
+  plainMode: boolean;
+  calmMode: boolean;
+  freshFade: boolean;
+};
+
+const InkFadeContext = React.createContext<FadeStateContextValue>({
+  plainMode: false,
+  calmMode: false,
+  freshFade: false,
+});
+
+function InkFadeSpan({
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement>) {
+  const { plainMode, calmMode, freshFade } = React.useContext(InkFadeContext);
+  const [warm, setWarm] = React.useState(false);
+
+  if (plainMode) {
+    return <span {...props}>{children}</span>;
+  }
+
+  return (
+    <span
+      {...props}
+      tabIndex={0}
+      data-ink-fade={calmMode ? 'settled-calm' : freshFade ? 'fresh' : 'settled'}
+      data-ink-fade-warm={warm ? 'true' : undefined}
+      onClick={() => setWarm((prev) => !prev)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setWarm((prev) => !prev);
+        }
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
 function RichBody({
   source,
   className,
@@ -171,9 +218,16 @@ function RichBody({
   contentRef,
   streamWordSpans,
   streamEffectAttribute,
+  freshFade = false,
+  livingInkModeOverride,
 }: RichBodyProps) {
   const navigate = useNavigate();
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
+  const storeLivingInkMode = useThemeStore((s) => s.livingInkMode);
+  const livingInkMode = livingInkModeOverride ?? storeLivingInkMode;
+  const plainMode = livingInkMode === 'plain';
+  const calmMode = livingInkMode === 'calm';
+  const effectiveLivingInk = livingInk && !plainMode;
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const assignRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -203,13 +257,13 @@ function RichBody({
   const remarkPlugins = React.useMemo(() => {
     const list: unknown[] = [remarkGfm];
     if (mightHaveMath) list.push(remarkInlineMath);
-    list.push([remarkExpressionColors, { living: livingInk }]);
+    list.push([remarkExpressionColors, { living: effectiveLivingInk }]);
     return list as React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
-  }, [livingInk, mightHaveMath]);
+  }, [effectiveLivingInk, mightHaveMath]);
 
   const rehypePlugins = React.useMemo(() => {
     const plugins: unknown[] = [];
-    if (inkHeard && inkHeard.length > 0) {
+    if (inkHeard && inkHeard.length > 0 && !plainMode) {
       plugins.push([rehypeInkHeard, { heard: inkHeard }]);
     }
     if (wordSpans) {
@@ -218,122 +272,151 @@ function RichBody({
     return plugins.length > 0
       ? (plugins as React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'])
       : undefined;
-  }, [inkHeard, wordSpans]);
+  }, [inkHeard, plainMode, wordSpans]);
 
-  const mightHaveInk =
-    livingInk && (text.includes('(ink:') || text.includes('(color:'));
-
+  // Attach Living Ink & room-light observers ONCE per host mount while Living Ink is enabled.
+  // Both engines maintain their own MutationObserver to pick up newly streamed spans cleanly;
+  // detaching/re-attaching on every streaming `text` chunk stripped `data-ink-painted` 20x/sec
+  // and caused visible color flickering mid-stream.
   React.useEffect(() => {
     const host = containerRef.current;
-    if (!host || !mightHaveInk) return undefined;
-    const hasLivingFieldOrGesture = Boolean(
-      host.querySelector(
-        '[data-ink-field], [data-ink-gesture], [data-expression-motion], [data-expression-pressure="land"]',
-      ),
-    );
-    const hasWetInk = Boolean(host.querySelector('[data-expression-wet-word]'));
-    if (!hasLivingFieldOrGesture && !hasWetInk) return undefined;
-    const detachLiving = hasLivingFieldOrGesture ? attachLivingInk(host) : undefined;
-    const detachLight = hasWetInk ? attachInkLight(host) : undefined;
+    if (!host || !effectiveLivingInk) return undefined;
+    const detachLiving = attachLivingInk(host);
+    const detachLight = attachInkLight(host);
     return () => {
       detachLiving?.();
       detachLight?.();
     };
-  }, [mightHaveInk, text]);
+  }, [effectiveLivingInk]);
 
-  // Track which fenced block we're rendering so we can flag the open one.
+  // Keep streaming/code flags in refs so `markdownComponents` stays 100% reference-stable
+  // across streaming token updates (preventing React from unmounting/remounting every `<span>`).
   const blockCounterRef = React.useRef(0);
   blockCounterRef.current = 0;
+  const streamingRef = React.useRef(streaming);
+  streamingRef.current = streaming;
+  const openBlockIndexRef = React.useRef(openBlockIndex);
+  openBlockIndexRef.current = openBlockIndex;
+  const suppressFencesRef = React.useRef(suppressArtifactFences);
+  suppressFencesRef.current = suppressArtifactFences;
+
+  const fadeContext = React.useMemo<FadeStateContextValue>(
+    () => ({
+      plainMode,
+      calmMode,
+      freshFade: streaming || freshFade,
+    }),
+    [plainMode, calmMode, streaming, freshFade],
+  );
+
+  const markdownComponents = React.useMemo<
+    React.ComponentProps<typeof ReactMarkdown>['components']
+  >(
+    () => ({
+      span({ node: _node, children, ...props }) {
+        const p = props as Record<string, unknown>;
+        if (p['data-expression-fade'] !== undefined) {
+          return <InkFadeSpan {...props}>{children}</InkFadeSpan>;
+        }
+        return <span {...props}>{children}</span>;
+      },
+      a({ href, node, children, ...props }) {
+        const rawHref =
+          typeof node?.properties?.href === 'string'
+            ? node.properties.href
+            : undefined;
+        if (isInkHref(href) || isInkHref(rawHref)) {
+          return <span>{children}</span>;
+        }
+        const isExternal = href && /^https?:\/\//i.test(href);
+        const isInternal = href && href.startsWith('/');
+        return (
+          <a
+            href={href}
+            target={isExternal ? '_blank' : undefined}
+            rel={isExternal ? 'noopener noreferrer' : undefined}
+            onClick={isInternal ? (e) => { e.preventDefault(); navigate(href!); } : undefined}
+            {...props}
+          >
+            {children}
+          </a>
+        );
+      },
+      code({ inline, className: codeClass, children, ...props }: {
+        inline?: boolean;
+        className?: string;
+        children?: React.ReactNode;
+      }) {
+        if (codeClass === 'language-math-block') {
+          return <InlineMath source={String(children).replace(/\n$/, '')} display />;
+        }
+        if (codeClass === 'language-math-inline') {
+          return <InlineMath source={String(children)} display={false} />;
+        }
+        const lang = /language-(\w+)/.exec(codeClass ?? '')?.[1] ?? null;
+        const raw = String(children);
+        const isInline = inline ?? (!codeClass && !raw.includes('\n'));
+        if (isInline) {
+          return <code {...props}>{children}</code>;
+        }
+        const codeText = raw.replace(/\n$/, '');
+        const myIndex = blockCounterRef.current++;
+        if (suppressFencesRef.current && isPromotableFence(lang || '', codeText)) return null;
+        const isOpenStreamingBlock =
+          streamingRef.current &&
+          openBlockIndexRef.current !== null &&
+          myIndex === openBlockIndexRef.current;
+        if (lang === 'mermaid' && !isOpenStreamingBlock) {
+          return <InlineMermaid source={codeText} />;
+        }
+        return <CodeBlock lang={lang} source={codeText} streaming={isOpenStreamingBlock} />;
+      },
+      img({ src, alt }) {
+        if (!src) {
+          return <div className="chat-image">{alt || 'image'}</div>;
+        }
+        if (isDesktopShell) {
+          return <RichInlineImage src={src} alt={alt ?? ''} />;
+        }
+        return (
+          <img
+            src={src}
+            alt={alt ?? ''}
+            onError={(e) => {
+              const el = e.target as HTMLImageElement;
+              const parent = el.parentElement;
+              if (parent) {
+                const placeholder = document.createElement('div');
+                placeholder.className = 'chat-image';
+                placeholder.textContent = alt || 'image';
+                parent.replaceChild(placeholder, el);
+              }
+            }}
+          />
+        );
+      },
+    }),
+    [navigate, isDesktopShell],
+  );
 
   return (
-    <div
-      ref={assignRef}
-      className={`rich-body${className ? ` ${className}` : ''}`}
-      data-message-id={messageId}
-      data-md-stream-effect={effectAttribute}
-    >
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        urlTransform={preserveInkSchemeForGuard}
-        components={{
-          a({ href, node, children, ...props }) {
-            const rawHref =
-              typeof node?.properties?.href === 'string'
-                ? node.properties.href
-                : undefined;
-            if (isInkHref(href) || isInkHref(rawHref)) {
-              return <span>{children}</span>;
-            }
-            const isExternal = href && /^https?:\/\//i.test(href);
-            const isInternal = href && href.startsWith('/');
-            return (
-              <a
-                href={href}
-                target={isExternal ? '_blank' : undefined}
-                rel={isExternal ? 'noopener noreferrer' : undefined}
-                onClick={isInternal ? (e) => { e.preventDefault(); navigate(href!); } : undefined}
-                {...props}
-              >
-                {children}
-              </a>
-            );
-          },
-          code({ inline, className: codeClass, children, ...props }: {
-            inline?: boolean;
-            className?: string;
-            children?: React.ReactNode;
-          }) {
-            if (codeClass === 'language-math-block') {
-              return <InlineMath source={String(children).replace(/\n$/, '')} display />;
-            }
-            if (codeClass === 'language-math-inline') {
-              return <InlineMath source={String(children)} display={false} />;
-            }
-            const lang = /language-(\w+)/.exec(codeClass ?? '')?.[1] ?? null;
-            const raw = String(children);
-            const isInline = inline ?? (!codeClass && !raw.includes('\n'));
-            if (isInline) {
-              return <code {...props}>{children}</code>;
-            }
-            const codeText = raw.replace(/\n$/, '');
-            const myIndex = blockCounterRef.current++;
-            if (suppressArtifactFences && isPromotableFence(lang || '', codeText)) return null;
-            const isOpenStreamingBlock = streaming && openBlockIndex !== null && myIndex === openBlockIndex;
-            if (lang === 'mermaid' && !isOpenStreamingBlock) {
-              return <InlineMermaid source={codeText} />;
-            }
-            return <CodeBlock lang={lang} source={codeText} streaming={isOpenStreamingBlock} />;
-          },
-          img({ src, alt }) {
-            if (!src) {
-              return <div className="chat-image">{alt || 'image'}</div>;
-            }
-            if (isDesktopShell) {
-              return <RichInlineImage src={src} alt={alt ?? ''} />;
-            }
-            return (
-              <img
-                src={src}
-                alt={alt ?? ''}
-                onError={(e) => {
-                  const el = e.target as HTMLImageElement;
-                  const parent = el.parentElement;
-                  if (parent) {
-                    const placeholder = document.createElement('div');
-                    placeholder.className = 'chat-image';
-                    placeholder.textContent = alt || 'image';
-                    parent.replaceChild(placeholder, el);
-                  }
-                }}
-              />
-            );
-          },
-        }}
+    <InkFadeContext.Provider value={fadeContext}>
+      <div
+        ref={assignRef}
+        className={`rich-body${className ? ` ${className}` : ''}`}
+        data-message-id={messageId}
+        data-md-stream-effect={effectAttribute}
       >
-        {text}
-      </ReactMarkdown>
-    </div>
+        <ReactMarkdown
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          urlTransform={preserveInkSchemeForGuard}
+          components={markdownComponents}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+    </InkFadeContext.Provider>
   );
 }
 
@@ -353,6 +436,8 @@ const MemoRichBody = React.memo(
     prev.contentRef === next.contentRef &&
     prev.streamWordSpans === next.streamWordSpans &&
     prev.streamEffectAttribute === next.streamEffectAttribute &&
+    prev.freshFade === next.freshFade &&
+    prev.livingInkModeOverride === next.livingInkModeOverride &&
     inkHeardEqual(prev.inkHeard ?? undefined, next.inkHeard ?? undefined),
 );
 export default MemoRichBody;
