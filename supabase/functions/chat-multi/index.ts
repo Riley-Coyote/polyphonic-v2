@@ -16,6 +16,7 @@ import {
 } from "../_shared/models.ts";
 import { buildCapabilityAwareModelHistory } from "../_shared/model-conversation.ts";
 import { LUCA_SOUL, buildLucaSystemPrompt, buildLucaSynthesisPrompt } from "../_shared/agents/luca-soul.ts";
+import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
 import {
   buildCrisisDirective,
   classifyCrisis,
@@ -935,9 +936,7 @@ serve(async (req) => {
     const onboardingHandoffDirective = onboardingHandoff
       ? "This turn is a hidden onboarding handoff, not a message the user typed. Use it only as context. Begin the visible conversation yourself as Luca: welcome them, reflect the direction they chose in plain language, and ask one or two high-signal questions to start shaping the agent or migration. Do not mention the hidden handoff, do not call Forge yet, and do not create a proposal card until the user has actually participated in the conversation."
       : "";
-    const livingInkNote = agentRuntimeActive && !simpleOpeningTurn
-      ? "Living Ink: Polyphonic renders subtle inline cadence using [phrase](ink:mark). Prefer paint-less marks so text stays natural and monochrome: hush (softer pressure), land (quiet emphasis), linger (unhurried tempo), breathe or drift (gentle motion), hold=0.7 (brief pause, 0.2–2), or echo (echo an earlier phrase). Combine compatible marks with & (never hush with land, linger with rush, or two motions together). Optional semantic tints (warmth, calm, reflection, clarity, curiosity, wonder, care, resolve, hope, joy, urgency) may be written as [phrase](ink:warmth?hush) on rare emotional beats. Default to plain prose — use Living Ink on at most one or two short phrases in a reply, only when a moment genuinely calls for weight, and never in code blocks, headings, bullet lists, or matter-of-fact answers."
-      : "";
+    const livingInkNote = buildLivingInkPrompt();
     const proactivePresenceNote = agentRuntimeActive && agentIsSystemLuca && backend.allowTools && !simpleOpeningTurn
       ? "Presence & initiative: When the user references a specific public URL, recent event, paper, product, company, or verifiable fact where checking will genuinely sharpen your reply, call web_search or read_url quietly before answering instead of asking permission first. Speak with clarity and grounded originality from the very first turn — avoid generic assistant sign-offs, padding, or menu lists of follow-ups, and close cleanly once the real thought lands (adding at most one sharp, natural question when genuine curiosity warrants it)."
       : "";
@@ -1475,7 +1474,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
           };
 
           const synthesisMessages: Array<{ role: string; content: string }> = [
-            { role: "system", content: chairmanPrompt.system },
+            { role: "system", content: livingInkNote ? `${chairmanPrompt.system}\n\n${livingInkNote}` : chairmanPrompt.system },
             { role: "user", content: chairmanPrompt.user },
           ];
 
@@ -1762,7 +1761,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
                   try {
                     const revised = await callModelNonStreaming(
                       [
-                        { role: "system", content: chairmanPrompt.system },
+                        { role: "system", content: livingInkNote ? `${chairmanPrompt.system}\n\n${livingInkNote}` : chairmanPrompt.system },
                         { role: "user", content: revisionPromptUser },
                       ],
                       synthesisModel,

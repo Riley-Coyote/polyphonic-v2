@@ -29,6 +29,7 @@ import { AppError, AuthError, MissingApiKeyError, ValidationError, errorResponse
 import { formatProjectContextPrompt, loadProjectContextForThread } from "../_shared/projects/context.ts";
 import { resolveUserChatBackend } from "../_shared/model-backend.ts";
 import { buildCustomAgentSystemPrompt } from "../_shared/agents/custom-agent-prompt.ts";
+import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
 
 function resolveThreadAgentId(thread: { agent_id?: unknown; primary_agent_id?: unknown } | null | undefined): string {
   const active = typeof thread?.agent_id === "string" ? thread.agent_id.trim() : "";
@@ -283,7 +284,7 @@ serve(async (req) => {
       }).catch((err) => console.warn("[chat] recordCrisisEvent failed:", err));
     }
 
-    const systemPrompt = agentIsLuca
+    const baseSystemPrompt = agentIsLuca
       ? buildLucaSystemPrompt({
           ...buildLucaPromptPartsFromContinuity(continuity, {
             crisisDirective,
@@ -300,6 +301,8 @@ serve(async (req) => {
           continuityNote: continuity.continuityNote,
           crisisDirective,
         });
+
+    const systemPrompt = `${baseSystemPrompt}\n\n${buildLivingInkPrompt()}`;
 
     // Build messages array for OpenRouter
     const openRouterMessages: any[] = [

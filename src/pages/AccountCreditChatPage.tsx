@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowUp, Loader2, Plus, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import RichBody from "@/components/rich/RichBody";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { getStripeEnvironment } from "@/lib/stripe";
@@ -81,7 +82,7 @@ export default function AccountCreditChatPage() {
     <main className="poly-credit-chat__main min-h-0 flex-1 overflow-y-auto"><div className="poly-credit-chat__stream mx-auto max-w-3xl px-5 py-8">
       {!messages.length && !loading && <div className="poly-credit-chat__empty py-16"><h2 className="text-3xl font-medium">What’s on your mind?</h2></div>}
       {loading && <Loader2 aria-label="Loading conversation" className="poly-credit-chat__loader animate-spin" />}
-      {messages.map(message => <article key={message.id} className={`poly-credit-chat__turn ${message.role === "user" ? "poly-credit-chat__turn--user" : "poly-credit-chat__turn--assistant"} mb-8`}><h2 className="poly-credit-chat__author mb-2 text-xs text-muted-foreground">{message.role === "user" ? "You" : "Luca"}</h2><p className="poly-credit-chat__body whitespace-pre-wrap break-words text-sm leading-7">{message.content}</p></article>)}
+      {messages.map(message => <article key={message.id} className={`poly-credit-chat__turn ${message.role === "user" ? "poly-credit-chat__turn--user" : "poly-credit-chat__turn--assistant"} mb-8`}><h2 className="poly-credit-chat__author mb-2 text-xs text-muted-foreground">{message.role === "user" ? "You" : "Luca"}</h2>{message.role === "assistant" ? <div className="poly-credit-chat__body text-sm leading-7"><RichBody source={message.content} messageId={message.id} /></div> : <p className="poly-credit-chat__body whitespace-pre-wrap break-words text-sm leading-7">{message.content}</p>}</article>)}
       {busy && <div role="status" className="poly-credit-chat__thinking flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={15} className="animate-spin" />Luca is thinking…</div>}<div ref={bottom} />
     </div></main>
     <form className="poly-credit-chat__dock mx-auto w-full max-w-3xl px-5 pb-6" onSubmit={event => { event.preventDefault(); void send(); }}>

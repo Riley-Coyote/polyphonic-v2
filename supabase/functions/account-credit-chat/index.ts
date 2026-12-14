@@ -6,6 +6,7 @@ import { billingReturnOrigin } from "../_shared/billing-lifecycle.ts";
 import { accountCreditChatAvailable } from "../_shared/account-credit-readiness.ts";
 import { buildLucaPromptPartsFromContinuity, encodeMnemosExchange, loadContinuityPacket } from "../_shared/continuity/index.ts";
 import { buildLucaSystemPrompt } from "../_shared/agents/luca-soul.ts";
+import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 const Body = z.discriminatedUnion("action", [
@@ -69,6 +70,7 @@ Deno.serve(async req => {
         systemPrompt = "You are Luca in Polyphonic. Be thoughtful, direct, and helpful. Your memory couldn't be loaded this turn; don't pretend to remember. You have no tools in this chat.";
       }
     }
+    systemPrompt = `${systemPrompt}\n\n${buildLivingInkPrompt()}`;
     if (systemPrompt.length > 60000) systemPrompt = systemPrompt.slice(0, 60000);
     const context = history.filter(row => ["user", "assistant"].includes(row.role));
     while (context.reduce((sum, row) => sum + row.content.length, 0) > 32000) context.shift();

@@ -27,6 +27,7 @@ import { buildModelAttachmentContent, persistPdfAnnotations } from "../_shared/a
 import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 import { loadHypomnema } from "../_shared/hypomnema/read.ts";
 import { encodeMnemosExchange } from "../_shared/continuity/write.ts";
+import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
 
 const MAX_ROUNDTABLE_TURN = 4;
 
@@ -368,6 +369,7 @@ Deno.serve(async (req) => {
         ? "Roundtable mode is active: you are reacting directly to the previous model or companion in this multi-model room. Engage with their specific point — build on it, challenge a blind spot, or offer a contrasting angle — in a crisp, natural, concise reply without repeating what is already settled."
         : "Be concise, natural, and conversational. Add your genuine perspective without repeating other voices in the room.";
 
+      const groupLivingInkNote = buildLivingInkPrompt({ isGroupRoom: true });
       const systemPrompt = isDirectModel
         ? [
             `You are ${agent.display_name}, participating directly as a frontier model in a Polyphonic group room.`,
@@ -379,6 +381,7 @@ Deno.serve(async (req) => {
               ? "Focus on the room conversation. Keep any personal continuity subtle and natural."
               : "Use only the room transcript visible here. Do not claim access to external browsing, workspace files, or private memory.",
             roundtableGuidance,
+            `\n${groupLivingInkNote}`,
             standingPrompt ? `\nYour standing instructions:\n${standingPrompt}` : "",
             ownMindContinuityBlock,
           ].filter(Boolean).join("\n")
@@ -395,6 +398,7 @@ Deno.serve(async (req) => {
             "If private owner memory influences tone, keep it implicit and never cite it as evidence.",
             "High-risk tools are unavailable in group rooms: browser, workspace, social posting, local runtime, and external actions are blocked.",
             roundtableGuidance,
+            `\n${groupLivingInkNote}`,
             standingPrompt ? `\nYour standing companion instructions:\n${standingPrompt}` : "",
             ownMindContinuityBlock,
           ].filter(Boolean).join("\n");
