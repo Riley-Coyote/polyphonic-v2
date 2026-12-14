@@ -2655,3 +2655,5 @@
     transform: none !important;
   }
 }
+:root[data-luca-shell] .poly-openrouter-connect__note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+:root[data-luca-shell] .poly-openrouter-connect__note a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }

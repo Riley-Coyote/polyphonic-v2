@@ -82,3 +82,8 @@
     font-size: 1rem;
   }
 }
+.provider-connections .or-steps { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: or-step; display: grid; gap: 10px; }
+.provider-connections .or-steps li { counter-increment: or-step; position: relative; padding-left: 30px; font-size: 12.5px; line-height: 1.55; color: var(--text-secondary); }
+.provider-connections .or-steps li::before { content: counter(or-step); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; font-size: 11px; color: var(--text-primary); background: rgba(255,255,255,0.06); }
+.provider-connections .or-steps strong { color: var(--text-primary); font-weight: 500; }
+.provider-connections .provider-note a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
