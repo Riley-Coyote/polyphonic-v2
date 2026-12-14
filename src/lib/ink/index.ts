@@ -8,7 +8,10 @@ export {
 } from "./expressionColorMath";
 
 export {
+  EXPRESSION_IMPULSES,
   parseExpressionSyntax,
+  type ExpressionImpulse,
+  type ExpressionMotion,
   type ExpressionSpec,
 } from "./expressionSyntax";
 
@@ -114,7 +117,11 @@ export {
   DEFAULT_STREAMING_TEXT_EFFECT,
   default as rehypeStreamingWords,
   inkMayHold,
+  naturalPhrasingDeltaMs,
   STREAMING_BLOCK_PAUSE_MS,
+  STREAMING_COMMA_PAUSE_MS,
+  STREAMING_CONNECTIVE_NUDGE_MS,
+  STREAMING_DASH_PAUSE_MS,
   STREAMING_EASE,
   STREAMING_EFFECT_ATTRIBUTE,
   STREAMING_GAP_FIRST_MS,
@@ -123,6 +130,7 @@ export {
   STREAMING_GAP_STEADY_MS,
   STREAMING_LINGER_LETTER_MS,
   STREAMING_RUSH_GAP_MS,
+  STREAMING_SENTENCE_PAUSE_MS,
   STREAMING_SETTLE_GRACE_MS,
   STREAMING_TAIL_BUDGET_MS,
   STREAMING_TEXT_EFFECTS,

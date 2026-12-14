@@ -132,7 +132,7 @@ export function decorateLivingInk(
       "data-ink-field-axis":
         node.data.hProperties["data-expression-gradient"] !== undefined
           ? "flow"
-          : spec.motion === "wave" && hasGlyphs(node)
+          : (spec.motion === "wave" || spec.motion === "ripple") && hasGlyphs(node)
             ? "letters"
             : spec.axis,
     });

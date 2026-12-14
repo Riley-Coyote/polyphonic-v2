@@ -536,6 +536,16 @@
   }
 }
 
+/* Voice registers sit before explicit weight=/tracking= so overrides win. */
+[data-expression-register="open"] {
+  font-weight: 360;
+  letter-spacing: 0.032em;
+}
+[data-expression-register="drawn"] {
+  font-weight: 560;
+  letter-spacing: -0.012em;
+}
+
 [data-expression-weight] {
   font-weight: var(--expression-weight);
 }
@@ -544,7 +554,7 @@
 }
 
 @supports (background-clip: text) or (-webkit-background-clip: text) {
-  [data-expression-gradient] {
+  [data-expression-gradient]:not(:has(.md-stream-word[data-md-stream-word])) {
     background-image: var(--expression-gradient);
     background-clip: text;
     -webkit-background-clip: text;
@@ -570,6 +580,27 @@
   animation: expression-drift var(--expression-duration) ease-in-out
     var(--expression-delay) 1;
 }
+/* Canon 3.1 restrained one-shot kinetic impulses — inline-safe, zero line-wrap break. */
+[data-expression-motion="bloom"] {
+  animation: expression-bloom 0.68s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+[data-expression-motion="nod"] {
+  position: relative;
+  animation: expression-nod 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+[data-expression-motion="waver"] {
+  position: relative;
+  animation: expression-waver 0.56s ease-out 1;
+}
+[data-expression-motion="ripple"] [data-expression-glyph] {
+  position: relative;
+  animation: expression-ripple 0.52s cubic-bezier(0.22, 1, 0.36, 1)
+    var(--expression-delay) 1;
+}
+[data-expression-motion="settle"] {
+  position: relative;
+  animation: expression-settle 0.62s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
 [data-expression-pressure="land"][data-expression-motion="breathe"] {
   animation:
     expression-breathe var(--expression-duration) ease-in-out 1,
@@ -579,6 +610,30 @@
 [data-expression-pressure="land"][data-expression-motion="drift"] {
   animation:
     expression-drift var(--expression-duration) ease-in-out 1,
+    expression-land 0.9s linear 1,
+    expression-take 0.9s linear 1;
+}
+[data-expression-pressure="land"][data-expression-motion="bloom"] {
+  animation:
+    expression-bloom 0.68s cubic-bezier(0.22, 1, 0.36, 1) 1,
+    expression-land 0.9s linear 1,
+    expression-take 0.9s linear 1;
+}
+[data-expression-pressure="land"][data-expression-motion="nod"] {
+  animation:
+    expression-nod 0.52s cubic-bezier(0.22, 1, 0.36, 1) 1,
+    expression-land 0.9s linear 1,
+    expression-take 0.9s linear 1;
+}
+[data-expression-pressure="land"][data-expression-motion="waver"] {
+  animation:
+    expression-waver 0.56s ease-out 1,
+    expression-land 0.9s linear 1,
+    expression-take 0.9s linear 1;
+}
+[data-expression-pressure="land"][data-expression-motion="settle"] {
+  animation:
+    expression-settle 0.62s cubic-bezier(0.16, 1, 0.3, 1) 1,
     expression-land 0.9s linear 1,
     expression-take 0.9s linear 1;
 }
@@ -617,11 +672,78 @@
     top: calc(var(--ink-sink, 0px) + 0.025em);
   }
 }
+@keyframes expression-bloom {
+  0%,
+  100% {
+    letter-spacing: var(--expression-tracking, normal);
+    text-shadow: 0 0 0.14em
+      color-mix(in srgb, var(--expression-fill, currentColor) 0%, transparent);
+  }
+  38% {
+    letter-spacing: calc(var(--expression-tracking, 0em) + 0.012em);
+    text-shadow: 0 0 0.14em
+      color-mix(in srgb, var(--expression-fill, currentColor) 34%, transparent);
+  }
+}
+@keyframes expression-nod {
+  0%,
+  100% {
+    top: var(--ink-sink, 0px);
+  }
+  34% {
+    top: calc(var(--ink-sink, 0px) + 0.14em);
+  }
+  68% {
+    top: calc(var(--ink-sink, 0px) - 0.035em);
+  }
+}
+@keyframes expression-waver {
+  0%,
+  100% {
+    left: 0;
+  }
+  18% {
+    left: -0.075em;
+  }
+  38% {
+    left: 0.07em;
+  }
+  58% {
+    left: -0.042em;
+  }
+  78% {
+    left: 0.024em;
+  }
+}
+@keyframes expression-ripple {
+  0%,
+  100% {
+    top: 0;
+  }
+  42% {
+    top: -0.17em;
+  }
+  74% {
+    top: 0.03em;
+  }
+}
+@keyframes expression-settle {
+  0% {
+    top: calc(var(--ink-sink, 0px) - 0.2em);
+    opacity: 0.52;
+  }
+  100% {
+    top: var(--ink-sink, 0px);
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-expression-motion],
   [data-expression-pressure="land"],
   [data-ink-giving],
-  [data-expression-motion="wave"] [data-expression-glyph] {
+  [data-expression-motion="wave"] [data-expression-glyph],
+  [data-expression-motion="ripple"] [data-expression-glyph],
+  [data-expression-fade] {
     animation: none;
   }
 }
@@ -655,10 +777,12 @@
     background-image: none;
     color: var(--expression-fill);
   }
-  [data-ink-painted],
+  [data-ink-painted]:not(:has(.md-stream-word[data-md-stream-word])),
   [data-ink-painted] .md-stream-word[data-md-stream-word] {
     /* Streamed words are composited inline-blocks. A parent's text clip
-       cannot paint through that layer in WebKit; each word needs its own. */
+       cannot paint through that layer in WebKit — and in Chromium Blink a
+       parent clip leaks ghost glyphs through opacity:0 / masked word spans.
+       When streaming word spans are present, only each word owns its clip. */
     background-image: var(--ink-paint);
     background-clip: text;
     -webkit-background-clip: text;
@@ -707,6 +831,98 @@
 [data-md-stream-effect] [data-ink-giving],
 [data-md-stream-effect]
   [data-expression-motion="wave"]
-  [data-expression-glyph] {
+  [data-expression-glyph],
+[data-md-stream-effect]
+  [data-expression-motion="ripple"]
+  [data-expression-glyph],
+[data-md-stream-effect] [data-expression-fade] {
   animation: none;
+}
+
+/* ==========================================================================
+ * LIVING INK — FADING INK & APPEARANCE COMFORT MODES (FULL / CALM / PLAIN)
+ * ========================================================================== */
+
+/* ── Fading ink (`fade`): arrives crisp, softens into warm ghost ink, warms on touch/hover ── */
+[data-expression-fade] {
+  transition: opacity 280ms ease;
+  cursor: pointer;
+}
+[data-expression-fade][data-ink-fade="fresh"] {
+  animation: expression-fade-settle 4.6s ease-out 1 forwards;
+}
+[data-expression-fade][data-ink-fade="settled"],
+[data-ink-answered] [data-expression-fade] {
+  opacity: 0.28;
+  animation: none;
+}
+[data-expression-fade]:hover,
+[data-expression-fade]:focus-visible,
+[data-expression-fade][data-ink-fade-warm="true"] {
+  opacity: 0.94 !important;
+  animation: none !important;
+}
+@keyframes expression-fade-settle {
+  0%,
+  52% {
+    opacity: 0.94;
+  }
+  100% {
+    opacity: 0.28;
+  }
+}
+
+/* ── Appearance → Living Ink mode overrides ── */
+:root[data-living-ink-mode="calm"] [data-expression-motion],
+:root[data-living-ink-mode="calm"] [data-expression-pressure="land"],
+:root[data-living-ink-mode="calm"] [data-ink-giving],
+:root[data-living-ink-mode="calm"] [data-expression-motion="wave"] [data-expression-glyph],
+:root[data-living-ink-mode="calm"] [data-expression-motion="ripple"] [data-expression-glyph],
+:root[data-living-ink-mode="calm"] [data-expression-fade] {
+  animation: none !important;
+}
+:root[data-living-ink-mode="calm"] [data-expression-fade],
+:root[data-living-ink-mode="calm"] [data-ink-answered] [data-expression-fade] {
+  opacity: 1;
+}
+:root[data-living-ink-mode="calm"] [data-expression-wet-word]::after {
+  display: none !important;
+}
+
+:root[data-living-ink-mode="plain"] [data-expression-color],
+:root[data-living-ink-mode="plain"] [data-expression-color] strong,
+:root[data-living-ink-mode="plain"] [data-expression-color] em,
+:root[data-living-ink-mode="plain"] [data-expression-tone],
+:root[data-living-ink-mode="plain"] [data-expression-tone] strong,
+:root[data-living-ink-mode="plain"] [data-expression-tone] em,
+:root[data-living-ink-mode="plain"] [data-expression-gradient],
+:root[data-living-ink-mode="plain"] [data-ink-painted],
+:root[data-living-ink-mode="plain"] [data-ink-painted] .md-stream-word[data-md-stream-word] {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  background-image: none !important;
+  text-shadow: none !important;
+  text-decoration-line: none !important;
+}
+:root[data-living-ink-mode="plain"] [data-expression-pressure],
+:root[data-living-ink-mode="plain"] [data-expression-register],
+:root[data-living-ink-mode="plain"] [data-expression-weight],
+:root[data-living-ink-mode="plain"] [data-expression-tracking],
+:root[data-living-ink-mode="plain"] [data-expression-fade],
+:root[data-living-ink-mode="plain"] [data-expression-motion],
+:root[data-living-ink-mode="plain"] [data-ink-giving] {
+  font-weight: inherit !important;
+  letter-spacing: inherit !important;
+  opacity: 1 !important;
+  animation: none !important;
+}
+:root[data-living-ink-mode="plain"] [data-expression-wet-word]::after {
+  display: none !important;
+}
+
+@media (forced-colors: active) {
+  [data-expression-fade] {
+    opacity: 1 !important;
+    animation: none !important;
+  }
 }

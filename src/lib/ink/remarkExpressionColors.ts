@@ -1,6 +1,8 @@
 import { parseExpressionColor } from "./expressionColorMath";
 import {
+  EXPRESSION_IMPULSES,
   parseExpressionSyntax,
+  type ExpressionImpulse,
   type ExpressionSpec,
 } from "./expressionSyntax";
 import { buildExpressionTree, type ExpressionNode } from "./expressionTree";
@@ -66,8 +68,21 @@ export function expressionValue(url = ""): string | undefined {
 const BLOCKS = ["paragraph", "listItem", "heading", "tableCell"];
 const HOLDS_PER_MESSAGE = 3;
 const ECHOES_PER_MESSAGE = 1;
+const IMPULSES_PER_MESSAGE = 2;
+const FADES_PER_MESSAGE = 1;
+const REGISTERS_PER_KIND = 2;
 
-type Spent = { holds: number; echoes: number; lands: Set<ExpressionNode> };
+const IMPULSE_SET = new Set<string>(EXPRESSION_IMPULSES);
+
+type Spent = {
+  holds: number;
+  echoes: number;
+  impulses: number;
+  fades: number;
+  openRegisters: number;
+  drawnRegisters: number;
+  lands: Set<ExpressionNode>;
+};
 
 /** Marks over a message's limits are dropped in reading order; the rest stays. */
 function withinLimits(
@@ -84,6 +99,18 @@ function withinLimits(
   }
   if (kept.echo !== undefined && ++spent.echoes > ECHOES_PER_MESSAGE)
     kept.echo = undefined;
+  if (
+    kept.motion &&
+    IMPULSE_SET.has(kept.motion as ExpressionImpulse) &&
+    ++spent.impulses > IMPULSES_PER_MESSAGE
+  ) {
+    kept.motion = undefined;
+  }
+  if (kept.fade && ++spent.fades > FADES_PER_MESSAGE) kept.fade = undefined;
+  if (kept.register === "open" && ++spent.openRegisters > REGISTERS_PER_KIND)
+    kept.register = undefined;
+  if (kept.register === "drawn" && ++spent.drawnRegisters > REGISTERS_PER_KIND)
+    kept.register = undefined;
   return kept;
 }
 
@@ -91,7 +118,15 @@ function withinLimits(
 export default function remarkExpressionColors(options?: { living?: boolean }) {
   return (tree: ExpressionNode) => {
     const budget = { remaining: 512 };
-    const spent: Spent = { holds: 0, echoes: 0, lands: new Set() };
+    const spent: Spent = {
+      holds: 0,
+      echoes: 0,
+      impulses: 0,
+      fades: 0,
+      openRegisters: 0,
+      drawnRegisters: 0,
+      lands: new Set(),
+    };
     let enhancements = 0;
     function transform(node: ExpressionNode, block: ExpressionNode) {
       const value =

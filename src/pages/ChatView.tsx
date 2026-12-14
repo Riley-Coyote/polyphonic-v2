@@ -235,6 +235,7 @@ function StreamingText({
       <RichBody
         source={visibleContent}
         streaming={isStreaming}
+        freshFade
         contentRef={richBodyRef}
         streamWordSpans={wordSpans}
         streamEffectAttribute={effectAttribute}

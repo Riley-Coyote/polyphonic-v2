@@ -127,16 +127,21 @@ export function buildExpressionTree(
     child.children?.forEach(measure);
   }
   node.children?.forEach(measure);
-  // Without paint there is nothing to spread across letters or lines; a wave
-  // still needs its letters.
-  let axis = spec.motion === "wave" ? "letters" : painted ? spec.axis : "flow";
+  // Without paint there is nothing to spread across letters or lines; wave and
+  // ripple still need individual graphemes when safe to split.
+  const glyphMotion = spec.motion === "wave" || spec.motion === "ripple";
+  let axis = glyphMotion ? "letters" : painted ? spec.axis : "flow";
   if (
     (axis === "letters" && (count > budget.remaining || complexShaping)) ||
     (axis === "lines" && runs > budget.remaining)
   )
     axis = "flow";
   const motion =
-    spec.motion === "wave" && axis !== "letters" ? "drift" : spec.motion;
+    glyphMotion && axis !== "letters"
+      ? spec.motion === "ripple"
+        ? "settle"
+        : "drift"
+      : spec.motion;
   const declarations = painted ? [paint(spec.stops[0])] : [];
   if (spec.weight !== undefined)
     declarations.push(`--expression-weight:${spec.weight}`);
@@ -160,17 +165,19 @@ export function buildExpressionTree(
   }
   // Living ink marks ride on the passage as data.
   if (spec.pressure) properties["data-expression-pressure"] = spec.pressure;
+  if (spec.register) properties["data-expression-register"] = spec.register;
+  if (spec.fade) properties["data-expression-fade"] = "";
   if (spec.hold !== undefined)
     properties["data-expression-hold"] = String(spec.hold);
   if (spec.tempo) properties["data-expression-tempo"] = spec.tempo;
   if (spec.wet) properties["data-expression-wet"] = "";
   // A line break reads as one space: none at the ends, one for a run.
+  const normalizedOwnWords = () =>
+    ownWords(node)
+      .replace(/^\n+|\n+$/g, "")
+      .replace(/\n+/g, " ");
   if (spec.echo !== undefined)
-    properties["data-expression-echo"] =
-      spec.echo ||
-      ownWords(node)
-        .replace(/^\n+|\n+$/g, "")
-        .replace(/\n+/g, " ");
+    properties["data-expression-echo"] = spec.echo || normalizedOwnWords();
   if (axis !== "flow") {
     let index = 0;
     let line = 0;
@@ -194,7 +201,9 @@ export function buildExpressionTree(
             index++;
             return span([{ type: "text", value }], {
               ...(painted ? { "data-expression-tone": "" } : {}),
-              ...(motion === "wave" ? { "data-expression-glyph": "" } : {}),
+              ...(motion === "wave" || motion === "ripple"
+                ? { "data-expression-glyph": "" }
+                : {}),
               style: painted
                 ? `${paint(mixExpressionColors(spec.stops, progress))};${delay}`
                 : delay,

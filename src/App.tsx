@@ -78,6 +78,7 @@ const OpenRouterCallback = lazy(() => import("./pages/OpenRouterCallback"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const TrustPage = lazy(() => import("./pages/TrustPage"));
+const LivingInkShowcasePage = lazy(() => import("./pages/LivingInkShowcasePage"));
 const ConnectPage = lazy(() => import("./pages/ConnectPage"));
 const OAuthConsentPage = lazy(() => import("./pages/OAuthConsentPage"));
 const LinkIMessagePage = lazy(() => import("./pages/LinkIMessagePage"));
@@ -186,6 +187,8 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname.startsWith('/billing/')
     || location.pathname === '/privacy'
     || location.pathname === '/terms'
+    || location.pathname === '/trust'
+    || location.pathname === '/living-ink'
     || location.pathname.startsWith('/u/')
     || location.pathname.startsWith('/@')
     || location.pathname.startsWith('/_mockups');
@@ -734,6 +737,7 @@ const App = () => (
                 <Route path="/privacy" element={<PrivacyPage />} />
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/trust" element={<TrustPage />} />
+                <Route path="/living-ink" element={<LivingInkShowcasePage />} />
                 <Route path="/connect" element={<ConnectPage />} />
                 <Route path="/oauth/consent" element={<ProtectedRoute skipTokenGate><OAuthConsentPage /></ProtectedRoute>} />
                 <Route path="/link-imessage" element={<ProtectedRoute skipTokenGate><LinkIMessagePage /></ProtectedRoute>} />

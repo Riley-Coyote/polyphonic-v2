@@ -7,6 +7,7 @@ export type LightPaletteId = 'paper' | 'alabaster' | 'warm-paper';
 export type PaletteId = DarkPaletteId | LightPaletteId;
 export type EmptyCenterpiece = 'orb' | 'eyes';
 export type EmptyStageBg = 'horizon' | 'liquid' | 'contours' | 'quiet';
+export type LivingInkMode = 'full' | 'calm' | 'plain';
 
 export interface PaletteDefinition {
   id: PaletteId;
@@ -236,7 +237,12 @@ export const THEME_STORAGE_KEY = 'polyphonic:theme-v2';
 export const LEGACY_THEME_STORAGE_KEY = 'polyphonic-desktop-theme-v1';
 export const THEME_FOUC_CACHE_KEY = 'polyphonic-theme-cache';
 export const EMPTY_STAGE_BG_KEY = 'polyphonic:emptyStageBg';
+export const LIVING_INK_MODE_KEY = 'polyphonic:livingInkMode';
 export const THEME_SCHEMA_VERSION = 4;
+
+function isLivingInkMode(value: unknown): value is LivingInkMode {
+  return value === 'full' || value === 'calm' || value === 'plain';
+}
 
 function isEmptyStageBg(value: unknown): value is EmptyStageBg {
   return value === 'horizon' || value === 'liquid' || value === 'contours' || value === 'quiet';
@@ -254,6 +260,7 @@ interface PersistedTheme {
   lightPalette: LightPaletteId;
   emptyCenterpiece: EmptyCenterpiece;
   emptyStageBg: EmptyStageBg;
+  livingInkMode: LivingInkMode;
   schemaVersion?: number;
 }
 
@@ -263,22 +270,28 @@ const DEFAULT_THEME: PersistedTheme = {
   lightPalette: 'paper',
   emptyCenterpiece: 'eyes',
   emptyStageBg: 'horizon',
+  livingInkMode: 'full',
   schemaVersion: THEME_SCHEMA_VERSION,
 };
 
 export function readPersistedTheme(): PersistedTheme {
   try {
     const dedicatedBg = normalizePersistedStageBg(localStorage.getItem(EMPTY_STAGE_BG_KEY));
+    const dedicatedInkRaw = localStorage.getItem(LIVING_INK_MODE_KEY);
+    const dedicatedInk = isLivingInkMode(dedicatedInkRaw) ? dedicatedInkRaw : null;
     const raw =
       localStorage.getItem(THEME_STORAGE_KEY) ??
       localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
     if (!raw) {
-      return dedicatedBg
-        ? { ...DEFAULT_THEME, emptyStageBg: dedicatedBg }
-        : DEFAULT_THEME;
+      return {
+        ...DEFAULT_THEME,
+        ...(dedicatedBg ? { emptyStageBg: dedicatedBg } : {}),
+        ...(dedicatedInk ? { livingInkMode: dedicatedInk } : {}),
+      };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedTheme>;
     const parsedBg = normalizePersistedStageBg(parsed.emptyStageBg);
+    const parsedInk = isLivingInkMode(parsed.livingInkMode) ? parsed.livingInkMode : null;
 
     return {
       mode: parsed.mode === 'system' || parsed.mode === 'dark' || parsed.mode === 'light'
@@ -293,6 +306,7 @@ export function readPersistedTheme(): PersistedTheme {
       // Particle sphere is retired in Desktop Shell; always resolve to companion presence.
       emptyCenterpiece: 'eyes',
       emptyStageBg: dedicatedBg ?? parsedBg ?? DEFAULT_THEME.emptyStageBg,
+      livingInkMode: dedicatedInk ?? parsedInk ?? DEFAULT_THEME.livingInkMode,
       schemaVersion: THEME_SCHEMA_VERSION,
     };
   } catch {
@@ -305,6 +319,7 @@ function writePersisted(next: PersistedTheme, activePalette: PaletteDefinition) 
     const payload: PersistedTheme = { ...next, schemaVersion: THEME_SCHEMA_VERSION };
     localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(payload));
     localStorage.setItem(EMPTY_STAGE_BG_KEY, next.emptyStageBg);
+    localStorage.setItem(LIVING_INK_MODE_KEY, next.livingInkMode);
     localStorage.setItem(
       THEME_FOUC_CACHE_KEY,
       JSON.stringify({
@@ -407,6 +422,7 @@ export function applyThemeToDom(state: PersistedTheme): PaletteDefinition {
   const root = document.documentElement;
   const shellVersion = useShellVersionStore.getState().version;
   const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
+  root.setAttribute('data-living-ink-mode', state.livingInkMode);
 
   if (shellVersion === 'classic') {
     root.removeAttribute('data-luca-shell');
@@ -457,6 +473,7 @@ interface ThemeStoreState extends PersistedTheme {
   setPairedTheme: (dark: DarkPaletteId, light: LightPaletteId) => void;
   setEmptyCenterpiece: (kind: EmptyCenterpiece) => void;
   setEmptyStageBg: (bg: EmptyStageBg) => void;
+  setLivingInkMode: (mode: LivingInkMode) => void;
   applyCurrentToDom: () => void;
   toggleAppearance: () => void;
   init: () => () => void;
@@ -467,15 +484,16 @@ const initialPalette = resolveActivePalette(initial);
 
 export const useThemeStore = create<ThemeStoreState>((set, get) => {
   const commit = (patch: Partial<PersistedTheme>) => {
-    const cur = get();
-    const next: PersistedTheme = {
-      mode: patch.mode ?? cur.mode,
-      darkPalette: patch.darkPalette ?? cur.darkPalette,
-      lightPalette: patch.lightPalette ?? cur.lightPalette,
-      emptyCenterpiece: patch.emptyCenterpiece ?? cur.emptyCenterpiece,
-      emptyStageBg: patch.emptyStageBg ?? cur.emptyStageBg,
-    };
     changeThemeGently(() => {
+      const cur = get();
+      const next: PersistedTheme = {
+        mode: patch.mode ?? cur.mode,
+        darkPalette: patch.darkPalette ?? cur.darkPalette,
+        lightPalette: patch.lightPalette ?? cur.lightPalette,
+        emptyCenterpiece: patch.emptyCenterpiece ?? cur.emptyCenterpiece,
+        emptyStageBg: patch.emptyStageBg ?? cur.emptyStageBg,
+        livingInkMode: patch.livingInkMode ?? cur.livingInkMode,
+      };
       const palette = applyThemeToDom(next);
       set({
         ...next,
@@ -495,6 +513,23 @@ export const useThemeStore = create<ThemeStoreState>((set, get) => {
     setPairedTheme: (darkPalette, lightPalette) => commit({ darkPalette, lightPalette }),
     setEmptyCenterpiece: (emptyCenterpiece) => commit({ emptyCenterpiece }),
     setEmptyStageBg: (emptyStageBg) => commit({ emptyStageBg }),
+    setLivingInkMode: (livingInkMode) => {
+      const cur = get();
+      const next: PersistedTheme = {
+        mode: cur.mode,
+        darkPalette: cur.darkPalette,
+        lightPalette: cur.lightPalette,
+        emptyCenterpiece: cur.emptyCenterpiece,
+        emptyStageBg: cur.emptyStageBg,
+        livingInkMode,
+      };
+      if (typeof document !== 'undefined') {
+        document.documentElement.setAttribute('data-living-ink-mode', livingInkMode);
+      }
+      const palette = resolveActivePalette(next);
+      writePersisted(next, palette);
+      set({ livingInkMode });
+    },
     applyCurrentToDom: () => {
       const palette = applyThemeToDom(get());
       set({ resolvedDark: palette.isDark, activePaletteId: palette.id });
