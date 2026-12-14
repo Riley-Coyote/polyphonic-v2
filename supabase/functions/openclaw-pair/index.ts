@@ -9,19 +9,26 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+// 10-character code from a 31-symbol alphabet (no 0/O/1/I/L), ~8e14 combinations,
+// so a 15-minute code cannot be guessed by brute force. Shown as XXXXX-XXXXX.
+const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_LENGTH = 10;
 function generateCode(): string {
-  // 6-digit code (0..999_999). Use crypto.getRandomValues + rejection sampling
-  // against the largest multiple of RANGE that fits in a Uint32 to eliminate
-  // modulo bias.
-  const RANGE = 1_000_000;
-  const MAX = Math.floor(0x1_0000_0000 / RANGE) * RANGE;
-  const buf = new Uint32Array(1);
-  let n: number;
-  do {
+  const MAX = Math.floor(256 / CODE_ALPHABET.length) * CODE_ALPHABET.length;
+  let out = "";
+  const buf = new Uint8Array(1);
+  while (out.length < CODE_LENGTH) {
     crypto.getRandomValues(buf);
-    n = buf[0];
-  } while (n >= MAX);
-  return (n % RANGE).toString().padStart(6, "0");
+    if (buf[0] < MAX) out += CODE_ALPHABET[buf[0] % CODE_ALPHABET.length];
+  }
+  return `${out.slice(0, 5)}-${out.slice(5)}`;
+}
+
+function normalizeCode(input: string): string | null {
+  const raw = input.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (raw.length !== CODE_LENGTH) return null;
+  for (const ch of raw) if (!CODE_ALPHABET.includes(ch)) return null;
+  return `${raw.slice(0, 5)}-${raw.slice(5)}`;
 }
 
 function generateDeviceToken(): string {
@@ -118,12 +125,19 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      const claimCode = normalizeCode(body.code);
+      if (!claimCode) {
+        return new Response(JSON.stringify({ error: "Invalid or used code" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
       const admin = createClient(supabaseUrl, serviceKey);
 
       const { data: row, error: lookupErr } = await admin
         .from("openclaw_pairing_codes")
         .select("code, user_id, expires_at, consumed_device_id")
-        .eq("code", body.code)
+        .eq("code", claimCode)
         .maybeSingle();
       if (lookupErr) throw lookupErr;
       if (!row || row.consumed_device_id) {

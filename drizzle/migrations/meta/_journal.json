@@ -127,6 +127,13 @@
       "when": 1797235281371,
       "tag": "0017_add_missing_model_and_memory_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797240118523,
+      "tag": "0018_remove_first_admin_auto_assign",
+      "breakpoints": true
     }
   ]
 }
