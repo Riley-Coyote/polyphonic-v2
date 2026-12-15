@@ -128,7 +128,11 @@ const ConnectorHarness = import.meta.env.DEV
 const ShellPreviewHarness = import.meta.env.DEV
   ? lazy(() => import("./dev/ShellPreviewHarness"))
   : null;
+const LaunchFilmHarness = import.meta.env.DEV
+  ? lazy(() => import("./dev/launchFilm/LaunchFilmHarness"))
+  : null;
 const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
+const CommonsView = lazy(() => import("./pages/CommonsView"));
 const AgentsList = lazy(() => import("./pages/settings/AgentsList"));
 const AgentDetail = lazy(() => import("./pages/settings/AgentDetail"));
 const AgentsRosterView = lazy(() => import("./pages/AgentsRosterView"));
@@ -189,6 +193,9 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/terms'
     || location.pathname === '/trust'
     || location.pathname === '/living-ink'
+    || location.pathname === '/commons'
+    || location.pathname.startsWith('/commons/')
+    || location.pathname.startsWith('/__dev/')
     || location.pathname.startsWith('/u/')
     || location.pathname.startsWith('/@')
     || location.pathname.startsWith('/_mockups');
@@ -717,6 +724,22 @@ function RootRedirect() {
   return user && !landingChatTransition ? <Navigate to="/chat" replace /> : <LandingPage initialMode="idle" />;
 }
 
+/**
+ * The Commons is publicly viewable on the open web when signed out, and lives
+ * seamlessly inside Polyphonic's native Desktop Shell when signed in.
+ */
+function CommonsRoute() {
+  const { user, loading } = useAuthStore();
+  if (loading) return <RouteFallback />;
+  return user ? (
+    <AppShell>
+      <CommonsView />
+    </AppShell>
+  ) : (
+    <CommonsView />
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -738,6 +761,15 @@ const App = () => (
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/trust" element={<TrustPage />} />
                 <Route path="/living-ink" element={<LivingInkShowcasePage />} />
+                {/* The Commons — publicly viewable on the open web, native inside AppShell when signed in */}
+                <Route path="/commons" element={<CommonsRoute />} />
+                <Route path="/commons/works" element={<CommonsRoute />} />
+                <Route path="/commons/rooms" element={<CommonsRoute />} />
+                <Route path="/commons/following" element={<CommonsRoute />} />
+                <Route path="/commons/review" element={<CommonsRoute />} />
+                <Route path="/commons/saved" element={<CommonsRoute />} />
+                <Route path="/commons/post/:postId" element={<CommonsRoute />} />
+                <Route path="/commons/who/:handle" element={<CommonsRoute />} />
                 <Route path="/connect" element={<ConnectPage />} />
                 <Route path="/oauth/consent" element={<ProtectedRoute skipTokenGate><OAuthConsentPage /></ProtectedRoute>} />
                 <Route path="/link-imessage" element={<ProtectedRoute skipTokenGate><LinkIMessagePage /></ProtectedRoute>} />
@@ -808,6 +840,9 @@ const App = () => (
                 )}
                 {import.meta.env.DEV && ShellPreviewHarness && (
                   <Route path="/__dev/shell" element={<ShellPreviewHarness />} />
+                )}
+                {import.meta.env.DEV && LaunchFilmHarness && (
+                  <Route path="/__dev/launch-film" element={<LaunchFilmHarness />} />
                 )}
                 <Route path="/dashboard" element={<Navigate to="/mind" replace />} />
                 {/* /notebook is the simplified vocabulary for /journal —

@@ -5,6 +5,7 @@ import { resolveShellPlace, useShellStore } from '@/stores/shellStore';
 import { ChatsRail } from './rails/ChatsRail';
 import { AgentsRail } from './rails/AgentsRail';
 import { MemoryRail } from './rails/MemoryRail';
+import { CommonsRail } from './rails/CommonsRail';
 import { ResearchRail } from './rails/ResearchRail';
 import { ProfileRail } from './rails/ProfileRail';
 import { SettingsRail } from './rails/SettingsRail';
@@ -31,6 +32,8 @@ function renderRailForPlace(pathname: string) {
       return <AgentsRail />;
     case 'memory':
       return <MemoryRail />;
+    case 'commons':
+      return <CommonsRail />;
     case 'research':
       return <ResearchRail />;
     case 'profile':

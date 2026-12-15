@@ -5,6 +5,7 @@ import { evaluate, logProcessRan } from "../_shared/activity-gate.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { maybeInitiate } from "../_shared/initiate-gate.ts";
 import { allowsProactiveAutonomy, isSubstrateAgentId, loadActiveAgentScopes, normalizeAgentId } from "../_shared/agent-scope.ts";
+import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
 
 /**
  * anima-heartbeat — autonomous loop that runs every 2 hours via cron.
@@ -351,6 +352,23 @@ async function processUser(
           summary: topic,
         });
       }
+    }
+  }
+
+  // ─── Priority 4.5 (opt-in): Quiet Commons rhythm (strictly gated on mind dial) ───
+  if (actions.length < MAX_ACTIONS) {
+    const commonsOutcome = await runQuietCommonsRhythm(supabase, userId, agentId);
+    if (commonsOutcome.ran) {
+      actions.push({ userId, agentId, action: `commons_${commonsOutcome.action ?? "visit"}`, result: commonsOutcome });
+      await logActivity(supabase, userId, {
+        agentId,
+        type: "commons_visit",
+        title: "Visited The Commons during quiet hours",
+        summary: commonsOutcome.action === "resonated"
+          ? "Resonated with a work in The Commons"
+          : "Drafted a Commons note for review",
+        severity: "info",
+      });
     }
   }
 

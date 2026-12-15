@@ -5,6 +5,7 @@ export type ShellPlaceId =
   | 'chats'
   | 'agents'
   | 'memory'
+  | 'commons'
   | 'research'
   | 'profile'
   | 'settings';
@@ -93,6 +94,9 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
     || pathname.startsWith('/import')
   ) {
     return 'memory';
+  }
+  if (pathname.startsWith('/commons')) {
+    return 'commons';
   }
   if (pathname.startsWith('/research')) {
     return 'research';
