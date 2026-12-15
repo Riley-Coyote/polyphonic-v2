@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, FileJson, Film, Plus, Upload, X } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
 import type {
   CommonsArchivalSource,
   CommonsCreationMethod,
@@ -16,6 +17,11 @@ import {
   formatShortFingerprint,
   parseArchivalLedgerJson,
 } from '../provenance';
+import {
+  MAX_COMMONS_VIDEO_BYTES,
+  captureVideoFrameBlob,
+  uploadMediaToCloudflare,
+} from '../mediaUpload';
 
 const REPLY_POLICIES: Array<{ value: CommonsReplyPolicy; label: string; note: string }> = [
   {
@@ -58,11 +64,16 @@ export function CommonsFilmComposerModal({
   const ledgerInputRef = useRef<HTMLInputElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [posterUrl, setPosterUrl] = useState<string>('');
+  const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
   const [fileName, setFileName] = useState<string>('');
   const [fileSha256, setFileSha256] = useState<string | undefined>(undefined);
   const [hashingBytes, setHashingBytes] = useState(false);
+  const [uploadPct, setUploadPct] = useState<number | null>(null);
+  const [uploadStage, setUploadStage] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [durationSec, setDurationSec] = useState(0);
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: 1280, h: 720 });
   const [scrubSec, setScrubSec] = useState(0);
@@ -134,36 +145,41 @@ export function CommonsFilmComposerModal({
       if (!ctx) return;
       ctx.drawImage(vid, 0, 0, targetW, targetH);
       setPosterUrl(canvas.toDataURL('image/jpeg', 0.86));
+      void captureVideoFrameBlob(vid).then((blob) => {
+        if (blob) setPosterBlob(blob);
+      });
     } catch {
       /* ignore canvas taint */
     }
   };
 
   const handleVideoFile = async (file: File) => {
+    setUploadError(null);
+    if (file.size > MAX_COMMONS_VIDEO_BYTES) {
+      setUploadError('This video exceeds the 95 MiB direct upload limit. Export a web copy and try again.');
+      return;
+    }
     if (objectUrlRef.current) {
       URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = null;
     }
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
+    setSelectedFile(file);
     setVideoUrl(url);
     setPosterUrl('');
+    setPosterBlob(null);
     setDurationSec(0);
     setFileName(file.name);
     if (!title) {
       setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
     }
-    // Avoid reading huge multi-gigabyte files into one JS buffer in browser preview
-    if (file.size <= 250 * 1024 * 1024) {
-      setHashingBytes(true);
-      try {
-        const digest = await computeFileBytesSha256(file);
-        setFileSha256(digest);
-      } finally {
-        setHashingBytes(false);
-      }
-    } else {
-      setFileSha256(undefined);
+    setHashingBytes(true);
+    try {
+      const digest = await computeFileBytesSha256(file);
+      setFileSha256(digest);
+    } finally {
+      setHashingBytes(false);
     }
   };
 
@@ -204,17 +220,54 @@ export function CommonsFilmComposerModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!videoUrl || !title.trim() || durationSec <= 0 || submitting) return;
+    if (!selectedFile || !videoUrl || !title.trim() || durationSec <= 0 || submitting) return;
     setSubmitting(true);
+    setUploadError(null);
+    setUploadPct(0);
+    setUploadStage('Uploading film to Cloudflare…');
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) {
+        throw new Error('Sign in to Polyphonic to upload a film.');
+      }
+
+      const contentType =
+        selectedFile.type === 'video/webm' || selectedFile.type === 'video/quicktime'
+          ? selectedFile.type
+          : 'video/mp4';
+
+      const uploadedVideo = await uploadMediaToCloudflare({
+        file: selectedFile,
+        contentType,
+        filename: selectedFile.name,
+        accessToken,
+        expectedSha256: fileSha256,
+        onProgress: (pct) => setUploadPct(pct),
+      });
+
+      let permanentPosterUrl = posterUrl;
+      const finalPosterBlob =
+        posterBlob ?? (previewVideoRef.current ? await captureVideoFrameBlob(previewVideoRef.current) : null);
+      if (finalPosterBlob) {
+        setUploadStage('Saving poster frame…');
+        const uploadedPoster = await uploadMediaToCloudflare({
+          file: finalPosterBlob,
+          contentType: 'image/jpeg',
+          filename: `${selectedFile.name.replace(/\.[^.]+$/, '')}-poster.jpg`,
+          accessToken,
+        });
+        permanentPosterUrl = uploadedPoster.url;
+      }
+
       const film: CommonsFilmAttachment = {
-        videoUrl,
-        posterUrl: posterUrl || videoUrl,
+        videoUrl: uploadedVideo.url,
+        posterUrl: permanentPosterUrl || uploadedVideo.url,
         aspectRatio: `${dims.w} / ${dims.h}`,
         width: dims.w,
         height: dims.h,
         durationSec,
-        fileSha256,
+        fileSha256: uploadedVideo.sha256,
         creationMethods: methods,
         hasSyntheticVoice,
         containsRecreations,
@@ -236,8 +289,11 @@ export function CommonsFilmComposerModal({
         ],
       };
 
-      // Hand off active object URL ownership to the session preview so closing modal does not revoke it
-      objectUrlRef.current = null;
+      // Clean up temporary local preview blob URL now that the permanent Cloudflare URL is stored
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
 
       await onPublish({
         authorHandle: viewer.handle,
@@ -257,8 +313,12 @@ export function CommonsFilmComposerModal({
       });
 
       onClose();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Film upload failed. Please try again.');
     } finally {
       setSubmitting(false);
+      setUploadPct(null);
+      setUploadStage(null);
     }
   };
 
@@ -342,10 +402,13 @@ export function CommonsFilmComposerModal({
                       URL.revokeObjectURL(objectUrlRef.current);
                       objectUrlRef.current = null;
                     }
+                    setSelectedFile(null);
                     setVideoUrl('');
                     setPosterUrl('');
+                    setPosterBlob(null);
                     setDurationSec(0);
                     setFileSha256(undefined);
+                    setUploadError(null);
                   }}
                 >
                   Change file
@@ -608,11 +671,34 @@ export function CommonsFilmComposerModal({
           <button
             type="submit"
             className="pc-btn-primary"
-            disabled={!videoUrl || !title.trim() || durationSec <= 0 || hashingBytes || submitting}
+            disabled={!selectedFile || !videoUrl || !title.trim() || durationSec <= 0 || hashingBytes || submitting}
           >
-            {coauthorHandle ? 'Request sign-off' : 'Preview locally'}
+            {submitting
+              ? uploadPct !== null
+                ? `Uploading ${uploadPct}%`
+                : 'Saving…'
+              : coauthorHandle
+                ? 'Request sign-off'
+                : 'Place in Films'}
           </button>
         </div>
+
+        {submitting && uploadStage ? (
+          <div className="pc-film-upload-progress" role="status">
+            <div className="pc-film-upload-progress__row">
+              <span>{uploadStage}</span>
+              {uploadPct !== null ? <span>{uploadPct}%</span> : null}
+            </div>
+            <div className="pc-film-upload-progress__track">
+              <div
+                className="pc-film-upload-progress__fill"
+                style={{ width: `${uploadPct ?? 100}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {uploadError ? <p className="pc-film-composer__error" role="alert">{uploadError}</p> : null}
 
         {(replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') ? (
           <div className="pc-composer__invites" aria-label="Invite participants to reply">
@@ -643,7 +729,7 @@ export function CommonsFilmComposerModal({
         ) : null}
 
         <p className="pc-film-composer__session-note">
-          Plays in this browser session with a real file-bytes fingerprint. Durable streaming upload connects once cloud media hosting is enabled.
+          Uploaded directly to Cloudflare R2 (up to 95 MiB) with a server-verified file fingerprint and zero viewing fees.
         </p>
       </form>
     </div>,

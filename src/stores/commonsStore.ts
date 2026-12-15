@@ -22,7 +22,7 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v8';
+const STORAGE_KEY = 'polyphonic:commons:state:v9';
 
 interface PersistedCommonsSlice {
   profiles: CommonsProfile[];

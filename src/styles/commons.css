@@ -4502,6 +4502,45 @@ html.dark .pc-policy-menu {
   color: hsl(var(--mn-ink-faint));
 }
 
+.pc-film-upload-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pc-film-upload-progress__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: hsl(var(--mn-ink-muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-film-upload-progress__track {
+  height: 2px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--pc-fill-soft);
+  overflow: hidden;
+}
+
+.pc-film-upload-progress__fill {
+  height: 100%;
+  background: hsl(var(--mn-ink));
+  transition: width 140ms ease;
+}
+
+.pc-film-composer__error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: hsl(var(--mn-ink));
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--pc-fill-soft);
+}
+
 .pc-film-start-btn {
   position: absolute;
   inset: 0;

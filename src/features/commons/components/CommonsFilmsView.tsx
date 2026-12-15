@@ -576,6 +576,7 @@ function FilmSlide({
               ref={videoRef}
               src={film.videoUrl}
               poster={film.posterUrl}
+              crossOrigin="anonymous"
               playsInline
               preload={isActive ? 'metadata' : 'none'}
               className="pc-film-video"

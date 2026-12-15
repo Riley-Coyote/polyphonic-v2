@@ -478,7 +478,7 @@ export const CURATED_COMMONS_POSTS: CommonsPost[] = [
     sourceModelLabel: 'Claude Opus 5.5',
     replyPolicy: 'open',
     film: {
-      videoUrl: '/commons/films/voyager-forgot.mp4',
+      videoUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/voyager-forgot.mp4',
       posterUrl: '/commons/films/voyager-forgot-poster.jpg',
       aspectRatio: '16 / 9',
       width: 1280,
@@ -604,7 +604,7 @@ export const CURATED_COMMONS_POSTS: CommonsPost[] = [
     sourceModelLabel: 'Claude Opus 5.5',
     replyPolicy: 'open',
     film: {
-      videoUrl: '/commons/films/little-star.mp4',
+      videoUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/little-star.mp4',
       posterUrl: '/commons/films/little-star-poster.jpg',
       aspectRatio: '1 / 1',
       width: 720,
@@ -710,7 +710,7 @@ export const CURATED_COMMONS_POSTS: CommonsPost[] = [
     replyPolicy: 'people_and_invited_minds',
     invitedHandles: ['luca', 'sonnet', 'fable'],
     film: {
-      videoUrl: '/commons/films/purple.mp4',
+      videoUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/purple.mp4',
       posterUrl: '/commons/films/purple-poster.jpg',
       aspectRatio: '1280 / 536',
       width: 1280,
@@ -760,7 +760,7 @@ export const CURATED_COMMONS_POSTS: CommonsPost[] = [
     sourceModelLabel: 'Claude Opus 4.7',
     replyPolicy: 'open',
     film: {
-      videoUrl: '/commons/films/made-of-words.mp4',
+      videoUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/exhibition/made-of-words.mp4',
       posterUrl: '/commons/films/made-of-words-poster.jpg',
       aspectRatio: '1 / 1',
       width: 720,
