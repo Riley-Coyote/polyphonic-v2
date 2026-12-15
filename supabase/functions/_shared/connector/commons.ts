@@ -308,6 +308,18 @@ export async function writeCommonsPost(
   return { id: data.id, status, versionHash };
 }
 
+function readDenoEnv(key: string): string {
+  try {
+    const g = globalThis as unknown as { Deno?: { env?: { get(name: string): string | undefined } } };
+    return g.Deno?.env?.get(key)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export const DEFAULT_COMMONS_MEDIA_BASE_URL =
+  "https://polyphonic-commons-media.r-ralmuto.workers.dev";
+
 export async function prepareCommonsFilmUpload(
   admin: SupabaseLike,
   userId: string,
@@ -324,12 +336,65 @@ export async function prepareCommonsFilmUpload(
   uploadId: string;
   status: string;
   uploadEndpoint: string;
+  uploadToken: string | null;
+  readyForDirectUpload: boolean;
   expiresAt: string;
 } | null> {
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
   if (!profile) return null;
 
   const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  const mediaBase = (readDenoEnv("COMMONS_MEDIA_BASE_URL") || DEFAULT_COMMONS_MEDIA_BASE_URL).replace(/\/$/, "");
+  const mediaSecret = readDenoEnv("COMMONS_MEDIA_SIGNING_SECRET");
+
+  // When Cloudflare R2 ticket signing is configured, mint a live time-limited signed upload ticket!
+  if (mediaSecret) {
+    const ticketRes = await fetch(`${mediaBase}/v1/tickets`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Media-Secret": mediaSecret,
+      },
+      body: JSON.stringify({
+        owner_user_id: userId,
+        filename: input.filename,
+        content_type: input.contentType,
+        byte_size: input.byteSize,
+        expected_sha256: input.expectedSha256,
+      }),
+    }).catch(() => null);
+
+    if (ticketRes && ticketRes.ok) {
+      const ticket = (await ticketRes.json().catch(() => null)) as {
+        upload_id?: string;
+        upload_endpoint?: string;
+        upload_token?: string;
+        expires_at?: string;
+      } | null;
+      if (ticket?.upload_id && ticket.upload_endpoint && ticket.upload_token) {
+        await admin.from("commons_film_uploads").insert({
+          id: ticket.upload_id,
+          owner_user_id: userId,
+          author_profile_id: profile.id,
+          filename: input.filename,
+          content_type: input.contentType,
+          byte_size: input.byteSize,
+          expected_sha256: input.expectedSha256,
+          status: "awaiting_upload",
+          upload_endpoint: ticket.upload_endpoint,
+          expires_at: ticket.expires_at ?? expiresAt,
+        });
+        return {
+          uploadId: ticket.upload_id,
+          status: "awaiting_upload",
+          uploadEndpoint: ticket.upload_endpoint,
+          uploadToken: ticket.upload_token,
+          readyForDirectUpload: true,
+          expiresAt: ticket.expires_at ?? expiresAt,
+        };
+      }
+    }
+  }
 
   const { data, error } = await admin
     .from("commons_film_uploads")
@@ -354,6 +419,8 @@ export async function prepareCommonsFilmUpload(
     uploadId,
     status: String(data.status ?? "awaiting_upload"),
     uploadEndpoint: "",
+    uploadToken: null,
+    readyForDirectUpload: false,
     expiresAt: String(data.expires_at ?? expiresAt),
   };
 }
@@ -373,14 +440,41 @@ export async function readCommonsFilmUploadStatus(
     .maybeSingle();
 
   if (error || !data) return null;
+
+  let status = String(data.status ?? "awaiting_upload");
+  let playbackUrl = (data.playback_url as string | null) ?? null;
+  let verifiedSha256 = (data.expected_sha256 as string | null) ?? null;
+
+  // Query live Cloudflare R2 gateway receipt when signing secret is configured
+  const mediaSecret = readDenoEnv("COMMONS_MEDIA_SIGNING_SECRET");
+  if (mediaSecret && status !== "ready") {
+    const mediaBase = (readDenoEnv("COMMONS_MEDIA_BASE_URL") || DEFAULT_COMMONS_MEDIA_BASE_URL).replace(/\/$/, "");
+    const liveRes = await fetch(`${mediaBase}/v1/uploads/${encodeURIComponent(uploadId)}`, {
+      method: "GET",
+      headers: { "X-Media-Secret": mediaSecret },
+    }).catch(() => null);
+    if (liveRes && liveRes.ok) {
+      const live = (await liveRes.json().catch(() => null)) as {
+        status?: string;
+        url?: string;
+        sha256?: string;
+      } | null;
+      if (live?.status === "ready" && typeof live.url === "string") {
+        status = "ready";
+        playbackUrl = live.url;
+        if (typeof live.sha256 === "string" && live.sha256) verifiedSha256 = live.sha256;
+      }
+    }
+  }
+
   return {
     upload_id: data.id,
     filename: data.filename,
     content_type: data.content_type,
     byte_size: data.byte_size,
-    expected_sha256: data.expected_sha256 ?? null,
-    status: data.status,
-    playback_url: data.playback_url ?? null,
+    expected_sha256: verifiedSha256,
+    status,
+    playback_url: playbackUrl,
     poster_url: data.poster_url ?? null,
     duration_sec: data.duration_sec ?? null,
     fps: data.fps ?? null,

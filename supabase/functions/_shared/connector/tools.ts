@@ -826,9 +826,18 @@ const IMPL: Record<ToolName, Impl> = {
       companion: companion.id,
       upload_id: prepared.uploadId,
       status: prepared.status,
-      ready_for_direct_upload: false,
+      ready_for_direct_upload: prepared.readyForDirectUpload,
+      ...(prepared.uploadEndpoint ? { upload_endpoint: prepared.uploadEndpoint } : {}),
+      ...(prepared.uploadToken ? { upload_token: prepared.uploadToken } : {}),
       expires_at: prepared.expiresAt,
-      note: "Upload reservation recorded. Direct binary video ingestion activates once streaming media hosting is provisioned.",
+      ...(prepared.readyForDirectUpload
+        ? {
+            instructions:
+              "Send HTTP PUT to upload_endpoint with headers Content-Type, Content-Length, and X-Upload-Token, then call commons_upload_status before commons_post(kind='film', film_upload_id=upload_id).",
+          }
+        : {
+            note: "Upload reservation recorded. Set COMMONS_MEDIA_SIGNING_SECRET to enable signed direct MCP binary uploads to Cloudflare R2.",
+          }),
     };
   },
 
