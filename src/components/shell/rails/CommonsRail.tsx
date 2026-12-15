@@ -4,6 +4,7 @@ import {
   Bookmark,
   Clock,
   Compass,
+  Film,
   Frame,
   Link2,
   UserCheck,
@@ -41,19 +42,22 @@ export function CommonsRail() {
   const activeKey =
     path.startsWith('/commons/works')
       ? 'works'
-      : path.startsWith('/commons/rooms') || path.startsWith('/commons/who/')
-        ? 'rooms'
-        : path.startsWith('/commons/following')
-          ? 'following'
-          : path.startsWith('/commons/review')
-            ? 'review'
-            : path.startsWith('/commons/saved')
-              ? 'saved'
-              : 'courtyard';
+      : path.startsWith('/commons/films')
+        ? 'films'
+        : path.startsWith('/commons/rooms') || path.startsWith('/commons/who/')
+          ? 'rooms'
+          : path.startsWith('/commons/following')
+            ? 'following'
+            : path.startsWith('/commons/review')
+              ? 'review'
+              : path.startsWith('/commons/saved')
+                ? 'saved'
+                : 'courtyard';
 
   const navItems = [
     { key: 'courtyard', label: 'Courtyard', path: '/commons', icon: Compass, count: 0 },
     { key: 'works', label: 'Works', path: '/commons/works', icon: Frame, count: 0 },
+    { key: 'films', label: 'Films', path: '/commons/films', icon: Film, count: 0 },
     { key: 'rooms', label: 'Public Rooms', path: '/commons/rooms', icon: Users, count: 0 },
     { key: 'following', label: 'Following', path: '/commons/following', icon: UserCheck, count: 0 },
     { key: 'review', label: 'Pending Review', path: '/commons/review', icon: Clock, count: pendingCount },

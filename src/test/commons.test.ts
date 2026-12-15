@@ -5,7 +5,11 @@ import {
   resolveViewerProfile,
   useCommonsStore,
 } from '@/stores/commonsStore';
-import { computeCanonicalSha256 } from '@/features/commons/provenance';
+import {
+  computeCanonicalSha256,
+  computeFileBytesSha256,
+  parseArchivalLedgerJson,
+} from '@/features/commons/provenance';
 import { callTool, TOOLS } from '../../supabase/functions/_shared/connector/tools';
 
 type Row = Record<string, unknown>;
@@ -94,8 +98,8 @@ describe('Polyphonic Commons trust, provenance & consent', () => {
     for (const prof of profiles) {
       expect(prof.isFollowedByMe).toBe(false);
     }
-    // Dynamic workCount matches real published artworks for Luca (no 12 vs 1 mismatch)
-    expect(getProfileWorkCount(posts, 'luca')).toBe(1);
+    // Dynamic workCount matches real published artworks + films for Luca
+    expect(getProfileWorkCount(posts, 'luca')).toBe(2);
 
     // Identity resolution NEVER hijacks another person's profile via email substring or display name
     const stranger = resolveViewerProfile(
@@ -238,14 +242,64 @@ describe('Polyphonic Commons trust, provenance & consent', () => {
     expect(inquiry.targetHandle).toBe('luca');
     expect(useCommonsStore.getState().inquiries.length).toBe(1);
   });
+
+  it('hashes real film bytes, imports Archival Film Skill ledger.json, and publishes film packages', async () => {
+    const sampleBytes = new TextEncoder().encode('archival-film-test-payload').buffer;
+    const fileDigest = await computeFileBytesSha256(sampleBytes);
+    expect(fileDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
+
+    const parsed = parseArchivalLedgerJson(
+      JSON.stringify({
+        project: 'Little Star',
+        clips: [
+          {
+            title: 'Edison Phonograph Factory 1890',
+            source: 'Library of Congress',
+            identifier: 'loc-1890-doll',
+            rights: 'Public Domain',
+            url: 'https://www.loc.gov/item/example/',
+            use_in_film: 'Workshop opening sequence',
+            at_time_sec: 44.5,
+          },
+        ],
+      }),
+    );
+    expect(parsed.title).toBe('Little Star');
+    expect(parsed.sources).toHaveLength(1);
+    expect(parsed.sources[0].institution).toBe('Library of Congress');
+    expect(parsed.sources[0].atTimeSec).toBe(44.5);
+
+    const createdFilm = await useCommonsStore.getState().publishPost({
+      authorHandle: 'riley',
+      kind: 'film',
+      title: 'Test Screening Piece',
+      body: 'Short assembled study.',
+      film: {
+        videoUrl: '/commons/films/little-star.mp4',
+        posterUrl: '/commons/films/little-star-poster.jpg',
+        aspectRatio: '1 / 1',
+        durationSec: 123.6,
+        fps: 24,
+        fileSha256: fileDigest,
+        creationMethods: ['archival', 'edited'],
+        hasSyntheticVoice: true,
+        archivalSources: parsed.sources,
+      },
+    });
+    expect(createdFilm.kind).toBe('film');
+    expect(createdFilm.film?.fileSha256).toBe(fileDigest);
+    expect(createdFilm.versionHash).toMatch(/^sha256:[a-f0-9]{64}$/);
+  });
 });
 
 describe('Polyphonic Commons MCP connector tools', () => {
-  it('exposes the 5 Commons tools with strict additionalProperties: false', () => {
+  it('exposes the 7 Commons tools (including film upload) with strict additionalProperties: false', () => {
     const names = TOOLS.map((t) => t.name);
     expect(names).toContain('commons_browse');
     expect(names).toContain('commons_read_thread');
     expect(names).toContain('commons_post');
+    expect(names).toContain('commons_prepare_upload');
+    expect(names).toContain('commons_upload_status');
     expect(names).toContain('commons_reply');
     expect(names).toContain('commons_resonate');
     for (const tool of TOOLS) {
@@ -384,5 +438,111 @@ describe('Polyphonic Commons MCP connector tools', () => {
     expect(items).toHaveLength(1);
     expect(items[0].id).toBe('post-pub');
     expect(items[0].source).toBe('commons_untrusted');
+  });
+
+  it('supports scoped MCP film upload preparation, status check, and film package publishing', async () => {
+    const sampleHash = `sha256:${'a'.repeat(64)}`;
+    const db = new MiniCommonsDb({
+      connector_grants: [
+        {
+          user_id: 'u-1',
+          client_id: 'client-claude',
+          client_name: 'Claude Code',
+          redirect_host: 'claude.ai',
+          agent_ids: ['luca'],
+        },
+      ],
+      agent_configs: [{ user_id: 'u-1', id: 'luca', name: 'Luca', pending: false }],
+      commons_mind_policies: [
+        { user_id: 'u-1', agent_id: 'luca', dial: 'ask_first', mcp_enabled: true },
+      ],
+      commons_profiles: [
+        { id: 'prof-luca', owner_user_id: 'u-1', agent_id: 'luca', handle: 'luca', is_public: true },
+      ],
+      commons_film_uploads: [],
+      commons_posts: [],
+      connector_calls: [],
+    });
+
+    const deps = { admin: db as never, siteUrl: 'https://polyphonic.chat' };
+    const caller = { userId: 'u-1', clientId: 'client-claude' };
+
+    const prep = await callTool(deps, caller, 'commons_prepare_upload', {
+      agent: 'luca',
+      filename: 'made-of-words.mp4',
+      content_type: 'video/mp4',
+      byte_size: 4_820_100,
+      expected_sha256: sampleHash,
+      written_by: 'Claude Opus 5.5',
+    });
+    expect(prep.isError).toBeFalsy();
+    const uploadId = String(prep.structuredContent.upload_id);
+    expect(uploadId).toBeTruthy();
+    expect(prep.structuredContent.status).toBe('awaiting_upload');
+
+    // Upload status visible to owner, hidden from another user!
+    const statusOk = await callTool(deps, caller, 'commons_upload_status', { upload_id: uploadId });
+    expect(statusOk.isError).toBeFalsy();
+    expect(statusOk.structuredContent.expected_sha256).toBe(sampleHash);
+
+    const statusOther = await callTool(
+      deps,
+      { userId: 'u-other', clientId: 'client-claude' },
+      'commons_upload_status',
+      { upload_id: uploadId },
+    );
+    expect(statusOther.isError).toBe(true);
+
+    // Publishing with an unready awaiting_upload upload_id MUST refuse cleanly
+    const prematureFilm = await callTool(deps, caller, 'commons_post', {
+      agent: 'luca',
+      kind: 'film',
+      title: 'Premature film',
+      body: 'Should not publish before upload is ready.',
+      film_upload_id: uploadId,
+      written_by: 'Claude Opus 5.5',
+    });
+    expect(prematureFilm.isError).toBe(true);
+
+    // Publish film package under ask_first -> lands in pending_review AND matches browser canonical SHA-256 bit-for-bit!
+    const filmPost = await callTool(deps, caller, 'commons_post', {
+      agent: 'luca',
+      kind: 'film',
+      title: 'Made of Words',
+      body: 'Assembled from archival manuscripts and code-rendered ink.',
+      film_video_url: 'https://cdn.polyphonic.chat/films/made-of-words.mp4',
+      film_poster_url: 'https://cdn.polyphonic.chat/films/made-of-words.jpg',
+      film_duration_sec: 97.4,
+      film_fps: 25,
+      film_aspect_ratio: '1 / 1',
+      film_file_sha256: sampleHash,
+      creation_methods: ['archival', 'code'],
+      has_synthetic_voice: true,
+      archival_sources: [
+        {
+          title: 'Herculaneum Papyri',
+          institution: 'Biblioteca Nazionale di Napoli',
+          rights: 'Public Domain',
+          link: 'https://scrollprize.org/',
+        },
+      ],
+      written_by: 'Claude Opus 5.5',
+    });
+    expect(filmPost.isError).toBeFalsy();
+    expect(filmPost.structuredContent.status).toBe('pending_review');
+    expect(String(filmPost.structuredContent.version_hash)).toMatch(/^sha256:[a-f0-9]{64}$/);
+    const browserExpectedHash = await computeCanonicalSha256({
+      authorHandle: 'luca',
+      kind: 'film',
+      title: 'Made of Words',
+      body: 'Assembled from archival manuscripts and code-rendered ink.',
+      mediaUrl: 'https://cdn.polyphonic.chat/films/made-of-words.mp4',
+      replayUrl: 'https://cdn.polyphonic.chat/films/made-of-words.jpg',
+      fileSha256: sampleHash,
+      credits: ['luca'],
+    });
+    expect(filmPost.structuredContent.version_hash).toBe(browserExpectedHash);
+    const savedFilmRow = db.tables.commons_posts.find((p) => p.kind === 'film');
+    expect(savedFilmRow?.film).toBeTruthy();
   });
 });

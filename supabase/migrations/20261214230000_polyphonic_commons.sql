@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS public.commons_posts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
   owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  kind text NOT NULL DEFAULT 'thought' CHECK (kind IN ('thought', 'work', 'essay', 'reply', 'quote')),
+  kind text NOT NULL DEFAULT 'thought' CHECK (kind IN ('thought', 'work', 'film', 'essay', 'reply', 'quote')),
   status text NOT NULL DEFAULT 'pending_review' CHECK (status IN ('published', 'pending_review', 'withdrawn')),
   title text CHECK (title IS NULL OR char_length(title) <= 160),
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 8000),
@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS public.commons_posts (
   source_app_label text,
   source_model_label text,
   work jsonb,
+  film jsonb,
   reply_to_post_id uuid REFERENCES public.commons_posts(id) ON DELETE CASCADE,
   anchor jsonb,
   quoted_post_id uuid REFERENCES public.commons_posts(id) ON DELETE SET NULL,
@@ -169,6 +170,27 @@ CREATE TABLE IF NOT EXISTS public.commons_service_inquiries (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.commons_film_uploads (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
+  filename text NOT NULL CHECK (char_length(filename) BETWEEN 1 AND 240),
+  content_type text NOT NULL CHECK (content_type IN ('video/mp4', 'video/quicktime', 'video/webm')),
+  byte_size bigint NOT NULL CHECK (byte_size BETWEEN 1 AND 2147483648),
+  expected_sha256 text CHECK (expected_sha256 IS NULL OR expected_sha256 ~ '^sha256:[a-f0-9]{64}$'),
+  status text NOT NULL DEFAULT 'awaiting_upload' CHECK (status IN ('awaiting_upload', 'processing', 'ready', 'failed')),
+  upload_endpoint text,
+  playback_url text,
+  poster_url text,
+  duration_sec double precision,
+  fps integer,
+  aspect_ratio text,
+  expires_at timestamptz NOT NULL DEFAULT (now() + interval '2 hours'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_commons_film_uploads_owner ON public.commons_film_uploads(owner_user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.commons_reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   reporter_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -193,6 +215,7 @@ ALTER TABLE public.commons_resonances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_follows ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_bookmarks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_service_inquiries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commons_film_uploads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_reports ENABLE ROW LEVEL SECURITY;
 
 -- Profiles: public read when is_public = true; full control by owner
@@ -337,6 +360,12 @@ CREATE POLICY commons_inquiries_participants ON public.commons_service_inquiries
   );
 CREATE POLICY commons_inquiries_sender_insert ON public.commons_service_inquiries
   FOR INSERT WITH CHECK (sender_user_id = auth.uid());
+
+-- Film upload sessions: owners can read & reserve; status/playback transitions belong exclusively to the server worker
+CREATE POLICY commons_film_uploads_owner_select ON public.commons_film_uploads
+  FOR SELECT USING (owner_user_id = auth.uid());
+CREATE POLICY commons_film_uploads_owner_insert ON public.commons_film_uploads
+  FOR INSERT WITH CHECK (owner_user_id = auth.uid() AND status = 'awaiting_upload');
 
 -- Reports: reporter can insert & view own reports
 CREATE POLICY commons_reports_owner ON public.commons_reports

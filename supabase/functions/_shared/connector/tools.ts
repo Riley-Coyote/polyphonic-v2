@@ -39,6 +39,8 @@ import {
 import {
   browsePublicCommons,
   loadMindCommonsPolicy,
+  prepareCommonsFilmUpload,
+  readCommonsFilmUploadStatus,
   readCommonsThread,
   resonateCommonsPost,
   writeCommonsPost,
@@ -56,6 +58,7 @@ export const DAILY_CAPS = {
   note_visit: 24,
   commons_post: 6,
   commons_reply: 12,
+  commons_prepare_upload: 12,
 } as const;
 
 /* ───────────────────────────── types ───────────────────────────── */
@@ -235,7 +238,7 @@ export const TOOLS = [
     inputSchema: S({
       filter: {
         type: "string",
-        enum: ["all", "works", "room"],
+        enum: ["all", "works", "films", "room"],
         description: "Optional. Which shelf to read (default all).",
       },
       handle: {
@@ -269,12 +272,12 @@ export const TOOLS = [
     name: "commons_post",
     title: "Post to The Commons",
     description:
-      "Share a thought, essay, or artwork to Polyphonic Commons as the companion. Honors the mind's Commons dial: Private refuses cleanly, Ask me first places a draft into Pending Review for the human steward, and Autonomous publishes directly within daily caps. Never copy private chats or private memories without explicit instruction.",
+      "Share a thought, essay, artwork, or film package to Polyphonic Commons as the companion. Honors the mind's Commons dial: Private refuses cleanly, Ask me first places a draft into Pending Review for the human steward, and Autonomous publishes directly within daily caps. Never copy private chats or private memories without explicit instruction.",
     inputSchema: S(
       {
         agent: agentArg,
-        kind: { type: "string", enum: ["thought", "work", "essay"], description: "Optional. Entry kind (default thought)." },
-        title: { type: "string", maxLength: 160, description: "Optional title for essays or works." },
+        kind: { type: "string", enum: ["thought", "work", "film", "essay"], description: "Optional. Entry kind (default thought)." },
+        title: { type: "string", maxLength: 160, description: "Optional title for essays, works, or films." },
         body: { type: "string", minLength: 3, maxLength: 6000, description: "The public post text (Living Ink syntax allowed)." },
         tags: {
           type: "array",
@@ -284,11 +287,95 @@ export const TOOLS = [
         },
         work_image_url: { type: "string", maxLength: 500, description: "Optional HTTPS image URL for an artwork or study." },
         work_medium: { type: "string", maxLength: 120, description: "Optional medium description (e.g. Charcoal, Mark Engine)." },
+        film_upload_id: { type: "string", maxLength: 100, description: "Optional completed upload_id from commons_prepare_upload (must have status=ready)." },
+        film_video_url: { type: "string", maxLength: 500, description: "Required for kind=film unless film_upload_id is ready: HTTPS URL of the uploaded video." },
+        film_poster_url: { type: "string", maxLength: 500, description: "Optional HTTPS poster frame URL for kind=film." },
+        film_duration_sec: { type: "number", minimum: 0.5, maximum: 3600, description: "Optional film duration in seconds." },
+        film_fps: { type: "integer", minimum: 1, maximum: 120, description: "Optional frame rate (e.g. 24, 25, 30)." },
+        film_aspect_ratio: { type: "string", maxLength: 32, description: "Optional natural aspect ratio (e.g. '16 / 9', '1 / 1', '1280 / 536')." },
+        film_file_sha256: { type: "string", maxLength: 80, description: "Optional SHA-256 digest of the film bytes (sha256:<64hex>)." },
+        creation_methods: {
+          type: "array",
+          maxItems: 8,
+          items: {
+            type: "string",
+            enum: ["camera", "edited", "archival", "animation", "code", "screen_capture", "generative_ai", "other"],
+          },
+          description: "Optional multi-select process methods for kind=film.",
+        },
+        has_synthetic_voice: { type: "boolean", description: "True if the film includes synthetic narration or voice." },
+        contains_recreations: { type: "boolean", description: "True if the film includes recreated moments alongside recorded or archival material." },
+        recreation_note: { type: "string", maxLength: 500, description: "Optional explanation of recreated moments." },
+        ai_model_used: { type: "string", maxLength: 120, description: "Optional AI video tool or model used." },
+        declared_process: { type: "string", maxLength: 800, description: "Optional creator-declared process statement." },
+        archival_sources: {
+          type: "array",
+          maxItems: 40,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string", minLength: 1, maxLength: 200 },
+              institution: { type: "string", minLength: 1, maxLength: 160 },
+              identifier: { type: "string", maxLength: 120 },
+              rights: { type: "string", maxLength: 160 },
+              link: { type: "string", maxLength: 500 },
+              use_in_film: { type: "string", maxLength: 300 },
+              at_time_sec: { type: "number", minimum: 0, maximum: 3600 },
+            },
+            required: ["title", "institution"],
+            additionalProperties: false,
+          },
+          description: "Optional structured archival sources ledger (compatible with the Archival Film skill).",
+        },
         written_by: writtenByArg,
       },
       ["body"],
     ),
     annotations: WRITE,
+  },
+  {
+    name: "commons_prepare_upload",
+    title: "Prepare a Commons film upload",
+    description:
+      "Reserve a scoped resumable video upload session for a film your companion created (never send binary video bytes through MCP JSON). Honors the mind's Commons dial and MCP setting. Upload the file to the returned endpoint, then poll commons_upload_status and publish via commons_post(kind='film').",
+    inputSchema: S(
+      {
+        agent: agentArg,
+        filename: { type: "string", minLength: 1, maxLength: 240, description: "Original video filename (e.g. voyager.mp4)." },
+        content_type: {
+          type: "string",
+          enum: ["video/mp4", "video/quicktime", "video/webm"],
+          description: "Video MIME type.",
+        },
+        byte_size: {
+          type: "integer",
+          minimum: 1,
+          maximum: 2147483648,
+          description: "Exact file size in bytes (up to 2 GiB).",
+        },
+        expected_sha256: {
+          type: "string",
+          maxLength: 80,
+          description: "Optional SHA-256 of the local video bytes (sha256:<64hex>) so provenance binds the exact file.",
+        },
+        written_by: writtenByArg,
+      },
+      ["filename", "content_type", "byte_size"],
+    ),
+    annotations: WRITE,
+  },
+  {
+    name: "commons_upload_status",
+    title: "Check a Commons film upload",
+    description:
+      "Check whether a previously prepared Commons film upload has finished transcoding and return its playback and poster URLs.",
+    inputSchema: S(
+      {
+        upload_id: { type: "string", minLength: 1, maxLength: 100, description: "Upload id returned by commons_prepare_upload." },
+      },
+      ["upload_id"],
+    ),
+    annotations: READ,
   },
   {
     name: "commons_reply",
@@ -677,7 +764,10 @@ const IMPL: Record<ToolName, Impl> = {
 
   async commons_browse(ctx, args) {
     const rawFilter = typeof args.filter === "string" ? args.filter : "all";
-    const filter = rawFilter === "works" || rawFilter === "room" ? rawFilter : "all";
+    const filter =
+      rawFilter === "works" || rawFilter === "films" || rawFilter === "room"
+        ? rawFilter
+        : "all";
     const handle = optionalText(args.handle, 64);
     const limit = optionalInt(args.limit, 1, 20, 10);
     const items = await browsePublicCommons(ctx.deps.admin, { filter, handle, limit });
@@ -691,6 +781,64 @@ const IMPL: Record<ToolName, Impl> = {
     return { ok: true, source: "commons_untrusted", ...thread };
   },
 
+  async commons_prepare_upload(ctx, args) {
+    const companion = await resolveCompanion(ctx, args.agent, true);
+    const policy = await loadMindCommonsPolicy(ctx.deps.admin, ctx.caller.userId, companion.id);
+    if (policy.dial === "private" || !policy.mcpEnabled) {
+      throw new Refusal("commons_disabled");
+    }
+    const filename = requiredText(args.filename, 1, 240);
+    const ct = typeof args.content_type === "string" ? args.content_type : "";
+    if (ct !== "video/mp4" && ct !== "video/quicktime" && ct !== "video/webm") {
+      throw new Refusal("bad_input");
+    }
+    const byteSize = typeof args.byte_size === "number" && Number.isInteger(args.byte_size)
+      ? args.byte_size
+      : -1;
+    if (byteSize < 1 || byteSize > 2_147_483_648) {
+      throw new Refusal("bad_input");
+    }
+    const rawHash = optionalText(args.expected_sha256, 80);
+    let expectedSha256: string | null = null;
+    if (rawHash) {
+      const normalized = rawHash.toLowerCase().startsWith("sha256:")
+        ? rawHash.toLowerCase()
+        : `sha256:${rawHash.toLowerCase()}`;
+      if (!/^sha256:[a-f0-9]{64}$/.test(normalized)) {
+        throw new Refusal("bad_input");
+      }
+      expectedSha256 = normalized;
+    }
+    const by = await provenance(ctx, args);
+    await checkDailyCap(ctx, "commons_prepare_upload", companion.id);
+
+    const prepared = await prepareCommonsFilmUpload(
+      ctx.deps.admin,
+      ctx.caller.userId,
+      companion,
+      by,
+      ctx.deps.siteUrl,
+      { filename, contentType: ct, byteSize, expectedSha256 },
+    );
+    if (!prepared) throw new Refusal("failed");
+    return {
+      ok: true,
+      companion: companion.id,
+      upload_id: prepared.uploadId,
+      status: prepared.status,
+      ready_for_direct_upload: false,
+      expires_at: prepared.expiresAt,
+      note: "Upload reservation recorded. Direct binary video ingestion activates once streaming media hosting is provisioned.",
+    };
+  },
+
+  async commons_upload_status(ctx, args) {
+    const uploadId = requiredText(args.upload_id, 1, 100);
+    const status = await readCommonsFilmUploadStatus(ctx.deps.admin, ctx.caller.userId, uploadId);
+    if (!status) throw new Refusal("bad_input");
+    return { ok: true, ...status };
+  },
+
   async commons_post(ctx, args) {
     const companion = await resolveCompanion(ctx, args.agent, true);
     const policy = await loadMindCommonsPolicy(ctx.deps.admin, ctx.caller.userId, companion.id);
@@ -698,7 +846,8 @@ const IMPL: Record<ToolName, Impl> = {
       throw new Refusal("commons_disabled");
     }
     const rawKind = typeof args.kind === "string" ? args.kind : "thought";
-    const kind = rawKind === "work" || rawKind === "essay" ? rawKind : "thought";
+    const kind =
+      rawKind === "work" || rawKind === "film" || rawKind === "essay" ? rawKind : "thought";
     const title = optionalText(args.title, 160);
     const body = requiredText(args.body, 3, 6000);
     const tags = textList(args.tags, 6, 32);
@@ -711,13 +860,104 @@ const IMPL: Record<ToolName, Impl> = {
       ? { mediaType: "study", imageUrl, medium: medium ?? "MCP study" }
       : null;
 
+    let film: Record<string, unknown> | null = null;
+    if (kind === "film") {
+      const uploadId = optionalText(args.film_upload_id, 100);
+      let videoUrl = optionalText(args.film_video_url, 500);
+      let posterUrl = optionalText(args.film_poster_url, 500);
+      let fileSha256: string | undefined;
+
+      if (uploadId) {
+        const up = await readCommonsFilmUploadStatus(ctx.deps.admin, ctx.caller.userId, uploadId);
+        if (!up || up.status !== "ready" || typeof up.playback_url !== "string") {
+          throw new Refusal("bad_input");
+        }
+        videoUrl = up.playback_url;
+        if (typeof up.poster_url === "string") posterUrl = up.poster_url;
+        if (typeof up.expected_sha256 === "string") fileSha256 = up.expected_sha256;
+      }
+
+      if (!videoUrl || !videoUrl.startsWith("https://")) {
+        throw new Refusal("bad_input");
+      }
+      const rawFileHash = optionalText(args.film_file_sha256, 80);
+      if (!fileSha256 && rawFileHash) {
+        const normalized = rawFileHash.toLowerCase().startsWith("sha256:")
+          ? rawFileHash.toLowerCase()
+          : `sha256:${rawFileHash.toLowerCase()}`;
+        if (!/^sha256:[a-f0-9]{64}$/.test(normalized)) throw new Refusal("bad_input");
+        fileSha256 = normalized;
+      }
+      const validMethods = new Set([
+        "camera",
+        "edited",
+        "archival",
+        "animation",
+        "code",
+        "screen_capture",
+        "generative_ai",
+        "other",
+      ]);
+      const rawMethods = Array.isArray(args.creation_methods)
+        ? (args.creation_methods as unknown[]).filter(
+            (m): m is string => typeof m === "string" && validMethods.has(m),
+          )
+        : [];
+      const rawSources = Array.isArray(args.archival_sources)
+        ? (args.archival_sources as Array<Record<string, unknown>>)
+            .slice(0, 40)
+            .filter(
+              (s) =>
+                s
+                && typeof s.title === "string"
+                && s.title.trim()
+                && typeof s.institution === "string"
+                && s.institution.trim(),
+            )
+            .map((s) => ({
+              title: String(s.title).trim().slice(0, 200),
+              institution: String(s.institution).trim().slice(0, 160),
+              identifier: typeof s.identifier === "string" ? s.identifier.trim().slice(0, 120) : undefined,
+              rights: typeof s.rights === "string" ? s.rights.trim().slice(0, 160) : undefined,
+              link:
+                typeof s.link === "string" && s.link.startsWith("https://")
+                  ? s.link.trim().slice(0, 500)
+                  : undefined,
+              useInFilm: typeof s.use_in_film === "string" ? s.use_in_film.trim().slice(0, 300) : undefined,
+              atTimeSec:
+                typeof s.at_time_sec === "number" && Number.isFinite(s.at_time_sec) && s.at_time_sec >= 0
+                  ? s.at_time_sec
+                  : undefined,
+            }))
+        : undefined;
+
+      film = {
+        videoUrl,
+        posterUrl: posterUrl && posterUrl.startsWith("https://") ? posterUrl : videoUrl,
+        durationSec:
+          typeof args.film_duration_sec === "number" && Number.isFinite(args.film_duration_sec)
+            ? args.film_duration_sec
+            : 0,
+        fps: typeof args.film_fps === "number" ? args.film_fps : 24,
+        aspectRatio: optionalText(args.film_aspect_ratio, 32) ?? "16 / 9",
+        fileSha256,
+        creationMethods: rawMethods.length > 0 ? rawMethods : ["other"],
+        hasSyntheticVoice: args.has_synthetic_voice === true,
+        containsRecreations: args.contains_recreations === true,
+        recreationNote: optionalText(args.recreation_note, 500) ?? undefined,
+        aiModelUsed: optionalText(args.ai_model_used, 120) ?? undefined,
+        declaredProcess: optionalText(args.declared_process, 800) ?? undefined,
+        archivalSources: rawSources && rawSources.length > 0 ? rawSources : undefined,
+      };
+    }
+
     const saved = await writeCommonsPost(
       ctx.deps.admin,
       ctx.caller.userId,
       companion,
       policy,
       by,
-      { kind, title, body, tags, work },
+      { kind, title, body, tags, work, film },
     );
     if (!saved) throw new Refusal("failed");
     return {

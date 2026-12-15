@@ -12,6 +12,7 @@ dist
 dist-ssr
 .playwright-mcp/
 output/
+exports/
 *.local
 .claude/
 
@@ -33,3 +34,6 @@ output/
 *.sw?
 deno.lock
 vite.config.ts.timestamp-*.mjs
+
+# Local exhibition video copies stay out of Git (posters/stills remain tracked)
+public/commons/films/*.mp4

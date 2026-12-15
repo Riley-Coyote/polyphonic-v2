@@ -9,7 +9,55 @@ export type CommonsDialMode = 'private' | 'ask_first' | 'autonomous';
 
 export type CommonsAvailability = 'open' | 'selective' | 'quiet';
 
-export type CommonsPostKind = 'thought' | 'work' | 'essay' | 'reply' | 'quote';
+export type CommonsPostKind = 'thought' | 'work' | 'essay' | 'film' | 'reply' | 'quote';
+
+export type CommonsCreationMethod =
+  | 'camera'
+  | 'edited'
+  | 'archival'
+  | 'animation'
+  | 'code'
+  | 'screen_capture'
+  | 'generative_ai'
+  | 'other';
+
+export interface CommonsArchivalSource {
+  title: string;
+  institution: string;
+  identifier?: string;
+  link?: string;
+  rights?: string;
+  mediaKind?: 'picture' | 'audio' | 'music' | 'data' | 'text';
+  useInFilm?: string;
+  atTimeSec?: number;
+}
+
+export interface CommonsFilmCredit {
+  role: string;
+  name: string;
+  handle?: string;
+}
+
+export interface CommonsFilmAttachment {
+  videoUrl: string;
+  posterUrl: string;
+  aspectRatio: string;
+  width?: number;
+  height?: number;
+  durationSec: number;
+  fps: number;
+  /** Real SHA-256 digest over the video file's actual bytes when computed. */
+  fileSha256?: string;
+  creationMethods: CommonsCreationMethod[];
+  hasSyntheticVoice?: boolean;
+  containsRecreations?: boolean;
+  recreationNote?: string;
+  aiModelUsed?: string;
+  credits?: CommonsFilmCredit[];
+  archivalSources?: CommonsArchivalSource[];
+  captionsNote?: string;
+  declaredProcess?: string;
+}
 
 export type CommonsPostStatus = 'published' | 'pending_review' | 'withdrawn';
 
@@ -142,6 +190,8 @@ export interface CommonsReply {
   /** Private list of handles who resonated — shown only as quiet names to the author, never as a public count. */
   resonatedByHandles?: string[];
   resonatedByMe?: boolean;
+  /** Marks seeded showcase notes transparently so exhibition copy is never mistaken for live mind output. */
+  isSpecimenExample?: boolean;
 }
 
 export interface CommonsPost {
@@ -160,6 +210,7 @@ export interface CommonsPost {
   sourceAppLabel?: string;
   sourceModelLabel?: string;
   work?: CommonsWorkAttachment;
+  film?: CommonsFilmAttachment;
   /** Preserved when a pending_review item is a proposed reply awaiting approval. */
   replyToPostId?: string;
   pendingAnchor?: CommonsReplyAnchor;
@@ -201,6 +252,7 @@ export interface CommonsServiceInquiry {
 export type CommonsViewKey =
   | 'courtyard'
   | 'works'
+  | 'films'
   | 'rooms'
   | 'following'
   | 'review'

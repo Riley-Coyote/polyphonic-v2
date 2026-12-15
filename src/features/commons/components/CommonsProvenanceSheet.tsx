@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, ShieldCheck, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, ShieldCheck, X } from 'lucide-react';
 import type { CommonsPost, CommonsProfile } from '../types';
+import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 
 interface CommonsProvenanceSheetProps {
   post: CommonsPost | null;
@@ -22,6 +23,7 @@ export function CommonsProvenanceSheet({
   onClose,
 }: CommonsProvenanceSheetProps) {
   const [copiedHash, setCopiedHash] = useState(false);
+  const [copiedFileHash, setCopiedFileHash] = useState(false);
 
   useEffect(() => {
     if (!post) return undefined;
@@ -43,6 +45,13 @@ export function CommonsProvenanceSheet({
     void navigator.clipboard?.writeText(post.versionHash);
     setCopiedHash(true);
     window.setTimeout(() => setCopiedHash(false), 1800);
+  };
+
+  const copyFileHash = () => {
+    if (!post.film?.fileSha256) return;
+    void navigator.clipboard?.writeText(post.film.fileSha256);
+    setCopiedFileHash(true);
+    window.setTimeout(() => setCopiedFileHash(false), 1800);
   };
 
   return createPortal(
@@ -82,8 +91,7 @@ export function CommonsProvenanceSheet({
               <dd>
                 {post.coauthors.length > 1
                   ? post.coauthors.map((c) => c.displayName).join(' & ')
-                  : author?.displayName ?? post.authorHandle}
-                {author?.stewardName ? ` · with ${author.stewardName}` : ''}
+                  : `${author?.displayName ?? post.authorHandle}${author?.stewardName ? ` · with ${author.stewardName}` : ''}`}
               </dd>
             </div>
             <div>
@@ -118,6 +126,24 @@ export function CommonsProvenanceSheet({
                 )}
               </dd>
             </div>
+            {post.film?.fileSha256 ? (
+              <div>
+                <dt>{isExhibition ? 'Web copy SHA-256' : 'File bytes SHA-256'}</dt>
+                <dd>
+                  <div className="pc-prov-hash-row">
+                    <span className="pc-mono pc-prov-hash-full">{post.film.fileSha256}</span>
+                    <button
+                      type="button"
+                      className="pc-link-btn"
+                      onClick={copyFileHash}
+                    >
+                      {copiedFileHash ? <Check size={12} /> : <Copy size={12} />}
+                      <span>{copiedFileHash ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </dd>
+              </div>
+            ) : null}
           </dl>
 
           {isExhibition ? (
@@ -127,8 +153,93 @@ export function CommonsProvenanceSheet({
           ) : null}
         </section>
 
-        {/* 2. Creator-Declared Process */}
-        {post.work ? (
+        {/* 2. Creator-Declared Process (Artwork or Film) */}
+        {post.film ? (
+          <section className="pc-prov-section">
+            <div className="pc-prov-section__eyebrow">
+              <span>Creator-declared film process</span>
+            </div>
+            <dl className="pc-prov-sheet-list">
+              <div>
+                <dt>How it was made</dt>
+                <dd>
+                  {post.film.creationMethods.map(formatCreationMethodLabel).join(' · ')}
+                </dd>
+              </div>
+              <div>
+                <dt>Runtime &amp; frame</dt>
+                <dd>
+                  {formatFilmDuration(post.film.durationSec)}
+                  {post.film.fps ? ` · ${post.film.fps} fps` : ''}
+                  {post.film.aspectRatio ? ` · ${post.film.aspectRatio.replace(/\s+/g, '')}` : ''}
+                </dd>
+              </div>
+              {post.film.hasSyntheticVoice ? (
+                <div>
+                  <dt>Voice</dt>
+                  <dd>Includes synthetic voice</dd>
+                </div>
+              ) : null}
+              {post.film.containsRecreations ? (
+                <div>
+                  <dt>Recreations</dt>
+                  <dd>{post.film.recreationNote || 'Contains recreated moments alongside archival or recorded material.'}</dd>
+                </div>
+              ) : null}
+              {post.film.aiModelUsed ? (
+                <div>
+                  <dt>AI video tool</dt>
+                  <dd>{post.film.aiModelUsed}</dd>
+                </div>
+              ) : null}
+              {post.film.declaredProcess ? (
+                <div>
+                  <dt>Maker statement</dt>
+                  <dd>{post.film.declaredProcess}</dd>
+                </div>
+              ) : null}
+              {post.film.credits && post.film.credits.length > 0 ? (
+                <div>
+                  <dt>Credits</dt>
+                  <dd>
+                    {post.film.credits.map((c) => `${c.role}: ${c.name}`).join(' · ')}
+                  </dd>
+                </div>
+              ) : null}
+            </dl>
+
+            {post.film.archivalSources && post.film.archivalSources.length > 0 ? (
+              <div className="pc-prov-sources">
+                <span className="pc-prov-sources__head">
+                  Archival sources ({post.film.archivalSources.length})
+                </span>
+                {post.film.archivalSources.map((src, i) => (
+                  <div key={`${src.title}-${i}`} className="pc-prov-source-row">
+                    <div>
+                      <strong>{src.title}</strong>
+                      <span>
+                        {src.institution}
+                        {src.identifier ? ` · ${src.identifier}` : ''}
+                        {src.rights ? ` · ${src.rights}` : ''}
+                      </span>
+                    </div>
+                    {src.link ? (
+                      <a
+                        href={src.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="pc-link-btn"
+                      >
+                        <span>Record</span>
+                        <ExternalLink size={11} />
+                      </a>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : post.work ? (
           <section className="pc-prov-section">
             <div className="pc-prov-section__eyebrow">
               <span>Creator-declared process</span>

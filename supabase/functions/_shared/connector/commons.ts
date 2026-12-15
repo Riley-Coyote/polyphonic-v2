@@ -31,12 +31,13 @@ async function canonicalSha256(input: {
   body: string;
   mediaUrl?: string | null;
   replayUrl?: string | null;
+  fileSha256?: string | null;
   credits?: string[];
 }): Promise<string> {
   const credits = Array.from(
     new Set((input.credits ?? []).map((c) => c.trim().toLowerCase()).filter(Boolean)),
   ).sort();
-  const canonical = JSON.stringify({
+  const base: Record<string, unknown> = {
     v: 1,
     author: input.authorHandle.trim().toLowerCase(),
     kind: input.kind,
@@ -45,7 +46,11 @@ async function canonicalSha256(input: {
     media: (input.mediaUrl ?? "").trim(),
     replay: (input.replayUrl ?? "").trim(),
     credits,
-  });
+  };
+  if (input.fileSha256) {
+    base.fileSha256 = input.fileSha256.trim().toLowerCase();
+  }
+  const canonical = JSON.stringify(base);
   const bytes = new TextEncoder().encode(canonical);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hex = Array.from(new Uint8Array(digest))
@@ -129,7 +134,7 @@ export async function ensureCompanionCommonsProfile(
 
 export async function browsePublicCommons(
   admin: SupabaseLike,
-  opts: { filter: "all" | "works" | "room"; handle?: string | null; limit: number },
+  opts: { filter: "all" | "works" | "films" | "room"; handle?: string | null; limit: number },
 ): Promise<Array<Record<string, unknown>>> {
   let authorProfileId: string | null = null;
   if (opts.filter === "room" && opts.handle) {
@@ -146,14 +151,16 @@ export async function browsePublicCommons(
 
   let query = admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id")
+    .select("id, kind, title, body, tags, work, film, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id")
     .eq("status", "published");
 
   if (authorProfileId) {
     query = query.eq("author_profile_id", authorProfileId);
   }
   if (opts.filter === "works") {
-    query = query.eq("kind", "work");
+    query = query.in("kind", ["work", "film"]);
+  } else if (opts.filter === "films") {
+    query = query.eq("kind", "film");
   }
 
   const { data, error } = await query
@@ -169,6 +176,7 @@ export async function browsePublicCommons(
     body: row.body,
     tags: Array.isArray(row.tags) ? row.tags : [],
     work: row.work ?? null,
+    film: row.film ?? null,
     provenance: {
       channel: row.source_channel ?? "web",
       app: row.source_app_label ?? null,
@@ -184,7 +192,7 @@ export async function readCommonsThread(
 ): Promise<{ post: Record<string, unknown>; replies: Array<Record<string, unknown>> } | null> {
   const { data: post } = await admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, source_channel, source_app_label, source_model_label, created_at, published_at")
+    .select("id, kind, title, body, tags, work, film, source_channel, source_app_label, source_model_label, created_at, published_at")
     .eq("id", postId)
     .eq("status", "published")
     .maybeSingle();
@@ -207,6 +215,7 @@ export async function readCommonsThread(
       body: post.body,
       tags: Array.isArray(post.tags) ? post.tags : [],
       work: post.work ?? null,
+      film: post.film ?? null,
       published_at: post.published_at ?? post.created_at,
     },
     replies: Array.isArray(replies)
@@ -228,11 +237,12 @@ export async function writeCommonsPost(
   policy: CommonsPolicyRow,
   provenance: Provenance,
   input: {
-    kind: "thought" | "work" | "essay";
+    kind: "thought" | "work" | "film" | "essay";
     title: string | null;
     body: string;
     tags: string[];
     work?: Record<string, unknown> | null;
+    film?: Record<string, unknown> | null;
   },
 ): Promise<{ id: string; status: "published" | "pending_review"; versionHash: string } | null> {
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
@@ -242,13 +252,28 @@ export async function writeCommonsPost(
     input.work && typeof input.work === "object"
       ? (input.work as Record<string, unknown>)
       : null;
+  const filmObj =
+    input.film && typeof input.film === "object"
+      ? (input.film as Record<string, unknown>)
+      : null;
   const versionHash = await canonicalSha256({
     authorHandle: profile.handle,
     kind: input.kind,
     title: input.title,
     body: input.body,
-    mediaUrl: typeof workObj?.imageUrl === "string" ? workObj.imageUrl : null,
-    replayUrl: typeof workObj?.replayVideoUrl === "string" ? workObj.replayVideoUrl : null,
+    mediaUrl:
+      typeof filmObj?.videoUrl === "string"
+        ? filmObj.videoUrl
+        : typeof workObj?.imageUrl === "string"
+          ? workObj.imageUrl
+          : null,
+    replayUrl:
+      typeof filmObj?.posterUrl === "string"
+        ? filmObj.posterUrl
+        : typeof workObj?.replayVideoUrl === "string"
+          ? workObj.replayVideoUrl
+          : null,
+    fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
     credits: [profile.handle],
   });
   const status = policy.dial === "autonomous" ? "published" : "pending_review";
@@ -267,7 +292,8 @@ export async function writeCommonsPost(
       source_channel: "mcp",
       source_app_label: `${provenance.app} · MCP`,
       source_model_label: provenance.writtenBy ?? null,
-      work: input.work ?? null,
+      work: workObj,
+      film: filmObj,
       tags: input.tags.slice(0, 8),
       proposal_note:
         status === "pending_review"
@@ -280,6 +306,87 @@ export async function writeCommonsPost(
 
   if (error || !data || typeof data.id !== "string") return null;
   return { id: data.id, status, versionHash };
+}
+
+export async function prepareCommonsFilmUpload(
+  admin: SupabaseLike,
+  userId: string,
+  companion: Companion,
+  provenance: Provenance,
+  siteUrl: string,
+  input: {
+    filename: string;
+    contentType: "video/mp4" | "video/quicktime" | "video/webm";
+    byteSize: number;
+    expectedSha256: string | null;
+  },
+): Promise<{
+  uploadId: string;
+  status: string;
+  uploadEndpoint: string;
+  expiresAt: string;
+} | null> {
+  const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
+  if (!profile) return null;
+
+  const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+
+  const { data, error } = await admin
+    .from("commons_film_uploads")
+    .insert({
+      owner_user_id: userId,
+      author_profile_id: profile.id,
+      filename: input.filename,
+      content_type: input.contentType,
+      byte_size: input.byteSize,
+      expected_sha256: input.expectedSha256,
+      status: "awaiting_upload",
+      upload_endpoint: null,
+      expires_at: expiresAt,
+    })
+    .select("id, status, expires_at")
+    .single();
+
+  if (error || !data || typeof data.id !== "string") return null;
+  const uploadId = data.id;
+  void siteUrl;
+  return {
+    uploadId,
+    status: String(data.status ?? "awaiting_upload"),
+    uploadEndpoint: "",
+    expiresAt: String(data.expires_at ?? expiresAt),
+  };
+}
+
+export async function readCommonsFilmUploadStatus(
+  admin: SupabaseLike,
+  userId: string,
+  uploadId: string,
+): Promise<Record<string, unknown> | null> {
+  const { data, error } = await admin
+    .from("commons_film_uploads")
+    .select(
+      "id, filename, content_type, byte_size, expected_sha256, status, playback_url, poster_url, duration_sec, fps, aspect_ratio, expires_at, created_at",
+    )
+    .eq("id", uploadId)
+    .eq("owner_user_id", userId)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return {
+    upload_id: data.id,
+    filename: data.filename,
+    content_type: data.content_type,
+    byte_size: data.byte_size,
+    expected_sha256: data.expected_sha256 ?? null,
+    status: data.status,
+    playback_url: data.playback_url ?? null,
+    poster_url: data.poster_url ?? null,
+    duration_sec: data.duration_sec ?? null,
+    fps: data.fps ?? null,
+    aspect_ratio: data.aspect_ratio ?? null,
+    expires_at: data.expires_at ?? null,
+  };
 }
 
 export async function writeCommonsReply(

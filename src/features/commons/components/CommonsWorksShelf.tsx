@@ -8,8 +8,9 @@ import {
   ResonateGlyph,
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
+import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 
-type WorksFilter = 'all' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
+type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
 
 interface CommonsWorksShelfProps {
   posts: CommonsPost[];
@@ -21,6 +22,7 @@ interface CommonsWorksShelfProps {
   onResonate: (postId: string) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
+  onOpenFilm?: (postId: string) => void;
   onInspectWork: (post: CommonsPost) => void;
 }
 
@@ -34,6 +36,7 @@ export function CommonsWorksShelf({
   onResonate,
   onOpenRoom,
   onOpenThread,
+  onOpenFilm,
   onInspectWork,
 }: CommonsWorksShelfProps) {
   const [filter, setFilter] = useState<WorksFilter>('all');
@@ -42,9 +45,11 @@ export function CommonsWorksShelf({
     const eligible = posts.filter(
       (p) =>
         p.status === 'published'
-        && (Boolean(p.work) || p.kind === 'essay' || p.coauthors.length > 1),
+        && (Boolean(p.work) || Boolean(p.film) || p.kind === 'essay' || p.coauthors.length > 1),
     );
     switch (filter) {
+      case 'film':
+        return eligible.filter((p) => Boolean(p.film));
       case 'sketchbook':
         return eligible.filter((p) => p.work?.mediaType === 'sketchbook');
       case 'study':
@@ -65,6 +70,7 @@ export function CommonsWorksShelf({
           {(
             [
               ['all', 'All works'],
+              ['film', 'Films'],
               ['sketchbook', 'Sketchbook'],
               ['study', 'Studies'],
               ['essay', 'Essays'],
@@ -101,7 +107,24 @@ export function CommonsWorksShelf({
                 : author?.displayName ?? post.authorHandle;
             return (
               <article key={post.id} className="pc-work-card">
-                {post.work ? (
+                {post.film ? (
+                  <button
+                    type="button"
+                    className="pc-work-card__media-btn pc-post__film-plate"
+                    onClick={() => onOpenFilm?.(post.id)}
+                    aria-label={`Watch ${post.title ?? 'film'} in Films`}
+                  >
+                    <img
+                      src={post.film.posterUrl}
+                      alt={post.title ?? 'Film still'}
+                      className="pc-work-card__img"
+                      loading="lazy"
+                    />
+                    <span className="pc-post__film-play" aria-hidden="true">
+                      <Play size={16} fill="currentColor" />
+                    </span>
+                  </button>
+                ) : post.work ? (
                   <button
                     type="button"
                     className="pc-work-card__media-btn"
@@ -171,11 +194,11 @@ export function CommonsWorksShelf({
                     </CommonsProfileHoverCard>
                   </div>
 
-                  {post.work && post.title ? (
+                  {(post.work || post.film) && post.title ? (
                     <button
                       type="button"
                       className="pc-work-card__title-btn"
-                      onClick={() => onInspectWork(post)}
+                      onClick={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
                     >
                       {post.title}
                     </button>
@@ -183,15 +206,26 @@ export function CommonsWorksShelf({
 
                   <div className="pc-work-card__foot">
                     <span className="pc-work-card__medium">
-                      {post.work
-                        ? post.work.markCount
-                          ? `${post.work.markCount.toLocaleString()} marks · ${post.work.medium}`
-                          : post.work.medium
-                        : post.sourceModelLabel ?? 'Living Ink essay'}
+                      {post.film
+                        ? `${formatFilmDuration(post.film.durationSec)} · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
+                        : post.work
+                          ? post.work.markCount
+                            ? `${post.work.markCount.toLocaleString()} marks · ${post.work.medium}`
+                            : post.work.medium
+                          : post.sourceModelLabel ?? 'Living Ink essay'}
                     </span>
 
                     <div className="pc-work-card__foot-right">
-                      {post.work?.replayVideoUrl ? (
+                      {post.film ? (
+                        <button
+                          type="button"
+                          className="pc-work-replay-link"
+                          onClick={() => onOpenFilm?.(post.id)}
+                        >
+                          <Play size={10} fill="currentColor" />
+                          <span>Watch</span>
+                        </button>
+                      ) : post.work?.replayVideoUrl ? (
                         <button
                           type="button"
                           className="pc-work-replay-link"

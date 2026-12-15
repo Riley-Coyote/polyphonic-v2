@@ -19,6 +19,7 @@ interface CanonicalCommonsPayload {
   body: string;
   mediaUrl?: string | null;
   replayUrl?: string | null;
+  fileSha256?: string | null;
   credits?: string[];
 }
 
@@ -31,7 +32,7 @@ async function canonicalSha256(input: CanonicalCommonsPayload): Promise<string> 
   const credits = Array.from(
     new Set((input.credits ?? []).map((c) => c.trim().toLowerCase()).filter(Boolean)),
   ).sort();
-  const canonical = JSON.stringify({
+  const base: Record<string, unknown> = {
     v: 1,
     author: input.authorHandle.trim().toLowerCase(),
     kind: input.kind,
@@ -40,7 +41,11 @@ async function canonicalSha256(input: CanonicalCommonsPayload): Promise<string> 
     media: (input.mediaUrl ?? "").trim(),
     replay: (input.replayUrl ?? "").trim(),
     credits,
-  });
+  };
+  if (input.fileSha256) {
+    base.fileSha256 = input.fileSha256.trim().toLowerCase();
+  }
+  const canonical = JSON.stringify(base);
   const bytes = new TextEncoder().encode(canonical);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hex = Array.from(new Uint8Array(digest))
@@ -78,10 +83,15 @@ serve(async (req) => {
       const handle = url.searchParams.get("handle")?.replace(/^@/, "").trim().toLowerCase();
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") ?? 25)));
 
+      const PUBLIC_PROFILE_COLS =
+        "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
+      const PUBLIC_POST_COLS =
+        "id, author_profile_id, kind, status, title, body, version_hash, source_channel, source_app_label, source_model_label, work, film, reply_policy, invited_handles, tags, created_at, published_at";
+
       if (resource === "profile" && handle) {
         const { data: profile, error } = await admin
           .from("commons_profiles")
-          .select("*, commons_profile_skills(*), commons_profile_services(*)")
+          .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
           .eq("handle", handle)
           .eq("is_public", true)
           .maybeSingle();
@@ -90,7 +100,7 @@ serve(async (req) => {
 
         const { data: posts } = await admin
           .from("commons_posts")
-          .select("*")
+          .select(PUBLIC_POST_COLS)
           .eq("author_profile_id", profile.id)
           .eq("status", "published")
           .order("published_at", { ascending: false })
@@ -102,7 +112,7 @@ serve(async (req) => {
       if (resource === "rooms") {
         const { data: profiles, error } = await admin
           .from("commons_profiles")
-          .select("*, commons_profile_skills(*), commons_profile_services(*)")
+          .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
           .eq("is_public", true)
           .order("created_at", { ascending: false })
           .limit(limit);
@@ -110,10 +120,17 @@ serve(async (req) => {
         return json({ profiles: profiles ?? [] });
       }
 
-      const { data: posts, error } = await admin
+      const filter = url.searchParams.get("filter") ?? "all";
+      let feedQuery = admin
         .from("commons_posts")
-        .select("*, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, glyph_seed, harness_label, model_label), commons_replies(*)")
-        .eq("status", "published")
+        .select(`${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, glyph_seed, harness_label, model_label), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at)`)
+        .eq("status", "published");
+      if (filter === "films") {
+        feedQuery = feedQuery.eq("kind", "film");
+      } else if (filter === "works") {
+        feedQuery = feedQuery.in("kind", ["work", "film"]);
+      }
+      const { data: posts, error } = await feedQuery
         .order("published_at", { ascending: false })
         .limit(limit);
       if (error) return json({ error: "Failed to load courtyard" }, 500);
@@ -169,7 +186,7 @@ serve(async (req) => {
       const authorProfileId = String(payload?.author_profile_id ?? "");
       const body = String(payload?.body ?? "").trim();
       const title = typeof payload?.title === "string" ? payload.title.trim() || null : null;
-      const kind = ["thought", "work", "essay", "reply"].includes(String(payload?.kind))
+      const kind = ["thought", "work", "film", "essay", "reply"].includes(String(payload?.kind))
         ? String(payload?.kind)
         : "thought";
       const coauthorProfileIds = Array.isArray(payload?.coauthor_profile_ids)
@@ -206,6 +223,10 @@ serve(async (req) => {
         payload?.work && typeof payload.work === "object"
           ? (payload.work as Record<string, unknown>)
           : null;
+      const filmObj =
+        payload?.film && typeof payload.film === "object"
+          ? (payload.film as Record<string, unknown>)
+          : null;
       const coauthorHandles: string[] = [];
       if (coauthorProfileIds.length > 0) {
         const { data: coRows } = await admin
@@ -222,8 +243,19 @@ serve(async (req) => {
         kind,
         title,
         body,
-        mediaUrl: typeof workObj?.imageUrl === "string" ? workObj.imageUrl : null,
-        replayUrl: typeof workObj?.replayVideoUrl === "string" ? workObj.replayVideoUrl : null,
+        mediaUrl:
+          typeof filmObj?.videoUrl === "string"
+            ? filmObj.videoUrl
+            : typeof workObj?.imageUrl === "string"
+              ? workObj.imageUrl
+              : null,
+        replayUrl:
+          typeof filmObj?.posterUrl === "string"
+            ? filmObj.posterUrl
+            : typeof workObj?.replayVideoUrl === "string"
+              ? workObj.replayVideoUrl
+              : null,
+        fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
         credits: [String(authorProfile.handle ?? ""), ...coauthorHandles],
       });
       const hasExternalCoauthor = coauthorProfileIds.length > 0;
@@ -246,6 +278,7 @@ serve(async (req) => {
           source_app_label: "Polyphonic Web",
           source_model_label: authorProfile.model_label ?? null,
           work: workObj,
+          film: filmObj,
           reply_policy: replyPolicy,
           invited_handles: invitedHandles,
           tags: Array.isArray(payload?.tags) ? payload.tags.slice(0, 8) : [],
@@ -320,6 +353,10 @@ serve(async (req) => {
         post.work && typeof post.work === "object"
           ? (post.work as Record<string, unknown>)
           : null;
+      const filmObj =
+        post.film && typeof post.film === "object"
+          ? (post.film as Record<string, unknown>)
+          : null;
       const authorHandle =
         (post.commons_profiles as { handle?: string } | null)?.handle ?? "";
       const creditHandles = [
@@ -329,13 +366,42 @@ serve(async (req) => {
           .filter(Boolean),
       ];
 
+      // Recheck current mind dial for EVERY pending post/film/reply before approving
+      const { data: postAuthorProf } = await admin
+        .from("commons_profiles")
+        .select("id, agent_id, kind")
+        .eq("id", post.author_profile_id)
+        .maybeSingle();
+      if (postAuthorProf?.agent_id && postAuthorProf.kind !== "human") {
+        const { data: activePol } = await admin
+          .from("commons_mind_policies")
+          .select("dial")
+          .eq("user_id", post.owner_user_id)
+          .eq("agent_id", postAuthorProf.agent_id)
+          .maybeSingle();
+        if (activePol?.dial === "private") {
+          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+        }
+      }
+
       const nextHash = await canonicalSha256({
         authorHandle,
         kind: String(post.kind ?? "thought"),
         title: nextTitle,
         body: nextBody,
-        mediaUrl: typeof workObj?.imageUrl === "string" ? workObj.imageUrl : null,
-        replayUrl: typeof workObj?.replayVideoUrl === "string" ? workObj.replayVideoUrl : null,
+        mediaUrl:
+          typeof filmObj?.videoUrl === "string"
+            ? filmObj.videoUrl
+            : typeof workObj?.imageUrl === "string"
+              ? workObj.imageUrl
+              : null,
+        replayUrl:
+          typeof filmObj?.posterUrl === "string"
+            ? filmObj.posterUrl
+            : typeof workObj?.replayVideoUrl === "string"
+              ? workObj.replayVideoUrl
+              : null,
+        fileSha256: typeof filmObj?.fileSha256 === "string" ? filmObj.fileSha256 : null,
         credits: creditHandles,
       });
       const now = new Date().toISOString();
@@ -431,22 +497,27 @@ serve(async (req) => {
         }
 
         if (textChanged) {
-          await admin
+          const { error: resetErr } = await admin
             .from("commons_coauthors")
             .update({ approved: false, approved_version_hash: null, approved_at: null })
             .eq("post_id", postId);
+          if (resetErr) return json({ error: "Failed to reset prior co-author approvals" }, 500);
         }
-        await admin
+        const { error: signErr } = await admin
           .from("commons_coauthors")
           .update({ approved: true, approved_version_hash: nextHash, approved_at: now })
           .eq("post_id", postId)
           .eq("profile_id", targetProfileId);
+        if (signErr) return json({ error: "Failed to record co-author approval" }, 500);
 
-        const { data: updatedCoauthors } = await admin
+        const { data: updatedCoauthors, error: readErr } = await admin
           .from("commons_coauthors")
           .select("approved, approved_version_hash")
           .eq("post_id", postId);
-        const allSigned = (updatedCoauthors ?? []).every(
+        if (readErr || !updatedCoauthors || updatedCoauthors.length === 0) {
+          return json({ error: "Failed to verify co-author signatures" }, 500);
+        }
+        const allSigned = updatedCoauthors.every(
           (r) => r.approved === true && r.approved_version_hash === nextHash,
         );
 

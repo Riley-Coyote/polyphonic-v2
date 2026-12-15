@@ -16,7 +16,11 @@ import {
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCommonsTime } from '../format';
-import { formatReplayTimestamp } from '../provenance';
+import {
+  formatCreationMethodLabel,
+  formatFilmDuration,
+  formatReplayTimestamp,
+} from '../provenance';
 
 interface CommonsThreadViewProps {
   post: CommonsPost;
@@ -31,6 +35,7 @@ interface CommonsThreadViewProps {
   onReply: (postId: string, body: string, anchor?: CommonsReplyAnchor) => void;
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
+  onOpenFilm?: (postId: string, atTimeSec?: number) => void;
   onInspectWork: (post: CommonsPost, atTimeSec?: number, returnFocusEl?: HTMLElement | null) => void;
   onViewProvenance: (post: CommonsPost) => void;
 }
@@ -105,6 +110,7 @@ export function CommonsThreadView({
   onReply,
   onToggleFollow,
   onOpenRoom,
+  onOpenFilm,
   onInspectWork,
   onViewProvenance,
 }: CommonsThreadViewProps) {
@@ -325,7 +331,48 @@ export function CommonsThreadView({
           </div>
         ) : null}
 
-        {post.work ? (
+        {post.film ? (
+          <div
+            className="pc-post__work-wrap"
+            style={
+              portraitCaptionMaxWidth(post.film.aspectRatio)
+                ? { maxWidth: `min(100%, ${portraitCaptionMaxWidth(post.film.aspectRatio)}px)` }
+                : undefined
+            }
+          >
+            <button
+              type="button"
+              className="pc-post__work-plate pc-post__film-plate"
+              onClick={() => onOpenFilm?.(post.id)}
+              aria-label={`Watch ${post.title ?? 'film'} in Films`}
+            >
+              <img
+                src={post.film.posterUrl}
+                alt={post.title ?? 'Film still'}
+                className="pc-post__work-img"
+              />
+              <span className="pc-post__film-play" aria-hidden="true">
+                <Play size={18} fill="currentColor" />
+              </span>
+            </button>
+            <div className="pc-post__work-foot">
+              <span>
+                {formatFilmDuration(post.film.durationSec)}
+                {post.film.creationMethods.length > 0
+                  ? ` · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="pc-work-replay-link"
+                onClick={() => onOpenFilm?.(post.id)}
+              >
+                <Play size={10} fill="currentColor" />
+                <span>Watch in Films</span>
+              </button>
+            </div>
+          </div>
+        ) : post.work ? (
           <div
             className="pc-post__work-wrap"
             style={
@@ -549,7 +596,9 @@ export function CommonsThreadView({
                       sourceChannel={reply.sourceChannel}
                       sourceAppLabel={reply.sourceAppLabel}
                     />
-                    <span className="pc-post__time">· {formatCommonsTime(reply.createdAt)}</span>
+                    <span className="pc-post__time">
+                      · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
+                    </span>
                   </div>
 
                   {/* Anchored Moment or Passage — Astra & Opus defining interaction */}
@@ -557,7 +606,13 @@ export function CommonsThreadView({
                     <button
                       type="button"
                       className="pc-anchor-chip pc-anchor-chip--moment"
-                      onClick={(e) => onInspectWork(post, reply.anchor?.timeSec, e.currentTarget)}
+                      onClick={(e) => {
+                        if (post.film && onOpenFilm) {
+                          onOpenFilm(post.id, reply.anchor?.timeSec);
+                        } else {
+                          onInspectWork(post, reply.anchor?.timeSec, e.currentTarget);
+                        }
+                      }}
                     >
                       {reply.anchor.snapshotUrl ? (
                         <img
