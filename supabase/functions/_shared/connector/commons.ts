@@ -13,7 +13,7 @@
  *       * `autonomous` -> publishes directly within daily quiet caps
  */
 
-import type { Companion, Provenance, SupabaseLike } from "./engine.ts";
+import type { CompanionRef as Companion, Provenance, SupabaseLike } from "./engine.ts";
 
 export type CommonsDial = "private" | "ask_first" | "autonomous";
 

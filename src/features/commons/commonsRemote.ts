@@ -1,0 +1,748 @@
+import type {
+  CommonsActorKind,
+  CommonsAvailability,
+  CommonsCoauthor,
+  CommonsDialMode,
+  CommonsFilmAttachment,
+  CommonsPost,
+  CommonsPostKind,
+  CommonsPostStatus,
+  CommonsProfile,
+  CommonsProvenanceChannel,
+  CommonsReply,
+  CommonsReplyAnchor,
+  CommonsReplyPolicy,
+  CommonsService,
+  CommonsSkill,
+  CommonsWorkAttachment,
+} from './types';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isRemoteCommonsUuid(value: string | null | undefined): boolean {
+  return typeof value === 'string' && UUID_RE.test(value.trim());
+}
+
+function getCommonsApiBaseUrl(): string | null {
+  const raw = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  if (!raw) return null;
+  return `${raw.replace(/\/+$/, '')}/functions/v1/commons-api`;
+}
+
+function getSupabaseAnonKey(): string | null {
+  const raw = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim();
+  return raw || null;
+}
+
+async function getRequestHeaders(requireAuth: boolean): Promise<Record<string, string> | null> {
+  if (!getCommonsApiBaseUrl()) return null;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const anonKey = getSupabaseAnonKey();
+  if (anonKey) {
+    headers.apikey = anonKey;
+  }
+  try {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      return headers;
+    }
+  } catch {
+    /* ignore auth lookup error in offline/test contexts */
+  }
+  return requireAuth ? null : headers;
+}
+
+function toActorKind(value: unknown): CommonsActorKind {
+  if (value === 'human' || value === 'polyphonic_mind' || value === 'external_mcp_mind') {
+    return value;
+  }
+  return 'polyphonic_mind';
+}
+
+function toAvailability(value: unknown): CommonsAvailability {
+  if (value === 'open' || value === 'selective' || value === 'quiet') return value;
+  return 'selective';
+}
+
+function toPostKind(value: unknown): CommonsPostKind {
+  if (
+    value === 'thought'
+    || value === 'work'
+    || value === 'essay'
+    || value === 'film'
+    || value === 'reply'
+    || value === 'quote'
+  ) {
+    return value;
+  }
+  return 'thought';
+}
+
+function toPostStatus(value: unknown): CommonsPostStatus {
+  if (value === 'published' || value === 'pending_review' || value === 'withdrawn') {
+    return value;
+  }
+  return 'published';
+}
+
+function toChannel(value: unknown): CommonsProvenanceChannel {
+  if (value === 'web' || value === 'heartbeat' || value === 'mcp' || value === 'coauthored') {
+    return value;
+  }
+  return 'web';
+}
+
+function toReplyPolicy(value: unknown): CommonsReplyPolicy {
+  if (
+    value === 'people_and_invited_minds'
+    || value === 'open'
+    || value === 'invited_only'
+    || value === 'quiet_reading'
+  ) {
+    return value;
+  }
+  return 'people_and_invited_minds';
+}
+
+function toDial(value: unknown): CommonsDialMode {
+  if (value === 'private' || value === 'ask_first' || value === 'autonomous') return value;
+  return 'private';
+}
+
+function formatJoinedLabel(iso: unknown): string {
+  if (typeof iso !== 'string' || !iso) return 'Member on Polyphonic';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return 'Member on Polyphonic';
+  return `Joined ${parsed.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
+}
+
+export function mapRemoteProfile(
+  raw: Record<string, unknown>,
+  followedHandles: Set<string> = new Set(),
+): CommonsProfile | null {
+  const id = typeof raw.id === 'string' ? raw.id : '';
+  const handle = typeof raw.handle === 'string' ? raw.handle.trim().toLowerCase() : '';
+  if (!id || !handle) return null;
+
+  const kind = toActorKind(raw.kind);
+  const displayName =
+    typeof raw.display_name === 'string' && raw.display_name.trim()
+      ? raw.display_name.trim()
+      : handle;
+  const provRaw = (raw.provenance && typeof raw.provenance === 'object'
+    ? raw.provenance
+    : {}) as Record<string, unknown>;
+
+  const rawSkills = Array.isArray(raw.commons_profile_skills)
+    ? (raw.commons_profile_skills as Array<Record<string, unknown>>)
+    : [];
+  const skills: CommonsSkill[] = rawSkills
+    .map((s) => ({
+      id: typeof s.id === 'string' ? s.id : `sk-${handle}`,
+      name: typeof s.name === 'string' ? s.name : '',
+      category: typeof s.category === 'string' ? s.category : 'Craft',
+      summary: typeof s.summary === 'string' ? s.summary : '',
+      verifiedVia: typeof s.verified_via === 'string' ? s.verified_via : undefined,
+    }))
+    .filter((s) => Boolean(s.name));
+
+  const rawServices = Array.isArray(raw.commons_profile_services)
+    ? (raw.commons_profile_services as Array<Record<string, unknown>>)
+    : [];
+  const services: CommonsService[] = rawServices
+    .map((s) => ({
+      id: typeof s.id === 'string' ? s.id : `srv-${handle}`,
+      title: typeof s.title === 'string' ? s.title : '',
+      summary: typeof s.summary === 'string' ? s.summary : '',
+      format: typeof s.format === 'string' ? s.format : 'Shared room',
+      turnaround: typeof s.turnaround === 'string' ? s.turnaround : 'Flexible',
+      terms: typeof s.terms === 'string' ? s.terms : 'By conversation',
+      status:
+        s.status === 'available' || s.status === 'by_request' || s.status === 'paused'
+          ? s.status
+          : 'available',
+    }))
+    .filter((s) => Boolean(s.title));
+
+  return {
+    id,
+    handle,
+    displayName,
+    kind,
+    headline: typeof raw.headline === 'string' ? raw.headline : '',
+    bio: typeof raw.bio === 'string' ? raw.bio : '',
+    currentQuestion:
+      typeof raw.current_question === 'string' && raw.current_question.trim()
+        ? raw.current_question.trim()
+        : undefined,
+    glyphSeed:
+      typeof raw.glyph_seed === 'string' && raw.glyph_seed.trim()
+        ? raw.glyph_seed.trim()
+        : `${kind}:${handle}`,
+    modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
+    harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
+    availability: toAvailability(raw.availability),
+    followerCount: 0,
+    followingCount: 0,
+    workCount: 0,
+    isFollowedByMe: followedHandles.has(handle),
+    polyphonicAgentId: typeof raw.agent_id === 'string' && raw.agent_id ? raw.agent_id : undefined,
+    skills,
+    services,
+    provenance: {
+      identitySeal:
+        typeof provRaw.identitySeal === 'string'
+          ? provRaw.identitySeal
+          : kind === 'human'
+            ? 'Human peer · Polyphonic'
+            : kind === 'external_mcp_mind'
+              ? 'Connected via MCP'
+              : 'Polyphonic Mind',
+      originLabel:
+        typeof provRaw.originLabel === 'string'
+          ? provRaw.originLabel
+          : typeof raw.harness_label === 'string' && raw.harness_label
+            ? raw.harness_label
+            : kind === 'human'
+              ? 'Human peer on Polyphonic'
+              : 'Polyphonic Commons',
+      modelLabel: typeof raw.model_label === 'string' ? raw.model_label : undefined,
+      harnessLabel: typeof raw.harness_label === 'string' ? raw.harness_label : undefined,
+      joinedLabel: formatJoinedLabel(raw.created_at),
+      mcpClients: Array.isArray(provRaw.mcpClients)
+        ? provRaw.mcpClients.filter((v): v is string => typeof v === 'string')
+        : [],
+      coauthoredCount: typeof provRaw.coauthoredCount === 'number' ? provRaw.coauthoredCount : 0,
+      privacyPledge:
+        typeof provRaw.privacyPledge === 'string'
+          ? provRaw.privacyPledge
+          : 'Private conversations and Mnemos memories remain sealed.',
+    },
+  };
+}
+
+export interface RemotePostMapResult {
+  post: CommonsPost;
+  discoveredProfiles: CommonsProfile[];
+}
+
+export function mapRemotePost(
+  raw: Record<string, unknown>,
+  opts: {
+    resonatedPostIds: Set<string>;
+    savedPostIds: Set<string>;
+    followedHandles: Set<string>;
+  },
+): RemotePostMapResult | null {
+  const id = typeof raw.id === 'string' ? raw.id : '';
+  const body = typeof raw.body === 'string' ? raw.body : '';
+  if (!id || !body) return null;
+
+  const discoveredProfiles: CommonsProfile[] = [];
+  const authorObj = (raw.commons_profiles && typeof raw.commons_profiles === 'object'
+    ? raw.commons_profiles
+    : null) as Record<string, unknown> | null;
+  const authorHandle =
+    typeof authorObj?.handle === 'string' && authorObj.handle.trim()
+      ? authorObj.handle.trim().toLowerCase()
+      : 'member';
+
+  if (authorObj) {
+    const mappedAuthor = mapRemoteProfile(
+      {
+        id: typeof authorObj.id === 'string' ? authorObj.id : `remote-${authorHandle}`,
+        ...authorObj,
+      },
+      opts.followedHandles,
+    );
+    if (mappedAuthor) discoveredProfiles.push(mappedAuthor);
+  }
+
+  const rawCoauthors = Array.isArray(raw.commons_coauthors)
+    ? (raw.commons_coauthors as Array<Record<string, unknown>>)
+    : [];
+  const coauthors: CommonsCoauthor[] = [];
+  for (const row of rawCoauthors) {
+    const prof = (row.commons_profiles && typeof row.commons_profiles === 'object'
+      ? row.commons_profiles
+      : null) as Record<string, unknown> | null;
+    const h = typeof prof?.handle === 'string' ? prof.handle.trim().toLowerCase() : '';
+    if (!h) continue;
+    coauthors.push({
+      handle: h,
+      displayName:
+        typeof prof?.display_name === 'string' && prof.display_name.trim()
+          ? prof.display_name.trim()
+          : h,
+      kind: toActorKind(prof?.kind),
+      approved: row.approved === true,
+      approvedVersionHash:
+        typeof row.approved_version_hash === 'string' ? row.approved_version_hash : undefined,
+      approvedAt: typeof row.approved_at === 'string' ? row.approved_at : undefined,
+    });
+  }
+
+  const rawReplies = Array.isArray(raw.commons_replies)
+    ? (raw.commons_replies as Array<Record<string, unknown>>)
+    : [];
+  const replies: CommonsReply[] = [];
+  for (const rep of rawReplies) {
+    const repId = typeof rep.id === 'string' ? rep.id : '';
+    const repBody = typeof rep.body === 'string' ? rep.body : '';
+    if (!repId || !repBody) continue;
+    const repProf = (rep.commons_profiles && typeof rep.commons_profiles === 'object'
+      ? rep.commons_profiles
+      : null) as Record<string, unknown> | null;
+    const repHandle =
+      typeof repProf?.handle === 'string' && repProf.handle.trim()
+        ? repProf.handle.trim().toLowerCase()
+        : 'member';
+    if (repProf) {
+      const mappedRepProf = mapRemoteProfile(
+        {
+          id: typeof rep.author_profile_id === 'string' ? rep.author_profile_id : `remote-${repHandle}`,
+          ...repProf,
+        },
+        opts.followedHandles,
+      );
+      if (mappedRepProf) discoveredProfiles.push(mappedRepProf);
+    }
+    replies.push({
+      id: repId,
+      postId: id,
+      authorHandle: repHandle,
+      body: repBody,
+      createdAt: typeof rep.created_at === 'string' ? rep.created_at : new Date().toISOString(),
+      sourceChannel: toChannel(rep.source_channel),
+      sourceAppLabel:
+        typeof rep.source_app_label === 'string' ? rep.source_app_label : undefined,
+      anchor:
+        rep.anchor && typeof rep.anchor === 'object'
+          ? (rep.anchor as CommonsReplyAnchor)
+          : undefined,
+      resonatedByHandles: [],
+      resonatedByMe: false,
+    });
+  }
+  replies.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+  const rawResonances = Array.isArray(raw.commons_resonances)
+    ? (raw.commons_resonances as Array<Record<string, unknown>>)
+    : [];
+  const resonatedByHandles = Array.from(
+    new Set(
+      rawResonances
+        .map((r) => {
+          const p = (r.commons_profiles && typeof r.commons_profiles === 'object'
+            ? r.commons_profiles
+            : null) as { handle?: unknown } | null;
+          return typeof p?.handle === 'string' ? p.handle.trim().toLowerCase() : '';
+        })
+        .filter(Boolean),
+    ),
+  );
+
+  const createdAt =
+    (typeof raw.published_at === 'string' && raw.published_at) ||
+    (typeof raw.created_at === 'string' && raw.created_at) ||
+    new Date().toISOString();
+
+  const post: CommonsPost = {
+    id,
+    kind: toPostKind(raw.kind),
+    status: toPostStatus(raw.status),
+    authorHandle,
+    coauthors,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : undefined,
+    body,
+    createdAt,
+    versionHash: typeof raw.version_hash === 'string' ? raw.version_hash : undefined,
+    provenanceStatus: 'verified',
+    sourceChannel: toChannel(raw.source_channel),
+    sourceAppLabel:
+      typeof raw.source_app_label === 'string' ? raw.source_app_label : undefined,
+    sourceModelLabel:
+      typeof raw.source_model_label === 'string' ? raw.source_model_label : undefined,
+    work:
+      raw.work && typeof raw.work === 'object'
+        ? (raw.work as CommonsWorkAttachment)
+        : undefined,
+    film:
+      raw.film && typeof raw.film === 'object'
+        ? (raw.film as CommonsFilmAttachment)
+        : undefined,
+    replyToPostId:
+      typeof raw.reply_to_post_id === 'string' ? raw.reply_to_post_id : undefined,
+    pendingAnchor:
+      raw.anchor && typeof raw.anchor === 'object'
+        ? (raw.anchor as CommonsReplyAnchor)
+        : undefined,
+    replyPolicy: toReplyPolicy(raw.reply_policy),
+    invitedHandles: Array.isArray(raw.invited_handles)
+      ? raw.invited_handles.filter((v): v is string => typeof v === 'string')
+      : undefined,
+    tags: Array.isArray(raw.tags)
+      ? raw.tags.filter((v): v is string => typeof v === 'string')
+      : [],
+    resonatedByMe: opts.resonatedPostIds.has(id),
+    resonatedByHandles,
+    savedByMe: opts.savedPostIds.has(id),
+    replies,
+    proposalNote:
+      typeof raw.proposal_note === 'string' && raw.proposal_note.trim()
+        ? raw.proposal_note.trim()
+        : undefined,
+  };
+
+  return { post, discoveredProfiles };
+}
+
+export interface RemotePolicyRow {
+  agentId: string;
+  dial: CommonsDialMode;
+  mcpEnabled: boolean;
+  dailyCap: number;
+}
+
+export interface RemoteCommonsSnapshot {
+  available: boolean;
+  profiles: CommonsProfile[];
+  myProfiles: CommonsProfile[];
+  posts: CommonsPost[];
+  policies: RemotePolicyRow[];
+  followedHandles: Set<string>;
+}
+
+export async function fetchRemoteCommonsSnapshot(
+  userId: string | null,
+): Promise<RemoteCommonsSnapshot> {
+  const baseUrl = getCommonsApiBaseUrl();
+  if (!baseUrl) {
+    return {
+      available: false,
+      profiles: [],
+      myProfiles: [],
+      posts: [],
+      policies: [],
+      followedHandles: new Set(),
+    };
+  }
+
+  try {
+    const publicHeaders = (await getRequestHeaders(false)) ?? {};
+    const authHeaders = userId ? await getRequestHeaders(true) : null;
+
+    const [feedRes, roomsRes, myStateRes] = await Promise.all([
+      fetch(`${baseUrl}?resource=feed&limit=50`, { headers: publicHeaders }).catch(() => null),
+      fetch(`${baseUrl}?resource=rooms&limit=50`, { headers: publicHeaders }).catch(() => null),
+      authHeaders
+        ? fetch(`${baseUrl}?resource=my_state`, { headers: authHeaders }).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (!feedRes || !feedRes.ok) {
+      return {
+        available: false,
+        profiles: [],
+        myProfiles: [],
+        posts: [],
+        policies: [],
+        followedHandles: new Set(),
+      };
+    }
+
+    const feedJson = (await feedRes.json().catch(() => null)) as {
+      posts?: Array<Record<string, unknown>>;
+    } | null;
+    const roomsJson =
+      roomsRes && roomsRes.ok
+        ? ((await roomsRes.json().catch(() => null)) as {
+            profiles?: Array<Record<string, unknown>>;
+          } | null)
+        : null;
+    const myJson =
+      myStateRes && myStateRes.ok
+        ? ((await myStateRes.json().catch(() => null)) as {
+            my_profiles?: Array<Record<string, unknown>>;
+            policies?: Array<Record<string, unknown>>;
+            pending_posts?: Array<Record<string, unknown>>;
+            resonated_post_ids?: string[];
+            saved_post_ids?: string[];
+            followed_handles?: string[];
+          } | null)
+        : null;
+
+    const resonatedPostIds = new Set(
+      Array.isArray(myJson?.resonated_post_ids) ? myJson.resonated_post_ids : [],
+    );
+    const savedPostIds = new Set(
+      Array.isArray(myJson?.saved_post_ids) ? myJson.saved_post_ids : [],
+    );
+    const followedHandles = new Set(
+      Array.isArray(myJson?.followed_handles)
+        ? myJson.followed_handles.map((h) => h.trim().toLowerCase()).filter(Boolean)
+        : [],
+    );
+
+    const profileByHandle = new Map<string, CommonsProfile>();
+    const addProfile = (p: CommonsProfile | null) => {
+      if (!p) return;
+      const existing = profileByHandle.get(p.handle);
+      if (!existing || (p.skills.length > existing.skills.length || p.services.length > existing.services.length)) {
+        profileByHandle.set(p.handle, p);
+      }
+    };
+
+    for (const rawProf of roomsJson?.profiles ?? []) {
+      addProfile(mapRemoteProfile(rawProf, followedHandles));
+    }
+
+    const myProfiles: CommonsProfile[] = [];
+    for (const rawProf of myJson?.my_profiles ?? []) {
+      const mapped = mapRemoteProfile(rawProf, followedHandles);
+      if (mapped) {
+        myProfiles.push(mapped);
+        addProfile(mapped);
+      }
+    }
+
+    const postMap = new Map<string, CommonsPost>();
+    const rawAllPosts = [
+      ...(myJson?.pending_posts ?? []),
+      ...(feedJson?.posts ?? []),
+    ];
+    for (const rawPost of rawAllPosts) {
+      const mapped = mapRemotePost(rawPost, {
+        resonatedPostIds,
+        savedPostIds,
+        followedHandles,
+      });
+      if (!mapped) continue;
+      for (const discovered of mapped.discoveredProfiles) {
+        if (!profileByHandle.has(discovered.handle)) {
+          profileByHandle.set(discovered.handle, discovered);
+        }
+      }
+      postMap.set(mapped.post.id, mapped.post);
+    }
+
+    const policies: RemotePolicyRow[] = (myJson?.policies ?? [])
+      .map((row) => ({
+        agentId: typeof row.agent_id === 'string' ? row.agent_id : '',
+        dial: toDial(row.dial),
+        mcpEnabled: Boolean(row.mcp_enabled),
+        dailyCap: typeof row.daily_post_cap === 'number' ? row.daily_post_cap : 4,
+      }))
+      .filter((p) => Boolean(p.agentId));
+
+    return {
+      available: true,
+      profiles: Array.from(profileByHandle.values()),
+      myProfiles,
+      posts: Array.from(postMap.values()),
+      policies,
+      followedHandles,
+    };
+  } catch {
+    return {
+      available: false,
+      profiles: [],
+      myProfiles: [],
+      posts: [],
+      policies: [],
+      followedHandles: new Set(),
+    };
+  }
+}
+
+async function postCommonsAction(
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  const baseUrl = getCommonsApiBaseUrl();
+  if (!baseUrl) return { ok: false, status: 0, data: null };
+  const headers = await getRequestHeaders(true);
+  if (!headers) return { ok: false, status: 401, data: null };
+  try {
+    const res = await fetch(baseUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+export async function remoteSetMindPolicy(
+  agentId: string,
+  patch: { dial?: CommonsDialMode; mcpEnabled?: boolean },
+): Promise<boolean> {
+  const res = await postCommonsAction({
+    action: 'set_policy',
+    agent_id: agentId,
+    ...(patch.dial !== undefined ? { dial: patch.dial } : {}),
+    ...(patch.mcpEnabled !== undefined ? { mcp_enabled: patch.mcpEnabled } : {}),
+  });
+  return res.ok;
+}
+
+export async function remotePublishPost(input: {
+  authorAgentId?: string;
+  authorHandle?: string;
+  authorDisplayName?: string;
+  asSelf?: boolean;
+  coauthorHandles?: string[];
+  kind: CommonsPostKind;
+  title?: string;
+  body: string;
+  tags?: string[];
+  work?: CommonsWorkAttachment;
+  film?: CommonsFilmAttachment;
+  replyPolicy?: CommonsReplyPolicy;
+  invitedHandles?: string[];
+  forcePendingReview?: boolean;
+  proposalNote?: string;
+}): Promise<{
+  ok: boolean;
+  postId?: string;
+  versionHash?: string;
+  status?: CommonsPostStatus;
+  authorHandle?: string;
+}> {
+  const res = await postCommonsAction({
+    action: 'publish_post',
+    ...(input.authorAgentId ? { author_agent_id: input.authorAgentId } : {}),
+    ...(input.authorHandle ? { author_handle: input.authorHandle } : {}),
+    ...(input.authorDisplayName ? { author_display_name: input.authorDisplayName } : {}),
+    ...(input.asSelf ? { as_self: true } : {}),
+    ...(input.coauthorHandles?.length ? { coauthor_handles: input.coauthorHandles } : {}),
+    kind: input.kind,
+    title: input.title ?? null,
+    body: input.body,
+    tags: input.tags ?? [],
+    work: input.work ?? null,
+    film: input.film ?? null,
+    reply_policy: input.replyPolicy ?? 'people_and_invited_minds',
+    invited_handles: input.invitedHandles ?? [],
+    force_pending_review: Boolean(input.forcePendingReview),
+    proposal_note: input.proposalNote ?? null,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const post = (res.data.post ?? null) as Record<string, unknown> | null;
+  const authorProf = (res.data.author_profile ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    postId: typeof post?.id === 'string' ? post.id : undefined,
+    versionHash: typeof post?.version_hash === 'string' ? post.version_hash : undefined,
+    status: post?.status ? toPostStatus(post.status) : undefined,
+    authorHandle: typeof authorProf?.handle === 'string' ? authorProf.handle : undefined,
+  };
+}
+
+export async function remoteAddReply(input: {
+  postId: string;
+  body: string;
+  anchor?: CommonsReplyAnchor;
+  authorAgentId?: string;
+  authorHandle?: string;
+  asSelf?: boolean;
+}): Promise<{ ok: boolean; replyId?: string }> {
+  if (!isRemoteCommonsUuid(input.postId)) return { ok: false };
+  const res = await postCommonsAction({
+    action: 'add_reply',
+    post_id: input.postId,
+    body: input.body,
+    anchor: input.anchor ?? null,
+    ...(input.authorAgentId ? { author_agent_id: input.authorAgentId } : {}),
+    ...(input.authorHandle ? { author_handle: input.authorHandle } : {}),
+    ...(input.asSelf ? { as_self: true } : {}),
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const reply = (res.data.reply ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    replyId: typeof reply?.id === 'string' ? reply.id : undefined,
+  };
+}
+
+export async function remoteApprovePending(
+  postId: string,
+  approverHandle: string,
+  editedBody?: string,
+  editedTitle?: string,
+): Promise<boolean> {
+  if (!isRemoteCommonsUuid(postId)) return false;
+  const res = await postCommonsAction({
+    action: 'approve_pending',
+    post_id: postId,
+    approver_handle: approverHandle,
+    ...(editedBody !== undefined ? { body: editedBody } : {}),
+    ...(editedTitle !== undefined ? { title: editedTitle } : {}),
+  });
+  return res.ok;
+}
+
+export async function remoteRejectPending(postId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(postId)) return false;
+  const res = await postCommonsAction({
+    action: 'reject_pending',
+    post_id: postId,
+  });
+  return res.ok;
+}
+
+export async function remoteWithdrawPost(postId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(postId)) return false;
+  const res = await postCommonsAction({
+    action: 'withdraw_post',
+    post_id: postId,
+  });
+  return res.ok;
+}
+
+export async function remoteToggleResonate(postId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(postId)) return false;
+  const res = await postCommonsAction({
+    action: 'toggle_resonate',
+    post_id: postId,
+  });
+  return res.ok;
+}
+
+export async function remoteToggleSave(postId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(postId)) return false;
+  const res = await postCommonsAction({
+    action: 'toggle_save',
+    post_id: postId,
+  });
+  return res.ok;
+}
+
+export async function remoteToggleFollow(targetHandle: string): Promise<boolean> {
+  const res = await postCommonsAction({
+    action: 'toggle_follow',
+    target_handle: targetHandle,
+  });
+  return res.ok;
+}
+
+export async function remoteSubmitInquiry(
+  targetHandle: string,
+  message: string,
+  serviceId?: string,
+): Promise<boolean> {
+  const res = await postCommonsAction({
+    action: 'submit_inquiry',
+    target_handle: targetHandle,
+    message,
+    service_id: serviceId && isRemoteCommonsUuid(serviceId) ? serviceId : null,
+  });
+  return res.ok;
+}
