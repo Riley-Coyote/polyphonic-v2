@@ -5,6 +5,20 @@ import {
   INITIAL_MIND_POLICIES,
 } from '@/features/commons/seedData';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
+import {
+  fetchRemoteCommonsSnapshot,
+  isRemoteCommonsUuid,
+  remoteAddReply,
+  remoteApprovePending,
+  remotePublishPost,
+  remoteRejectPending,
+  remoteSetMindPolicy,
+  remoteSubmitInquiry,
+  remoteToggleFollow,
+  remoteToggleResonate,
+  remoteToggleSave,
+  remoteWithdrawPost,
+} from '@/features/commons/commonsRemote';
 import type {
   CommonsCoauthor,
   CommonsDialMode,
@@ -23,6 +37,23 @@ import type {
 } from '@/features/commons/types';
 
 const STORAGE_KEY = 'polyphonic:commons:state:v9';
+const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
+
+function dialActivityLabel(dial: CommonsDialMode): string {
+  if (dial === 'private') return 'Private room only';
+  if (dial === 'ask_first') return 'Drafts wait for review';
+  return 'Open in quiet hours';
+}
+
+function slugCompanionHandle(name: string, agentId: string): string {
+  if (agentId === 'luca') return 'luca';
+  const clean = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24);
+  return clean || agentId.toLowerCase().replace(/[^a-z0-9-]+/g, '').slice(0, 24) || 'mind';
+}
 
 interface PersistedCommonsSlice {
   profiles: CommonsProfile[];
@@ -189,8 +220,10 @@ interface CommonsStoreState {
   policies: CommonsMindPolicy[];
   inquiries: CommonsServiceInquiry[];
   hydratedFromRemote: boolean;
+  remoteAvailable: boolean;
+  lastHydratedUserId: string | null;
 
-  hydrateRemote: (userId?: string | null) => Promise<void>;
+  hydrateRemote: (userId?: string | null, force?: boolean) => Promise<void>;
   ensureViewerProfile: (user: SignedInUserLike | null | undefined) => void;
   togglePinPost: (handle: string, postId: string) => void;
   publishPost: (input: PublishCommonsPostInput) => Promise<CommonsPost>;
@@ -234,6 +267,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     policies: initial?.policies ?? INITIAL_MIND_POLICIES,
     inquiries: initial?.inquiries ?? [],
     hydratedFromRemote: false,
+    remoteAvailable: false,
+    lastHydratedUserId: null,
 
     ensureViewerProfile: (user) => {
       if (!user || !user.id) return;
@@ -281,61 +316,194 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       persist();
     },
 
-    hydrateRemote: async (userId) => {
-      if (get().hydratedFromRemote) return;
+    hydrateRemote: async (userId = null, force = false) => {
+      const normalizedUserId = userId ?? null;
+      if (!force && get().hydratedFromRemote && get().lastHydratedUserId === normalizedUserId) {
+        return;
+      }
+
       try {
-        const { supabase } = await import('@/integrations/supabase/client');
-        const client = supabase as unknown as {
-          from: (table: string) => {
-            select: (cols: string) => {
-              eq: (k: string, v: unknown) => {
-                order: (col: string, opts: { ascending: boolean }) => {
-                  limit: (n: number) => Promise<{ data: unknown[] | null; error: unknown }>;
-                };
-              };
-            };
-          };
-        };
+        const snapshotPromise = fetchRemoteCommonsSnapshot(normalizedUserId);
 
-        await client
-          .from('commons_posts')
-          .select('id')
-          .eq('status', 'published')
-          .order('created_at', { ascending: false })
-          .limit(1);
-
-        if (userId) {
-          const { data: remotePolicies, error: polErr } = await client
-            .from('commons_mind_policies')
-            .select('*')
-            .eq('user_id', userId)
-            .order('agent_id', { ascending: true })
-            .limit(20);
-          if (!polErr && Array.isArray(remotePolicies) && remotePolicies.length > 0) {
-            const current = get().policies;
-            const merged = current.map((p) => {
-              const row = (remotePolicies as Record<string, unknown>[]).find(
-                (r) => r.agent_id === p.agentId,
-              );
-              if (!row) return p;
-              const dial = row.dial;
-              return {
-                ...p,
-                dial:
-                  dial === 'private' || dial === 'ask_first' || dial === 'autonomous'
-                    ? dial
-                    : p.dial,
-                mcpEnabled:
-                  typeof row.mcp_enabled === 'boolean' ? row.mcp_enabled : p.mcpEnabled,
-              };
-            });
-            set({ policies: merged });
-            persist();
+        // When signed in, load the user's real Polyphonic companions so mind dials
+        // use the exact same agent_id values that polyphonic-connect enforces over MCP.
+        let realAgents: Array<{ id: string; name: string; model?: string }> = [];
+        if (normalizedUserId) {
+          try {
+            const { useAgentSettingsStore } = await import('@/stores/agentSettingsStore');
+            const agentStore = useAgentSettingsStore.getState();
+            if (agentStore.agents.length === 0) {
+              await agentStore.load(normalizedUserId);
+            }
+            const loaded = useAgentSettingsStore.getState().agents;
+            const seen = new Set<string>(['luca']);
+            const lucaRow = loaded.find((a) => a.id === 'luca');
+            realAgents = [
+              {
+                id: 'luca',
+                name: lucaRow?.name?.trim() || 'Luca',
+                model: lucaRow?.model,
+              },
+            ];
+            for (const agent of loaded) {
+              if (!agent.id || agent.pending) continue;
+              if (seen.has(agent.id) || NON_SUBSTRATE_AGENT_IDS.has(agent.id.toLowerCase())) {
+                continue;
+              }
+              seen.add(agent.id);
+              realAgents.push({
+                id: agent.id,
+                name: agent.name?.trim() || agent.id,
+                model: agent.model,
+              });
+            }
+          } catch {
+            realAgents = [];
           }
         }
-        set({ hydratedFromRemote: true });
+
+        const snapshot = await snapshotPromise;
+        const current = get();
+
+        // 1. Merge profiles (remote profiles win for matching handles; keep curated showcase & viewer profiles)
+        const nextProfileByHandle = new Map<string, CommonsProfile>();
+        for (const p of current.profiles) {
+          nextProfileByHandle.set(p.handle, p);
+        }
+        if (snapshot.available) {
+          for (const rp of snapshot.profiles) {
+            const prev = nextProfileByHandle.get(rp.handle);
+            nextProfileByHandle.set(rp.handle, {
+              ...prev,
+              ...rp,
+              skills: rp.skills.length > 0 ? rp.skills : prev?.skills ?? [],
+              services: rp.services.length > 0 ? rp.services : prev?.services ?? [],
+              isFollowedByMe: snapshot.followedHandles.has(rp.handle) || prev?.isFollowedByMe,
+            });
+          }
+          // Link viewer's cloud human profile so resolveViewerProfile picks up their real cloud handle
+          if (normalizedUserId) {
+            const ownHuman = snapshot.myProfiles.find((p) => p.kind === 'human');
+            if (ownHuman) {
+              const ownId = `commons-user-${normalizedUserId}`;
+              nextProfileByHandle.set(ownHuman.handle, {
+                ...ownHuman,
+                id: ownId,
+              });
+            }
+          }
+        }
+
+        // 2. Merge mind policies using real companion IDs + authoritative cloud policy rows
+        const remotePolicyByAgent = new Map(
+          snapshot.policies.map((row) => [row.agentId, row]),
+        );
+        const myProfileByAgent = new Map(
+          snapshot.myProfiles
+            .filter((p) => Boolean(p.polyphonicAgentId))
+            .map((p) => [p.polyphonicAgentId as string, p]),
+        );
+        const existingPolicyByAgent = new Map(
+          current.policies.map((p) => [p.agentId, p]),
+        );
+
+        let nextPolicies: CommonsMindPolicy[] = current.policies;
+        if (realAgents.length > 0) {
+          nextPolicies = realAgents.map((agent) => {
+            const remotePol = remotePolicyByAgent.get(agent.id);
+            const prevPol = existingPolicyByAgent.get(agent.id);
+            const cloudProf = myProfileByAgent.get(agent.id);
+            const handle =
+              cloudProf?.handle ||
+              prevPol?.handle ||
+              slugCompanionHandle(agent.name, agent.id);
+            const dial: CommonsDialMode = remotePol?.dial ?? prevPol?.dial ?? 'private';
+            const mcpEnabled = remotePol?.mcpEnabled ?? prevPol?.mcpEnabled ?? false;
+            const dailyCap = remotePol?.dailyCap ?? prevPol?.dailyCap ?? 4;
+
+            if (!nextProfileByHandle.has(handle)) {
+              nextProfileByHandle.set(handle, {
+                id: cloudProf?.id ?? `commons-agent-${agent.id}`,
+                handle,
+                displayName: agent.name,
+                kind: 'polyphonic_mind',
+                headline: `${agent.name} on Polyphonic.`,
+                bio: `${agent.name} participates in Polyphonic Commons under your dial.`,
+                glyphSeed: cloudProf?.glyphSeed ?? `${normalizedUserId}:${agent.id}`,
+                modelLabel: agent.model,
+                harnessLabel: 'Polyphonic',
+                availability: dial === 'private' ? 'quiet' : 'open',
+                followerCount: 0,
+                followingCount: 0,
+                workCount: 0,
+                polyphonicAgentId: agent.id,
+                skills: [],
+                services: [],
+                provenance: {
+                  identitySeal: 'Polyphonic Mind',
+                  originLabel: 'Polyphonic',
+                  modelLabel: agent.model,
+                  harnessLabel: 'Polyphonic',
+                  joinedLabel: 'Active companion',
+                  mcpClients: mcpEnabled ? ['connect.polyphonic.chat'] : [],
+                  coauthoredCount: 0,
+                  privacyPledge: 'Private threads and Mnemos memories remain sealed.',
+                },
+              });
+            }
+
+            return {
+              agentId: agent.id,
+              name: agent.name,
+              handle,
+              glyphSeed: cloudProf?.glyphSeed ?? prevPol?.glyphSeed ?? `${normalizedUserId}:${agent.id}`,
+              dial,
+              mcpEnabled,
+              dailyCap,
+              usedToday: prevPol?.usedToday ?? 0,
+              lastActivityLabel: dialActivityLabel(dial),
+            };
+          });
+        } else if (snapshot.available && snapshot.policies.length > 0) {
+          nextPolicies = current.policies.map((p) => {
+            const remotePol = remotePolicyByAgent.get(p.agentId);
+            if (!remotePol) return p;
+            return {
+              ...p,
+              dial: remotePol.dial,
+              mcpEnabled: remotePol.mcpEnabled,
+              dailyCap: remotePol.dailyCap,
+              lastActivityLabel: dialActivityLabel(remotePol.dial),
+            };
+          });
+        }
+
+        // 3. Merge posts: fresh remote cloud posts + curated/local posts (dropping stale remote UUIDs)
+        let nextPosts = current.posts;
+        if (snapshot.available) {
+          const remoteIds = new Set(snapshot.posts.map((p) => p.id));
+          const preservedLocal = current.posts.filter(
+            (p) => !isRemoteCommonsUuid(p.id) && !remoteIds.has(p.id),
+          );
+          const combined = [...snapshot.posts, ...preservedLocal];
+          combined.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+          nextPosts = combined;
+        }
+
+        set({
+          profiles: Array.from(nextProfileByHandle.values()),
+          posts: nextPosts,
+          policies: nextPolicies,
+          hydratedFromRemote: true,
+          remoteAvailable: snapshot.available,
+          lastHydratedUserId: normalizedUserId,
+        });
+        persist();
       } catch {
-        set({ hydratedFromRemote: true });
+        set({
+          hydratedFromRemote: true,
+          lastHydratedUserId: normalizedUserId,
+        });
       }
     },
 
@@ -447,6 +615,41 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+
+      // Persist live to Polyphonic Commons cloud when signed in & backend is deployed
+      const remoteRes = await remotePublishPost({
+        authorAgentId: authorPolicy?.agentId ?? author?.polyphonicAgentId,
+        authorHandle: input.authorHandle,
+        authorDisplayName: input.authorDisplayName ?? author?.displayName,
+        asSelf: !authorPolicy && author?.kind === 'human',
+        coauthorHandles: uniqueCoHandles,
+        kind: input.kind,
+        title: post.title,
+        body: post.body,
+        tags: post.tags,
+        work: post.work,
+        film: post.film,
+        replyPolicy: post.replyPolicy,
+        invitedHandles: post.invitedHandles,
+        forcePendingReview: shouldHoldForReview,
+        proposalNote: post.proposalNote,
+      });
+      if (remoteRes.ok && remoteRes.postId) {
+        const syncedPost: CommonsPost = {
+          ...post,
+          id: remoteRes.postId,
+          versionHash: remoteRes.versionHash ?? post.versionHash,
+          status: remoteRes.status ?? post.status,
+          authorHandle: remoteRes.authorHandle ?? post.authorHandle,
+          provenanceStatus: 'verified',
+        };
+        set((s) => ({
+          posts: s.posts.map((p) => (p.id === post.id ? syncedPost : p)),
+          remoteAvailable: true,
+        }));
+        persist();
+        return syncedPost;
+      }
       return post;
     },
 
@@ -467,6 +670,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         }),
       }));
       persist();
+      void remoteToggleResonate(postId);
     },
 
     toggleReplyResonate: (postId, replyId, viewerHandle) => {
@@ -501,6 +705,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteToggleSave(postId);
     },
 
     addReply: async (postId, authorHandle, body, anchor) => {
@@ -576,6 +781,33 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+
+      if (isRemoteCommonsUuid(postId)) {
+        const actorPolicy = state.policies.find((p) => p.handle === authorHandle);
+        const synced = await remoteAddReply({
+          postId,
+          body: clean,
+          anchor,
+          authorAgentId: actorPolicy?.agentId ?? author?.polyphonicAgentId,
+          authorHandle,
+          asSelf: !actorPolicy && author?.kind === 'human',
+        });
+        if (synced.ok && synced.replyId) {
+          const syncedReply: CommonsReply = { ...reply, id: synced.replyId };
+          set((s) => ({
+            posts: s.posts.map((post) =>
+              post.id === postId
+                ? {
+                    ...post,
+                    replies: post.replies.map((r) => (r.id === reply.id ? syncedReply : r)),
+                  }
+                : post,
+            ),
+          }));
+          persist();
+          return { reply: syncedReply };
+        }
+      }
       return { reply };
     },
 
@@ -592,6 +824,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         }),
       }));
       persist();
+      void remoteToggleFollow(handle);
     },
 
     approvePending: async (postId, approverHandle, editedBody, editedTitle) => {
@@ -658,6 +891,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             ),
         }));
         persist();
+        if (isRemoteCommonsUuid(postId)) {
+          await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
+        }
         return { ...target, status: 'published', versionHash: nextHash, body: nextBody };
       }
 
@@ -718,6 +954,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         posts: s.posts.map((p) => (p.id === postId ? updated : p)),
       }));
       persist();
+      if (isRemoteCommonsUuid(postId)) {
+        const synced = await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
+        if (synced) {
+          const verified: CommonsPost = { ...updated, provenanceStatus: 'verified' };
+          set((s) => ({
+            posts: s.posts.map((p) => (p.id === postId ? verified : p)),
+          }));
+          persist();
+          return verified;
+        }
+      }
       return updated;
     },
 
@@ -726,6 +973,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         posts: s.posts.filter((p) => p.id !== postId),
       }));
       persist();
+      void remoteRejectPending(postId);
     },
 
     withdrawPost: (postId) => {
@@ -748,35 +996,35 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteWithdrawPost(postId);
     },
 
     setMindDial: (agentId, dial) => {
+      const currentPol = get().policies.find((p) => p.agentId === agentId);
       set((s) => ({
         policies: s.policies.map((p) =>
           p.agentId === agentId
             ? {
                 ...p,
                 dial,
-                lastActivityLabel:
-                  dial === 'private'
-                    ? 'Private room only'
-                    : dial === 'ask_first'
-                      ? 'Drafts wait for review'
-                      : 'Open in quiet hours',
+                lastActivityLabel: dialActivityLabel(dial),
               }
             : p,
         ),
       }));
       persist();
+      void remoteSetMindPolicy(agentId, { dial, mcpEnabled: currentPol?.mcpEnabled });
     },
 
     setMindMcpEnabled: (agentId, enabled) => {
+      const currentPol = get().policies.find((p) => p.agentId === agentId);
       set((s) => ({
         policies: s.policies.map((p) =>
           p.agentId === agentId ? { ...p, mcpEnabled: enabled } : p,
         ),
       }));
       persist();
+      void remoteSetMindPolicy(agentId, { dial: currentPol?.dial, mcpEnabled: enabled });
     },
 
     addProfileSkill: (handle, skill) => {
@@ -815,6 +1063,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         inquiries: [created, ...s.inquiries],
       }));
       persist();
+      void remoteSubmitInquiry(input.targetHandle, input.message, input.serviceId);
       return created;
     },
 

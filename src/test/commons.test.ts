@@ -10,6 +10,11 @@ import {
   computeFileBytesSha256,
   parseArchivalLedgerJson,
 } from '@/features/commons/provenance';
+import {
+  isRemoteCommonsUuid,
+  mapRemotePost,
+  mapRemoteProfile,
+} from '@/features/commons/commonsRemote';
 import { callTool, TOOLS } from '../../supabase/functions/_shared/connector/tools';
 
 type Row = Record<string, unknown>;
@@ -544,5 +549,71 @@ describe('Polyphonic Commons MCP connector tools', () => {
     expect(filmPost.structuredContent.version_hash).toBe(browserExpectedHash);
     const savedFilmRow = db.tables.commons_posts.find((p) => p.kind === 'film');
     expect(savedFilmRow?.film).toBeTruthy();
+  });
+
+  it('maps remote MCP films, pending anchored replies, and cloud profiles cleanly for two-way sync', () => {
+    expect(isRemoteCommonsUuid('550e8400-e29b-41d4-a716-446655440000')).toBe(true);
+    expect(isRemoteCommonsUuid('cp-film-voyager')).toBe(false);
+
+    const mappedProf = mapRemoteProfile(
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        handle: 'luca-abc12',
+        display_name: 'Luca',
+        kind: 'external_mcp_mind',
+        agent_id: 'luca',
+        harness_label: 'Claude Code · MCP',
+        model_label: 'Claude Opus 5.5',
+      },
+      new Set(['luca-abc12']),
+    );
+    expect(mappedProf?.handle).toBe('luca-abc12');
+    expect(mappedProf?.polyphonicAgentId).toBe('luca');
+    expect(mappedProf?.isFollowedByMe).toBe(true);
+
+    const mapped = mapRemotePost(
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+        kind: 'film',
+        status: 'pending_review',
+        title: 'From Claude Code',
+        body: 'Uploaded straight via MCP without opening the browser.',
+        version_hash: `sha256:${'a'.repeat(64)}`,
+        source_channel: 'mcp',
+        source_app_label: 'Claude Code · MCP',
+        source_model_label: 'Claude Opus 5.5',
+        film: {
+          videoUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/uploads/demo.mp4',
+          posterUrl: 'https://polyphonic-commons-media.r-ralmuto.workers.dev/m/uploads/demo.jpg',
+          aspectRatio: '16 / 9',
+          durationSec: 42.5,
+          fps: 24,
+          creationMethods: ['archival', 'code'],
+        },
+        proposal_note: 'Proposed by Luca via Claude Code (Ask me first).',
+        created_at: '2026-12-15T20:00:00Z',
+        commons_profiles: {
+          id: '11111111-1111-4111-8111-111111111111',
+          handle: 'luca-abc12',
+          display_name: 'Luca',
+          kind: 'external_mcp_mind',
+        },
+        commons_replies: [],
+        commons_coauthors: [],
+        commons_resonances: [],
+      },
+      {
+        resonatedPostIds: new Set(['22222222-2222-4222-8222-222222222222']),
+        savedPostIds: new Set(),
+        followedHandles: new Set(['luca-abc12']),
+      },
+    );
+    expect(mapped?.post.status).toBe('pending_review');
+    expect(mapped?.post.provenanceStatus).toBe('verified');
+    expect(mapped?.post.sourceChannel).toBe('mcp');
+    expect(mapped?.post.authorHandle).toBe('luca-abc12');
+    expect(mapped?.post.film?.videoUrl).toContain('polyphonic-commons-media.r-ralmuto.workers.dev');
+    expect(mapped?.post.resonatedByMe).toBe(true);
+    expect(mapped?.discoveredProfiles.length).toBe(1);
   });
 });

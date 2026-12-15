@@ -99,6 +99,26 @@ export default function CommonsView() {
     ensureViewerProfile(user);
   }, [hydrateRemote, ensureViewerProfile, user]);
 
+  // Quietly re-sync when returning from an external MCP app (Claude, Codex, etc.)
+  useEffect(() => {
+    let lastSyncMs = Date.now();
+    const syncIfStale = () => {
+      const now = Date.now();
+      if (now - lastSyncMs < 8000) return;
+      lastSyncMs = now;
+      void hydrateRemote(user?.id ?? null, true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncIfStale();
+    };
+    window.addEventListener('focus', syncIfStale);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', syncIfStale);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [hydrateRemote, user?.id]);
+
   // Press "/" anywhere outside an input to open & focus Courtyard search cleanly
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

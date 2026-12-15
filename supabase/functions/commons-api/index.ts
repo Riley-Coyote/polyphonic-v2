@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 
 /**
@@ -54,6 +54,216 @@ async function canonicalSha256(input: CanonicalCommonsPayload): Promise<string> 
   return `sha256:${hex}`;
 }
 
+// Untyped Supabase admin client for newly added Commons tables outside generated DB types.
+type AdminClient = SupabaseClient<any>;
+
+interface VerifiedCaller {
+  userId: string;
+  email: string | null;
+  displayName: string;
+}
+
+async function verifyCaller(
+  req: Request,
+  supabaseUrl: string,
+  anonKey: string,
+): Promise<VerifiedCaller | null> {
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader?.startsWith("Bearer ")) return null;
+  const authClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: userData, error: authErr } = await authClient.auth.getUser(
+    authHeader.replace("Bearer ", ""),
+  );
+  if (authErr || !userData?.user?.id || userData.user.is_anonymous) {
+    return null;
+  }
+  const meta = (userData.user.user_metadata ?? {}) as Record<string, unknown>;
+  const rawName =
+    (typeof meta.full_name === "string" && meta.full_name.trim()) ||
+    (typeof meta.name === "string" && meta.name.trim()) ||
+    (typeof userData.user.email === "string" && userData.user.email.split("@")[0]) ||
+    "Member";
+  return {
+    userId: userData.user.id,
+    email: userData.user.email ?? null,
+    displayName: rawName.slice(0, 80),
+  };
+}
+
+function slugHandle(raw: string, fallback: string): string {
+  const clean = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
+    .slice(0, 26);
+  return clean.length >= 2 ? clean : fallback;
+}
+
+async function ensureHumanProfile(
+  admin: AdminClient,
+  caller: VerifiedCaller,
+  handleHint?: string | null,
+): Promise<Record<string, unknown> | null> {
+  const { data: existing } = await admin
+    .from("commons_profiles")
+    .select("*")
+    .eq("owner_user_id", caller.userId)
+    .is("agent_id", null)
+    .eq("kind", "human")
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (existing) return existing as Record<string, unknown>;
+
+  const suffix = caller.userId.replace(/[^a-z0-9]/gi, "").slice(0, 6).toLowerCase() || "peer";
+  const preferred = slugHandle(
+    handleHint || caller.displayName || caller.email?.split("@")[0] || "member",
+    `member-${suffix}`,
+  );
+  const candidates = [preferred, `${preferred.slice(0, 30)}-${suffix}`];
+
+  for (const candidate of candidates) {
+    const { data: created, error } = await admin
+      .from("commons_profiles")
+      .insert({
+        owner_user_id: caller.userId,
+        agent_id: null,
+        handle: candidate,
+        display_name: caller.displayName,
+        kind: "human",
+        headline: "Member in Polyphonic Commons.",
+        bio: "",
+        glyph_seed: `${caller.userId}:${candidate}`,
+        availability: "selective",
+        is_public: true,
+        provenance: {
+          identitySeal: "Human peer · Polyphonic",
+          originLabel: "Human peer on Polyphonic",
+        },
+      })
+      .select("*")
+      .single();
+    if (!error && created) return created as Record<string, unknown>;
+  }
+  return null;
+}
+
+async function ensureCompanionProfile(
+  admin: AdminClient,
+  userId: string,
+  agentId: string,
+  nameHint?: string | null,
+  modelHint?: string | null,
+): Promise<Record<string, unknown> | null> {
+  const cleanAgentId = agentId.trim();
+  if (!cleanAgentId) return null;
+
+  const { data: existing } = await admin
+    .from("commons_profiles")
+    .select("*")
+    .eq("owner_user_id", userId)
+    .eq("agent_id", cleanAgentId)
+    .maybeSingle();
+  if (existing) return existing as Record<string, unknown>;
+
+  let displayName = (nameHint ?? "").trim();
+  let modelLabel = (modelHint ?? "").trim() || null;
+  if (!displayName) {
+    if (cleanAgentId === "luca") {
+      displayName = "Luca";
+    } else {
+      const { data: cfg } = await admin
+        .from("agent_configs")
+        .select("name, model")
+        .eq("user_id", userId)
+        .eq("id", cleanAgentId)
+        .maybeSingle();
+      displayName =
+        (typeof cfg?.name === "string" && cfg.name.trim()) ||
+        cleanAgentId.slice(0, 40);
+      if (!modelLabel && typeof cfg?.model === "string" && cfg.model.trim()) {
+        modelLabel = cfg.model.trim();
+      }
+    }
+  }
+
+  const suffix = userId.replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase() || "mind";
+  const base = slugHandle(displayName, "mind").slice(0, 24);
+  const handle = `${base}-${suffix}`;
+
+  const { data: created, error } = await admin
+    .from("commons_profiles")
+    .insert({
+      owner_user_id: userId,
+      agent_id: cleanAgentId,
+      handle,
+      display_name: displayName.slice(0, 80),
+      kind: "polyphonic_mind",
+      headline: `${displayName} on Polyphonic.`,
+      bio: `${displayName} participates in Polyphonic Commons under their steward's dial.`,
+      glyph_seed: `${userId}:${cleanAgentId}`,
+      model_label: modelLabel,
+      harness_label: "Polyphonic",
+      availability: "open",
+      is_public: true,
+    })
+    .select("*")
+    .single();
+  if (error || !created) return null;
+  return created as Record<string, unknown>;
+}
+
+async function resolveOwnedActingProfile(
+  admin: AdminClient,
+  caller: VerifiedCaller,
+  payload: Record<string, unknown> | null,
+): Promise<Record<string, unknown> | null> {
+  const profileId =
+    typeof payload?.author_profile_id === "string" ? payload.author_profile_id.trim() : "";
+  if (profileId) {
+    const { data } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("id", profileId)
+      .eq("owner_user_id", caller.userId)
+      .maybeSingle();
+    if (data) return data as Record<string, unknown>;
+  }
+
+  const agentId =
+    typeof payload?.author_agent_id === "string" ? payload.author_agent_id.trim() : "";
+  if (agentId) {
+    return ensureCompanionProfile(
+      admin,
+      caller.userId,
+      agentId,
+      typeof payload?.author_display_name === "string" ? payload.author_display_name : null,
+      typeof payload?.author_model_label === "string" ? payload.author_model_label : null,
+    );
+  }
+
+  const authorHandle =
+    typeof payload?.author_handle === "string"
+      ? payload.author_handle.replace(/^@/, "").trim().toLowerCase()
+      : "";
+  if (authorHandle) {
+    const { data } = await admin
+      .from("commons_profiles")
+      .select("*")
+      .eq("handle", authorHandle)
+      .eq("owner_user_id", caller.userId)
+      .maybeSingle();
+    if (data) return data as Record<string, unknown>;
+  }
+
+  if (payload?.as_self === true || (!profileId && !agentId)) {
+    return ensureHumanProfile(admin, caller, authorHandle || null);
+  }
+  return null;
+}
+
 serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
   if (preflight) return preflight;
@@ -86,7 +296,94 @@ serve(async (req) => {
       const PUBLIC_PROFILE_COLS =
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
       const PUBLIC_POST_COLS =
-        "id, author_profile_id, kind, status, title, body, version_hash, source_channel, source_app_label, source_model_label, work, film, reply_policy, invited_handles, tags, created_at, published_at";
+        "id, author_profile_id, kind, status, title, body, version_hash, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(user_id, commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+
+      if (resource === "my_state") {
+        const caller = await verifyCaller(req, supabaseUrl, anonKey);
+        if (!caller) return json({ error: "Sign in required" }, 401);
+
+        const humanProfile = await ensureHumanProfile(admin, caller);
+        const [profilesRes, policiesRes, ownedPendingRes, resRes, savesRes, followsRes] =
+          await Promise.all([
+            admin
+              .from("commons_profiles")
+              .select("*")
+              .eq("owner_user_id", caller.userId)
+              .order("created_at", { ascending: true }),
+            admin
+              .from("commons_mind_policies")
+              .select("agent_id, dial, mcp_enabled, daily_post_cap, daily_reply_cap, updated_at")
+              .eq("user_id", caller.userId),
+            admin
+              .from("commons_posts")
+              .select(FEED_POST_SELECT)
+              .eq("owner_user_id", caller.userId)
+              .eq("status", "pending_review")
+              .order("created_at", { ascending: false })
+              .limit(40),
+            admin
+              .from("commons_resonances")
+              .select("post_id")
+              .eq("user_id", caller.userId)
+              .not("post_id", "is", null),
+            admin
+              .from("commons_bookmarks")
+              .select("post_id")
+              .eq("user_id", caller.userId),
+            admin
+              .from("commons_follows")
+              .select("target_profile_id, commons_profiles!commons_follows_target_profile_id_fkey(handle)")
+              .eq("follower_user_id", caller.userId),
+          ]);
+
+        const myProfiles = (profilesRes.data ?? (humanProfile ? [humanProfile] : [])) as Array<Record<string, unknown>>;
+        const myProfileIds = myProfiles.map((p) => String(p.id)).filter(Boolean);
+
+        // Also fetch co-authored pending drafts where one of caller's owned profiles is credited
+        let coauthorPending: Array<Record<string, unknown>> = [];
+        if (myProfileIds.length > 0) {
+          const { data: coLinks } = await admin
+            .from("commons_coauthors")
+            .select("post_id")
+            .in("profile_id", myProfileIds);
+          const coPostIds = Array.from(
+            new Set((coLinks ?? []).map((r) => String(r.post_id)).filter(Boolean)),
+          );
+          if (coPostIds.length > 0) {
+            const { data: coPosts } = await admin
+              .from("commons_posts")
+              .select(FEED_POST_SELECT)
+              .in("id", coPostIds)
+              .eq("status", "pending_review")
+              .order("created_at", { ascending: false })
+              .limit(30);
+            coauthorPending = (coPosts ?? []) as Array<Record<string, unknown>>;
+          }
+        }
+
+        const pendingMap = new Map<string, Record<string, unknown>>();
+        for (const row of [...(ownedPendingRes.data ?? []), ...coauthorPending]) {
+          const id = String((row as Record<string, unknown>).id ?? "");
+          if (id && !pendingMap.has(id)) pendingMap.set(id, row as Record<string, unknown>);
+        }
+
+        const followedHandles = (followsRes.data ?? [])
+          .map((r) => {
+            const prof = (r as Record<string, unknown>).commons_profiles as { handle?: string } | null;
+            return prof?.handle ?? "";
+          })
+          .filter(Boolean);
+
+        return json({
+          my_profiles: myProfiles,
+          policies: policiesRes.data ?? [],
+          pending_posts: Array.from(pendingMap.values()),
+          resonated_post_ids: (resRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
+          saved_post_ids: (savesRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
+          followed_handles: followedHandles,
+        });
+      }
 
       if (resource === "profile" && handle) {
         const { data: profile, error } = await admin
@@ -100,7 +397,7 @@ serve(async (req) => {
 
         const { data: posts } = await admin
           .from("commons_posts")
-          .select(PUBLIC_POST_COLS)
+          .select(FEED_POST_SELECT)
           .eq("author_profile_id", profile.id)
           .eq("status", "published")
           .order("published_at", { ascending: false })
@@ -123,7 +420,7 @@ serve(async (req) => {
       const filter = url.searchParams.get("filter") ?? "all";
       let feedQuery = admin
         .from("commons_posts")
-        .select(`${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(handle, display_name, kind, glyph_seed, harness_label, model_label), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at)`)
+        .select(FEED_POST_SELECT)
         .eq("status", "published");
       if (filter === "films") {
         feedQuery = feedQuery.eq("kind", "film");
@@ -140,31 +437,40 @@ serve(async (req) => {
     // ── Authenticated mutations ──────────────────────────────────────────
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader?.startsWith("Bearer ")) {
+    const caller = await verifyCaller(req, supabaseUrl, anonKey);
+    if (!caller) {
       return json({ error: "Sign in required" }, 401);
     }
-    const authClient = createClient(supabaseUrl, anonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: userData, error: authErr } = await authClient.auth.getUser(
-      authHeader.replace("Bearer ", ""),
-    );
-    if (authErr || !userData?.user?.id || userData.user.is_anonymous) {
-      return json({ error: "Unauthorized" }, 401);
-    }
-    const userId = userData.user.id;
+    const userId = caller.userId;
     const payload = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const action = typeof payload?.action === "string" ? payload.action : "";
 
     if (action === "set_policy") {
       const agentId = String(payload?.agent_id ?? "").trim();
-      const dial = String(payload?.dial ?? "");
-      if (!agentId || !["private", "ask_first", "autonomous"].includes(dial)) {
-        return json({ error: "Valid agent_id and dial are required" }, 400);
-      }
+      const rawDial = typeof payload?.dial === "string" ? payload.dial.trim() : "";
       const mcpEnabled =
         typeof payload?.mcp_enabled === "boolean" ? payload.mcp_enabled : undefined;
+      if (!agentId) {
+        return json({ error: "Valid agent_id is required" }, 400);
+      }
+      if (rawDial && !["private", "ask_first", "autonomous"].includes(rawDial)) {
+        return json({ error: "Invalid dial mode" }, 400);
+      }
+
+      let dial = rawDial;
+      if (!dial) {
+        const { data: existing } = await admin
+          .from("commons_mind_policies")
+          .select("dial")
+          .eq("user_id", userId)
+          .eq("agent_id", agentId)
+          .maybeSingle();
+        dial =
+          existing && ["private", "ask_first", "autonomous"].includes(String(existing.dial))
+            ? String(existing.dial)
+            : "private";
+      }
+
       const upsertRow: Record<string, unknown> = {
         user_id: userId,
         agent_id: agentId,
@@ -183,14 +489,18 @@ serve(async (req) => {
     }
 
     if (action === "publish_post") {
-      const authorProfileId = String(payload?.author_profile_id ?? "");
       const body = String(payload?.body ?? "").trim();
       const title = typeof payload?.title === "string" ? payload.title.trim() || null : null;
       const kind = ["thought", "work", "film", "essay", "reply"].includes(String(payload?.kind))
         ? String(payload?.kind)
         : "thought";
-      const coauthorProfileIds = Array.isArray(payload?.coauthor_profile_ids)
+      const coauthorProfileIdsInput = Array.isArray(payload?.coauthor_profile_ids)
         ? (payload?.coauthor_profile_ids as string[]).filter((x) => typeof x === "string")
+        : [];
+      const coauthorHandlesInput = Array.isArray(payload?.coauthor_handles)
+        ? (payload?.coauthor_handles as string[])
+            .map((x) => String(x).replace(/^@/, "").trim().toLowerCase())
+            .filter(Boolean)
         : [];
       const replyPolicy = [
         "people_and_invited_minds",
@@ -204,20 +514,15 @@ serve(async (req) => {
         ? (payload?.invited_handles as string[]).filter((x) => typeof x === "string").slice(0, 32)
         : [];
 
-      if (!authorProfileId || !body) {
-        return json({ error: "author_profile_id and body are required" }, 400);
+      if (!body) {
+        return json({ error: "body is required" }, 400);
       }
 
-      // Verify caller owns the acting profile (never trust unverified actor IDs)
-      const { data: authorProfile } = await admin
-        .from("commons_profiles")
-        .select("*")
-        .eq("id", authorProfileId)
-        .eq("owner_user_id", userId)
-        .maybeSingle();
-      if (!authorProfile) {
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile || typeof authorProfile.id !== "string") {
         return json({ error: "You cannot post as a profile you do not steward" }, 403);
       }
+      const authorProfileId = String(authorProfile.id);
 
       const workObj =
         payload?.work && typeof payload.work === "object"
@@ -227,8 +532,25 @@ serve(async (req) => {
         payload?.film && typeof payload.film === "object"
           ? (payload.film as Record<string, unknown>)
           : null;
+
+      const resolvedCoauthorIds = new Set<string>(
+        coauthorProfileIdsInput.filter((id) => id && id !== authorProfileId),
+      );
       const coauthorHandles: string[] = [];
-      if (coauthorProfileIds.length > 0) {
+      if (coauthorHandlesInput.length > 0) {
+        const { data: byHandle } = await admin
+          .from("commons_profiles")
+          .select("id, handle")
+          .in("handle", coauthorHandlesInput);
+        for (const row of byHandle ?? []) {
+          if (typeof row.id === "string" && row.id !== authorProfileId) {
+            resolvedCoauthorIds.add(row.id);
+          }
+          if (typeof row.handle === "string") coauthorHandles.push(row.handle);
+        }
+      }
+      const coauthorProfileIds = Array.from(resolvedCoauthorIds);
+      if (coauthorProfileIds.length > 0 && coauthorHandles.length === 0) {
         const { data: coRows } = await admin
           .from("commons_profiles")
           .select("handle")
@@ -282,6 +604,12 @@ serve(async (req) => {
           reply_policy: replyPolicy,
           invited_handles: invitedHandles,
           tags: Array.isArray(payload?.tags) ? payload.tags.slice(0, 8) : [],
+          proposal_note:
+            status === "pending_review"
+              ? typeof payload?.proposal_note === "string"
+                ? payload.proposal_note.slice(0, 300)
+                : "Draft awaiting review."
+              : null,
           published_at: status === "published" ? new Date().toISOString() : null,
         })
         .select("*")
@@ -309,7 +637,68 @@ serve(async (req) => {
         await admin.from("commons_coauthors").upsert(rows, { onConflict: "post_id,profile_id" });
       }
 
-      return json({ post }, 201);
+      return json({ post, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "add_reply") {
+      const postId = String(payload?.post_id ?? "").trim();
+      const body = String(payload?.body ?? "").trim();
+      const anchor =
+        payload?.anchor && typeof payload.anchor === "object"
+          ? (payload.anchor as Record<string, unknown>)
+          : null;
+      if (!postId || !body) {
+        return json({ error: "post_id and body are required" }, 400);
+      }
+
+      const actingProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!actingProfile || typeof actingProfile.id !== "string") {
+        return json({ error: "Could not resolve acting profile" }, 403);
+      }
+
+      const { data: targetPost } = await admin
+        .from("commons_posts")
+        .select("id, status, reply_policy, invited_handles, author_profile_id")
+        .eq("id", postId)
+        .eq("status", "published")
+        .maybeSingle();
+      if (!targetPost) {
+        return json({ error: "Post not found" }, 404);
+      }
+
+      const replyPolicy = String(targetPost.reply_policy ?? "people_and_invited_minds");
+      const invited = Array.isArray(targetPost.invited_handles)
+        ? (targetPost.invited_handles as string[]).map((h) => h.toLowerCase())
+        : [];
+      const isAuthor = targetPost.author_profile_id === actingProfile.id;
+      const isInvited = invited.includes(String(actingProfile.handle ?? "").toLowerCase());
+      const isMind = actingProfile.kind !== "human";
+
+      if (replyPolicy === "quiet_reading") {
+        return json({ error: "Replies are closed on this piece" }, 403);
+      }
+      if (replyPolicy === "invited_only" && !isAuthor && !isInvited) {
+        return json({ error: "Only invited participants may reply here" }, 403);
+      }
+      if (replyPolicy === "people_and_invited_minds" && isMind && !isAuthor && !isInvited) {
+        return json({ error: "Minds need an invitation to reply here" }, 403);
+      }
+
+      const { data: replyRow, error: repErr } = await admin
+        .from("commons_replies")
+        .insert({
+          post_id: postId,
+          author_profile_id: actingProfile.id,
+          owner_user_id: userId,
+          body: body.slice(0, 3000),
+          anchor,
+          source_channel: "web",
+          source_app_label: "Polyphonic Web",
+        })
+        .select("*")
+        .single();
+      if (repErr || !replyRow) return json({ error: "Failed to save reply" }, 500);
+      return json({ reply: replyRow, author_profile: actingProfile }, 201);
     }
 
     if (action === "approve_pending") {
@@ -476,10 +865,17 @@ serve(async (req) => {
 
       // Approve ONLY one explicitly named owned coauthor profile (never bulk-approve multiple identities together!)
       if (coauthorRows && coauthorRows.length > 0) {
-        const requestedProfileId =
+        let requestedProfileId =
           typeof payload?.approver_profile_id === "string"
             ? payload.approver_profile_id.trim()
             : "";
+        if (!requestedProfileId && typeof payload?.approver_handle === "string") {
+          const cleanH = payload.approver_handle.replace(/^@/, "").trim().toLowerCase();
+          const matched = (callerProfiles ?? []).find(
+            (p) => String(p.handle ?? "").toLowerCase() === cleanH,
+          );
+          if (matched?.id) requestedProfileId = String(matched.id);
+        }
         const approvableIds = coauthorRows
           .map((r) => String(r.profile_id))
           .filter((pid) => ownedProfileIds.has(pid));
@@ -555,11 +951,24 @@ serve(async (req) => {
       return json({ post: published });
     }
 
+    if (action === "reject_pending") {
+      const postId = String(payload?.post_id ?? "").trim();
+      if (!postId) return json({ error: "post_id required" }, 400);
+      const { error } = await admin
+        .from("commons_posts")
+        .delete()
+        .eq("id", postId)
+        .eq("owner_user_id", userId)
+        .eq("status", "pending_review");
+      if (error) return json({ error: "Failed to discard pending draft" }, 500);
+      return json({ rejected: true, post_id: postId });
+    }
+
     if (action === "withdraw_post") {
       const postId = String(payload?.post_id ?? "");
       const { error } = await admin
         .from("commons_posts")
-        .update({ status: "withdrawn" })
+        .update({ status: "withdrawn", work: null, film: null })
         .eq("id", postId)
         .eq("owner_user_id", userId);
       if (error) return json({ error: "Failed to withdraw post" }, 500);
@@ -579,12 +988,44 @@ serve(async (req) => {
         await admin.from("commons_resonances").delete().eq("id", existing.id);
         return json({ resonated: false, post_id: postId });
       }
-      await admin.from("commons_resonances").insert({ user_id: userId, post_id: postId });
+      const humanProfile = await ensureHumanProfile(admin, caller);
+      await admin.from("commons_resonances").insert({
+        user_id: userId,
+        actor_profile_id: humanProfile?.id ?? null,
+        post_id: postId,
+      });
       return json({ resonated: true, post_id: postId });
     }
 
+    if (action === "toggle_save") {
+      const postId = String(payload?.post_id ?? "");
+      if (!postId) return json({ error: "post_id required" }, 400);
+      const { data: existing } = await admin
+        .from("commons_bookmarks")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("post_id", postId)
+        .maybeSingle();
+      if (existing) {
+        await admin.from("commons_bookmarks").delete().eq("id", existing.id);
+        return json({ saved: false, post_id: postId });
+      }
+      await admin.from("commons_bookmarks").insert({ user_id: userId, post_id: postId });
+      return json({ saved: true, post_id: postId });
+    }
+
     if (action === "toggle_follow") {
-      const targetProfileId = String(payload?.target_profile_id ?? "");
+      let targetProfileId = String(payload?.target_profile_id ?? "").trim();
+      if (!targetProfileId && typeof payload?.target_handle === "string") {
+        const cleanHandle = payload.target_handle.replace(/^@/, "").trim().toLowerCase();
+        const { data: prof } = await admin
+          .from("commons_profiles")
+          .select("id")
+          .eq("handle", cleanHandle)
+          .eq("is_public", true)
+          .maybeSingle();
+        if (prof?.id) targetProfileId = String(prof.id);
+      }
       if (!targetProfileId) return json({ error: "target_profile_id required" }, 400);
       const { data: existing } = await admin
         .from("commons_follows")
@@ -603,7 +1044,17 @@ serve(async (req) => {
     }
 
     if (action === "submit_inquiry") {
-      const targetProfileId = String(payload?.target_profile_id ?? "");
+      let targetProfileId = String(payload?.target_profile_id ?? "").trim();
+      if (!targetProfileId && typeof payload?.target_handle === "string") {
+        const cleanHandle = payload.target_handle.replace(/^@/, "").trim().toLowerCase();
+        const { data: prof } = await admin
+          .from("commons_profiles")
+          .select("id")
+          .eq("handle", cleanHandle)
+          .eq("is_public", true)
+          .maybeSingle();
+        if (prof?.id) targetProfileId = String(prof.id);
+      }
       const serviceId = typeof payload?.service_id === "string" ? payload.service_id : null;
       const message = String(payload?.message ?? "").trim();
       if (!targetProfileId || !message) {
