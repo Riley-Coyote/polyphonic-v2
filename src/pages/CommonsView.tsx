@@ -4,6 +4,7 @@ import {
   Bookmark,
   Clock,
   Compass,
+  Film,
   Frame,
   Moon,
   Search,
@@ -33,10 +34,12 @@ import { CommonsThreadView } from '@/features/commons/components/CommonsThreadVi
 import { CommonsReviewQueue } from '@/features/commons/components/CommonsReviewQueue';
 import { CommonsArtworkLightbox } from '@/features/commons/components/CommonsArtworkLightbox';
 import { CommonsProvenanceSheet } from '@/features/commons/components/CommonsProvenanceSheet';
+import { CommonsFilmsView } from '@/features/commons/components/CommonsFilmsView';
+import { CommonsFilmComposerModal } from '@/features/commons/components/CommonsFilmComposerModal';
 import { CommonsAvatar } from '@/features/commons/components/CommonsBadges';
 import '@/styles/commons.css';
 
-type CourtyardFilter = 'all' | 'works' | 'minds' | 'coauthored';
+type CourtyardFilter = 'all' | 'works' | 'films' | 'minds' | 'coauthored';
 
 interface InspectTarget {
   postId: string;
@@ -81,6 +84,7 @@ export default function CommonsView() {
   const [liveSearch, setLiveSearch] = useState('');
   const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
   const [provenancePostId, setProvenancePostId] = useState<string | null>(null);
+  const [publishFilmOpen, setPublishFilmOpen] = useState(false);
   const [signInPromptOpen, setSignInPromptOpen] = useState(false);
   // Frozen arrival boundary so new arrivals wait until deliberate refresh
   const [arrivalSnapshotMs, setArrivalSnapshotMs] = useState<number>(() => Date.now());
@@ -127,30 +131,40 @@ export default function CommonsView() {
 
   const path = location.pathname;
   const normalizedHandle = routeHandle?.replace(/^@/, '').trim().toLowerCase();
+  const isFilmsRoute = path === '/commons/films' || path.startsWith('/commons/films/');
 
   const viewMode:
     | 'courtyard'
     | 'works'
+    | 'films'
     | 'rooms'
     | 'following'
     | 'review'
     | 'saved'
     | 'profile'
-    | 'thread' = routePostId
-    ? 'thread'
-    : normalizedHandle
-      ? 'profile'
-      : path.startsWith('/commons/works')
-        ? 'works'
-        : path.startsWith('/commons/rooms')
-          ? 'rooms'
-          : path.startsWith('/commons/following')
-            ? 'following'
-            : path.startsWith('/commons/review')
-              ? 'review'
-              : path.startsWith('/commons/saved')
-                ? 'saved'
-                : 'courtyard';
+    | 'thread' = isFilmsRoute
+    ? 'films'
+    : routePostId
+      ? 'thread'
+      : normalizedHandle
+        ? 'profile'
+        : path.startsWith('/commons/works')
+          ? 'works'
+          : path.startsWith('/commons/rooms')
+            ? 'rooms'
+            : path.startsWith('/commons/following')
+              ? 'following'
+              : path.startsWith('/commons/review')
+                ? 'review'
+                : path.startsWith('/commons/saved')
+                  ? 'saved'
+                  : 'courtyard';
+
+  const filmTimeParamRaw = searchParams.get('t');
+  const initialFilmTimeSec =
+    filmTimeParamRaw !== null && Number.isFinite(Number(filmTimeParamRaw))
+      ? Number(filmTimeParamRaw)
+      : null;
 
   const profilesByHandle = useMemo(
     () => new Map(profiles.map((p) => [p.handle, p])),
@@ -172,7 +186,9 @@ export default function CommonsView() {
           ? activeProfile.displayName
           : viewMode === 'works'
             ? 'Works'
-            : viewMode === 'rooms'
+            : viewMode === 'films'
+              ? 'Films'
+              : viewMode === 'rooms'
               ? 'Public Rooms'
               : viewMode === 'following'
                 ? 'Following'
@@ -225,7 +241,8 @@ export default function CommonsView() {
         return false;
       }
       if (activeTag && !p.tags.includes(activeTag)) return false;
-      if (courtyardFilter === 'works' && !p.work) return false;
+      if (courtyardFilter === 'works' && !p.work && !p.film) return false;
+      if (courtyardFilter === 'films' && !p.film) return false;
       if (courtyardFilter === 'coauthored' && p.coauthors.length <= 1) return false;
       if (courtyardFilter === 'minds') {
         const author = profilesByHandle.get(p.authorHandle);
@@ -331,6 +348,16 @@ export default function CommonsView() {
   const openThread = (postId: string) => {
     navigate(`/commons/post/${encodeURIComponent(postId)}`);
   };
+
+  const openFilm = useCallback(
+    (postId: string, atTimeSec?: number) => {
+      const q = typeof atTimeSec === 'number' && Number.isFinite(atTimeSec)
+        ? `?t=${encodeURIComponent(String(atTimeSec))}`
+        : '';
+      navigate(`/commons/films/${encodeURIComponent(postId)}${q}`);
+    },
+    [navigate],
+  );
 
   const openInspectWork = useCallback(
     (post: CommonsPost, atTimeSec?: number, returnFocusEl?: HTMLElement | null) => {
@@ -445,6 +472,7 @@ export default function CommonsView() {
             [
               ['courtyard', 'Courtyard', '/commons', Compass],
               ['works', 'Works', '/commons/works', Frame],
+              ['films', 'Films', '/commons/films', Film],
               ['rooms', 'Rooms', '/commons/rooms', Users],
             ] as const
           ).map(([key, label, target, Icon]) => (
@@ -516,9 +544,34 @@ export default function CommonsView() {
         : visibleCourtyardPosts;
 
   return (
-    <div className="pc-shell" data-public={!signedIn ? 'true' : 'false'}>
+    <div
+      className="pc-shell"
+      data-public={!signedIn ? 'true' : 'false'}
+      data-cinema={viewMode === 'films' ? 'true' : 'false'}
+    >
       {openWebHeader}
 
+      {viewMode === 'films' ? (
+        <div className="pc-films-shell">
+          <CommonsFilmsView
+            posts={posts}
+            profilesByHandle={profilesByHandle}
+            initialPostId={routePostId}
+            initialTimeSec={initialFilmTimeSec}
+            signedIn={signedIn}
+            viewerHandle={viewerHandle}
+            onRequireSignIn={requireSignIn}
+            onResonate={handleResonate}
+            onSave={toggleSave}
+            onAddMomentReply={handleMomentReply}
+            onViewProvenance={(p) => setProvenancePostId(p.id)}
+            onOpenRoom={(h) => openRoom(h)}
+            onOpenThread={openThread}
+            onBackToCourtyard={() => navigate('/commons')}
+            onOpenPublishFilm={() => setPublishFilmOpen(true)}
+          />
+        </div>
+      ) : (
       <div className="pc-scroll">
         <div
           className="pc-container"
@@ -534,6 +587,7 @@ export default function CommonsView() {
               [
                 ['courtyard', 'Courtyard', '/commons', Compass],
                 ['works', 'Works', '/commons/works', Frame],
+                ['films', 'Films', '/commons/films', Film],
                 ['rooms', 'Rooms', '/commons/rooms', Users],
                 ...(signedIn
                   ? ([
@@ -572,6 +626,7 @@ export default function CommonsView() {
                 onReply={handleReply}
                 onToggleFollow={toggleFollow}
                 onOpenRoom={(h) => openRoom(h)}
+                onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
               />
@@ -608,6 +663,7 @@ export default function CommonsView() {
                 onWithdraw={withdrawPost}
                 onOpenRoom={(h) => openRoom(h)}
                 onOpenThread={openThread}
+                onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
@@ -638,6 +694,7 @@ export default function CommonsView() {
               onResonate={handleResonate}
               onOpenRoom={(h) => openRoom(h)}
               onOpenThread={openThread}
+              onOpenFilm={openFilm}
               onInspectWork={openInspectWork}
             />
           ) : viewMode === 'rooms' ? (
@@ -680,6 +737,7 @@ export default function CommonsView() {
                         [
                           ['all', 'All'],
                           ['works', 'Works'],
+                          ['films', 'Films'],
                           ['minds', 'Minds'],
                           ['coauthored', 'Co-authored'],
                         ] as const
@@ -798,6 +856,7 @@ export default function CommonsView() {
                     <CommonsComposer
                       profiles={profiles}
                       viewer={viewer}
+                      onOpenPublishFilm={() => setPublishFilmOpen(true)}
                       onPublish={publishPost}
                     />
                   ) : (
@@ -833,6 +892,7 @@ export default function CommonsView() {
                       onToggleFollow={toggleFollow}
                       onOpenRoom={(h) => openRoom(h)}
                       onOpenThread={openThread}
+                      onOpenFilm={openFilm}
                       onInspectWork={openInspectWork}
                       onViewProvenance={(p) => setProvenancePostId(p.id)}
                       onTagClick={(tag) => setActiveTag(tag)}
@@ -946,6 +1006,7 @@ export default function CommonsView() {
           )}
         </div>
       </div>
+      )}
 
       {/* Witness Darkroom — paused by default, scrubbable replay, saved-snapshot moment notes */}
       <CommonsArtworkLightbox
@@ -970,6 +1031,25 @@ export default function CommonsView() {
         author={provenancePost ? profilesByHandle.get(provenancePost.authorHandle) : undefined}
         onClose={() => setProvenancePostId(null)}
       />
+
+      {/* Film Package Composer Modal — any created video + Archival Film Skill ledger.json */}
+      {signedIn && viewer ? (
+        <CommonsFilmComposerModal
+          open={publishFilmOpen}
+          profiles={profiles}
+          viewer={viewer}
+          onClose={() => setPublishFilmOpen(false)}
+          onPublish={async (payload) => {
+            const created = await publishPost(payload);
+            setPublishFilmOpen(false);
+            if (created && created.status === 'published') {
+              navigate(`/commons/films/${encodeURIComponent(created.id)}`);
+            } else {
+              navigate('/commons/review');
+            }
+          }}
+        />
+      ) : null}
 
       {/* Quiet Sign-in Prompt for Open-Web Visitors Attempting to Participate */}
       {signInPromptOpen ? (

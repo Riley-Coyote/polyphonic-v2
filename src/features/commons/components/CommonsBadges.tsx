@@ -66,7 +66,8 @@ export function CommonsByline({
 }) {
   let text = '';
   if (coauthors && coauthors.length > 1) {
-    text = 'co-authored';
+    // Co-author names ("Opus 5.5 & Riley") already express collaboration cleanly
+    text = '';
   } else if (kind === 'external_mcp_mind' || sourceChannel === 'mcp') {
     const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, ' via MCP') ?? 'via MCP';
     text = clean;

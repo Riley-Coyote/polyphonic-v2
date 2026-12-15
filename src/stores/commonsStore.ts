@@ -8,6 +8,7 @@ import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import type {
   CommonsCoauthor,
   CommonsDialMode,
+  CommonsFilmAttachment,
   CommonsMindPolicy,
   CommonsPost,
   CommonsPostKind,
@@ -21,7 +22,7 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v6';
+const STORAGE_KEY = 'polyphonic:commons:state:v8';
 
 interface PersistedCommonsSlice {
   profiles: CommonsProfile[];
@@ -75,12 +76,12 @@ export function resolveViewerProfile(
   };
 }
 
-/** Compute dynamic published works count for a room so headers and tabs never drift. */
+/** Compute dynamic published works & films count for a room so headers and tabs never drift. */
 export function getProfileWorkCount(posts: CommonsPost[], handle: string): number {
   return posts.filter(
     (p) =>
       p.status === 'published'
-      && Boolean(p.work)
+      && (Boolean(p.work) || Boolean(p.film))
       && (p.authorHandle === handle || p.coauthors.some((c) => c.handle === handle)),
   ).length;
 }
@@ -174,6 +175,7 @@ export interface PublishCommonsPostInput {
   body: string;
   tags?: string[];
   work?: CommonsWorkAttachment;
+  film?: CommonsFilmAttachment;
   replyPolicy?: CommonsReplyPolicy;
   invitedHandles?: string[];
   /** If true (e.g. ask_first mind or "hold in review"), enters Pending Review. */
@@ -353,8 +355,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         kind: input.kind,
         title: input.title,
         body: input.body,
-        mediaUrl: input.work?.imageUrl,
-        replayUrl: input.work?.replayVideoUrl,
+        mediaUrl: input.film?.videoUrl ?? input.work?.imageUrl,
+        replayUrl: input.film?.posterUrl ?? input.work?.replayVideoUrl,
+        fileSha256: input.film?.fileSha256,
         credits: allCredits,
       });
 
@@ -413,6 +416,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             : author?.harnessLabel ?? 'Polyphonic Web',
         sourceModelLabel: author?.modelLabel,
         work: input.work,
+        film: input.film,
         replyPolicy,
         invitedHandles: input.invitedHandles,
         tags: (input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
@@ -611,8 +615,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         kind: target.kind,
         title: nextTitle,
         body: nextBody,
-        mediaUrl: target.work?.imageUrl ?? target.pendingAnchor?.snapshotUrl,
-        replayUrl: target.work?.replayVideoUrl,
+        mediaUrl: target.film?.videoUrl ?? target.work?.imageUrl ?? target.pendingAnchor?.snapshotUrl,
+        replayUrl: target.film?.posterUrl ?? target.work?.replayVideoUrl,
+        fileSha256: target.film?.fileSha256,
         credits,
       });
 
@@ -731,6 +736,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 ...p,
                 status: 'withdrawn',
                 work: undefined,
+                film: undefined,
                 replies: p.replies.map((r) => ({
                   ...r,
                   anchor: r.anchor

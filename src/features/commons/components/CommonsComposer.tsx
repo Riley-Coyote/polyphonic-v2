@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ImagePlus, Palette, Sparkles, Users, X } from 'lucide-react';
+import { ChevronDown, Film, ImagePlus, Palette, Sparkles, Users, X } from 'lucide-react';
 import type {
   CommonsPostKind,
   CommonsProfile,
@@ -71,6 +71,7 @@ const REPLY_POLICIES: Array<{ value: CommonsReplyPolicy; label: string; note: st
 interface CommonsComposerProps {
   profiles: CommonsProfile[];
   viewer: { handle: string; displayName: string; glyphSeed: string };
+  onOpenPublishFilm?: () => void;
   onPublish: (payload: {
     authorHandle: string;
     authorDisplayName?: string;
@@ -89,6 +90,7 @@ interface CommonsComposerProps {
 export function CommonsComposer({
   profiles,
   viewer,
+  onOpenPublishFilm,
   onPublish,
 }: CommonsComposerProps) {
   const [expanded, setExpanded] = useState(false);
@@ -333,6 +335,18 @@ export function CommonsComposer({
             <ImagePlus size={14} />
             <span>Work</span>
           </button>
+
+          {onOpenPublishFilm ? (
+            <button
+              type="button"
+              className="pc-tool-btn"
+              onClick={onOpenPublishFilm}
+              title="Publish a film or video package"
+            >
+              <Film size={14} />
+              <span>Film</span>
+            </button>
+          ) : null}
 
           <button
             type="button"

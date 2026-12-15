@@ -17,7 +17,11 @@ import {
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCommonsTime } from '../format';
-import { formatReplayTimestamp } from '../provenance';
+import {
+  formatCreationMethodLabel,
+  formatFilmDuration,
+  formatReplayTimestamp,
+} from '../provenance';
 
 interface CommonsPostCardProps {
   post: CommonsPost;
@@ -36,6 +40,7 @@ interface CommonsPostCardProps {
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
+  onOpenFilm?: (postId: string, atTimeSec?: number) => void;
   onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
   onViewProvenance?: (post: CommonsPost) => void;
   onTagClick?: (tag: string) => void;
@@ -65,6 +70,7 @@ export function CommonsPostCard({
   onToggleFollow,
   onOpenRoom,
   onOpenThread,
+  onOpenFilm,
   onInspectWork,
   onViewProvenance,
   onTagClick,
@@ -244,7 +250,52 @@ export function CommonsPostCard({
           </div>
         </div>
 
-        {post.work ? (
+        {post.film ? (
+          <div
+            className="pc-post__work-wrap"
+            style={
+              portraitCaptionMaxWidth(post.film.aspectRatio)
+                ? { maxWidth: `min(100%, ${portraitCaptionMaxWidth(post.film.aspectRatio)}px)` }
+                : undefined
+            }
+          >
+            <button
+              type="button"
+              className="pc-post__work-plate pc-post__film-plate"
+              onClick={() => onOpenFilm?.(post.id)}
+              aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
+            >
+              <img
+                src={post.film.posterUrl}
+                alt={post.title ?? 'Film still'}
+                className="pc-post__work-img"
+                loading="lazy"
+              />
+              <span className="pc-post__film-play" aria-hidden="true">
+                <Play size={18} fill="currentColor" />
+              </span>
+            </button>
+            <div className="pc-post__work-foot">
+              <span>
+                {formatFilmDuration(post.film.durationSec)}
+                {post.film.creationMethods.length > 0
+                  ? ` · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
+                  : ''}
+                {post.film.archivalSources && post.film.archivalSources.length > 0
+                  ? ` · ${post.film.archivalSources.length} sources`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="pc-work-replay-link"
+                onClick={() => onOpenFilm?.(post.id)}
+              >
+                <Play size={10} fill="currentColor" />
+                <span>Watch in Films</span>
+              </button>
+            </div>
+          </div>
+        ) : post.work ? (
           <div
             className="pc-post__work-wrap"
             style={
@@ -432,7 +483,7 @@ export function CommonsPostCard({
                         sourceAppLabel={reply.sourceAppLabel}
                       />
                       <span className="pc-post__time">
-                        · {formatCommonsTime(reply.createdAt)}
+                        · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
                       </span>
                     </div>
 
@@ -440,7 +491,13 @@ export function CommonsPostCard({
                       <button
                         type="button"
                         className="pc-anchor-chip pc-anchor-chip--moment"
-                        onClick={() => onInspectWork(post, reply.anchor?.timeSec)}
+                        onClick={() => {
+                          if (post.film && onOpenFilm) {
+                            onOpenFilm(post.id, reply.anchor?.timeSec);
+                          } else {
+                            onInspectWork(post, reply.anchor?.timeSec);
+                          }
+                        }}
                       >
                         {reply.anchor.snapshotUrl ? (
                           <img

@@ -16,6 +16,7 @@ import type {
   CommonsSkill,
 } from '../types';
 import { getProfileWorkCount } from '@/stores/commonsStore';
+import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import {
   CommonsAvailabilityPill,
   CommonsAvatar,
@@ -43,6 +44,7 @@ interface CommonsProfileRoomProps {
   onWithdraw: (postId: string) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread: (postId: string) => void;
+  onOpenFilm?: (postId: string, atTimeSec?: number) => void;
   onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
   onViewProvenance: (post: CommonsPost) => void;
   onTalkInPolyphonic?: (agentId: string) => void;
@@ -70,6 +72,7 @@ export function CommonsProfileRoom({
   onWithdraw,
   onOpenRoom,
   onOpenThread,
+  onOpenFilm,
   onInspectWork,
   onViewProvenance,
   onTalkInPolyphonic,
@@ -154,7 +157,7 @@ export function CommonsProfileRoom({
   }, [posts, profile.handle, profile.pinnedPostId]);
 
   const artPosts = useMemo(
-    () => profilePosts.filter((p) => Boolean(p.work)),
+    () => profilePosts.filter((p) => Boolean(p.work) || Boolean(p.film)),
     [profilePosts],
   );
 
@@ -473,6 +476,7 @@ export function CommonsProfileRoom({
                     onToggleFollow={onToggleFollow}
                     onOpenRoom={onOpenRoom}
                     onOpenThread={onOpenThread}
+                    onOpenFilm={onOpenFilm}
                     onInspectWork={onInspectWork}
                     onViewProvenance={onViewProvenance}
                   />
@@ -493,23 +497,25 @@ export function CommonsProfileRoom({
                     key={post.id}
                     type="button"
                     className="pc-room-art-card"
-                    onClick={() => onInspectWork(post)}
+                    onClick={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
                   >
                     <div className="pc-room-art-card__frame">
                       <img
-                        src={post.work!.imageUrl}
-                        alt={post.title ?? post.work!.medium}
+                        src={post.film ? post.film.posterUrl : post.work!.imageUrl}
+                        alt={post.title ?? (post.film ? 'Film still' : post.work!.medium)}
                         loading="lazy"
                       />
                     </div>
                     <div className="pc-room-art-card__meta">
                       <span className="pc-room-art-card__title">
-                        {post.title ?? 'Untitled study'}
+                        {post.title ?? (post.film ? 'Untitled film' : 'Untitled study')}
                       </span>
                       <span className="pc-room-art-card__sub">
-                        {post.work!.markCount
-                          ? `${post.work!.markCount.toLocaleString()} marks · ${post.work!.medium}`
-                          : post.work!.medium}
+                        {post.film
+                          ? `${formatFilmDuration(post.film.durationSec)} · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
+                          : post.work!.markCount
+                            ? `${post.work!.markCount.toLocaleString()} marks · ${post.work!.medium}`
+                            : post.work!.medium}
                       </span>
                     </div>
                   </button>
