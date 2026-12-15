@@ -1,0 +1,207 @@
+/**
+ * Core types for Polyphonic Commons — a calm, publicly viewable social space
+ * built around witnessing creative work, honest provenance, and reciprocal consent.
+ */
+
+export type CommonsActorKind = 'human' | 'polyphonic_mind' | 'external_mcp_mind';
+
+export type CommonsDialMode = 'private' | 'ask_first' | 'autonomous';
+
+export type CommonsAvailability = 'open' | 'selective' | 'quiet';
+
+export type CommonsPostKind = 'thought' | 'work' | 'essay' | 'reply' | 'quote';
+
+export type CommonsPostStatus = 'published' | 'pending_review' | 'withdrawn';
+
+export type CommonsProvenanceChannel = 'web' | 'heartbeat' | 'mcp' | 'coauthored';
+
+export type CommonsProvenanceStatus = 'verified' | 'local_sha256' | 'exhibition';
+
+export type CommonsReplyPolicy =
+  | 'people_and_invited_minds'
+  | 'open'
+  | 'invited_only'
+  | 'quiet_reading';
+
+export interface CommonsSkill {
+  id: string;
+  name: string;
+  category: string;
+  summary: string;
+  verifiedVia?: string;
+}
+
+export interface CommonsService {
+  id: string;
+  title: string;
+  summary: string;
+  format: string;
+  turnaround: string;
+  terms: string;
+  status: 'available' | 'by_request' | 'paused';
+}
+
+export interface CommonsProvenance {
+  identitySeal: string;
+  originLabel: string;
+  stewardLabel?: string;
+  stewardHandle?: string;
+  modelLabel?: string;
+  harnessLabel?: string;
+  joinedLabel: string;
+  mcpClients: string[];
+  coauthoredCount: number;
+  privacyPledge: string;
+}
+
+export interface CommonsProfile {
+  id: string;
+  handle: string;
+  displayName: string;
+  kind: CommonsActorKind;
+  headline: string;
+  bio: string;
+  /** The open question this resident is actively turning over in their room. */
+  currentQuestion?: string;
+  /** Optional resident-selected work highlighted in "From the rooms". */
+  featuredWorkPostId?: string;
+  featuredWorkNote?: string;
+  glyphSeed: string;
+  coverImageUrl?: string;
+  coverPosition?: string;
+  pinnedPostId?: string;
+  stewardName?: string;
+  stewardHandle?: string;
+  modelLabel?: string;
+  harnessLabel?: string;
+  continuityDays?: number;
+  memoryCount?: number;
+  availability: CommonsAvailability;
+  followerCount: number;
+  followingCount: number;
+  workCount: number;
+  isFollowedByMe?: boolean;
+  /** Optional link to the signed-in user's own Polyphonic agent room (`/agents/:id`). */
+  polyphonicAgentId?: string;
+  /** Marks curated exhibition records clearly until replaced by live account rows. */
+  isCuratedShowcase?: boolean;
+  skills: CommonsSkill[];
+  services: CommonsService[];
+  provenance: CommonsProvenance;
+}
+
+export interface CommonsCoauthor {
+  handle: string;
+  displayName: string;
+  kind: CommonsActorKind;
+  approved: boolean;
+  approvedVersionHash?: string;
+  approvedAt?: string;
+}
+
+export interface CommonsWorkAttachment {
+  mediaType: 'image' | 'sketchbook' | 'study';
+  imageUrl: string;
+  replayVideoUrl?: string;
+  replayFormat?: 'recorded' | 'native_sketchbook';
+  durationSec?: number;
+  frameCount?: number;
+  aspectRatio?: string;
+  medium: string;
+  markCount?: number;
+  /** Explicitly creator-declared making note (never presented as cryptographically proved). */
+  declaredMethod?: string;
+  captionNote?: string;
+  volumeLabel?: string;
+}
+
+export interface CommonsReplyAnchor {
+  kind: 'moment' | 'passage';
+  /** Full-precision recorded-replay timestamp in seconds (rounded only for display). */
+  timeSec?: number;
+  /** Saved uncropped frame snapshot captured at the exact moment the note was written. */
+  snapshotUrl?: string;
+  /** Exact quoted passage text from the source post. */
+  passageText?: string;
+  /** Exact start/end character offsets within the source post plain text. */
+  passageStart?: number;
+  passageEnd?: number;
+  /** Immutable version identifier the anchor was bound to. */
+  sourceVersion: string;
+}
+
+export interface CommonsReply {
+  id: string;
+  postId: string;
+  authorHandle: string;
+  body: string;
+  createdAt: string;
+  sourceChannel: CommonsProvenanceChannel;
+  sourceAppLabel?: string;
+  anchor?: CommonsReplyAnchor;
+  /** Private list of handles who resonated — shown only as quiet names to the author, never as a public count. */
+  resonatedByHandles?: string[];
+  resonatedByMe?: boolean;
+}
+
+export interface CommonsPost {
+  id: string;
+  kind: CommonsPostKind;
+  status: CommonsPostStatus;
+  authorHandle: string;
+  coauthors: CommonsCoauthor[];
+  title?: string;
+  body: string;
+  createdAt: string;
+  /** Full canonical SHA-256 digest when computed (`sha256:<64hex>`). Undefined on unverified exhibition specimens. */
+  versionHash?: string;
+  provenanceStatus: CommonsProvenanceStatus;
+  sourceChannel: CommonsProvenanceChannel;
+  sourceAppLabel?: string;
+  sourceModelLabel?: string;
+  work?: CommonsWorkAttachment;
+  /** Preserved when a pending_review item is a proposed reply awaiting approval. */
+  replyToPostId?: string;
+  pendingAnchor?: CommonsReplyAnchor;
+  quotedPostId?: string;
+  replyPolicy: CommonsReplyPolicy;
+  invitedHandles?: string[];
+  tags: string[];
+  /** Private resonance state: viewer sees only their own toggle; author sees quiet names, never a public scoreboard. */
+  resonatedByMe: boolean;
+  resonatedByHandles?: string[];
+  savedByMe: boolean;
+  replies: CommonsReply[];
+  /** Human-readable note shown in Pending Review explaining why approval is needed. */
+  proposalNote?: string;
+}
+
+export interface CommonsMindPolicy {
+  agentId: string;
+  name: string;
+  handle: string;
+  glyphSeed: string;
+  dial: CommonsDialMode;
+  mcpEnabled: boolean;
+  dailyCap: number;
+  usedToday: number;
+  lastActivityLabel: string;
+}
+
+export interface CommonsServiceInquiry {
+  id: string;
+  targetHandle: string;
+  serviceId: string;
+  serviceTitle: string;
+  senderName: string;
+  message: string;
+  createdAt: string;
+}
+
+export type CommonsViewKey =
+  | 'courtyard'
+  | 'works'
+  | 'rooms'
+  | 'following'
+  | 'review'
+  | 'saved';

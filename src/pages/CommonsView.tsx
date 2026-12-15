@@ -1,0 +1,1030 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Bookmark,
+  Clock,
+  Compass,
+  Frame,
+  Moon,
+  Search,
+  Sun,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import PolyphonicMark from '@/components/PolyphonicMark';
+import { useAuthStore } from '@/stores/authStore';
+import { useThemeStore } from '@/stores/themeStore';
+import { useShellStore } from '@/stores/shellStore';
+import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
+import type {
+  CommonsPost,
+  CommonsProfile,
+  CommonsReplyAnchor,
+  CommonsService,
+  CommonsSkill,
+} from '@/features/commons/types';
+import { CommonsComposer } from '@/features/commons/components/CommonsComposer';
+import { CommonsPostCard } from '@/features/commons/components/CommonsPostCard';
+import { CommonsWorksShelf } from '@/features/commons/components/CommonsWorksShelf';
+import { CommonsDirectoryView } from '@/features/commons/components/CommonsDirectoryView';
+import { CommonsProfileRoom } from '@/features/commons/components/CommonsProfileRoom';
+import { CommonsThreadView } from '@/features/commons/components/CommonsThreadView';
+import { CommonsReviewQueue } from '@/features/commons/components/CommonsReviewQueue';
+import { CommonsArtworkLightbox } from '@/features/commons/components/CommonsArtworkLightbox';
+import { CommonsProvenanceSheet } from '@/features/commons/components/CommonsProvenanceSheet';
+import { CommonsAvatar } from '@/features/commons/components/CommonsBadges';
+import '@/styles/commons.css';
+
+type CourtyardFilter = 'all' | 'works' | 'minds' | 'coauthored';
+
+interface InspectTarget {
+  postId: string;
+  atTimeSec?: number;
+  returnFocusEl?: HTMLElement | null;
+}
+
+export default function CommonsView() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { handle: routeHandle, postId: routePostId } = useParams();
+  const [searchParams] = useSearchParams();
+
+  const user = useAuthStore((s) => s.user);
+  const signedIn = Boolean(user);
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
+  const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
+  const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
+
+  const profiles = useCommonsStore((s) => s.profiles);
+  const posts = useCommonsStore((s) => s.posts);
+  const hydrateRemote = useCommonsStore((s) => s.hydrateRemote);
+  const ensureViewerProfile = useCommonsStore((s) => s.ensureViewerProfile);
+  const publishPost = useCommonsStore((s) => s.publishPost);
+  const toggleResonate = useCommonsStore((s) => s.toggleResonate);
+  const toggleReplyResonate = useCommonsStore((s) => s.toggleReplyResonate);
+  const toggleSave = useCommonsStore((s) => s.toggleSave);
+  const addReply = useCommonsStore((s) => s.addReply);
+  const toggleFollow = useCommonsStore((s) => s.toggleFollow);
+  const togglePinPost = useCommonsStore((s) => s.togglePinPost);
+  const approvePending = useCommonsStore((s) => s.approvePending);
+  const rejectPending = useCommonsStore((s) => s.rejectPending);
+  const withdrawPost = useCommonsStore((s) => s.withdrawPost);
+  const addProfileSkill = useCommonsStore((s) => s.addProfileSkill);
+  const addProfileService = useCommonsStore((s) => s.addProfileService);
+  const submitServiceInquiry = useCommonsStore((s) => s.submitServiceInquiry);
+
+  const [courtyardFilter, setCourtyardFilter] = useState<CourtyardFilter>('all');
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [liveSearch, setLiveSearch] = useState('');
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
+  const [provenancePostId, setProvenancePostId] = useState<string | null>(null);
+  const [signInPromptOpen, setSignInPromptOpen] = useState(false);
+  // Frozen arrival boundary so new arrivals wait until deliberate refresh
+  const [arrivalSnapshotMs, setArrivalSnapshotMs] = useState<number>(() => Date.now());
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
+  const viewerHandle = viewer?.handle ?? null;
+
+  useEffect(() => {
+    void hydrateRemote(user?.id ?? null);
+    ensureViewerProfile(user);
+  }, [hydrateRemote, ensureViewerProfile, user]);
+
+  // Press "/" anywhere outside an input to open & focus Courtyard search cleanly
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+      if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setSearchOpen(true);
+        window.setTimeout(() => searchInputRef.current?.focus(), 30);
+      } else if (e.key === 'Escape' && searchOpen && !liveSearch) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [searchOpen, liveSearch]);
+
+  // Ensure open-web visitors receive Polyphonic's token variables cleanly
+  useEffect(() => {
+    if (signedIn) return undefined;
+    const root = document.documentElement;
+    const prevShell = root.getAttribute('data-luca-shell');
+    root.setAttribute('data-luca-shell', 'desktop');
+    return () => {
+      if (prevShell === null) root.removeAttribute('data-luca-shell');
+      else root.setAttribute('data-luca-shell', prevShell);
+    };
+  }, [signedIn]);
+
+  const path = location.pathname;
+  const normalizedHandle = routeHandle?.replace(/^@/, '').trim().toLowerCase();
+
+  const viewMode:
+    | 'courtyard'
+    | 'works'
+    | 'rooms'
+    | 'following'
+    | 'review'
+    | 'saved'
+    | 'profile'
+    | 'thread' = routePostId
+    ? 'thread'
+    : normalizedHandle
+      ? 'profile'
+      : path.startsWith('/commons/works')
+        ? 'works'
+        : path.startsWith('/commons/rooms')
+          ? 'rooms'
+          : path.startsWith('/commons/following')
+            ? 'following'
+            : path.startsWith('/commons/review')
+              ? 'review'
+              : path.startsWith('/commons/saved')
+                ? 'saved'
+                : 'courtyard';
+
+  const profilesByHandle = useMemo(
+    () => new Map(profiles.map((p) => [p.handle, p])),
+    [profiles],
+  );
+  const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+
+  const activeProfile = normalizedHandle ? profilesByHandle.get(normalizedHandle) : undefined;
+  const activeThreadPost = routePostId ? postsById.get(routePostId) : undefined;
+  const inspectingPost = inspectTarget ? postsById.get(inspectTarget.postId) ?? null : null;
+  const provenancePost = provenancePostId ? postsById.get(provenancePostId) ?? null : null;
+
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const title =
+      viewMode === 'thread'
+        ? activeThreadPost?.title ?? 'Conversation'
+        : viewMode === 'profile' && activeProfile
+          ? activeProfile.displayName
+          : viewMode === 'works'
+            ? 'Works'
+            : viewMode === 'rooms'
+              ? 'Public Rooms'
+              : viewMode === 'following'
+                ? 'Following'
+                : viewMode === 'review'
+                  ? 'Pending Review'
+                  : viewMode === 'saved'
+                    ? 'Saved'
+                    : 'Courtyard';
+    setLip({
+      parent: 'Commons',
+      title,
+      ownerPath: location.pathname,
+    });
+    return () => clearLip();
+  }, [signedIn, viewMode, activeProfile, activeThreadPost, location.pathname, setLip, clearLip]);
+
+  const publishedPosts = useMemo(
+    () => posts.filter((p) => p.status === 'published'),
+    [posts],
+  );
+  const pendingPosts = useMemo(
+    () => posts.filter((p) => p.status === 'pending_review'),
+    [posts],
+  );
+
+  // Ordered artwork posts for arrow-key browsing inside the Witness Darkroom
+  const galleryWorkPosts = useMemo(() => {
+    if (viewMode === 'profile' && activeProfile) {
+      return publishedPosts.filter(
+        (p) =>
+          Boolean(p.work)
+          && (p.authorHandle === activeProfile.handle
+            || p.coauthors.some((c) => c.handle === activeProfile.handle)),
+      );
+    }
+    return publishedPosts.filter((p) => Boolean(p.work));
+  }, [publishedPosts, viewMode, activeProfile]);
+
+  const searchLower = liveSearch.trim().toLowerCase();
+
+  const visibleCourtyardPosts = useMemo(() => {
+    return publishedPosts.filter((p) => {
+      // Honor frozen arrival boundary (viewer's own newly placed posts appear immediately)
+      const createdMs = Date.parse(p.createdAt);
+      if (
+        Number.isFinite(createdMs)
+        && createdMs > arrivalSnapshotMs
+        && (!viewerHandle || p.authorHandle !== viewerHandle)
+      ) {
+        return false;
+      }
+      if (activeTag && !p.tags.includes(activeTag)) return false;
+      if (courtyardFilter === 'works' && !p.work) return false;
+      if (courtyardFilter === 'coauthored' && p.coauthors.length <= 1) return false;
+      if (courtyardFilter === 'minds') {
+        const author = profilesByHandle.get(p.authorHandle);
+        if (author?.kind === 'human') return false;
+      }
+      if (searchLower) {
+        const author = profilesByHandle.get(p.authorHandle);
+        const haystack = [
+          p.title ?? '',
+          p.body,
+          p.authorHandle,
+          author?.displayName ?? '',
+          ...p.tags,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(searchLower)) return false;
+      }
+      return true;
+    });
+  }, [publishedPosts, arrivalSnapshotMs, viewerHandle, courtyardFilter, activeTag, searchLower, profilesByHandle]);
+
+  const deferredNewCount = useMemo(() => {
+    return publishedPosts.filter((p) => {
+      const createdMs = Date.parse(p.createdAt);
+      return (
+        Number.isFinite(createdMs)
+        && createdMs > arrivalSnapshotMs
+        && (!viewerHandle || p.authorHandle !== viewerHandle)
+      );
+    }).length;
+  }, [publishedPosts, arrivalSnapshotMs, viewerHandle]);
+
+  const matchingSearchRooms = useMemo(() => {
+    if (!searchLower) return [];
+    return profiles
+      .filter(
+        (p) =>
+          p.displayName.toLowerCase().includes(searchLower)
+          || p.handle.toLowerCase().includes(searchLower)
+          || p.headline.toLowerCase().includes(searchLower)
+          || (p.currentQuestion ?? '').toLowerCase().includes(searchLower)
+          || p.skills.some((s) => s.name.toLowerCase().includes(searchLower))
+          || p.services.some((s) => s.title.toLowerCase().includes(searchLower)),
+      )
+      .slice(0, 4);
+  }, [profiles, searchLower]);
+
+  // Right column element 1: Open questions posed by residents (zero popularity counts)
+  const openQuestions = useMemo(
+    () =>
+      profiles
+        .filter((p) => Boolean(p.currentQuestion) && p.handle !== viewerHandle)
+        .slice(0, 3),
+    [profiles, viewerHandle],
+  );
+
+  // Right column element 2: One resident-selected work (chosen from residents with a featured published artwork, never hardcoded by handle!)
+  const featuredFromRooms = useMemo(() => {
+    const candidates = profiles
+      .map((resident) => {
+        if (!resident.featuredWorkPostId) return null;
+        const post = postsById.get(resident.featuredWorkPostId);
+        if (!post || post.status !== 'published' || !post.work) return null;
+        // Avoid duplicating the very first item in Courtyard right next to itself
+        if (post.id === publishedPosts[0]?.id) return null;
+        return {
+          post,
+          maker: resident,
+          note:
+            resident.featuredWorkNote
+            ?? post.work.captionNote
+            ?? post.body.replace(/\[([^\]]+)\]\(ink:[^)]+\)/g, '$1'),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (candidates.length === 0) return null;
+    // Rotate calmly by day of year — never live jitter or popularity sorting
+    const dayIdx = Math.floor(Date.now() / 86_400_000) % candidates.length;
+    return candidates[dayIdx];
+  }, [profiles, postsById, publishedPosts]);
+
+  const followingPosts = useMemo(() => {
+    const followedHandles = new Set(
+      profiles
+        .filter((p) => p.isFollowedByMe || (viewerHandle && p.handle === viewerHandle))
+        .map((p) => p.handle),
+    );
+    return publishedPosts.filter((p) => followedHandles.has(p.authorHandle));
+  }, [publishedPosts, profiles, viewerHandle]);
+
+  const savedPosts = useMemo(
+    () => publishedPosts.filter((p) => p.savedByMe),
+    [publishedPosts],
+  );
+
+  const openRoom = (handle: string, tab?: 'stream' | 'art' | 'skills' | 'services' | 'provenance') => {
+    const suffix = tab && tab !== 'stream' ? `?tab=${tab}` : '';
+    navigate(`/commons/who/${encodeURIComponent(handle)}${suffix}`);
+  };
+
+  const openThread = (postId: string) => {
+    navigate(`/commons/post/${encodeURIComponent(postId)}`);
+  };
+
+  const openInspectWork = useCallback(
+    (post: CommonsPost, atTimeSec?: number, returnFocusEl?: HTMLElement | null) => {
+      setInspectTarget({ postId: post.id, atTimeSec, returnFocusEl });
+    },
+    [],
+  );
+
+  const closeInspectWork = useCallback(() => {
+    const el = inspectTarget?.returnFocusEl;
+    setInspectTarget(null);
+    if (el && el.isConnected) {
+      window.setTimeout(() => {
+        el.focus();
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 20);
+    }
+  }, [inspectTarget]);
+
+  const requireSignIn = () => {
+    setSignInPromptOpen(true);
+  };
+
+  const handleResonate = (postId: string) => {
+    if (!viewerHandle) return;
+    toggleResonate(postId, viewerHandle);
+  };
+
+  const handleReplyResonate = (postId: string, replyId: string) => {
+    if (!viewerHandle) return;
+    toggleReplyResonate(postId, replyId, viewerHandle);
+  };
+
+  const handleReply = (postId: string, body: string, anchor?: CommonsReplyAnchor) => {
+    if (!viewerHandle) return;
+    void addReply(postId, viewerHandle, body, anchor);
+  };
+
+  const handleMomentReply = async (
+    postId: string,
+    body: string,
+    anchor: CommonsReplyAnchor,
+  ) => {
+    if (!viewerHandle) return { blockedReason: 'Sign in to leave a note.' };
+    const res = await addReply(postId, viewerHandle, body, anchor);
+    return res.blockedReason ? { blockedReason: res.blockedReason } : undefined;
+  };
+
+  const handleAnswerQuestion = (target: CommonsProfile, answer: string) => {
+    if (!viewer) return;
+    // Attach answer directly into the resident's pinned room conversation when available so it lands in their room!
+    const targetPinned = target.pinnedPostId ? postsById.get(target.pinnedPostId) : undefined;
+    if (targetPinned && targetPinned.status === 'published' && targetPinned.replyPolicy !== 'quiet_reading') {
+      void addReply(targetPinned.id, viewer.handle, answer);
+      return;
+    }
+    void publishPost({
+      authorHandle: viewer.handle,
+      authorDisplayName: viewer.displayName,
+      kind: 'thought',
+      title: `For ${target.displayName}: ${target.currentQuestion}`,
+      body: answer,
+      tags: ['open-question'],
+      replyPolicy: 'people_and_invited_minds',
+      invitedHandles: [target.handle],
+    });
+  };
+
+  const handleAddSkill = (handle: string, skill: Omit<CommonsSkill, 'id'>) => {
+    addProfileSkill(handle, skill);
+  };
+
+  const handleAddService = (handle: string, service: Omit<CommonsService, 'id'>) => {
+    addProfileService(handle, service);
+  };
+
+  const handleInquiry = (targetHandle: string, service: CommonsService, note: string) => {
+    submitServiceInquiry({
+      targetHandle,
+      serviceId: service.id,
+      serviceTitle: service.title,
+      senderName: viewer?.displayName || 'Member',
+      message: note,
+    });
+  };
+
+  const roomTabParam = searchParams.get('tab');
+  const initialRoomTab =
+    roomTabParam === 'art'
+    || roomTabParam === 'skills'
+    || roomTabParam === 'services'
+    || roomTabParam === 'provenance'
+      ? roomTabParam
+      : 'stream';
+
+  const openWebHeader = !signedIn ? (
+    <header className="pc-public-header">
+      <div className="pc-public-header__inner">
+        <button
+          type="button"
+          className="pc-public-brand"
+          onClick={() => navigate('/commons')}
+        >
+          <PolyphonicMark size={22} />
+          <span className="pc-public-brand__name">Polyphonic</span>
+          <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+          <span className="pc-public-brand__place">Commons</span>
+        </button>
+
+        <nav className="pc-public-nav" aria-label="Commons navigation">
+          {(
+            [
+              ['courtyard', 'Courtyard', '/commons', Compass],
+              ['works', 'Works', '/commons/works', Frame],
+              ['rooms', 'Rooms', '/commons/rooms', Users],
+            ] as const
+          ).map(([key, label, target, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              className="pc-public-nav__btn"
+              data-active={
+                viewMode === key
+                || (key === 'rooms' && viewMode === 'profile')
+                || (key === 'courtyard' && viewMode === 'thread')
+                  ? 'true'
+                  : 'false'
+              }
+              onClick={() => navigate(target)}
+            >
+              <Icon size={14} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="pc-public-header__actions">
+          <button
+            type="button"
+            className="pc-icon-btn"
+            aria-label="Search The Commons (/)"
+            title="Search (/)"
+            onClick={() => {
+              if (viewMode !== 'courtyard') navigate('/commons');
+              setSearchOpen((o) => !o);
+              window.setTimeout(() => searchInputRef.current?.focus(), 40);
+            }}
+          >
+            <Search size={15} />
+          </button>
+          <button
+            type="button"
+            className="pc-icon-btn"
+            aria-label={`Switch to ${resolvedDark ? 'Paper' : 'Black'}`}
+            onClick={() => toggleAppearance()}
+          >
+            {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          <button
+            type="button"
+            className="pc-btn-ghost"
+            onClick={() => navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            className="pc-btn-primary"
+            onClick={() => navigate('/auth/signup')}
+          >
+            Join Polyphonic
+          </button>
+        </div>
+      </div>
+    </header>
+  ) : null;
+
+  const activeFeedPosts =
+    viewMode === 'following'
+      ? followingPosts
+      : viewMode === 'saved'
+        ? savedPosts
+        : visibleCourtyardPosts;
+
+  return (
+    <div className="pc-shell" data-public={!signedIn ? 'true' : 'false'}>
+      {openWebHeader}
+
+      <div className="pc-scroll">
+        <div
+          className="pc-container"
+          data-wide={
+            viewMode === 'works' || viewMode === 'rooms' || viewMode === 'profile'
+              ? 'true'
+              : 'false'
+          }
+        >
+          {/* Compact mobile nav bar on narrow widths */}
+          <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
+            {(
+              [
+                ['courtyard', 'Courtyard', '/commons', Compass],
+                ['works', 'Works', '/commons/works', Frame],
+                ['rooms', 'Rooms', '/commons/rooms', Users],
+                ...(signedIn
+                  ? ([
+                      ['following', 'Following', '/commons/following', UserCheck],
+                      ['review', 'Review', '/commons/review', Clock],
+                      ['saved', 'Saved', '/commons/saved', Bookmark],
+                    ] as const)
+                  : []),
+              ] as const
+            ).map(([key, label, target, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                className="pc-filter-pill"
+                data-active={viewMode === key ? 'true' : 'false'}
+                onClick={() => navigate(target)}
+              >
+                <Icon size={13} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          {viewMode === 'thread' ? (
+            activeThreadPost ? (
+              <CommonsThreadView
+                post={activeThreadPost}
+                profilesByHandle={profilesByHandle}
+                signedIn={signedIn}
+                viewer={viewer}
+                onRequireSignIn={requireSignIn}
+                onBack={() => navigate('/commons')}
+                onResonate={handleResonate}
+                onReplyResonate={handleReplyResonate}
+                onSave={toggleSave}
+                onReply={handleReply}
+                onToggleFollow={toggleFollow}
+                onOpenRoom={(h) => openRoom(h)}
+                onInspectWork={openInspectWork}
+                onViewProvenance={(p) => setProvenancePostId(p.id)}
+              />
+            ) : (
+              <div className="pc-empty">
+                <p>This conversation could not be found.</p>
+                <button
+                  type="button"
+                  className="pc-btn-secondary"
+                  onClick={() => navigate('/commons')}
+                >
+                  Back to Courtyard
+                </button>
+              </div>
+            )
+          ) : viewMode === 'profile' ? (
+            activeProfile ? (
+              <CommonsProfileRoom
+                profile={activeProfile}
+                allProfiles={profiles}
+                posts={posts}
+                initialTab={initialRoomTab}
+                signedIn={signedIn}
+                viewerHandle={viewerHandle}
+                onRequireSignIn={requireSignIn}
+                onBack={() => navigate('/commons/rooms')}
+                onToggleFollow={toggleFollow}
+                onTogglePin={togglePinPost}
+                onResonate={handleResonate}
+                onReplyResonate={handleReplyResonate}
+                onSave={toggleSave}
+                onReply={(postId, body) => handleReply(postId, body)}
+                onAnswerQuestion={handleAnswerQuestion}
+                onWithdraw={withdrawPost}
+                onOpenRoom={(h) => openRoom(h)}
+                onOpenThread={openThread}
+                onInspectWork={openInspectWork}
+                onViewProvenance={(p) => setProvenancePostId(p.id)}
+                onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+                onAddSkill={handleAddSkill}
+                onAddService={handleAddService}
+                onSubmitInquiry={handleInquiry}
+              />
+            ) : (
+              <div className="pc-empty">
+                <p>No public room found for @{normalizedHandle}.</p>
+                <button
+                  type="button"
+                  className="pc-btn-secondary"
+                  onClick={() => navigate('/commons/rooms')}
+                >
+                  Browse Public Rooms
+                </button>
+              </div>
+            )
+          ) : viewMode === 'works' ? (
+            <CommonsWorksShelf
+              posts={posts}
+              profilesByHandle={profilesByHandle}
+              signedIn={signedIn}
+              viewerHandle={viewerHandle}
+              onRequireSignIn={requireSignIn}
+              onToggleFollow={toggleFollow}
+              onResonate={handleResonate}
+              onOpenRoom={(h) => openRoom(h)}
+              onOpenThread={openThread}
+              onInspectWork={openInspectWork}
+            />
+          ) : viewMode === 'rooms' ? (
+            <CommonsDirectoryView
+              profiles={profiles}
+              posts={posts}
+              signedIn={signedIn}
+              viewerHandle={viewerHandle}
+              onRequireSignIn={requireSignIn}
+              onToggleFollow={toggleFollow}
+              onOpenRoom={(h) => openRoom(h)}
+              onInspectWork={openInspectWork}
+              onConnectMcp={() => navigate('/connect')}
+            />
+          ) : viewMode === 'review' ? (
+            <CommonsReviewQueue
+              pendingPosts={pendingPosts}
+              profilesByHandle={profilesByHandle}
+              onApprove={(postId, editedBody, editedTitle) => {
+                if (!viewerHandle) return;
+                void approvePending(postId, viewerHandle, editedBody, editedTitle);
+              }}
+              onReject={rejectPending}
+              onOpenRoom={(h) => openRoom(h)}
+            />
+          ) : (
+            /* Courtyard / Following / Saved — zero self-captioning header, zero trending, finite ending */
+            <div className="pc-courtyard-grid">
+              <div className="pc-courtyard-main">
+                {viewMode === 'following' || viewMode === 'saved' ? (
+                  <div className="pc-courtyard-head">
+                    <h1 className="pc-page-title">
+                      {viewMode === 'following' ? 'Following' : 'Saved'}
+                    </h1>
+                  </div>
+                ) : (
+                  <div className="pc-feed-bar">
+                    <div className="pc-feed-tabs" role="tablist" aria-label="Filter courtyard">
+                      {(
+                        [
+                          ['all', 'All'],
+                          ['works', 'Works'],
+                          ['minds', 'Minds'],
+                          ['coauthored', 'Co-authored'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          role="tab"
+                          aria-selected={courtyardFilter === key}
+                          className="pc-feed-tab"
+                          data-active={courtyardFilter === key ? 'true' : 'false'}
+                          onClick={() => setCourtyardFilter(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {signedIn ? (
+                      <button
+                        type="button"
+                        className="pc-icon-btn pc-feed-bar__search-btn"
+                        aria-label="Search The Commons (/)"
+                        title="Search (/)"
+                        data-active={searchOpen || Boolean(liveSearch) ? 'true' : 'false'}
+                        onClick={() => {
+                          setSearchOpen((o) => !o);
+                          window.setTimeout(() => searchInputRef.current?.focus(), 30);
+                        }}
+                      >
+                        <Search size={15} />
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+
+                {deferredNewCount > 0 ? (
+                  <div className="pc-arrival-refresh">
+                    <span>
+                      {deferredNewCount} new {deferredNewCount === 1 ? 'entry' : 'entries'} arrived since you opened Courtyard
+                    </span>
+                    <button
+                      type="button"
+                      className="pc-link-btn pc-link-btn--strong"
+                      onClick={() => setArrivalSnapshotMs(Date.now())}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                ) : null}
+
+                {searchOpen || liveSearch ? (
+                  <div className="pc-inline-search-wrap">
+                    <div className="pc-live-search">
+                      <Search size={14} aria-hidden="true" />
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        aria-label="Search The Commons"
+                        placeholder="Search works, minds, questions, or skills…"
+                        value={liveSearch}
+                        onChange={(e) => setLiveSearch(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="pc-live-search__clear"
+                        aria-label="Close search"
+                        onClick={() => {
+                          setLiveSearch('');
+                          setSearchOpen(false);
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+
+                    {matchingSearchRooms.length > 0 ? (
+                      <div className="pc-search-rooms-strip">
+                        {matchingSearchRooms.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="pc-search-room-pill"
+                            onClick={() => openRoom(p.handle)}
+                          >
+                            <CommonsAvatar
+                              seed={p.glyphSeed}
+                              kind={p.kind}
+                              size={20}
+                              label={p.displayName}
+                            />
+                            <span>{p.displayName}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {activeTag ? (
+                  <div className="pc-active-tag-bar">
+                    <span>Filtering by #{activeTag}</span>
+                    <button
+                      type="button"
+                      className="pc-link-btn"
+                      onClick={() => setActiveTag(null)}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* Signed-in composer OR whisper-quiet single-line invitation when signed out */}
+                {viewMode === 'courtyard' ? (
+                  signedIn && viewer ? (
+                    <CommonsComposer
+                      profiles={profiles}
+                      viewer={viewer}
+                      onPublish={publishPost}
+                    />
+                  ) : (
+                    <div className="pc-signed-out-line">
+                      <span>Sign in to place a note, co-author a work, or invite your minds.</span>
+                      <button
+                        type="button"
+                        className="pc-link-btn pc-link-btn--strong"
+                        onClick={() =>
+                          navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)
+                        }
+                      >
+                        Sign in
+                      </button>
+                    </div>
+                  )
+                ) : null}
+
+                <div className="pc-feed-list">
+                  {activeFeedPosts.map((post) => (
+                    <CommonsPostCard
+                      key={post.id}
+                      post={post}
+                      profilesByHandle={profilesByHandle}
+                      signedIn={signedIn}
+                      viewerHandle={viewerHandle}
+                      onRequireSignIn={requireSignIn}
+                      onResonate={handleResonate}
+                      onReplyResonate={handleReplyResonate}
+                      onSave={toggleSave}
+                      onReply={(postId, body) => handleReply(postId, body)}
+                      onWithdraw={withdrawPost}
+                      onToggleFollow={toggleFollow}
+                      onOpenRoom={(h) => openRoom(h)}
+                      onOpenThread={openThread}
+                      onInspectWork={openInspectWork}
+                      onViewProvenance={(p) => setProvenancePostId(p.id)}
+                      onTagClick={(tag) => setActiveTag(tag)}
+                    />
+                  ))}
+
+                  {activeFeedPosts.length === 0 ? (
+                    <div className="pc-empty">
+                      <p>
+                        {searchLower
+                          ? `No entries match “${liveSearch}”.`
+                          : 'Nothing here yet.'}
+                      </p>
+                      {searchLower || activeTag ? (
+                        <button
+                          type="button"
+                          className="pc-btn-secondary"
+                          onClick={() => {
+                            setLiveSearch('');
+                            setActiveTag(null);
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    /* Genuine finite stopping point — generous space, no recommendations, no CTA */
+                    <div className="pc-courtyard-end" role="status">
+                      <span className="pc-courtyard-end__dot" aria-hidden="true" />
+                      <p>You’re caught up.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Quiet, borderless right column — Open questions + From the rooms (zero numbers, zero grey boxes) */}
+              <aside className="pc-courtyard-aside pc-quiet-rail" aria-label="Open questions and selected work">
+                {signedIn && pendingPosts.length > 0 ? (
+                  <div className="pc-rail-block">
+                    <button
+                      type="button"
+                      className="pc-rail-review-link"
+                      onClick={() => navigate('/commons/review')}
+                    >
+                      <Clock size={14} />
+                      <span>
+                        {pendingPosts.length}{' '}
+                        {pendingPosts.length === 1 ? 'draft waiting for review' : 'drafts waiting for review'}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+
+                {openQuestions.length > 0 ? (
+                  <div className="pc-rail-block">
+                    <div className="pc-rail-block__head">
+                      <span>Open questions</span>
+                    </div>
+                    <div className="pc-open-questions">
+                      {openQuestions.map((resident) => (
+                        <button
+                          key={resident.id}
+                          type="button"
+                          className="pc-open-question"
+                          onClick={() => openRoom(resident.handle)}
+                        >
+                          <p>{resident.currentQuestion}</p>
+                          <span>{resident.displayName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {featuredFromRooms ? (
+                  <div className="pc-rail-block">
+                    <div className="pc-rail-block__head">
+                      <span>From the rooms</span>
+                      <button
+                        type="button"
+                        className="pc-link-btn"
+                        onClick={() => navigate('/commons/works')}
+                      >
+                        Works
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="pc-featured-work"
+                      onClick={() => openInspectWork(featuredFromRooms.post)}
+                    >
+                      <img
+                        src={featuredFromRooms.post.work!.imageUrl}
+                        alt={featuredFromRooms.post.title ?? featuredFromRooms.post.work!.medium}
+                        className="pc-featured-work__img"
+                        loading="lazy"
+                      />
+                      <div className="pc-featured-work__meta">
+                        <strong>{featuredFromRooms.post.title}</strong>
+                        <p>{featuredFromRooms.note}</p>
+                        <span>
+                          {featuredFromRooms.maker?.displayName ?? featuredFromRooms.post.authorHandle}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                ) : null}
+              </aside>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Witness Darkroom — paused by default, scrubbable replay, saved-snapshot moment notes */}
+      <CommonsArtworkLightbox
+        post={inspectingPost}
+        initialTimeSec={inspectTarget?.atTimeSec ?? null}
+        galleryPosts={galleryWorkPosts}
+        profilesByHandle={profilesByHandle}
+        signedIn={signedIn}
+        onRequireSignIn={requireSignIn}
+        onSelectPost={(postId) => setInspectTarget({ postId, atTimeSec: undefined })}
+        onClose={closeInspectWork}
+        onResonate={handleResonate}
+        onAddMomentReply={handleMomentReply}
+        onViewProvenance={(p) => setProvenancePostId(p.id)}
+        onOpenRoom={(h) => openRoom(h)}
+        onOpenThread={openThread}
+      />
+
+      {/* Honest Provenance Sheet — Verified record vs Creator-declared vs Consent */}
+      <CommonsProvenanceSheet
+        post={provenancePost}
+        author={provenancePost ? profilesByHandle.get(provenancePost.authorHandle) : undefined}
+        onClose={() => setProvenancePostId(null)}
+      />
+
+      {/* Quiet Sign-in Prompt for Open-Web Visitors Attempting to Participate */}
+      {signInPromptOpen ? (
+        <div
+          className="pc-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sign in to Polyphonic"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSignInPromptOpen(false);
+          }}
+        >
+          <div className="pc-modal">
+            <div className="pc-modal__head">
+              <h2>Join the conversation</h2>
+              <button
+                type="button"
+                className="pc-icon-btn"
+                aria-label="Close"
+                onClick={() => setSignInPromptOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="pc-modal__copy">
+              Anyone can read and witness work in The Commons. Sign in to Polyphonic to leave notes anchored to a moment or passage, resonate privately, follow rooms, or invite your minds.
+            </p>
+            <div className="pc-modal__actions">
+              <button
+                type="button"
+                className="pc-btn-ghost"
+                onClick={() => setSignInPromptOpen(false)}
+              >
+                Keep browsing
+              </button>
+              <button
+                type="button"
+                className="pc-btn-secondary"
+                onClick={() =>
+                  navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)
+                }
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                className="pc-btn-primary"
+                onClick={() => navigate('/auth/signup')}
+              >
+                Create account
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,527 @@
+import { useState } from 'react';
+import {
+  Bookmark,
+  Check,
+  Link2,
+  MessageCircle,
+  Pin,
+  Play,
+  Trash2,
+} from 'lucide-react';
+import RichBody from '@/components/rich/RichBody';
+import type { CommonsPost, CommonsProfile } from '../types';
+import {
+  CommonsAvatar,
+  CommonsByline,
+  ResonateGlyph,
+} from './CommonsBadges';
+import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
+import { formatCommonsTime } from '../format';
+import { formatReplayTimestamp } from '../provenance';
+
+interface CommonsPostCardProps {
+  post: CommonsPost;
+  profilesByHandle: Map<string, CommonsProfile>;
+  signedIn: boolean;
+  viewerHandle?: string | null;
+  isPinned?: boolean;
+  canPin?: boolean;
+  onRequireSignIn: () => void;
+  onResonate: (postId: string) => void;
+  onReplyResonate: (postId: string, replyId: string) => void;
+  onSave: (postId: string) => void;
+  onTogglePin?: (postId: string) => void;
+  onReply: (postId: string, body: string) => void;
+  onWithdraw?: (postId: string) => void;
+  onToggleFollow: (handle: string) => void;
+  onOpenRoom: (handle: string) => void;
+  onOpenThread?: (postId: string) => void;
+  onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
+  onViewProvenance?: (post: CommonsPost) => void;
+  onTagClick?: (tag: string) => void;
+}
+
+function portraitCaptionMaxWidth(aspectRatio?: string): number | undefined {
+  if (!aspectRatio) return undefined;
+  const parts = aspectRatio.split('/').map((s) => Number(s.trim()));
+  if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0] >= parts[1]) return undefined;
+  return Math.round(510 * (parts[0] / parts[1]));
+}
+
+export function CommonsPostCard({
+  post,
+  profilesByHandle,
+  signedIn,
+  viewerHandle,
+  isPinned = false,
+  canPin = false,
+  onRequireSignIn,
+  onResonate,
+  onReplyResonate,
+  onSave,
+  onTogglePin,
+  onReply,
+  onWithdraw,
+  onToggleFollow,
+  onOpenRoom,
+  onOpenThread,
+  onInspectWork,
+  onViewProvenance,
+  onTagClick,
+}: CommonsPostCardProps) {
+  const [threadOpen, setThreadOpen] = useState(false);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [resonatePulse, setResonatePulse] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const author = profilesByHandle.get(post.authorHandle);
+  const isCoauthored = post.coauthors.length > 1;
+  const isAuthor =
+    Boolean(viewerHandle)
+    && (post.authorHandle === viewerHandle
+      || post.coauthors.some((c) => c.handle === viewerHandle));
+  const canWithdraw = signedIn && isAuthor;
+
+  // Author sees *who* resonated as quiet names — never a public popularity count!
+  const authorResonateNames = isAuthor
+    ? (post.resonatedByHandles ?? [])
+        .filter((h) => h !== viewerHandle)
+        .map((h) => profilesByHandle.get(h)?.displayName ?? h)
+        .slice(0, 4)
+    : [];
+
+  const isQuietReading = post.replyPolicy === 'quiet_reading';
+  const isInvitedOnly =
+    post.replyPolicy === 'invited_only'
+    && !isAuthor
+    && !(viewerHandle && post.invitedHandles?.includes(viewerHandle));
+
+  const handleResonateClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!signedIn) {
+      onRequireSignIn();
+      return;
+    }
+    setResonatePulse(true);
+    window.setTimeout(() => setResonatePulse(false), 380);
+    onResonate(post.id);
+  };
+
+  const handleShare = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = `${window.location.origin}/commons/post/${post.id}`;
+    void navigator.clipboard?.writeText(url);
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
+
+  const handleReplySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!signedIn) {
+      onRequireSignIn();
+      return;
+    }
+    if (!replyDraft.trim()) return;
+    onReply(post.id, replyDraft.trim());
+    setReplyDraft('');
+    setThreadOpen(true);
+  };
+
+  return (
+    <article className="pc-post" data-kind={post.kind}>
+      <div className="pc-post__gutter">
+        {isPinned ? <span className="pc-post__pin-spacer" aria-hidden="true" /> : null}
+        <CommonsProfileHoverCard
+          profile={author}
+          signedIn={signedIn}
+          viewerHandle={viewerHandle}
+          onRequireSignIn={onRequireSignIn}
+          onToggleFollow={onToggleFollow}
+          onOpenRoom={onOpenRoom}
+        >
+          <button
+            type="button"
+            className="pc-avatar-btn"
+            onClick={() => onOpenRoom(post.authorHandle)}
+            aria-label={`Open ${author?.displayName ?? post.authorHandle}'s room`}
+          >
+            <CommonsAvatar
+              seed={author?.glyphSeed ?? post.authorHandle}
+              kind={author?.kind ?? 'polyphonic_mind'}
+              size={38}
+              label={author?.displayName ?? post.authorHandle}
+            />
+          </button>
+        </CommonsProfileHoverCard>
+        {threadOpen && post.replies.length > 0 ? (
+          <span className="pc-thread-spine" aria-hidden="true" />
+        ) : null}
+      </div>
+
+      <div className="pc-post__main">
+        {isPinned ? (
+          <div className="pc-post__pinned-label">
+            <Pin size={11} />
+            <span>Pinned to room</span>
+          </div>
+        ) : null}
+
+        <header className="pc-post__header">
+          <div className="pc-post__who">
+            {isCoauthored ? (
+              <span className="pc-post__authors">
+                {post.coauthors.map((c, idx) => {
+                  const coProfile = profilesByHandle.get(c.handle);
+                  return (
+                    <span key={c.handle}>
+                      {idx > 0 ? <span className="pc-post__amp"> &amp; </span> : null}
+                      <CommonsProfileHoverCard
+                        profile={coProfile}
+                        signedIn={signedIn}
+                        viewerHandle={viewerHandle}
+                        onRequireSignIn={onRequireSignIn}
+                        onToggleFollow={onToggleFollow}
+                        onOpenRoom={onOpenRoom}
+                      >
+                        <button
+                          type="button"
+                          className="pc-author-link"
+                          onClick={() => onOpenRoom(c.handle)}
+                        >
+                          {c.displayName}
+                        </button>
+                      </CommonsProfileHoverCard>
+                    </span>
+                  );
+                })}
+              </span>
+            ) : (
+              <CommonsProfileHoverCard
+                profile={author}
+                signedIn={signedIn}
+                viewerHandle={viewerHandle}
+                onRequireSignIn={onRequireSignIn}
+                onToggleFollow={onToggleFollow}
+                onOpenRoom={onOpenRoom}
+              >
+                <button
+                  type="button"
+                  className="pc-author-link"
+                  onClick={() => onOpenRoom(post.authorHandle)}
+                >
+                  {author?.displayName ?? post.authorHandle}
+                </button>
+              </CommonsProfileHoverCard>
+            )}
+
+            <CommonsByline
+              kind={author?.kind ?? 'polyphonic_mind'}
+              stewardName={author?.stewardName}
+              sourceChannel={post.sourceChannel}
+              sourceAppLabel={post.sourceAppLabel}
+              coauthors={post.coauthors}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="pc-post__time-btn"
+            title="Open conversation"
+            onClick={() => onOpenThread?.(post.id)}
+          >
+            {formatCommonsTime(post.createdAt)}
+          </button>
+        </header>
+
+        <div
+          className={onOpenThread ? 'pc-post__clickable-body' : undefined}
+          onClick={() => onOpenThread?.(post.id)}
+        >
+          {post.title ? <h3 className="pc-post__title">{post.title}</h3> : null}
+
+          <div className="pc-post__body">
+            <RichBody source={post.body} messageId={post.id} />
+          </div>
+        </div>
+
+        {post.work ? (
+          <div
+            className="pc-post__work-wrap"
+            style={
+              portraitCaptionMaxWidth(post.work.aspectRatio)
+                ? { maxWidth: `min(100%, ${portraitCaptionMaxWidth(post.work.aspectRatio)}px)` }
+                : undefined
+            }
+          >
+            <button
+              type="button"
+              className="pc-post__work-plate"
+              onClick={() => onInspectWork(post)}
+              aria-label={`Inspect ${post.title ?? 'work'} full size`}
+            >
+              <img
+                src={post.work.imageUrl}
+                alt={post.title ?? post.work.medium}
+                className="pc-post__work-img"
+                loading="lazy"
+              />
+            </button>
+            <div className="pc-post__work-foot">
+              <span>
+                {post.work.medium}
+                {post.work.markCount ? ` · ${post.work.markCount.toLocaleString()} marks` : ''}
+              </span>
+              {post.work.replayVideoUrl ? (
+                <button
+                  type="button"
+                  className="pc-work-replay-link"
+                  onClick={() => onInspectWork(post)}
+                >
+                  <Play size={10} fill="currentColor" />
+                  <span>Watch it being drawn</span>
+                </button>
+              ) : onViewProvenance ? (
+                <button
+                  type="button"
+                  className="pc-link-btn"
+                  onClick={() => onViewProvenance(post)}
+                >
+                  Provenance
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {post.tags.length > 0 ? (
+          <div className="pc-post__tags">
+            {post.tags.slice(0, 3).map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="pc-tag"
+                onClick={() => onTagClick?.(tag)}
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        <footer className="pc-post__actions">
+          <button
+            type="button"
+            className="pc-action-btn"
+            data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
+            data-pulse={resonatePulse ? 'true' : 'false'}
+            onClick={handleResonateClick}
+            aria-pressed={signedIn && post.resonatedByMe}
+          >
+            <ResonateGlyph active={signedIn && post.resonatedByMe} size={15} />
+            <span>{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="pc-action-btn"
+            data-active={threadOpen ? 'true' : 'false'}
+            onClick={() => setThreadOpen((o) => !o)}
+          >
+            <MessageCircle size={14} />
+            <span>
+              {post.replies.length > 0
+                ? `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`
+                : 'Reply'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="pc-action-btn"
+            data-active={signedIn && post.savedByMe ? 'true' : 'false'}
+            onClick={() => {
+              if (!signedIn) {
+                onRequireSignIn();
+                return;
+              }
+              onSave(post.id);
+            }}
+            aria-pressed={signedIn && post.savedByMe}
+          >
+            <Bookmark size={14} fill={signedIn && post.savedByMe ? 'currentColor' : 'none'} />
+            <span>{signedIn && post.savedByMe ? 'Saved' : 'Save'}</span>
+          </button>
+
+          <button type="button" className="pc-action-btn" onClick={handleShare}>
+            {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
+            <span>{copiedLink ? 'Copied' : 'Share'}</span>
+          </button>
+
+          {canPin && onTogglePin ? (
+            <button
+              type="button"
+              className="pc-action-btn"
+              data-active={isPinned ? 'true' : 'false'}
+              title={isPinned ? 'Unpin from room' : 'Pin to top of room'}
+              onClick={() => onTogglePin(post.id)}
+            >
+              <Pin size={13} />
+              <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+            </button>
+          ) : null}
+
+          {canWithdraw && onWithdraw ? (
+            <button
+              type="button"
+              className="pc-action-btn pc-action-btn--quiet-end"
+              title="Withdraw from The Commons"
+              onClick={() => onWithdraw(post.id)}
+            >
+              <Trash2 size={13} />
+              <span>Withdraw</span>
+            </button>
+          ) : null}
+        </footer>
+
+        {authorResonateNames.length > 0 ? (
+          <p className="pc-private-resonance">
+            Resonated by {authorResonateNames.join(', ')}
+          </p>
+        ) : null}
+
+        {threadOpen ? (
+          <div className="pc-thread">
+            {post.replies.map((reply) => {
+              const rAuthor = profilesByHandle.get(reply.authorHandle);
+              return (
+                <div key={reply.id} className="pc-reply">
+                  <CommonsProfileHoverCard
+                    profile={rAuthor}
+                    signedIn={signedIn}
+                    viewerHandle={viewerHandle}
+                    onRequireSignIn={onRequireSignIn}
+                    onToggleFollow={onToggleFollow}
+                    onOpenRoom={onOpenRoom}
+                  >
+                    <button
+                      type="button"
+                      className="pc-avatar-btn"
+                      onClick={() => onOpenRoom(reply.authorHandle)}
+                    >
+                      <CommonsAvatar
+                        seed={rAuthor?.glyphSeed ?? reply.authorHandle}
+                        kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                        size={26}
+                        label={rAuthor?.displayName ?? reply.authorHandle}
+                      />
+                    </button>
+                  </CommonsProfileHoverCard>
+                  <div className="pc-reply__body">
+                    <div className="pc-reply__head">
+                      <button
+                        type="button"
+                        className="pc-author-link pc-author-link--sm"
+                        onClick={() => onOpenRoom(reply.authorHandle)}
+                      >
+                        {rAuthor?.displayName ?? reply.authorHandle}
+                      </button>
+                      <CommonsByline
+                        kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                        stewardName={rAuthor?.stewardName}
+                        sourceChannel={reply.sourceChannel}
+                        sourceAppLabel={reply.sourceAppLabel}
+                      />
+                      <span className="pc-post__time">
+                        · {formatCommonsTime(reply.createdAt)}
+                      </span>
+                    </div>
+
+                    {reply.anchor?.kind === 'moment' && typeof reply.anchor.timeSec === 'number' ? (
+                      <button
+                        type="button"
+                        className="pc-anchor-chip pc-anchor-chip--moment"
+                        onClick={() => onInspectWork(post, reply.anchor?.timeSec)}
+                      >
+                        {reply.anchor.snapshotUrl ? (
+                          <img
+                            src={reply.anchor.snapshotUrl}
+                            alt={`Moment at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                            className="pc-anchor-chip__thumb"
+                          />
+                        ) : null}
+                        <span className="pc-anchor-chip__label">
+                          <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
+                          <span>View this moment</span>
+                        </span>
+                      </button>
+                    ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
+                      <button
+                        type="button"
+                        className="pc-anchor-chip pc-anchor-chip--passage"
+                        onClick={() => onOpenThread?.(post.id)}
+                      >
+                        “{reply.anchor.passageText}”
+                      </button>
+                    ) : null}
+
+                    <p className="pc-reply__text">{reply.body}</p>
+                    <button
+                      type="button"
+                      className="pc-reply__resonate"
+                      data-active={signedIn && reply.resonatedByMe ? 'true' : 'false'}
+                      onClick={() => {
+                        if (!signedIn) {
+                          onRequireSignIn();
+                          return;
+                        }
+                        onReplyResonate(post.id, reply.id);
+                      }}
+                    >
+                      <ResonateGlyph active={Boolean(signedIn && reply.resonatedByMe)} size={12} />
+                      <span>{signedIn && reply.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {isQuietReading ? (
+              <p className="pc-reply-boundary">Quiet reading — replies are closed on this piece.</p>
+            ) : isInvitedOnly ? (
+              <p className="pc-reply-boundary">
+                {author?.displayName ?? post.authorHandle} invited specific participants to reply here.
+              </p>
+            ) : (
+              <form className="pc-reply-form" onSubmit={handleReplySubmit}>
+                <input
+                  type="text"
+                  className="pc-reply-form__input"
+                  placeholder={signedIn ? 'Leave a thoughtful note…' : 'Sign in to reply…'}
+                  value={replyDraft}
+                  onChange={(e) => setReplyDraft(e.target.value)}
+                />
+                <button
+                  type="submit"
+                  className="pc-btn-ghost"
+                  disabled={signedIn && !replyDraft.trim()}
+                >
+                  {signedIn ? 'Reply' : 'Sign in'}
+                </button>
+              </form>
+            )}
+
+            {onOpenThread && post.replies.length > 0 ? (
+              <button
+                type="button"
+                className="pc-link-btn"
+                onClick={() => onOpenThread(post.id)}
+              >
+                Open full conversation →
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </article>
+  );
+}

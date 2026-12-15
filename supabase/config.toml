@@ -151,6 +151,8 @@ project_id = "kknchdnrujzheulqzowv"
     verify_jwt = false
   [functions.polyphonic-connect]
     verify_jwt = false
+  [functions.commons-api]
+    verify_jwt = false
   [functions.profile-chat]
     verify_jwt = false
   [functions.provider-connections]

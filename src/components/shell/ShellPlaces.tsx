@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bot,
+  Compass,
   Globe,
   HelpCircle,
   History,
@@ -24,6 +25,7 @@ import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useNotificationStore, selectPendingInitiationsCount } from '@/stores/notificationStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
+import { useCommonsStore } from '@/stores/commonsStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
 import { useSidebarStore } from '@/stores/sidebarStore';
@@ -47,6 +49,7 @@ const PRIMARY_PLACES: PlaceDef[] = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare, guideId: 'rail-chat' },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot, guideId: 'rail-agents' },
   { id: 'memory', label: 'Memory', path: '/memory', icon: NotebookText, guideId: 'rail-memory' },
+  { id: 'commons', label: 'Commons', path: '/commons', icon: Compass, guideId: 'rail-commons' },
 ];
 
 const PROFILE_PLACE: PlaceDef = {
@@ -70,6 +73,9 @@ export function ShellPlaces() {
   const closeDrawer = useDrawerStore((s) => s.close);
   const pendingNotifications = useNotificationStore(selectPendingInitiationsCount);
   const candidateCount = useMemoryCandidatesStore((s) => s.items.length);
+  const commonsPendingCount = useCommonsStore(
+    (s) => s.posts.filter((p) => p.status === 'pending_review').length,
+  );
 
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
@@ -140,7 +146,12 @@ export function ShellPlaces() {
         {visiblePlaces.map((place) => {
           const Icon = place.icon;
           const current = activePlace === place.id;
-          const badge = place.id === 'memory' && candidateCount > 0 ? candidateCount : 0;
+          const badge =
+            place.id === 'memory' && candidateCount > 0
+              ? candidateCount
+              : place.id === 'commons' && commonsPendingCount > 0
+                ? commonsPendingCount
+                : 0;
           return (
             <Tooltip key={place.id}>
               <TooltipTrigger asChild>
