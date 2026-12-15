@@ -558,7 +558,7 @@ serve(async (req) => {
 
       // FILTER 4: Flag overly long memories (don't reject, just log)
       if (content.length > 500) {
-        console.log(`[memory-extract] Warning: memory exceeds 500 chars, may need splitting: "${content.substring(0, 60)}..."`);
+        console.log(`[memory-extract] Warning: memory exceeds 500 chars, may need splitting (${content.length} chars)`);
       }
 
       qualityFilteredMemories.push(memory);
@@ -661,7 +661,7 @@ serve(async (req) => {
                   user_id,
                 });
               } else {
-                console.log(`[memory-extract] Connection match miss: source=${!!source} target=${!!target} for "${conn.source_content?.substring(0, 40)}..." → "${conn.target_content?.substring(0, 40)}..."`);
+                console.log(`[memory-extract] Connection match miss: source=${!!source} target=${!!target}`);
               }
             }
 

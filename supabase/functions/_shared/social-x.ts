@@ -123,7 +123,7 @@ export function mergeBilling(input: unknown) {
   return {
     ...base,
     mode: value.mode === "mnemos_credits" ? "mnemos_credits" : "subscription_credits",
-    post_cost_credits: clampNumber(value.post_cost_credits, 0.1, 100, base.post_cost_credits),
+    post_cost_credits: clampNumber(value.post_cost_credits, 1, 100, base.post_cost_credits),
     daily_spend_limit_credits: clampNumber(
       value.daily_spend_limit_credits,
       1,

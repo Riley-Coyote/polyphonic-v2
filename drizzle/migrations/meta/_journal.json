@@ -134,6 +134,27 @@
       "when": 1797240118523,
       "tag": "0018_remove_first_admin_auto_assign",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797376109781,
+      "tag": "0019_polyphonic_commons",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797376123931,
+      "tag": "0020_commons_server_only_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797376439129,
+      "tag": "0021_scope_membership_and_role_checks_to_caller",
+      "breakpoints": true
     }
   ]
 }

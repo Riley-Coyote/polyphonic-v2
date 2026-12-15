@@ -120,12 +120,18 @@ Deno.serve(async (req) => {
       return fail(new UpstreamUnavailableError("Lovable AI not configured"));
     }
 
-    const { messages: incoming, agent_id } = await req.json();
+    const { messages: rawIncoming, agent_id } = await req.json();
     const agentId = normalizeAgentId(agent_id);
     if (!isSubstrateAgentId(agentId)) {
       return nonSubstrateResponse(agentId, "profile-chat", corsHeaders);
     }
-    if (!Array.isArray(incoming) || incoming.length === 0) {
+    // Only plain user/assistant turns may come from the caller; system and tool
+    // roles are assigned server-side.
+    const incoming = (Array.isArray(rawIncoming) ? rawIncoming : [])
+      .filter((m: any) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+      .slice(-40)
+      .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 12000) }));
+    if (incoming.length === 0) {
       return fail(new ValidationError("messages required"));
     }
 

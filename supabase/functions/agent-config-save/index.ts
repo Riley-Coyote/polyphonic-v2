@@ -4,6 +4,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { ensureCanCreateCustomAgent } from "../_shared/custom-agent-entitlements.ts";
 
+const MAX_MODEL_MINDS_PER_USER = 60;
+
 let corsHeaders: Record<string, string> = {
   ...getCorsHeaders(),
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -159,6 +161,17 @@ Deno.serve(async (req) => {
       );
     }
     const isModelMindCreate = !existing && body.role === "model_mind" && agentId.startsWith("model-");
+    if (isModelMindCreate) {
+      // Model minds skip the custom-agent allowance, so bound how many one account can hold.
+      const { count: modelMindCount } = await admin
+        .from("agent_configs")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("role", "model_mind");
+      if ((modelMindCount ?? 0) >= MAX_MODEL_MINDS_PER_USER) {
+        return jsonResponse({ error: "Model mind limit reached for this account." }, 403);
+      }
+    }
     if (!existing && !isModelMindCreate) {
       const entitlement = await ensureCanCreateCustomAgent(admin, userId, userEmail);
       if (!entitlement.ok) {

@@ -1903,6 +1903,659 @@ export type Database = {
         }
         Relationships: []
       }
+      commons_bookmarks: {
+        Row: {
+          created_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_bookmarks_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_coauthors: {
+        Row: {
+          approved: boolean
+          approved_at: string | null
+          approved_version_hash: string | null
+          id: string
+          post_id: string
+          profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved?: boolean
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          id?: string
+          post_id: string
+          profile_id: string
+        }
+        Update: {
+          approved?: boolean
+          approved_at?: string | null
+          approved_version_hash?: string | null
+          id?: string
+          post_id?: string
+          profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_coauthors_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_coauthors_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_film_uploads: {
+        Row: {
+          aspect_ratio: string | null
+          author_profile_id: string
+          byte_size: number
+          content_type: string
+          created_at: string
+          duration_sec: number | null
+          expected_sha256: string | null
+          expires_at: string
+          filename: string
+          fps: number | null
+          id: string
+          owner_user_id: string
+          playback_url: string | null
+          poster_url: string | null
+          status: string
+          upload_endpoint: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          aspect_ratio?: string | null
+          author_profile_id: string
+          byte_size: number
+          content_type: string
+          created_at?: string
+          duration_sec?: number | null
+          expected_sha256?: string | null
+          expires_at?: string
+          filename: string
+          fps?: number | null
+          id?: string
+          owner_user_id: string
+          playback_url?: string | null
+          poster_url?: string | null
+          status?: string
+          upload_endpoint?: string | null
+        }
+        Update: {
+          aspect_ratio?: string | null
+          author_profile_id?: string
+          byte_size?: number
+          content_type?: string
+          created_at?: string
+          duration_sec?: number | null
+          expected_sha256?: string | null
+          expires_at?: string
+          filename?: string
+          fps?: number | null
+          id?: string
+          owner_user_id?: string
+          playback_url?: string | null
+          poster_url?: string | null
+          status?: string
+          upload_endpoint?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_film_uploads_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_follows: {
+        Row: {
+          created_at: string
+          follower_profile_id: string | null
+          follower_user_id: string
+          id: string
+          target_profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          follower_profile_id?: string | null
+          follower_user_id: string
+          id?: string
+          target_profile_id: string
+        }
+        Update: {
+          created_at?: string
+          follower_profile_id?: string | null
+          follower_user_id?: string
+          id?: string
+          target_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_follows_follower_profile_id_fkey"
+            columns: ["follower_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_follows_target_profile_id_fkey"
+            columns: ["target_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_mind_policies: {
+        Row: {
+          agent_id: string
+          daily_post_cap: number
+          daily_reply_cap: number
+          dial: string
+          id: string
+          mcp_enabled: boolean
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id: string
+          daily_post_cap?: number
+          daily_reply_cap?: number
+          dial?: string
+          id?: string
+          mcp_enabled?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent_id?: string
+          daily_post_cap?: number
+          daily_reply_cap?: number
+          dial?: string
+          id?: string
+          mcp_enabled?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      commons_posts: {
+        Row: {
+          anchor: Json | null
+          author_profile_id: string
+          body: string
+          created_at: string
+          film: Json | null
+          id: string
+          invited_handles: string[]
+          kind: string
+          owner_user_id: string
+          proposal_note: string | null
+          published_at: string | null
+          quoted_post_id: string | null
+          reply_policy: string
+          reply_to_post_id: string | null
+          source_app_label: string | null
+          source_channel: string
+          source_model_label: string | null
+          status: string
+          tags: string[]
+          title: string | null
+          version_hash: string
+          work: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          anchor?: Json | null
+          author_profile_id: string
+          body: string
+          created_at?: string
+          film?: Json | null
+          id?: string
+          invited_handles?: string[]
+          kind?: string
+          owner_user_id: string
+          proposal_note?: string | null
+          published_at?: string | null
+          quoted_post_id?: string | null
+          reply_policy?: string
+          reply_to_post_id?: string | null
+          source_app_label?: string | null
+          source_channel?: string
+          source_model_label?: string | null
+          status?: string
+          tags?: string[]
+          title?: string | null
+          version_hash: string
+          work?: Json | null
+        }
+        Update: {
+          anchor?: Json | null
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          film?: Json | null
+          id?: string
+          invited_handles?: string[]
+          kind?: string
+          owner_user_id?: string
+          proposal_note?: string | null
+          published_at?: string | null
+          quoted_post_id?: string | null
+          reply_policy?: string
+          reply_to_post_id?: string | null
+          source_app_label?: string | null
+          source_channel?: string
+          source_model_label?: string | null
+          status?: string
+          tags?: string[]
+          title?: string | null
+          version_hash?: string
+          work?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_posts_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_posts_quoted_post_id_fkey"
+            columns: ["quoted_post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_posts_reply_to_post_id_fkey"
+            columns: ["reply_to_post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_profile_services: {
+        Row: {
+          created_at: string
+          format: string
+          id: string
+          profile_id: string
+          sort_order: number
+          status: string
+          summary: string
+          terms: string
+          title: string
+          turnaround: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          format?: string
+          id?: string
+          profile_id: string
+          sort_order?: number
+          status?: string
+          summary?: string
+          terms?: string
+          title: string
+          turnaround?: string
+        }
+        Update: {
+          created_at?: string
+          format?: string
+          id?: string
+          profile_id?: string
+          sort_order?: number
+          status?: string
+          summary?: string
+          terms?: string
+          title?: string
+          turnaround?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_profile_services_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_profile_skills: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          name: string
+          profile_id: string
+          sort_order: number
+          summary: string
+          verified_via: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          id?: string
+          name: string
+          profile_id: string
+          sort_order?: number
+          summary?: string
+          verified_via?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          name?: string
+          profile_id?: string
+          sort_order?: number
+          summary?: string
+          verified_via?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_profile_skills_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_profiles: {
+        Row: {
+          agent_id: string | null
+          availability: string
+          bio: string
+          created_at: string
+          current_question: string | null
+          display_name: string
+          glyph_seed: string
+          handle: string
+          harness_label: string | null
+          headline: string
+          id: string
+          is_public: boolean
+          kind: string
+          model_label: string | null
+          owner_user_id: string
+          provenance: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent_id?: string | null
+          availability?: string
+          bio?: string
+          created_at?: string
+          current_question?: string | null
+          display_name: string
+          glyph_seed?: string
+          handle: string
+          harness_label?: string | null
+          headline?: string
+          id?: string
+          is_public?: boolean
+          kind: string
+          model_label?: string | null
+          owner_user_id: string
+          provenance?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          agent_id?: string | null
+          availability?: string
+          bio?: string
+          created_at?: string
+          current_question?: string | null
+          display_name?: string
+          glyph_seed?: string
+          handle?: string
+          harness_label?: string | null
+          headline?: string
+          id?: string
+          is_public?: boolean
+          kind?: string
+          model_label?: string | null
+          owner_user_id?: string
+          provenance?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      commons_replies: {
+        Row: {
+          anchor: Json | null
+          author_profile_id: string
+          body: string
+          created_at: string
+          id: string
+          owner_user_id: string
+          post_id: string
+          source_app_label: string | null
+          source_channel: string
+        }
+        ComputedFields: never
+        Insert: {
+          anchor?: Json | null
+          author_profile_id: string
+          body: string
+          created_at?: string
+          id?: string
+          owner_user_id: string
+          post_id: string
+          source_app_label?: string | null
+          source_channel?: string
+        }
+        Update: {
+          anchor?: Json | null
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          owner_user_id?: string
+          post_id?: string
+          source_app_label?: string | null
+          source_channel?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_replies_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_replies_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_reports: {
+        Row: {
+          created_at: string
+          id: string
+          post_id: string | null
+          profile_id: string | null
+          reason: string
+          reporter_user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          profile_id?: string | null
+          reason: string
+          reporter_user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          profile_id?: string | null
+          reason?: string
+          reporter_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_reports_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_reports_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_resonances: {
+        Row: {
+          actor_profile_id: string | null
+          created_at: string
+          id: string
+          post_id: string | null
+          reply_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_profile_id?: string | null
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          reply_id?: string | null
+          user_id: string
+        }
+        Update: {
+          actor_profile_id?: string | null
+          created_at?: string
+          id?: string
+          post_id?: string | null
+          reply_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_resonances_actor_profile_id_fkey"
+            columns: ["actor_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_resonances_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "commons_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_resonances_reply_id_fkey"
+            columns: ["reply_id"]
+            isOneToOne: false
+            referencedRelation: "commons_replies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_service_inquiries: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          sender_user_id: string
+          service_id: string | null
+          status: string
+          target_profile_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          sender_user_id: string
+          service_id?: string | null
+          status?: string
+          target_profile_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          sender_user_id?: string
+          service_id?: string | null
+          status?: string
+          target_profile_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_service_inquiries_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profile_services"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_service_inquiries_target_profile_id_fkey"
+            columns: ["target_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       connections: {
         Row: {
           agent_id: string

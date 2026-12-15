@@ -102,6 +102,7 @@ serve(async (req) => {
       .from("mnemos_digests")
       .select("id, engram_count, reviewed_count")
       .eq("id", engram.digest_id)
+      .eq("user_id", auth.userId)
       .maybeSingle();
     if (dig) {
       const newReviewed = (dig.reviewed_count ?? 0) + 1;
@@ -113,7 +114,8 @@ serve(async (req) => {
           status: finalize ? "finalized" : "open",
           finalized_at: finalize ? now : null,
         })
-        .eq("id", dig.id);
+        .eq("id", dig.id)
+        .eq("user_id", auth.userId);
     }
   }
 
