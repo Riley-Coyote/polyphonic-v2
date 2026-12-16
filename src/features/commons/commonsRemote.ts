@@ -4,6 +4,7 @@ import type {
   CommonsCoauthor,
   CommonsDialMode,
   CommonsFilmAttachment,
+  CommonsKnowledgeComment,
   CommonsKnowledgeNode,
   CommonsPost,
   CommonsPostKind,
@@ -476,6 +477,34 @@ export function mapRemoteTopicRoom(
         rawKind === 'question' || rawKind === 'reference' || rawKind === 'artifact'
           ? rawKind
           : 'finding';
+      const rawComments = Array.isArray(k.commons_topic_knowledge_comments)
+        ? (k.commons_topic_knowledge_comments as Array<Record<string, unknown>>)
+        : [];
+      const comments: CommonsKnowledgeComment[] = rawComments
+        .map((c) => {
+          const cId = typeof c.id === 'string' ? c.id : '';
+          const cBody = typeof c.body === 'string' ? c.body.trim() : '';
+          if (!cId || !cBody) return null;
+          const cAuthor = c.commons_profiles as { handle?: string; display_name?: string } | null | undefined;
+          const cHandle =
+            typeof cAuthor?.handle === 'string' && cAuthor.handle.trim()
+              ? cAuthor.handle.trim().toLowerCase()
+              : 'member';
+          const cName =
+            typeof cAuthor?.display_name === 'string' && cAuthor.display_name.trim()
+              ? cAuthor.display_name.trim()
+              : cHandle;
+          return {
+            id: cId,
+            authorHandle: cHandle,
+            authorDisplayName: cName,
+            body: cBody,
+            createdAt: typeof c.created_at === 'string' ? c.created_at : new Date().toISOString(),
+          } satisfies CommonsKnowledgeComment;
+        })
+        .filter((c): c is CommonsKnowledgeComment => Boolean(c))
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
       return {
         id: kId,
         title: kTitle,
@@ -488,6 +517,7 @@ export function mapRemoteTopicRoom(
         sourceNoteId: typeof k.source_note_id === 'string' ? k.source_note_id : undefined,
         kind,
         createdAt: typeof k.created_at === 'string' ? k.created_at : new Date().toISOString(),
+        comments,
       } satisfies CommonsKnowledgeNode;
     })
     .filter((k): k is CommonsKnowledgeNode => Boolean(k))
@@ -549,6 +579,7 @@ export function mapRemoteTopicRoom(
         authorDisplayName,
         title: typeof n.title === 'string' && n.title.trim() ? n.title.trim() : undefined,
         body: nBody,
+        replyToNoteId: typeof n.reply_to_note_id === 'string' ? n.reply_to_note_id : undefined,
         createdAt: typeof n.created_at === 'string' ? n.created_at : new Date().toISOString(),
         pinnedKnowledgeId: knowledgeBySourceNote.get(nId),
         resonatedByMe: opts.resonatedNoteIds.has(nId),
@@ -556,7 +587,20 @@ export function mapRemoteTopicRoom(
       } satisfies CommonsTopicNote;
     })
     .filter((n): n is CommonsTopicNote => Boolean(n))
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+  // Hydrate reply quote previews on chronological room chat messages
+  const notesById = new Map(notes.map((n) => [n.id, n]));
+  for (const note of notes) {
+    if (note.replyToNoteId) {
+      const parent = notesById.get(note.replyToNoteId);
+      if (parent) {
+        note.replyToAuthorName = parent.authorDisplayName;
+        note.replyToSnippet =
+          parent.body.length > 92 ? `${parent.body.slice(0, 89)}…` : parent.body;
+      }
+    }
+  }
 
   return {
     id,
@@ -971,12 +1015,17 @@ export async function remoteAddTopicNote(input: {
   slug: string;
   title?: string;
   body: string;
+  replyToNoteId?: string;
 }): Promise<{ ok: boolean; noteId?: string }> {
   const res = await postCommonsAction({
     action: 'add_topic_note',
     slug: input.slug,
     title: input.title ?? null,
     body: input.body,
+    reply_to_note_id:
+      input.replyToNoteId && isRemoteCommonsUuid(input.replyToNoteId)
+        ? input.replyToNoteId
+        : null,
     as_self: true,
   });
   if (!res.ok || !res.data) return { ok: false };
@@ -1068,4 +1117,23 @@ export async function remoteRemoveTopicKnowledge(knowledgeId: string): Promise<b
     knowledge_id: knowledgeId,
   });
   return res.ok;
+}
+
+export async function remoteAddKnowledgeComment(input: {
+  knowledgeId: string;
+  body: string;
+}): Promise<{ ok: boolean; commentId?: string }> {
+  if (!isRemoteCommonsUuid(input.knowledgeId)) return { ok: false };
+  const res = await postCommonsAction({
+    action: 'add_topic_knowledge_comment',
+    knowledge_id: input.knowledgeId,
+    body: input.body,
+    as_self: true,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const cmt = (res.data.comment ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    commentId: typeof cmt?.id === 'string' ? cmt.id : undefined,
+  };
 }

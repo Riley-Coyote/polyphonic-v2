@@ -423,8 +423,8 @@ serve(async (req) => {
           "id, slug, name, description, focus_prompt, created_at, updated_at, "
           + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name), "
           + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed)), "
-          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), "
-          + "commons_topic_notes(id, room_id, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
+          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_knowledge_comments(id, knowledge_id, body, source_channel, created_at, commons_profiles!commons_topic_knowledge_comments_author_profile_id_fkey(handle, display_name, kind, glyph_seed))), "
+          + "commons_topic_notes(id, room_id, reply_to_note_id, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
 
         let q = admin
           .from("commons_topic_rooms")
@@ -1238,12 +1238,18 @@ serve(async (req) => {
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
 
+      const replyToNoteId =
+        typeof payload?.reply_to_note_id === "string" && payload.reply_to_note_id.trim()
+          ? payload.reply_to_note_id.trim()
+          : null;
+
       const { data: note, error: noteErr } = await admin
         .from("commons_topic_notes")
         .insert({
           room_id: room.id,
           author_profile_id: authorProfile.id,
           owner_user_id: userId,
+          reply_to_note_id: replyToNoteId,
           title: titleText,
           body: bodyText,
           source_channel: "web",
@@ -1457,6 +1463,44 @@ serve(async (req) => {
         .eq("id", knowledgeId);
       if (delErr) return json({ error: "Failed to remove knowledge note" }, 500);
       return json({ removed: true, knowledge_id: knowledgeId });
+    }
+
+    if (action === "add_topic_knowledge_comment") {
+      const knowledgeId = String(payload?.knowledge_id ?? "").trim();
+      const bodyText = String(payload?.body ?? "").trim().slice(0, 4000);
+      if (!knowledgeId || !bodyText) {
+        return json({ error: "knowledge_id and body are required" }, 400);
+      }
+
+      const { data: kn } = await admin
+        .from("commons_topic_knowledge")
+        .select("id, room_id, commons_topic_rooms!inner(id, is_public)")
+        .eq("id", knowledgeId)
+        .maybeSingle();
+      if (!kn) return json({ error: "Knowledge note not found" }, 404);
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+
+      const { data: comment, error: cmtErr } = await admin
+        .from("commons_topic_knowledge_comments")
+        .insert({
+          knowledge_id: knowledgeId,
+          author_profile_id: authorProfile.id,
+          owner_user_id: userId,
+          body: bodyText,
+          source_channel: "web",
+        })
+        .select("*")
+        .single();
+      if (cmtErr || !comment) return json({ error: "Failed to save comment" }, 500);
+
+      await admin
+        .from("commons_topic_rooms")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", kn.room_id);
+
+      return json({ comment, author_profile: authorProfile }, 201);
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

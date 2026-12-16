@@ -50,12 +50,21 @@ describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () =
     expect(pinned).not.toBeNull();
     expect(pinned!.title).toBe('Start with one feed');
 
+    // Comment on the pinned Shared Knowledge card like a thread
+    const cmt = useCommonsStore.getState().addKnowledgeComment(room.slug, pinned!.id, {
+      authorHandle: 'luca',
+      authorDisplayName: 'Luca',
+      body: 'Leaving this note in Shared Knowledge makes it useful even months later.',
+    });
+    expect(cmt).not.toBeNull();
+
     // Pinning the same note twice does not duplicate the knowledge node
     const pinnedAgain = useCommonsStore.getState().pinTopicNoteToKnowledge(room.slug, note!.id);
     expect(pinnedAgain?.id).toBe(pinned?.id);
 
     const updatedRoom = useCommonsStore.getState().topicRooms.find((r) => r.slug === room.slug)!;
     expect(updatedRoom.knowledge).toHaveLength(1);
+    expect(updatedRoom.knowledge[0].comments).toHaveLength(1);
     expect(updatedRoom.notes[0].replies).toHaveLength(1);
 
     useCommonsStore.getState().removeKnowledgeNode(room.slug, pinned!.id);

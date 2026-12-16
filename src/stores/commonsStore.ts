@@ -9,6 +9,7 @@ import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
   fetchRemoteCommonsSnapshot,
   isRemoteCommonsUuid,
+  remoteAddKnowledgeComment,
   remoteAddReply,
   remoteAddTopicKnowledge,
   remoteAddTopicNote,
@@ -35,6 +36,7 @@ import type {
   CommonsCustomPage,
   CommonsDialMode,
   CommonsFilmAttachment,
+  CommonsKnowledgeComment,
   CommonsKnowledgeNode,
   CommonsMindPolicy,
   CommonsPost,
@@ -55,7 +57,7 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v14';
+const STORAGE_KEY = 'polyphonic:commons:state:v15';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -405,7 +407,15 @@ interface CommonsStoreState {
   toggleJoinTopicRoom: (slug: string, handle?: string | null) => void;
   addTopicNote: (
     slug: string,
-    input: { authorHandle: string; authorDisplayName: string; title?: string; body: string },
+    input: {
+      authorHandle: string;
+      authorDisplayName: string;
+      title?: string;
+      body: string;
+      replyToNoteId?: string;
+      replyToAuthorName?: string;
+      replyToSnippet?: string;
+    },
   ) => CommonsTopicNote | null;
   addTopicReply: (
     slug: string,
@@ -417,6 +427,11 @@ interface CommonsStoreState {
     slug: string,
     input: Omit<CommonsKnowledgeNode, 'id' | 'createdAt'>,
   ) => CommonsKnowledgeNode | null;
+  addKnowledgeComment: (
+    slug: string,
+    knowledgeId: string,
+    input: { authorHandle: string; authorDisplayName: string; body: string },
+  ) => CommonsKnowledgeComment | null;
   pinTopicNoteToKnowledge: (slug: string, noteId: string, titleOverride?: string) => CommonsKnowledgeNode | null;
   removeKnowledgeNode: (slug: string, knowledgeId: string) => void;
   addShowcaseItem: (
@@ -727,6 +742,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         authorDisplayName: input.authorDisplayName,
         title: input.title?.trim() || undefined,
         body: cleanBody,
+        replyToNoteId: input.replyToNoteId,
+        replyToAuthorName: input.replyToAuthorName,
+        replyToSnippet: input.replyToSnippet,
         createdAt: new Date().toISOString(),
         replies: [],
       };
@@ -738,7 +756,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 memberHandles: r.memberHandles.includes(input.authorHandle)
                   ? r.memberHandles
                   : [...r.memberHandles, input.authorHandle],
-                notes: [created, ...r.notes],
+                notes: [...r.notes, created],
               }
             : r,
         ),
@@ -748,6 +766,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         slug,
         title: created.title,
         body: created.body,
+        replyToNoteId: created.replyToNoteId,
       }).then((res) => {
         if (!res.ok || !res.noteId) return;
         set((s) => ({
@@ -843,6 +862,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         body: cleanBody,
         id: tempId,
         createdAt: new Date().toISOString(),
+        comments: input.comments ?? [],
       };
       set((s) => ({
         topicRooms: s.topicRooms.map((r) =>
@@ -866,6 +886,58 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                   ...r,
                   knowledge: r.knowledge.map((k) =>
                     k.id === tempId ? { ...k, id: res.knowledgeId! } : k,
+                  ),
+                }
+              : r,
+          ),
+        }));
+        persist();
+      });
+      return created;
+    },
+
+    addKnowledgeComment: (slug, knowledgeId, input) => {
+      const cleanBody = input.body.trim();
+      if (!cleanBody) return null;
+      const tempId = `kc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      const created: CommonsKnowledgeComment = {
+        id: tempId,
+        authorHandle: input.authorHandle,
+        authorDisplayName: input.authorDisplayName,
+        body: cleanBody,
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                knowledge: r.knowledge.map((k) =>
+                  k.id === knowledgeId
+                    ? { ...k, comments: [...(k.comments ?? []), created] }
+                    : k,
+                ),
+              }
+            : r,
+        ),
+      }));
+      persist();
+      void remoteAddKnowledgeComment({ knowledgeId, body: cleanBody }).then((res) => {
+        if (!res.ok || !res.commentId) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.slug === slug
+              ? {
+                  ...r,
+                  knowledge: r.knowledge.map((k) =>
+                    k.id === knowledgeId
+                      ? {
+                          ...k,
+                          comments: (k.comments ?? []).map((c) =>
+                            c.id === tempId ? { ...c, id: res.commentId! } : c,
+                          ),
+                        }
+                      : k,
                   ),
                 }
               : r,

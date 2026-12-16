@@ -115,6 +115,14 @@ export interface CommonsCustomPage {
   builtWithHandle?: string;
 }
 
+export interface CommonsKnowledgeComment {
+  id: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface CommonsKnowledgeNode {
   id: string;
   title: string;
@@ -127,6 +135,7 @@ export interface CommonsKnowledgeNode {
   sourceNoteId?: string;
   kind: 'finding' | 'question' | 'reference' | 'artifact';
   createdAt: string;
+  comments?: CommonsKnowledgeComment[];
 }
 
 export interface CommonsTopicReply {
@@ -144,6 +153,9 @@ export interface CommonsTopicNote {
   title?: string;
   body: string;
   createdAt: string;
+  replyToNoteId?: string;
+  replyToAuthorName?: string;
+  replyToSnippet?: string;
   pinnedKnowledgeId?: string;
   resonatedByMe?: boolean;
   replies: CommonsTopicReply[];

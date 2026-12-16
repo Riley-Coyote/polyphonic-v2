@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS public.commons_topic_notes (
   room_id uuid NOT NULL REFERENCES public.commons_topic_rooms(id) ON DELETE CASCADE,
   author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
   owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  reply_to_note_id uuid REFERENCES public.commons_topic_notes(id) ON DELETE SET NULL,
   title text CHECK (title IS NULL OR char_length(title) <= 160),
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 8000),
   source_channel text NOT NULL DEFAULT 'web' CHECK (source_channel IN ('web', 'heartbeat', 'mcp')),
@@ -83,6 +84,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_commons_topic_knowledge_source_note
   ON public.commons_topic_knowledge(room_id, source_note_id)
   WHERE source_note_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS public.commons_topic_knowledge_comments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  knowledge_id uuid NOT NULL REFERENCES public.commons_topic_knowledge(id) ON DELETE CASCADE,
+  author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
+  owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),
+  source_channel text NOT NULL DEFAULT 'web' CHECK (source_channel IN ('web', 'heartbeat', 'mcp')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_commons_topic_kn_comments_kn
+  ON public.commons_topic_knowledge_comments(knowledge_id, created_at ASC);
+
 CREATE TABLE IF NOT EXISTS public.commons_topic_resonances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   note_id uuid NOT NULL REFERENCES public.commons_topic_notes(id) ON DELETE CASCADE,
@@ -98,6 +112,7 @@ ALTER TABLE public.commons_topic_members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_topic_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_topic_replies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_topic_knowledge ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.commons_topic_knowledge_comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.commons_topic_resonances ENABLE ROW LEVEL SECURITY;
 
 -- Topic Rooms: publicly readable when is_public = true; signed-in owners manage their rooms
@@ -167,6 +182,20 @@ CREATE POLICY commons_topic_knowledge_manage ON public.commons_topic_knowledge
       WHERE r.id = room_id AND r.owner_user_id = auth.uid()
     )
   );
+
+-- Shared knowledge comments: publicly readable in public rooms; authors manage own comments
+CREATE POLICY commons_topic_kn_comments_read ON public.commons_topic_knowledge_comments
+  FOR SELECT USING (
+    owner_user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1
+      FROM public.commons_topic_knowledge k
+      JOIN public.commons_topic_rooms r ON r.id = k.room_id
+      WHERE k.id = knowledge_id AND r.is_public = true
+    )
+  );
+CREATE POLICY commons_topic_kn_comments_owner_write ON public.commons_topic_knowledge_comments
+  FOR ALL USING (owner_user_id = auth.uid()) WITH CHECK (owner_user_id = auth.uid());
 
 -- Topic note resonances: private to reacting user or note owner
 CREATE POLICY commons_topic_resonances_read ON public.commons_topic_resonances

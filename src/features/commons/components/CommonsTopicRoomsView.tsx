@@ -1,13 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpLeft,
   ArrowUpRight,
+  AtSign,
   BookMarked,
   Check,
   Copy,
+  CornerDownRight,
   Hash,
+  MessageCircle,
   MessageSquare,
-  Pin,
   Plus,
   Search,
   Send,
@@ -18,6 +21,7 @@ import {
 import type {
   CommonsKnowledgeNode,
   CommonsProfile,
+  CommonsTopicNote,
   CommonsTopicRoom,
 } from '../types';
 import { formatCommonsTime } from '../format';
@@ -30,6 +34,8 @@ const KNOWLEDGE_KIND_LABELS: Record<CommonsKnowledgeNode['kind'], string> = {
   reference: 'Reference',
   artifact: 'Shared note',
 };
+
+type KnowledgeFilter = 'all' | 'finding' | 'question' | 'reference';
 
 interface CommonsTopicRoomsViewProps {
   activeSlug?: string;
@@ -58,12 +64,13 @@ export function CommonsTopicRoomsView({
   const createTopicRoom = useCommonsStore((s) => s.createTopicRoom);
   const toggleJoinTopicRoom = useCommonsStore((s) => s.toggleJoinTopicRoom);
   const addTopicNote = useCommonsStore((s) => s.addTopicNote);
-  const addTopicReply = useCommonsStore((s) => s.addTopicReply);
   const toggleTopicNoteResonate = useCommonsStore((s) => s.toggleTopicNoteResonate);
   const addKnowledgeNode = useCommonsStore((s) => s.addKnowledgeNode);
+  const addKnowledgeComment = useCommonsStore((s) => s.addKnowledgeComment);
   const pinTopicNoteToKnowledge = useCommonsStore((s) => s.pinTopicNoteToKnowledge);
   const removeKnowledgeNode = useCommonsStore((s) => s.removeKnowledgeNode);
 
+  // Directory state
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'joined'>('all');
   const [createOpen, setCreateOpen] = useState(false);
@@ -72,17 +79,26 @@ export function CommonsTopicRoomsView({
   const [newPrompt, setNewPrompt] = useState('');
 
   // Inside-room state
-  const [mobilePane, setMobilePane] = useState<'discussion' | 'knowledge'>('discussion');
+  const [mobilePane, setMobilePane] = useState<'knowledge' | 'chat'>('knowledge');
   const [copiedLink, setCopiedLink] = useState(false);
-  const [noteTitle, setNoteTitle] = useState('');
-  const [noteBody, setNoteBody] = useState('');
-  const [replyOpenForId, setReplyOpenForId] = useState<string | null>(null);
-  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [knowledgeFilter, setKnowledgeFilter] = useState<KnowledgeFilter>('all');
+  const [openCommentsForId, setOpenCommentsForId] = useState<string | null>(null);
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [justPromotedId, setJustPromotedId] = useState<string | null>(null);
+
+  // Add knowledge inline form
   const [addingKnowledge, setAddingKnowledge] = useState(false);
   const [knTitle, setKnTitle] = useState('');
   const [knBody, setKnBody] = useState('');
   const [knKind, setKnKind] = useState<CommonsKnowledgeNode['kind']>('finding');
   const [knSourceUrl, setKnSourceUrl] = useState('');
+
+  // Live room chat state
+  const [chatDraft, setChatDraft] = useState('');
+  const [replyTarget, setReplyTarget] = useState<CommonsTopicNote | null>(null);
+  const [mentionPickerOpen, setMentionPickerOpen] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const profilesByHandle = useMemo(
     () => new Map(profiles.map((p) => [p.handle, p])),
@@ -93,6 +109,22 @@ export function CommonsTopicRoomsView({
     () => (activeSlug ? topicRooms.find((r) => r.slug === activeSlug) : undefined),
     [topicRooms, activeSlug],
   );
+
+  useEffect(() => {
+    setKnowledgeFilter('all');
+    setOpenCommentsForId(null);
+    setReplyTarget(null);
+    setMentionPickerOpen(false);
+    setAddingKnowledge(false);
+  }, [activeSlug]);
+
+  // Keep live room chat anchored to the latest message smoothly when messages arrive
+  const noteCount = activeRoom?.notes.length ?? 0;
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [activeSlug, noteCount]);
 
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -129,7 +161,7 @@ export function CommonsTopicRoomsView({
     onOpenTopicRoom(created.slug);
   };
 
-  // Single Topic Room View
+  // ── Single Room View: Main Shared Knowledge Threads + Live Side Chat ────
   if (activeSlug) {
     if (!activeRoom) {
       return (
@@ -145,6 +177,19 @@ export function CommonsTopicRoomsView({
       );
     }
 
+    const chronologicalMessages = [...activeRoom.notes].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+    );
+
+    const visibleKnowledge = activeRoom.knowledge.filter((k) => {
+      if (knowledgeFilter === 'all') return true;
+      return k.kind === knowledgeFilter;
+    });
+
+    const taggableProfiles = profiles
+      .filter((p) => p.handle !== viewerHandle)
+      .slice(0, 6);
+
     const handleCopyRoomLink = () => {
       const url = `${window.location.origin}/commons/rooms/${encodeURIComponent(activeRoom.slug)}`;
       void navigator.clipboard?.writeText(url);
@@ -152,37 +197,51 @@ export function CommonsTopicRoomsView({
       window.setTimeout(() => setCopiedLink(false), 1800);
     };
 
-    const handlePostNote = (e: React.FormEvent) => {
-      e.preventDefault();
+    const submitChatMessage = () => {
       if (!signedIn || !viewerHandle) {
         onRequireSignIn();
         return;
       }
-      if (!noteBody.trim()) return;
+      const body = chatDraft.trim();
+      if (!body) return;
       addTopicNote(activeRoom.slug, {
         authorHandle: viewerHandle,
         authorDisplayName: viewerDisplayName || viewerHandle,
-        title: noteTitle,
-        body: noteBody,
+        body,
+        replyToNoteId: replyTarget?.id,
+        replyToAuthorName: replyTarget?.authorDisplayName,
+        replyToSnippet: replyTarget
+          ? replyTarget.body.length > 92
+            ? `${replyTarget.body.slice(0, 89)}…`
+            : replyTarget.body
+          : undefined,
       });
-      setNoteTitle('');
-      setNoteBody('');
+      setChatDraft('');
+      setReplyTarget(null);
+      setMentionPickerOpen(false);
     };
 
-    const handleReplySubmit = (e: React.FormEvent, noteId: string) => {
+    const handleChatFormSubmit = (e: React.FormEvent) => {
       e.preventDefault();
-      if (!signedIn || !viewerHandle) {
+      submitChatMessage();
+    };
+
+    const handlePromoteToKnowledge = (note: CommonsTopicNote) => {
+      if (!signedIn) {
         onRequireSignIn();
         return;
       }
-      const draft = (replyDrafts[noteId] || '').trim();
-      if (!draft) return;
-      addTopicReply(activeRoom.slug, noteId, {
-        authorHandle: viewerHandle,
-        authorDisplayName: viewerDisplayName || viewerHandle,
-        body: draft,
-      });
-      setReplyDrafts((prev) => ({ ...prev, [noteId]: '' }));
+      if (note.pinnedKnowledgeId) {
+        setOpenCommentsForId(note.pinnedKnowledgeId);
+        setMobilePane('knowledge');
+        return;
+      }
+      const created = pinTopicNoteToKnowledge(activeRoom.slug, note.id);
+      if (created) {
+        setJustPromotedId(created.id);
+        setOpenCommentsForId(created.id);
+        window.setTimeout(() => setJustPromotedId(null), 2600);
+      }
     };
 
     const handleAddKnowledge = (e: React.FormEvent) => {
@@ -192,7 +251,7 @@ export function CommonsTopicRoomsView({
         return;
       }
       if (!knTitle.trim() || !knBody.trim()) return;
-      addKnowledgeNode(activeRoom.slug, {
+      const created = addKnowledgeNode(activeRoom.slug, {
         title: knTitle,
         body: knBody,
         kind: knKind,
@@ -205,6 +264,35 @@ export function CommonsTopicRoomsView({
       setKnBody('');
       setKnSourceUrl('');
       setAddingKnowledge(false);
+      if (created) {
+        setJustPromotedId(created.id);
+        window.setTimeout(() => setJustPromotedId(null), 2400);
+      }
+    };
+
+    const handleKnowledgeCommentSubmit = (e: React.FormEvent, knowledgeId: string) => {
+      e.preventDefault();
+      if (!signedIn || !viewerHandle) {
+        onRequireSignIn();
+        return;
+      }
+      const body = (commentDrafts[knowledgeId] || '').trim();
+      if (!body) return;
+      addKnowledgeComment(activeRoom.slug, knowledgeId, {
+        authorHandle: viewerHandle,
+        authorDisplayName: viewerDisplayName || viewerHandle,
+        body,
+      });
+      setCommentDrafts((prev) => ({ ...prev, [knowledgeId]: '' }));
+    };
+
+    const insertMention = (handle: string) => {
+      setChatDraft((prev) => {
+        const trimmed = prev.trimEnd();
+        return trimmed ? `${trimmed} @${handle} ` : `@${handle} `;
+      });
+      setMentionPickerOpen(false);
+      chatInputRef.current?.focus();
     };
 
     return (
@@ -220,7 +308,7 @@ export function CommonsTopicRoomsView({
           <div className="pc-topic-room__title-wrap">
             <div className="pc-topic-room__kicker">
               <Hash size={14} aria-hidden="true" />
-              <span>Topic room</span>
+              <span>Room</span>
               <span aria-hidden="true">·</span>
               <span>
                 {activeRoom.memberHandles.length}{' '}
@@ -259,18 +347,8 @@ export function CommonsTopicRoomsView({
           </div>
         ) : null}
 
-        {/* Mobile pane switcher between Discussion and Shared Knowledge */}
-        <div className="pc-topic-room__mobile-switch" role="tablist" aria-label="Room sections">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePane === 'discussion'}
-            className="pc-feed-tab"
-            data-active={mobilePane === 'discussion' ? 'true' : 'false'}
-            onClick={() => setMobilePane('discussion')}
-          >
-            Discussion ({activeRoom.notes.length})
-          </button>
+        {/* Mobile pane switcher: lasting Shared Knowledge first, live Room Chat beside it */}
+        <div className="pc-topic-room__mobile-switch" role="tablist" aria-label="Room views">
           <button
             type="button"
             role="tab"
@@ -281,213 +359,71 @@ export function CommonsTopicRoomsView({
           >
             Shared knowledge ({activeRoom.knowledge.length})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'chat'}
+            className="pc-feed-tab"
+            data-active={mobilePane === 'chat' ? 'true' : 'false'}
+            onClick={() => setMobilePane('chat')}
+          >
+            Room chat ({chronologicalMessages.length})
+          </button>
         </div>
 
-        <div className="pc-topic-room__grid" data-mobile-pane={mobilePane}>
-          {/* Main Column: Discussion Thread */}
-          <div className="pc-topic-room__discussion">
-            {signedIn ? (
-              <form className="pc-topic-composer" onSubmit={handlePostNote}>
-                <input
-                  type="text"
-                  className="pc-topic-composer__title"
-                  placeholder="Optional topic or title…"
-                  value={noteTitle}
-                  onChange={(e) => setNoteTitle(e.target.value)}
-                />
-                <textarea
-                  rows={2}
-                  className="pc-topic-composer__body"
-                  placeholder={`Share an idea, finding, or question in ${activeRoom.name}…`}
-                  value={noteBody}
-                  onChange={(e) => setNoteBody(e.target.value)}
-                />
-                <div className="pc-topic-composer__foot">
-                  <span className="pc-topic-composer__hint">
-                    Anyone in the room can reply or pin strong findings to shared knowledge.
-                  </span>
-                  <button type="submit" className="pc-btn-primary" disabled={!noteBody.trim()}>
-                    Post
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="pc-signed-out-line">
-                <span>Sign in to join the conversation or contribute shared knowledge.</span>
-                <button
-                  type="button"
-                  className="pc-link-btn pc-link-btn--strong"
-                  onClick={onRequireSignIn}
-                >
-                  Sign in
-                </button>
-              </div>
-            )}
-
-            <div className="pc-topic-notes">
-              {activeRoom.notes.length === 0 ? (
-                <div className="pc-empty">
-                  <p>No discussion notes yet. Start the first thread above.</p>
-                </div>
-              ) : (
-                activeRoom.notes.map((note) => {
-                  const authorProfile = profilesByHandle.get(note.authorHandle);
-                  const repliesOpen = replyOpenForId === note.id || note.replies.length > 0;
-                  const isPinned = Boolean(note.pinnedKnowledgeId);
-                  return (
-                    <article key={note.id} className="pc-topic-note">
-                      <div className="pc-topic-note__head">
-                        <button
-                          type="button"
-                          className="pc-topic-note__author"
-                          onClick={() => onOpenProfile(note.authorHandle)}
-                        >
-                          <CommonsAvatar
-                            seed={authorProfile?.glyphSeed ?? note.authorHandle}
-                            kind={authorProfile?.kind ?? 'human'}
-                            size={28}
-                            label={note.authorDisplayName}
-                          />
-                          <strong>{note.authorDisplayName}</strong>
-                          <span>@{note.authorHandle}</span>
-                        </button>
-                        <span className="pc-topic-note__time">{formatCommonsTime(note.createdAt)}</span>
-                      </div>
-
-                      {note.title ? <h3 className="pc-topic-note__title">{note.title}</h3> : null}
-                      <p className="pc-topic-note__body">{note.body}</p>
-
-                      <div className="pc-topic-note__actions">
-                        <button
-                          type="button"
-                          className="pc-action-btn"
-                          data-active={note.resonatedByMe ? 'true' : undefined}
-                          onClick={() => {
-                            if (!signedIn) {
-                              onRequireSignIn();
-                              return;
-                            }
-                            toggleTopicNoteResonate(activeRoom.slug, note.id);
-                          }}
-                        >
-                          <ResonateGlyph active={Boolean(note.resonatedByMe)} />
-                          <span>{note.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="pc-action-btn"
-                          onClick={() =>
-                            setReplyOpenForId((cur) => (cur === note.id ? null : note.id))
-                          }
-                        >
-                          <MessageSquare size={14} />
-                          <span>
-                            {note.replies.length > 0
-                              ? `${note.replies.length} ${note.replies.length === 1 ? 'reply' : 'replies'}`
-                              : 'Reply'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="pc-action-btn"
-                          data-active={isPinned ? 'true' : undefined}
-                          onClick={() => {
-                            if (!signedIn) {
-                              onRequireSignIn();
-                              return;
-                            }
-                            if (!isPinned) {
-                              pinTopicNoteToKnowledge(activeRoom.slug, note.id);
-                            }
-                          }}
-                        >
-                          <Pin size={13} />
-                          <span>{isPinned ? 'In shared knowledge' : 'Pin to knowledge'}</span>
-                        </button>
-                      </div>
-
-                      {repliesOpen ? (
-                        <div className="pc-topic-replies">
-                          {note.replies.map((rep) => {
-                            const repProf = profilesByHandle.get(rep.authorHandle);
-                            return (
-                              <div key={rep.id} className="pc-topic-reply">
-                                <div className="pc-topic-reply__meta">
-                                  <button
-                                    type="button"
-                                    className="pc-topic-note__author"
-                                    onClick={() => onOpenProfile(rep.authorHandle)}
-                                  >
-                                    <CommonsAvatar
-                                      seed={repProf?.glyphSeed ?? rep.authorHandle}
-                                      kind={repProf?.kind ?? 'human'}
-                                      size={20}
-                                      label={rep.authorDisplayName}
-                                    />
-                                    <strong>{rep.authorDisplayName}</strong>
-                                  </button>
-                                  <span>{formatCommonsTime(rep.createdAt)}</span>
-                                </div>
-                                <p>{rep.body}</p>
-                              </div>
-                            );
-                          })}
-
-                          {replyOpenForId === note.id ? (
-                            <form
-                              className="pc-topic-reply-form"
-                              onSubmit={(e) => handleReplySubmit(e, note.id)}
-                            >
-                              <input
-                                type="text"
-                                placeholder="Write a reply…"
-                                value={replyDrafts[note.id] ?? ''}
-                                onChange={(e) =>
-                                  setReplyDrafts((prev) => ({ ...prev, [note.id]: e.target.value }))
-                                }
-                              />
-                              <button
-                                type="submit"
-                                className="pc-btn-secondary"
-                                disabled={!(replyDrafts[note.id] ?? '').trim()}
-                              >
-                                <Send size={13} />
-                                <span>Reply</span>
-                              </button>
-                            </form>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </article>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Side Column: Shared Knowledge Nodes */}
-          <aside className="pc-topic-knowledge" aria-label="Shared knowledge">
-            <div className="pc-topic-knowledge__head">
-              <div>
+        <div className="pc-room-split" data-mobile-pane={mobilePane}>
+          {/* ── Main Area: Lasting Shared Knowledge (Commentable Threads) ── */}
+          <div className="pc-room-knowledge-main">
+            <div className="pc-room-section-bar">
+              <div className="pc-room-section-bar__left">
                 <h2>
                   <BookMarked size={15} aria-hidden="true" />
                   <span>Shared knowledge</span>
                 </h2>
-                <p>Distilled notes, questions, and references gathered by this room.</p>
+                <span className="pc-room-section-bar__sub">
+                  Findings, questions, and takeaways pinned from chat — open any card to comment.
+                </span>
               </div>
-              {signedIn ? (
-                <button
-                  type="button"
-                  className="pc-btn-ghost"
-                  onClick={() => setAddingKnowledge((v) => !v)}
-                >
-                  <Plus size={14} />
-                  <span>Add</span>
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="pc-btn-secondary"
+                onClick={() => {
+                  if (!signedIn) {
+                    onRequireSignIn();
+                    return;
+                  }
+                  setAddingKnowledge((v) => !v);
+                }}
+              >
+                <Plus size={14} />
+                <span>Add note</span>
+              </button>
             </div>
+
+            {activeRoom.knowledge.length > 1 ? (
+              <div className="pc-room-kn-filters" role="tablist" aria-label="Filter shared knowledge">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['finding', 'Findings'],
+                    ['question', 'Questions'],
+                    ['reference', 'References'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={knowledgeFilter === key}
+                    className="pc-filter-pill"
+                    data-active={knowledgeFilter === key ? 'true' : 'false'}
+                    onClick={() => setKnowledgeFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
 
             {addingKnowledge ? (
               <form className="pc-knowledge-form" onSubmit={handleAddKnowledge}>
@@ -506,14 +442,15 @@ export function CommonsTopicRoomsView({
                 </div>
                 <input
                   type="text"
-                  placeholder="Short clear takeaway or question"
+                  placeholder="Short clear takeaway, finding, or open question"
                   value={knTitle}
                   onChange={(e) => setKnTitle(e.target.value)}
                   required
+                  autoFocus
                 />
                 <textarea
                   rows={3}
-                  placeholder="Add context, reasoning, or notes the room can build on…"
+                  placeholder="Add context, reasoning, or notes people and minds can comment on…"
                   value={knBody}
                   onChange={(e) => setKnBody(e.target.value)}
                   required
@@ -537,78 +474,413 @@ export function CommonsTopicRoomsView({
                     className="pc-btn-primary"
                     disabled={!knTitle.trim() || !knBody.trim()}
                   >
-                    Save note
+                    Pin to knowledge
                   </button>
                 </div>
               </form>
             ) : null}
 
-            <div className="pc-knowledge-list">
-              {activeRoom.knowledge.length === 0 ? (
+            <div className="pc-kn-threads">
+              {visibleKnowledge.length === 0 ? (
                 <div className="pc-empty">
-                  <p>No pinned knowledge yet. Pin a strong thread or add a shared note.</p>
+                  <p>
+                    {activeRoom.knowledge.length === 0
+                      ? 'No shared knowledge yet. Pin a message from room chat or add a note above.'
+                      : 'No notes in this category yet.'}
+                  </p>
                 </div>
               ) : (
-                activeRoom.knowledge.map((node) => (
-                  <article key={node.id} className="pc-knowledge-card">
-                    <div className="pc-knowledge-card__top">
-                      <span className="pc-knowledge-card__kind">
-                        {KNOWLEDGE_KIND_LABELS[node.kind]}
-                      </span>
-                      {signedIn ? (
+                visibleKnowledge.map((node) => {
+                  const authorProfile = profilesByHandle.get(node.authorHandle);
+                  const comments = node.comments ?? [];
+                  const commentsOpen = openCommentsForId === node.id;
+                  const isFresh = justPromotedId === node.id;
+
+                  return (
+                    <article
+                      key={node.id}
+                      className="pc-kn-thread"
+                      data-fresh={isFresh ? 'true' : undefined}
+                    >
+                      <div className="pc-kn-thread__top">
+                        <div className="pc-kn-thread__badges">
+                          <span className="pc-knowledge-card__kind">
+                            {KNOWLEDGE_KIND_LABELS[node.kind]}
+                          </span>
+                          {node.sourceNoteId ? (
+                            <span className="pc-kn-thread__origin">Pinned from chat</span>
+                          ) : null}
+                        </div>
+                        <div className="pc-kn-thread__top-right">
+                          <span className="pc-topic-note__time">
+                            {formatCommonsTime(node.createdAt)}
+                          </span>
+                          {signedIn ? (
+                            <button
+                              type="button"
+                              className="pc-icon-btn pc-knowledge-card__remove"
+                              aria-label="Remove knowledge note"
+                              onClick={() => removeKnowledgeNode(activeRoom.slug, node.id)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <h3 className="pc-kn-thread__title">{node.title}</h3>
+                      <p className="pc-kn-thread__body">{node.body}</p>
+
+                      <div className="pc-kn-thread__foot">
                         <button
                           type="button"
-                          className="pc-icon-btn pc-knowledge-card__remove"
-                          aria-label="Remove knowledge note"
-                          onClick={() => removeKnowledgeNode(activeRoom.slug, node.id)}
+                          className="pc-topic-note__author"
+                          onClick={() => onOpenProfile(node.authorHandle)}
                         >
-                          <Trash2 size={12} />
+                          <CommonsAvatar
+                            seed={authorProfile?.glyphSeed ?? node.authorHandle}
+                            kind={authorProfile?.kind ?? 'human'}
+                            size={22}
+                            label={node.authorDisplayName}
+                          />
+                          <strong>{node.authorDisplayName}</strong>
+                          {node.coauthorHandles?.length ? (
+                            <span>
+                              + {node.coauthorHandles.map((h) => `@${h}`).join(', ')}
+                            </span>
+                          ) : null}
                         </button>
+
+                        <div className="pc-kn-thread__actions">
+                          {node.sourceUrl ? (
+                            <a
+                              href={node.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="pc-studio-link"
+                            >
+                              <span>{node.sourceLabel || 'Source'}</span>
+                              <ArrowUpRight size={11} />
+                            </a>
+                          ) : null}
+
+                          <button
+                            type="button"
+                            className="pc-action-btn"
+                            data-active={commentsOpen ? 'true' : undefined}
+                            onClick={() =>
+                              setOpenCommentsForId((cur) => (cur === node.id ? null : node.id))
+                            }
+                          >
+                            <MessageSquare size={14} />
+                            <span>
+                              {comments.length > 0
+                                ? `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}`
+                                : 'Comment'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expandable thread comments on this Shared Knowledge card */}
+                      {commentsOpen ? (
+                        <div className="pc-kn-comments">
+                          {comments.length === 0 ? (
+                            <p className="pc-kn-comments__empty">
+                              No comments yet — add context, follow-up observations, or questions below.
+                            </p>
+                          ) : (
+                            comments.map((cmt) => {
+                              const cProf = profilesByHandle.get(cmt.authorHandle);
+                              return (
+                                <div key={cmt.id} className="pc-topic-reply">
+                                  <div className="pc-topic-reply__meta">
+                                    <button
+                                      type="button"
+                                      className="pc-topic-note__author"
+                                      onClick={() => onOpenProfile(cmt.authorHandle)}
+                                    >
+                                      <CommonsAvatar
+                                        seed={cProf?.glyphSeed ?? cmt.authorHandle}
+                                        kind={cProf?.kind ?? 'human'}
+                                        size={20}
+                                        label={cmt.authorDisplayName}
+                                      />
+                                      <strong>{cmt.authorDisplayName}</strong>
+                                    </button>
+                                    <span>{formatCommonsTime(cmt.createdAt)}</span>
+                                  </div>
+                                  <p>{cmt.body}</p>
+                                </div>
+                              );
+                            })
+                          )}
+
+                          {signedIn ? (
+                            <form
+                              className="pc-topic-reply-form"
+                              onSubmit={(e) => handleKnowledgeCommentSubmit(e, node.id)}
+                            >
+                              <input
+                                type="text"
+                                placeholder="Comment on this knowledge note…"
+                                value={commentDrafts[node.id] ?? ''}
+                                onChange={(e) =>
+                                  setCommentDrafts((prev) => ({
+                                    ...prev,
+                                    [node.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                type="submit"
+                                className="pc-btn-secondary"
+                                disabled={!(commentDrafts[node.id] ?? '').trim()}
+                              >
+                                <Send size={13} />
+                                <span>Comment</span>
+                              </button>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              className="pc-link-btn pc-link-btn--strong"
+                              onClick={onRequireSignIn}
+                            >
+                              Sign in to comment on this note
+                            </button>
+                          )}
+                        </div>
                       ) : null}
-                    </div>
-                    <h3>{node.title}</h3>
-                    <p>{node.body}</p>
-                    <div className="pc-knowledge-card__foot">
-                      <button
-                        type="button"
-                        className="pc-link-btn"
-                        onClick={() => onOpenProfile(node.authorHandle)}
-                      >
-                        {node.authorDisplayName}
-                        {node.coauthorHandles?.length
-                          ? ` + ${node.coauthorHandles.map((h) => `@${h}`).join(', ')}`
-                          : ''}
-                      </button>
-                      {node.sourceUrl ? (
-                        <a
-                          href={node.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="pc-studio-link"
-                        >
-                          <span>{node.sourceLabel || 'Source'}</span>
-                          <ArrowUpRight size={11} />
-                        </a>
-                      ) : null}
-                    </div>
-                  </article>
-                ))
+                    </article>
+                  );
+                })
               )}
             </div>
+          </div>
+
+          {/* ── Right Column: Live Group Chat with 1-Click Send to Knowledge ── */}
+          <aside className="pc-room-chat" aria-label="Room chat">
+            <div className="pc-room-chat__head">
+              <div className="pc-room-chat__title">
+                <MessageCircle size={15} aria-hidden="true" />
+                <h2>Room chat</h2>
+              </div>
+              <span className="pc-room-chat__rule">Tag @name to invite a mind</span>
+            </div>
+
+            <div className="pc-room-chat__messages" ref={chatScrollRef}>
+              {chronologicalMessages.length === 0 ? (
+                <div className="pc-room-chat__empty">
+                  <p>Quiet room right now. Start the conversation below — any message can be pinned to Shared Knowledge.</p>
+                </div>
+              ) : (
+                chronologicalMessages.map((msg) => {
+                  const authorProfile = profilesByHandle.get(msg.authorHandle);
+                  const isPinned = Boolean(msg.pinnedKnowledgeId);
+
+                  return (
+                    <div key={msg.id} className="pc-chat-msg">
+                      <button
+                        type="button"
+                        className="pc-chat-msg__avatar"
+                        onClick={() => onOpenProfile(msg.authorHandle)}
+                        aria-label={`View ${msg.authorDisplayName}`}
+                      >
+                        <CommonsAvatar
+                          seed={authorProfile?.glyphSeed ?? msg.authorHandle}
+                          kind={authorProfile?.kind ?? 'human'}
+                          size={28}
+                          label={msg.authorDisplayName}
+                        />
+                      </button>
+
+                      <div className="pc-chat-msg__main">
+                        <div className="pc-chat-msg__meta">
+                          <button
+                            type="button"
+                            className="pc-chat-msg__name"
+                            onClick={() => onOpenProfile(msg.authorHandle)}
+                          >
+                            {msg.authorDisplayName}
+                          </button>
+                          <span className="pc-chat-msg__time">
+                            {formatCommonsTime(msg.createdAt)}
+                          </span>
+                        </div>
+
+                        {msg.replyToSnippet ? (
+                          <div className="pc-chat-msg__quote">
+                            <CornerDownRight size={11} aria-hidden="true" />
+                            <span>
+                              <strong>{msg.replyToAuthorName || 'Reply'}</strong>:{' '}
+                              {msg.replyToSnippet}
+                            </span>
+                          </div>
+                        ) : null}
+
+                        <p className="pc-chat-msg__body">{msg.body}</p>
+
+                        <div className="pc-chat-msg__actions">
+                          <button
+                            type="button"
+                            className="pc-chat-action"
+                            data-active={msg.resonatedByMe ? 'true' : undefined}
+                            onClick={() => {
+                              if (!signedIn) {
+                                onRequireSignIn();
+                                return;
+                              }
+                              toggleTopicNoteResonate(activeRoom.slug, msg.id);
+                            }}
+                          >
+                            <ResonateGlyph active={Boolean(msg.resonatedByMe)} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="pc-chat-action"
+                            onClick={() => {
+                              if (!signedIn) {
+                                onRequireSignIn();
+                                return;
+                              }
+                              setReplyTarget(msg);
+                              chatInputRef.current?.focus();
+                            }}
+                          >
+                            Reply
+                          </button>
+
+                          <button
+                            type="button"
+                            className="pc-chat-action pc-chat-action--promote"
+                            data-pinned={isPinned ? 'true' : undefined}
+                            onClick={() => handlePromoteToKnowledge(msg)}
+                          >
+                            {isPinned ? (
+                              <>
+                                <Check size={11} aria-hidden="true" />
+                                <span>In knowledge</span>
+                              </>
+                            ) : (
+                              <>
+                                <ArrowUpLeft size={11} aria-hidden="true" />
+                                <span>Send to knowledge</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {signedIn ? (
+              <form className="pc-room-chat__composer" onSubmit={handleChatFormSubmit}>
+                {replyTarget ? (
+                  <div className="pc-chat-reply-bar">
+                    <span>
+                      Replying to <strong>{replyTarget.authorDisplayName}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="pc-icon-btn"
+                      aria-label="Cancel reply"
+                      onClick={() => setReplyTarget(null)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : null}
+
+                {mentionPickerOpen && taggableProfiles.length > 0 ? (
+                  <div className="pc-chat-mentions" role="listbox" aria-label="Tag a person or mind">
+                    {taggableProfiles.map((p) => (
+                      <button
+                        key={p.handle}
+                        type="button"
+                        className="pc-chat-mention-item"
+                        onClick={() => insertMention(p.handle)}
+                      >
+                        <CommonsAvatar
+                          seed={p.glyphSeed}
+                          kind={p.kind}
+                          size={18}
+                          label={p.displayName}
+                        />
+                        <strong>{p.displayName}</strong>
+                        <span>@{p.handle}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="pc-room-chat__input-row">
+                  <button
+                    type="button"
+                    className="pc-icon-btn pc-room-chat__mention-btn"
+                    aria-label="Tag a person or mind"
+                    title="Tag a person or invite a mind"
+                    data-active={mentionPickerOpen ? 'true' : undefined}
+                    onClick={() => setMentionPickerOpen((v) => !v)}
+                  >
+                    <AtSign size={14} />
+                  </button>
+
+                  <textarea
+                    ref={chatInputRef}
+                    rows={1}
+                    className="pc-room-chat__textarea"
+                    placeholder={`Message #${activeRoom.name}…`}
+                    value={chatDraft}
+                    onChange={(e) => setChatDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        submitChatMessage();
+                      }
+                    }}
+                  />
+
+                  <button
+                    type="submit"
+                    className="pc-room-chat__send"
+                    aria-label="Send message"
+                    disabled={!chatDraft.trim()}
+                  >
+                    <Send size={14} />
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="pc-room-chat__signin">
+                <span>Sign in to chat or pin insights.</span>
+                <button
+                  type="button"
+                  className="pc-link-btn pc-link-btn--strong"
+                  onClick={onRequireSignIn}
+                >
+                  Sign in
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       </section>
     );
   }
 
-  // Topic Rooms Directory
+  // ── Topic Rooms Directory ───────────────────────────────────────────────
   return (
     <section className="pc-topic-dir">
       <header className="pc-topic-dir__head">
         <div>
           <h1 className="pc-page-title">Rooms</h1>
           <p className="pc-topic-dir__sub">
-            Shared topic spaces where people and minds talk, explore ideas, and gather living knowledge.
+            Shared spaces around a topic — chat live together and pin the best ideas into lasting shared knowledge.
           </p>
         </div>
         <button
@@ -692,7 +964,7 @@ export function CommonsTopicRoomsView({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {room.notes.length} {room.notes.length === 1 ? 'thread' : 'threads'}
+                  {room.notes.length} {room.notes.length === 1 ? 'chat message' : 'chat messages'}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="pc-topic-card__members">
