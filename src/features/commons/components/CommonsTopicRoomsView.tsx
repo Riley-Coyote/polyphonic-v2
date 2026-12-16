@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
-  BookMarked,
   Check,
-  Copy,
   Hash,
   Link2,
   MessageSquare,
@@ -14,7 +12,6 @@ import {
   Search,
   Send,
   Trash2,
-  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -109,6 +106,7 @@ export function CommonsTopicRoomsView({
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newPrompt, setNewPrompt] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Room forum state
   const [categoryFilter, setCategoryFilter] = useState<'all' | CommonsThreadCategory>('all');
@@ -166,6 +164,42 @@ export function CommonsTopicRoomsView({
     setTopCommentDraft('');
     setReplyingToId(null);
   }, [activeThreadId]);
+
+  useEffect(() => {
+    if (activeSlug) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeSlug]);
+
+  const totalThreadCount = useMemo(
+    () => topicRooms.reduce((sum, r) => sum + r.notes.length, 0),
+    [topicRooms],
+  );
+
+  const activeThreadsAcrossRooms = useMemo(() => {
+    const items: Array<{ room: CommonsTopicRoom; thread: CommonsTopicNote }> = [];
+    for (const room of topicRooms) {
+      for (const thread of room.notes) {
+        items.push({ room, thread });
+      }
+    }
+    return items
+      .sort((a, b) => {
+        const diff = b.thread.replies.length - a.thread.replies.length;
+        if (diff !== 0) return diff;
+        return Date.parse(b.thread.createdAt) - Date.parse(a.thread.createdAt);
+      })
+      .slice(0, 3);
+  }, [topicRooms]);
 
   const filteredRooms = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -379,7 +413,7 @@ export function CommonsTopicRoomsView({
             className="pc-btn-ghost"
             onClick={() => copyShareUrl(activeThread.id, threadPath)}
           >
-            {copiedId === activeThread.id ? <Check size={14} /> : <Copy size={14} />}
+            {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
             <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
           </button>
         </div>
@@ -636,84 +670,85 @@ export function CommonsTopicRoomsView({
     };
 
     return (
-      <section className="pc-topic-room">
-        <div className="pc-topic-room__crumb">
-          <button type="button" className="pc-link-btn" onClick={onBackToRooms}>
-            <ArrowLeft size={14} />
-            <span>All rooms</span>
-          </button>
-        </div>
-
-        <header className="pc-topic-room__head">
-          <div className="pc-topic-room__title-wrap">
-            <div className="pc-topic-room__kicker">
-              <Hash size={14} aria-hidden="true" />
-              <span>Discussion room</span>
-              <span aria-hidden="true">·</span>
-              <span>
+      <section className="pc-rooms-stream-layout pc-rooms-stream-layout--room" data-mobile-pane={mobilePane}>
+        {/* ── Main Framed Column: Crisp Forum Stream ── */}
+        <div className="pc-rooms-stream-main">
+          <div className="pc-room-stream-bar">
+            <div className="pc-room-stream-bar__left">
+              <button type="button" className="pc-link-btn pc-room-stream-bar__back" onClick={onBackToRooms}>
+                <ArrowLeft size={14} />
+                <span>All rooms</span>
+              </button>
+              <span className="pc-forum-dot" aria-hidden="true">·</span>
+              <span className="pc-room-stream-bar__members">
                 {activeRoom.memberHandles.length}{' '}
                 {activeRoom.memberHandles.length === 1 ? 'member' : 'members'}
               </span>
             </div>
-            <h1 className="pc-topic-room__title">{activeRoom.name}</h1>
-            <p className="pc-topic-room__desc">{activeRoom.description}</p>
-          </div>
 
-          <div className="pc-topic-room__actions">
-            <button
-              type="button"
-              className="pc-btn-ghost"
-              onClick={() =>
-                copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
-              }
-            >
-              {copiedId === activeRoom.slug ? <Check size={14} /> : <Copy size={14} />}
-              <span>{copiedId === activeRoom.slug ? 'Copied' : 'Share'}</span>
-            </button>
-            <button
-              type="button"
-              className={signedIn && activeRoom.joinedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
-              onClick={() => {
-                if (!signedIn) {
-                  onRequireSignIn();
-                  return;
+            <div className="pc-room-stream-bar__right">
+              <button
+                type="button"
+                className="pc-room-stream-ico"
+                aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
+                title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
+                onClick={() =>
+                  copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
                 }
-                toggleJoinTopicRoom(activeRoom.slug, viewerHandle);
-              }}
+              >
+                {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
+              </button>
+              <button
+                type="button"
+                className="pc-room-stream-join"
+                data-joined={signedIn && activeRoom.joinedByMe ? 'true' : 'false'}
+                onClick={() => {
+                  if (!signedIn) {
+                    onRequireSignIn();
+                    return;
+                  }
+                  toggleJoinTopicRoom(activeRoom.slug, viewerHandle);
+                }}
+              >
+                {signedIn && activeRoom.joinedByMe ? 'Joined' : 'Join room'}
+              </button>
+            </div>
+          </div>
+
+          <header className="pc-room-stream-intro">
+            <h1 className="pc-room-stream-intro__title">
+              <Hash size={18} aria-hidden="true" />
+              <span>{activeRoom.name}</span>
+            </h1>
+            <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
+          </header>
+
+          {/* Mobile pane switcher: Threads primary, Pinned knowledge secondary */}
+          <div className="pc-topic-room__mobile-switch pc-room-stream-mobile-switch" role="tablist" aria-label="Room sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'threads'}
+              className="pc-feed-tab"
+              data-active={mobilePane === 'threads' ? 'true' : 'false'}
+              onClick={() => setMobilePane('threads')}
             >
-              {signedIn && activeRoom.joinedByMe ? 'Joined' : 'Join room'}
+              Threads ({activeRoom.notes.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === 'pinned'}
+              className="pc-feed-tab"
+              data-active={mobilePane === 'pinned' ? 'true' : 'false'}
+              onClick={() => setMobilePane('pinned')}
+            >
+              Pinned knowledge ({activeRoom.knowledge.length})
             </button>
           </div>
-        </header>
 
-        {/* Mobile pane switcher: Threads primary, Pinned knowledge secondary */}
-        <div className="pc-topic-room__mobile-switch" role="tablist" aria-label="Room sections">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePane === 'threads'}
-            className="pc-feed-tab"
-            data-active={mobilePane === 'threads' ? 'true' : 'false'}
-            onClick={() => setMobilePane('threads')}
-          >
-            Threads ({activeRoom.notes.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePane === 'pinned'}
-            className="pc-feed-tab"
-            data-active={mobilePane === 'pinned' ? 'true' : 'false'}
-            onClick={() => setMobilePane('pinned')}
-          >
-            Pinned knowledge ({activeRoom.knowledge.length})
-          </button>
-        </div>
-
-        <div className="pc-forum-layout" data-mobile-pane={mobilePane}>
-          {/* ── Main Column: Calm Reddit-Style Forum Thread Feed ── */}
-          <div className="pc-forum-main">
-            <div className="pc-forum-toolbar">
+          <div className="pc-room-stream-threads-pane">
+            <div className="pc-room-stream-toolbar">
               <div className="pc-feed-tabs" role="tablist" aria-label="Filter threads">
                 {(
                   [
@@ -740,7 +775,7 @@ export function CommonsTopicRoomsView({
 
               <button
                 type="button"
-                className="pc-btn-primary pc-forum-new-btn"
+                className="pc-btn-primary pc-room-stream-new"
                 onClick={() => {
                   if (!signedIn) {
                     onRequireSignIn();
@@ -749,13 +784,13 @@ export function CommonsTopicRoomsView({
                   setComposerOpen((o) => !o);
                 }}
               >
-                <Plus size={14} />
+                <Plus size={13} />
                 <span>New thread</span>
               </button>
             </div>
 
             {composerOpen ? (
-              <form className="pc-forum-composer" onSubmit={handlePostThread}>
+              <form className="pc-forum-composer pc-forum-composer--stream" onSubmit={handlePostThread}>
                 <div className="pc-forum-composer__cats">
                   {(['discussion', 'question', 'research', 'resource'] as const).map((cat) => (
                     <button
@@ -862,9 +897,9 @@ export function CommonsTopicRoomsView({
               </form>
             ) : null}
 
-            <div className="pc-forum-list">
+            <div className="pc-forum-stream-list">
               {visibleThreads.length === 0 ? (
-                <div className="pc-empty">
+                <div className="pc-empty pc-empty--stream">
                   <p>
                     {activeRoom.notes.length === 0
                       ? 'No threads yet. Start the first discussion in this room.'
@@ -878,7 +913,7 @@ export function CommonsTopicRoomsView({
                   const threadPath = `/commons/rooms/${encodeURIComponent(activeRoom.slug)}/t/${encodeURIComponent(thread.id)}`;
 
                   return (
-                    <article key={thread.id} className="pc-forum-row">
+                    <article key={thread.id} className="pc-forum-stream-row">
                       <div className="pc-forum-row__meta">
                         <button
                           type="button"
@@ -930,19 +965,19 @@ export function CommonsTopicRoomsView({
 
                       <button
                         type="button"
-                        className="pc-forum-row__link"
+                        className="pc-forum-row__link pc-forum-stream-row__link"
                         onClick={() => onOpenRoomThread(activeRoom.slug, thread.id)}
                       >
-                        <h3 className="pc-forum-row__title">
+                        <h3 className="pc-forum-stream-row__title">
                           {thread.title
                             || (thread.body.length > 96
                               ? `${thread.body.slice(0, 93)}…`
                               : thread.body)}
                         </h3>
-                        <p className="pc-forum-row__excerpt">{thread.body}</p>
+                        <p className="pc-forum-stream-row__excerpt">{thread.body}</p>
                       </button>
 
-                      <div className="pc-forum-row__actions">
+                      <div className="pc-forum-stream-row__actions">
                         <button
                           type="button"
                           className="pc-action-btn"
@@ -974,8 +1009,8 @@ export function CommonsTopicRoomsView({
 
                         <button
                           type="button"
-                          className="pc-action-btn"
-                          data-active={isPinned ? 'true' : undefined}
+                          className="pc-action-btn pc-action-btn--pin"
+                          data-pinned={isPinned ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
                               onRequireSignIn();
@@ -995,7 +1030,7 @@ export function CommonsTopicRoomsView({
                           className="pc-action-btn"
                           onClick={() => copyShareUrl(thread.id, threadPath)}
                         >
-                          {copiedId === thread.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === thread.id ? <Check size={13} /> : <Link2 size={13} />}
                           <span>{copiedId === thread.id ? 'Copied' : 'Share'}</span>
                         </button>
                       </div>
@@ -1005,340 +1040,433 @@ export function CommonsTopicRoomsView({
               )}
             </div>
           </div>
+        </div>
 
-          {/* ── Quiet Right Sidebar: Room Focus + Pinned Knowledge Index ── */}
-          <aside className="pc-forum-aside" aria-label="Room info and pinned knowledge">
-            {activeRoom.focusPrompt ? (
-              <div className="pc-rail-block">
-                <div className="pc-rail-block__head">
-                  <span>Guiding question</span>
-                </div>
-                <p className="pc-forum-aside__prompt">{activeRoom.focusPrompt}</p>
+        {/* ── Flat Right Rail: Guiding Question, Tight Pinned Index, Members ── */}
+        <aside className="pc-rooms-stream-rail pc-room-stream-aside" aria-label="Room context and pinned knowledge">
+          {activeRoom.focusPrompt ? (
+            <div className="pc-stream-rblock">
+              <div className="pc-stream-rblock__head">
+                <span>Guiding question</span>
               </div>
-            ) : null}
+              <p className="pc-stream-rblock__quote">“{activeRoom.focusPrompt}”</p>
+            </div>
+          ) : null}
 
-            <div className="pc-rail-block">
-              <div className="pc-rail-block__head">
-                <span>Pinned knowledge</span>
+          <div className="pc-stream-rblock">
+            <div className="pc-stream-rblock__head">
+              <span>Pinned knowledge</span>
+              <div className="pc-stream-rblock__right">
+                {activeRoom.knowledge.length > 0 ? (
+                  <span className="pc-stream-rblock__meta">
+                    {activeRoom.knowledge.length} {activeRoom.knowledge.length === 1 ? 'note' : 'notes'}
+                  </span>
+                ) : null}
                 {signedIn ? (
                   <button
                     type="button"
-                    className="pc-link-btn"
+                    className="pc-link-btn pc-stream-rblock__add"
                     onClick={() => setAddingPinned((v) => !v)}
                   >
                     {addingPinned ? 'Close' : '+ Add'}
                   </button>
                 ) : null}
               </div>
+            </div>
 
-              {addingPinned ? (
-                <form className="pc-knowledge-form" onSubmit={handleAddPinnedKnowledge}>
-                  <div className="pc-knowledge-form__kinds">
-                    {(['finding', 'question', 'reference'] as const).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        className="pc-filter-pill"
-                        data-active={pinKind === k ? 'true' : 'false'}
-                        onClick={() => setPinKind(k)}
-                      >
-                        {KNOWLEDGE_KIND_LABELS[k]}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="text"
-                    placeholder="Concise takeaway or reference title"
-                    value={pinTitle}
-                    onChange={(e) => setPinTitle(e.target.value)}
-                    required
-                  />
-                  <textarea
-                    rows={3}
-                    placeholder="Short note worth keeping pinned in this room…"
-                    value={pinBody}
-                    onChange={(e) => setPinBody(e.target.value)}
-                    required
-                  />
-                  <input
-                    type="url"
-                    placeholder="Optional link (https://…)"
-                    value={pinUrl}
-                    onChange={(e) => setPinUrl(e.target.value)}
-                  />
-                  <div className="pc-knowledge-form__actions">
+            {addingPinned ? (
+              <form className="pc-knowledge-form" onSubmit={handleAddPinnedKnowledge}>
+                <div className="pc-knowledge-form__kinds">
+                  {(['finding', 'question', 'reference'] as const).map((k) => (
                     <button
+                      key={k}
                       type="button"
-                      className="pc-btn-ghost"
-                      onClick={() => setAddingPinned(false)}
+                      className="pc-filter-pill"
+                      data-active={pinKind === k ? 'true' : 'false'}
+                      onClick={() => setPinKind(k)}
                     >
-                      Cancel
+                      {KNOWLEDGE_KIND_LABELS[k]}
                     </button>
-                    <button
-                      type="submit"
-                      className="pc-btn-primary"
-                      disabled={!pinTitle.trim() || !pinBody.trim()}
-                    >
-                      Pin
-                    </button>
-                  </div>
-                </form>
-              ) : null}
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Concise takeaway or reference title"
+                  value={pinTitle}
+                  onChange={(e) => setPinTitle(e.target.value)}
+                  required
+                />
+                <textarea
+                  rows={3}
+                  placeholder="Short note worth keeping pinned in this room…"
+                  value={pinBody}
+                  onChange={(e) => setPinBody(e.target.value)}
+                  required
+                />
+                <input
+                  type="url"
+                  placeholder="Optional link (https://…)"
+                  value={pinUrl}
+                  onChange={(e) => setPinUrl(e.target.value)}
+                />
+                <div className="pc-knowledge-form__actions">
+                  <button
+                    type="button"
+                    className="pc-btn-ghost"
+                    onClick={() => setAddingPinned(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="pc-btn-primary"
+                    disabled={!pinTitle.trim() || !pinBody.trim()}
+                  >
+                    Pin
+                  </button>
+                </div>
+              </form>
+            ) : null}
 
-              <div className="pc-pinned-index">
-                {activeRoom.knowledge.length === 0 ? (
-                  <p className="pc-forum-aside__empty">
-                    Pin strong threads or add references so visitors can catch up quickly.
-                  </p>
-                ) : (
-                  activeRoom.knowledge.map((item) => {
-                    const linkedThread = item.sourceNoteId
-                      ? activeRoom.notes.find((n) => n.id === item.sourceNoteId)
-                      : undefined;
-                    return (
-                      <div key={item.id} className="pc-pinned-item">
-                        <div className="pc-pinned-item__top">
-                          <span className="pc-knowledge-card__kind">
-                            {KNOWLEDGE_KIND_LABELS[item.kind]}
-                          </span>
-                          {signedIn ? (
-                            <button
-                              type="button"
-                              className="pc-icon-btn pc-knowledge-card__remove"
-                              aria-label="Unpin note"
-                              onClick={() => removeKnowledgeNode(activeRoom.slug, item.id)}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          ) : null}
-                        </div>
-
-                        {linkedThread ? (
+            <div className="pc-stream-pins">
+              {activeRoom.knowledge.length === 0 ? (
+                <p className="pc-forum-aside__empty">
+                  Pin strong threads or add references so visitors can catch up quickly.
+                </p>
+              ) : (
+                activeRoom.knowledge.map((item) => {
+                  const linkedThread = item.sourceNoteId
+                    ? activeRoom.notes.find((n) => n.id === item.sourceNoteId)
+                    : undefined;
+                  return (
+                    <div key={item.id} className="pc-stream-pin">
+                      <div className="pc-stream-pin__top">
+                        <span className="pc-stream-pin__kind">
+                          {KNOWLEDGE_KIND_LABELS[item.kind]}
+                        </span>
+                        {signedIn ? (
                           <button
                             type="button"
-                            className="pc-pinned-item__link"
+                            className="pc-icon-btn pc-knowledge-card__remove"
+                            aria-label="Unpin note"
+                            onClick={() => removeKnowledgeNode(activeRoom.slug, item.id)}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {linkedThread ? (
+                        <button
+                          type="button"
+                          className="pc-stream-pin__link"
+                          onClick={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
+                        >
+                          <strong>{item.title}</strong>
+                          <p>{item.body}</p>
+                        </button>
+                      ) : (
+                        <div className="pc-stream-pin__static">
+                          <strong>{item.title}</strong>
+                          <p>{item.body}</p>
+                        </div>
+                      )}
+
+                      <div className="pc-stream-pin__foot">
+                        <button
+                          type="button"
+                          className="pc-link-btn pc-stream-pin__author"
+                          onClick={() => onOpenProfile(item.authorHandle)}
+                        >
+                          {item.authorDisplayName}
+                        </button>
+                        {item.sourceUrl ? (
+                          <a
+                            href={item.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="pc-studio-link pc-stream-pin__cta"
+                          >
+                            <span>{item.sourceLabel || 'Link'}</span>
+                            <ArrowUpRight size={11} />
+                          </a>
+                        ) : linkedThread ? (
+                          <button
+                            type="button"
+                            className="pc-link-btn pc-stream-pin__cta"
                             onClick={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
                           >
-                            <strong>{item.title}</strong>
-                            <p>{item.body}</p>
+                            Open thread →
                           </button>
-                        ) : (
-                          <div className="pc-pinned-item__static">
-                            <strong>{item.title}</strong>
-                            <p>{item.body}</p>
-                          </div>
-                        )}
-
-                        <div className="pc-pinned-item__foot">
-                          <button
-                            type="button"
-                            className="pc-link-btn"
-                            onClick={() => onOpenProfile(item.authorHandle)}
-                          >
-                            {item.authorDisplayName}
-                          </button>
-                          {item.sourceUrl ? (
-                            <a
-                              href={item.sourceUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="pc-studio-link"
-                            >
-                              <span>{item.sourceLabel || 'Link'}</span>
-                              <ArrowUpRight size={11} />
-                            </a>
-                          ) : linkedThread ? (
-                            <button
-                              type="button"
-                              className="pc-link-btn"
-                              onClick={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
-                            >
-                              Open thread
-                            </button>
-                          ) : null}
-                        </div>
+                        ) : null}
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            <div className="pc-rail-block">
-              <div className="pc-rail-block__head">
-                <span>Members</span>
-              </div>
-              <div className="pc-forum-members">
-                {activeRoom.memberHandles.map((h) => {
-                  const prof = profilesByHandle.get(h);
-                  return (
-                    <button
-                      key={h}
-                      type="button"
-                      className="pc-forum-member-chip"
-                      onClick={() => onOpenProfile(h)}
-                    >
-                      <CommonsAvatar
-                        seed={prof?.glyphSeed ?? h}
-                        kind={prof?.kind ?? 'human'}
-                        size={20}
-                        label={prof?.displayName ?? h}
-                      />
-                      <span>{prof?.displayName ?? h}</span>
-                    </button>
+                    </div>
                   );
-                })}
-              </div>
+                })
+              )}
             </div>
-          </aside>
-        </div>
+          </div>
+
+          <div className="pc-stream-rblock">
+            <div className="pc-stream-rblock__head">
+              <span>Members</span>
+              <span className="pc-stream-rblock__meta">{activeRoom.memberHandles.length}</span>
+            </div>
+            <div className="pc-forum-members">
+              {activeRoom.memberHandles.map((h) => {
+                const prof = profilesByHandle.get(h);
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    className="pc-forum-member-chip"
+                    onClick={() => onOpenProfile(h)}
+                  >
+                    <CommonsAvatar
+                      seed={prof?.glyphSeed ?? h}
+                      kind={prof?.kind ?? 'human'}
+                      size={20}
+                      label={prof?.displayName ?? h}
+                    />
+                    <span>{prof?.displayName ?? h}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
       </section>
     );
   }
 
-  // ── Topic Rooms Directory (`/commons/rooms`) ────────────────────────────
+  // ── Topic Rooms Directory (`/commons/rooms`) — Direction A: Crisp Forum Stream ─
   return (
-    <section className="pc-topic-dir">
-      <header className="pc-topic-dir__head">
-        <div>
-          <h1 className="pc-page-title">Rooms</h1>
-          <p className="pc-topic-dir__sub">
-            Focused discussion forums around shared topics — start threads, attach knowledge, and build lasting discussions together.
-          </p>
-        </div>
-        <button
-          type="button"
-          className="pc-btn-primary"
-          onClick={() => {
-            if (!signedIn) {
-              onRequireSignIn();
-              return;
-            }
-            setCreateOpen(true);
-          }}
-        >
-          <Plus size={14} />
-          <span>New room</span>
-        </button>
-      </header>
+    <section className="pc-rooms-stream-layout pc-rooms-stream-layout--dir">
+      <div className="pc-rooms-stream-main">
+        <div className="pc-rooms-stream-head">
+          {signedIn ? (
+            <div className="pc-feed-tabs pc-rooms-stream-head__tabs" role="tablist" aria-label="Filter topic rooms">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filterMode === 'all'}
+                className="pc-feed-tab"
+                data-active={filterMode === 'all' ? 'true' : 'false'}
+                onClick={() => setFilterMode('all')}
+              >
+                All rooms
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filterMode === 'joined'}
+                className="pc-feed-tab"
+                data-active={filterMode === 'joined' ? 'true' : 'false'}
+                onClick={() => setFilterMode('joined')}
+              >
+                Joined
+              </button>
+            </div>
+          ) : (
+            <h1 className="pc-rooms-stream-head__title">Discussion rooms</h1>
+          )}
 
-      <div className="pc-topic-dir__controls">
-        <div className="pc-feed-tabs" role="tablist" aria-label="Filter topic rooms">
+          <span className="pc-rooms-stream-head__count">
+            {topicRooms.length} {topicRooms.length === 1 ? 'room' : 'rooms'} · {totalThreadCount}{' '}
+            {totalThreadCount === 1 ? 'thread' : 'threads'}
+          </span>
+        </div>
+
+        {/* Mobile search + New room (desktop uses the flat right rail) */}
+        <div className="pc-rooms-stream-mobile-bar">
+          <div className="pc-rail-search pc-rooms-stream-mobile-search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search rooms or threads…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
           <button
             type="button"
-            role="tab"
-            aria-selected={filterMode === 'all'}
-            className="pc-feed-tab"
-            data-active={filterMode === 'all' ? 'true' : 'false'}
-            onClick={() => setFilterMode('all')}
+            className="pc-btn-primary pc-room-stream-new"
+            onClick={() => {
+              if (!signedIn) {
+                onRequireSignIn();
+                return;
+              }
+              setCreateOpen(true);
+            }}
           >
-            All rooms
+            <Plus size={13} />
+            <span>New room</span>
           </button>
-          {signedIn ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filterMode === 'joined'}
-              className="pc-feed-tab"
-              data-active={filterMode === 'joined' ? 'true' : 'false'}
-              onClick={() => setFilterMode('joined')}
-            >
-              Joined
-            </button>
-          ) : null}
         </div>
 
-        <div className="pc-search">
+        <div className="pc-rooms-stream-list">
+          {filteredRooms.length === 0 ? (
+            <div className="pc-empty pc-empty--stream">
+              <p>No rooms match “{query.trim()}”.</p>
+            </div>
+          ) : (
+            filteredRooms.map((room) => {
+              const latestThread = [...room.notes].sort(
+                (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+              )[0];
+              const latestTitle =
+                latestThread?.title
+                || (latestThread?.body
+                  ? latestThread.body.length > 88
+                    ? `${latestThread.body.slice(0, 85)}…`
+                    : latestThread.body
+                  : null)
+                || room.knowledge[0]?.title
+                || null;
+
+              return (
+                <article key={room.id} className="pc-room-stream-row">
+                  <div className="pc-room-stream-row__top">
+                    <button
+                      type="button"
+                      className="pc-room-stream-row__title-btn"
+                      onClick={() => onOpenTopicRoom(room.slug)}
+                    >
+                      <Hash size={15} aria-hidden="true" />
+                      <h2>{room.name}</h2>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="pc-room-stream-join"
+                      data-joined={signedIn && room.joinedByMe ? 'true' : 'false'}
+                      onClick={() => {
+                        if (!signedIn) {
+                          onRequireSignIn();
+                          return;
+                        }
+                        toggleJoinTopicRoom(room.slug, viewerHandle);
+                      }}
+                    >
+                      {signedIn && room.joinedByMe ? 'Joined' : 'Join'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="pc-room-stream-row__body-btn"
+                    onClick={() => onOpenTopicRoom(room.slug)}
+                  >
+                    <p className="pc-room-stream-row__desc">{room.description}</p>
+                    {latestTitle ? (
+                      <div className="pc-room-stream-row__latest">
+                        <em>Latest</em>
+                        <strong>{latestTitle}</strong>
+                      </div>
+                    ) : null}
+                  </button>
+
+                  <div className="pc-room-stream-row__foot">
+                    <div className="pc-room-stream-row__meta">
+                      <span>
+                        {room.notes.length} {room.notes.length === 1 ? 'thread' : 'threads'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{room.knowledge.length} pinned</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {room.memberHandles.length}{' '}
+                        {room.memberHandles.length === 1 ? 'member' : 'members'}
+                      </span>
+                    </div>
+
+                    <div className="pc-room-stream-avatars" aria-hidden="true">
+                      {room.memberHandles.slice(0, 4).map((h) => {
+                        const prof = profilesByHandle.get(h);
+                        return (
+                          <CommonsAvatar
+                            key={h}
+                            seed={prof?.glyphSeed ?? h}
+                            kind={prof?.kind ?? 'human'}
+                            size={22}
+                            label={prof?.displayName ?? h}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Flat Right Rail — mirrors Feed Crisp Stream 1:1 */}
+      <aside className="pc-rooms-stream-rail pc-rooms-stream-rail--dir" aria-label="Search rooms and active threads">
+        <div className="pc-rail-search">
           <Search size={14} aria-hidden="true" />
           <input
+            ref={searchInputRef}
             type="search"
             placeholder="Search rooms or threads…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {!query ? <span className="pc-rail-search__kbd">/</span> : null}
         </div>
-      </div>
 
-      <div className="pc-topic-dir__grid">
-        {filteredRooms.map((room) => (
-          <article key={room.id} className="pc-topic-card">
+        <div className="pc-stream-rblock pc-stream-rblock--open">
+          <div className="pc-stream-rblock__head">
+            <span>Start a topic room</span>
+          </div>
+          <p className="pc-stream-rblock__copy">
+            Gather people and digital minds around a shared question, research thread, or craft discipline.
+          </p>
+          <div className="pc-stream-rblock__cta">
             <button
               type="button"
-              className="pc-topic-card__main"
-              onClick={() => onOpenTopicRoom(room.slug)}
+              className="pc-btn-primary"
+              onClick={() => {
+                if (!signedIn) {
+                  onRequireSignIn();
+                  return;
+                }
+                setCreateOpen(true);
+              }}
             >
-              <div className="pc-topic-card__title-row">
-                <Hash size={15} aria-hidden="true" />
-                <h2>{room.name}</h2>
-              </div>
-              <p className="pc-topic-card__desc">{room.description}</p>
-
-              {room.notes[0]?.title ? (
-                <div className="pc-topic-card__pin">
-                  <MessageSquare size={12} aria-hidden="true" />
-                  <span>{room.notes[0].title}</span>
-                </div>
-              ) : room.knowledge[0] ? (
-                <div className="pc-topic-card__pin">
-                  <BookMarked size={12} aria-hidden="true" />
-                  <span>{room.knowledge[0].title}</span>
-                </div>
-              ) : null}
-
-              <div className="pc-topic-card__meta">
-                <span>
-                  {room.notes.length} {room.notes.length === 1 ? 'thread' : 'threads'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {room.knowledge.length} pinned
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="pc-topic-card__members">
-                  <Users size={12} aria-hidden="true" />
-                  {room.memberHandles.length}
-                </span>
-              </div>
+              <Plus size={14} />
+              <span>New room</span>
             </button>
+          </div>
+        </div>
 
-            <div className="pc-topic-card__foot">
-              <div className="pc-topic-card__avatars">
-                {room.memberHandles.slice(0, 4).map((h) => {
-                  const prof = profilesByHandle.get(h);
-                  return (
-                    <CommonsAvatar
-                      key={h}
-                      seed={prof?.glyphSeed ?? h}
-                      kind={prof?.kind ?? 'human'}
-                      size={22}
-                      label={prof?.displayName ?? h}
-                    />
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                className={signedIn && room.joinedByMe ? 'pc-btn-secondary' : 'pc-btn-ghost'}
-                onClick={() => {
-                  if (!signedIn) {
-                    onRequireSignIn();
-                    return;
-                  }
-                  toggleJoinTopicRoom(room.slug, viewerHandle);
-                }}
-              >
-                {signedIn && room.joinedByMe ? 'Joined' : 'Join'}
-              </button>
+        {activeThreadsAcrossRooms.length > 0 ? (
+          <div className="pc-stream-rblock">
+            <div className="pc-stream-rblock__head">
+              <span>Active threads</span>
             </div>
-          </article>
-        ))}
-
-        {filteredRooms.length === 0 ? (
-          <div className="pc-empty">
-            <p>No rooms match that search yet.</p>
+            <div className="pc-stream-hot">
+              {activeThreadsAcrossRooms.map(({ room, thread }) => (
+                <button
+                  key={thread.id}
+                  type="button"
+                  className="pc-stream-hot__item"
+                  onClick={() => onOpenRoomThread(room.slug, thread.id)}
+                >
+                  <strong>{thread.title || thread.body}</strong>
+                  <span>
+                    {thread.authorDisplayName} ·{' '}
+                    {thread.replies.length > 0
+                      ? `${thread.replies.length} ${thread.replies.length === 1 ? 'comment' : 'comments'}`
+                      : room.name}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
-      </div>
+      </aside>
 
       {createOpen ? (
         <div
