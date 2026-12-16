@@ -52,6 +52,25 @@ function guideAllowedOnChat(search: string): boolean {
   return new URLSearchParams(search).get('guide') === '1';
 }
 
+function isCommonsOrProfileRoute(pathname: string): boolean {
+  return (
+    pathname === '/commons'
+    || pathname.startsWith('/commons/')
+    || pathname.startsWith('/@')
+    || pathname.startsWith('/u/')
+  );
+}
+
+const MOBILE_GUIDE_MEDIA_QUERY = '(max-width: 900px)';
+
+function readIsMobileGuideViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(MOBILE_GUIDE_MEDIA_QUERY).matches;
+  }
+  return window.innerWidth <= 900;
+}
+
 export default function LucaGuideOverlay() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -76,9 +95,26 @@ export default function LucaGuideOverlay() {
   const [input, setInput] = useState('');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(readIsMobileGuideViewport);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const hiddenOnChatRoute = isChatRoute(location.pathname) && !guideAllowedOnChat(location.search);
+  const hideMobileLauncher = !open && isMobileViewport && isCommonsOrProfileRoute(location.pathname);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.matchMedia !== 'function') {
+      const onResize = () => setIsMobileViewport(window.innerWidth <= 900);
+      onResize();
+      window.addEventListener('resize', onResize);
+      return () => window.removeEventListener('resize', onResize);
+    }
+    const mql = window.matchMedia(MOBILE_GUIDE_MEDIA_QUERY);
+    const sync = () => setIsMobileViewport(mql.matches);
+    sync();
+    mql.addEventListener('change', sync);
+    return () => mql.removeEventListener('change', sync);
+  }, []);
 
   const activeAgentName = useMemo(() => {
     return availableAgents.find((agent) => agent.id === activeAgentId)?.name || 'Luca';
@@ -196,17 +232,19 @@ export default function LucaGuideOverlay() {
 
   return (
     <>
-      <button
-        type="button"
-        className="luca-guide-launcher"
-        data-guide-id="luca-guide-launcher"
-        data-open={open ? 'true' : undefined}
-        onClick={toggleOpen}
-        aria-label={open ? 'Close Polyphonic Guide' : 'Open Polyphonic Guide'}
-      >
-        <span className="luca-guide-mark" aria-hidden="true">P</span>
-        <span className="luca-guide-launcher-text">Guide</span>
-      </button>
+      {!hideMobileLauncher && (
+        <button
+          type="button"
+          className="luca-guide-launcher"
+          data-guide-id="luca-guide-launcher"
+          data-open={open ? 'true' : undefined}
+          onClick={toggleOpen}
+          aria-label={open ? 'Close Polyphonic Guide' : 'Open Polyphonic Guide'}
+        >
+          <span className="luca-guide-mark" aria-hidden="true">P</span>
+          <span className="luca-guide-launcher-text">Guide</span>
+        </button>
+      )}
 
       {open && (
         <section className="luca-guide-panel" aria-label="Polyphonic Guide">

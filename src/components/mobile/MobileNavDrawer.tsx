@@ -7,6 +7,7 @@ import {
   Brain,
   ChevronDown,
   ChevronRight,
+  Compass,
   FlaskConical,
   Folder,
   FolderCode,
@@ -602,8 +603,19 @@ export default function MobileNavDrawer() {
             <span>New chat</span>
           </button>
 
-          {/* Direct mobile shortcuts — balanced 2x2 grid (theme toggle lives in footer) */}
+          {/* Direct mobile shortcuts — primary Commons link + balanced 2x2 grid (theme toggle lives in footer) */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, margin: '8px 0 14px' }}>
+            <button
+              type="button"
+              className="luca-rail-row"
+              style={{ minHeight: 44, background: 'hsl(var(--mn-raised))', gridColumn: '1 / -1' }}
+              data-active={isActiveRoute(location.pathname, '/commons') ? 'true' : undefined}
+              aria-current={isActiveRoute(location.pathname, '/commons') ? 'page' : undefined}
+              onClick={() => go('/commons')}
+            >
+              <span className="luca-rail-face"><Compass size={15} strokeWidth={1.6} /></span>
+              <span className="luca-rail-label">The Commons</span>
+            </button>
             <button type="button" className="luca-rail-row" style={{ minHeight: 44, background: 'hsl(var(--mn-raised))' }} onClick={() => go('/groups')}>
               <span className="luca-rail-face"><MessagesSquare size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">Groups</span>

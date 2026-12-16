@@ -145,24 +145,39 @@ export function CommonsProfileRoom({
   }, [profile.handle, initialTab, profile.showcase?.length]);
 
   useEffect(() => {
+    setShowStickyHeader(false);
     const sentinel = mastheadSentinelRef.current;
-    if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!sentinel) return undefined;
+
     const scroller = sentinel.closest('.pc-scroll') as HTMLElement | null;
-    const isInnerScroller = Boolean(
-      scroller && scroller.scrollHeight > scroller.clientHeight + 4,
+    const scrollerOverflowY = scroller ? window.getComputedStyle(scroller).overflowY : 'visible';
+    const usesInnerScroller = Boolean(
+      scroller && (scrollerOverflowY === 'auto' || scrollerOverflowY === 'scroll'),
     );
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        setShowStickyHeader(!entry.isIntersecting && entry.boundingClientRect.top < 80);
-      },
-      {
-        root: isInnerScroller ? scroller : null,
-        rootMargin: isInnerScroller ? '-12px 0px 0px 0px' : '-68px 0px 0px 0px',
-        threshold: 0,
-      },
+    const hasPublicHeader = Boolean(
+      sentinel.closest('.pc-shell[data-public="true"], .pc-public-shell:not(.pc-public-shell--embedded)'),
     );
-    obs.observe(sentinel);
-    return () => obs.disconnect();
+    const stickyClearance = hasPublicHeader ? 54 : 0;
+
+    const update = () => {
+      const containerTop =
+        usesInnerScroller && scroller ? scroller.getBoundingClientRect().top : 0;
+      const relTop = sentinel.getBoundingClientRect().top - (containerTop + stickyClearance);
+      setShowStickyHeader((prev) => {
+        if (!prev && relTop < -74) return true;
+        if (prev && relTop > 0) return false;
+        return prev;
+      });
+    };
+
+    const target: HTMLElement | Window = usesInnerScroller && scroller ? scroller : window;
+    target.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
+    update();
+    return () => {
+      target.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
   }, [profile.handle]);
 
   const isMe = Boolean(
@@ -449,7 +464,7 @@ export function CommonsProfileRoom({
       </div>
 
       {/* Calm Identity Block */}
-      <header ref={mastheadSentinelRef} className="pc-profile-room__identity">
+      <header className="pc-profile-room__identity">
         <h1 className="pc-profile-room__name">{profile.displayName}</h1>
         <div className="pc-profile-room__subline">
           <span>{roomBylineParts.join(' · ')}</span>
@@ -525,6 +540,8 @@ export function CommonsProfileRoom({
           )}
         </div>
       ) : null}
+
+      <div ref={mastheadSentinelRef} className="pc-profile-room__sticky-sentinel" aria-hidden="true" />
 
       {/* Simplified Flat Underline Tabs */}
       <div className="pc-room-tabs" role="tablist" aria-label="Profile sections">

@@ -456,7 +456,11 @@ export default function PublicProfileSettings() {
                   ? 'Choose your public handle'
                   : `Give ${activeCompanion?.name ?? 'this companion'} a public handle`
               }
-              desc="One clean address for their public profile, showcase, and canvas."
+              desc={
+                selectedTarget === 'self'
+                  ? 'One clean address for your public profile, showcase, and canvas.'
+                  : 'One clean address for their public profile, showcase, and canvas.'
+              }
             >
               <div className="pc-settings-block">
                 <SettingRow label="Handle" description="Lowercase letters, numbers, and underscores.">

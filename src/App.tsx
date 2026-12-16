@@ -798,7 +798,7 @@ const App = () => (
                 <Route path="/commons/films/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/following" element={<CommonsRoute />} />
-                <Route path="/commons/review" element={<CommonsRoute />} />
+                <Route path="/commons/review" element={<ProtectedRoute><CommonsRoute /></ProtectedRoute>} />
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />

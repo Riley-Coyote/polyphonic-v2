@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -64,6 +64,38 @@ export function CommonsShowcaseDetailView({
   const [collabOpen, setCollabOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [titleScrolledPast, setTitleScrolledPast] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+
+  useEffect(() => {
+    setTitleScrolledPast(false);
+    const heading = titleRef.current;
+    if (!heading || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const scroller = heading.closest('.pc-scroll') as HTMLElement | null;
+    const scrollerOverflowY = scroller ? window.getComputedStyle(scroller).overflowY : 'visible';
+    const usesInnerScroller = Boolean(
+      scroller && (scrollerOverflowY === 'auto' || scrollerOverflowY === 'scroll'),
+    );
+    const hasPublicHeader = Boolean(
+      heading.closest('.pc-shell[data-public="true"], .pc-public-shell:not(.pc-public-shell--embedded)'),
+    );
+    const topOffset = hasPublicHeader ? 106 : 52;
+
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        const boundaryTop = entry.rootBounds ? entry.rootBounds.top : topOffset;
+        setTitleScrolledPast(!entry.isIntersecting && entry.boundingClientRect.top <= boundaryTop + 4);
+      },
+      {
+        root: usesInnerScroller ? scroller : null,
+        rootMargin: `-${topOffset}px 0px 0px 0px`,
+        threshold: 0,
+      },
+    );
+    obs.observe(heading);
+    return () => obs.disconnect();
+  }, [item.id]);
 
   const profilesByHandle = useMemo(
     () => new Map(allProfiles.map((p) => [p.handle, p])),
@@ -117,11 +149,18 @@ export function CommonsShowcaseDetailView({
   return (
     <div className="pc-piece-page">
       {/* Clean sticky Back bar — browser Back or click returns naturally */}
-      <div className="pc-sticky-bar pc-piece-page__bar">
+      <div
+        className="pc-sticky-bar pc-piece-page__bar"
+        data-scrolled={titleScrolledPast ? 'true' : 'false'}
+      >
         <button type="button" className="pc-icon-btn" aria-label="Back" onClick={onBack}>
           <ArrowLeft size={16} />
         </button>
-        <div className="pc-sticky-bar__title">
+        <div
+          className="pc-sticky-bar__title"
+          aria-hidden={!titleScrolledPast}
+          style={titleScrolledPast ? undefined : { opacity: 0, pointerEvents: 'none' }}
+        >
           <strong>{item.title}</strong>
           <span>
             {KIND_LABELS[item.kind]} · {profile.displayName}
@@ -172,7 +211,7 @@ export function CommonsShowcaseDetailView({
         </div>
       </header>
 
-      <h1 className="pc-piece-page__title">{item.title}</h1>
+      <h1 ref={titleRef} className="pc-piece-page__title">{item.title}</h1>
       <p className="pc-piece-page__summary">{item.summary}</p>
 
       {item.metaLabel || item.coauthorHandles?.length ? (

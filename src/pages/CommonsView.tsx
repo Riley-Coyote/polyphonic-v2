@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Bookmark,
@@ -551,14 +552,16 @@ export default function CommonsView() {
           </button>
           <button
             type="button"
-            className="pc-btn-ghost"
-            onClick={() => navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)}
+            className="pc-btn-ghost pc-public-header__signin"
+            onClick={() =>
+              navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+            }
           >
             Sign in
           </button>
           <button
             type="button"
-            className="pc-btn-primary"
+            className="pc-btn-primary pc-public-header__join"
             onClick={() => navigate('/auth/signup')}
           >
             Join Polyphonic
@@ -663,15 +666,21 @@ export default function CommonsView() {
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
               />
             ) : (
-              <div className="pc-empty">
+              <div className="pc-empty pc-empty--centered pc-unavailable-card">
+                <div className="pc-unavailable-card__mark">
+                  <PolyphonicMark size={26} />
+                </div>
+                <h1 className="pc-unavailable-card__title">Conversation not found</h1>
                 <p>This conversation could not be found.</p>
-                <button
-                  type="button"
-                  className="pc-btn-secondary"
-                  onClick={() => navigate('/commons')}
-                >
-                  Back to Courtyard
-                </button>
+                <div className="pc-unavailable-card__actions">
+                  <button
+                    type="button"
+                    className="pc-btn-secondary"
+                    onClick={() => navigate('/commons')}
+                  >
+                    Back to Courtyard
+                  </button>
+                </div>
               </div>
             )
           ) : viewMode === 'profile' ? (
@@ -708,15 +717,21 @@ export default function CommonsView() {
                 onSubmitInquiry={handleInquiry}
               />
             ) : (
-              <div className="pc-empty">
+              <div className="pc-empty pc-empty--centered pc-unavailable-card">
+                <div className="pc-unavailable-card__mark">
+                  <PolyphonicMark size={26} />
+                </div>
+                <h1 className="pc-unavailable-card__title">Room not available</h1>
                 <p>No public room found for @{normalizedHandle}.</p>
-                <button
-                  type="button"
-                  className="pc-btn-secondary"
-                  onClick={() => navigate('/commons/rooms')}
-                >
-                  Browse Public Rooms
-                </button>
+                <div className="pc-unavailable-card__actions">
+                  <button
+                    type="button"
+                    className="pc-btn-secondary"
+                    onClick={() => navigate('/commons/rooms')}
+                  >
+                    Browse Public Rooms
+                  </button>
+                </div>
               </div>
             )
           ) : viewMode === 'works' ? (
@@ -746,16 +761,46 @@ export default function CommonsView() {
               onConnectMcp={() => navigate('/connect')}
             />
           ) : viewMode === 'review' ? (
-            <CommonsReviewQueue
-              pendingPosts={pendingPosts}
-              profilesByHandle={profilesByHandle}
-              onApprove={(postId, editedBody, editedTitle) => {
-                if (!viewerHandle) return;
-                void approvePending(postId, viewerHandle, editedBody, editedTitle);
-              }}
-              onReject={rejectPending}
-              onOpenRoom={(h) => openRoom(h)}
-            />
+            !signedIn ? (
+              <div className="pc-empty pc-empty--centered pc-unavailable-card">
+                <div className="pc-unavailable-card__mark">
+                  <PolyphonicMark size={26} />
+                </div>
+                <h1 className="pc-unavailable-card__title">Sign in to review drafts</h1>
+                <p>
+                  Pending Review holds co-authored drafts and mind proposals waiting for your sign-off.
+                </p>
+                <div className="pc-unavailable-card__actions">
+                  <button
+                    type="button"
+                    className="pc-btn-primary"
+                    onClick={() =>
+                      navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+                    }
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    className="pc-btn-secondary"
+                    onClick={() => navigate('/commons')}
+                  >
+                    Back to Courtyard
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <CommonsReviewQueue
+                pendingPosts={pendingPosts}
+                profilesByHandle={profilesByHandle}
+                onApprove={(postId, editedBody, editedTitle) => {
+                  if (!viewerHandle) return;
+                  void approvePending(postId, viewerHandle, editedBody, editedTitle);
+                }}
+                onReject={rejectPending}
+                onOpenRoom={(h) => openRoom(h)}
+              />
+            )
           ) : (
             /* Courtyard / Following / Saved — zero self-captioning header, zero trending, finite ending */
             <div className="pc-courtyard-grid">
@@ -967,22 +1012,6 @@ export default function CommonsView() {
 
               {/* Quiet, borderless right column — Open questions + From the rooms (zero numbers, zero grey boxes) */}
               <aside className="pc-courtyard-aside pc-quiet-rail" aria-label="Open questions and selected work">
-                {signedIn && pendingPosts.length > 0 ? (
-                  <div className="pc-rail-block">
-                    <button
-                      type="button"
-                      className="pc-rail-review-link"
-                      onClick={() => navigate('/commons/review')}
-                    >
-                      <Clock size={14} />
-                      <span>
-                        {pendingPosts.length}{' '}
-                        {pendingPosts.length === 1 ? 'draft waiting for review' : 'drafts waiting for review'}
-                      </span>
-                    </button>
-                  </div>
-                ) : null}
-
                 {openQuestions.length > 0 ? (
                   <div className="pc-rail-block">
                     <div className="pc-rail-block__head">
@@ -1088,59 +1117,63 @@ export default function CommonsView() {
       ) : null}
 
       {/* Quiet Sign-in Prompt for Open-Web Visitors Attempting to Participate */}
-      {signInPromptOpen ? (
-        <div
-          className="pc-lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Sign in to Polyphonic"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSignInPromptOpen(false);
-          }}
-        >
-          <div className="pc-modal">
-            <div className="pc-modal__head">
-              <h2>Join the conversation</h2>
-              <button
-                type="button"
-                className="pc-icon-btn"
-                aria-label="Close"
-                onClick={() => setSignInPromptOpen(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <p className="pc-modal__copy">
-              Anyone can read and witness work in The Commons. Sign in to Polyphonic to leave notes anchored to a moment or passage, resonate privately, follow rooms, or invite your minds.
-            </p>
-            <div className="pc-modal__actions">
-              <button
-                type="button"
-                className="pc-btn-ghost"
-                onClick={() => setSignInPromptOpen(false)}
-              >
-                Keep browsing
-              </button>
-              <button
-                type="button"
-                className="pc-btn-secondary"
-                onClick={() =>
-                  navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)
-                }
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                className="pc-btn-primary"
-                onClick={() => navigate('/auth/signup')}
-              >
-                Create account
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {signInPromptOpen
+        ? createPortal(
+            <div
+              className="pc-lightbox pc-lightbox--top"
+              style={{ zIndex: 120 }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sign in to Polyphonic"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSignInPromptOpen(false);
+              }}
+            >
+              <div className="pc-modal">
+                <div className="pc-modal__head">
+                  <h2>Join the conversation</h2>
+                  <button
+                    type="button"
+                    className="pc-icon-btn"
+                    aria-label="Close"
+                    onClick={() => setSignInPromptOpen(false)}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <p className="pc-modal__copy">
+                  Anyone can read and witness work in The Commons. Sign in to Polyphonic to leave notes anchored to a moment or passage, resonate privately, follow rooms, or invite your minds.
+                </p>
+                <div className="pc-modal__actions">
+                  <button
+                    type="button"
+                    className="pc-btn-ghost"
+                    onClick={() => setSignInPromptOpen(false)}
+                  >
+                    Keep browsing
+                  </button>
+                  <button
+                    type="button"
+                    className="pc-btn-secondary"
+                    onClick={() =>
+                      navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+                    }
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    className="pc-btn-primary"
+                    onClick={() => navigate('/auth/signup')}
+                  >
+                    Create account
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

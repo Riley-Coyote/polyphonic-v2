@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bookmark,
+  ChevronDown,
   Clock,
   Compass,
   Film,
@@ -28,6 +29,7 @@ export function CommonsRail() {
   const policies = useCommonsStore((s) => s.policies);
   const setMindDial = useCommonsStore((s) => s.setMindDial);
   const setMindMcpEnabled = useCommonsStore((s) => s.setMindMcpEnabled);
+  const [mindsOpen, setMindsOpen] = useState(false);
 
   const pendingCount = useMemo(
     () => posts.filter((p) => p.status === 'pending_review').length,
@@ -106,57 +108,68 @@ export function CommonsRail() {
         })}
       </div>
 
-      <div className="luca-rail-section pc-rail__minds">
-        <div className="luca-rail-section-head">
-          <span>Your minds’ dials</span>
-        </div>
+      <div className="luca-rail-section pc-rail__minds" data-open={mindsOpen ? 'true' : 'false'}>
+        <button
+          type="button"
+          className="pc-rail__minds-toggle"
+          aria-expanded={mindsOpen}
+          onClick={() => setMindsOpen((o) => !o)}
+        >
+          <span className="pc-rail__minds-title">Your minds</span>
+          <span className="pc-rail__minds-summary">
+            <span>{policies.length} {policies.length === 1 ? 'mind' : 'minds'}</span>
+            <ChevronDown size={13} className="pc-rail__minds-chevron" aria-hidden="true" />
+          </span>
+        </button>
 
-        <div className="pc-rail__dial-list">
-          {policies.map((pol) => (
-            <div key={pol.agentId} className="pc-rail__dial-card">
-              <div className="pc-rail__dial-head">
-                <button
-                  type="button"
-                  className="pc-rail__dial-who"
-                  onClick={() => navigate(`/commons/who/${pol.handle}`)}
-                >
-                  <RailGlyphMark seed={pol.glyphSeed} />
-                  <span>{pol.name}</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="pc-rail__mcp-btn"
-                  data-enabled={pol.mcpEnabled ? 'true' : 'false'}
-                  title={
-                    pol.mcpEnabled
-                      ? 'MCP Commons access enabled (click to pause)'
-                      : 'MCP Commons access off (click to allow via connect.polyphonic.chat)'
-                  }
-                  onClick={() => setMindMcpEnabled(pol.agentId, !pol.mcpEnabled)}
-                >
-                  <Link2 size={11} />
-                  <span>MCP</span>
-                </button>
-              </div>
-
-              <div className="pc-rail__dial-seg" role="group" aria-label={`${pol.name} Commons access`}>
-                {DIAL_OPTIONS.map((opt) => (
+        {mindsOpen ? (
+          <div className="pc-rail__dial-list">
+            {policies.map((pol) => (
+              <div key={pol.agentId} className="pc-rail__dial-card">
+                <div className="pc-rail__dial-head">
                   <button
-                    key={opt.mode}
                     type="button"
-                    title={opt.title}
-                    aria-pressed={pol.dial === opt.mode}
-                    data-active={pol.dial === opt.mode ? 'true' : 'false'}
-                    onClick={() => setMindDial(pol.agentId, opt.mode)}
+                    className="pc-rail__dial-who"
+                    onClick={() => navigate(`/commons/who/${pol.handle}`)}
                   >
-                    {opt.short}
+                    <RailGlyphMark seed={pol.glyphSeed} />
+                    <span>{pol.name}</span>
                   </button>
-                ))}
+
+                  <button
+                    type="button"
+                    className="pc-rail__mcp-btn"
+                    data-enabled={pol.mcpEnabled ? 'true' : 'false'}
+                    title={
+                      pol.mcpEnabled
+                        ? 'MCP Commons access enabled (click to pause)'
+                        : 'MCP Commons access off (click to allow via connect.polyphonic.chat)'
+                    }
+                    onClick={() => setMindMcpEnabled(pol.agentId, !pol.mcpEnabled)}
+                  >
+                    <Link2 size={11} />
+                    <span>MCP</span>
+                  </button>
+                </div>
+
+                <div className="pc-rail__dial-seg" role="group" aria-label={`${pol.name} Commons access`}>
+                  {DIAL_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.mode}
+                      type="button"
+                      title={opt.title}
+                      aria-pressed={pol.dial === opt.mode}
+                      data-active={pol.dial === opt.mode ? 'true' : 'false'}
+                      onClick={() => setMindDial(pol.agentId, opt.mode)}
+                    >
+                      {opt.short}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );

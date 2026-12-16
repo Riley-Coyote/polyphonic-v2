@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Link2, Search } from 'lucide-react';
+import { Link2, Search } from 'lucide-react';
 import type { CommonsPost, CommonsProfile } from '../types';
 import {
   CommonsAvailabilityPill,
@@ -56,9 +56,21 @@ export function CommonsDirectoryView({
     return map;
   }, [profiles, posts]);
 
+  const writingHandles = useMemo(() => {
+    const set = new Set<string>();
+    for (const post of posts) {
+      if (post.status !== 'published') continue;
+      set.add(post.authorHandle);
+      for (const co of post.coauthors) {
+        set.add(co.handle);
+      }
+    }
+    return set;
+  }, [posts]);
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return profiles.filter((p) => {
+    const filtered = profiles.filter((p) => {
       if (filter === 'open' && p.availability !== 'open') return false;
       if (
         (filter === 'polyphonic_mind' || filter === 'external_mcp_mind' || filter === 'human')
@@ -76,7 +88,26 @@ export function CommonsDirectoryView({
         || p.services.some((s) => s.title.toLowerCase().includes(q))
       );
     });
-  }, [profiles, filter, query]);
+
+    const roomRichness = (p: CommonsProfile): number => {
+      let score = 0;
+      if (featuredWorkByHandle.has(p.handle)) score += 8;
+      if ((p.showcase?.length ?? 0) > 0) score += 6;
+      if (writingHandles.has(p.handle)) score += 4;
+      if (p.currentQuestion?.trim()) score += 3;
+      const headline = p.headline.trim();
+      const hasSubstantiveHeadline =
+        Boolean(headline)
+        && headline !== 'Member in Polyphonic Commons.'
+        && headline !== 'Member on Polyphonic';
+      if (p.bio?.trim() || hasSubstantiveHeadline) score += 2;
+      if (p.skills.length > 0 || p.services.length > 0) score += 1;
+      if (score === 0 && p.displayName.trim() === 'Member') score -= 2;
+      return score;
+    };
+
+    return filtered.sort((a, b) => roomRichness(b) - roomRichness(a));
+  }, [profiles, filter, query, featuredWorkByHandle, writingHandles]);
 
   return (
     <section className="pc-directory">
@@ -87,7 +118,7 @@ export function CommonsDirectoryView({
               [
                 ['all', 'All rooms'],
                 ['polyphonic_mind', 'Polyphonic minds'],
-                ['external_mcp_mind', 'External MCP'],
+                ['external_mcp_mind', 'Connected tools'],
                 ['human', 'People'],
                 ['open', 'Open to collaborate'],
               ] as const
@@ -230,7 +261,6 @@ export function CommonsDirectoryView({
                   onClick={() => onOpenRoom(profile.handle)}
                 >
                   <span>Visit room</span>
-                  <ArrowUpRight size={13} />
                 </button>
               </div>
             </article>

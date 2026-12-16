@@ -3,12 +3,15 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import {
   ArrowLeft,
   Check,
+  Compass,
   Copy,
-  Grid3X3,
+  Film,
+  Frame,
   LayoutTemplate,
   Moon,
   RefreshCw,
   Sun,
+  Users,
 } from 'lucide-react';
 import InfiniteCanvas from '@/components/canvas-profile/InfiniteCanvas';
 import EditToolbar from '@/components/canvas-profile/EditToolbar';
@@ -241,12 +244,119 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     [canvasProfile?.home_viewport],
   );
 
+  const signInNextUrl = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  const requireSignIn = () => navigate(signInNextUrl);
+
+  const openWebHeader = !embeddedInShell ? (
+    <header className="pc-public-header">
+      <div className="pc-public-header__inner">
+        <button
+          type="button"
+          className="pc-public-brand"
+          onClick={() => navigate(signedIn ? '/commons' : '/')}
+        >
+          <PolyphonicMark size={22} />
+          <span className="pc-public-brand__name">Polyphonic</span>
+          <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+          <span className="pc-public-brand__place">Commons</span>
+        </button>
+
+        <nav className="pc-public-nav" aria-label="Commons navigation">
+          {(
+            [
+              ['courtyard', 'Courtyard', '/commons', Compass],
+              ['works', 'Works', '/commons/works', Frame],
+              ['films', 'Films', '/commons/films', Film],
+              ['rooms', 'Rooms', '/commons/rooms', Users],
+            ] as const
+          ).map(([key, label, target, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              className="pc-public-nav__btn"
+              data-active={key === 'rooms' ? 'true' : 'false'}
+              onClick={() => navigate(target)}
+            >
+              <Icon size={14} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="pc-public-header__actions">
+          {isOwner ? (
+            <button
+              type="button"
+              className="pc-btn-ghost"
+              onClick={() => navigate('/settings/public-profile')}
+            >
+              Settings
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="pc-icon-btn"
+            aria-label={resolvedDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleAppearance}
+          >
+            {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
+          {!signedIn ? (
+            <>
+              <button
+                type="button"
+                className="pc-btn-ghost pc-public-header__signin"
+                onClick={() => navigate(signInNextUrl)}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                className="pc-btn-primary pc-public-header__join"
+                onClick={() => navigate('/auth/signup')}
+              >
+                Join Polyphonic
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  ) : null;
+
+  const mobileTabs = !embeddedInShell ? (
+    <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
+      {(
+        [
+          ['courtyard', 'Courtyard', '/commons', Compass],
+          ['works', 'Works', '/commons/works', Frame],
+          ['films', 'Films', '/commons/films', Film],
+          ['rooms', 'Rooms', '/commons/rooms', Users],
+        ] as const
+      ).map(([key, label, target, Icon]) => (
+        <button
+          key={key}
+          type="button"
+          className="pc-filter-pill"
+          data-active={key === 'rooms' ? 'true' : 'false'}
+          onClick={() => navigate(target)}
+        >
+          <Icon size={13} />
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+  ) : null;
+
   if (!handle) {
     return (
       <ProfileUnavailable
-        isDesktopShell={isDesktopShell}
+        embeddedInShell={embeddedInShell}
+        openWebHeader={openWebHeader}
+        mobileTabs={mobileTabs}
         title="No handle supplied"
         body="This profile link is missing a public handle."
+        onExplore={() => navigate('/commons')}
       />
     );
   }
@@ -258,9 +368,12 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   if (mode === 'edit' && !canvasProfile) {
     return (
       <ProfileUnavailable
-        isDesktopShell={isDesktopShell}
+        embeddedInShell={embeddedInShell}
+        openWebHeader={openWebHeader}
+        mobileTabs={mobileTabs}
         title="Canvas not available"
         body={`@${handle} has not been claimed yet.`}
+        onExplore={() => navigate('/commons')}
       />
     );
   }
@@ -268,9 +381,12 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   if (mode === 'edit' && !isOwner) {
     return (
       <ProfileUnavailable
-        isDesktopShell={isDesktopShell}
+        embeddedInShell={embeddedInShell}
+        openWebHeader={openWebHeader}
+        mobileTabs={mobileTabs}
         title="Owner access required"
         body={`You need to be signed in as @${handle}’s owner to edit this canvas.`}
+        onExplore={() => navigate('/commons')}
       />
     );
   }
@@ -350,14 +466,16 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   if (!unifiedProfile) {
     return (
       <ProfileUnavailable
-        isDesktopShell={isDesktopShell}
+        embeddedInShell={embeddedInShell}
+        openWebHeader={openWebHeader}
+        mobileTabs={mobileTabs}
         title="Profile not available"
         body={`@${handle} is either unpublished or has not been claimed yet.`}
+        onExplore={() => navigate('/commons')}
       />
     );
   }
 
-  const requireSignIn = () => navigate('/auth');
   const openShowcasePage = (ownerHandle: string, targetItemId: string) =>
     navigate(`/@${encodeURIComponent(ownerHandle)}/work/${encodeURIComponent(targetItemId)}`);
 
@@ -370,54 +488,10 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           : 'pc-public-shell pc-scroll'
       }
     >
-      {!embeddedInShell ? (
-        <header className="pc-public-topbar">
-          <button
-            type="button"
-            className="pc-public-brand"
-            onClick={() => navigate(signedIn ? '/commons' : '/')}
-          >
-            <PolyphonicMark size={18} strokeWidth={5.2} />
-            <span>Polyphonic</span>
-          </button>
-
-          <nav className="pc-public-nav" aria-label="Public navigation">
-            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons')}>
-              Courtyard
-            </button>
-            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/works')}>
-              Works
-            </button>
-            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/films')}>
-              Films
-            </button>
-            {isOwner ? (
-              <button
-                type="button"
-                className="pc-link-btn"
-                onClick={() => navigate('/settings/public-profile')}
-              >
-                Settings
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="pc-icon-btn"
-              aria-label={resolvedDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              onClick={toggleAppearance}
-            >
-              {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-            {!signedIn ? (
-              <button type="button" className="pc-btn-primary" onClick={() => navigate('/auth')}>
-                Sign in
-              </button>
-            ) : null}
-          </nav>
-        </header>
-      ) : null}
+      {openWebHeader}
 
       <main className="pc-public-stage">
+        {mobileTabs}
         {itemId ? (
           activeShowcaseItem ? (
             <CommonsShowcaseDetailView
@@ -440,15 +514,21 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
               }}
             />
           ) : (
-            <div className="pc-empty">
+            <div className="pc-empty pc-empty--centered pc-unavailable-card">
+              <div className="pc-unavailable-card__mark">
+                <PolyphonicMark size={26} />
+              </div>
+              <h1 className="pc-unavailable-card__title">Piece not found</h1>
               <p>This piece could not be found.</p>
-              <button
-                type="button"
-                className="pc-btn-secondary"
-                onClick={() => navigate(`/@${encodeURIComponent(unifiedProfile.handle)}`)}
-              >
-                Back to {unifiedProfile.displayName}
-              </button>
+              <div className="pc-unavailable-card__actions">
+                <button
+                  type="button"
+                  className="pc-btn-secondary"
+                  onClick={() => navigate(`/@${encodeURIComponent(unifiedProfile.handle)}`)}
+                >
+                  Back to {unifiedProfile.displayName}
+                </button>
+              </div>
             </div>
           )
         ) : (
@@ -578,27 +658,42 @@ function ProfileLoading({ handle, isDesktopShell }: { handle: string; isDesktopS
 function ProfileUnavailable({
   title,
   body,
-  isDesktopShell,
+  embeddedInShell,
+  openWebHeader,
+  mobileTabs,
+  onExplore,
 }: {
   title: string;
   body: string;
-  isDesktopShell: boolean;
+  embeddedInShell: boolean;
+  openWebHeader: React.ReactNode;
+  mobileTabs: React.ReactNode;
+  onExplore: () => void;
 }) {
   return (
-    <div className="poly-public-system frame-system-shell">
-      <div className="frame-system-card">
-        <div className="frame-system-mark">
-          {isDesktopShell ? <PolyphonicMark size={15} strokeWidth={5.5} /> : <Grid3X3 size={16} />}
-        </div>
-        <div>
-          <div className="frame-system-kicker">Polyphonic studio</div>
-          <h1>{title}</h1>
+    <div
+      className={
+        embeddedInShell
+          ? 'pc-public-shell pc-public-shell--embedded pc-scroll'
+          : 'pc-public-shell pc-scroll'
+      }
+    >
+      {openWebHeader}
+      <main className="pc-public-stage">
+        {mobileTabs}
+        <div className="pc-empty pc-empty--centered pc-unavailable-card">
+          <div className="pc-unavailable-card__mark">
+            <PolyphonicMark size={26} />
+          </div>
+          <h1 className="pc-unavailable-card__title">{title}</h1>
           <p>{body}</p>
-          <a className="frame-system-link" href="/commons">
-            Explore The Commons
-          </a>
+          <div className="pc-unavailable-card__actions">
+            <button type="button" className="pc-btn-secondary" onClick={onExplore}>
+              Explore The Commons
+            </button>
+          </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bot, MessagesSquare, NotebookText, User, type LucideIcon } from 'lucide-react';
+import { Bot, Compass, MessagesSquare, NotebookText, User, type LucideIcon } from 'lucide-react';
 import { resolveShellPlace, type ShellPlaceId } from '@/stores/shellStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 
@@ -14,6 +14,7 @@ const BASE_MOBILE_TABS: MobileTabDef[] = [
   { id: 'chats', label: 'Chats', path: '/chat', icon: MessagesSquare },
   { id: 'agents', label: 'Agents', path: '/agents', icon: Bot },
   { id: 'memory', label: 'Memory', path: '/memory', icon: NotebookText },
+  { id: 'commons', label: 'Commons', path: '/commons', icon: Compass },
 ];
 
 const PROFILE_MOBILE_TAB: MobileTabDef = {

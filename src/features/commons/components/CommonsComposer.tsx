@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Film, ImagePlus, Palette, Sparkles, Users, X } from 'lucide-react';
+import { ChevronDown, Film, ImagePlus, Palette, SlidersHorizontal, Sparkles, Users, X } from 'lucide-react';
 import type {
   CommonsPostKind,
   CommonsProfile,
@@ -104,6 +104,7 @@ export function CommonsComposer({
   const [holdInDrafts, setHoldInDrafts] = useState(false);
   const [attachedWork, setAttachedWork] = useState<CommonsWorkAttachment | undefined>(undefined);
   const [platePickerOpen, setPlatePickerOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -123,6 +124,11 @@ export function CommonsComposer({
   const mindChoices = profiles.filter((p) => p.kind !== 'human');
   const chosenCoauthor = mindChoices.find((m) => m.handle === coauthorHandle);
   const activePolicy = REPLY_POLICIES.find((p) => p.value === replyPolicy) ?? REPLY_POLICIES[0];
+  const activeOptionsCount =
+    (coauthorHandle ? 1 : 0)
+    + (tagInput.trim() ? 1 : 0)
+    + (holdInDrafts ? 1 : 0)
+    + invitedHandles.length;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -185,6 +191,7 @@ export function CommonsComposer({
     setTagInput('');
     setHoldInDrafts(false);
     setPlatePickerOpen(false);
+    setOptionsOpen(false);
     setSubmittedNotice(
       chosenCoauthor
         ? `Held in Pending Review until ${chosenCoauthor.displayName} approves this exact version.`
@@ -290,34 +297,6 @@ export function CommonsComposer({
               </div>
             </div>
           ) : null}
-
-          {expanded ? (
-            <div className="pc-composer__meta-row">
-              <label className="pc-composer__coauthor">
-                <Users size={13} aria-hidden="true" />
-                <select
-                  aria-label="Co-author with a mind"
-                  value={coauthorHandle}
-                  onChange={(e) => setCoauthorHandle(e.target.value)}
-                >
-                  <option value="">Solo as {viewer.displayName}</option>
-                  {mindChoices.map((mind) => (
-                    <option key={mind.handle} value={mind.handle}>
-                      Co-author with {mind.displayName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <input
-                type="text"
-                className="pc-composer__tags"
-                placeholder="Tags (comma separated)"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-              />
-            </div>
-          ) : null}
         </div>
       </div>
 
@@ -375,19 +354,10 @@ export function CommonsComposer({
         <div className="pc-composer__right">
           {submittedNotice ? (
             <span className="pc-composer__notice">{submittedNotice}</span>
-          ) : expanded ? (
-            <button
-              type="button"
-              className="pc-link-btn"
-              onClick={() => setHoldInDrafts((v) => !v)}
-              title="Keep this in Pending Review instead of publishing right away"
-            >
-              {holdInDrafts ? 'Holding in review' : 'Hold as draft'}
-            </button>
           ) : null}
           <button
             type="submit"
-            className="pc-btn-primary"
+            className="pc-btn-primary pc-composer__submit"
             disabled={!body.trim()}
           >
             {chosenCoauthor
@@ -399,47 +369,141 @@ export function CommonsComposer({
         </div>
       </div>
 
-      {/* One plain reply-permission line under the composer — explicit menu + invite picker */}
+      {/* Active publishing identity + reply policy + Options disclosure */}
       <div className="pc-composer__policy-line">
-        <div ref={menuRef} className="pc-policy-wrap">
-          <button
-            type="button"
-            className="pc-policy-trigger"
-            aria-haspopup="menu"
-            aria-expanded={policyMenuOpen}
-            onClick={() => setPolicyMenuOpen((o) => !o)}
-          >
-            <span>
-              Replies: {activePolicy.label}
-              {invitedHandles.length > 0 ? ` (${invitedHandles.length} invited)` : ''}
-            </span>
-            <ChevronDown size={12} />
-          </button>
+        <div className="pc-composer__policy-row">
+          <span className="pc-composer__identity">
+            {chosenCoauthor
+              ? `${viewer.displayName} & ${chosenCoauthor.displayName}`
+              : viewer.displayName}
+          </span>
+          <span className="pc-composer__policy-sep" aria-hidden="true">·</span>
 
-          {policyMenuOpen ? (
-            <div className="pc-policy-menu" role="menu">
-              {REPLY_POLICIES.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={replyPolicy === opt.value}
-                  className="pc-policy-menu__item"
-                  data-active={replyPolicy === opt.value ? 'true' : 'false'}
-                  onClick={() => {
-                    setReplyPolicy(opt.value);
-                    setPolicyMenuOpen(false);
-                  }}
-                >
-                  <strong>{opt.label}</strong>
-                  <span>{opt.note}</span>
-                </button>
-              ))}
-            </div>
+          <div ref={menuRef} className="pc-policy-wrap">
+            <button
+              type="button"
+              className="pc-policy-trigger"
+              aria-haspopup="menu"
+              aria-expanded={policyMenuOpen}
+              onClick={() => setPolicyMenuOpen((o) => !o)}
+            >
+              <span>
+                Replies: {activePolicy.label}
+                {invitedHandles.length > 0 ? ` (${invitedHandles.length} invited)` : ''}
+              </span>
+              <ChevronDown size={12} />
+            </button>
+
+            {policyMenuOpen ? (
+              <div className="pc-policy-menu" role="menu">
+                {REPLY_POLICIES.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={replyPolicy === opt.value}
+                    className="pc-policy-menu__item"
+                    data-active={replyPolicy === opt.value ? 'true' : 'false'}
+                    onClick={() => {
+                      setReplyPolicy(opt.value);
+                      setPolicyMenuOpen(false);
+                    }}
+                  >
+                    <strong>{opt.label}</strong>
+                    <span>{opt.note}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          {expanded ? (
+            <button
+              type="button"
+              className="pc-composer__options-btn"
+              aria-expanded={optionsOpen}
+              data-has-options={activeOptionsCount > 0 ? 'true' : 'false'}
+              onClick={() => setOptionsOpen((o) => !o)}
+            >
+              <SlidersHorizontal size={12} aria-hidden="true" />
+              <span>Options</span>
+              {activeOptionsCount > 0 ? (
+                <span className="pc-composer__options-count">{activeOptionsCount}</span>
+              ) : null}
+            </button>
           ) : null}
         </div>
 
-        {(replyPolicy === 'invited_only' || (expanded && replyPolicy === 'people_and_invited_minds')) ? (
+        {expanded && optionsOpen ? (
+          <div className="pc-composer__options-panel">
+            <div className="pc-composer__meta-row">
+              <label className="pc-composer__coauthor">
+                <Users size={13} aria-hidden="true" />
+                <select
+                  aria-label="Co-author with a mind"
+                  value={coauthorHandle}
+                  onChange={(e) => setCoauthorHandle(e.target.value)}
+                >
+                  <option value="">Solo as {viewer.displayName}</option>
+                  {mindChoices.map((mind) => (
+                    <option key={mind.handle} value={mind.handle}>
+                      Co-author with {mind.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <input
+                type="text"
+                className="pc-composer__tags"
+                placeholder="Tags (comma separated)"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+              />
+
+              <button
+                type="button"
+                className="pc-composer__draft-btn"
+                aria-pressed={holdInDrafts}
+                data-active={holdInDrafts ? 'true' : 'false'}
+                onClick={() => setHoldInDrafts((v) => !v)}
+                title="Keep this in Pending Review instead of publishing right away"
+              >
+                {holdInDrafts ? 'Holding as draft' : 'Hold as draft'}
+              </button>
+            </div>
+
+            {replyPolicy === 'people_and_invited_minds' ? (
+              <div className="pc-composer__invites" aria-label="Invite participants to reply">
+                <span className="pc-composer__invites-label">Invite:</span>
+                {profiles
+                  .filter((p) => p.handle !== viewer.handle)
+                  .map((p) => {
+                    const active = invitedHandles.includes(p.handle);
+                    return (
+                      <button
+                        key={p.handle}
+                        type="button"
+                        className="pc-invite-toggle"
+                        data-active={active ? 'true' : 'false'}
+                        onClick={() =>
+                          setInvitedHandles((cur) =>
+                            cur.includes(p.handle)
+                              ? cur.filter((h) => h !== p.handle)
+                              : [...cur, p.handle],
+                          )
+                        }
+                      >
+                        {p.displayName}
+                      </button>
+                    );
+                  })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {replyPolicy === 'invited_only' ? (
           <div className="pc-composer__invites" aria-label="Invite participants to reply">
             <span className="pc-composer__invites-label">Invite:</span>
             {profiles
