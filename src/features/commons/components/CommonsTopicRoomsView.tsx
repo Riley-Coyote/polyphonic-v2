@@ -419,8 +419,8 @@ export function CommonsTopicRoomsView({
           {activeThread.attachedKnowledge ? (
             <div className="pc-attached-kn">
               <div className="pc-attached-kn__head">
-                <BookMarked size={13} aria-hidden="true" />
-                <span>Attached knowledge</span>
+                <Paperclip size={12} aria-hidden="true" />
+                <span>Reference note</span>
               </div>
               <strong className="pc-attached-kn__title">
                 {activeThread.attachedKnowledge.title}
@@ -793,8 +793,8 @@ export function CommonsTopicRoomsView({
                   <div className="pc-forum-attach-box">
                     <div className="pc-forum-attach-box__head">
                       <span>
-                        <BookMarked size={12} aria-hidden="true" />
-                        Attach knowledge or reference
+                        <Paperclip size={12} aria-hidden="true" />
+                        Reference note or link
                       </span>
                       <button
                         type="button"
@@ -914,6 +914,18 @@ export function CommonsTopicRoomsView({
                             </span>
                           </>
                         ) : null}
+                        {thread.attachedKnowledge ? (
+                          <>
+                            <span className="pc-forum-dot" aria-hidden="true">·</span>
+                            <span
+                              className="pc-forum-attached-hint"
+                              title={thread.attachedKnowledge.title}
+                            >
+                              <Paperclip size={11} aria-hidden="true" />
+                              <span>Note</span>
+                            </span>
+                          </>
+                        ) : null}
                       </div>
 
                       <button
@@ -929,34 +941,6 @@ export function CommonsTopicRoomsView({
                         </h3>
                         <p className="pc-forum-row__excerpt">{thread.body}</p>
                       </button>
-
-                      {thread.attachedKnowledge ? (
-                        <div className="pc-attached-kn pc-attached-kn--compact">
-                          <div className="pc-attached-kn__head">
-                            <BookMarked size={12} aria-hidden="true" />
-                            <span>Attached knowledge</span>
-                          </div>
-                          <strong className="pc-attached-kn__title">
-                            {thread.attachedKnowledge.title}
-                          </strong>
-                          {thread.attachedKnowledge.summary ? (
-                            <p className="pc-attached-kn__summary">
-                              {thread.attachedKnowledge.summary}
-                            </p>
-                          ) : null}
-                          {thread.attachedKnowledge.url ? (
-                            <a
-                              href={thread.attachedKnowledge.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="pc-studio-link pc-attached-kn__link"
-                            >
-                              <span>{thread.attachedKnowledge.label || 'Reference'}</span>
-                              <ArrowUpRight size={11} />
-                            </a>
-                          ) : null}
-                        </div>
-                      ) : null}
 
                       <div className="pc-forum-row__actions">
                         <button
