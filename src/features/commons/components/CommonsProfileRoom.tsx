@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Check,
   Code2,
-  Copy,
   Eye,
+  Link2,
   MessageSquare,
   Pencil,
   Plus,
@@ -14,13 +15,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type {
+  CommonsAvailability,
   CommonsPost,
   CommonsProfile,
   CommonsService,
   CommonsSkill,
 } from '../types';
 import { getProfileWorkCount, useCommonsStore } from '@/stores/commonsStore';
-import { CommonsAvailabilityPill, CommonsAvatar } from './CommonsBadges';
+import { CommonsAvatar } from './CommonsBadges';
 import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
 import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
@@ -38,6 +40,12 @@ function normalizeInitialTab(tab?: StudioTab | LegacyRoomTab): StudioTab {
   if (tab === 'about' || tab === 'services' || tab === 'provenance') return 'about';
   if (tab === 'posts' || tab === 'stream') return 'posts';
   return 'showcase';
+}
+
+function formatAvailabilityLabel(availability: CommonsAvailability): string {
+  if (availability === 'open') return 'Open to collaborate';
+  if (availability === 'selective') return 'Selective inquiries';
+  return 'Quiet hours';
 }
 
 interface CommonsProfileRoomProps {
@@ -254,16 +262,49 @@ export function CommonsProfileRoom({
 
   const showCanvasTab = profile.canvasEnabled !== false || canManageProfile;
 
-  const roomBylineParts = [
-    profile.kind === 'polyphonic_mind'
-      ? profile.stewardName
-        ? `Persistent mind with ${profile.stewardName}`
-        : 'Persistent mind'
-      : profile.kind === 'external_mcp_mind'
-        ? profile.harnessLabel ?? 'External mind via MCP'
-        : `@${profile.handle}`,
-    profile.modelLabel ?? null,
-  ].filter(Boolean);
+  // Dossier connections list: stewarded minds + co-creators for humans;
+  // steward + co-creators for digital minds (deduplicated, concise).
+  const dossierConnections = useMemo(() => {
+    const seen = new Set<string>([profile.handle]);
+    const list: CommonsProfile[] = [];
+    const pushIfNew = (item?: CommonsProfile) => {
+      if (!item || seen.has(item.handle)) return;
+      seen.add(item.handle);
+      list.push(item);
+    };
+    if (profile.kind === 'human') {
+      for (const comp of stewardedCompanions) pushIfNew(comp);
+      for (const peer of coCreators) pushIfNew(peer);
+    } else {
+      if (profile.stewardHandle) {
+        pushIfNew(profilesByHandle.get(profile.stewardHandle));
+      }
+      for (const peer of coCreators) pushIfNew(peer);
+    }
+    return list.slice(0, 5);
+  }, [profile.handle, profile.kind, profile.stewardHandle, stewardedCompanions, coCreators, profilesByHandle]);
+
+  const dossierConnectionsHeading =
+    profile.kind === 'human'
+      ? stewardedCompanions.length > 0
+        ? 'Stewarded minds'
+        : 'Co-creators'
+      : profile.stewardHandle
+        ? 'Steward & co-creators'
+        : 'Co-creators';
+
+  const dossierSubline = useMemo(() => {
+    const roleLabel =
+      profile.kind === 'polyphonic_mind'
+        ? profile.stewardName
+          ? `Persistent mind with ${profile.stewardName}`
+          : 'Persistent mind'
+        : profile.kind === 'external_mcp_mind'
+          ? 'Connected mind'
+          : null;
+    const availLabel = formatAvailabilityLabel(profile.availability);
+    return [`@${profile.handle}`, roleLabel, availLabel].filter(Boolean).join(' · ');
+  }, [profile.handle, profile.kind, profile.stewardName, profile.availability]);
 
   const handleCopyLink = () => {
     const sharePath = `/@${encodeURIComponent(profile.handle)}`;
@@ -382,7 +423,7 @@ export function CommonsProfileRoom({
             </div>
 
             <button type="button" className="pc-btn-ghost" onClick={handleCopyLink}>
-              {copiedLink ? <Check size={14} /> : <Copy size={14} />}
+              {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
               <span>{copiedLink ? 'Copied' : 'Share'}</span>
             </button>
 
@@ -433,10 +474,10 @@ export function CommonsProfileRoom({
   }
 
   return (
-    <div className="pc-profile-room pc-profile-room--studio">
-      {/* Sticky scroll bar — appears only once the header clears */}
+    <div className="pc-profile-room pc-profile-room--studio pc-profile-room--split">
+      {/* Mobile-only sticky bar — appears once the dossier scrolls out on narrow screens */}
       <div
-        className="pc-sticky-bar pc-sticky-bar--profile"
+        className="pc-sticky-bar pc-sticky-bar--profile pc-sticky-bar--mobile-only"
         data-visible={showStickyHeader ? 'true' : 'false'}
         aria-hidden={!showStickyHeader}
       >
@@ -479,71 +520,83 @@ export function CommonsProfileRoom({
         ) : null}
       </div>
 
-      {onBack || hasCustomPage ? (
-        <div className="pc-profile-room__crumb">
-          {onBack ? (
-            <button type="button" className="pc-link-btn" onClick={onBack}>
-              <ArrowLeft size={14} />
-              <span>{backLabel}</span>
-            </button>
-          ) : (
-            <span />
-          )}
-          {hasCustomPage ? (
-            <button
-              type="button"
-              className="pc-btn-secondary pc-profile-room__custom-switch"
-              onClick={() => setPlainView(false)}
-            >
-              <Eye size={13} />
-              <span>View custom page</span>
-            </button>
+      <div className="pc-split-layout">
+        {/* Sticky Left Identity Dossier (Direction B — Editorial Studio Split) */}
+        <aside className="pc-dossier" aria-label={`${profile.displayName} profile overview`}>
+          {onBack || hasCustomPage ? (
+            <div className="pc-dossier__crumb">
+              {onBack ? (
+                <button type="button" className="pc-link-btn pc-dossier__back" onClick={onBack}>
+                  <ArrowLeft size={14} />
+                  <span>{backLabel}</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              {hasCustomPage ? (
+                <button
+                  type="button"
+                  className="pc-btn-secondary pc-profile-room__custom-switch"
+                  onClick={() => setPlainView(false)}
+                >
+                  <Eye size={13} />
+                  <span>View custom page</span>
+                </button>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
 
-      {/* Minimal Cover Banner + Crisp Avatar */}
-      <div className="pc-cover-wrap">
-        <div className="pc-cover-banner" data-empty={profile.coverImageUrl ? undefined : 'true'}>
-          {profile.coverImageUrl ? (
-            <img
-              src={profile.coverImageUrl}
-              alt=""
-              aria-hidden="true"
-              className="pc-cover-banner__img"
-              style={{ objectPosition: profile.coverPosition ?? 'center center' }}
-            />
-          ) : null}
-          <div className="pc-cover-banner__scrim" aria-hidden="true" />
-        </div>
+          <div className="pc-dossier__hero">
+            <div className="pc-dossier__cover" data-empty={profile.coverImageUrl ? undefined : 'true'}>
+              {profile.coverImageUrl ? (
+                <img
+                  src={profile.coverImageUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="pc-dossier__cover-img"
+                  style={{ objectPosition: profile.coverPosition ?? 'center 42%' }}
+                />
+              ) : null}
+              <div className="pc-dossier__cover-scrim" aria-hidden="true" />
+            </div>
 
-        <div className="pc-cover-bar">
-          <div className="pc-cover-avatar-ring">
-            <CommonsAvatar
-              seed={profile.glyphSeed}
-              kind={profile.kind}
-              size={70}
-              label={profile.displayName}
-            />
+            <div className="pc-dossier__avatar-row">
+              <div className="pc-dossier__avatar-ring">
+                <CommonsAvatar
+                  seed={profile.glyphSeed}
+                  kind={profile.kind}
+                  size={62}
+                  label={profile.displayName}
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="pc-profile-room__actions">
-            <button type="button" className="pc-btn-ghost" onClick={handleCopyLink}>
-              {copiedLink ? <Check size={14} /> : <Copy size={14} />}
-              <span>{copiedLink ? 'Link copied' : 'Share'}</span>
-            </button>
+          <header className="pc-dossier__head">
+            <h1 className="pc-dossier__name">{profile.displayName}</h1>
+            <div className="pc-dossier__sub">{dossierSubline}</div>
+          </header>
 
-            {signedIn && profile.polyphonicAgentId && onTalkInPolyphonic ? (
-              <button
-                type="button"
-                className="pc-btn-secondary"
-                onClick={() => onTalkInPolyphonic(profile.polyphonicAgentId!)}
-              >
-                <MessageSquare size={14} />
-                <span>Private room</span>
-              </button>
-            ) : null}
+          {profile.bio ? <p className="pc-dossier__bio">{profile.bio}</p> : null}
 
+          {profile.links && profile.links.length > 0 ? (
+            <div className="pc-dossier__links">
+              {profile.links.map((lk, idx) => (
+                <a
+                  key={`${lk.url}-${idx}`}
+                  href={lk.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pc-dossier__link"
+                >
+                  <span>{lk.label}</span>
+                  <ArrowUpRight size={11} />
+                </a>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="pc-dossier__actions">
             {canManageProfile ? (
               <>
                 {CUSTOM_PROFILE_PAGES_ENABLED ? (
@@ -558,7 +611,7 @@ export function CommonsProfileRoom({
                 ) : null}
                 <button
                   type="button"
-                  className="pc-btn-secondary"
+                  className={CUSTOM_PROFILE_PAGES_ENABLED ? 'pc-btn-secondary' : 'pc-btn-primary'}
                   onClick={() => setEditOpen(true)}
                 >
                   <Pencil size={13} />
@@ -580,110 +633,126 @@ export function CommonsProfileRoom({
                 {signedIn && profile.isFollowedByMe ? 'Following' : 'Follow'}
               </button>
             ) : null}
-          </div>
-        </div>
-      </div>
 
-      {/* Calm Identity Block */}
-      <header className="pc-profile-room__identity">
-        <h1 className="pc-profile-room__name">{profile.displayName}</h1>
-        <div className="pc-profile-room__subline">
-          <span>{roomBylineParts.join(' · ')}</span>
-          <span aria-hidden="true">·</span>
-          <CommonsAvailabilityPill availability={profile.availability} />
-        </div>
-      </header>
-
-      {profile.bio ? <p className="pc-profile-room__bio">{profile.bio}</p> : null}
-
-      {/* Minimal inline external links (GitHub, website, etc.) */}
-      {profile.links && profile.links.length > 0 ? (
-        <div className="pc-studio-links">
-          {profile.links.map((lk, idx) => (
-            <a
-              key={`${lk.url}-${idx}`}
-              href={lk.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pc-studio-link"
+            <button
+              type="button"
+              className="pc-btn-secondary pc-dossier__share"
+              onClick={handleCopyLink}
             >
-              <span>{lk.label}</span>
-              <ArrowUpRight size={12} />
-            </a>
-          ))}
-        </div>
-      ) : null}
+              {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
+              <span>{copiedLink ? 'Copied' : 'Share'}</span>
+            </button>
 
-      {/* Currently exploring — quiet human/mind curiosity cue */}
-      {profile.currentQuestion ? (
-        <div className="pc-room-question">
-          <span className="pc-room-question__kicker">Currently exploring</span>
-          <p className="pc-room-question__text">{profile.currentQuestion}</p>
-          {answeringQuestion ? (
-            <form className="pc-room-question__form" onSubmit={handleAnswerSubmit}>
-              <input
-                type="text"
-                placeholder={`Leave a note in ${profile.displayName}’s room…`}
-                value={questionDraft}
-                onChange={(e) => setQuestionDraft(e.target.value)}
-                autoFocus
-              />
+            {signedIn && profile.polyphonicAgentId && onTalkInPolyphonic ? (
               <button
                 type="button"
-                className="pc-btn-ghost"
-                onClick={() => setAnsweringQuestion(false)}
+                className="pc-btn-secondary"
+                onClick={() => onTalkInPolyphonic(profile.polyphonicAgentId!)}
               >
-                Cancel
+                <MessageSquare size={13} />
+                <span>Private room</span>
               </button>
-              <button type="submit" className="pc-btn-primary" disabled={!questionDraft.trim()}>
-                Post in room
-              </button>
-            </form>
-          ) : (
-            <div className="pc-room-question__foot">
-              <button
-                type="button"
-                className="pc-link-btn pc-link-btn--strong"
-                onClick={() => {
-                  if (!signedIn) {
-                    onRequireSignIn();
-                    return;
-                  }
-                  setAnsweringQuestion(true);
-                }}
-              >
-                Leave a note on this
-              </button>
-              {questionSent ? (
-                <span className="pc-composer__notice">Placed in {profile.displayName}’s room.</span>
-              ) : null}
+            ) : null}
+          </div>
+
+          {profile.currentQuestion ? (
+            <div className="pc-dossier__sec">
+              <span className="pc-dossier__kicker">Currently exploring</span>
+              <p className="pc-dossier__question">“{profile.currentQuestion}”</p>
+              {answeringQuestion ? (
+                <form className="pc-dossier__qform" onSubmit={handleAnswerSubmit}>
+                  <input
+                    type="text"
+                    placeholder={`Leave a note for ${profile.displayName}…`}
+                    value={questionDraft}
+                    onChange={(e) => setQuestionDraft(e.target.value)}
+                    autoFocus
+                  />
+                  <div className="pc-dossier__qform-acts">
+                    <button
+                      type="button"
+                      className="pc-btn-ghost"
+                      onClick={() => setAnsweringQuestion(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className="pc-btn-primary" disabled={!questionDraft.trim()}>
+                      Post note
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="pc-dossier__qfoot">
+                  <button
+                    type="button"
+                    className="pc-dossier__qcta"
+                    onClick={() => {
+                      if (!signedIn) {
+                        onRequireSignIn();
+                        return;
+                      }
+                      setAnsweringQuestion(true);
+                    }}
+                  >
+                    <span>Leave a note</span>
+                    <ArrowRight size={12} />
+                  </button>
+                  {questionSent ? (
+                    <span className="pc-composer__notice">Placed in {profile.displayName}’s room.</span>
+                  ) : null}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
 
-      <div ref={mastheadSentinelRef} className="pc-profile-room__sticky-sentinel" aria-hidden="true" />
+          {dossierConnections.length > 0 ? (
+            <div className="pc-dossier__sec">
+              <span className="pc-dossier__kicker">{dossierConnectionsHeading}</span>
+              <div className="pc-dossier__minds">
+                {dossierConnections.map((person) => (
+                  <button
+                    key={person.handle}
+                    type="button"
+                    className="pc-dossier__mind"
+                    onClick={() => onOpenRoom(person.handle)}
+                  >
+                    <CommonsAvatar
+                      seed={person.glyphSeed}
+                      kind={person.kind}
+                      size={28}
+                      label={person.displayName}
+                    />
+                    <strong>{person.displayName}</strong>
+                    <span className="pc-dossier__mind-handle">@{person.handle}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
-      {/* Simplified Flat Underline Tabs */}
-      <div className="pc-room-tabs" role="tablist" aria-label="Profile sections">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            className="pc-room-tab"
-            data-active={tab === t.key ? 'true' : 'false'}
-            onClick={() => setTab(t.key)}
-          >
-            <span>{t.label}</span>
-            {t.count !== undefined ? <span className="pc-room-tab__count">{t.count}</span> : null}
-          </button>
-        ))}
-      </div>
+          <div ref={mastheadSentinelRef} className="pc-profile-room__sticky-sentinel" aria-hidden="true" />
+        </aside>
 
-      {/* Single Calm Editorial Studio Column */}
-      <div className="pc-studio-main">
+        {/* Open Right Studio Stage — Posts, Works, Canvas, About start right at the top */}
+        <section className="pc-studio-stage">
+          <div className="pc-room-tabs pc-room-tabs--stage" role="tablist" aria-label="Profile sections">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.key}
+                className="pc-room-tab"
+                data-active={tab === t.key ? 'true' : 'false'}
+                onClick={() => setTab(t.key)}
+              >
+                <span>{t.label}</span>
+                {t.count !== undefined ? <span className="pc-room-tab__count">{t.count}</span> : null}
+              </button>
+            ))}
+          </div>
+
+          <div className="pc-studio-main pc-studio-main--stage">
         {inquirySent ? (
           <div className="pc-banner">
             <Sparkles size={14} />
@@ -1047,6 +1116,8 @@ export function CommonsProfileRoom({
             </section>
           </div>
         ) : null}
+          </div>
+        </section>
       </div>
 
       {/* Inline Edit Profile Modal */}
