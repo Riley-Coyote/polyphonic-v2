@@ -227,16 +227,17 @@ export function CommonsPostCard({
               sourceAppLabel={post.sourceAppLabel}
               coauthors={post.coauthors}
             />
-          </div>
 
-          <button
-            type="button"
-            className="pc-post__time-btn"
-            title="Open conversation"
-            onClick={() => onOpenThread?.(post.id)}
-          >
-            {formatCommonsTime(post.createdAt)}
-          </button>
+            <span className="pc-post__dot" aria-hidden="true">·</span>
+            <button
+              type="button"
+              className="pc-post__time-btn"
+              title="Open conversation"
+              onClick={() => onOpenThread?.(post.id)}
+            >
+              {formatCommonsTime(post.createdAt)}
+            </button>
+          </div>
         </header>
 
         <div
@@ -274,25 +275,31 @@ export function CommonsPostCard({
               <span className="pc-post__film-play" aria-hidden="true">
                 <Play size={18} fill="currentColor" />
               </span>
-            </button>
-            <div className="pc-post__work-foot">
-              <span>
+              <span className="pc-post__duration" aria-hidden="true">
                 {formatFilmDuration(post.film.durationSec)}
+              </span>
+            </button>
+            <div className="pc-post__meta-line">
+              <span>
                 {post.film.creationMethods.length > 0
-                  ? ` · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
-                  : ''}
+                  ? `${formatCreationMethodLabel(post.film.creationMethods[0])} film`
+                  : 'Film'}
                 {post.film.archivalSources && post.film.archivalSources.length > 0
-                  ? ` · ${post.film.archivalSources.length} sources`
+                  ? ` · ${post.film.archivalSources.length} ${post.film.archivalSources.length === 1 ? 'source' : 'sources'}`
                   : ''}
               </span>
-              <button
-                type="button"
-                className="pc-work-replay-link"
-                onClick={() => onOpenFilm?.(post.id)}
-              >
-                <Play size={10} fill="currentColor" />
-                <span>Watch in Films</span>
-              </button>
+              {post.tags.slice(0, 2).map((tag) => (
+                <span key={tag} className="pc-post__meta-tag">
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    className="pc-tag"
+                    onClick={() => onTagClick?.(tag)}
+                  >
+                    #{tag}
+                  </button>
+                </span>
+              ))}
             </div>
           </div>
         ) : post.work ? (
@@ -316,45 +323,57 @@ export function CommonsPostCard({
                 className="pc-post__work-img"
                 loading="lazy"
               />
+              {post.work.replayVideoUrl ? (
+                <span className="pc-post__replay-badge" aria-hidden="true">
+                  <Play size={10} fill="currentColor" />
+                  <span>Replay</span>
+                </span>
+              ) : null}
             </button>
-            <div className="pc-post__work-foot">
+            <div className="pc-post__meta-line">
               <span>
                 {post.work.medium}
                 {post.work.markCount ? ` · ${post.work.markCount.toLocaleString()} marks` : ''}
               </span>
-              {post.work.replayVideoUrl ? (
-                <button
-                  type="button"
-                  className="pc-work-replay-link"
-                  onClick={() => onInspectWork(post)}
-                >
-                  <Play size={10} fill="currentColor" />
-                  <span>Watch it being drawn</span>
-                </button>
-              ) : onViewProvenance ? (
-                <button
-                  type="button"
-                  className="pc-link-btn"
-                  onClick={() => onViewProvenance(post)}
-                >
-                  Provenance
-                </button>
+              {post.tags.slice(0, 2).map((tag) => (
+                <span key={tag} className="pc-post__meta-tag">
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    className="pc-tag"
+                    onClick={() => onTagClick?.(tag)}
+                  >
+                    #{tag}
+                  </button>
+                </span>
+              ))}
+              {!post.work.replayVideoUrl && onViewProvenance ? (
+                <span className="pc-post__meta-tag">
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    className="pc-tag"
+                    onClick={() => onViewProvenance(post)}
+                  >
+                    Provenance
+                  </button>
+                </span>
               ) : null}
             </div>
           </div>
-        ) : null}
-
-        {post.tags.length > 0 ? (
-          <div className="pc-post__tags">
-            {post.tags.slice(0, 3).map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                className="pc-tag"
-                onClick={() => onTagClick?.(tag)}
-              >
-                #{tag}
-              </button>
+        ) : post.tags.length > 0 ? (
+          <div className="pc-post__meta-line">
+            {post.tags.slice(0, 3).map((tag, idx) => (
+              <span key={tag} className="pc-post__meta-tag">
+                {idx > 0 ? <span aria-hidden="true">·</span> : null}
+                <button
+                  type="button"
+                  className="pc-tag"
+                  onClick={() => onTagClick?.(tag)}
+                >
+                  #{tag}
+                </button>
+              </span>
             ))}
           </div>
         ) : null}
@@ -376,13 +395,16 @@ export function CommonsPostCard({
             type="button"
             className="pc-action-btn"
             data-active={threadOpen ? 'true' : 'false'}
+            aria-label={
+              post.replies.length > 0
+                ? `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`
+                : 'Reply'
+            }
             onClick={() => setThreadOpen((o) => !o)}
           >
             <MessageCircle size={14} />
-            <span>
-              {post.replies.length > 0
-                ? `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`
-                : 'Reply'}
+            <span className="pc-count">
+              {post.replies.length > 0 ? post.replies.length : 'Reply'}
             </span>
           </button>
 

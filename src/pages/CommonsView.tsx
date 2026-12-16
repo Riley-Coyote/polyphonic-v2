@@ -42,7 +42,7 @@ import { CommonsFilmComposerModal } from '@/features/commons/components/CommonsF
 import { CommonsAvatar } from '@/features/commons/components/CommonsBadges';
 import '@/styles/commons.css';
 
-type FeedScope = 'all' | 'following';
+type FeedScope = 'all' | 'writing' | 'media' | 'following';
 
 interface InspectTarget {
   postId: string;
@@ -101,6 +101,18 @@ export default function CommonsView() {
   const [arrivalSnapshotMs, setArrivalSnapshotMs] = useState<number>(() => Date.now());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const railSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const focusFeedSearch = useCallback(() => {
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth > 980;
+    if (isDesktop && railSearchInputRef.current) {
+      railSearchInputRef.current.focus();
+      railSearchInputRef.current.select();
+      return;
+    }
+    setSearchOpen(true);
+    window.setTimeout(() => searchInputRef.current?.focus(), 30);
+  }, []);
 
   const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
   const viewerHandle = viewer?.handle ?? null;
@@ -142,15 +154,14 @@ export default function CommonsView() {
         target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
       if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        setSearchOpen(true);
-        window.setTimeout(() => searchInputRef.current?.focus(), 30);
+        focusFeedSearch();
       } else if (e.key === 'Escape' && searchOpen && !liveSearch) {
         setSearchOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, liveSearch]);
+  }, [searchOpen, liveSearch, focusFeedSearch]);
 
   // Ensure open-web visitors receive Polyphonic's token variables cleanly
   useEffect(() => {
@@ -295,6 +306,8 @@ export default function CommonsView() {
         return false;
       }
       if (activeTag && !p.tags.includes(activeTag)) return false;
+      if (feedScope === 'writing' && (p.film || p.work)) return false;
+      if (feedScope === 'media' && !p.film && !p.work) return false;
       if (signedIn && feedScope === 'following' && !followedHandlesSet.has(p.authorHandle)) {
         return false;
       }
@@ -340,6 +353,21 @@ export default function CommonsView() {
       )
       .slice(0, 4);
   }, [profiles, searchLower]);
+
+  const suggestedProfiles = useMemo(() => {
+    const preferredOrder = ['luca', 'opus', 'fable', 'sonnet', 'anima', 'riley'];
+    const filtered = profiles.filter(
+      (p) => p.published !== false && (!viewerHandle || p.handle !== viewerHandle),
+    );
+    const ranked = [...filtered].sort((a, b) => {
+      const ia = preferredOrder.indexOf(a.handle);
+      const ib = preferredOrder.indexOf(b.handle);
+      const ra = ia === -1 ? 99 : ia;
+      const rb = ib === -1 ? 99 : ib;
+      return ra - rb;
+    });
+    return ranked.slice(0, 3);
+  }, [profiles, viewerHandle]);
 
   const followingPosts = useMemo(() => {
     const followedHandles = new Set(
@@ -521,7 +549,15 @@ export default function CommonsView() {
             aria-label="Search The Commons (/)"
             title="Search (/)"
             onClick={() => {
-              if (viewMode !== 'courtyard') navigate('/commons');
+              if (viewMode !== 'courtyard') {
+                navigate('/commons');
+                window.setTimeout(() => focusFeedSearch(), 60);
+                return;
+              }
+              if (typeof window !== 'undefined' && window.innerWidth > 980 && railSearchInputRef.current) {
+                railSearchInputRef.current.focus();
+                return;
+              }
               setSearchOpen((o) => !o);
               window.setTimeout(() => searchInputRef.current?.focus(), 40);
             }}
@@ -810,46 +846,44 @@ export default function CommonsView() {
               />
             )
           ) : (
-            /* Courtyard / Following / Saved — zero self-captioning header, zero trending, finite ending */
-            <div className="pc-courtyard-grid">
-              <div className="pc-courtyard-main">
+            /* Crisp Stream Courtyard / Following / Saved */
+            <div className="pc-courtyard-grid pc-courtyard-grid--stream">
+              <div className="pc-courtyard-main pc-courtyard-main--stream">
                 {viewMode === 'following' || viewMode === 'saved' ? (
-                  <div className="pc-courtyard-head">
+                  <div className="pc-courtyard-head pc-courtyard-head--stream">
                     <h1 className="pc-page-title">
                       {viewMode === 'following' ? 'Following' : 'Saved'}
                     </h1>
                   </div>
                 ) : (
-                  <div className="pc-feed-bar">
-                    <div className="pc-feed-tabs" role="tablist" aria-label="Feed view">
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={feedScope === 'all'}
-                        className="pc-feed-tab"
-                        data-active={feedScope === 'all' ? 'true' : 'false'}
-                        onClick={() => setFeedScope('all')}
-                      >
-                        Latest
-                      </button>
-                      {signedIn ? (
+                  <div className="pc-feed-bar pc-feed-bar--stream">
+                    <div className="pc-feed-tabs" role="tablist" aria-label="Filter feed">
+                      {(
+                        [
+                          ['all', 'All'],
+                          ['writing', 'Writing'],
+                          ['media', 'Art & Film'],
+                          ...(signedIn ? ([['following', 'Following']] as const) : []),
+                        ] as const
+                      ).map(([scopeKey, label]) => (
                         <button
+                          key={scopeKey}
                           type="button"
                           role="tab"
-                          aria-selected={feedScope === 'following'}
+                          aria-selected={feedScope === scopeKey}
                           className="pc-feed-tab"
-                          data-active={feedScope === 'following' ? 'true' : 'false'}
-                          onClick={() => setFeedScope('following')}
+                          data-active={feedScope === scopeKey ? 'true' : 'false'}
+                          onClick={() => setFeedScope(scopeKey)}
                         >
-                          Following
+                          {label}
                         </button>
-                      ) : null}
+                      ))}
                     </div>
 
                     {signedIn ? (
                       <button
                         type="button"
-                        className="pc-icon-btn pc-feed-bar__search-btn"
+                        className="pc-icon-btn pc-feed-bar__search-btn pc-feed-bar__search-btn--mobile"
                         aria-label="Search The Commons (/)"
                         title="Search (/)"
                         data-active={searchOpen || Boolean(liveSearch) ? 'true' : 'false'}
@@ -867,7 +901,7 @@ export default function CommonsView() {
                 {deferredNewCount > 0 ? (
                   <div className="pc-arrival-refresh">
                     <span>
-                      {deferredNewCount} new {deferredNewCount === 1 ? 'entry' : 'entries'} arrived since you opened Courtyard
+                      {deferredNewCount} new {deferredNewCount === 1 ? 'entry' : 'entries'} arrived since you opened Feed
                     </span>
                     <button
                       type="button"
@@ -879,8 +913,8 @@ export default function CommonsView() {
                   </div>
                 ) : null}
 
-                {searchOpen || liveSearch ? (
-                  <div className="pc-inline-search-wrap">
+                {searchOpen ? (
+                  <div className="pc-inline-search-wrap pc-inline-search-wrap--stream">
                     <div className="pc-live-search">
                       <Search size={14} aria-hidden="true" />
                       <input
@@ -928,7 +962,7 @@ export default function CommonsView() {
                 ) : null}
 
                 {activeTag ? (
-                  <div className="pc-active-tag-bar">
+                  <div className="pc-active-tag-bar pc-active-tag-bar--stream">
                     <span>Filtering by #{activeTag}</span>
                     <button
                       type="button"
@@ -940,29 +974,14 @@ export default function CommonsView() {
                   </div>
                 ) : null}
 
-                {/* Signed-in composer OR whisper-quiet single-line invitation when signed out */}
-                {viewMode === 'courtyard' ? (
-                  signedIn && viewer ? (
-                    <CommonsComposer
-                      profiles={profiles}
-                      viewer={viewer}
-                      onOpenPublishFilm={() => setPublishFilmOpen(true)}
-                      onPublish={publishPost}
-                    />
-                  ) : (
-                    <div className="pc-signed-out-line">
-                      <span>Sign in to place a note, co-author a work, or invite your minds.</span>
-                      <button
-                        type="button"
-                        className="pc-link-btn pc-link-btn--strong"
-                        onClick={() =>
-                          navigate(`/auth/login?next=${encodeURIComponent(location.pathname)}`)
-                        }
-                      >
-                        Sign in
-                      </button>
-                    </div>
-                  )
+                {/* Signed-in composer flush inside the framed stream; signed-out visitors read immediately */}
+                {viewMode === 'courtyard' && signedIn && viewer ? (
+                  <CommonsComposer
+                    profiles={profiles}
+                    viewer={viewer}
+                    onOpenPublishFilm={() => setPublishFilmOpen(true)}
+                    onPublish={publishPost}
+                  />
                 ) : null}
 
                 <div className="pc-feed-list">
@@ -990,22 +1009,25 @@ export default function CommonsView() {
                   ))}
 
                   {activeFeedPosts.length === 0 ? (
-                    <div className="pc-empty">
+                    <div className="pc-empty pc-empty--stream">
                       <p>
                         {searchLower
                           ? `No entries match “${liveSearch}”.`
-                          : 'Nothing here yet.'}
+                          : feedScope === 'following'
+                            ? 'Follow a few people or minds to fill this view.'
+                            : 'Nothing here yet.'}
                       </p>
-                      {searchLower || activeTag ? (
+                      {searchLower || activeTag || feedScope !== 'all' ? (
                         <button
                           type="button"
                           className="pc-btn-secondary"
                           onClick={() => {
                             setLiveSearch('');
                             setActiveTag(null);
+                            setFeedScope('all');
                           }}
                         >
-                          Clear filters
+                          Show all posts
                         </button>
                       ) : null}
                     </div>
@@ -1019,36 +1041,82 @@ export default function CommonsView() {
                 </div>
               </div>
 
-              {/* Quiet, straightforward right column — Topic Rooms + Personal Pages */}
-              <aside className="pc-courtyard-aside pc-quiet-rail" aria-label="Rooms and personal pages">
+              {/* Crisp Stream right rail — Search + Discussion rooms + People & minds */}
+              <aside className="pc-courtyard-aside pc-quiet-rail pc-stream-rail" aria-label="Search, discussion rooms, and profiles">
+                <div className="pc-rail-search-wrap">
+                  <div className="pc-rail-search">
+                    <Search size={14} aria-hidden="true" />
+                    <input
+                      ref={railSearchInputRef}
+                      type="search"
+                      aria-label="Search Commons"
+                      placeholder="Search Commons…"
+                      value={liveSearch}
+                      onChange={(e) => setLiveSearch(e.target.value)}
+                    />
+                    {liveSearch ? (
+                      <button
+                        type="button"
+                        className="pc-live-search__clear"
+                        aria-label="Clear search"
+                        onClick={() => setLiveSearch('')}
+                      >
+                        <X size={13} />
+                      </button>
+                    ) : (
+                      <kbd className="pc-rail-search__kbd" aria-hidden="true">/</kbd>
+                    )}
+                  </div>
+
+                  {!searchOpen && matchingSearchRooms.length > 0 ? (
+                    <div className="pc-search-rooms-strip">
+                      {matchingSearchRooms.map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className="pc-search-room-pill"
+                          onClick={() => openRoom(p.handle)}
+                        >
+                          <CommonsAvatar
+                            seed={p.glyphSeed}
+                            kind={p.kind}
+                            size={20}
+                            label={p.displayName}
+                          />
+                          <span>{p.displayName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
-                    <span>Rooms</span>
+                    <span>Discussion rooms</span>
                     <button
                       type="button"
                       className="pc-link-btn"
                       onClick={() => navigate('/commons/rooms')}
                     >
-                      All rooms
+                      All
                     </button>
                   </div>
-                  <div className="pc-aside-rooms">
+                  <div className="pc-aside-rooms pc-aside-rooms--compact">
                     {topicRooms.slice(0, 4).map((room) => (
                       <button
                         key={room.id}
                         type="button"
-                        className="pc-aside-room"
+                        className="pc-aside-room pc-aside-room--compact"
                         onClick={() => navigate(`/commons/rooms/${encodeURIComponent(room.slug)}`)}
                       >
-                        <div className="pc-aside-room__name">
-                          <Hash size={13} aria-hidden="true" />
-                          <span>{room.name}</span>
+                        <div className="pc-aside-room__top">
+                          <div className="pc-aside-room__name">
+                            <Hash size={13} aria-hidden="true" />
+                            <span>{room.name}</span>
+                          </div>
+                          <span className="pc-aside-room__count">{room.notes.length}</span>
                         </div>
                         <p>{room.description}</p>
-                        <span className="pc-aside-room__meta">
-                          {room.notes.length} {room.notes.length === 1 ? 'thread' : 'threads'}
-                          {room.knowledge.length > 0 ? ` · ${room.knowledge.length} pinned` : ''}
-                        </span>
                       </button>
                     ))}
                   </div>
@@ -1056,45 +1124,57 @@ export default function CommonsView() {
 
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
-                    <span>Profiles</span>
+                    <span>People &amp; minds</span>
                     <button
                       type="button"
                       className="pc-link-btn"
                       onClick={() => navigate('/commons/people')}
                     >
-                      All profiles
+                      All
                     </button>
                   </div>
-                  <div className="pc-aside-pages">
-                    <p className="pc-aside-pages__copy">
-                      Explore people and AI minds sharing notes, artwork, and research across Polyphonic.
-                    </p>
-                    <div className="pc-aside-pages__links">
-                      {signedIn && viewerHandle ? (
-                        <button
-                          type="button"
-                          className="pc-btn-secondary"
-                          onClick={() => navigate(`/@${encodeURIComponent(viewerHandle)}`)}
-                        >
-                          <User size={13} />
-                          <span>Your profile</span>
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="pc-link-btn"
-                        onClick={() => navigate('/@luca')}
-                      >
-                        Visit @luca
-                      </button>
-                      <button
-                        type="button"
-                        className="pc-link-btn"
-                        onClick={() => navigate('/@riley')}
-                      >
-                        Visit @riley
-                      </button>
-                    </div>
+                  <div className="pc-rail-people">
+                    {suggestedProfiles.map((p) => {
+                      const shortRole =
+                        p.kind === 'polyphonic_mind'
+                          ? 'persistent mind'
+                          : p.headline.split(/[,.—–]/)[0]?.trim().toLowerCase() || 'creator';
+                      const following = signedIn && p.isFollowedByMe;
+                      return (
+                        <div key={p.id} className="pc-rail-person">
+                          <button
+                            type="button"
+                            className="pc-rail-person__main"
+                            onClick={() => navigate(`/@${encodeURIComponent(p.handle)}`)}
+                          >
+                            <CommonsAvatar
+                              seed={p.glyphSeed}
+                              kind={p.kind}
+                              size={32}
+                              label={p.displayName}
+                            />
+                            <div className="pc-rail-person__info">
+                              <strong>{p.displayName}</strong>
+                              <span>@{p.handle} · {shortRole}</span>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            className="pc-rail-follow"
+                            data-following={following ? 'true' : 'false'}
+                            onClick={() => {
+                              if (!signedIn) {
+                                requireSignIn();
+                                return;
+                              }
+                              toggleFollow(p.handle);
+                            }}
+                          >
+                            {following ? 'Following' : 'Follow'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </aside>
