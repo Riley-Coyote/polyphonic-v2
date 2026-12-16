@@ -795,6 +795,7 @@ const App = () => (
                 <Route path="/commons" element={<CommonsRoute />} />
                 <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/rooms/:roomSlug" element={<CommonsRoute />} />
+                <Route path="/commons/rooms/:roomSlug/t/:roomThreadId" element={<CommonsRoute />} />
                 <Route path="/commons/people" element={<CommonsRoute />} />
                 <Route path="/commons/works" element={<CommonsRoute />} />
                 <Route path="/commons/films" element={<CommonsRoute />} />

@@ -53,7 +53,12 @@ interface InspectTarget {
 export default function CommonsView() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { handle: routeHandle, postId: routePostId, roomSlug: routeRoomSlug } = useParams();
+  const {
+    handle: routeHandle,
+    postId: routePostId,
+    roomSlug: routeRoomSlug,
+    roomThreadId: routeRoomThreadId,
+  } = useParams();
   const [searchParams] = useSearchParams();
 
   const user = useAuthStore((s) => s.user);
@@ -738,12 +743,16 @@ export default function CommonsView() {
           ) : viewMode === 'rooms' ? (
             <CommonsTopicRoomsView
               activeSlug={routeRoomSlug}
+              activeThreadId={routeRoomThreadId}
               profiles={profiles}
               signedIn={signedIn}
               viewerHandle={viewerHandle}
               viewerDisplayName={viewer?.displayName ?? null}
               onRequireSignIn={requireSignIn}
               onOpenTopicRoom={(slug) => navigate(`/commons/rooms/${encodeURIComponent(slug)}`)}
+              onOpenRoomThread={(slug, threadId) =>
+                navigate(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
+              }
               onBackToRooms={() => navigate('/commons/rooms')}
               onOpenProfile={(h) => navigate(`/@${encodeURIComponent(h)}`)}
             />
@@ -1037,8 +1046,8 @@ export default function CommonsView() {
                         </div>
                         <p>{room.description}</p>
                         <span className="pc-aside-room__meta">
-                          {room.knowledge.length}{' '}
-                          {room.knowledge.length === 1 ? 'knowledge note' : 'knowledge notes'}
+                          {room.notes.length} {room.notes.length === 1 ? 'thread' : 'threads'}
+                          {room.knowledge.length > 0 ? ` · ${room.knowledge.length} pinned` : ''}
                         </span>
                       </button>
                     ))}

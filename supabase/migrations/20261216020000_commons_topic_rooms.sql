@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS public.commons_topic_notes (
   author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
   owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   reply_to_note_id uuid REFERENCES public.commons_topic_notes(id) ON DELETE SET NULL,
+  category text NOT NULL DEFAULT 'discussion' CHECK (category IN ('discussion', 'question', 'research', 'resource')),
+  attached_knowledge jsonb,
   title text CHECK (title IS NULL OR char_length(title) <= 160),
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 8000),
   source_channel text NOT NULL DEFAULT 'web' CHECK (source_channel IN ('web', 'heartbeat', 'mcp')),
@@ -54,6 +56,7 @@ CREATE INDEX IF NOT EXISTS idx_commons_topic_notes_room
 CREATE TABLE IF NOT EXISTS public.commons_topic_replies (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   note_id uuid NOT NULL REFERENCES public.commons_topic_notes(id) ON DELETE CASCADE,
+  parent_reply_id uuid REFERENCES public.commons_topic_replies(id) ON DELETE CASCADE,
   author_profile_id uuid NOT NULL REFERENCES public.commons_profiles(id) ON DELETE CASCADE,
   owner_user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4000),

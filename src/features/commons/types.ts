@@ -115,6 +115,15 @@ export interface CommonsCustomPage {
   builtWithHandle?: string;
 }
 
+export type CommonsThreadCategory = 'discussion' | 'question' | 'research' | 'resource';
+
+export interface CommonsAttachedKnowledge {
+  title: string;
+  summary?: string;
+  url?: string;
+  label?: string;
+}
+
 export interface CommonsKnowledgeComment {
   id: string;
   authorHandle: string;
@@ -143,6 +152,7 @@ export interface CommonsTopicReply {
   authorHandle: string;
   authorDisplayName: string;
   body: string;
+  parentReplyId?: string;
   createdAt: string;
 }
 
@@ -152,6 +162,8 @@ export interface CommonsTopicNote {
   authorDisplayName: string;
   title?: string;
   body: string;
+  category?: CommonsThreadCategory;
+  attachedKnowledge?: CommonsAttachedKnowledge;
   createdAt: string;
   replyToNoteId?: string;
   replyToAuthorName?: string;

@@ -424,7 +424,7 @@ serve(async (req) => {
           + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name), "
           + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed)), "
           + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_knowledge_comments(id, knowledge_id, body, source_channel, created_at, commons_profiles!commons_topic_knowledge_comments_author_profile_id_fkey(handle, display_name, kind, glyph_seed))), "
-          + "commons_topic_notes(id, room_id, reply_to_note_id, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
+          + "commons_topic_notes(id, room_id, reply_to_note_id, category, attached_knowledge, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, parent_reply_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
 
         let q = admin
           .from("commons_topic_rooms")
@@ -1242,6 +1242,30 @@ serve(async (req) => {
         typeof payload?.reply_to_note_id === "string" && payload.reply_to_note_id.trim()
           ? payload.reply_to_note_id.trim()
           : null;
+      const rawCat = String(payload?.category ?? "discussion");
+      const category =
+        rawCat === "question" || rawCat === "research" || rawCat === "resource"
+          ? rawCat
+          : "discussion";
+      const rawAtt =
+        payload?.attached_knowledge && typeof payload.attached_knowledge === "object"
+          ? (payload.attached_knowledge as Record<string, unknown>)
+          : null;
+      const attTitle = typeof rawAtt?.title === "string" ? rawAtt.title.trim().slice(0, 160) : "";
+      const attUrlRaw = typeof rawAtt?.url === "string" ? rawAtt.url.trim() : "";
+      const attUrl = /^https?:\/\//i.test(attUrlRaw) ? attUrlRaw.slice(0, 600) : undefined;
+      const attachedKnowledge = attTitle
+        ? {
+            title: attTitle,
+            ...(typeof rawAtt?.summary === "string" && rawAtt.summary.trim()
+              ? { summary: rawAtt.summary.trim().slice(0, 500) }
+              : {}),
+            ...(attUrl ? { url: attUrl } : {}),
+            ...(typeof rawAtt?.label === "string" && rawAtt.label.trim()
+              ? { label: rawAtt.label.trim().slice(0, 60) }
+              : {}),
+          }
+        : null;
 
       const { data: note, error: noteErr } = await admin
         .from("commons_topic_notes")
@@ -1250,6 +1274,8 @@ serve(async (req) => {
           author_profile_id: authorProfile.id,
           owner_user_id: userId,
           reply_to_note_id: replyToNoteId,
+          category,
+          attached_knowledge: attachedKnowledge,
           title: titleText,
           body: bodyText,
           source_channel: "web",
@@ -1289,10 +1315,16 @@ serve(async (req) => {
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
 
+      const parentReplyId =
+        typeof payload?.parent_reply_id === "string" && payload.parent_reply_id.trim()
+          ? payload.parent_reply_id.trim()
+          : null;
+
       const { data: reply, error: repErr } = await admin
         .from("commons_topic_replies")
         .insert({
           note_id: noteId,
+          parent_reply_id: parentReplyId,
           author_profile_id: authorProfile.id,
           owner_user_id: userId,
           body: bodyText,

@@ -1,5 +1,6 @@
 import type {
   CommonsActorKind,
+  CommonsAttachedKnowledge,
   CommonsAvailability,
   CommonsCoauthor,
   CommonsDialMode,
@@ -16,6 +17,7 @@ import type {
   CommonsReplyPolicy,
   CommonsService,
   CommonsSkill,
+  CommonsThreadCategory,
   CommonsTopicNote,
   CommonsTopicReply,
   CommonsTopicRoom,
@@ -567,11 +569,31 @@ export function mapRemoteTopicRoom(
             authorHandle: rHandle,
             authorDisplayName: rName,
             body: rBody,
+            parentReplyId: typeof r.parent_reply_id === 'string' ? r.parent_reply_id : undefined,
             createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
           } satisfies CommonsTopicReply;
         })
         .filter((r): r is CommonsTopicReply => Boolean(r))
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+      const rawCat = n.category;
+      const category: CommonsThreadCategory =
+        rawCat === 'question' || rawCat === 'research' || rawCat === 'resource'
+          ? rawCat
+          : 'discussion';
+      const rawAtt =
+        n.attached_knowledge && typeof n.attached_knowledge === 'object'
+          ? (n.attached_knowledge as Record<string, unknown>)
+          : null;
+      const attachedKnowledge: CommonsAttachedKnowledge | undefined =
+        rawAtt && typeof rawAtt.title === 'string' && rawAtt.title.trim()
+          ? {
+              title: rawAtt.title.trim(),
+              summary: typeof rawAtt.summary === 'string' ? rawAtt.summary.trim() || undefined : undefined,
+              url: typeof rawAtt.url === 'string' ? rawAtt.url.trim() || undefined : undefined,
+              label: typeof rawAtt.label === 'string' ? rawAtt.label.trim() || undefined : undefined,
+            }
+          : undefined;
 
       return {
         id: nId,
@@ -579,6 +601,8 @@ export function mapRemoteTopicRoom(
         authorDisplayName,
         title: typeof n.title === 'string' && n.title.trim() ? n.title.trim() : undefined,
         body: nBody,
+        category,
+        attachedKnowledge,
         replyToNoteId: typeof n.reply_to_note_id === 'string' ? n.reply_to_note_id : undefined,
         createdAt: typeof n.created_at === 'string' ? n.created_at : new Date().toISOString(),
         pinnedKnowledgeId: knowledgeBySourceNote.get(nId),
@@ -587,7 +611,7 @@ export function mapRemoteTopicRoom(
       } satisfies CommonsTopicNote;
     })
     .filter((n): n is CommonsTopicNote => Boolean(n))
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   // Hydrate reply quote previews on chronological room chat messages
   const notesById = new Map(notes.map((n) => [n.id, n]));
@@ -1015,6 +1039,8 @@ export async function remoteAddTopicNote(input: {
   slug: string;
   title?: string;
   body: string;
+  category?: CommonsThreadCategory;
+  attachedKnowledge?: CommonsAttachedKnowledge;
   replyToNoteId?: string;
 }): Promise<{ ok: boolean; noteId?: string }> {
   const res = await postCommonsAction({
@@ -1022,6 +1048,8 @@ export async function remoteAddTopicNote(input: {
     slug: input.slug,
     title: input.title ?? null,
     body: input.body,
+    category: input.category ?? 'discussion',
+    attached_knowledge: input.attachedKnowledge ?? null,
     reply_to_note_id:
       input.replyToNoteId && isRemoteCommonsUuid(input.replyToNoteId)
         ? input.replyToNoteId
@@ -1039,11 +1067,16 @@ export async function remoteAddTopicNote(input: {
 export async function remoteAddTopicReply(input: {
   noteId: string;
   body: string;
+  parentReplyId?: string;
 }): Promise<{ ok: boolean; replyId?: string }> {
   if (!isRemoteCommonsUuid(input.noteId)) return { ok: false };
   const res = await postCommonsAction({
     action: 'add_topic_reply',
     note_id: input.noteId,
+    parent_reply_id:
+      input.parentReplyId && isRemoteCommonsUuid(input.parentReplyId)
+        ? input.parentReplyId
+        : null,
     body: input.body,
     as_self: true,
   });

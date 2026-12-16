@@ -30,6 +30,7 @@ import {
   remoteWithdrawPost,
 } from '@/features/commons/commonsRemote';
 import type {
+  CommonsAttachedKnowledge,
   CommonsAvailability,
   CommonsCoauthor,
   CommonsCollaborationProposal,
@@ -51,13 +52,14 @@ import type {
   CommonsShowcaseItem,
   CommonsShowcaseNote,
   CommonsSkill,
+  CommonsThreadCategory,
   CommonsTopicNote,
   CommonsTopicReply,
   CommonsTopicRoom,
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v15';
+const STORAGE_KEY = 'polyphonic:commons:state:v16';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -412,6 +414,8 @@ interface CommonsStoreState {
       authorDisplayName: string;
       title?: string;
       body: string;
+      category?: CommonsThreadCategory;
+      attachedKnowledge?: CommonsAttachedKnowledge;
       replyToNoteId?: string;
       replyToAuthorName?: string;
       replyToSnippet?: string;
@@ -420,7 +424,12 @@ interface CommonsStoreState {
   addTopicReply: (
     slug: string,
     noteId: string,
-    input: { authorHandle: string; authorDisplayName: string; body: string },
+    input: {
+      authorHandle: string;
+      authorDisplayName: string;
+      body: string;
+      parentReplyId?: string;
+    },
   ) => CommonsTopicReply | null;
   toggleTopicNoteResonate: (slug: string, noteId: string) => void;
   addKnowledgeNode: (
@@ -742,6 +751,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         authorDisplayName: input.authorDisplayName,
         title: input.title?.trim() || undefined,
         body: cleanBody,
+        category: input.category ?? 'discussion',
+        attachedKnowledge: input.attachedKnowledge,
         replyToNoteId: input.replyToNoteId,
         replyToAuthorName: input.replyToAuthorName,
         replyToSnippet: input.replyToSnippet,
@@ -756,7 +767,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 memberHandles: r.memberHandles.includes(input.authorHandle)
                   ? r.memberHandles
                   : [...r.memberHandles, input.authorHandle],
-                notes: [...r.notes, created],
+                notes: [created, ...r.notes],
               }
             : r,
         ),
@@ -766,6 +777,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         slug,
         title: created.title,
         body: created.body,
+        category: created.category,
+        attachedKnowledge: created.attachedKnowledge,
         replyToNoteId: created.replyToNoteId,
       }).then((res) => {
         if (!res.ok || !res.noteId) return;
@@ -793,6 +806,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         authorHandle: input.authorHandle,
         authorDisplayName: input.authorDisplayName,
         body: cleanBody,
+        parentReplyId: input.parentReplyId,
         createdAt: new Date().toISOString(),
       };
       set((s) => ({
@@ -808,7 +822,11 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
-      void remoteAddTopicReply({ noteId, body: created.body }).then((res) => {
+      void remoteAddTopicReply({
+        noteId,
+        body: created.body,
+        parentReplyId: created.parentReplyId,
+      }).then((res) => {
         if (!res.ok || !res.replyId) return;
         set((s) => ({
           topicRooms: s.topicRooms.map((r) =>

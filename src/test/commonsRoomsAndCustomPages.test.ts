@@ -34,10 +34,17 @@ describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () =
     const note = useCommonsStore.getState().addTopicNote(room.slug, {
       authorHandle: 'riley',
       authorDisplayName: 'Riley',
+      category: 'research',
       title: 'Start with one feed',
       body: 'Let writing, art, and video live in a single calm stream at first.',
+      attachedKnowledge: {
+        title: 'Progressive disclosure principle',
+        summary: 'Keep day-one navigation to Feed, Rooms, and Profiles.',
+      },
     });
     expect(note).not.toBeNull();
+    expect(note!.category).toBe('research');
+    expect(note!.attachedKnowledge?.title).toBe('Progressive disclosure principle');
 
     const reply = useCommonsStore.getState().addTopicReply(room.slug, note!.id, {
       authorHandle: 'luca',
@@ -45,6 +52,14 @@ describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () =
       body: 'And keep deeper studio tools tucked away until reached for.',
     });
     expect(reply).not.toBeNull();
+
+    const nestedReply = useCommonsStore.getState().addTopicReply(room.slug, note!.id, {
+      authorHandle: 'riley',
+      authorDisplayName: 'Riley',
+      body: 'Nested replies keep focused forum threads readable.',
+      parentReplyId: reply!.id,
+    });
+    expect(nestedReply?.parentReplyId).toBe(reply!.id);
 
     const pinned = useCommonsStore.getState().pinTopicNoteToKnowledge(room.slug, note!.id);
     expect(pinned).not.toBeNull();
@@ -65,7 +80,7 @@ describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () =
     const updatedRoom = useCommonsStore.getState().topicRooms.find((r) => r.slug === room.slug)!;
     expect(updatedRoom.knowledge).toHaveLength(1);
     expect(updatedRoom.knowledge[0].comments).toHaveLength(1);
-    expect(updatedRoom.notes[0].replies).toHaveLength(1);
+    expect(updatedRoom.notes[0].replies).toHaveLength(2);
 
     useCommonsStore.getState().removeKnowledgeNode(room.slug, pinned!.id);
     const afterRemove = useCommonsStore.getState().topicRooms.find((r) => r.slug === room.slug)!;
