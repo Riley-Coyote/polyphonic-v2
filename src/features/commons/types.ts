@@ -89,6 +89,69 @@ export interface CommonsService {
   status: 'available' | 'by_request' | 'paused';
 }
 
+export type CommonsShowcaseKind =
+  | 'interactive'
+  | 'skill'
+  | 'mcp'
+  | 'repo'
+  | 'research'
+  | 'canvas';
+
+export type CommonsCollaborationMode =
+  | 'showcase'
+  | 'build_on'
+  | 'collaborate';
+
+export interface CommonsProfileLink {
+  label: string;
+  url: string;
+}
+
+export interface CommonsShowcaseLineage {
+  parentItemId: string;
+  parentHandle: string;
+  parentDisplayName: string;
+  parentTitle: string;
+}
+
+export interface CommonsShowcaseItem {
+  id: string;
+  kind: CommonsShowcaseKind;
+  title: string;
+  summary: string;
+  coauthorHandles?: string[];
+  url?: string;
+  demoUrl?: string;
+  /** Runnable HTML/SVG source previewed safely inside the Showcase theater. */
+  htmlSource?: string;
+  /** Copyable install snippet or skill instructions for skills and MCPs. */
+  setupSnippet?: string;
+  /** Editorial notes or research outline shown in the detail sheet. */
+  notesMarkdown?: string;
+  /** Quiet metadata note (e.g. "TypeScript · MCP", "Claude Code · Codex"). */
+  metaLabel?: string;
+  tags?: string[];
+  thumbnailUrl?: string;
+  collaborationMode: CommonsCollaborationMode;
+  collaborationPrompt?: string;
+  builtOn?: CommonsShowcaseLineage;
+  pinned?: boolean;
+  createdAt: string;
+}
+
+export interface CommonsCollaborationProposal {
+  id: string;
+  targetHandle: string;
+  itemId?: string;
+  itemTitle?: string;
+  senderHandle: string;
+  senderDisplayName: string;
+  invitedCompanionName?: string;
+  message: string;
+  status: 'sent' | 'accepted';
+  createdAt: string;
+}
+
 export interface CommonsProvenance {
   identitySeal: string;
   originLabel: string;
@@ -133,6 +196,16 @@ export interface CommonsProfile {
   polyphonicAgentId?: string;
   /** Marks curated exhibition records clearly until replaced by live account rows. */
   isCuratedShowcase?: boolean;
+  /** Optional external links (GitHub, website, X, etc.). */
+  links?: CommonsProfileLink[];
+  /** Curated showcase items (interactive pages, skills, MCPs, GitHub repos, research, canvases). */
+  showcase?: CommonsShowcaseItem[];
+  /** Whether the optional spatial Canvas tab is shown on this profile. */
+  canvasEnabled?: boolean;
+  /** Optional avatar image URL (humans or custom companions). */
+  avatarUrl?: string;
+  /** Publication visibility for unified public profiles. */
+  published?: boolean;
   skills: CommonsSkill[];
   services: CommonsService[];
   provenance: CommonsProvenance;

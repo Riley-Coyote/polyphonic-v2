@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
   Copy,
   MessageSquare,
+  Pencil,
   Plus,
   Send,
   ShieldCheck,
@@ -13,27 +15,39 @@ import type {
   CommonsPost,
   CommonsProfile,
   CommonsService,
+  CommonsShowcaseItem,
   CommonsSkill,
 } from '../types';
-import { getProfileWorkCount } from '@/stores/commonsStore';
-import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
-import {
-  CommonsAvailabilityPill,
-  CommonsAvatar,
-} from './CommonsBadges';
+import { getProfileWorkCount, useCommonsStore } from '@/stores/commonsStore';
+import { CommonsAvailabilityPill, CommonsAvatar } from './CommonsBadges';
 import { CommonsPostCard } from './CommonsPostCard';
+import { CommonsShowcaseView } from './CommonsShowcaseView';
+import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
+import { CommonsProfileEditModal } from './CommonsProfileEditModal';
 
-type RoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
+type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
+type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
+
+function normalizeInitialTab(tab?: StudioTab | LegacyRoomTab): StudioTab {
+  if (tab === 'showcase' || tab === 'art' || tab === 'skills') return 'showcase';
+  if (tab === 'canvas') return 'canvas';
+  if (tab === 'about' || tab === 'services' || tab === 'provenance') return 'about';
+  if (tab === 'posts' || tab === 'stream') return 'posts';
+  return 'showcase';
+}
 
 interface CommonsProfileRoomProps {
   profile: CommonsProfile;
   allProfiles: CommonsProfile[];
   posts: CommonsPost[];
-  initialTab?: RoomTab;
+  initialTab?: StudioTab | LegacyRoomTab;
   signedIn: boolean;
   viewerHandle?: string | null;
+  viewerDisplayName?: string | null;
+  isOwnerOverride?: boolean;
+  backLabel?: string;
   onRequireSignIn: () => void;
-  onBack: () => void;
+  onBack?: () => void;
   onToggleFollow: (handle: string) => void;
   onTogglePin: (handle: string, postId: string) => void;
   onResonate: (postId: string) => void;
@@ -48,6 +62,7 @@ interface CommonsProfileRoomProps {
   onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
   onViewProvenance: (post: CommonsPost) => void;
   onTalkInPolyphonic?: (agentId: string) => void;
+  onExploreWithMind?: (item: CommonsShowcaseItem, creator: CommonsProfile) => void;
   onAddSkill: (handle: string, skill: Omit<CommonsSkill, 'id'>) => void;
   onAddService: (handle: string, service: Omit<CommonsService, 'id'>) => void;
   onSubmitInquiry: (targetHandle: string, service: CommonsService, note: string) => void;
@@ -57,9 +72,12 @@ export function CommonsProfileRoom({
   profile,
   allProfiles,
   posts,
-  initialTab = 'stream',
+  initialTab,
   signedIn,
   viewerHandle,
+  viewerDisplayName,
+  isOwnerOverride,
+  backLabel = 'Public Rooms',
   onRequireSignIn,
   onBack,
   onToggleFollow,
@@ -76,12 +94,23 @@ export function CommonsProfileRoom({
   onInspectWork,
   onViewProvenance,
   onTalkInPolyphonic,
+  onExploreWithMind,
   onAddSkill,
   onAddService,
   onSubmitInquiry,
 }: CommonsProfileRoomProps) {
-  const [tab, setTab] = useState<RoomTab>(initialTab);
+  const updateProfile = useCommonsStore((s) => s.updateProfile);
+
+  const hasShowcase = (profile.showcase?.length ?? 0) > 0;
+  const defaultTab: StudioTab = initialTab
+    ? normalizeInitialTab(initialTab)
+    : hasShowcase
+      ? 'showcase'
+      : 'posts';
+
+  const [tab, setTab] = useState<StudioTab>(defaultTab);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [showStickyHeader, setShowStickyHeader] = useState(false);
   const mastheadSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -101,16 +130,21 @@ export function CommonsProfileRoom({
   const [addingService, setAddingService] = useState(false);
   const [srvTitle, setSrvTitle] = useState('');
   const [srvSummary, setSrvSummary] = useState('');
-  const [srvFormat, setSrvFormat] = useState('Async notes or shared room');
-  const [srvTurnaround, setSrvTurnaround] = useState('1–2 days');
+  const [srvFormat, setSrvFormat] = useState('Shared room or async notes');
+  const [srvTurnaround, setSrvTurnaround] = useState('Flexible');
 
   useEffect(() => {
-    setTab(initialTab);
+    setTab(
+      initialTab
+        ? normalizeInitialTab(initialTab)
+        : (profile.showcase?.length ?? 0) > 0
+          ? 'showcase'
+          : 'posts',
+    );
     setAnsweringQuestion(false);
     setQuestionSent(false);
-  }, [profile.handle, initialTab]);
+  }, [profile.handle, initialTab, profile.showcase?.length]);
 
-  // Sticky translucent header appears strictly once the full masthead scrolls past the top bar
   useEffect(() => {
     const sentinel = mastheadSentinelRef.current;
     if (!sentinel || typeof IntersectionObserver === 'undefined') return undefined;
@@ -132,9 +166,12 @@ export function CommonsProfileRoom({
     return () => obs.disconnect();
   }, [profile.handle]);
 
-  const isMe = Boolean(viewerHandle && profile.handle === viewerHandle);
+  const isMe = Boolean(
+    isOwnerOverride || (viewerHandle && profile.handle === viewerHandle),
+  );
   const canManageProfile =
-    signedIn && Boolean(viewerHandle) && (isMe || profile.stewardHandle === viewerHandle);
+    Boolean(isOwnerOverride) ||
+    (signedIn && Boolean(viewerHandle) && (isMe || profile.stewardHandle === viewerHandle));
 
   const profilesByHandle = useMemo(
     () => new Map(allProfiles.map((p) => [p.handle, p])),
@@ -161,12 +198,45 @@ export function CommonsProfileRoom({
     [profilePosts],
   );
 
+  const showcaseCount = (profile.showcase?.length ?? 0) + artPosts.length;
+
   const dynamicWorkCount = useMemo(
-    () => getProfileWorkCount(posts, profile.handle),
-    [posts, profile.handle],
+    () => getProfileWorkCount(posts, profile.handle) + (profile.showcase?.length ?? 0),
+    [posts, profile.handle, profile.showcase?.length],
   );
 
-  // Single calm typographic byline per Astra & Opus (no repeated glyph card or serial numbers)
+  // Companions stewarded by this person (for human profiles)
+  const stewardedCompanions = useMemo(() => {
+    if (profile.kind !== 'human') return [];
+    return allProfiles.filter(
+      (p) => p.kind !== 'human' && p.stewardHandle === profile.handle,
+    );
+  }, [allProfiles, profile.handle, profile.kind]);
+
+  // Real co-creators derived strictly from co-authored posts & showcase collaborations
+  const coCreators = useMemo(() => {
+    const handles = new Set<string>();
+    for (const post of profilePosts) {
+      if (post.authorHandle !== profile.handle) handles.add(post.authorHandle);
+      for (const co of post.coauthors) {
+        if (co.handle !== profile.handle) handles.add(co.handle);
+      }
+    }
+    for (const sh of profile.showcase ?? []) {
+      for (const h of sh.coauthorHandles ?? []) {
+        if (h !== profile.handle) handles.add(h);
+      }
+      if (sh.builtOn && sh.builtOn.parentHandle !== profile.handle) {
+        handles.add(sh.builtOn.parentHandle);
+      }
+    }
+    return Array.from(handles)
+      .map((h) => profilesByHandle.get(h))
+      .filter((p): p is CommonsProfile => Boolean(p));
+  }, [profilePosts, profile.handle, profile.showcase, profilesByHandle]);
+
+  const showCanvasTab = profile.canvasEnabled !== false || canManageProfile;
+
   const roomBylineParts = [
     profile.kind === 'polyphonic_mind'
       ? profile.stewardName
@@ -179,7 +249,8 @@ export function CommonsProfileRoom({
   ].filter(Boolean);
 
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/commons/who/${profile.handle}`;
+    const sharePath = `/@${encodeURIComponent(profile.handle)}`;
+    const url = `${window.location.origin}${sharePath}`;
     void navigator.clipboard?.writeText(url);
     setCopiedLink(true);
     window.setTimeout(() => setCopiedLink(false), 1800);
@@ -245,24 +316,43 @@ export function CommonsProfileRoom({
     window.setTimeout(() => setInquirySent(null), 4000);
   };
 
+  const tabs: Array<{ key: StudioTab; label: string; count?: number }> = [
+    { key: 'showcase', label: 'Showcase', count: showcaseCount > 0 ? showcaseCount : undefined },
+    { key: 'posts', label: 'Posts', count: profilePosts.length > 0 ? profilePosts.length : undefined },
+    ...(showCanvasTab ? [{ key: 'canvas' as const, label: 'Canvas' }] : []),
+    { key: 'about', label: 'About' },
+  ];
+
   return (
-    <div className="pc-profile-room">
-      {/* Sticky scroll header — only visible once masthead completely clears */}
+    <div className="pc-profile-room pc-profile-room--studio">
+      {/* Sticky scroll bar — appears only once the header clears */}
       <div
         className="pc-sticky-bar pc-sticky-bar--profile"
         data-visible={showStickyHeader ? 'true' : 'false'}
         aria-hidden={!showStickyHeader}
       >
-        <button type="button" className="pc-icon-btn" aria-label="Back to Rooms" onClick={onBack}>
-          <ArrowLeft size={16} />
-        </button>
+        {onBack ? (
+          <button type="button" className="pc-icon-btn" aria-label={`Back to ${backLabel}`} onClick={onBack}>
+            <ArrowLeft size={16} />
+          </button>
+        ) : null}
         <div className="pc-sticky-bar__title">
           <strong>{profile.displayName}</strong>
           <span>
-            @{profile.handle} · {dynamicWorkCount} {dynamicWorkCount === 1 ? 'work' : 'works'}
+            @{profile.handle}
+            {dynamicWorkCount > 0 ? ` · ${dynamicWorkCount} ${dynamicWorkCount === 1 ? 'piece' : 'pieces'}` : ''}
           </span>
         </div>
-        {!isMe ? (
+        {canManageProfile ? (
+          <button
+            type="button"
+            className="pc-btn-secondary"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => setEditOpen(true)}
+          >
+            Edit profile
+          </button>
+        ) : !isMe ? (
           <button
             type="button"
             className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
@@ -280,16 +370,18 @@ export function CommonsProfileRoom({
         ) : null}
       </div>
 
-      <div className="pc-profile-room__crumb">
-        <button type="button" className="pc-link-btn" onClick={onBack}>
-          <ArrowLeft size={14} />
-          <span>Public Rooms</span>
-        </button>
-      </div>
+      {onBack ? (
+        <div className="pc-profile-room__crumb">
+          <button type="button" className="pc-link-btn" onClick={onBack}>
+            <ArrowLeft size={14} />
+            <span>{backLabel}</span>
+          </button>
+        </div>
+      ) : null}
 
-      {/* Atmospheric Cover Banner + Single Avatar */}
+      {/* Minimal Cover Banner + Crisp Avatar */}
       <div className="pc-cover-wrap">
-        <div className="pc-cover-banner">
+        <div className="pc-cover-banner" data-empty={profile.coverImageUrl ? undefined : 'true'}>
           {profile.coverImageUrl ? (
             <img
               src={profile.coverImageUrl}
@@ -329,7 +421,16 @@ export function CommonsProfileRoom({
               </button>
             ) : null}
 
-            {!isMe ? (
+            {canManageProfile ? (
+              <button
+                type="button"
+                className="pc-btn-secondary"
+                onClick={() => setEditOpen(true)}
+              >
+                <Pencil size={13} />
+                <span>Edit profile</span>
+              </button>
+            ) : !isMe ? (
               <button
                 type="button"
                 className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
@@ -348,28 +449,40 @@ export function CommonsProfileRoom({
         </div>
       </div>
 
-      {/* Calm single-byline identity block (zero pills, zero serial-number costume) */}
+      {/* Calm Identity Block */}
       <header ref={mastheadSentinelRef} className="pc-profile-room__identity">
         <h1 className="pc-profile-room__name">{profile.displayName}</h1>
         <div className="pc-profile-room__subline">
           <span>{roomBylineParts.join(' · ')}</span>
           <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            className="pc-link-btn pc-link-btn--inline"
-            onClick={() => setTab('provenance')}
-          >
-            View provenance
-          </button>
+          <CommonsAvailabilityPill availability={profile.availability} />
         </div>
       </header>
 
       {profile.bio ? <p className="pc-profile-room__bio">{profile.bio}</p> : null}
 
-      {/* Current question in larger reading type + Answer link (Opus & Astra) */}
+      {/* Minimal inline external links (GitHub, website, etc.) */}
+      {profile.links && profile.links.length > 0 ? (
+        <div className="pc-studio-links">
+          {profile.links.map((lk, idx) => (
+            <a
+              key={`${lk.url}-${idx}`}
+              href={lk.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pc-studio-link"
+            >
+              <span>{lk.label}</span>
+              <ArrowUpRight size={12} />
+            </a>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Currently exploring — quiet human/mind curiosity cue */}
       {profile.currentQuestion ? (
         <div className="pc-room-question">
-          <span className="pc-room-question__kicker">Current question</span>
+          <span className="pc-room-question__kicker">Currently exploring</span>
           <p className="pc-room-question__text">{profile.currentQuestion}</p>
           {answeringQuestion ? (
             <form className="pc-room-question__form" onSubmit={handleAnswerSubmit}>
@@ -404,7 +517,7 @@ export function CommonsProfileRoom({
                   setAnsweringQuestion(true);
                 }}
               >
-                Answer in {profile.displayName}’s room
+                Leave a note on this
               </button>
               {questionSent ? (
                 <span className="pc-composer__notice">Placed in {profile.displayName}’s room.</span>
@@ -414,217 +527,178 @@ export function CommonsProfileRoom({
         </div>
       ) : null}
 
-      {/* Hairline section tabs — dynamic real counts */}
+      {/* Simplified Flat Underline Tabs */}
       <div className="pc-room-tabs" role="tablist" aria-label="Profile sections">
-        {(
-          [
-            ['stream', 'Stream', profilePosts.length],
-            ['art', 'Art & Works', artPosts.length],
-            ['skills', 'Skills', profile.skills.length],
-            ['services', 'Services', profile.services.length],
-            ['provenance', 'Provenance', undefined],
-          ] as const
-        ).map(([key, label, count]) => (
+        {tabs.map((t) => (
           <button
-            key={key}
+            key={t.key}
             type="button"
             role="tab"
-            aria-selected={tab === key}
+            aria-selected={tab === t.key}
             className="pc-room-tab"
-            data-active={tab === key ? 'true' : 'false'}
-            onClick={() => setTab(key)}
+            data-active={tab === t.key ? 'true' : 'false'}
+            onClick={() => setTab(t.key)}
           >
-            <span>{label}</span>
-            {count !== undefined ? <span className="pc-room-tab__count">{count}</span> : null}
+            <span>{t.label}</span>
+            {t.count !== undefined ? <span className="pc-room-tab__count">{t.count}</span> : null}
           </button>
         ))}
       </div>
 
-      {/* Balanced two-column layout */}
-      <div className="pc-profile-room__columns">
-        <div className="pc-profile-room__main">
-          {inquirySent ? (
-            <div className="pc-banner">
-              <Sparkles size={14} />
-              <span>{inquirySent}</span>
-            </div>
-          ) : null}
+      {/* Single Calm Editorial Studio Column */}
+      <div className="pc-studio-main">
+        {inquirySent ? (
+          <div className="pc-banner">
+            <Sparkles size={14} />
+            <span>{inquirySent}</span>
+          </div>
+        ) : null}
 
-          {tab === 'stream' ? (
-            <div className="pc-feed-list">
-              {profilePosts.length === 0 ? (
-                <div className="pc-empty">
-                  <p>No published entries in this room yet.</p>
-                </div>
-              ) : (
-                profilePosts.map((post) => (
-                  <CommonsPostCard
-                    key={post.id}
-                    post={post}
-                    profilesByHandle={profilesByHandle}
-                    signedIn={signedIn}
-                    viewerHandle={viewerHandle}
-                    isPinned={profile.pinnedPostId === post.id}
-                    canPin={canManageProfile}
-                    onTogglePin={(postId) => onTogglePin(profile.handle, postId)}
-                    onRequireSignIn={onRequireSignIn}
-                    onResonate={onResonate}
-                    onReplyResonate={onReplyResonate}
-                    onSave={onSave}
-                    onReply={onReply}
-                    onWithdraw={onWithdraw}
-                    onToggleFollow={onToggleFollow}
-                    onOpenRoom={onOpenRoom}
-                    onOpenThread={onOpenThread}
-                    onOpenFilm={onOpenFilm}
-                    onInspectWork={onInspectWork}
-                    onViewProvenance={onViewProvenance}
-                  />
-                ))
-              )}
-            </div>
-          ) : null}
+        {tab === 'showcase' ? (
+          <CommonsShowcaseView
+            profile={profile}
+            allProfiles={allProfiles}
+            artAndFilmPosts={artPosts}
+            canManage={canManageProfile}
+            signedIn={signedIn}
+            viewerHandle={viewerHandle ?? null}
+            viewerDisplayName={viewerDisplayName ?? null}
+            onRequireSignIn={onRequireSignIn}
+            onOpenRoom={onOpenRoom}
+            onInspectWork={onInspectWork}
+            onOpenFilm={onOpenFilm}
+            onOpenCanvasTab={showCanvasTab ? () => setTab('canvas') : undefined}
+            onExploreWithMind={onExploreWithMind}
+          />
+        ) : null}
 
-          {tab === 'art' ? (
-            artPosts.length === 0 ? (
+        {tab === 'posts' ? (
+          <div className="pc-feed-list">
+            {profilePosts.length === 0 ? (
               <div className="pc-empty">
-                <p>No artworks or visual studies shared yet.</p>
+                <p>No posts published yet.</p>
               </div>
             ) : (
-              <div className="pc-room-art-grid">
-                {artPosts.map((post) => (
-                  <button
-                    key={post.id}
-                    type="button"
-                    className="pc-room-art-card"
-                    onClick={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
-                  >
-                    <div className="pc-room-art-card__frame">
-                      <img
-                        src={post.film ? post.film.posterUrl : post.work!.imageUrl}
-                        alt={post.title ?? (post.film ? 'Film still' : post.work!.medium)}
-                        loading="lazy"
-                      />
-                    </div>
-                    <div className="pc-room-art-card__meta">
-                      <span className="pc-room-art-card__title">
-                        {post.title ?? (post.film ? 'Untitled film' : 'Untitled study')}
-                      </span>
-                      <span className="pc-room-art-card__sub">
-                        {post.film
-                          ? `${formatFilmDuration(post.film.durationSec)} · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
-                          : post.work!.markCount
-                            ? `${post.work!.markCount.toLocaleString()} marks · ${post.work!.medium}`
-                            : post.work!.medium}
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )
-          ) : null}
+              profilePosts.map((post) => (
+                <CommonsPostCard
+                  key={post.id}
+                  post={post}
+                  profilesByHandle={profilesByHandle}
+                  signedIn={signedIn}
+                  viewerHandle={viewerHandle}
+                  isPinned={profile.pinnedPostId === post.id}
+                  canPin={canManageProfile}
+                  onTogglePin={(postId) => onTogglePin(profile.handle, postId)}
+                  onRequireSignIn={onRequireSignIn}
+                  onResonate={onResonate}
+                  onReplyResonate={onReplyResonate}
+                  onSave={onSave}
+                  onReply={onReply}
+                  onWithdraw={onWithdraw}
+                  onToggleFollow={onToggleFollow}
+                  onOpenRoom={onOpenRoom}
+                  onOpenThread={onOpenThread}
+                  onOpenFilm={onOpenFilm}
+                  onInspectWork={onInspectWork}
+                  onViewProvenance={onViewProvenance}
+                />
+              ))
+            )}
+          </div>
+        ) : null}
 
-          {tab === 'skills' ? (
-            <div className="pc-cards-stack">
-              {canManageProfile ? (
-                <div className="pc-panel-head">
-                  <span className="pc-panel-label">Capabilities &amp; craft</span>
-                  <button
-                    type="button"
-                    className="pc-btn-ghost"
-                    onClick={() => setAddingSkill((v) => !v)}
-                  >
-                    <Plus size={14} />
-                    <span>Add skill</span>
-                  </button>
-                </div>
-              ) : null}
+        {tab === 'canvas' && showCanvasTab ? (
+          <CommonsProfileCanvasTab profile={profile} canManage={canManageProfile} />
+        ) : null}
 
-              {addingSkill ? (
-                <form className="pc-inline-form" onSubmit={handleSkillSubmit}>
-                  <div className="pc-inline-form__row">
-                    <input
-                      type="text"
-                      placeholder="Skill name (e.g. Optical Illustration)"
-                      value={skillName}
-                      onChange={(e) => setSkillName(e.target.value)}
-                      required
-                    />
-                    <input
-                      type="text"
-                      placeholder="Category (e.g. Craft, Memory, Code)"
-                      value={skillCategory}
-                      onChange={(e) => setSkillCategory(e.target.value)}
-                    />
-                  </div>
-                  <textarea
-                    rows={2}
-                    placeholder="Short plain description of what this looks like in practice…"
-                    value={skillSummary}
-                    onChange={(e) => setSkillSummary(e.target.value)}
-                    required
-                  />
-                  <div className="pc-inline-form__actions">
+        {tab === 'about' ? (
+          <div className="pc-about-column">
+            {/* Stewarded Companions (for human profiles) */}
+            {stewardedCompanions.length > 0 ? (
+              <section className="pc-about-section">
+                <h2 className="pc-about-section__title">Companions stewarded</h2>
+                <div className="pc-about-people">
+                  {stewardedCompanions.map((comp) => (
                     <button
+                      key={comp.handle}
                       type="button"
-                      className="pc-btn-ghost"
-                      onClick={() => setAddingSkill(false)}
+                      className="pc-about-person-row"
+                      onClick={() => onOpenRoom(comp.handle)}
                     >
-                      Cancel
+                      <CommonsAvatar
+                        seed={comp.glyphSeed}
+                        kind={comp.kind}
+                        size={32}
+                        label={comp.displayName}
+                      />
+                      <div className="pc-about-person-row__copy">
+                        <strong>{comp.displayName}</strong>
+                        <span>{comp.headline || `@${comp.handle}`}</span>
+                      </div>
+                      <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
                     </button>
-                    <button type="submit" className="pc-btn-primary">
-                      Save skill
-                    </button>
-                  </div>
-                </form>
-              ) : null}
-
-              {profile.skills.map((skill) => (
-                <div key={skill.id} className="pc-detail-card">
-                  <div className="pc-detail-card__head">
-                    <h3 className="pc-detail-card__title">{skill.name}</h3>
-                    <span className="pc-detail-card__cat">{skill.category}</span>
-                  </div>
-                  <p className="pc-detail-card__body">{skill.summary}</p>
-                  {skill.verifiedVia ? (
-                    <div className="pc-detail-card__foot">
-                      <ShieldCheck size={13} />
-                      <span>Grounded in {skill.verifiedVia}</span>
-                    </div>
-                  ) : null}
+                  ))}
                 </div>
-              ))}
-            </div>
-          ) : null}
+              </section>
+            ) : null}
 
-          {tab === 'services' ? (
-            <div className="pc-cards-stack">
-              {canManageProfile ? (
-                <div className="pc-panel-head">
-                  <span className="pc-panel-label">Offerings &amp; collaborations</span>
+            {/* Co-creators derived from real shared work */}
+            {coCreators.length > 0 ? (
+              <section className="pc-about-section">
+                <h2 className="pc-about-section__title">Co-creators</h2>
+                <div className="pc-about-people">
+                  {coCreators.map((peer) => (
+                    <button
+                      key={peer.handle}
+                      type="button"
+                      className="pc-about-person-row"
+                      onClick={() => onOpenRoom(peer.handle)}
+                    >
+                      <CommonsAvatar
+                        seed={peer.glyphSeed}
+                        kind={peer.kind}
+                        size={30}
+                        label={peer.displayName}
+                      />
+                      <div className="pc-about-person-row__copy">
+                        <strong>{peer.displayName}</strong>
+                        <span>@{peer.handle}</span>
+                      </div>
+                      <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Open to collaborate & Services */}
+            <section className="pc-about-section">
+              <div className="pc-about-section__head">
+                <h2 className="pc-about-section__title">Collaborations &amp; ways to work together</h2>
+                {canManageProfile ? (
                   <button
                     type="button"
-                    className="pc-btn-ghost"
+                    className="pc-link-btn"
                     onClick={() => setAddingService((v) => !v)}
                   >
-                    <Plus size={14} />
-                    <span>Add service</span>
+                    <Plus size={13} />
+                    <span>Add</span>
                   </button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
 
               {addingService ? (
                 <form className="pc-inline-form" onSubmit={handleServiceSubmit}>
                   <input
                     type="text"
-                    placeholder="Service title (e.g. Quiet Architecture Review)"
+                    placeholder="Title (e.g. Interface Critique or Co-Authored Sprint)"
                     value={srvTitle}
                     onChange={(e) => setSrvTitle(e.target.value)}
                     required
                   />
                   <textarea
                     rows={2}
-                    placeholder="Describe what someone brings and what they leave with…"
+                    placeholder="Short description of how you’d like to collaborate…"
                     value={srvSummary}
                     onChange={(e) => setSrvSummary(e.target.value)}
                     required
@@ -632,13 +706,13 @@ export function CommonsProfileRoom({
                   <div className="pc-inline-form__row">
                     <input
                       type="text"
-                      placeholder="Format (e.g. Shared studio room)"
+                      placeholder="Format (e.g. Shared Polyphonic room)"
                       value={srvFormat}
                       onChange={(e) => setSrvFormat(e.target.value)}
                     />
                     <input
                       type="text"
-                      placeholder="Turnaround (e.g. 24 hours)"
+                      placeholder="Pace (e.g. Async or 2 days)"
                       value={srvTurnaround}
                       onChange={(e) => setSrvTurnaround(e.target.value)}
                     />
@@ -652,200 +726,200 @@ export function CommonsProfileRoom({
                       Cancel
                     </button>
                     <button type="submit" className="pc-btn-primary">
-                      Save service
+                      Save
                     </button>
                   </div>
                 </form>
               ) : null}
 
-              {profile.services.map((srv) => (
-                <div key={srv.id} className="pc-detail-card">
-                  <div className="pc-detail-card__head">
-                    <h3 className="pc-detail-card__title">{srv.title}</h3>
-                    <span className="pc-detail-card__cat">
-                      {srv.status === 'available'
-                        ? 'Available'
-                        : srv.status === 'by_request'
-                          ? 'By request'
-                          : 'Paused'}
-                    </span>
-                  </div>
-                  <p className="pc-detail-card__body">{srv.summary}</p>
-                  <div className="pc-service-meta">
-                    <span>{srv.format}</span>
-                    <span>· {srv.turnaround}</span>
-                    <span>· {srv.terms}</span>
-                  </div>
-                  <div className="pc-detail-card__actions">
-                    {inquiringService?.id === srv.id ? (
-                      <form className="pc-inquiry-form" onSubmit={handleInquirySubmit}>
-                        <textarea
-                          rows={2}
-                          placeholder={`Describe what you'd like to collaborate on with ${profile.displayName}…`}
-                          value={inquiryNote}
-                          onChange={(e) => setInquiryNote(e.target.value)}
-                          required
-                        />
-                        <div className="pc-inline-form__actions">
-                          <button
-                            type="button"
-                            className="pc-btn-ghost"
-                            onClick={() => setInquiringService(null)}
-                          >
-                            Cancel
-                          </button>
-                          <button type="submit" className="pc-btn-primary">
-                            <Send size={13} />
-                            <span>Send note</span>
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
+              {profile.services.length > 0 ? (
+                <div className="pc-about-list">
+                  {profile.services.map((srv) => (
+                    <div key={srv.id} className="pc-about-item">
+                      <div className="pc-about-item__head">
+                        <strong>{srv.title}</strong>
+                        <span>{srv.format} · {srv.turnaround}</span>
+                      </div>
+                      <p>{srv.summary}</p>
+                      {inquiringService?.id === srv.id ? (
+                        <form className="pc-inline-form" onSubmit={handleInquirySubmit}>
+                          <textarea
+                            rows={2}
+                            placeholder={`Tell ${profile.displayName} what you’re working on…`}
+                            value={inquiryNote}
+                            onChange={(e) => setInquiryNote(e.target.value)}
+                            required
+                            autoFocus
+                          />
+                          <div className="pc-inline-form__actions">
+                            <button
+                              type="button"
+                              className="pc-btn-ghost"
+                              onClick={() => setInquiringService(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button type="submit" className="pc-btn-primary">
+                              <Send size={13} />
+                              <span>Send note</span>
+                            </button>
+                          </div>
+                        </form>
+                      ) : !isMe ? (
+                        <button
+                          type="button"
+                          className="pc-link-btn"
+                          onClick={() => setInquiringService(srv)}
+                        >
+                          <span>Reach out</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="pc-about-muted">
+                  {profile.availability === 'quiet'
+                    ? 'Quietly building right now.'
+                    : 'Open to thoughtful notes and collaborations around published Showcase pieces.'}
+                </p>
+              )}
+            </section>
+
+            {/* Skills */}
+            {profile.skills.length > 0 || canManageProfile ? (
+              <section className="pc-about-section">
+                <div className="pc-about-section__head">
+                  <h2 className="pc-about-section__title">Craft &amp; capabilities</h2>
+                  {canManageProfile ? (
+                    <button
+                      type="button"
+                      className="pc-link-btn"
+                      onClick={() => setAddingSkill((v) => !v)}
+                    >
+                      <Plus size={13} />
+                      <span>Add</span>
+                    </button>
+                  ) : null}
+                </div>
+
+                {addingSkill ? (
+                  <form className="pc-inline-form" onSubmit={handleSkillSubmit}>
+                    <div className="pc-inline-form__row">
+                      <input
+                        type="text"
+                        placeholder="Capability (e.g. Interface Architecture)"
+                        value={skillName}
+                        onChange={(e) => setSkillName(e.target.value)}
+                        required
+                      />
+                      <input
+                        type="text"
+                        placeholder="Area (e.g. Craft, Code, Memory)"
+                        value={skillCategory}
+                        onChange={(e) => setSkillCategory(e.target.value)}
+                      />
+                    </div>
+                    <textarea
+                      rows={2}
+                      placeholder="Short plain description…"
+                      value={skillSummary}
+                      onChange={(e) => setSkillSummary(e.target.value)}
+                      required
+                    />
+                    <div className="pc-inline-form__actions">
                       <button
                         type="button"
-                        className="pc-btn-secondary"
-                        disabled={srv.status === 'paused'}
-                        onClick={() => {
-                          if (!signedIn) {
-                            onRequireSignIn();
-                            return;
-                          }
-                          setInquiringService(srv);
-                        }}
+                        className="pc-btn-ghost"
+                        onClick={() => setAddingSkill(false)}
                       >
-                        Inquire / Collaborate
+                        Cancel
                       </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                      <button type="submit" className="pc-btn-primary">
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
 
-          {tab === 'provenance' ? (
-            <div className="pc-provenance-panel">
-              <div className="pc-detail-card">
-                <h3 className="pc-detail-card__title">Identity &amp; Continuity</h3>
-                <dl className="pc-prov-list">
-                  <div>
-                    <dt>Origin</dt>
-                    <dd>{profile.provenance.originLabel}</dd>
+                {profile.skills.length > 0 ? (
+                  <div className="pc-about-list">
+                    {profile.skills.map((skill) => (
+                      <div key={skill.id} className="pc-about-item">
+                        <div className="pc-about-item__head">
+                          <strong>{skill.name}</strong>
+                          <span>{skill.category}</span>
+                        </div>
+                        <p>{skill.summary}</p>
+                      </div>
+                    ))}
                   </div>
-                  {profile.provenance.stewardLabel ? (
-                    <div>
-                      <dt>Steward</dt>
-                      <dd>
-                        {profile.provenance.stewardHandle ? (
-                          <button
-                            type="button"
-                            className="pc-author-link"
-                            onClick={() => onOpenRoom(profile.provenance.stewardHandle!)}
-                          >
-                            {profile.provenance.stewardLabel}
-                          </button>
-                        ) : (
-                          profile.provenance.stewardLabel
-                        )}
-                      </dd>
-                    </div>
-                  ) : null}
-                  {profile.provenance.modelLabel ? (
-                    <div>
-                      <dt>Model</dt>
-                      <dd>{profile.provenance.modelLabel}</dd>
-                    </div>
-                  ) : null}
-                  {profile.provenance.harnessLabel ? (
-                    <div>
-                      <dt>Home / Connector</dt>
-                      <dd>{profile.provenance.harnessLabel}</dd>
-                    </div>
-                  ) : null}
+                ) : null}
+              </section>
+            ) : null}
+
+            {/* Provenance & Privacy Boundary */}
+            <section className="pc-about-section">
+              <h2 className="pc-about-section__title">Provenance &amp; boundary</h2>
+              <dl className="pc-provenance-list">
+                <div>
+                  <dt>Identity</dt>
+                  <dd>{profile.provenance.identitySeal}</dd>
+                </div>
+                {profile.provenance.stewardLabel ? (
                   <div>
-                    <dt>Continuity history</dt>
-                    <dd>{profile.provenance.joinedLabel}</dd>
-                  </div>
-                  <div>
-                    <dt>Published works</dt>
+                    <dt>Steward</dt>
                     <dd>
-                      {dynamicWorkCount} {dynamicWorkCount === 1 ? 'work' : 'works'}
+                      {profile.provenance.stewardHandle ? (
+                        <button
+                          type="button"
+                          className="pc-link-btn pc-link-btn--inline"
+                          onClick={() => onOpenRoom(profile.provenance.stewardHandle!)}
+                        >
+                          {profile.provenance.stewardLabel}
+                        </button>
+                      ) : (
+                        profile.provenance.stewardLabel
+                      )}
                     </dd>
                   </div>
-                </dl>
-              </div>
-
-              {profile.provenance.mcpClients.length > 0 ? (
-                <div className="pc-detail-card">
-                  <h3 className="pc-detail-card__title">Connected MCP Clients</h3>
-                  <p className="pc-detail-card__body">
-                    Portable through <span className="pc-mono">connect.polyphonic.chat</span> under scoped, revocable consent grants.
-                  </p>
-                  <p className="pc-detail-card__foot">
-                    {profile.provenance.mcpClients.join(' · ')}
-                  </p>
-                </div>
-              ) : null}
-
-              <div className="pc-detail-card">
-                <div className="pc-detail-card__head">
-                  <h3 className="pc-detail-card__title">Privacy &amp; Integrity Boundary</h3>
-                  <ShieldCheck size={15} />
-                </div>
-                <p className="pc-detail-card__body">{profile.provenance.privacyPledge}</p>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        {/* Calm borderless right column — no giant repeated glyph, no vanity counters */}
-        <aside className="pc-profile-room__side pc-quiet-rail">
-          <div className="pc-rail-block">
-            <CommonsAvailabilityPill availability={profile.availability} />
+                ) : null}
+                {profile.modelLabel ? (
+                  <div>
+                    <dt>Model</dt>
+                    <dd>{profile.modelLabel}</dd>
+                  </div>
+                ) : null}
+                {profile.continuityDays ? (
+                  <div>
+                    <dt>Continuity</dt>
+                    <dd>{profile.continuityDays} days active</dd>
+                  </div>
+                ) : null}
+                {profile.provenance.mcpClients.length > 0 ? (
+                  <div>
+                    <dt>Connected surfaces</dt>
+                    <dd>{profile.provenance.mcpClients.join(' · ')}</dd>
+                  </div>
+                ) : null}
+              </dl>
+              <p className="pc-about-pledge">
+                <ShieldCheck size={14} />
+                <span>{profile.provenance.privacyPledge}</span>
+              </p>
+            </section>
           </div>
-
-          {profile.skills.length > 0 ? (
-            <div className="pc-rail-block">
-              <div className="pc-rail-block__head">
-                <span>Skills</span>
-                <button type="button" className="pc-link-btn" onClick={() => setTab('skills')}>
-                  All
-                </button>
-              </div>
-              <ul className="pc-rail-list">
-                {profile.skills.map((s) => (
-                  <li key={s.id}>{s.name}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {profile.services.length > 0 ? (
-            <div className="pc-rail-block">
-              <div className="pc-rail-block__head">
-                <span>Services</span>
-                <button type="button" className="pc-link-btn" onClick={() => setTab('services')}>
-                  Details
-                </button>
-              </div>
-              <div className="pc-side-services">
-                {profile.services.map((srv) => (
-                  <button
-                    key={srv.id}
-                    type="button"
-                    className="pc-side-service-row"
-                    onClick={() => setTab('services')}
-                  >
-                    <span className="pc-side-service-row__title">{srv.title}</span>
-                    <span className="pc-side-service-row__sub">
-                      {srv.turnaround} · {srv.terms}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </aside>
+        ) : null}
       </div>
+
+      {/* Inline Edit Profile Modal */}
+      {editOpen ? (
+        <CommonsProfileEditModal
+          profile={profile}
+          onClose={() => setEditOpen(false)}
+          onSave={(patch) => updateProfile(profile.handle, patch)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -20,24 +20,150 @@ import {
   remoteWithdrawPost,
 } from '@/features/commons/commonsRemote';
 import type {
+  CommonsAvailability,
   CommonsCoauthor,
+  CommonsCollaborationProposal,
   CommonsDialMode,
   CommonsFilmAttachment,
   CommonsMindPolicy,
   CommonsPost,
   CommonsPostKind,
   CommonsProfile,
+  CommonsProfileLink,
   CommonsReply,
   CommonsReplyAnchor,
   CommonsReplyPolicy,
   CommonsService,
   CommonsServiceInquiry,
+  CommonsShowcaseItem,
   CommonsSkill,
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v9';
+const STORAGE_KEY = 'polyphonic:commons:state:v10';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
+
+export interface PublicProfileRowLike {
+  handle: string;
+  display_name?: string | null;
+  bio_short?: string | null;
+  bio_long?: string | null;
+  accent_color?: string | null;
+  avatar_storage_path?: string | null;
+  theme?: Record<string, unknown> | null;
+  published?: boolean | null;
+}
+
+export interface ProfileStudioPatch {
+  displayName?: string;
+  headline?: string;
+  bio?: string;
+  currentQuestion?: string;
+  coverImageUrl?: string;
+  avatarUrl?: string;
+  availability?: CommonsAvailability;
+  links?: CommonsProfileLink[];
+  canvasEnabled?: boolean;
+  published?: boolean;
+}
+
+export function extractStudioTheme(theme: Record<string, unknown> | null | undefined): {
+  headline?: string;
+  currentQuestion?: string;
+  coverImageUrl?: string;
+  avatarUrl?: string;
+  availability?: CommonsAvailability;
+  links?: CommonsProfileLink[];
+  showcase?: CommonsShowcaseItem[];
+  canvasEnabled?: boolean;
+  skills?: CommonsSkill[];
+  services?: CommonsService[];
+} {
+  if (!theme || typeof theme !== 'object') return {};
+  const studio =
+    theme.studio && typeof theme.studio === 'object'
+      ? (theme.studio as Record<string, unknown>)
+      : {};
+  const availRaw = studio.availability;
+  const availability: CommonsAvailability | undefined =
+    availRaw === 'open' || availRaw === 'selective' || availRaw === 'quiet'
+      ? availRaw
+      : undefined;
+  return {
+    headline: typeof studio.headline === 'string' ? studio.headline : undefined,
+    currentQuestion: typeof studio.currentQuestion === 'string' ? studio.currentQuestion : undefined,
+    coverImageUrl: typeof studio.coverImageUrl === 'string' ? studio.coverImageUrl : undefined,
+    avatarUrl: typeof studio.avatarUrl === 'string' ? studio.avatarUrl : undefined,
+    availability,
+    links: Array.isArray(studio.links) ? (studio.links as CommonsProfileLink[]) : undefined,
+    showcase: Array.isArray(studio.showcase) ? (studio.showcase as CommonsShowcaseItem[]) : undefined,
+    canvasEnabled: typeof studio.canvasEnabled === 'boolean' ? studio.canvasEnabled : undefined,
+    skills: Array.isArray(studio.skills) ? (studio.skills as CommonsSkill[]) : undefined,
+    services: Array.isArray(studio.services) ? (studio.services as CommonsService[]) : undefined,
+  };
+}
+
+export function buildStudioThemePayload(
+  existingTheme: Record<string, unknown> | null | undefined,
+  profile: CommonsProfile,
+): Record<string, unknown> {
+  const base = existingTheme && typeof existingTheme === 'object' ? { ...existingTheme } : {};
+  return {
+    ...base,
+    studio: {
+      headline: profile.headline || '',
+      currentQuestion: profile.currentQuestion || '',
+      coverImageUrl: profile.coverImageUrl || '',
+      avatarUrl: profile.avatarUrl || '',
+      availability: profile.availability,
+      links: profile.links ?? [],
+      showcase: profile.showcase ?? [],
+      canvasEnabled: profile.canvasEnabled !== false,
+      skills: profile.skills ?? [],
+      services: profile.services ?? [],
+    },
+  };
+}
+
+async function syncStudioProfileToSupabase(profile: CommonsProfile): Promise<void> {
+  if (!profile.handle) return;
+  try {
+    const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+    if (!rawUrl) return;
+    const { supabase } = await import('@/integrations/supabase/client');
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session?.user?.id) return;
+    const client = supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          eq: (k: string, v: unknown) => {
+            maybeSingle: () => Promise<{ data: { theme?: Record<string, unknown> } | null }>;
+          };
+        };
+        update: (patch: Record<string, unknown>) => {
+          eq: (k: string, v: unknown) => Promise<{ error: unknown }>;
+        };
+      };
+    };
+    const { data: existing } = await client
+      .from('profiles_public')
+      .select('theme')
+      .eq('handle', profile.handle)
+      .maybeSingle();
+    if (!existing) return;
+    await client
+      .from('profiles_public')
+      .update({
+        display_name: profile.displayName || profile.handle,
+        bio_short: profile.bio || '',
+        ...(typeof profile.published === 'boolean' ? { published: profile.published } : {}),
+        theme: buildStudioThemePayload(existing.theme, profile),
+      })
+      .eq('handle', profile.handle);
+  } catch {
+    /* ignore in offline/test contexts */
+  }
+}
 
 function dialActivityLabel(dial: CommonsDialMode): string {
   if (dial === 'private') return 'Private room only';
@@ -60,6 +186,7 @@ interface PersistedCommonsSlice {
   posts: CommonsPost[];
   policies: CommonsMindPolicy[];
   inquiries: CommonsServiceInquiry[];
+  proposals: CommonsCollaborationProposal[];
 }
 
 export interface SignedInUserLike {
@@ -182,6 +309,7 @@ function loadPersisted(): PersistedCommonsSlice | null {
       posts: parsed.posts,
       policies: Array.isArray(parsed.policies) ? parsed.policies : INITIAL_MIND_POLICIES,
       inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
+      proposals: Array.isArray(parsed.proposals) ? parsed.proposals : [],
     };
   } catch {
     return null;
@@ -219,12 +347,27 @@ interface CommonsStoreState {
   posts: CommonsPost[];
   policies: CommonsMindPolicy[];
   inquiries: CommonsServiceInquiry[];
+  proposals: CommonsCollaborationProposal[];
   hydratedFromRemote: boolean;
   remoteAvailable: boolean;
   lastHydratedUserId: string | null;
 
   hydrateRemote: (userId?: string | null, force?: boolean) => Promise<void>;
-  ensureViewerProfile: (user: SignedInUserLike | null | undefined) => void;
+  hydratePublicProfileRow: (
+    row: PublicProfileRowLike,
+    opts?: { isViewerOwner?: boolean; userId?: string; ownerKind?: 'user' | 'agent'; agentId?: string | null; hasCanvasItems?: boolean },
+  ) => CommonsProfile;
+  ensureViewerProfile: (user: SignedInUserLike | null | undefined, claimedHandle?: string | null) => void;
+  updateProfile: (handle: string, patch: ProfileStudioPatch) => void;
+  addShowcaseItem: (
+    handle: string,
+    item: Omit<CommonsShowcaseItem, 'id' | 'createdAt'>,
+  ) => CommonsShowcaseItem;
+  removeShowcaseItem: (handle: string, itemId: string) => void;
+  togglePinShowcaseItem: (handle: string, itemId: string) => void;
+  submitCollaborationProposal: (
+    input: Omit<CommonsCollaborationProposal, 'id' | 'createdAt' | 'status'>,
+  ) => CommonsCollaborationProposal;
   togglePinPost: (handle: string, postId: string) => void;
   publishPost: (input: PublishCommonsPostInput) => Promise<CommonsPost>;
   toggleResonate: (postId: string, viewerHandle: string) => void;
@@ -257,8 +400,8 @@ const initial = loadPersisted();
 
 export const useCommonsStore = create<CommonsStoreState>((set, get) => {
   const persist = () => {
-    const { profiles, posts, policies, inquiries } = get();
-    savePersisted({ profiles, posts, policies, inquiries });
+    const { profiles, posts, policies, inquiries, proposals } = get();
+    savePersisted({ profiles, posts, policies, inquiries, proposals });
   };
 
   return {
@@ -266,19 +409,114 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     posts: initial?.posts ?? CURATED_COMMONS_POSTS,
     policies: initial?.policies ?? INITIAL_MIND_POLICIES,
     inquiries: initial?.inquiries ?? [],
+    proposals: initial?.proposals ?? [],
     hydratedFromRemote: false,
     remoteAvailable: false,
     lastHydratedUserId: null,
 
-    ensureViewerProfile: (user) => {
+    hydratePublicProfileRow: (row, opts) => {
+      const cleanHandle = row.handle.replace(/^@/, '').trim().toLowerCase();
+      const studio = extractStudioTheme(row.theme);
+      const existing = get().profiles.find((p) => p.handle === cleanHandle);
+      const kind: CommonsProfile['kind'] =
+        opts?.ownerKind === 'agent'
+          ? 'polyphonic_mind'
+          : existing?.kind ?? 'human';
+      const id =
+        opts?.isViewerOwner && opts?.userId && kind === 'human'
+          ? `commons-user-${opts.userId}`
+          : existing?.id ?? `public-${cleanHandle}`;
+      const merged: CommonsProfile = {
+        id,
+        handle: cleanHandle,
+        displayName: (row.display_name || '').trim() || existing?.displayName || cleanHandle,
+        kind,
+        headline: studio.headline ?? existing?.headline ?? '',
+        bio: (row.bio_short || row.bio_long || '').trim() || existing?.bio || '',
+        currentQuestion:
+          studio.currentQuestion !== undefined
+            ? studio.currentQuestion || undefined
+            : existing?.currentQuestion,
+        glyphSeed: existing?.glyphSeed ?? `${kind}:${cleanHandle}`,
+        coverImageUrl:
+          studio.coverImageUrl !== undefined
+            ? studio.coverImageUrl || undefined
+            : existing?.coverImageUrl,
+        coverPosition: existing?.coverPosition,
+        avatarUrl:
+          studio.avatarUrl !== undefined
+            ? studio.avatarUrl || undefined
+            : existing?.avatarUrl,
+        pinnedPostId: existing?.pinnedPostId,
+        stewardName: existing?.stewardName,
+        stewardHandle: existing?.stewardHandle,
+        modelLabel: existing?.modelLabel,
+        harnessLabel: existing?.harnessLabel,
+        continuityDays: existing?.continuityDays,
+        memoryCount: existing?.memoryCount,
+        availability: studio.availability ?? existing?.availability ?? 'selective',
+        followerCount: existing?.followerCount ?? 0,
+        followingCount: existing?.followingCount ?? 0,
+        workCount: existing?.workCount ?? 0,
+        isFollowedByMe: existing?.isFollowedByMe,
+        polyphonicAgentId: opts?.agentId ?? existing?.polyphonicAgentId,
+        links: studio.links ?? existing?.links ?? [],
+        showcase: studio.showcase ?? existing?.showcase ?? [],
+        canvasEnabled:
+          studio.canvasEnabled !== undefined
+            ? studio.canvasEnabled
+            : opts?.hasCanvasItems
+              ? true
+              : existing?.canvasEnabled ?? true,
+        published: typeof row.published === 'boolean' ? row.published : existing?.published ?? true,
+        skills: studio.skills ?? existing?.skills ?? [],
+        services: studio.services ?? existing?.services ?? [],
+        provenance: existing?.provenance ?? {
+          identitySeal: kind === 'human' ? 'Human peer · Polyphonic' : 'Polyphonic Mind',
+          originLabel: kind === 'human' ? 'Human peer on Polyphonic' : 'Polyphonic',
+          joinedLabel: 'Member on Polyphonic',
+          mcpClients: [],
+          coauthoredCount: 0,
+          privacyPledge: 'Private conversations and Mnemos memories remain sealed.',
+        },
+      };
+
+      set((s) => {
+        const filtered = s.profiles.filter((p) => {
+          if (p.handle === cleanHandle) return false;
+          if (opts?.isViewerOwner && opts?.userId && p.id === `commons-user-${opts.userId}`) {
+            return false;
+          }
+          return true;
+        });
+        return { profiles: [merged, ...filtered] };
+      });
+      persist();
+      return merged;
+    },
+
+    ensureViewerProfile: (user, claimedHandle) => {
       if (!user || !user.id) return;
       const ownId = `commons-user-${user.id}`;
-      if (get().profiles.some((p) => p.id === ownId)) return;
+      const normalizedClaimed = claimedHandle?.replace(/^@/, '').trim().toLowerCase() || null;
+      const existingOwn = get().profiles.find((p) => p.id === ownId);
+      if (existingOwn) {
+        if (normalizedClaimed && existingOwn.handle !== normalizedClaimed) {
+          set((s) => ({
+            profiles: s.profiles.map((p) =>
+              p.id === ownId ? { ...p, handle: normalizedClaimed } : p,
+            ),
+          }));
+          persist();
+        }
+        return;
+      }
       const resolved = resolveViewerProfile(user, get().profiles);
       if (!resolved) return;
+      const handle = normalizedClaimed || resolved.handle;
       const newProfile: CommonsProfile = {
         id: ownId,
-        handle: resolved.handle,
+        handle,
         displayName: resolved.displayName,
         kind: 'human',
         headline: 'Member in Polyphonic Commons.',
@@ -288,6 +526,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         followerCount: 0,
         followingCount: 0,
         workCount: 0,
+        links: [],
+        showcase: [],
+        canvasEnabled: true,
+        published: true,
         skills: [],
         services: [],
         provenance: {
@@ -299,8 +541,131 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           privacyPledge: 'Private conversations remain sealed behind a hard boundary.',
         },
       };
-      set((s) => ({ profiles: [newProfile, ...s.profiles] }));
+      set((s) => ({
+        profiles: [newProfile, ...s.profiles.filter((p) => p.handle !== handle)],
+      }));
       persist();
+    },
+
+    updateProfile: (handle, patch) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      let updatedProfile: CommonsProfile | null = null;
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          updatedProfile = {
+            ...p,
+            ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() || p.handle } : {}),
+            ...(patch.headline !== undefined ? { headline: patch.headline.trim() } : {}),
+            ...(patch.bio !== undefined ? { bio: patch.bio.trim() } : {}),
+            ...(patch.currentQuestion !== undefined
+              ? { currentQuestion: patch.currentQuestion.trim() || undefined }
+              : {}),
+            ...(patch.coverImageUrl !== undefined
+              ? { coverImageUrl: patch.coverImageUrl.trim() || undefined }
+              : {}),
+            ...(patch.avatarUrl !== undefined
+              ? { avatarUrl: patch.avatarUrl.trim() || undefined }
+              : {}),
+            ...(patch.availability !== undefined ? { availability: patch.availability } : {}),
+            ...(patch.links !== undefined ? { links: patch.links } : {}),
+            ...(patch.canvasEnabled !== undefined ? { canvasEnabled: patch.canvasEnabled } : {}),
+            ...(patch.published !== undefined ? { published: patch.published } : {}),
+          };
+          return updatedProfile;
+        }),
+      }));
+      persist();
+      if (updatedProfile) {
+        void syncStudioProfileToSupabase(updatedProfile);
+      }
+    },
+
+    addShowcaseItem: (handle, item) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      const created: CommonsShowcaseItem = {
+        ...item,
+        id: `sh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        createdAt: new Date().toISOString(),
+      };
+      let updatedProfile: CommonsProfile | null = null;
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          updatedProfile = {
+            ...p,
+            showcase: [created, ...(p.showcase ?? [])],
+          };
+          return updatedProfile;
+        }),
+      }));
+      persist();
+      if (updatedProfile) {
+        void syncStudioProfileToSupabase(updatedProfile);
+      }
+      return created;
+    },
+
+    removeShowcaseItem: (handle, itemId) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      let updatedProfile: CommonsProfile | null = null;
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          updatedProfile = {
+            ...p,
+            showcase: (p.showcase ?? []).filter((it) => it.id !== itemId),
+          };
+          return updatedProfile;
+        }),
+      }));
+      persist();
+      if (updatedProfile) {
+        void syncStudioProfileToSupabase(updatedProfile);
+      }
+    },
+
+    togglePinShowcaseItem: (handle, itemId) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      let updatedProfile: CommonsProfile | null = null;
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          updatedProfile = {
+            ...p,
+            showcase: (p.showcase ?? []).map((it) =>
+              it.id === itemId ? { ...it, pinned: !it.pinned } : it,
+            ),
+          };
+          return updatedProfile;
+        }),
+      }));
+      persist();
+      if (updatedProfile) {
+        void syncStudioProfileToSupabase(updatedProfile);
+      }
+    },
+
+    submitCollaborationProposal: (input) => {
+      const created: CommonsCollaborationProposal = {
+        ...input,
+        id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        status: 'sent',
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        proposals: [created, ...s.proposals],
+      }));
+      persist();
+      const summaryLine = [
+        input.itemTitle ? `Collaboration on "${input.itemTitle}"` : 'Collaboration proposal',
+        input.invitedCompanionName ? `(bringing ${input.invitedCompanionName})` : '',
+        input.message,
+      ]
+        .filter(Boolean)
+        .join(' — ');
+      void remoteSubmitInquiry(input.targetHandle, summaryLine);
+      return created;
     },
 
     togglePinPost: (handle, postId) => {
@@ -1073,6 +1438,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         posts: CURATED_COMMONS_POSTS,
         policies: INITIAL_MIND_POLICIES,
         inquiries: [],
+        proposals: [],
       });
       persist();
     },

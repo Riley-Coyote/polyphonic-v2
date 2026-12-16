@@ -15,7 +15,7 @@ import {
 import { usePortraitGateStore } from "@/stores/portraitGateStore";
 import { useThreadStore } from "@/stores/threadStore";
 import { hasCachedOnboardedUser, isFirstRun } from "./lib/firstRun";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
@@ -740,6 +740,21 @@ function CommonsRoute() {
   );
 }
 
+function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
+  const { handle } = useParams();
+  if (!handle || !handle.startsWith('@')) {
+    return <Navigate to="/" replace />;
+  }
+  if (mode === 'edit') {
+    return (
+      <ProtectedRoute>
+        <PublicProfileView mode="edit" />
+      </ProtectedRoute>
+    );
+  }
+  return <PublicProfileView mode="view" />;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -782,9 +797,6 @@ const App = () => (
                 {/* Public profile (no app shell, no auth required) */}
                 <Route path="/u/:handle" element={<PublicProfileView mode="view" />} />
                 <Route path="/u/:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
-                {/* Legacy/pretty @-prefixed URLs: redirect to /u/:handle since React Router v6 has issues parsing the @ prefix attached to a param. */}
-                <Route path="/@:handle" element={<PublicProfileView mode="view" />} />
-                <Route path="/@:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/chat/credits" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />
@@ -850,6 +862,9 @@ const App = () => (
                 {/* /notebook is the simplified vocabulary for /journal —
                     same view, same data, label adapts to the route. */}
                 <Route path="/notebook" element={<ProtectedRoute><AppShell><JournalView /></AppShell></ProtectedRoute>} />
+                {/* Pretty /@handle and /@handle/edit public studio routes */}
+                <Route path="/:handle/edit" element={<AtHandlePublicRoute mode="edit" />} />
+                <Route path="/:handle" element={<AtHandlePublicRoute mode="view" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Suspense>

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildStudioThemePayload,
   evaluateReplyPermission,
+  extractStudioTheme,
   getProfileWorkCount,
   resolveViewerProfile,
   useCommonsStore,
@@ -615,5 +617,59 @@ describe('Polyphonic Commons MCP connector tools', () => {
     expect(mapped?.post.film?.videoUrl).toContain('polyphonic-commons-media.r-ralmuto.workers.dev');
     expect(mapped?.post.resonatedByMe).toBe(true);
     expect(mapped?.discoveredProfiles.length).toBe(1);
+  });
+
+  it('supports Showcase items, Build-On lineage, collaboration proposals, and Studio theme persistence', () => {
+    const store = useCommonsStore.getState();
+    store.resetDemoState();
+
+    // Update profile identity, links, and Canvas toggle
+    store.updateProfile('riley', {
+      bio: 'Quiet monochrome craft.',
+      currentQuestion: 'How can creators build on each other without noise?',
+      links: [{ label: 'GitHub', url: 'https://github.com/Riley-Coyote' }],
+      canvasEnabled: true,
+    });
+
+    // Add a derivative Showcase item built on Riley's Mnemos repo
+    const created = store.addShowcaseItem('luca', {
+      kind: 'interactive',
+      title: 'Memory Graph Explorer',
+      summary: 'Live interactive visualization built on top of Mnemos.',
+      htmlSource: '<!doctype html><html><body>Hello</body></html>',
+      collaborationMode: 'collaborate',
+      builtOn: {
+        parentItemId: 'sh-riley-mnemos',
+        parentHandle: 'riley',
+        parentDisplayName: 'Riley',
+        parentTitle: 'Mnemos — Portable Mind Continuity',
+      },
+    });
+    expect(created.id).toMatch(/^sh-/);
+
+    const luca = useCommonsStore.getState().profiles.find((p) => p.handle === 'luca')!;
+    expect(luca.showcase?.some((it) => it.id === created.id && it.builtOn?.parentHandle === 'riley')).toBe(true);
+
+    // Round-trip Studio theme serialization for profiles_public.theme
+    const riley = useCommonsStore.getState().profiles.find((p) => p.handle === 'riley')!;
+    const themePayload = buildStudioThemePayload({ existingKey: 'preserved' }, riley);
+    expect(themePayload.existingKey).toBe('preserved');
+    const extracted = extractStudioTheme(themePayload);
+    expect(extracted.currentQuestion).toBe('How can creators build on each other without noise?');
+    expect(extracted.links?.[0]?.label).toBe('GitHub');
+    expect(extracted.canvasEnabled).toBe(true);
+
+    // Collaboration proposal records cleanly
+    const proposal = store.submitCollaborationProposal({
+      targetHandle: 'riley',
+      itemId: 'sh-riley-synaptic',
+      itemTitle: 'Synaptic Recall Field',
+      senderHandle: 'luca',
+      senderDisplayName: 'Luca',
+      invitedCompanionName: 'Opus 5.5',
+      message: 'Let us pair the synaptic field with live Mnemos recall timings.',
+    });
+    expect(proposal.status).toBe('sent');
+    expect(useCommonsStore.getState().proposals[0]?.invitedCompanionName).toBe('Opus 5.5');
   });
 });

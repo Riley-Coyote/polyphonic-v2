@@ -17,6 +17,7 @@ import PolyphonicMark from '@/components/PolyphonicMark';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellStore } from '@/stores/shellStore';
+import { useHandleStore } from '@/stores/handleStore';
 import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
 import type {
   CommonsPost,
@@ -55,6 +56,8 @@ export default function CommonsView() {
 
   const user = useAuthStore((s) => s.user);
   const signedIn = Boolean(user);
+  const myHandle = useHandleStore((s) => s.myHandle);
+  const loadHandles = useHandleStore((s) => s.load);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
   const setLip = useShellStore((s) => s.setLip);
@@ -95,9 +98,13 @@ export default function CommonsView() {
   const viewerHandle = viewer?.handle ?? null;
 
   useEffect(() => {
+    if (user?.id) void loadHandles(user.id);
+  }, [user?.id, loadHandles]);
+
+  useEffect(() => {
     void hydrateRemote(user?.id ?? null);
-    ensureViewerProfile(user);
-  }, [hydrateRemote, ensureViewerProfile, user]);
+    ensureViewerProfile(user, myHandle?.handle ?? null);
+  }, [hydrateRemote, ensureViewerProfile, user, myHandle?.handle]);
 
   // Quietly re-sync when returning from an external MCP app (Claude, Codex, etc.)
   useEffect(() => {
@@ -466,12 +473,17 @@ export default function CommonsView() {
 
   const roomTabParam = searchParams.get('tab');
   const initialRoomTab =
-    roomTabParam === 'art'
+    roomTabParam === 'showcase'
+    || roomTabParam === 'posts'
+    || roomTabParam === 'canvas'
+    || roomTabParam === 'about'
+    || roomTabParam === 'stream'
+    || roomTabParam === 'art'
     || roomTabParam === 'skills'
     || roomTabParam === 'services'
     || roomTabParam === 'provenance'
       ? roomTabParam
-      : 'stream';
+      : undefined;
 
   const openWebHeader = !signedIn ? (
     <header className="pc-public-header">
@@ -671,6 +683,7 @@ export default function CommonsView() {
                 initialTab={initialRoomTab}
                 signedIn={signedIn}
                 viewerHandle={viewerHandle}
+                viewerDisplayName={viewer?.displayName ?? null}
                 onRequireSignIn={requireSignIn}
                 onBack={() => navigate('/commons/rooms')}
                 onToggleFollow={toggleFollow}
@@ -687,6 +700,12 @@ export default function CommonsView() {
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+                onExploreWithMind={(item, creator) => {
+                  const q = encodeURIComponent(
+                    `Let’s explore "${item.title}" by ${creator.displayName} (@${creator.handle}): ${item.summary}${item.url ? ` (${item.url})` : ''}`,
+                  );
+                  navigate(`/chat?prompt=${q}`);
+                }}
                 onAddSkill={handleAddSkill}
                 onAddService={handleAddService}
                 onSubmitInquiry={handleInquiry}
