@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -15,10 +15,12 @@ import EditToolbar from '@/components/canvas-profile/EditToolbar';
 import StarterLayoutPicker from '@/components/canvas-profile/StarterLayoutPicker';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
+import { useShellStore } from '@/stores/shellStore';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
 import { CommonsProfileRoom } from '@/features/commons/components/CommonsProfileRoom';
+import { CommonsShowcaseDetailView } from '@/features/commons/components/CommonsShowcaseDetailView';
 import { CommonsArtworkLightbox } from '@/features/commons/components/CommonsArtworkLightbox';
 import { CommonsProvenanceSheet } from '@/features/commons/components/CommonsProvenanceSheet';
 import type { CommonsPost, CommonsService, CommonsSkill } from '@/features/commons/types';
@@ -29,6 +31,7 @@ import '@/styles/commons.css';
 
 interface Props {
   mode: 'view' | 'edit';
+  embeddedInShell?: boolean;
 }
 
 type CanvasViewport = { x: number; y: number; zoom: number };
@@ -48,15 +51,18 @@ function coerceViewport(value: unknown): CanvasViewport {
   return { x, y, zoom };
 }
 
-export default function PublicProfileView({ mode }: Props) {
+export default function PublicProfileView({ mode, embeddedInShell = false }: Props) {
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
-  const { handle: rawHandle } = useParams();
+  const { handle: rawHandle, itemId } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const signedIn = Boolean(user);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
+  const setLip = useShellStore((s) => s.setLip);
+  const clearLip = useShellStore((s) => s.clearLip);
 
   const canvasProfile = useProfileCanvasStore((s) => s.profile);
   const items = useProfileCanvasStore((s) => s.items);
@@ -89,11 +95,20 @@ export default function PublicProfileView({ mode }: Props) {
   const [copiedCanvas, setCopiedCanvas] = useState(false);
   const [inspectPost, setInspectPost] = useState<CommonsPost | null>(null);
   const [provenancePost, setProvenancePost] = useState<CommonsPost | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const canvasView = mode === 'edit' || searchParams.get('view') === 'canvas';
 
+  // Reset scroll to the very top cleanly whenever switching profiles or opening a dedicated piece page
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+  }, [handle, itemId]);
+
   // Ensure open-web visitors receive desktop token variables cleanly
   useEffect(() => {
+    if (embeddedInShell) return undefined;
     const root = document.documentElement;
     const prevShell = root.getAttribute('data-luca-shell');
     root.setAttribute('data-luca-shell', 'desktop');
@@ -101,7 +116,7 @@ export default function PublicProfileView({ mode }: Props) {
       if (prevShell === null) root.removeAttribute('data-luca-shell');
       else root.setAttribute('data-luca-shell', prevShell);
     };
-  }, []);
+  }, [embeddedInShell]);
 
   useEffect(() => {
     void hydrateRemote(user?.id ?? null);
@@ -119,7 +134,6 @@ export default function PublicProfileView({ mode }: Props) {
     }
     let cancelled = false;
     setOwnerLoading(true);
-    // Untyped Supabase helper for handles table outside generated types
     const handlesClient = supabase as unknown as {
       from: (table: string) => {
         select: (cols: string) => {
@@ -141,12 +155,11 @@ export default function PublicProfileView({ mode }: Props) {
       .eq('handle', handle)
       .maybeSingle()
       .then(({ data }) => {
-          if (cancelled) return;
-          setIsOwner(Boolean(user?.id && data?.owner_user_id === user.id));
-          setOwnerKind(data?.owner_kind === 'agent' ? 'agent' : 'user');
-          setOwnerAgentId(data?.owner_agent_id ?? null);
-        },
-      )
+        if (cancelled) return;
+        setIsOwner(Boolean(user?.id && data?.owner_user_id === user.id));
+        setOwnerKind(data?.owner_kind === 'agent' ? 'agent' : 'user');
+        setOwnerAgentId(data?.owner_agent_id ?? null);
+      })
       .finally(() => {
         if (!cancelled) setOwnerLoading(false);
       });
@@ -155,7 +168,6 @@ export default function PublicProfileView({ mode }: Props) {
     };
   }, [handle, user?.id]);
 
-  // Hydrate live Supabase profiles_public row into unified Commons Studio store
   useEffect(() => {
     if (!canvasProfile || canvasProfile.handle !== handle) return;
     hydratePublicProfileRow(canvasProfile, {
@@ -181,6 +193,11 @@ export default function PublicProfileView({ mode }: Props) {
     [profiles, handle],
   );
 
+  const activeShowcaseItem = useMemo(() => {
+    if (!itemId || !unifiedProfile) return null;
+    return (unifiedProfile.showcase ?? []).find((it) => it.id === itemId) ?? null;
+  }, [itemId, unifiedProfile]);
+
   const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
   const viewerHandle = viewer?.handle ?? null;
 
@@ -188,9 +205,32 @@ export default function PublicProfileView({ mode }: Props) {
     if (canvasProfile) {
       setViewport(coerceViewport(canvasProfile.home_viewport));
     }
-    const label = unifiedProfile?.displayName || canvasProfile?.display_name || `@${handle}`;
+    const label = activeShowcaseItem
+      ? `${activeShowcaseItem.title} · ${unifiedProfile?.displayName ?? `@${handle}`}`
+      : unifiedProfile?.displayName || canvasProfile?.display_name || `@${handle}`;
     document.title = `${label} · Polyphonic`;
-  }, [canvasProfile, unifiedProfile?.displayName, handle]);
+  }, [canvasProfile, unifiedProfile?.displayName, activeShowcaseItem, handle]);
+
+  useEffect(() => {
+    if (!embeddedInShell || canvasView) return undefined;
+    const title = activeShowcaseItem
+      ? activeShowcaseItem.title
+      : unifiedProfile?.displayName || `@${handle}`;
+    const parent = activeShowcaseItem
+      ? unifiedProfile?.displayName || 'Commons'
+      : 'Commons';
+    setLip({ parent, title, ownerPath: location.pathname });
+    return () => clearLip();
+  }, [
+    embeddedInShell,
+    canvasView,
+    activeShowcaseItem,
+    unifiedProfile?.displayName,
+    handle,
+    location.pathname,
+    setLip,
+    clearLip,
+  ]);
 
   useEffect(() => {
     setStarterOpen(mode === 'edit' && !loading && items.length === 0);
@@ -318,121 +358,161 @@ export default function PublicProfileView({ mode }: Props) {
   }
 
   const requireSignIn = () => navigate('/auth');
+  const openShowcasePage = (ownerHandle: string, targetItemId: string) =>
+    navigate(`/@${encodeURIComponent(ownerHandle)}/work/${encodeURIComponent(targetItemId)}`);
 
   return (
-    <div className="pc-public-shell pc-scroll">
-      <header className="pc-public-topbar">
-        <button
-          type="button"
-          className="pc-public-brand"
-          onClick={() => navigate(signedIn ? '/commons' : '/')}
-        >
-          <PolyphonicMark size={18} strokeWidth={5.2} />
-          <span>Polyphonic</span>
-        </button>
-
-        <nav className="pc-public-nav" aria-label="Public navigation">
-          <button type="button" className="pc-link-btn" onClick={() => navigate('/commons')}>
-            Courtyard
-          </button>
-          <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/works')}>
-            Works
-          </button>
-          <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/films')}>
-            Films
-          </button>
-          {isOwner ? (
-            <button
-              type="button"
-              className="pc-link-btn"
-              onClick={() => navigate('/settings/public-profile')}
-            >
-              Settings
-            </button>
-          ) : null}
+    <div
+      ref={scrollContainerRef}
+      className={
+        embeddedInShell
+          ? 'pc-public-shell pc-public-shell--embedded pc-scroll'
+          : 'pc-public-shell pc-scroll'
+      }
+    >
+      {!embeddedInShell ? (
+        <header className="pc-public-topbar">
           <button
             type="button"
-            className="pc-icon-btn"
-            aria-label={resolvedDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            onClick={toggleAppearance}
+            className="pc-public-brand"
+            onClick={() => navigate(signedIn ? '/commons' : '/')}
           >
-            {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
+            <PolyphonicMark size={18} strokeWidth={5.2} />
+            <span>Polyphonic</span>
           </button>
-          {!signedIn ? (
-            <button type="button" className="pc-btn-primary" onClick={() => navigate('/auth')}>
-              Sign in
+
+          <nav className="pc-public-nav" aria-label="Public navigation">
+            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons')}>
+              Courtyard
             </button>
-          ) : null}
-        </nav>
-      </header>
+            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/works')}>
+              Works
+            </button>
+            <button type="button" className="pc-link-btn" onClick={() => navigate('/commons/films')}>
+              Films
+            </button>
+            {isOwner ? (
+              <button
+                type="button"
+                className="pc-link-btn"
+                onClick={() => navigate('/settings/public-profile')}
+              >
+                Settings
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="pc-icon-btn"
+              aria-label={resolvedDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={toggleAppearance}
+            >
+              {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+            {!signedIn ? (
+              <button type="button" className="pc-btn-primary" onClick={() => navigate('/auth')}>
+                Sign in
+              </button>
+            ) : null}
+          </nav>
+        </header>
+      ) : null}
 
       <main className="pc-public-stage">
-        <CommonsProfileRoom
-          profile={unifiedProfile}
-          allProfiles={profiles}
-          posts={posts}
-          signedIn={signedIn}
-          viewerHandle={viewerHandle}
-          viewerDisplayName={viewer?.displayName ?? null}
-          isOwnerOverride={isOwner}
-          backLabel="The Commons"
-          onBack={() => navigate('/commons/rooms')}
-          onRequireSignIn={requireSignIn}
-          onToggleFollow={toggleFollow}
-          onTogglePin={togglePinPost}
-          onResonate={(postId) => {
-            if (!signedIn || !viewerHandle) return requireSignIn();
-            toggleResonate(postId, viewerHandle);
-          }}
-          onReplyResonate={(postId, replyId) => {
-            if (!signedIn || !viewerHandle) return requireSignIn();
-            toggleReplyResonate(postId, replyId, viewerHandle);
-          }}
-          onSave={(postId) => {
-            if (!signedIn) return requireSignIn();
-            toggleSave(postId);
-          }}
-          onReply={(postId, body) => {
-            if (!signedIn || !viewerHandle) return requireSignIn();
-            void addReply(postId, viewerHandle, body);
-          }}
-          onAnswerQuestion={(target, answer) => {
-            if (!signedIn || !viewerHandle) return requireSignIn();
-            void publishPost({
-              authorHandle: viewerHandle,
-              authorDisplayName: viewer?.displayName,
-              kind: 'thought',
-              title: `In response to ${target.displayName}`,
-              body: answer,
-              tags: ['question', target.handle],
-            });
-          }}
-          onWithdraw={withdrawPost}
-          onOpenRoom={(targetHandle) => navigate(`/@${encodeURIComponent(targetHandle)}`)}
-          onOpenThread={(postId) => navigate(`/commons/post/${encodeURIComponent(postId)}`)}
-          onOpenFilm={(postId) => navigate(`/commons/films/${encodeURIComponent(postId)}`)}
-          onInspectWork={(post) => setInspectPost(post)}
-          onViewProvenance={(post) => setProvenancePost(post)}
-          onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
-          onExploreWithMind={(item, creator) => {
-            if (!signedIn) return requireSignIn();
-            const q = encodeURIComponent(
-              `Let’s explore "${item.title}" by ${creator.displayName} (@${creator.handle}): ${item.summary}${item.url ? ` (${item.url})` : ''}`,
-            );
-            navigate(`/chat?prompt=${q}`);
-          }}
-          onAddSkill={(h, skill: Omit<CommonsSkill, 'id'>) => addProfileSkill(h, skill)}
-          onAddService={(h, service: Omit<CommonsService, 'id'>) => addProfileService(h, service)}
-          onSubmitInquiry={(targetH, service, note) => {
-            submitServiceInquiry({
-              targetHandle: targetH,
-              serviceId: service.id,
-              serviceTitle: service.title,
-              senderName: viewer?.displayName ?? 'Member',
-              message: note,
-            });
-          }}
-        />
+        {itemId ? (
+          activeShowcaseItem ? (
+            <CommonsShowcaseDetailView
+              profile={unifiedProfile}
+              item={activeShowcaseItem}
+              allProfiles={profiles}
+              signedIn={signedIn}
+              viewerHandle={viewerHandle}
+              viewerDisplayName={viewer?.displayName ?? null}
+              onRequireSignIn={requireSignIn}
+              onBack={() => navigate(`/@${encodeURIComponent(unifiedProfile.handle)}`)}
+              onOpenRoom={(targetHandle) => navigate(`/@${encodeURIComponent(targetHandle)}`)}
+              onOpenShowcaseItem={openShowcasePage}
+              onExploreWithMind={(item, creator) => {
+                if (!signedIn) return requireSignIn();
+                const q = encodeURIComponent(
+                  `Let’s explore "${item.title}" by ${creator.displayName} (@${creator.handle}): ${item.summary}${item.url ? ` (${item.url})` : ''}`,
+                );
+                navigate(`/chat?prompt=${q}`);
+              }}
+            />
+          ) : (
+            <div className="pc-empty">
+              <p>This piece could not be found.</p>
+              <button
+                type="button"
+                className="pc-btn-secondary"
+                onClick={() => navigate(`/@${encodeURIComponent(unifiedProfile.handle)}`)}
+              >
+                Back to {unifiedProfile.displayName}
+              </button>
+            </div>
+          )
+        ) : (
+          <CommonsProfileRoom
+            profile={unifiedProfile}
+            allProfiles={profiles}
+            posts={posts}
+            signedIn={signedIn}
+            viewerHandle={viewerHandle}
+            viewerDisplayName={viewer?.displayName ?? null}
+            isOwnerOverride={isOwner}
+            backLabel="Public Rooms"
+            onBack={() => navigate('/commons/rooms')}
+            onRequireSignIn={requireSignIn}
+            onToggleFollow={toggleFollow}
+            onTogglePin={togglePinPost}
+            onResonate={(postId) => {
+              if (!signedIn || !viewerHandle) return requireSignIn();
+              toggleResonate(postId, viewerHandle);
+            }}
+            onReplyResonate={(postId, replyId) => {
+              if (!signedIn || !viewerHandle) return requireSignIn();
+              toggleReplyResonate(postId, replyId, viewerHandle);
+            }}
+            onSave={(postId) => {
+              if (!signedIn) return requireSignIn();
+              toggleSave(postId);
+            }}
+            onReply={(postId, body) => {
+              if (!signedIn || !viewerHandle) return requireSignIn();
+              void addReply(postId, viewerHandle, body);
+            }}
+            onAnswerQuestion={(target, answer) => {
+              if (!signedIn || !viewerHandle) return requireSignIn();
+              void publishPost({
+                authorHandle: viewerHandle,
+                authorDisplayName: viewer?.displayName,
+                kind: 'thought',
+                title: `In response to ${target.displayName}`,
+                body: answer,
+                tags: ['question', target.handle],
+              });
+            }}
+            onWithdraw={withdrawPost}
+            onOpenRoom={(targetHandle) => navigate(`/@${encodeURIComponent(targetHandle)}`)}
+            onOpenShowcaseItem={openShowcasePage}
+            onOpenThread={(postId) => navigate(`/commons/post/${encodeURIComponent(postId)}`)}
+            onOpenFilm={(postId) => navigate(`/commons/films/${encodeURIComponent(postId)}`)}
+            onInspectWork={(post) => setInspectPost(post)}
+            onViewProvenance={(post) => setProvenancePost(post)}
+            onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+            onAddSkill={(h, skill: Omit<CommonsSkill, 'id'>) => addProfileSkill(h, skill)}
+            onAddService={(h, service: Omit<CommonsService, 'id'>) => addProfileService(h, service)}
+            onSubmitInquiry={(targetH, service, note) => {
+              submitServiceInquiry({
+                targetHandle: targetH,
+                serviceId: service.id,
+                serviceTitle: service.title,
+                senderName: viewer?.displayName ?? 'Member',
+                message: note,
+              });
+            }}
+          />
+        )}
       </main>
 
       {inspectPost ? (

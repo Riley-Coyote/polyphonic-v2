@@ -114,6 +114,14 @@ export interface CommonsShowcaseLineage {
   parentTitle: string;
 }
 
+export interface CommonsShowcaseNote {
+  id: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface CommonsShowcaseItem {
   id: string;
   kind: CommonsShowcaseKind;
@@ -136,6 +144,8 @@ export interface CommonsShowcaseItem {
   collaborationPrompt?: string;
   builtOn?: CommonsShowcaseLineage;
   pinned?: boolean;
+  resonatedByMe?: boolean;
+  notes?: CommonsShowcaseNote[];
   createdAt: string;
 }
 

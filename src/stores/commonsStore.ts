@@ -36,11 +36,12 @@ import type {
   CommonsService,
   CommonsServiceInquiry,
   CommonsShowcaseItem,
+  CommonsShowcaseNote,
   CommonsSkill,
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v11';
+const STORAGE_KEY = 'polyphonic:commons:state:v12';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -365,6 +366,12 @@ interface CommonsStoreState {
   ) => CommonsShowcaseItem;
   removeShowcaseItem: (handle: string, itemId: string) => void;
   togglePinShowcaseItem: (handle: string, itemId: string) => void;
+  toggleShowcaseResonate: (handle: string, itemId: string) => void;
+  addShowcaseNote: (
+    handle: string,
+    itemId: string,
+    note: Omit<CommonsShowcaseNote, 'id' | 'createdAt'>,
+  ) => CommonsShowcaseNote;
   submitCollaborationProposal: (
     input: Omit<CommonsCollaborationProposal, 'id' | 'createdAt' | 'status'>,
   ) => CommonsCollaborationProposal;
@@ -644,6 +651,49 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       if (updatedProfile) {
         void syncStudioProfileToSupabase(updatedProfile);
       }
+    },
+
+    toggleShowcaseResonate: (handle, itemId) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          return {
+            ...p,
+            showcase: (p.showcase ?? []).map((it) =>
+              it.id === itemId ? { ...it, resonatedByMe: !it.resonatedByMe } : it,
+            ),
+          };
+        }),
+      }));
+      persist();
+    },
+
+    addShowcaseNote: (handle, itemId, note) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      const created: CommonsShowcaseNote = {
+        ...note,
+        id: `shn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        createdAt: new Date().toISOString(),
+      };
+      let updatedProfile: CommonsProfile | null = null;
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          updatedProfile = {
+            ...p,
+            showcase: (p.showcase ?? []).map((it) =>
+              it.id === itemId ? { ...it, notes: [...(it.notes ?? []), created] } : it,
+            ),
+          };
+          return updatedProfile;
+        }),
+      }));
+      persist();
+      if (updatedProfile) {
+        void syncStudioProfileToSupabase(updatedProfile);
+      }
+      return created;
     },
 
     submitCollaborationProposal: (input) => {

@@ -11,17 +11,15 @@ import {
   GitBranch,
   Globe,
   Layers,
+  MessageCircle,
   Pin,
   Plug,
   Plus,
-  Sparkles,
   Trash2,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
-import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
-import type { Artifact } from '@/stores/artifactStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import type {
@@ -35,7 +33,7 @@ import type {
 
 type ShowcaseFilter = 'all' | 'interactive' | 'skill_mcp' | 'repo' | 'research' | 'art_film';
 
-const KIND_LABELS: Record<CommonsShowcaseKind, string> = {
+export const KIND_LABELS: Record<CommonsShowcaseKind, string> = {
   interactive: 'Interactive',
   skill: 'Skill',
   mcp: 'MCP',
@@ -44,13 +42,13 @@ const KIND_LABELS: Record<CommonsShowcaseKind, string> = {
   canvas: 'Canvas',
 };
 
-const COLLAB_LABELS: Record<CommonsCollaborationMode, string> = {
+export const COLLAB_LABELS: Record<CommonsCollaborationMode, string> = {
   showcase: 'Showcase',
   build_on: 'Open to build on',
   collaborate: 'Open to collaborate',
 };
 
-function KindIcon({ kind }: { kind: CommonsShowcaseKind }) {
+export function KindIcon({ kind }: { kind: CommonsShowcaseKind }) {
   if (kind === 'interactive') return <Globe size={13} />;
   if (kind === 'skill') return <Wrench size={13} />;
   if (kind === 'mcp') return <Plug size={13} />;
@@ -69,10 +67,10 @@ interface CommonsShowcaseViewProps {
   viewerDisplayName: string | null;
   onRequireSignIn: () => void;
   onOpenRoom: (handle: string) => void;
-  onInspectWork: (post: CommonsPost) => void;
+  onOpenShowcaseItem: (ownerHandle: string, itemId: string) => void;
+  onOpenThread: (postId: string) => void;
   onOpenFilm?: (postId: string) => void;
   onOpenCanvasTab?: () => void;
-  onExploreWithMind?: (item: CommonsShowcaseItem, creator: CommonsProfile) => void;
 }
 
 export function CommonsShowcaseView({
@@ -85,19 +83,19 @@ export function CommonsShowcaseView({
   viewerDisplayName,
   onRequireSignIn,
   onOpenRoom,
-  onInspectWork,
+  onOpenShowcaseItem,
+  onOpenThread,
   onOpenFilm,
   onOpenCanvasTab,
-  onExploreWithMind,
 }: CommonsShowcaseViewProps) {
   const addShowcaseItem = useCommonsStore((s) => s.addShowcaseItem);
   const removeShowcaseItem = useCommonsStore((s) => s.removeShowcaseItem);
   const togglePinShowcaseItem = useCommonsStore((s) => s.togglePinShowcaseItem);
   const submitCollaborationProposal = useCommonsStore((s) => s.submitCollaborationProposal);
+  const publishPost = useCommonsStore((s) => s.publishPost);
   const policies = useCommonsStore((s) => s.policies);
 
   const [filter, setFilter] = useState<ShowcaseFilter>('all');
-  const [inspectItem, setInspectItem] = useState<CommonsShowcaseItem | null>(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [buildOnTarget, setBuildOnTarget] = useState<CommonsShowcaseItem | null>(null);
   const [collabTarget, setCollabTarget] = useState<CommonsShowcaseItem | null>(null);
@@ -112,7 +110,6 @@ export function CommonsShowcaseView({
     });
   }, [profile.showcase]);
 
-  // Discover derivatives across ALL profiles in The Commons ("Built from this")
   const derivativesByParentId = useMemo(() => {
     const map = new Map<string, Array<{ profile: CommonsProfile; item: CommonsShowcaseItem }>>();
     for (const p of allProfiles) {
@@ -157,27 +154,28 @@ export function CommonsShowcaseView({
     return list;
   }, [showcaseItems, artAndFilmPosts.length]);
 
-  const copySnippet = (id: string, text: string) => {
+  const copySnippet = (e: React.MouseEvent, id: string, text: string) => {
+    e.stopPropagation();
     void navigator.clipboard?.writeText(text);
     setCopiedId(id);
     window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
   };
 
-  const openBuildOn = (item: CommonsShowcaseItem) => {
+  const openBuildOn = (e: React.MouseEvent, item: CommonsShowcaseItem) => {
+    e.stopPropagation();
     if (!signedIn || !viewerHandle) {
       onRequireSignIn();
       return;
     }
-    setInspectItem(null);
     setBuildOnTarget(item);
   };
 
-  const openCollaborate = (item: CommonsShowcaseItem) => {
+  const openCollaborate = (e: React.MouseEvent, item: CommonsShowcaseItem) => {
+    e.stopPropagation();
     if (!signedIn || !viewerHandle) {
       onRequireSignIn();
       return;
     }
-    setInspectItem(null);
     setCollabTarget(item);
   };
 
@@ -243,12 +241,27 @@ export function CommonsShowcaseView({
         <div className="pc-showcase__list">
           {filteredShowcase.map((item) => {
             const derivatives = derivativesByParentId.get(item.id) ?? [];
+            const noteCount = item.notes?.length ?? 0;
+            const openItem = () => {
+              if (item.kind === 'canvas' && onOpenCanvasTab) onOpenCanvasTab();
+              else onOpenShowcaseItem(profile.handle, item.id);
+            };
             return (
-              <article key={item.id} className="pc-showcase-item">
+              <article
+                key={item.id}
+                className="pc-showcase-item pc-showcase-item--clickable"
+                onClick={openItem}
+              >
                 <div className="pc-showcase-item__head">
                   <span className="pc-showcase-item__kind">
                     <KindIcon kind={item.kind} />
                     <span>{KIND_LABELS[item.kind]}</span>
+                    {item.htmlSource ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Live</span>
+                      </>
+                    ) : null}
                     {item.pinned ? (
                       <>
                         <span aria-hidden="true">·</span>
@@ -257,7 +270,10 @@ export function CommonsShowcaseView({
                     ) : null}
                   </span>
 
-                  <div className="pc-showcase-item__head-right">
+                  <div
+                    className="pc-showcase-item__head-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     {item.collaborationMode !== 'showcase' ? (
                       <span className="pc-showcase-item__collab-tag">
                         {COLLAB_LABELS[item.collaborationMode]}
@@ -286,26 +302,16 @@ export function CommonsShowcaseView({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  className="pc-showcase-item__body-btn"
-                  onClick={() => {
-                    if (item.kind === 'canvas' && onOpenCanvasTab) {
-                      onOpenCanvasTab();
-                    } else {
-                      setInspectItem(item);
-                    }
-                  }}
-                >
+                <div className="pc-showcase-item__body">
                   <h3 className="pc-showcase-item__title">{item.title}</h3>
                   <p className="pc-showcase-item__summary">{item.summary}</p>
-                </button>
+                </div>
 
                 {item.metaLabel || item.coauthorHandles?.length ? (
                   <div className="pc-showcase-item__meta">
                     {item.metaLabel ? <span>{item.metaLabel}</span> : null}
                     {item.coauthorHandles?.length ? (
-                      <span>
+                      <span onClick={(e) => e.stopPropagation()}>
                         with{' '}
                         {item.coauthorHandles.map((h, idx) => (
                           <span key={h}>
@@ -325,14 +331,19 @@ export function CommonsShowcaseView({
                 ) : null}
 
                 {item.builtOn ? (
-                  <div className="pc-showcase-item__lineage">
+                  <div
+                    className="pc-showcase-item__lineage"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <GitBranch size={12} />
                     <span>
                       Built on{' '}
                       <button
                         type="button"
                         className="pc-link-btn pc-link-btn--inline"
-                        onClick={() => onOpenRoom(item.builtOn!.parentHandle)}
+                        onClick={() =>
+                          onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
+                        }
                       >
                         {item.builtOn.parentDisplayName}’s {item.builtOn.parentTitle}
                       </button>
@@ -341,7 +352,10 @@ export function CommonsShowcaseView({
                 ) : null}
 
                 {derivatives.length > 0 ? (
-                  <div className="pc-showcase-item__lineage">
+                  <div
+                    className="pc-showcase-item__lineage"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <GitBranch size={12} />
                     <span>
                       Built from this:{' '}
@@ -351,7 +365,7 @@ export function CommonsShowcaseView({
                           <button
                             type="button"
                             className="pc-link-btn pc-link-btn--inline"
-                            onClick={() => onOpenRoom(d.profile.handle)}
+                            onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
                           >
                             {d.item.title} ({d.profile.displayName})
                           </button>
@@ -361,31 +375,24 @@ export function CommonsShowcaseView({
                   </div>
                 ) : null}
 
-                <div className="pc-showcase-item__actions">
-                  <button
-                    type="button"
-                    className="pc-link-btn"
-                    onClick={() => {
-                      if (item.kind === 'canvas' && onOpenCanvasTab) onOpenCanvasTab();
-                      else setInspectItem(item);
-                    }}
-                  >
-                    <span>
-                      {item.htmlSource
-                        ? 'Open interactive'
-                        : item.kind === 'research'
-                          ? 'Read notes'
-                          : item.kind === 'skill' || item.kind === 'mcp'
-                            ? 'Inspect setup'
-                            : 'Inspect'}
-                    </span>
-                  </button>
+                <div
+                  className="pc-showcase-item__actions"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {noteCount > 0 ? (
+                    <button type="button" className="pc-link-btn" onClick={openItem}>
+                      <MessageCircle size={12} />
+                      <span>
+                        {noteCount} {noteCount === 1 ? 'note' : 'notes'}
+                      </span>
+                    </button>
+                  ) : null}
 
                   {item.setupSnippet ? (
                     <button
                       type="button"
                       className="pc-link-btn"
-                      onClick={() => copySnippet(item.id, item.setupSnippet!)}
+                      onClick={(e) => copySnippet(e, item.id, item.setupSnippet!)}
                     >
                       {copiedId === item.id ? <Check size={12} /> : <Copy size={12} />}
                       <span>{copiedId === item.id ? 'Copied' : 'Copy setup'}</span>
@@ -408,7 +415,7 @@ export function CommonsShowcaseView({
                     <button
                       type="button"
                       className="pc-link-btn"
-                      onClick={() => openBuildOn(item)}
+                      onClick={(e) => openBuildOn(e, item)}
                     >
                       <GitBranch size={12} />
                       <span>Build on this</span>
@@ -419,7 +426,7 @@ export function CommonsShowcaseView({
                     <button
                       type="button"
                       className="pc-link-btn"
-                      onClick={() => openCollaborate(item)}
+                      onClick={(e) => openCollaborate(e, item)}
                     >
                       <Users size={12} />
                       <span>Collaborate</span>
@@ -432,7 +439,7 @@ export function CommonsShowcaseView({
         </div>
       ) : null}
 
-      {/* Art & Films curated gallery shelf */}
+      {/* Art & Films gallery — clicking opens each work's dedicated page */}
       {showArtAndFilms && artAndFilmPosts.length > 0 ? (
         <section className="pc-showcase__media-section">
           {filteredShowcase.length > 0 ? (
@@ -450,7 +457,7 @@ export function CommonsShowcaseView({
                   className="pc-room-gallery-item"
                   onClick={() => {
                     if (isFilm && onOpenFilm) onOpenFilm(post.id);
-                    else onInspectWork(post);
+                    else onOpenThread(post.id);
                   }}
                 >
                   <img src={thumbUrl} alt={post.title ?? 'Published piece'} loading="lazy" />
@@ -459,13 +466,22 @@ export function CommonsShowcaseView({
                     <span>
                       {post.film ? (
                         <>
-                          <Film size={11} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }} />
+                          <Film
+                            size={11}
+                            style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }}
+                          />
                           {formatFilmDuration(post.film.durationSec)} ·{' '}
-                          {post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}
+                          {post.film.creationMethods
+                            .slice(0, 2)
+                            .map(formatCreationMethodLabel)
+                            .join(' · ')}
                         </>
                       ) : (
                         <>
-                          <Frame size={11} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }} />
+                          <Frame
+                            size={11}
+                            style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }}
+                          />
                           {post.work?.medium}
                         </>
                       )}
@@ -478,196 +494,6 @@ export function CommonsShowcaseView({
         </section>
       ) : null}
 
-      {/* Inspect / Live Interactive Theater Modal */}
-      {inspectItem
-        ? createPortal(
-            <div
-              className="pc-portal-root"
-              data-luca-shell="desktop"
-              role="dialog"
-              aria-modal="true"
-              aria-label={inspectItem.title}
-            >
-              <div className="pc-modal-backdrop" onClick={() => setInspectItem(null)}>
-                <div
-                  className={`pc-showcase-modal ${inspectItem.htmlSource ? 'pc-showcase-modal--wide' : ''}`}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="pc-showcase-modal__head">
-                    <div>
-                      <div className="pc-showcase-item__kind">
-                        <KindIcon kind={inspectItem.kind} />
-                        <span>{KIND_LABELS[inspectItem.kind]}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{profile.displayName}</span>
-                      </div>
-                      <h2>{inspectItem.title}</h2>
-                    </div>
-                    <button
-                      type="button"
-                      className="pc-icon-btn"
-                      aria-label="Close"
-                      onClick={() => setInspectItem(null)}
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <div className="pc-showcase-modal__body">
-                    {inspectItem.htmlSource ? (
-                      <div className="pc-showcase-theater">
-                        <ArtifactRenderer
-                          artifact={{
-                            id: inspectItem.id,
-                            user_id: 'showcase',
-                            thread_id: 'showcase',
-                            source_message_id: null,
-                            kind: 'html',
-                            title: inspectItem.title,
-                            content: inspectItem.htmlSource,
-                            parent_artifact_id: null,
-                            version: 1,
-                            created_at: inspectItem.createdAt,
-                          } as Artifact}
-                          fill
-                        />
-                      </div>
-                    ) : null}
-
-                    <p className="pc-showcase-modal__summary">{inspectItem.summary}</p>
-
-                    {inspectItem.notesMarkdown ? (
-                      <div className="pc-showcase-modal__notes">
-                        {inspectItem.notesMarkdown.split('\n\n').map((para, i) => (
-                          <p key={i}>{para}</p>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {inspectItem.setupSnippet ? (
-                      <div className="pc-showcase-modal__snippet">
-                        <div className="pc-showcase-modal__snippet-bar">
-                          <span>Setup / Usage</span>
-                          <button
-                            type="button"
-                            className="pc-link-btn"
-                            onClick={() => copySnippet(inspectItem.id, inspectItem.setupSnippet!)}
-                          >
-                            {copiedId === inspectItem.id ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{copiedId === inspectItem.id ? 'Copied' : 'Copy'}</span>
-                          </button>
-                        </div>
-                        <pre>{inspectItem.setupSnippet}</pre>
-                      </div>
-                    ) : null}
-
-                    {inspectItem.collaborationPrompt ? (
-                      <div className="pc-showcase-modal__collab-note">
-                        <span className="pc-showcase-modal__kicker">Collaboration note</span>
-                        <p>{inspectItem.collaborationPrompt}</p>
-                      </div>
-                    ) : null}
-
-                    {inspectItem.builtOn ? (
-                      <div className="pc-showcase-item__lineage">
-                        <GitBranch size={13} />
-                        <span>
-                          Built on{' '}
-                          <button
-                            type="button"
-                            className="pc-link-btn pc-link-btn--inline"
-                            onClick={() => {
-                              setInspectItem(null);
-                              onOpenRoom(inspectItem.builtOn!.parentHandle);
-                            }}
-                          >
-                            {inspectItem.builtOn.parentDisplayName}’s {inspectItem.builtOn.parentTitle}
-                          </button>
-                        </span>
-                      </div>
-                    ) : null}
-
-                    {(derivativesByParentId.get(inspectItem.id) ?? []).length > 0 ? (
-                      <div className="pc-showcase-modal__derivatives">
-                        <span className="pc-showcase-modal__kicker">Built from this</span>
-                        {(derivativesByParentId.get(inspectItem.id) ?? []).map((d) => (
-                          <button
-                            key={d.item.id}
-                            type="button"
-                            className="pc-showcase-modal__deriv-row"
-                            onClick={() => {
-                              setInspectItem(null);
-                              onOpenRoom(d.profile.handle);
-                            }}
-                          >
-                            <strong>{d.item.title}</strong>
-                            <span>by {d.profile.displayName}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="pc-showcase-modal__foot">
-                    <div className="pc-showcase-modal__foot-left">
-                      {inspectItem.url ? (
-                        <a
-                          href={inspectItem.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="pc-btn-ghost"
-                        >
-                          <span>{inspectItem.kind === 'repo' ? 'Open GitHub' : 'Open link'}</span>
-                          <ArrowUpRight size={14} />
-                        </a>
-                      ) : null}
-                      {onExploreWithMind ? (
-                        <button
-                          type="button"
-                          className="pc-btn-ghost"
-                          onClick={() => {
-                            const item = inspectItem;
-                            setInspectItem(null);
-                            onExploreWithMind(item, profile);
-                          }}
-                        >
-                          <Sparkles size={14} />
-                          <span>Explore with a mind</span>
-                        </button>
-                      ) : null}
-                    </div>
-
-                    <div className="pc-showcase-modal__foot-right">
-                      {inspectItem.collaborationMode !== 'showcase' ? (
-                        <button
-                          type="button"
-                          className="pc-btn-secondary"
-                          onClick={() => openBuildOn(inspectItem)}
-                        >
-                          <GitBranch size={14} />
-                          <span>Build on this</span>
-                        </button>
-                      ) : null}
-                      {inspectItem.collaborationMode === 'collaborate' ? (
-                        <button
-                          type="button"
-                          className="pc-btn-primary"
-                          onClick={() => openCollaborate(inspectItem)}
-                        >
-                          <Users size={14} />
-                          <span>Propose a room</span>
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
-
-      {/* Add to Showcase OR Build On This Modal */}
       {addModalOpen || buildOnTarget ? (
         <AddShowcaseModal
           targetHandle={buildOnTarget ? (viewerHandle ?? profile.handle) : profile.handle}
@@ -677,12 +503,22 @@ export function CommonsShowcaseView({
             setAddModalOpen(false);
             setBuildOnTarget(null);
           }}
-          onSave={(handle, item) => {
-            addShowcaseItem(handle, item);
+          onSave={(handle, item, shareToTimeline) => {
+            const created = addShowcaseItem(handle, item);
+            if (shareToTimeline) {
+              void publishPost({
+                authorHandle: handle,
+                authorDisplayName: viewerDisplayName ?? profile.displayName,
+                kind: 'thought',
+                title: item.title,
+                body: item.summary,
+                tags: [item.kind, ...(item.tags ?? [])].slice(0, 4),
+              });
+            }
             setAddModalOpen(false);
             if (buildOnTarget) {
               setCollabSentNote(
-                `Added "${item.title}" to your Showcase with lineage back to ${profile.displayName}.`,
+                `Added "${created.title}" to your Showcase with lineage back to ${profile.displayName}.`,
               );
               window.setTimeout(() => setCollabSentNote(null), 4500);
               setBuildOnTarget(null);
@@ -691,13 +527,10 @@ export function CommonsShowcaseView({
         />
       ) : null}
 
-      {/* Propose a Collaboration Room Modal */}
       {collabTarget ? (
         <CollaborateRoomModal
           targetProfile={profile}
           item={collabTarget}
-          viewerHandle={viewerHandle ?? 'member'}
-          viewerDisplayName={viewerDisplayName ?? 'Member'}
           companionNames={policies.map((p) => p.name)}
           onClose={() => setCollabTarget(null)}
           onSubmit={(message, invitedCompanionName) => {
@@ -722,15 +555,19 @@ export function CommonsShowcaseView({
   );
 }
 
-interface AddShowcaseModalProps {
+export interface AddShowcaseModalProps {
   targetHandle: string;
   parentItem: CommonsShowcaseItem | null;
   parentProfile: CommonsProfile | null;
   onClose: () => void;
-  onSave: (handle: string, item: Omit<CommonsShowcaseItem, 'id' | 'createdAt'>) => void;
+  onSave: (
+    handle: string,
+    item: Omit<CommonsShowcaseItem, 'id' | 'createdAt'>,
+    shareToTimeline: boolean,
+  ) => void;
 }
 
-function AddShowcaseModal({
+export function AddShowcaseModal({
   targetHandle,
   parentItem,
   parentProfile,
@@ -747,6 +584,7 @@ function AddShowcaseModal({
   const [metaLabel, setMetaLabel] = useState(parentItem?.metaLabel ?? '');
   const [collaborationMode, setCollaborationMode] = useState<CommonsCollaborationMode>('build_on');
   const [collaborationPrompt, setCollaborationPrompt] = useState('');
+  const [shareToTimeline, setShareToTimeline] = useState(true);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -760,22 +598,26 @@ function AddShowcaseModal({
             parentTitle: parentItem.title,
           }
         : undefined;
-    onSave(targetHandle, {
-      kind,
-      title: title.trim(),
-      summary: summary.trim(),
-      url: url.trim() || undefined,
-      htmlSource: kind === 'interactive' && htmlSource.trim() ? htmlSource.trim() : undefined,
-      setupSnippet:
-        (kind === 'skill' || kind === 'mcp') && setupSnippet.trim()
-          ? setupSnippet.trim()
-          : undefined,
-      notesMarkdown: kind === 'research' && notesMarkdown.trim() ? notesMarkdown.trim() : undefined,
-      metaLabel: metaLabel.trim() || KIND_LABELS[kind],
-      collaborationMode,
-      collaborationPrompt: collaborationPrompt.trim() || undefined,
-      builtOn,
-    });
+    onSave(
+      targetHandle,
+      {
+        kind,
+        title: title.trim(),
+        summary: summary.trim(),
+        url: url.trim() || undefined,
+        htmlSource: kind === 'interactive' && htmlSource.trim() ? htmlSource.trim() : undefined,
+        setupSnippet:
+          (kind === 'skill' || kind === 'mcp') && setupSnippet.trim()
+            ? setupSnippet.trim()
+            : undefined,
+        notesMarkdown: kind === 'research' && notesMarkdown.trim() ? notesMarkdown.trim() : undefined,
+        metaLabel: metaLabel.trim() || KIND_LABELS[kind],
+        collaborationMode,
+        collaborationPrompt: collaborationPrompt.trim() || undefined,
+        builtOn,
+      },
+      shareToTimeline,
+    );
   };
 
   const kinds: Array<{ key: CommonsShowcaseKind; label: string }> = [
@@ -866,7 +708,7 @@ function AddShowcaseModal({
 
             {kind === 'interactive' ? (
               <div className="pc-showcase-form__field">
-                <label htmlFor="sh-html">Live HTML / SVG source (optional — runs directly in your Showcase)</label>
+                <label htmlFor="sh-html">Live HTML / SVG source (optional — runs directly on its page)</label>
                 <textarea
                   id="sh-html"
                   rows={5}
@@ -945,6 +787,15 @@ function AddShowcaseModal({
                 />
               </div>
             ) : null}
+
+            <label className="pc-showcase-form__check">
+              <input
+                type="checkbox"
+                checked={shareToTimeline}
+                onChange={(e) => setShareToTimeline(e.target.checked)}
+              />
+              <span>Also share a note in your timeline</span>
+            </label>
           </div>
 
           <div className="pc-showcase-modal__foot">
@@ -966,17 +817,15 @@ function AddShowcaseModal({
   );
 }
 
-interface CollaborateRoomModalProps {
+export interface CollaborateRoomModalProps {
   targetProfile: CommonsProfile;
   item: CommonsShowcaseItem;
-  viewerHandle: string;
-  viewerDisplayName: string;
   companionNames: string[];
   onClose: () => void;
   onSubmit: (message: string, invitedCompanionName: string) => void;
 }
 
-function CollaborateRoomModal({
+export function CollaborateRoomModal({
   targetProfile,
   item,
   companionNames,

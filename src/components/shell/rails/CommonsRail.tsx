@@ -44,7 +44,10 @@ export function CommonsRail() {
       ? 'works'
       : path.startsWith('/commons/films')
         ? 'films'
-        : path.startsWith('/commons/rooms') || path.startsWith('/commons/who/')
+        : path.startsWith('/commons/rooms')
+          || path.startsWith('/commons/who/')
+          || path.startsWith('/u/')
+          || path.startsWith('/@')
           ? 'rooms'
           : path.startsWith('/commons/following')
             ? 'following'

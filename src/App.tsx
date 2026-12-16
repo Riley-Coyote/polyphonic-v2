@@ -740,11 +740,10 @@ function CommonsRoute() {
   );
 }
 
-function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
-  const { handle } = useParams();
-  if (!handle || !handle.startsWith('@')) {
-    return <Navigate to="/" replace />;
-  }
+function PublicStudioRoute({ mode }: { mode: 'view' | 'edit' }) {
+  const { user, loading } = useAuthStore();
+  const location = useLocation();
+  const isCanvasView = mode === 'edit' || new URLSearchParams(location.search).get('view') === 'canvas';
   if (mode === 'edit') {
     return (
       <ProtectedRoute>
@@ -752,7 +751,23 @@ function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
       </ProtectedRoute>
     );
   }
+  if (loading) return <RouteFallback />;
+  if (user && !isCanvasView) {
+    return (
+      <AppShell>
+        <PublicProfileView mode="view" embeddedInShell />
+      </AppShell>
+    );
+  }
   return <PublicProfileView mode="view" />;
+}
+
+function AtHandlePublicRoute({ mode }: { mode: 'view' | 'edit' }) {
+  const { handle } = useParams();
+  if (!handle || !handle.startsWith('@')) {
+    return <Navigate to="/" replace />;
+  }
+  return <PublicStudioRoute mode={mode} />;
 }
 
 const App = () => (
@@ -794,9 +809,11 @@ const App = () => (
                 <Route path="/billing/checkout" element={<BillingCheckoutPage />} />
                 <Route path="/billing/return" element={<BillingReturnPage />} />
                 <Route path="/credits" element={<CreditsPage />} />
-                {/* Public profile (no app shell, no auth required) */}
-                <Route path="/u/:handle" element={<PublicProfileView mode="view" />} />
-                <Route path="/u/:handle/edit" element={<ProtectedRoute><PublicProfileView mode="edit" /></ProtectedRoute>} />
+                {/* Public studio & dedicated piece pages (in AppShell when signed in, standalone on open web) */}
+                <Route path="/u/:handle/work/:itemId" element={<PublicStudioRoute mode="view" />} />
+                <Route path="/u/:handle" element={<PublicStudioRoute mode="view" />} />
+                <Route path="/u/:handle/edit" element={<PublicStudioRoute mode="edit" />} />
+                <Route path="/commons/who/:handle/work/:itemId" element={<PublicStudioRoute mode="view" />} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/chat/credits" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />
@@ -862,7 +879,8 @@ const App = () => (
                 {/* /notebook is the simplified vocabulary for /journal —
                     same view, same data, label adapts to the route. */}
                 <Route path="/notebook" element={<ProtectedRoute><AppShell><JournalView /></AppShell></ProtectedRoute>} />
-                {/* Pretty /@handle and /@handle/edit public studio routes */}
+                {/* Pretty /@handle, /@handle/work/:itemId, and /@handle/edit public studio routes */}
+                <Route path="/:handle/work/:itemId" element={<AtHandlePublicRoute mode="view" />} />
                 <Route path="/:handle/edit" element={<AtHandlePublicRoute mode="edit" />} />
                 <Route path="/:handle" element={<AtHandlePublicRoute mode="view" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

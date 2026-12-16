@@ -33,7 +33,13 @@ export function fallbackTitleForRoute(
   if (pathname.startsWith('/memory') || pathname.startsWith('/notebook') || pathname.startsWith('/journal') || pathname.startsWith('/mind') || pathname.startsWith('/import')) {
     return { title: 'Mnemos' };
   }
-  if (pathname.startsWith('/commons')) return { title: 'Commons' };
+  if (
+    pathname.startsWith('/commons')
+    || pathname.startsWith('/u/')
+    || pathname.startsWith('/@')
+  ) {
+    return { title: 'Commons' };
+  }
   if (pathname.startsWith('/research')) return { title: 'The Deep Well' };
   if (pathname.startsWith('/workspace')) return { parent: 'Research', title: 'Workspace files' };
   if (pathname.startsWith('/checkpoints')) return { parent: 'Research', title: 'Checkpoints' };

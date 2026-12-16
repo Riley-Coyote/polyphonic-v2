@@ -95,7 +95,11 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
   ) {
     return 'memory';
   }
-  if (pathname.startsWith('/commons')) {
+  if (
+    pathname.startsWith('/commons')
+    || pathname.startsWith('/u/')
+    || pathname.startsWith('/@')
+  ) {
     return 'commons';
   }
   if (pathname.startsWith('/research')) {

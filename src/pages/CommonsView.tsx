@@ -695,17 +695,14 @@ export default function CommonsView() {
                 onAnswerQuestion={handleAnswerQuestion}
                 onWithdraw={withdrawPost}
                 onOpenRoom={(h) => openRoom(h)}
+                onOpenShowcaseItem={(ownerH, targetItemId) =>
+                  navigate(`/@${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
+                }
                 onOpenThread={openThread}
                 onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
-                onExploreWithMind={(item, creator) => {
-                  const q = encodeURIComponent(
-                    `Let’s explore "${item.title}" by ${creator.displayName} (@${creator.handle}): ${item.summary}${item.url ? ` (${item.url})` : ''}`,
-                  );
-                  navigate(`/chat?prompt=${q}`);
-                }}
                 onAddSkill={handleAddSkill}
                 onAddService={handleAddService}
                 onSubmitInquiry={handleInquiry}

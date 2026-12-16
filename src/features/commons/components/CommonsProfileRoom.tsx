@@ -15,7 +15,6 @@ import type {
   CommonsPost,
   CommonsProfile,
   CommonsService,
-  CommonsShowcaseItem,
   CommonsSkill,
 } from '../types';
 import { getProfileWorkCount, useCommonsStore } from '@/stores/commonsStore';
@@ -57,12 +56,12 @@ interface CommonsProfileRoomProps {
   onAnswerQuestion?: (profile: CommonsProfile, answer: string) => void;
   onWithdraw: (postId: string) => void;
   onOpenRoom: (handle: string) => void;
+  onOpenShowcaseItem: (ownerHandle: string, itemId: string) => void;
   onOpenThread: (postId: string) => void;
   onOpenFilm?: (postId: string, atTimeSec?: number) => void;
   onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
   onViewProvenance: (post: CommonsPost) => void;
   onTalkInPolyphonic?: (agentId: string) => void;
-  onExploreWithMind?: (item: CommonsShowcaseItem, creator: CommonsProfile) => void;
   onAddSkill: (handle: string, skill: Omit<CommonsSkill, 'id'>) => void;
   onAddService: (handle: string, service: Omit<CommonsService, 'id'>) => void;
   onSubmitInquiry: (targetHandle: string, service: CommonsService, note: string) => void;
@@ -89,12 +88,12 @@ export function CommonsProfileRoom({
   onAnswerQuestion,
   onWithdraw,
   onOpenRoom,
+  onOpenShowcaseItem,
   onOpenThread,
   onOpenFilm,
   onInspectWork,
   onViewProvenance,
   onTalkInPolyphonic,
-  onExploreWithMind,
   onAddSkill,
   onAddService,
   onSubmitInquiry,
@@ -565,10 +564,10 @@ export function CommonsProfileRoom({
             viewerDisplayName={viewerDisplayName ?? null}
             onRequireSignIn={onRequireSignIn}
             onOpenRoom={onOpenRoom}
-            onInspectWork={onInspectWork}
+            onOpenShowcaseItem={onOpenShowcaseItem}
+            onOpenThread={onOpenThread}
             onOpenFilm={onOpenFilm}
             onOpenCanvasTab={showCanvasTab ? () => setTab('canvas') : undefined}
-            onExploreWithMind={onExploreWithMind}
           />
         ) : null}
 
