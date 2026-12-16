@@ -20,3 +20,5 @@
 - Commons tables are reachable only through commons-api and the connector with the service role; anon and authenticated have no table privileges, because row policies alone would allow posting as another profile.
 - Account imports copy only columns listed in _shared/account-portability/columns.ts (regenerate it from the generated types when a portable table changes; a test fails on drift), and protected columns and storage paths are forced server-side so an archive cannot grant itself access.
 - SECURITY DEFINER yes/no helpers that take a user id answer only for the caller unless the request is server-side; this stops signed-in users probing other people's membership, role or plan.
+- Links to room files are short-lived (TTL in _shared/attachment-url-ttl.ts) and older room files are signed only on click; a long-lived link would keep working after someone is removed from a room.
+- Token-gated actions re-check the wallet's current holding via _shared/token-gate.ts and use the saved verification only when that lookup fails; a saved verification alone outlives the holding.

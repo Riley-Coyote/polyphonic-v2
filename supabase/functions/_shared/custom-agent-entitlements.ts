@@ -1,3 +1,5 @@
+import { fetchMnemosBalance, fetchMnemosPrice, meetsTokenGate } from "./token-gate.ts";
+
 export const FREE_CUSTOM_AGENT_LIMIT = 1;
 
 export const CUSTOM_AGENT_LIMIT_MESSAGE =
@@ -30,7 +32,7 @@ export async function hasTokenGateAccess(admin: any, userId: string, email?: str
 
   const { data: verification, error: verificationError } = await admin
     .from("token_gate_verifications")
-    .select("expires_at")
+    .select("expires_at, wallet_address")
     .eq("user_id", userId)
     .maybeSingle();
   if (verificationError) console.warn("[custom-agent-entitlements] token verification check failed:", verificationError);
@@ -38,7 +40,19 @@ export async function hasTokenGateAccess(admin: any, userId: string, email?: str
   const expiresAt = typeof verification?.expires_at === "string"
     ? new Date(verification.expires_at).getTime()
     : 0;
-  return expiresAt > Date.now();
+  if (expiresAt <= Date.now()) return false;
+
+  // A saved verification only says the wallet qualified earlier. Check what it
+  // holds now; fall back to the saved result only when the lookup itself fails.
+  const wallet = typeof verification?.wallet_address === "string" ? verification.wallet_address : "";
+  if (!wallet) return false;
+  try {
+    const [balance, price] = await Promise.all([fetchMnemosBalance(wallet), fetchMnemosPrice()]);
+    return meetsTokenGate(balance * price);
+  } catch (lookupError) {
+    console.warn("[custom-agent-entitlements] live holding check unavailable, using saved verification:", lookupError);
+    return true;
+  }
 }
 
 export async function countEditableCustomAgents(admin: any, userId: string): Promise<number> {

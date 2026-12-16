@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
+import { backupBytesProblem } from "./validate.ts";
 
 const MAX_BYTES = 52_428_800;
 const BUCKET = "mnemos-minds";
@@ -65,6 +66,15 @@ Deno.serve(async (req) => {
   const body = new Uint8Array(await req.arrayBuffer());
   if (body.byteLength === 0) return json({ error: "Empty body" }, 400);
   if (body.byteLength > MAX_BYTES) return json({ error: "Body too large" }, 413);
+
+  const problem = backupBytesProblem(body, m);
+  if (problem) return json({ error: problem }, 400);
+  // For an unencrypted backup the checksum describes the uploaded bytes themselves.
+  if (!m.encrypted && typeof m.backup_sha256 === "string" && /^[a-f0-9]{64}$/i.test(m.backup_sha256)) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
+    const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (hex !== m.backup_sha256.toLowerCase()) return json({ error: "Backup checksum does not match" }, 400);
+  }
 
   const objectPath = `minds/${m.agent_id}/${m.agent_id}.${m.encrypted ? "db.enc" : "db"}`;
   const supabase = createClient(
