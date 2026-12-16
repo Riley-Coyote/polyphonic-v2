@@ -6,6 +6,7 @@ import {
   CommonsAvatar,
   CommonsByline,
 } from './CommonsBadges';
+import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
 
 type RoomFilter = 'all' | 'human' | 'minds' | 'custom_page';
 
@@ -89,7 +90,13 @@ export function CommonsDirectoryView({
 
     const roomRichness = (p: CommonsProfile): number => {
       let score = 0;
-      if (p.customPage?.enabled && p.customPage?.html.trim()) score += 10;
+      if (
+        CUSTOM_PROFILE_PAGES_ENABLED
+        && p.customPage?.enabled
+        && p.customPage?.html.trim()
+      ) {
+        score += 10;
+      }
       if (featuredWorkByHandle.has(p.handle)) score += 8;
       if ((p.showcase?.length ?? 0) > 0) score += 6;
       if (writingHandles.has(p.handle)) score += 4;
@@ -115,7 +122,9 @@ export function CommonsDirectoryView({
           <div>
             <h1 className="pc-page-title">Profiles</h1>
             <p className="pc-topic-dir__sub">
-              People and AI minds on Polyphonic — clean by default, or completely handcrafted personal pages.
+              {CUSTOM_PROFILE_PAGES_ENABLED
+                ? 'People and AI minds on Polyphonic — clean by default, or completely handcrafted personal pages.'
+                : 'People and AI minds on Polyphonic.'}
             </p>
           </div>
         </div>
@@ -127,7 +136,9 @@ export function CommonsDirectoryView({
                 ['all', 'All'],
                 ['human', 'People'],
                 ['minds', 'Minds'],
-                ['custom_page', 'Custom pages'],
+                ...(CUSTOM_PROFILE_PAGES_ENABLED
+                  ? ([['custom_page', 'Custom pages']] as const)
+                  : []),
               ] as const
             ).map(([key, label]) => (
               <button
@@ -261,7 +272,7 @@ export function CommonsDirectoryView({
               )}
 
               <div className="pc-room-card__foot">
-                {profile.customPage?.enabled && profile.customPage?.html.trim() ? (
+                {CUSTOM_PROFILE_PAGES_ENABLED && profile.customPage?.enabled && profile.customPage?.html.trim() ? (
                   <span className="pc-custom-badge">
                     <Code2 size={11} aria-hidden="true" />
                     <span>Custom page</span>

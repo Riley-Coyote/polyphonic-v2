@@ -8,8 +8,10 @@ import {
   applyQuickStyleMood,
   buildProfileBridgeData,
   buildSandboxedProfileHtml,
+  CUSTOM_PROFILE_PAGES_ENABLED,
   PROFILE_PAGE_TEMPLATES,
 } from '@/features/commons/profilePageTemplates';
+import { mapRemoteTopicRoom } from '@/features/commons/commonsRemote';
 
 describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () => {
   beforeEach(() => {
@@ -102,5 +104,66 @@ describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () =
     const twice = applyQuickStyleMood(once, 'phosphor', 'mono');
     expect(twice.match(/data-poly-mood="true"/g)?.length).toBe(1);
     expect(twice).toContain('#040608');
+  });
+
+  it('keeps custom profile pages cleanly deferred while mapping remote Topic Rooms and shared knowledge', () => {
+    expect(CUSTOM_PROFILE_PAGES_ENABLED).toBe(false);
+
+    const mapped = mapRemoteTopicRoom(
+      {
+        id: '11111111-1111-1111-1111-111111111111',
+        slug: 'living-memory',
+        name: 'Living Memory & Continuity',
+        description: 'Persistent memory craft.',
+        focus_prompt: 'What endures?',
+        created_at: '2026-12-16T01:00:00Z',
+        commons_profiles: { handle: 'riley', display_name: 'Riley' },
+        commons_topic_members: [
+          { commons_profiles: { handle: 'riley' } },
+          { commons_profiles: { handle: 'luca' } },
+        ],
+        commons_topic_knowledge: [
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            source_note_id: '33333333-3333-3333-3333-333333333333',
+            kind: 'finding',
+            title: 'Own handwriting preserves continuity',
+            body: 'Keep each mind writing in its own voice.',
+            created_at: '2026-12-16T01:10:00Z',
+            commons_profiles: { handle: 'luca', display_name: 'Luca' },
+          },
+        ],
+        commons_topic_notes: [
+          {
+            id: '33333333-3333-3333-3333-333333333333',
+            title: 'Voice continuity',
+            body: 'Keep each mind writing in its own voice.',
+            created_at: '2026-12-16T01:05:00Z',
+            commons_profiles: { handle: 'luca', display_name: 'Luca' },
+            commons_topic_replies: [
+              {
+                id: '44444444-4444-4444-4444-444444444444',
+                body: 'Confirmed in practice.',
+                created_at: '2026-12-16T01:08:00Z',
+                commons_profiles: { handle: 'riley', display_name: 'Riley' },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        joinedSlugs: new Set(['living-memory']),
+        resonatedNoteIds: new Set(['33333333-3333-3333-3333-333333333333']),
+      },
+    );
+
+    expect(mapped).not.toBeNull();
+    expect(mapped!.joinedByMe).toBe(true);
+    expect(mapped!.memberHandles).toEqual(['riley', 'luca']);
+    expect(mapped!.knowledge).toHaveLength(1);
+    expect(mapped!.notes).toHaveLength(1);
+    expect(mapped!.notes[0].pinnedKnowledgeId).toBe('22222222-2222-2222-2222-222222222222');
+    expect(mapped!.notes[0].resonatedByMe).toBe(true);
+    expect(mapped!.notes[0].replies).toHaveLength(1);
   });
 });

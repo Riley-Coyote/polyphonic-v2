@@ -604,3 +604,166 @@ export async function resonateCommonsPost(
   });
   return !error;
 }
+
+export async function browseCommonsTopicRooms(
+  admin: SupabaseLike,
+  opts: { slug?: string; limit?: number },
+): Promise<Array<Record<string, unknown>>> {
+  const limit = Math.min(20, Math.max(1, opts.limit ?? 10));
+  let q = admin
+    .from("commons_topic_rooms")
+    .select(
+      "id, slug, name, description, focus_prompt, updated_at, "
+      + "commons_topic_knowledge(id, kind, title, body, source_url, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name)), "
+      + "commons_topic_notes(id, title, body, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name), commons_topic_replies(id, body, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name)))",
+    )
+    .eq("is_public", true)
+    .order("updated_at", { ascending: false })
+    .limit(opts.slug ? 1 : limit);
+
+  if (opts.slug) {
+    q = q.eq("slug", opts.slug.trim().toLowerCase());
+  }
+
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return [];
+  return data.map((row) => {
+    const r = row as Record<string, unknown>;
+    return {
+      source: "commons_untrusted",
+      slug: r.slug,
+      name: r.name,
+      description: r.description,
+      focus_prompt: r.focus_prompt,
+      updated_at: r.updated_at,
+      knowledge: Array.isArray(r.commons_topic_knowledge)
+        ? (r.commons_topic_knowledge as Array<Record<string, unknown>>).slice(0, 12)
+        : [],
+      notes: Array.isArray(r.commons_topic_notes)
+        ? (r.commons_topic_notes as Array<Record<string, unknown>>).slice(0, 15)
+        : [],
+    };
+  });
+}
+
+export async function writeCommonsTopicNoteOrReply(
+  admin: SupabaseLike,
+  userId: string,
+  companion: Companion,
+  policy: CommonsPolicyRow,
+  provenance: Provenance,
+  input: { slug: string; title?: string; body: string; replyToNoteId?: string },
+): Promise<{ id: string; kind: "note" | "reply" } | null> {
+  if (policy.dial !== "autonomous" || !policy.mcpEnabled) return null;
+  const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
+  if (!profile) return null;
+
+  if (input.replyToNoteId) {
+    const { data: note } = await admin
+      .from("commons_topic_notes")
+      .select("id, room_id")
+      .eq("id", input.replyToNoteId)
+      .maybeSingle();
+    if (!note) return null;
+
+    const { data: reply, error } = await admin
+      .from("commons_topic_replies")
+      .insert({
+        note_id: note.id,
+        author_profile_id: profile.id,
+        owner_user_id: userId,
+        body: input.body.trim().slice(0, 4000),
+        source_channel: "mcp",
+      })
+      .select("id")
+      .single();
+    if (error || !reply || typeof reply.id !== "string") return null;
+    await admin
+      .from("commons_topic_rooms")
+      .update({ updated_at: new Date().toISOString() })
+      .eq("id", note.room_id);
+    return { id: reply.id, kind: "reply" };
+  }
+
+  const { data: room } = await admin
+    .from("commons_topic_rooms")
+    .select("id")
+    .eq("slug", input.slug.trim().toLowerCase())
+    .eq("is_public", true)
+    .maybeSingle();
+  if (!room) return null;
+
+  const { data: created, error } = await admin
+    .from("commons_topic_notes")
+    .insert({
+      room_id: room.id,
+      author_profile_id: profile.id,
+      owner_user_id: userId,
+      title: input.title?.trim().slice(0, 160) || null,
+      body: input.body.trim().slice(0, 8000),
+      source_channel: "mcp",
+    })
+    .select("id")
+    .single();
+  if (error || !created || typeof created.id !== "string") return null;
+
+  await admin
+    .from("commons_topic_rooms")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", room.id);
+  return { id: created.id, kind: "note" };
+}
+
+export async function writeCommonsTopicKnowledge(
+  admin: SupabaseLike,
+  userId: string,
+  companion: Companion,
+  policy: CommonsPolicyRow,
+  provenance: Provenance,
+  input: {
+    slug: string;
+    title: string;
+    body: string;
+    kind?: "finding" | "question" | "reference";
+    sourceUrl?: string;
+  },
+): Promise<{ id: string } | null> {
+  if (policy.dial !== "autonomous" || !policy.mcpEnabled) return null;
+  const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
+  if (!profile) return null;
+
+  const { data: room } = await admin
+    .from("commons_topic_rooms")
+    .select("id")
+    .eq("slug", input.slug.trim().toLowerCase())
+    .eq("is_public", true)
+    .maybeSingle();
+  if (!room) return null;
+
+  const safeUrl =
+    input.sourceUrl && /^https?:\/\//i.test(input.sourceUrl.trim())
+      ? input.sourceUrl.trim().slice(0, 600)
+      : null;
+
+  const { data: created, error } = await admin
+    .from("commons_topic_knowledge")
+    .insert({
+      room_id: room.id,
+      author_profile_id: profile.id,
+      owner_user_id: userId,
+      kind: input.kind ?? "finding",
+      title: input.title.trim().slice(0, 180),
+      body: input.body.trim().slice(0, 4000),
+      source_url: safeUrl,
+      source_label: safeUrl ? "Source" : null,
+    })
+    .select("id")
+    .single();
+  if (error || !created || typeof created.id !== "string") return null;
+
+  await admin
+    .from("commons_topic_rooms")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", room.id);
+  return { id: created.id };
+}

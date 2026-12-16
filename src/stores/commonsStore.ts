@@ -10,14 +10,22 @@ import {
   fetchRemoteCommonsSnapshot,
   isRemoteCommonsUuid,
   remoteAddReply,
+  remoteAddTopicKnowledge,
+  remoteAddTopicNote,
+  remoteAddTopicReply,
   remoteApprovePending,
+  remoteCreateTopicRoom,
+  remotePinTopicNoteKnowledge,
   remotePublishPost,
   remoteRejectPending,
+  remoteRemoveTopicKnowledge,
   remoteSetMindPolicy,
   remoteSubmitInquiry,
   remoteToggleFollow,
+  remoteToggleJoinTopicRoom,
   remoteToggleResonate,
   remoteToggleSave,
+  remoteToggleTopicNoteResonate,
   remoteWithdrawPost,
 } from '@/features/commons/commonsRemote';
 import type {
@@ -47,7 +55,7 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v13';
+const STORAGE_KEY = 'polyphonic:commons:state:v14';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -657,8 +665,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       const slug = existingSlugs.has(baseSlug)
         ? `${baseSlug}-${Math.random().toString(36).slice(2, 5)}`
         : baseSlug;
+      const tempId = `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
       const room: CommonsTopicRoom = {
-        id: `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        id: tempId,
         slug,
         name: cleanName,
         description: input.description.trim() || 'Shared discussion and knowledge space.',
@@ -672,6 +681,21 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       };
       set((s) => ({ topicRooms: [room, ...s.topicRooms] }));
       persist();
+      void remoteCreateTopicRoom({
+        name: room.name,
+        description: room.description,
+        focusPrompt: room.focusPrompt,
+      }).then((res) => {
+        if (!res.ok || !res.id) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.id === tempId
+              ? { ...r, id: res.id!, slug: res.slug || r.slug }
+              : r,
+          ),
+        }));
+        persist();
+      });
       return room;
     },
 
@@ -690,13 +714,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         }),
       }));
       persist();
+      void remoteToggleJoinTopicRoom(slug);
     },
 
     addTopicNote: (slug, input) => {
       const cleanBody = input.body.trim();
       if (!cleanBody) return null;
+      const tempId = `tn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
       const created: CommonsTopicNote = {
-        id: `tn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        id: tempId,
         authorHandle: input.authorHandle,
         authorDisplayName: input.authorDisplayName,
         title: input.title?.trim() || undefined,
@@ -718,14 +744,33 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteAddTopicNote({
+        slug,
+        title: created.title,
+        body: created.body,
+      }).then((res) => {
+        if (!res.ok || !res.noteId) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.slug === slug
+              ? {
+                  ...r,
+                  notes: r.notes.map((n) => (n.id === tempId ? { ...n, id: res.noteId! } : n)),
+                }
+              : r,
+          ),
+        }));
+        persist();
+      });
       return created;
     },
 
     addTopicReply: (slug, noteId, input) => {
       const cleanBody = input.body.trim();
       if (!cleanBody) return null;
+      const tempId = `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
       const created: CommonsTopicReply = {
-        id: `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        id: tempId,
         authorHandle: input.authorHandle,
         authorDisplayName: input.authorDisplayName,
         body: cleanBody,
@@ -744,6 +789,29 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteAddTopicReply({ noteId, body: created.body }).then((res) => {
+        if (!res.ok || !res.replyId) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.slug === slug
+              ? {
+                  ...r,
+                  notes: r.notes.map((n) =>
+                    n.id === noteId
+                      ? {
+                          ...n,
+                          replies: n.replies.map((rep) =>
+                            rep.id === tempId ? { ...rep, id: res.replyId! } : rep,
+                          ),
+                        }
+                      : n,
+                  ),
+                }
+              : r,
+          ),
+        }));
+        persist();
+      });
       return created;
     },
 
@@ -761,17 +829,19 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteToggleTopicNoteResonate(noteId);
     },
 
     addKnowledgeNode: (slug, input) => {
       const cleanTitle = input.title.trim();
       const cleanBody = input.body.trim();
       if (!cleanTitle || !cleanBody) return null;
+      const tempId = `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
       const created: CommonsKnowledgeNode = {
         ...input,
         title: cleanTitle,
         body: cleanBody,
-        id: `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        id: tempId,
         createdAt: new Date().toISOString(),
       };
       set((s) => ({
@@ -780,6 +850,29 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteAddTopicKnowledge({
+        slug,
+        title: created.title,
+        body: created.body,
+        kind: created.kind,
+        sourceUrl: created.sourceUrl,
+        sourceLabel: created.sourceLabel,
+      }).then((res) => {
+        if (!res.ok || !res.knowledgeId) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.slug === slug
+              ? {
+                  ...r,
+                  knowledge: r.knowledge.map((k) =>
+                    k.id === tempId ? { ...k, id: res.knowledgeId! } : k,
+                  ),
+                }
+              : r,
+          ),
+        }));
+        persist();
+      });
       return created;
     },
 
@@ -794,8 +887,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         titleOverride?.trim()
         || note.title?.trim()
         || (note.body.length > 76 ? `${note.body.slice(0, 73)}…` : note.body);
+      const tempId = `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
       const created: CommonsKnowledgeNode = {
-        id: `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        id: tempId,
         title,
         body: note.body,
         authorHandle: note.authorHandle,
@@ -818,6 +912,25 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remotePinTopicNoteKnowledge(slug, noteId, titleOverride).then((res) => {
+        if (!res.ok || !res.knowledgeId) return;
+        set((s) => ({
+          topicRooms: s.topicRooms.map((r) =>
+            r.slug === slug
+              ? {
+                  ...r,
+                  knowledge: r.knowledge.map((k) =>
+                    k.id === tempId ? { ...k, id: res.knowledgeId! } : k,
+                  ),
+                  notes: r.notes.map((n) =>
+                    n.id === noteId ? { ...n, pinnedKnowledgeId: res.knowledgeId! } : n,
+                  ),
+                }
+              : r,
+          ),
+        }));
+        persist();
+      });
       return created;
     },
 
@@ -838,6 +951,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         ),
       }));
       persist();
+      void remoteRemoveTopicKnowledge(knowledgeId);
     },
 
     addShowcaseItem: (handle, item) => {
@@ -1157,10 +1271,39 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           nextPosts = combined;
         }
 
+        // 4. Merge live shared Topic Rooms from cloud when the table is ready
+        let nextTopicRooms = current.topicRooms;
+        if (snapshot.available && snapshot.topicRoomsTableReady && snapshot.topicRooms.length > 0) {
+          const remoteBySlug = new Map(snapshot.topicRooms.map((r) => [r.slug, r]));
+          // Keep curated starter notes only on seeded rooms that have zero live notes/knowledge yet
+          const curatedBySlug = new Map(CURATED_TOPIC_ROOMS.map((r) => [r.slug, r]));
+          const mergedRemote: CommonsTopicRoom[] = snapshot.topicRooms.map((remoteRoom) => {
+            const starter = curatedBySlug.get(remoteRoom.slug);
+            if (starter && remoteRoom.notes.length === 0 && remoteRoom.knowledge.length === 0) {
+              return {
+                ...remoteRoom,
+                memberHandles:
+                  remoteRoom.memberHandles.length > 0
+                    ? remoteRoom.memberHandles
+                    : starter.memberHandles,
+                knowledge: starter.knowledge,
+                notes: starter.notes,
+              };
+            }
+            return remoteRoom;
+          });
+          // Preserve any offline-only local rooms that haven't reached cloud yet
+          const unsyncedLocal = current.topicRooms.filter(
+            (r) => !isRemoteCommonsUuid(r.id) && !remoteBySlug.has(r.slug) && !curatedBySlug.has(r.slug),
+          );
+          nextTopicRooms = [...unsyncedLocal, ...mergedRemote];
+        }
+
         set({
           profiles: Array.from(nextProfileByHandle.values()),
           posts: nextPosts,
           policies: nextPolicies,
+          topicRooms: nextTopicRooms,
           hydratedFromRemote: true,
           remoteAvailable: snapshot.available,
           lastHydratedUserId: normalizedUserId,

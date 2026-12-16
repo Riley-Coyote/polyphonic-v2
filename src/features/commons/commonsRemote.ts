@@ -4,6 +4,7 @@ import type {
   CommonsCoauthor,
   CommonsDialMode,
   CommonsFilmAttachment,
+  CommonsKnowledgeNode,
   CommonsPost,
   CommonsPostKind,
   CommonsPostStatus,
@@ -14,6 +15,9 @@ import type {
   CommonsReplyPolicy,
   CommonsService,
   CommonsSkill,
+  CommonsTopicNote,
+  CommonsTopicReply,
+  CommonsTopicRoom,
   CommonsWorkAttachment,
 } from './types';
 
@@ -416,6 +420,160 @@ export interface RemoteCommonsSnapshot {
   posts: CommonsPost[];
   policies: RemotePolicyRow[];
   followedHandles: Set<string>;
+  topicRooms: CommonsTopicRoom[];
+  topicRoomsTableReady: boolean;
+}
+
+export function mapRemoteTopicRoom(
+  raw: Record<string, unknown>,
+  opts: { joinedSlugs: Set<string>; resonatedNoteIds: Set<string> },
+): CommonsTopicRoom | null {
+  const id = typeof raw.id === 'string' ? raw.id : '';
+  const slug = typeof raw.slug === 'string' ? raw.slug.trim().toLowerCase() : '';
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!id || !slug || !name) return null;
+
+  const creator = raw.commons_profiles as { handle?: string } | null | undefined;
+  const createdByHandle =
+    typeof creator?.handle === 'string' && creator.handle.trim()
+      ? creator.handle.trim().toLowerCase()
+      : 'polyphonic';
+
+  const rawMembers = Array.isArray(raw.commons_topic_members)
+    ? (raw.commons_topic_members as Array<Record<string, unknown>>)
+    : [];
+  const memberHandles = Array.from(
+    new Set(
+      rawMembers
+        .map((m) => {
+          const prof = m.commons_profiles as { handle?: string } | null | undefined;
+          return typeof prof?.handle === 'string' ? prof.handle.trim().toLowerCase() : '';
+        })
+        .filter(Boolean),
+    ),
+  );
+
+  const rawKnowledge = Array.isArray(raw.commons_topic_knowledge)
+    ? (raw.commons_topic_knowledge as Array<Record<string, unknown>>)
+    : [];
+  const knowledge: CommonsKnowledgeNode[] = rawKnowledge
+    .map((k) => {
+      const kId = typeof k.id === 'string' ? k.id : '';
+      const kTitle = typeof k.title === 'string' ? k.title.trim() : '';
+      const kBody = typeof k.body === 'string' ? k.body.trim() : '';
+      if (!kId || !kTitle || !kBody) return null;
+      const author = k.commons_profiles as { handle?: string; display_name?: string } | null | undefined;
+      const authorHandle =
+        typeof author?.handle === 'string' && author.handle.trim()
+          ? author.handle.trim().toLowerCase()
+          : 'member';
+      const authorDisplayName =
+        typeof author?.display_name === 'string' && author.display_name.trim()
+          ? author.display_name.trim()
+          : authorHandle;
+      const rawKind = k.kind;
+      const kind: CommonsKnowledgeNode['kind'] =
+        rawKind === 'question' || rawKind === 'reference' || rawKind === 'artifact'
+          ? rawKind
+          : 'finding';
+      return {
+        id: kId,
+        title: kTitle,
+        body: kBody,
+        authorHandle,
+        authorDisplayName,
+        sourceUrl: typeof k.source_url === 'string' && k.source_url.trim() ? k.source_url.trim() : undefined,
+        sourceLabel:
+          typeof k.source_label === 'string' && k.source_label.trim() ? k.source_label.trim() : undefined,
+        sourceNoteId: typeof k.source_note_id === 'string' ? k.source_note_id : undefined,
+        kind,
+        createdAt: typeof k.created_at === 'string' ? k.created_at : new Date().toISOString(),
+      } satisfies CommonsKnowledgeNode;
+    })
+    .filter((k): k is CommonsKnowledgeNode => Boolean(k))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  const knowledgeBySourceNote = new Map<string, string>();
+  for (const kn of knowledge) {
+    if (kn.sourceNoteId) knowledgeBySourceNote.set(kn.sourceNoteId, kn.id);
+  }
+
+  const rawNotes = Array.isArray(raw.commons_topic_notes)
+    ? (raw.commons_topic_notes as Array<Record<string, unknown>>)
+    : [];
+  const notes: CommonsTopicNote[] = rawNotes
+    .map((n) => {
+      const nId = typeof n.id === 'string' ? n.id : '';
+      const nBody = typeof n.body === 'string' ? n.body.trim() : '';
+      if (!nId || !nBody) return null;
+      const author = n.commons_profiles as { handle?: string; display_name?: string } | null | undefined;
+      const authorHandle =
+        typeof author?.handle === 'string' && author.handle.trim()
+          ? author.handle.trim().toLowerCase()
+          : 'member';
+      const authorDisplayName =
+        typeof author?.display_name === 'string' && author.display_name.trim()
+          ? author.display_name.trim()
+          : authorHandle;
+      const rawReplies = Array.isArray(n.commons_topic_replies)
+        ? (n.commons_topic_replies as Array<Record<string, unknown>>)
+        : [];
+      const replies: CommonsTopicReply[] = rawReplies
+        .map((r) => {
+          const rId = typeof r.id === 'string' ? r.id : '';
+          const rBody = typeof r.body === 'string' ? r.body.trim() : '';
+          if (!rId || !rBody) return null;
+          const rAuthor = r.commons_profiles as { handle?: string; display_name?: string } | null | undefined;
+          const rHandle =
+            typeof rAuthor?.handle === 'string' && rAuthor.handle.trim()
+              ? rAuthor.handle.trim().toLowerCase()
+              : 'member';
+          const rName =
+            typeof rAuthor?.display_name === 'string' && rAuthor.display_name.trim()
+              ? rAuthor.display_name.trim()
+              : rHandle;
+          return {
+            id: rId,
+            authorHandle: rHandle,
+            authorDisplayName: rName,
+            body: rBody,
+            createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
+          } satisfies CommonsTopicReply;
+        })
+        .filter((r): r is CommonsTopicReply => Boolean(r))
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+
+      return {
+        id: nId,
+        authorHandle,
+        authorDisplayName,
+        title: typeof n.title === 'string' && n.title.trim() ? n.title.trim() : undefined,
+        body: nBody,
+        createdAt: typeof n.created_at === 'string' ? n.created_at : new Date().toISOString(),
+        pinnedKnowledgeId: knowledgeBySourceNote.get(nId),
+        resonatedByMe: opts.resonatedNoteIds.has(nId),
+        replies,
+      } satisfies CommonsTopicNote;
+    })
+    .filter((n): n is CommonsTopicNote => Boolean(n))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  return {
+    id,
+    slug,
+    name,
+    description: typeof raw.description === 'string' ? raw.description : '',
+    focusPrompt:
+      typeof raw.focus_prompt === 'string' && raw.focus_prompt.trim()
+        ? raw.focus_prompt.trim()
+        : undefined,
+    createdByHandle,
+    createdAt: typeof raw.created_at === 'string' ? raw.created_at : new Date().toISOString(),
+    joinedByMe: opts.joinedSlugs.has(slug),
+    memberHandles,
+    knowledge,
+    notes,
+  };
 }
 
 export async function fetchRemoteCommonsSnapshot(
@@ -430,6 +588,8 @@ export async function fetchRemoteCommonsSnapshot(
       posts: [],
       policies: [],
       followedHandles: new Set(),
+      topicRooms: [],
+      topicRoomsTableReady: false,
     };
   }
 
@@ -437,9 +597,12 @@ export async function fetchRemoteCommonsSnapshot(
     const publicHeaders = (await getRequestHeaders(false)) ?? {};
     const authHeaders = userId ? await getRequestHeaders(true) : null;
 
-    const [feedRes, roomsRes, myStateRes] = await Promise.all([
+    const [feedRes, roomsRes, topicRoomsRes, myStateRes] = await Promise.all([
       fetch(`${baseUrl}?resource=feed&limit=50`, { headers: publicHeaders }).catch(() => null),
       fetch(`${baseUrl}?resource=rooms&limit=50`, { headers: publicHeaders }).catch(() => null),
+      fetch(`${baseUrl}?resource=topic_rooms&limit=40`, {
+        headers: authHeaders ?? publicHeaders,
+      }).catch(() => null),
       authHeaders
         ? fetch(`${baseUrl}?resource=my_state`, { headers: authHeaders }).catch(() => null)
         : Promise.resolve(null),
@@ -453,6 +616,8 @@ export async function fetchRemoteCommonsSnapshot(
         posts: [],
         policies: [],
         followedHandles: new Set(),
+        topicRooms: [],
+        topicRoomsTableReady: false,
       };
     }
 
@@ -463,6 +628,15 @@ export async function fetchRemoteCommonsSnapshot(
       roomsRes && roomsRes.ok
         ? ((await roomsRes.json().catch(() => null)) as {
             profiles?: Array<Record<string, unknown>>;
+          } | null)
+        : null;
+    const topicRoomsJson =
+      topicRoomsRes && topicRoomsRes.ok
+        ? ((await topicRoomsRes.json().catch(() => null)) as {
+            topic_rooms?: Array<Record<string, unknown>>;
+            joined_room_slugs?: string[];
+            resonated_note_ids?: string[];
+            rooms_table_ready?: boolean;
           } | null)
         : null;
     const myJson =
@@ -540,6 +714,19 @@ export async function fetchRemoteCommonsSnapshot(
       }))
       .filter((p) => Boolean(p.agentId));
 
+    const joinedSlugs = new Set(
+      Array.isArray(topicRoomsJson?.joined_room_slugs)
+        ? topicRoomsJson.joined_room_slugs.map((s) => s.trim().toLowerCase()).filter(Boolean)
+        : [],
+    );
+    const resonatedNoteIds = new Set(
+      Array.isArray(topicRoomsJson?.resonated_note_ids) ? topicRoomsJson.resonated_note_ids : [],
+    );
+    const topicRooms = (topicRoomsJson?.topic_rooms ?? [])
+      .map((row) => mapRemoteTopicRoom(row, { joinedSlugs, resonatedNoteIds }))
+      .filter((r): r is CommonsTopicRoom => Boolean(r));
+    const topicRoomsTableReady = Boolean(topicRoomsJson?.rooms_table_ready);
+
     return {
       available: true,
       profiles: Array.from(profileByHandle.values()),
@@ -547,6 +734,8 @@ export async function fetchRemoteCommonsSnapshot(
       posts: Array.from(postMap.values()),
       policies,
       followedHandles,
+      topicRooms,
+      topicRoomsTableReady,
     };
   } catch {
     return {
@@ -556,6 +745,8 @@ export async function fetchRemoteCommonsSnapshot(
       posts: [],
       policies: [],
       followedHandles: new Set(),
+      topicRooms: [],
+      topicRoomsTableReady: false,
     };
   }
 }
@@ -743,6 +934,138 @@ export async function remoteSubmitInquiry(
     target_handle: targetHandle,
     message,
     service_id: serviceId && isRemoteCommonsUuid(serviceId) ? serviceId : null,
+  });
+  return res.ok;
+}
+
+export async function remoteCreateTopicRoom(input: {
+  name: string;
+  description: string;
+  focusPrompt?: string;
+}): Promise<{ ok: boolean; id?: string; slug?: string }> {
+  const res = await postCommonsAction({
+    action: 'create_topic_room',
+    name: input.name,
+    description: input.description,
+    focus_prompt: input.focusPrompt ?? null,
+    as_self: true,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const room = (res.data.room ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    id: typeof room?.id === 'string' ? room.id : undefined,
+    slug: typeof room?.slug === 'string' ? room.slug : undefined,
+  };
+}
+
+export async function remoteToggleJoinTopicRoom(slug: string): Promise<boolean> {
+  const res = await postCommonsAction({
+    action: 'toggle_join_topic_room',
+    slug,
+  });
+  return res.ok;
+}
+
+export async function remoteAddTopicNote(input: {
+  slug: string;
+  title?: string;
+  body: string;
+}): Promise<{ ok: boolean; noteId?: string }> {
+  const res = await postCommonsAction({
+    action: 'add_topic_note',
+    slug: input.slug,
+    title: input.title ?? null,
+    body: input.body,
+    as_self: true,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const note = (res.data.note ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    noteId: typeof note?.id === 'string' ? note.id : undefined,
+  };
+}
+
+export async function remoteAddTopicReply(input: {
+  noteId: string;
+  body: string;
+}): Promise<{ ok: boolean; replyId?: string }> {
+  if (!isRemoteCommonsUuid(input.noteId)) return { ok: false };
+  const res = await postCommonsAction({
+    action: 'add_topic_reply',
+    note_id: input.noteId,
+    body: input.body,
+    as_self: true,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const reply = (res.data.reply ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    replyId: typeof reply?.id === 'string' ? reply.id : undefined,
+  };
+}
+
+export async function remoteToggleTopicNoteResonate(noteId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(noteId)) return false;
+  const res = await postCommonsAction({
+    action: 'toggle_topic_note_resonate',
+    note_id: noteId,
+  });
+  return res.ok;
+}
+
+export async function remoteAddTopicKnowledge(input: {
+  slug: string;
+  title: string;
+  body: string;
+  kind?: CommonsKnowledgeNode['kind'];
+  sourceUrl?: string;
+  sourceLabel?: string;
+}): Promise<{ ok: boolean; knowledgeId?: string }> {
+  const res = await postCommonsAction({
+    action: 'add_topic_knowledge',
+    slug: input.slug,
+    title: input.title,
+    body: input.body,
+    kind: input.kind ?? 'finding',
+    source_url: input.sourceUrl ?? null,
+    source_label: input.sourceLabel ?? null,
+    as_self: true,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const kn = (res.data.knowledge ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    knowledgeId: typeof kn?.id === 'string' ? kn.id : undefined,
+  };
+}
+
+export async function remotePinTopicNoteKnowledge(
+  slug: string,
+  noteId: string,
+  titleOverride?: string,
+): Promise<{ ok: boolean; knowledgeId?: string }> {
+  if (!isRemoteCommonsUuid(noteId)) return { ok: false };
+  const res = await postCommonsAction({
+    action: 'pin_topic_note_knowledge',
+    slug,
+    note_id: noteId,
+    title: titleOverride ?? null,
+  });
+  if (!res.ok || !res.data) return { ok: false };
+  const kn = (res.data.knowledge ?? null) as Record<string, unknown> | null;
+  return {
+    ok: true,
+    knowledgeId: typeof kn?.id === 'string' ? kn.id : undefined,
+  };
+}
+
+export async function remoteRemoveTopicKnowledge(knowledgeId: string): Promise<boolean> {
+  if (!isRemoteCommonsUuid(knowledgeId)) return false;
+  const res = await postCommonsAction({
+    action: 'remove_topic_knowledge',
+    knowledge_id: knowledgeId,
   });
   return res.ok;
 }

@@ -27,6 +27,7 @@ import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
 import { CommonsProfileEditModal } from './CommonsProfileEditModal';
 import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
 import { CommonsPageStudio } from './CommonsPageStudio';
+import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -107,7 +108,9 @@ export function CommonsProfileRoom({
   const updateProfile = useCommonsStore((s) => s.updateProfile);
   const updateCustomPage = useCommonsStore((s) => s.updateCustomPage);
 
-  const hasCustomPage = Boolean(profile.customPage?.enabled && profile.customPage?.html.trim());
+  const hasCustomPage =
+    CUSTOM_PROFILE_PAGES_ENABLED
+    && Boolean(profile.customPage?.enabled && profile.customPage?.html.trim());
   const defaultTab: StudioTab = initialTab ? normalizeInitialTab(initialTab) : 'posts';
 
   const [tab, setTab] = useState<StudioTab>(defaultTab);
@@ -543,21 +546,23 @@ export function CommonsProfileRoom({
 
             {canManageProfile ? (
               <>
-                <button
-                  type="button"
-                  className="pc-btn-primary"
-                  onClick={() => setStudioOpen(true)}
-                >
-                  <Code2 size={13} />
-                  <span>Customize page</span>
-                </button>
+                {CUSTOM_PROFILE_PAGES_ENABLED ? (
+                  <button
+                    type="button"
+                    className="pc-btn-primary"
+                    onClick={() => setStudioOpen(true)}
+                  >
+                    <Code2 size={13} />
+                    <span>Customize page</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="pc-btn-secondary"
                   onClick={() => setEditOpen(true)}
                 >
                   <Pencil size={13} />
-                  <span>Edit info</span>
+                  <span>Edit profile</span>
                 </button>
               </>
             ) : !isMe ? (
@@ -1053,18 +1058,20 @@ export function CommonsProfileRoom({
         />
       ) : null}
 
-      {/* Full Customizable HTML/CSS/JS Profile Page Studio */}
-      <CommonsPageStudio
-        open={studioOpen}
-        profile={profile}
-        posts={posts}
-        onClose={() => setStudioOpen(false)}
-        onSave={(nextPage) => {
-          updateCustomPage(profile.handle, nextPage);
-          if (nextPage.enabled) setPlainView(false);
-        }}
-        onOpenCompanionChat={onOpenCompanionChat}
-      />
+      {/* Full Customizable HTML/CSS/JS Profile Page Studio (deferred behind flag) */}
+      {CUSTOM_PROFILE_PAGES_ENABLED ? (
+        <CommonsPageStudio
+          open={studioOpen}
+          profile={profile}
+          posts={posts}
+          onClose={() => setStudioOpen(false)}
+          onSave={(nextPage) => {
+            updateCustomPage(profile.handle, nextPage);
+            if (nextPage.enabled) setPlainView(false);
+          }}
+          onOpenCompanionChat={onOpenCompanionChat}
+        />
+      ) : null}
     </div>
   );
 }

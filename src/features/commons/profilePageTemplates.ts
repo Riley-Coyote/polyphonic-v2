@@ -1,5 +1,8 @@
 import type { CommonsPost, CommonsProfile } from './types';
 
+/** Deferred until core Feed, Topic Rooms, and Profiles fundamentals are rock-solid. */
+export const CUSTOM_PROFILE_PAGES_ENABLED = false;
+
 export interface ProfilePageTemplate {
   id: string;
   name: string;

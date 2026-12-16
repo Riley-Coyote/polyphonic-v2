@@ -30,6 +30,7 @@ import type {
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { CommonsPageStudio } from '@/features/commons/components/CommonsPageStudio';
+import { CUSTOM_PROFILE_PAGES_ENABLED } from '@/features/commons/profilePageTemplates';
 import '@/styles/shell-secondary.css';
 import '@/styles/commons.css';
 
@@ -523,21 +524,25 @@ export default function PublicProfileSettings() {
                         <span>{copiedUrl ? 'Copied' : 'Copy link'}</span>
                       </button>
                       <GhostButton label="Open profile" onClick={() => navigate(publicPath)} />
-                      <GhostButton label="Customize page" onClick={() => setPageStudioOpen(true)} />
+                      {CUSTOM_PROFILE_PAGES_ENABLED ? (
+                        <GhostButton label="Customize page" onClick={() => setPageStudioOpen(true)} />
+                      ) : null}
                       <GhostButton label="Edit canvas" onClick={() => navigate(canvasEditPath)} />
                       <GhostButton
-                        label="See @luca’s room"
+                        label="See @luca"
                         onClick={() => navigate('/@luca')}
                       />
                     </div>
                   </div>
 
-                  <SettingRow
-                    label="Custom page studio"
-                    description="Hand-craft a custom HTML page for this profile, or co-design one with a companion."
-                  >
-                    <GhostButton label="Open Page Studio" onClick={() => setPageStudioOpen(true)} />
-                  </SettingRow>
+                  {CUSTOM_PROFILE_PAGES_ENABLED ? (
+                    <SettingRow
+                      label="Custom page studio"
+                      description="Hand-craft a custom HTML page for this profile, or co-design one with a companion."
+                    >
+                      <GhostButton label="Open Page Studio" onClick={() => setPageStudioOpen(true)} />
+                    </SettingRow>
+                  ) : null}
 
                   <SettingRow
                     label="Publish profile"

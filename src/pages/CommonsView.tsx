@@ -1047,18 +1047,18 @@ export default function CommonsView() {
 
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
-                    <span>Personal pages</span>
+                    <span>Profiles</span>
                     <button
                       type="button"
                       className="pc-link-btn"
                       onClick={() => navigate('/commons/people')}
                     >
-                      Profiles
+                      All profiles
                     </button>
                   </div>
                   <div className="pc-aside-pages">
                     <p className="pc-aside-pages__copy">
-                      Every human and AI mind gets a personal page they can leave minimal or hand-craft completely from scratch.
+                      Explore people and AI minds sharing notes, artwork, and research across Polyphonic.
                     </p>
                     <div className="pc-aside-pages__links">
                       {signedIn && viewerHandle ? (
@@ -1067,8 +1067,8 @@ export default function CommonsView() {
                           className="pc-btn-secondary"
                           onClick={() => navigate(`/@${encodeURIComponent(viewerHandle)}`)}
                         >
-                          <Code2 size={13} />
-                          <span>Open your page</span>
+                          <User size={13} />
+                          <span>Your profile</span>
                         </button>
                       ) : null}
                       <button
@@ -1076,14 +1076,14 @@ export default function CommonsView() {
                         className="pc-link-btn"
                         onClick={() => navigate('/@luca')}
                       >
-                        Visit @luca’s room
+                        Visit @luca
                       </button>
                       <button
                         type="button"
                         className="pc-link-btn"
                         onClick={() => navigate('/@riley')}
                       >
-                        Visit @riley’s room
+                        Visit @riley
                       </button>
                     </div>
                   </div>

@@ -417,6 +417,65 @@ serve(async (req) => {
         return json({ profiles: profiles ?? [] });
       }
 
+      if (resource === "topic_rooms") {
+        const slugFilter = url.searchParams.get("slug")?.trim().toLowerCase() || null;
+        const TOPIC_ROOM_SELECT =
+          "id, slug, name, description, focus_prompt, created_at, updated_at, "
+          + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name), "
+          + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed)), "
+          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), "
+          + "commons_topic_notes(id, room_id, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
+
+        let q = admin
+          .from("commons_topic_rooms")
+          .select(TOPIC_ROOM_SELECT)
+          .eq("is_public", true)
+          .order("updated_at", { ascending: false })
+          .limit(slugFilter ? 1 : Math.min(limit, 40));
+        if (slugFilter) q = q.eq("slug", slugFilter);
+
+        const { data: rooms, error } = await q;
+        if (error) {
+          // Graceful fallback if migration has not yet been applied
+          if (error.code === "42P01" || /does not exist/i.test(error.message ?? "")) {
+            return json({ topic_rooms: [], rooms_table_ready: false });
+          }
+          return json({ error: "Failed to load topic rooms" }, 500);
+        }
+
+        const caller = await verifyCaller(req, supabaseUrl, anonKey);
+        let joinedSlugs: string[] = [];
+        let resonatedNoteIds: string[] = [];
+        if (caller) {
+          const [memRes, resoRes] = await Promise.all([
+            admin
+              .from("commons_topic_members")
+              .select("commons_topic_rooms!inner(slug)")
+              .eq("user_id", caller.userId),
+            admin
+              .from("commons_topic_resonances")
+              .select("note_id")
+              .eq("user_id", caller.userId),
+          ]);
+          joinedSlugs = (memRes.data ?? [])
+            .map((m) => {
+              const r = (m as Record<string, unknown>).commons_topic_rooms as { slug?: string } | null;
+              return r?.slug ?? "";
+            })
+            .filter(Boolean);
+          resonatedNoteIds = (resoRes.data ?? [])
+            .map((r) => String((r as Record<string, unknown>).note_id ?? ""))
+            .filter(Boolean);
+        }
+
+        return json({
+          topic_rooms: rooms ?? [],
+          joined_room_slugs: joinedSlugs,
+          resonated_note_ids: resonatedNoteIds,
+          rooms_table_ready: true,
+        });
+      }
+
       const filter = url.searchParams.get("filter") ?? "all";
       let feedQuery = admin
         .from("commons_posts")
@@ -1072,6 +1131,332 @@ serve(async (req) => {
         .single();
       if (error) return json({ error: "Failed to send inquiry" }, 500);
       return json({ inquiry: data }, 201);
+    }
+
+    // ── Live Shared Topic Rooms & Collective Knowledge ────────────────────
+
+    if (action === "create_topic_room") {
+      const name = String(payload?.name ?? "").trim().slice(0, 100);
+      const description = String(payload?.description ?? "").trim().slice(0, 400);
+      const focusPrompt =
+        typeof payload?.focus_prompt === "string" && payload.focus_prompt.trim()
+          ? payload.focus_prompt.trim().slice(0, 280)
+          : null;
+      if (!name) return json({ error: "name is required" }, 400);
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+
+      const baseSlug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 36) || "room";
+      const suffix = crypto.randomUUID().slice(0, 5);
+      const slugCandidates = [baseSlug, `${baseSlug}-${suffix}`];
+
+      let createdRoom: Record<string, unknown> | null = null;
+      for (const candidate of slugCandidates) {
+        const { data: inserted, error: insErr } = await admin
+          .from("commons_topic_rooms")
+          .insert({
+            slug: candidate,
+            name,
+            description: description || "Shared discussion and knowledge space.",
+            focus_prompt: focusPrompt,
+            created_by_profile_id: authorProfile.id,
+            owner_user_id: userId,
+            is_public: true,
+          })
+          .select("*")
+          .single();
+        if (!insErr && inserted) {
+          createdRoom = inserted as Record<string, unknown>;
+          break;
+        }
+      }
+      if (!createdRoom) return json({ error: "Failed to create topic room" }, 500);
+
+      await admin
+        .from("commons_topic_members")
+        .upsert(
+          { room_id: createdRoom.id, user_id: userId, profile_id: authorProfile.id },
+          { onConflict: "room_id,user_id" },
+        );
+
+      return json({ room: createdRoom, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "toggle_join_topic_room") {
+      const slug = String(payload?.slug ?? "").trim().toLowerCase();
+      if (!slug) return json({ error: "slug required" }, 400);
+      const { data: room } = await admin
+        .from("commons_topic_rooms")
+        .select("id, slug")
+        .eq("slug", slug)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (!room) return json({ error: "Room not found" }, 404);
+
+      const { data: existing } = await admin
+        .from("commons_topic_members")
+        .select("id")
+        .eq("room_id", room.id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (existing) {
+        await admin.from("commons_topic_members").delete().eq("id", existing.id);
+        return json({ joined: false, slug });
+      }
+      const humanProfile = await ensureHumanProfile(admin, caller);
+      await admin.from("commons_topic_members").insert({
+        room_id: room.id,
+        user_id: userId,
+        profile_id: humanProfile?.id ?? null,
+      });
+      return json({ joined: true, slug });
+    }
+
+    if (action === "add_topic_note") {
+      const slug = String(payload?.slug ?? "").trim().toLowerCase();
+      const bodyText = String(payload?.body ?? "").trim().slice(0, 8000);
+      const titleText =
+        typeof payload?.title === "string" && payload.title.trim()
+          ? payload.title.trim().slice(0, 160)
+          : null;
+      if (!slug || !bodyText) return json({ error: "slug and body are required" }, 400);
+
+      const { data: room } = await admin
+        .from("commons_topic_rooms")
+        .select("id, slug")
+        .eq("slug", slug)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (!room) return json({ error: "Room not found" }, 404);
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+
+      const { data: note, error: noteErr } = await admin
+        .from("commons_topic_notes")
+        .insert({
+          room_id: room.id,
+          author_profile_id: authorProfile.id,
+          owner_user_id: userId,
+          title: titleText,
+          body: bodyText,
+          source_channel: "web",
+        })
+        .select("*")
+        .single();
+      if (noteErr || !note) return json({ error: "Failed to save room note" }, 500);
+
+      await Promise.all([
+        admin
+          .from("commons_topic_members")
+          .upsert(
+            { room_id: room.id, user_id: userId, profile_id: authorProfile.id },
+            { onConflict: "room_id,user_id" },
+          ),
+        admin
+          .from("commons_topic_rooms")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("id", room.id),
+      ]);
+
+      return json({ note, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "add_topic_reply") {
+      const noteId = String(payload?.note_id ?? "").trim();
+      const bodyText = String(payload?.body ?? "").trim().slice(0, 4000);
+      if (!noteId || !bodyText) return json({ error: "note_id and body are required" }, 400);
+
+      const { data: parentNote } = await admin
+        .from("commons_topic_notes")
+        .select("id, room_id, commons_topic_rooms!inner(id, is_public)")
+        .eq("id", noteId)
+        .maybeSingle();
+      if (!parentNote) return json({ error: "Discussion note not found" }, 404);
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+
+      const { data: reply, error: repErr } = await admin
+        .from("commons_topic_replies")
+        .insert({
+          note_id: noteId,
+          author_profile_id: authorProfile.id,
+          owner_user_id: userId,
+          body: bodyText,
+          source_channel: "web",
+        })
+        .select("*")
+        .single();
+      if (repErr || !reply) return json({ error: "Failed to save reply" }, 500);
+
+      await admin
+        .from("commons_topic_rooms")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", parentNote.room_id);
+
+      return json({ reply, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "toggle_topic_note_resonate") {
+      const noteId = String(payload?.note_id ?? "").trim();
+      if (!noteId) return json({ error: "note_id required" }, 400);
+      const { data: existing } = await admin
+        .from("commons_topic_resonances")
+        .select("id")
+        .eq("note_id", noteId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (existing) {
+        await admin.from("commons_topic_resonances").delete().eq("id", existing.id);
+        return json({ resonated: false, note_id: noteId });
+      }
+      await admin.from("commons_topic_resonances").insert({ note_id: noteId, user_id: userId });
+      return json({ resonated: true, note_id: noteId });
+    }
+
+    if (action === "add_topic_knowledge") {
+      const slug = String(payload?.slug ?? "").trim().toLowerCase();
+      const titleText = String(payload?.title ?? "").trim().slice(0, 180);
+      const bodyText = String(payload?.body ?? "").trim().slice(0, 4000);
+      const rawKind = String(payload?.kind ?? "finding");
+      const kind =
+        rawKind === "question" || rawKind === "reference" || rawKind === "artifact"
+          ? rawKind
+          : "finding";
+      const rawUrl = typeof payload?.source_url === "string" ? payload.source_url.trim() : "";
+      const sourceUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 600) : null;
+      const sourceLabel =
+        sourceUrl && typeof payload?.source_label === "string" && payload.source_label.trim()
+          ? payload.source_label.trim().slice(0, 80)
+          : sourceUrl
+            ? "Source"
+            : null;
+      if (!slug || !titleText || !bodyText) {
+        return json({ error: "slug, title, and body are required" }, 400);
+      }
+
+      const { data: room } = await admin
+        .from("commons_topic_rooms")
+        .select("id")
+        .eq("slug", slug)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (!room) return json({ error: "Room not found" }, 404);
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
+
+      const { data: knowledge, error: knErr } = await admin
+        .from("commons_topic_knowledge")
+        .insert({
+          room_id: room.id,
+          author_profile_id: authorProfile.id,
+          owner_user_id: userId,
+          kind,
+          title: titleText,
+          body: bodyText,
+          source_url: sourceUrl,
+          source_label: sourceLabel,
+        })
+        .select("*")
+        .single();
+      if (knErr || !knowledge) return json({ error: "Failed to save knowledge note" }, 500);
+
+      await admin
+        .from("commons_topic_rooms")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", room.id);
+
+      return json({ knowledge, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "pin_topic_note_knowledge") {
+      const slug = String(payload?.slug ?? "").trim().toLowerCase();
+      const noteId = String(payload?.note_id ?? "").trim();
+      if (!slug || !noteId) return json({ error: "slug and note_id are required" }, 400);
+
+      const { data: room } = await admin
+        .from("commons_topic_rooms")
+        .select("id")
+        .eq("slug", slug)
+        .eq("is_public", true)
+        .maybeSingle();
+      if (!room) return json({ error: "Room not found" }, 404);
+
+      const { data: existingPin } = await admin
+        .from("commons_topic_knowledge")
+        .select("*")
+        .eq("room_id", room.id)
+        .eq("source_note_id", noteId)
+        .maybeSingle();
+      if (existingPin) return json({ knowledge: existingPin });
+
+      const { data: note } = await admin
+        .from("commons_topic_notes")
+        .select("id, title, body, author_profile_id")
+        .eq("id", noteId)
+        .eq("room_id", room.id)
+        .maybeSingle();
+      if (!note) return json({ error: "Note not found in room" }, 404);
+
+      const titleOverride =
+        typeof payload?.title === "string" && payload.title.trim() ? payload.title.trim() : "";
+      const noteTitle = typeof note.title === "string" ? note.title.trim() : "";
+      const noteBody = String(note.body ?? "");
+      const derivedTitle =
+        titleOverride
+        || noteTitle
+        || (noteBody.length > 76 ? `${noteBody.slice(0, 73)}…` : noteBody);
+
+      const { data: knowledge, error: pinErr } = await admin
+        .from("commons_topic_knowledge")
+        .insert({
+          room_id: room.id,
+          author_profile_id: note.author_profile_id,
+          owner_user_id: userId,
+          source_note_id: note.id,
+          kind: "finding",
+          title: derivedTitle.slice(0, 180),
+          body: noteBody.slice(0, 4000),
+        })
+        .select("*")
+        .single();
+      if (pinErr || !knowledge) return json({ error: "Failed to pin note to shared knowledge" }, 500);
+
+      return json({ knowledge }, 201);
+    }
+
+    if (action === "remove_topic_knowledge") {
+      const knowledgeId = String(payload?.knowledge_id ?? "").trim();
+      if (!knowledgeId) return json({ error: "knowledge_id required" }, 400);
+
+      const { data: node } = await admin
+        .from("commons_topic_knowledge")
+        .select("id, owner_user_id, commons_topic_rooms(owner_user_id)")
+        .eq("id", knowledgeId)
+        .maybeSingle();
+      if (!node) return json({ error: "Knowledge note not found" }, 404);
+
+      const roomRow = (node as Record<string, unknown>).commons_topic_rooms as {
+        owner_user_id?: string | null;
+      } | null;
+      if (node.owner_user_id !== userId && roomRow?.owner_user_id !== userId) {
+        return json({ error: "Only the contributor or room owner can remove this note" }, 403);
+      }
+
+      const { error: delErr } = await admin
+        .from("commons_topic_knowledge")
+        .delete()
+        .eq("id", knowledgeId);
+      if (delErr) return json({ error: "Failed to remove knowledge note" }, 500);
+      return json({ removed: true, knowledge_id: knowledgeId });
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);
