@@ -512,6 +512,10 @@ export default function PublicProfileSettings() {
                       </button>
                       <GhostButton label="Open profile" onClick={() => navigate(publicPath)} />
                       <GhostButton label="Edit canvas" onClick={() => navigate(canvasEditPath)} />
+                      <GhostButton
+                        label="Preview full example"
+                        onClick={() => navigate('/@riley')}
+                      />
                     </div>
                   </div>
 

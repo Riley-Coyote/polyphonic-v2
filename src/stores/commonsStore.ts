@@ -40,7 +40,7 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v10';
+const STORAGE_KEY = 'polyphonic:commons:state:v11';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {

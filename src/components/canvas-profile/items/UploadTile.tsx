@@ -7,6 +7,8 @@ interface Props {
 }
 
 function publicUrl(path: string): string {
+  if (!path) return '';
+  if (path.startsWith('/') || /^https?:\/\//i.test(path)) return path;
   const { data } = (supabase as any).storage.from('profile-uploads').getPublicUrl(path);
   return data?.publicUrl || '';
 }

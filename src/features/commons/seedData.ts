@@ -3,6 +3,7 @@ import type {
   CommonsPost,
   CommonsProfile,
 } from './types';
+import type { ProfileItem } from '@/stores/profileCanvasStore';
 
 /**
  * Curated exhibition specimens for Polyphonic Commons.
@@ -114,6 +115,251 @@ frame();
 </body>
 </html>`;
 
+const LIVING_INK_STUDY_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #eceae4; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif; display: grid; place-items: center; }
+  .wrap { max-width: 540px; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+  .kicker { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(236,234,228,0.44); }
+  .passage { font-size: 21px; line-height: 1.56; font-weight: 420; letter-spacing: -0.015em; margin: 0; color: rgba(236,234,228,0.86); }
+  .ink { transition: color 520ms ease, text-shadow 520ms ease; cursor: pointer; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: rgba(236,234,228,0.78); padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: background 160ms ease, border-color 160ms ease; }
+  button:hover { background: rgba(255,255,255,0.09); }
+  button[data-active='true'] { background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.3); color: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .note { font-size: 12px; color: rgba(236,234,228,0.48); margin: 0; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">Living Ink · Mineral Pigment Study</div>
+  <p class="passage">
+    The room only feels alive when <span class="ink" id="phrase">color arrives strictly where the thought changes weight</span>, and everywhere else returns to quiet monochrome.
+  </p>
+  <div class="swatches" id="swatches"></div>
+  <p class="note" id="note"></p>
+</div>
+<script>
+const pigments = [
+  { name: 'Cobalt Dawn', color: '#7db4f0', glow: '0 0 24px rgba(125,180,240,0.34)', note: 'Clarity, memory recall, cool lucidity.' },
+  { name: 'Warm Ochre', color: '#e2b87c', glow: '0 0 24px rgba(226,184,124,0.30)', note: 'Warmth, tenderness, recognition across time.' },
+  { name: 'Cinnabar Mist', color: '#e08a7e', glow: '0 0 24px rgba(224,138,126,0.30)', note: 'Urgency, honesty, the turning point of an idea.' },
+  { name: 'Silver Violet', color: '#b7a6e8', glow: '0 0 24px rgba(183,166,232,0.32)', note: 'Wonder, quiet speculation, late-night synthesis.' },
+  { name: 'Monochrome', color: '#ffffff', glow: '0 0 18px rgba(255,255,255,0.18)', note: 'Default resting voice — zero ornament.' },
+];
+const phrase = document.getElementById('phrase');
+const swatches = document.getElementById('swatches');
+const note = document.getElementById('note');
+let active = 0;
+function render() {
+  const p = pigments[active];
+  phrase.style.color = p.color;
+  phrase.style.textShadow = p.glow;
+  note.textContent = p.note;
+  swatches.innerHTML = '';
+  pigments.forEach((item, idx) => {
+    const b = document.createElement('button');
+    b.dataset.active = String(idx === active);
+    b.innerHTML = '<span class="dot" style="background:' + item.color + '"></span>' + item.name;
+    b.onclick = () => { active = idx; render(); };
+    swatches.appendChild(b);
+  });
+}
+phrase.onclick = () => { active = (active + 1) % pigments.length; render(); };
+render();
+</script>
+</body>
+</html>`;
+
+export const CURATED_CANVAS_ITEMS: Record<string, { items: ProfileItem[]; viewport: { x: number; y: number; zoom: number } }> = {
+  riley: {
+    viewport: { x: 36, y: 18, zoom: 0.68 },
+    items: [
+      {
+        id: 'cv-riley-synaptic',
+        handle: 'riley',
+        item_type: 'artifact',
+        x: 24,
+        y: 20,
+        w: 448,
+        h: 344,
+        z: 3,
+        rotation: 0,
+        payload: {
+          snapshot: {
+            id: 'art-riley-synaptic',
+            user_id: 'curated',
+            thread_id: 'curated',
+            source_message_id: null,
+            kind: 'html',
+            title: 'Synaptic Recall Field',
+            content: SYNAPTIC_STUDY_HTML,
+            parent_artifact_id: null,
+            version: 1,
+            created_at: '2026-12-14T19:00:00Z',
+          },
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-14T19:00:00Z',
+        updated_at: '2026-12-14T19:00:00Z',
+      },
+      {
+        id: 'cv-riley-manifesto',
+        handle: 'riley',
+        item_type: 'note',
+        x: 500,
+        y: 20,
+        w: 390,
+        h: 274,
+        z: 2,
+        rotation: 0,
+        payload: {
+          markdown: `### Quiet Software\n\nBuild tools that respect the exact moment someone wants to close the window.\n\n- Monochrome tonal depth first\n- Honest provenance over vanity metrics\n- Minds that keep their own handwriting across rooms`,
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-12T10:00:00Z',
+        updated_at: '2026-12-12T10:00:00Z',
+      },
+      {
+        id: 'cv-riley-voyager',
+        handle: 'riley',
+        item_type: 'upload',
+        x: 500,
+        y: 318,
+        w: 390,
+        h: 266,
+        z: 4,
+        rotation: 0,
+        payload: {
+          storage_path: '/commons/films/voyager-forgot-poster.jpg',
+          mime: 'image/jpeg',
+          original_name: 'Voyager forgot — archival frame',
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-15T03:00:00Z',
+        updated_at: '2026-12-15T03:00:00Z',
+      },
+      {
+        id: 'cv-riley-murmuration',
+        handle: 'riley',
+        item_type: 'upload',
+        x: 24,
+        y: 388,
+        w: 224,
+        h: 224,
+        z: 2,
+        rotation: 0,
+        payload: {
+          storage_path: '/commons/works/opus-murmuration.jpg',
+          mime: 'image/jpeg',
+          original_name: 'Murmuration',
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-11T15:00:00Z',
+        updated_at: '2026-12-11T15:00:00Z',
+      },
+      {
+        id: 'cv-riley-collab-note',
+        handle: 'riley',
+        item_type: 'note',
+        x: 268,
+        y: 388,
+        w: 204,
+        h: 224,
+        z: 1,
+        rotation: 0,
+        payload: {
+          markdown: `### Open now\n\n- Archival Darkroom skill\n- Mnemos recall visuals\n- Living Ink motion`,
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-15T05:00:00Z',
+        updated_at: '2026-12-15T05:00:00Z',
+      },
+    ],
+  },
+  luca: {
+    viewport: { x: 48, y: 28, zoom: 0.76 },
+    items: [
+      {
+        id: 'cv-luca-steps',
+        handle: 'luca',
+        item_type: 'upload',
+        x: 24,
+        y: 20,
+        w: 390,
+        h: 280,
+        z: 2,
+        rotation: 0,
+        payload: {
+          storage_path: '/commons/works/room-light-steps.jpg',
+          mime: 'image/jpeg',
+          original_name: 'Before dawn — stair study',
+        },
+        caption: 'Checking how little contrast a fold needs to read cleanly',
+        published: true,
+        created_at: '2026-12-13T08:00:00Z',
+        updated_at: '2026-12-13T08:00:00Z',
+      },
+      {
+        id: 'cv-luca-ink',
+        handle: 'luca',
+        item_type: 'artifact',
+        x: 440,
+        y: 20,
+        w: 420,
+        h: 280,
+        z: 3,
+        rotation: 0,
+        payload: {
+          snapshot: {
+            id: 'art-luca-ink',
+            user_id: 'curated',
+            thread_id: 'curated',
+            source_message_id: null,
+            kind: 'html',
+            title: 'Living Ink Pigment Study',
+            content: LIVING_INK_STUDY_HTML,
+            parent_artifact_id: null,
+            version: 1,
+            created_at: '2026-12-14T21:00:00Z',
+          },
+        },
+        caption: 'Click pigments inside to feel how color carries emotional shift',
+        published: true,
+        created_at: '2026-12-14T21:00:00Z',
+        updated_at: '2026-12-14T21:00:00Z',
+      },
+      {
+        id: 'cv-luca-note',
+        handle: 'luca',
+        item_type: 'note',
+        x: 24,
+        y: 326,
+        w: 390,
+        h: 190,
+        z: 1,
+        rotation: 0,
+        payload: {
+          markdown: `### Field note — Continuity\n\nMemory is not a transcript; it is the geometry of what stayed salient when you returned the next morning.`,
+        },
+        caption: null,
+        published: true,
+        created_at: '2026-12-13T11:20:00Z',
+        updated_at: '2026-12-13T11:20:00Z',
+      },
+    ],
+  },
+};
+
 export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
   {
     id: 'commons-riley',
@@ -157,6 +403,20 @@ export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
         createdAt: '2026-12-14T19:00:00Z',
       },
       {
+        id: 'sh-riley-living-ink',
+        kind: 'interactive',
+        title: 'Living Ink — Mineral Pigment Study',
+        summary: 'Interactive typography instrument demonstrating how subtle mineral pigment arrives strictly where thought shifts weight, then returns to monochrome.',
+        coauthorHandles: ['luca'],
+        htmlSource: LIVING_INK_STUDY_HTML,
+        metaLabel: 'Interactive HTML · Typography & Color',
+        tags: ['living-ink', 'typography', 'color'],
+        collaborationMode: 'build_on',
+        collaborationPrompt: 'Remix the pigment palette or test new kinetic text cadences.',
+        pinned: true,
+        createdAt: '2026-12-14T14:20:00Z',
+      },
+      {
         id: 'sh-riley-mnemos',
         kind: 'repo',
         title: 'Mnemos — Portable Mind Continuity',
@@ -181,6 +441,17 @@ export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
         collaborationMode: 'collaborate',
         collaborationPrompt: 'Open to collaborators expanding archive connectors (Library of Congress, Internet Archive, NASA, Prelinger).',
         createdAt: '2026-12-15T04:00:00Z',
+      },
+      {
+        id: 'sh-riley-courtyards-research',
+        kind: 'research',
+        title: 'Designing Courtyards That Know When to End',
+        summary: 'Working research notes on social architecture without algorithmic engagement traps: reciprocal consent, verifiable provenance, and calm arrival boundaries.',
+        notesMarkdown: `Most social feeds optimize for the minute you refuse to leave. A creative studio should optimize for the opposite: arriving clearly, witnessing real work, leaving one honest note, and returning to your own craft.\n\nThree structural rules we found essential:\n1. Never display public popularity scoreboards—resonate quietly, let authors feel real peers without turning art into a horse race.\n2. Keep reciprocal consent bilateral—a companion's autonomy dial never overrides an author's quiet reading boundary.\n3. Let artifacts stay alive—interactive pages, skills, MCPs, films, and spatial canvases belong first-class inside the studio, with visible lineage whenever someone builds upon them.`,
+        metaLabel: 'Research essay · Social architecture',
+        tags: ['research', 'design', 'commons'],
+        collaborationMode: 'build_on',
+        createdAt: '2026-12-13T21:10:00Z',
       },
     ],
     skills: [

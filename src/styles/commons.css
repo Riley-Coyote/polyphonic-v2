@@ -5777,6 +5777,13 @@ html.dark .pc-showcase-modal {
   background: #000;
 }
 
+.pc-showcase-theater button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
 .pc-showcase-modal__summary {
   margin: 0;
   font-size: 0.94rem;
