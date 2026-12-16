@@ -29,7 +29,9 @@
 }
 
 .pc-shell[data-public='true'] {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: hsl(var(--mn-surface));
 }
 
@@ -2608,7 +2610,8 @@ html.dark .pc-sticky-bar {
   background: rgb(0 0 0 / 0.84);
 }
 
-.pc-shell[data-public='true'] .pc-sticky-bar {
+.pc-shell[data-public='true'] .pc-sticky-bar,
+.pc-public-shell .pc-sticky-bar {
   top: 54px;
 }
 
@@ -2632,7 +2635,8 @@ html.dark .pc-sticky-bar--profile {
   background: #000000;
 }
 
-.pc-shell[data-public='true'] .pc-sticky-bar--profile {
+.pc-shell[data-public='true'] .pc-sticky-bar--profile,
+.pc-public-shell .pc-sticky-bar--profile {
   top: 54px;
 }
 
@@ -5396,7 +5400,12 @@ html.dark .poly-sec--public-profile {
 }
 
 .pc-public-shell {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   background: hsl(var(--mn-surface));
   color: hsl(var(--mn-ink));
   font-family: var(--font-reading, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif);

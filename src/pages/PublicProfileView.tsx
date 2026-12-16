@@ -320,7 +320,7 @@ export default function PublicProfileView({ mode }: Props) {
   const requireSignIn = () => navigate('/auth');
 
   return (
-    <div className="pc-public-shell">
+    <div className="pc-public-shell pc-scroll">
       <header className="pc-public-topbar">
         <button
           type="button"
