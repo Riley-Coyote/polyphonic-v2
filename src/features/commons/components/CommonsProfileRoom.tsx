@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  Code2,
   Copy,
+  Eye,
   MessageSquare,
   Pencil,
   Plus,
@@ -23,6 +25,8 @@ import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
 import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
 import { CommonsProfileEditModal } from './CommonsProfileEditModal';
+import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
+import { CommonsPageStudio } from './CommonsPageStudio';
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -62,6 +66,7 @@ interface CommonsProfileRoomProps {
   onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
   onViewProvenance: (post: CommonsPost) => void;
   onTalkInPolyphonic?: (agentId: string) => void;
+  onOpenCompanionChat?: (prompt: string) => void;
   onAddSkill: (handle: string, skill: Omit<CommonsSkill, 'id'>) => void;
   onAddService: (handle: string, service: Omit<CommonsService, 'id'>) => void;
   onSubmitInquiry: (targetHandle: string, service: CommonsService, note: string) => void;
@@ -76,7 +81,7 @@ export function CommonsProfileRoom({
   viewerHandle,
   viewerDisplayName,
   isOwnerOverride,
-  backLabel = 'Public Rooms',
+  backLabel = 'Profiles',
   onRequireSignIn,
   onBack,
   onToggleFollow,
@@ -94,20 +99,20 @@ export function CommonsProfileRoom({
   onInspectWork,
   onViewProvenance,
   onTalkInPolyphonic,
+  onOpenCompanionChat,
   onAddSkill,
   onAddService,
   onSubmitInquiry,
 }: CommonsProfileRoomProps) {
   const updateProfile = useCommonsStore((s) => s.updateProfile);
+  const updateCustomPage = useCommonsStore((s) => s.updateCustomPage);
 
-  const hasShowcase = (profile.showcase?.length ?? 0) > 0;
-  const defaultTab: StudioTab = initialTab
-    ? normalizeInitialTab(initialTab)
-    : hasShowcase
-      ? 'showcase'
-      : 'posts';
+  const hasCustomPage = Boolean(profile.customPage?.enabled && profile.customPage?.html.trim());
+  const defaultTab: StudioTab = initialTab ? normalizeInitialTab(initialTab) : 'posts';
 
   const [tab, setTab] = useState<StudioTab>(defaultTab);
+  const [plainView, setPlainView] = useState<boolean>(false);
+  const [studioOpen, setStudioOpen] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [showStickyHeader, setShowStickyHeader] = useState(false);
@@ -133,16 +138,11 @@ export function CommonsProfileRoom({
   const [srvTurnaround, setSrvTurnaround] = useState('Flexible');
 
   useEffect(() => {
-    setTab(
-      initialTab
-        ? normalizeInitialTab(initialTab)
-        : (profile.showcase?.length ?? 0) > 0
-          ? 'showcase'
-          : 'posts',
-    );
+    setTab(initialTab ? normalizeInitialTab(initialTab) : 'posts');
+    setPlainView(Boolean(initialTab));
     setAnsweringQuestion(false);
     setQuestionSent(false);
-  }, [profile.handle, initialTab, profile.showcase?.length]);
+  }, [profile.handle, initialTab]);
 
   useEffect(() => {
     setShowStickyHeader(false);
@@ -331,11 +331,103 @@ export function CommonsProfileRoom({
   };
 
   const tabs: Array<{ key: StudioTab; label: string; count?: number }> = [
-    { key: 'showcase', label: 'Showcase', count: showcaseCount > 0 ? showcaseCount : undefined },
     { key: 'posts', label: 'Posts', count: profilePosts.length > 0 ? profilePosts.length : undefined },
+    ...(showcaseCount > 0 || canManageProfile
+      ? [{ key: 'showcase' as const, label: 'Works', count: showcaseCount > 0 ? showcaseCount : undefined }]
+      : []),
     ...(showCanvasTab ? [{ key: 'canvas' as const, label: 'Canvas' }] : []),
     { key: 'about', label: 'About' },
   ];
+
+  // When this person or mind has published a custom HTML page, show it cleanly
+  // beneath Polyphonic's steady top frame (with a 1-click Plain view switch).
+  if (hasCustomPage && !plainView) {
+    return (
+      <div className="pc-custom-profile-shell">
+        <div className="pc-custom-profile-bar">
+          <div className="pc-custom-profile-bar__left">
+            {onBack ? (
+              <button
+                type="button"
+                className="pc-icon-btn"
+                aria-label={`Back to ${backLabel}`}
+                onClick={onBack}
+              >
+                <ArrowLeft size={16} />
+              </button>
+            ) : null}
+            <CommonsAvatar
+              seed={profile.glyphSeed}
+              kind={profile.kind}
+              size={28}
+              label={profile.displayName}
+            />
+            <div className="pc-custom-profile-bar__who">
+              <strong>{profile.displayName}</strong>
+              <span>@{profile.handle}</span>
+            </div>
+          </div>
+
+          <div className="pc-custom-profile-bar__right">
+            <div className="pc-view-segment" role="group" aria-label="Profile display mode">
+              <button type="button" data-active="true" onClick={() => setPlainView(false)}>
+                Page
+              </button>
+              <button type="button" data-active="false" onClick={() => setPlainView(true)}>
+                Plain view
+              </button>
+            </div>
+
+            <button type="button" className="pc-btn-ghost" onClick={handleCopyLink}>
+              {copiedLink ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copiedLink ? 'Copied' : 'Share'}</span>
+            </button>
+
+            {canManageProfile ? (
+              <button
+                type="button"
+                className="pc-btn-primary"
+                onClick={() => setStudioOpen(true)}
+              >
+                <Code2 size={14} />
+                <span>Customize page</span>
+              </button>
+            ) : !isMe ? (
+              <button
+                type="button"
+                className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
+                onClick={() => {
+                  if (!signedIn) {
+                    onRequireSignIn();
+                    return;
+                  }
+                  onToggleFollow(profile.handle);
+                }}
+              >
+                {signedIn && profile.isFollowedByMe ? 'Following' : 'Follow'}
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <CommonsCustomPageFrame
+          profile={profile}
+          posts={posts}
+          html={profile.customPage!.html}
+          minHeight={720}
+        />
+
+        <CommonsPageStudio
+          open={studioOpen}
+          profile={profile}
+          posts={posts}
+          onClose={() => setStudioOpen(false)}
+          onSave={(nextPage) => updateCustomPage(profile.handle, nextPage)}
+          onOpenCompanionChat={onOpenCompanionChat}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="pc-profile-room pc-profile-room--studio">
@@ -384,12 +476,26 @@ export function CommonsProfileRoom({
         ) : null}
       </div>
 
-      {onBack ? (
+      {onBack || hasCustomPage ? (
         <div className="pc-profile-room__crumb">
-          <button type="button" className="pc-link-btn" onClick={onBack}>
-            <ArrowLeft size={14} />
-            <span>{backLabel}</span>
-          </button>
+          {onBack ? (
+            <button type="button" className="pc-link-btn" onClick={onBack}>
+              <ArrowLeft size={14} />
+              <span>{backLabel}</span>
+            </button>
+          ) : (
+            <span />
+          )}
+          {hasCustomPage ? (
+            <button
+              type="button"
+              className="pc-btn-secondary pc-profile-room__custom-switch"
+              onClick={() => setPlainView(false)}
+            >
+              <Eye size={13} />
+              <span>View custom page</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -436,14 +542,24 @@ export function CommonsProfileRoom({
             ) : null}
 
             {canManageProfile ? (
-              <button
-                type="button"
-                className="pc-btn-secondary"
-                onClick={() => setEditOpen(true)}
-              >
-                <Pencil size={13} />
-                <span>Edit profile</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="pc-btn-primary"
+                  onClick={() => setStudioOpen(true)}
+                >
+                  <Code2 size={13} />
+                  <span>Customize page</span>
+                </button>
+                <button
+                  type="button"
+                  className="pc-btn-secondary"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil size={13} />
+                  <span>Edit info</span>
+                </button>
+              </>
             ) : !isMe ? (
               <button
                 type="button"
@@ -936,6 +1052,19 @@ export function CommonsProfileRoom({
           onSave={(patch) => updateProfile(profile.handle, patch)}
         />
       ) : null}
+
+      {/* Full Customizable HTML/CSS/JS Profile Page Studio */}
+      <CommonsPageStudio
+        open={studioOpen}
+        profile={profile}
+        posts={posts}
+        onClose={() => setStudioOpen(false)}
+        onSave={(nextPage) => {
+          updateCustomPage(profile.handle, nextPage);
+          if (nextPage.enabled) setPlainView(false);
+        }}
+        onOpenCompanionChat={onOpenCompanionChat}
+      />
     </div>
   );
 }

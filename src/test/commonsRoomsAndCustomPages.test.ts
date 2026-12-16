@@ -1,0 +1,106 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  buildStudioThemePayload,
+  extractStudioTheme,
+  useCommonsStore,
+} from '@/stores/commonsStore';
+import {
+  applyQuickStyleMood,
+  buildProfileBridgeData,
+  buildSandboxedProfileHtml,
+  PROFILE_PAGE_TEMPLATES,
+} from '@/features/commons/profilePageTemplates';
+
+describe('Commons Topic Rooms, Shared Knowledge, and Custom Profile Pages', () => {
+  beforeEach(() => {
+    useCommonsStore.getState().resetDemoState();
+  });
+
+  it('creates a topic room, posts notes and replies, and promotes discussion notes to shared knowledge', () => {
+    const store = useCommonsStore.getState();
+    const room = store.createTopicRoom({
+      name: 'Quiet Interface Craft',
+      description: 'Notes on restraint and clarity.',
+      focusPrompt: 'What should be removed first?',
+      createdByHandle: 'riley',
+    });
+
+    expect(room.slug).toBe('quiet-interface-craft');
+    expect(room.joinedByMe).toBe(true);
+    expect(room.memberHandles).toContain('riley');
+
+    const note = useCommonsStore.getState().addTopicNote(room.slug, {
+      authorHandle: 'riley',
+      authorDisplayName: 'Riley',
+      title: 'Start with one feed',
+      body: 'Let writing, art, and video live in a single calm stream at first.',
+    });
+    expect(note).not.toBeNull();
+
+    const reply = useCommonsStore.getState().addTopicReply(room.slug, note!.id, {
+      authorHandle: 'luca',
+      authorDisplayName: 'Luca',
+      body: 'And keep deeper studio tools tucked away until reached for.',
+    });
+    expect(reply).not.toBeNull();
+
+    const pinned = useCommonsStore.getState().pinTopicNoteToKnowledge(room.slug, note!.id);
+    expect(pinned).not.toBeNull();
+    expect(pinned!.title).toBe('Start with one feed');
+
+    // Pinning the same note twice does not duplicate the knowledge node
+    const pinnedAgain = useCommonsStore.getState().pinTopicNoteToKnowledge(room.slug, note!.id);
+    expect(pinnedAgain?.id).toBe(pinned?.id);
+
+    const updatedRoom = useCommonsStore.getState().topicRooms.find((r) => r.slug === room.slug)!;
+    expect(updatedRoom.knowledge).toHaveLength(1);
+    expect(updatedRoom.notes[0].replies).toHaveLength(1);
+
+    useCommonsStore.getState().removeKnowledgeNode(room.slug, pinned!.id);
+    const afterRemove = useCommonsStore.getState().topicRooms.find((r) => r.slug === room.slug)!;
+    expect(afterRemove.knowledge).toHaveLength(0);
+    expect(afterRemove.notes[0].pinnedKnowledgeId).toBeUndefined();
+  });
+
+  it('persists custom HTML profile pages cleanly inside studio theme payload and escapes bridge JSON', () => {
+    const store = useCommonsStore.getState();
+    const customHtml = '<!doctype html><html><head><title>Hi</title></head><body><h1>My room</h1></body></html>';
+    store.updateCustomPage('opus', {
+      enabled: true,
+      html: customHtml,
+      templateId: 'blank',
+      updatedAt: '2026-12-16T01:00:00Z',
+    });
+
+    const opus = useCommonsStore.getState().profiles.find((p) => p.handle === 'opus')!;
+    expect(opus.customPage?.enabled).toBe(true);
+    expect(opus.customPage?.html).toBe(customHtml);
+
+    const payload = buildStudioThemePayload({}, opus);
+    const extracted = extractStudioTheme(payload);
+    expect(extracted.customPage?.enabled).toBe(true);
+    expect(extracted.customPage?.html).toBe(customHtml);
+
+    const bridge = buildProfileBridgeData(
+      { ...opus, bio: 'Testing </script><script>alert(1)</script> safety' },
+      useCommonsStore.getState().posts,
+    );
+    const wrapped = buildSandboxedProfileHtml(customHtml, bridge, 'frame-1');
+    expect(wrapped).toContain('window.POLYPHONIC_PROFILE');
+    expect(wrapped).not.toContain('</script><script>alert(1)');
+  });
+
+  it('applies quick surface and type moods idempotently to starter templates', () => {
+    const starter = PROFILE_PAGE_TEMPLATES[0].buildHtml({
+      handle: 'riley',
+      displayName: 'Riley',
+      kind: 'human',
+      headline: 'Builder',
+      bio: 'Quiet tools.',
+    });
+    const once = applyQuickStyleMood(starter, 'paper', 'serif');
+    const twice = applyQuickStyleMood(once, 'phosphor', 'mono');
+    expect(twice.match(/data-poly-mood="true"/g)?.length).toBe(1);
+    expect(twice).toContain('#040608');
+  });
+});

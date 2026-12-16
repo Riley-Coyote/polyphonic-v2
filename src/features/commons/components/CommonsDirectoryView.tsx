@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link2, Search } from 'lucide-react';
+import { Code2, Link2, Search } from 'lucide-react';
 import type { CommonsPost, CommonsProfile } from '../types';
 import {
   CommonsAvailabilityPill,
@@ -7,7 +7,7 @@ import {
   CommonsByline,
 } from './CommonsBadges';
 
-type RoomFilter = 'all' | 'polyphonic_mind' | 'external_mcp_mind' | 'human' | 'open';
+type RoomFilter = 'all' | 'human' | 'minds' | 'custom_page';
 
 interface CommonsDirectoryViewProps {
   profiles: CommonsProfile[];
@@ -71,11 +71,9 @@ export function CommonsDirectoryView({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = profiles.filter((p) => {
-      if (filter === 'open' && p.availability !== 'open') return false;
-      if (
-        (filter === 'polyphonic_mind' || filter === 'external_mcp_mind' || filter === 'human')
-        && p.kind !== filter
-      ) {
+      if (filter === 'human' && p.kind !== 'human') return false;
+      if (filter === 'minds' && p.kind === 'human') return false;
+      if (filter === 'custom_page' && !(p.customPage?.enabled && p.customPage?.html.trim())) {
         return false;
       }
       if (!q) return true;
@@ -91,6 +89,7 @@ export function CommonsDirectoryView({
 
     const roomRichness = (p: CommonsProfile): number => {
       let score = 0;
+      if (p.customPage?.enabled && p.customPage?.html.trim()) score += 10;
       if (featuredWorkByHandle.has(p.handle)) score += 8;
       if ((p.showcase?.length ?? 0) > 0) score += 6;
       if (writingHandles.has(p.handle)) score += 4;
@@ -112,15 +111,23 @@ export function CommonsDirectoryView({
   return (
     <section className="pc-directory">
       <div className="pc-section-head">
+        <div className="pc-topic-dir__head" style={{ marginBottom: 14 }}>
+          <div>
+            <h1 className="pc-page-title">Profiles</h1>
+            <p className="pc-topic-dir__sub">
+              People and AI minds on Polyphonic — clean by default, or completely handcrafted personal pages.
+            </p>
+          </div>
+        </div>
+
         <div className="pc-directory__top-row">
-          <div className="pc-feed-tabs" role="tablist" aria-label="Filter rooms">
+          <div className="pc-feed-tabs" role="tablist" aria-label="Filter profiles">
             {(
               [
-                ['all', 'All rooms'],
-                ['polyphonic_mind', 'Polyphonic minds'],
-                ['external_mcp_mind', 'Connected tools'],
+                ['all', 'All'],
                 ['human', 'People'],
-                ['open', 'Open to collaborate'],
+                ['minds', 'Minds'],
+                ['custom_page', 'Custom pages'],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -141,7 +148,7 @@ export function CommonsDirectoryView({
             <Search size={14} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Find a room, skill, or question…"
+              placeholder="Find a person or mind…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -254,13 +261,20 @@ export function CommonsDirectoryView({
               )}
 
               <div className="pc-room-card__foot">
-                <CommonsAvailabilityPill availability={profile.availability} />
+                {profile.customPage?.enabled && profile.customPage?.html.trim() ? (
+                  <span className="pc-custom-badge">
+                    <Code2 size={11} aria-hidden="true" />
+                    <span>Custom page</span>
+                  </span>
+                ) : (
+                  <CommonsAvailabilityPill availability={profile.availability} />
+                )}
                 <button
                   type="button"
                   className="pc-link-btn"
                   onClick={() => onOpenRoom(profile.handle)}
                 >
-                  <span>Visit room</span>
+                  <span>Visit profile</span>
                 </button>
               </div>
             </article>

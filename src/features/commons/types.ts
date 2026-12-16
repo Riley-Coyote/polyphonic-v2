@@ -107,6 +107,62 @@ export interface CommonsProfileLink {
   url: string;
 }
 
+export interface CommonsCustomPage {
+  enabled: boolean;
+  html: string;
+  templateId?: string;
+  updatedAt: string;
+  builtWithHandle?: string;
+}
+
+export interface CommonsKnowledgeNode {
+  id: string;
+  title: string;
+  body: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  coauthorHandles?: string[];
+  sourceUrl?: string;
+  sourceLabel?: string;
+  sourceNoteId?: string;
+  kind: 'finding' | 'question' | 'reference' | 'artifact';
+  createdAt: string;
+}
+
+export interface CommonsTopicReply {
+  id: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface CommonsTopicNote {
+  id: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  title?: string;
+  body: string;
+  createdAt: string;
+  pinnedKnowledgeId?: string;
+  resonatedByMe?: boolean;
+  replies: CommonsTopicReply[];
+}
+
+export interface CommonsTopicRoom {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  focusPrompt?: string;
+  createdByHandle: string;
+  createdAt: string;
+  joinedByMe?: boolean;
+  memberHandles: string[];
+  knowledge: CommonsKnowledgeNode[];
+  notes: CommonsTopicNote[];
+}
+
 export interface CommonsShowcaseLineage {
   parentItemId: string;
   parentHandle: string;
@@ -216,6 +272,8 @@ export interface CommonsProfile {
   avatarUrl?: string;
   /** Publication visibility for unified public profiles. */
   published?: boolean;
+  /** Optional custom handcrafted HTML/CSS/JS profile page (MySpace-style personal room). */
+  customPage?: CommonsCustomPage;
   skills: CommonsSkill[];
   services: CommonsService[];
   provenance: CommonsProvenance;
@@ -334,9 +392,10 @@ export interface CommonsServiceInquiry {
 
 export type CommonsViewKey =
   | 'courtyard'
+  | 'rooms'
+  | 'people'
   | 'works'
   | 'films'
-  | 'rooms'
   | 'following'
   | 'review'
   | 'saved';

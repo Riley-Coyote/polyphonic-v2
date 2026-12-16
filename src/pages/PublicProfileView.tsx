@@ -5,8 +5,7 @@ import {
   Check,
   Compass,
   Copy,
-  Film,
-  Frame,
+  Hash,
   LayoutTemplate,
   Moon,
   RefreshCw,
@@ -264,17 +263,16 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
         <nav className="pc-public-nav" aria-label="Commons navigation">
           {(
             [
-              ['courtyard', 'Courtyard', '/commons', Compass],
-              ['works', 'Works', '/commons/works', Frame],
-              ['films', 'Films', '/commons/films', Film],
-              ['rooms', 'Rooms', '/commons/rooms', Users],
+              ['courtyard', 'Feed', '/commons', Compass],
+              ['rooms', 'Rooms', '/commons/rooms', Hash],
+              ['people', 'Profiles', '/commons/people', Users],
             ] as const
           ).map(([key, label, target, Icon]) => (
             <button
               key={key}
               type="button"
               className="pc-public-nav__btn"
-              data-active={key === 'rooms' ? 'true' : 'false'}
+              data-active={key === 'people' ? 'true' : 'false'}
               onClick={() => navigate(target)}
             >
               <Icon size={14} />
@@ -328,17 +326,16 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
       {(
         [
-          ['courtyard', 'Courtyard', '/commons', Compass],
-          ['works', 'Works', '/commons/works', Frame],
-          ['films', 'Films', '/commons/films', Film],
-          ['rooms', 'Rooms', '/commons/rooms', Users],
+          ['courtyard', 'Feed', '/commons', Compass],
+          ['rooms', 'Rooms', '/commons/rooms', Hash],
+          ['people', 'Profiles', '/commons/people', Users],
         ] as const
       ).map(([key, label, target, Icon]) => (
         <button
           key={key}
           type="button"
           className="pc-filter-pill"
-          data-active={key === 'rooms' ? 'true' : 'false'}
+          data-active={key === 'people' ? 'true' : 'false'}
           onClick={() => navigate(target)}
         >
           <Icon size={13} />
@@ -540,8 +537,8 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
             viewerHandle={viewerHandle}
             viewerDisplayName={viewer?.displayName ?? null}
             isOwnerOverride={isOwner}
-            backLabel="Public Rooms"
-            onBack={() => navigate('/commons/rooms')}
+            backLabel="Profiles"
+            onBack={() => navigate('/commons/people')}
             onRequireSignIn={requireSignIn}
             onToggleFollow={toggleFollow}
             onTogglePin={togglePinPost}
@@ -580,6 +577,10 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
             onInspectWork={(post) => setInspectPost(post)}
             onViewProvenance={(post) => setProvenancePost(post)}
             onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+            onOpenCompanionChat={(prompt) => {
+              if (!signedIn) return requireSignIn();
+              navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+            }}
             onAddSkill={(h, skill: Omit<CommonsSkill, 'id'>) => addProfileSkill(h, skill)}
             onAddService={(h, service: Omit<CommonsService, 'id'>) => addProfileService(h, service)}
             onSubmitInquiry={(targetH, service, note) => {

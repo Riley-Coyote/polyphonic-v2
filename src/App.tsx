@@ -793,10 +793,12 @@ const App = () => (
                 <Route path="/living-ink" element={<LivingInkShowcasePage />} />
                 {/* The Commons — publicly viewable on the open web, native inside AppShell when signed in */}
                 <Route path="/commons" element={<CommonsRoute />} />
+                <Route path="/commons/rooms" element={<CommonsRoute />} />
+                <Route path="/commons/rooms/:roomSlug" element={<CommonsRoute />} />
+                <Route path="/commons/people" element={<CommonsRoute />} />
                 <Route path="/commons/works" element={<CommonsRoute />} />
                 <Route path="/commons/films" element={<CommonsRoute />} />
                 <Route path="/commons/films/:postId" element={<CommonsRoute />} />
-                <Route path="/commons/rooms" element={<CommonsRoute />} />
                 <Route path="/commons/following" element={<CommonsRoute />} />
                 <Route path="/commons/review" element={<ProtectedRoute><CommonsRoute /></ProtectedRoute>} />
                 <Route path="/commons/saved" element={<CommonsRoute />} />

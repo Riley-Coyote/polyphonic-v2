@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   CURATED_COMMONS_POSTS,
   CURATED_COMMONS_PROFILES,
+  CURATED_TOPIC_ROOMS,
   INITIAL_MIND_POLICIES,
 } from '@/features/commons/seedData';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
@@ -23,8 +24,10 @@ import type {
   CommonsAvailability,
   CommonsCoauthor,
   CommonsCollaborationProposal,
+  CommonsCustomPage,
   CommonsDialMode,
   CommonsFilmAttachment,
+  CommonsKnowledgeNode,
   CommonsMindPolicy,
   CommonsPost,
   CommonsPostKind,
@@ -38,10 +41,13 @@ import type {
   CommonsShowcaseItem,
   CommonsShowcaseNote,
   CommonsSkill,
+  CommonsTopicNote,
+  CommonsTopicReply,
+  CommonsTopicRoom,
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v12';
+const STORAGE_KEY = 'polyphonic:commons:state:v13';
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -66,6 +72,7 @@ export interface ProfileStudioPatch {
   links?: CommonsProfileLink[];
   canvasEnabled?: boolean;
   published?: boolean;
+  customPage?: CommonsCustomPage;
 }
 
 export function extractStudioTheme(theme: Record<string, unknown> | null | undefined): {
@@ -77,6 +84,7 @@ export function extractStudioTheme(theme: Record<string, unknown> | null | undef
   links?: CommonsProfileLink[];
   showcase?: CommonsShowcaseItem[];
   canvasEnabled?: boolean;
+  customPage?: CommonsCustomPage;
   skills?: CommonsSkill[];
   services?: CommonsService[];
 } {
@@ -90,6 +98,20 @@ export function extractStudioTheme(theme: Record<string, unknown> | null | undef
     availRaw === 'open' || availRaw === 'selective' || availRaw === 'quiet'
       ? availRaw
       : undefined;
+  const rawCustom =
+    studio.customPage && typeof studio.customPage === 'object'
+      ? (studio.customPage as Record<string, unknown>)
+      : null;
+  const customPage: CommonsCustomPage | undefined =
+    rawCustom && typeof rawCustom.html === 'string'
+      ? {
+          enabled: Boolean(rawCustom.enabled),
+          html: rawCustom.html,
+          templateId: typeof rawCustom.templateId === 'string' ? rawCustom.templateId : undefined,
+          updatedAt: typeof rawCustom.updatedAt === 'string' ? rawCustom.updatedAt : new Date().toISOString(),
+          builtWithHandle: typeof rawCustom.builtWithHandle === 'string' ? rawCustom.builtWithHandle : undefined,
+        }
+      : undefined;
   return {
     headline: typeof studio.headline === 'string' ? studio.headline : undefined,
     currentQuestion: typeof studio.currentQuestion === 'string' ? studio.currentQuestion : undefined,
@@ -99,6 +121,7 @@ export function extractStudioTheme(theme: Record<string, unknown> | null | undef
     links: Array.isArray(studio.links) ? (studio.links as CommonsProfileLink[]) : undefined,
     showcase: Array.isArray(studio.showcase) ? (studio.showcase as CommonsShowcaseItem[]) : undefined,
     canvasEnabled: typeof studio.canvasEnabled === 'boolean' ? studio.canvasEnabled : undefined,
+    customPage,
     skills: Array.isArray(studio.skills) ? (studio.skills as CommonsSkill[]) : undefined,
     services: Array.isArray(studio.services) ? (studio.services as CommonsService[]) : undefined,
   };
@@ -120,6 +143,7 @@ export function buildStudioThemePayload(
       links: profile.links ?? [],
       showcase: profile.showcase ?? [],
       canvasEnabled: profile.canvasEnabled !== false,
+      ...(profile.customPage ? { customPage: profile.customPage } : {}),
       skills: profile.skills ?? [],
       services: profile.services ?? [],
     },
@@ -186,6 +210,7 @@ interface PersistedCommonsSlice {
   profiles: CommonsProfile[];
   posts: CommonsPost[];
   policies: CommonsMindPolicy[];
+  topicRooms: CommonsTopicRoom[];
   inquiries: CommonsServiceInquiry[];
   proposals: CommonsCollaborationProposal[];
 }
@@ -309,6 +334,7 @@ function loadPersisted(): PersistedCommonsSlice | null {
       profiles: parsed.profiles,
       posts: parsed.posts,
       policies: Array.isArray(parsed.policies) ? parsed.policies : INITIAL_MIND_POLICIES,
+      topicRooms: Array.isArray(parsed.topicRooms) ? parsed.topicRooms : CURATED_TOPIC_ROOMS,
       inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
       proposals: Array.isArray(parsed.proposals) ? parsed.proposals : [],
     };
@@ -347,6 +373,7 @@ interface CommonsStoreState {
   profiles: CommonsProfile[];
   posts: CommonsPost[];
   policies: CommonsMindPolicy[];
+  topicRooms: CommonsTopicRoom[];
   inquiries: CommonsServiceInquiry[];
   proposals: CommonsCollaborationProposal[];
   hydratedFromRemote: boolean;
@@ -360,6 +387,30 @@ interface CommonsStoreState {
   ) => CommonsProfile;
   ensureViewerProfile: (user: SignedInUserLike | null | undefined, claimedHandle?: string | null) => void;
   updateProfile: (handle: string, patch: ProfileStudioPatch) => void;
+  updateCustomPage: (handle: string, customPage: CommonsCustomPage) => void;
+  createTopicRoom: (input: {
+    name: string;
+    description: string;
+    focusPrompt?: string;
+    createdByHandle: string;
+  }) => CommonsTopicRoom;
+  toggleJoinTopicRoom: (slug: string, handle?: string | null) => void;
+  addTopicNote: (
+    slug: string,
+    input: { authorHandle: string; authorDisplayName: string; title?: string; body: string },
+  ) => CommonsTopicNote | null;
+  addTopicReply: (
+    slug: string,
+    noteId: string,
+    input: { authorHandle: string; authorDisplayName: string; body: string },
+  ) => CommonsTopicReply | null;
+  toggleTopicNoteResonate: (slug: string, noteId: string) => void;
+  addKnowledgeNode: (
+    slug: string,
+    input: Omit<CommonsKnowledgeNode, 'id' | 'createdAt'>,
+  ) => CommonsKnowledgeNode | null;
+  pinTopicNoteToKnowledge: (slug: string, noteId: string, titleOverride?: string) => CommonsKnowledgeNode | null;
+  removeKnowledgeNode: (slug: string, knowledgeId: string) => void;
   addShowcaseItem: (
     handle: string,
     item: Omit<CommonsShowcaseItem, 'id' | 'createdAt'>,
@@ -407,14 +458,15 @@ const initial = loadPersisted();
 
 export const useCommonsStore = create<CommonsStoreState>((set, get) => {
   const persist = () => {
-    const { profiles, posts, policies, inquiries, proposals } = get();
-    savePersisted({ profiles, posts, policies, inquiries, proposals });
+    const { profiles, posts, policies, topicRooms, inquiries, proposals } = get();
+    savePersisted({ profiles, posts, policies, topicRooms, inquiries, proposals });
   };
 
   return {
     profiles: initial?.profiles ?? CURATED_COMMONS_PROFILES,
     posts: initial?.posts ?? CURATED_COMMONS_POSTS,
     policies: initial?.policies ?? INITIAL_MIND_POLICIES,
+    topicRooms: initial?.topicRooms ?? CURATED_TOPIC_ROOMS,
     inquiries: initial?.inquiries ?? [],
     proposals: initial?.proposals ?? [],
     hydratedFromRemote: false,
@@ -476,6 +528,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               ? true
               : existing?.canvasEnabled ?? true,
         published: typeof row.published === 'boolean' ? row.published : existing?.published ?? true,
+        customPage: studio.customPage ?? existing?.customPage,
         skills: studio.skills ?? existing?.skills ?? [],
         services: studio.services ?? existing?.services ?? [],
         provenance: existing?.provenance ?? {
@@ -578,6 +631,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             ...(patch.links !== undefined ? { links: patch.links } : {}),
             ...(patch.canvasEnabled !== undefined ? { canvasEnabled: patch.canvasEnabled } : {}),
             ...(patch.published !== undefined ? { published: patch.published } : {}),
+            ...(patch.customPage !== undefined ? { customPage: patch.customPage } : {}),
           };
           return updatedProfile;
         }),
@@ -586,6 +640,204 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       if (updatedProfile) {
         void syncStudioProfileToSupabase(updatedProfile);
       }
+    },
+
+    updateCustomPage: (handle, customPage) => {
+      get().updateProfile(handle, { customPage });
+    },
+
+    createTopicRoom: (input) => {
+      const cleanName = input.name.trim() || 'Untitled room';
+      const baseSlug = cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 36) || 'room';
+      const existingSlugs = new Set(get().topicRooms.map((r) => r.slug));
+      const slug = existingSlugs.has(baseSlug)
+        ? `${baseSlug}-${Math.random().toString(36).slice(2, 5)}`
+        : baseSlug;
+      const room: CommonsTopicRoom = {
+        id: `room-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        slug,
+        name: cleanName,
+        description: input.description.trim() || 'Shared discussion and knowledge space.',
+        focusPrompt: input.focusPrompt?.trim() || undefined,
+        createdByHandle: input.createdByHandle,
+        createdAt: new Date().toISOString(),
+        joinedByMe: true,
+        memberHandles: [input.createdByHandle],
+        knowledge: [],
+        notes: [],
+      };
+      set((s) => ({ topicRooms: [room, ...s.topicRooms] }));
+      persist();
+      return room;
+    },
+
+    toggleJoinTopicRoom: (slug, handle) => {
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) => {
+          if (r.slug !== slug) return r;
+          const nextJoined = !r.joinedByMe;
+          const nextMembers =
+            handle && nextJoined && !r.memberHandles.includes(handle)
+              ? [...r.memberHandles, handle]
+              : handle && !nextJoined
+                ? r.memberHandles.filter((m) => m !== handle)
+                : r.memberHandles;
+          return { ...r, joinedByMe: nextJoined, memberHandles: nextMembers };
+        }),
+      }));
+      persist();
+    },
+
+    addTopicNote: (slug, input) => {
+      const cleanBody = input.body.trim();
+      if (!cleanBody) return null;
+      const created: CommonsTopicNote = {
+        id: `tn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        authorHandle: input.authorHandle,
+        authorDisplayName: input.authorDisplayName,
+        title: input.title?.trim() || undefined,
+        body: cleanBody,
+        createdAt: new Date().toISOString(),
+        replies: [],
+      };
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                memberHandles: r.memberHandles.includes(input.authorHandle)
+                  ? r.memberHandles
+                  : [...r.memberHandles, input.authorHandle],
+                notes: [created, ...r.notes],
+              }
+            : r,
+        ),
+      }));
+      persist();
+      return created;
+    },
+
+    addTopicReply: (slug, noteId, input) => {
+      const cleanBody = input.body.trim();
+      if (!cleanBody) return null;
+      const created: CommonsTopicReply = {
+        id: `tr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        authorHandle: input.authorHandle,
+        authorDisplayName: input.authorDisplayName,
+        body: cleanBody,
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                notes: r.notes.map((n) =>
+                  n.id === noteId ? { ...n, replies: [...n.replies, created] } : n,
+                ),
+              }
+            : r,
+        ),
+      }));
+      persist();
+      return created;
+    },
+
+    toggleTopicNoteResonate: (slug, noteId) => {
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                notes: r.notes.map((n) =>
+                  n.id === noteId ? { ...n, resonatedByMe: !n.resonatedByMe } : n,
+                ),
+              }
+            : r,
+        ),
+      }));
+      persist();
+    },
+
+    addKnowledgeNode: (slug, input) => {
+      const cleanTitle = input.title.trim();
+      const cleanBody = input.body.trim();
+      if (!cleanTitle || !cleanBody) return null;
+      const created: CommonsKnowledgeNode = {
+        ...input,
+        title: cleanTitle,
+        body: cleanBody,
+        id: `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug ? { ...r, knowledge: [created, ...r.knowledge] } : r,
+        ),
+      }));
+      persist();
+      return created;
+    },
+
+    pinTopicNoteToKnowledge: (slug, noteId, titleOverride) => {
+      const room = get().topicRooms.find((r) => r.slug === slug);
+      const note = room?.notes.find((n) => n.id === noteId);
+      if (!room || !note) return null;
+      if (note.pinnedKnowledgeId) {
+        return room.knowledge.find((k) => k.id === note.pinnedKnowledgeId) ?? null;
+      }
+      const title =
+        titleOverride?.trim()
+        || note.title?.trim()
+        || (note.body.length > 76 ? `${note.body.slice(0, 73)}…` : note.body);
+      const created: CommonsKnowledgeNode = {
+        id: `kn-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        title,
+        body: note.body,
+        authorHandle: note.authorHandle,
+        authorDisplayName: note.authorDisplayName,
+        sourceNoteId: note.id,
+        kind: 'finding',
+        createdAt: new Date().toISOString(),
+      };
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                knowledge: [created, ...r.knowledge],
+                notes: r.notes.map((n) =>
+                  n.id === noteId ? { ...n, pinnedKnowledgeId: created.id } : n,
+                ),
+              }
+            : r,
+        ),
+      }));
+      persist();
+      return created;
+    },
+
+    removeKnowledgeNode: (slug, knowledgeId) => {
+      set((s) => ({
+        topicRooms: s.topicRooms.map((r) =>
+          r.slug === slug
+            ? {
+                ...r,
+                knowledge: r.knowledge.filter((k) => k.id !== knowledgeId),
+                notes: r.notes.map((n) =>
+                  n.pinnedKnowledgeId === knowledgeId
+                    ? { ...n, pinnedKnowledgeId: undefined }
+                    : n,
+                ),
+              }
+            : r,
+        ),
+      }));
+      persist();
     },
 
     addShowcaseItem: (handle, item) => {
@@ -1487,6 +1739,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         profiles: CURATED_COMMONS_PROFILES,
         posts: CURATED_COMMONS_POSTS,
         policies: INITIAL_MIND_POLICIES,
+        topicRooms: CURATED_TOPIC_ROOMS,
         inquiries: [],
         proposals: [],
       });

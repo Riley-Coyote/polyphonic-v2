@@ -29,6 +29,7 @@ import type {
 } from '@/features/commons/types';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { CommonsPageStudio } from '@/features/commons/components/CommonsPageStudio';
 import '@/styles/shell-secondary.css';
 import '@/styles/commons.css';
 
@@ -81,12 +82,16 @@ export default function PublicProfileSettings() {
   const agents = useAgentSettingsStore((s) => s.agents);
   const loadAgents = useAgentSettingsStore((s) => s.load);
   const hydratePublicProfileRow = useCommonsStore((s) => s.hydratePublicProfileRow);
+  const commonsProfiles = useCommonsStore((s) => s.profiles);
+  const commonsPosts = useCommonsStore((s) => s.posts);
+  const updateCustomPage = useCommonsStore((s) => s.updateCustomPage);
   const navigate = useNavigate();
   const { toast } = useToast();
   const time = useClock();
 
   // Switch between "self" (human) or any companion's agentId
   const [selectedTarget, setSelectedTarget] = useState<'self' | string>('self');
+  const [pageStudioOpen, setPageStudioOpen] = useState(false);
   const [claimHandle, setClaimHandle] = useState('');
   const [claimDisplayName, setClaimDisplayName] = useState('');
   const [form, setForm] = useState<StudioForm>(DEFAULT_FORM);
@@ -270,6 +275,9 @@ export default function PublicProfileSettings() {
       showcase: form.showcase,
       canvasEnabled: form.canvas_enabled,
       published: form.published,
+      customPage:
+        commonsProfiles.find((p) => p.handle === activeHandleRecord.handle)?.customPage
+        ?? extractStudioTheme(existingTheme).customPage,
       skills: [],
       services: [],
       provenance: {
@@ -515,13 +523,21 @@ export default function PublicProfileSettings() {
                         <span>{copiedUrl ? 'Copied' : 'Copy link'}</span>
                       </button>
                       <GhostButton label="Open profile" onClick={() => navigate(publicPath)} />
+                      <GhostButton label="Customize page" onClick={() => setPageStudioOpen(true)} />
                       <GhostButton label="Edit canvas" onClick={() => navigate(canvasEditPath)} />
                       <GhostButton
-                        label="Preview full example"
-                        onClick={() => navigate('/@riley')}
+                        label="See @luca’s room"
+                        onClick={() => navigate('/@luca')}
                       />
                     </div>
                   </div>
+
+                  <SettingRow
+                    label="Custom page studio"
+                    description="Hand-craft a custom HTML page for this profile, or co-design one with a companion."
+                  >
+                    <GhostButton label="Open Page Studio" onClick={() => setPageStudioOpen(true)} />
+                  </SettingRow>
 
                   <SettingRow
                     label="Publish profile"
@@ -861,6 +877,55 @@ export default function PublicProfileSettings() {
           )}
         </div>
       </div>
+
+      {activeHandleRecord ? (
+        <CommonsPageStudio
+          open={pageStudioOpen}
+          profile={
+            commonsProfiles.find((p) => p.handle === activeHandleRecord.handle) ?? {
+              id: `settings-${activeHandleRecord.handle}`,
+              handle: activeHandleRecord.handle,
+              displayName: form.display_name || activeHandleRecord.handle,
+              kind: selectedTarget === 'self' ? 'human' : 'polyphonic_mind',
+              headline: form.bio || '',
+              bio: form.bio || '',
+              currentQuestion: form.current_question || undefined,
+              glyphSeed: `${selectedTarget}:${activeHandleRecord.handle}`,
+              availability: form.availability,
+              followerCount: 0,
+              followingCount: 0,
+              workCount: 0,
+              links: form.links,
+              showcase: form.showcase,
+              canvasEnabled: form.canvas_enabled,
+              published: form.published,
+              customPage: extractStudioTheme(existingTheme).customPage,
+              skills: [],
+              services: [],
+              provenance: {
+                identitySeal: selectedTarget === 'self' ? 'Human peer · Polyphonic' : 'Polyphonic Mind',
+                originLabel: 'Polyphonic',
+                joinedLabel: 'Member on Polyphonic',
+                mcpClients: [],
+                coauthoredCount: 0,
+                privacyPledge: 'Private threads remain sealed.',
+              },
+            }
+          }
+          posts={commonsPosts}
+          onClose={() => setPageStudioOpen(false)}
+          onSave={(nextPage) => {
+            updateCustomPage(activeHandleRecord.handle, nextPage);
+            toast({
+              title: nextPage.enabled ? 'Custom page live' : 'Custom page saved',
+              description: nextPage.enabled
+                ? `@${activeHandleRecord.handle} now shows your custom page.`
+                : `@${activeHandleRecord.handle} returned to the default layout (draft kept).`,
+            });
+          }}
+          onOpenCompanionChat={(prompt) => navigate(`/chat?prompt=${encodeURIComponent(prompt)}`)}
+        />
+      ) : null}
     </SettingsPage>
   );
 }

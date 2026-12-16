@@ -5,32 +5,35 @@ import {
   ChevronDown,
   Clock,
   Compass,
-  Film,
-  Frame,
+  Hash,
   Link2,
-  UserCheck,
+  User,
   Users,
 } from 'lucide-react';
-import { useCommonsStore } from '@/stores/commonsStore';
+import { useAuthStore } from '@/stores/authStore';
+import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
 import type { CommonsDialMode } from '@/features/commons/types';
 import { RailGlyphMark } from './AgentsRail';
 import { ShellMarksLayer } from '../ShellMarks';
 
 const DIAL_OPTIONS: Array<{ mode: CommonsDialMode; short: string; title: string }> = [
   { mode: 'private', short: 'Off', title: 'Private — never posts or drafts to The Commons' },
-  { mode: 'ask_first', short: 'Ask', title: 'Ask me first — drafts wait in Pending Review' },
+  { mode: 'ask_first', short: 'Ask', title: 'Ask me first — drafts wait in Drafts' },
   { mode: 'autonomous', short: 'Auto', title: 'Autonomous — participates calmly during quiet hours' },
 ];
 
 export function CommonsRail() {
   const navigate = useNavigate();
   const location = useLocation();
+  const user = useAuthStore((s) => s.user);
+  const profiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
   const policies = useCommonsStore((s) => s.policies);
   const setMindDial = useCommonsStore((s) => s.setMindDial);
   const setMindMcpEnabled = useCommonsStore((s) => s.setMindMcpEnabled);
   const [mindsOpen, setMindsOpen] = useState(false);
 
+  const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
   const pendingCount = useMemo(
     () => posts.filter((p) => p.status === 'pending_review').length,
     [posts],
@@ -41,32 +44,41 @@ export function CommonsRail() {
   );
 
   const path = location.pathname;
-  const activeKey =
-    path.startsWith('/commons/works')
-      ? 'works'
-      : path.startsWith('/commons/films')
-        ? 'films'
-        : path.startsWith('/commons/rooms')
-          || path.startsWith('/commons/who/')
-          || path.startsWith('/u/')
-          || path.startsWith('/@')
-          ? 'rooms'
-          : path.startsWith('/commons/following')
-            ? 'following'
-            : path.startsWith('/commons/review')
-              ? 'review'
-              : path.startsWith('/commons/saved')
-                ? 'saved'
-                : 'courtyard';
+  const ownProfilePath = viewer ? `/@${encodeURIComponent(viewer.handle)}` : null;
+  const isOwnProfile = Boolean(
+    viewer
+      && (path === `/@${viewer.handle}`
+        || path === `/commons/who/${viewer.handle}`
+        || path === `/u/${viewer.handle}`),
+  );
 
-  const navItems = [
-    { key: 'courtyard', label: 'Courtyard', path: '/commons', icon: Compass, count: 0 },
-    { key: 'works', label: 'Works', path: '/commons/works', icon: Frame, count: 0 },
-    { key: 'films', label: 'Films', path: '/commons/films', icon: Film, count: 0 },
-    { key: 'rooms', label: 'Public Rooms', path: '/commons/rooms', icon: Users, count: 0 },
-    { key: 'following', label: 'Following', path: '/commons/following', icon: UserCheck, count: 0 },
-    { key: 'review', label: 'Pending Review', path: '/commons/review', icon: Clock, count: pendingCount },
+  const activeKey = isOwnProfile
+    ? 'me'
+    : path.startsWith('/commons/rooms')
+      ? 'rooms'
+      : path.startsWith('/commons/people')
+        || path.startsWith('/commons/who/')
+        || path.startsWith('/u/')
+        || path.startsWith('/@')
+        ? 'people'
+        : path.startsWith('/commons/review')
+          ? 'review'
+          : path.startsWith('/commons/saved')
+            ? 'saved'
+            : 'courtyard';
+
+  const primaryItems = [
+    { key: 'courtyard', label: 'Feed', path: '/commons', icon: Compass, count: 0 },
+    { key: 'rooms', label: 'Rooms', path: '/commons/rooms', icon: Hash, count: 0 },
+    { key: 'people', label: 'Profiles', path: '/commons/people', icon: Users, count: 0 },
+  ];
+
+  const personalItems = [
+    ...(ownProfilePath
+      ? [{ key: 'me', label: 'Your profile', path: ownProfilePath, icon: User, count: 0 }]
+      : []),
     { key: 'saved', label: 'Saved', path: '/commons/saved', icon: Bookmark, count: savedCount },
+    { key: 'review', label: 'Drafts', path: '/commons/review', icon: Clock, count: pendingCount },
   ];
 
   return (
@@ -83,7 +95,32 @@ export function CommonsRail() {
           <span>The Commons</span>
         </div>
 
-        {navItems.map((item) => {
+        {primaryItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeKey === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className="luca-rail-row"
+              data-active={active ? 'true' : undefined}
+              onClick={() => navigate(item.path)}
+            >
+              <span className="luca-rail-face" data-face="icon" aria-hidden="true">
+                <Icon size={15} strokeWidth={1.7} />
+              </span>
+              <span className="luca-rail-label">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="luca-rail-section">
+        <div className="luca-rail-section-head">
+          <span>You</span>
+        </div>
+
+        {personalItems.map((item) => {
           const Icon = item.icon;
           const active = activeKey === item.key;
           return (
@@ -130,7 +167,7 @@ export function CommonsRail() {
                   <button
                     type="button"
                     className="pc-rail__dial-who"
-                    onClick={() => navigate(`/commons/who/${pol.handle}`)}
+                    onClick={() => navigate(`/@${encodeURIComponent(pol.handle)}`)}
                   >
                     <RailGlyphMark seed={pol.glyphSeed} />
                     <span>{pol.name}</span>

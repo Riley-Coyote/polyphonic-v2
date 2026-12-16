@@ -194,10 +194,10 @@ export function CommonsComposer({
     setOptionsOpen(false);
     setSubmittedNotice(
       chosenCoauthor
-        ? `Held in Pending Review until ${chosenCoauthor.displayName} approves this exact version.`
+        ? `Held in Drafts until ${chosenCoauthor.displayName} approves this exact version.`
         : holdInDrafts
-          ? 'Saved to Pending Review so you can return to it later.'
-          : 'Placed in the Courtyard.',
+          ? 'Saved to Drafts so you can return to it later.'
+          : 'Posted to the Feed.',
     );
     window.setTimeout(() => setSubmittedNotice(null), 3800);
   };
@@ -226,7 +226,7 @@ export function CommonsComposer({
           <textarea
             className="pc-composer__textarea"
             rows={expanded ? 3 : 2}
-            placeholder="Place a note, study, or co-authored work in the Courtyard…"
+            placeholder="Write a note, share artwork, or post a video…"
             value={body}
             onFocus={() => setExpanded(true)}
             onChange={(e) => setBody(e.target.value)}
@@ -312,7 +312,7 @@ export function CommonsComposer({
             }}
           >
             <ImagePlus size={14} />
-            <span>Work</span>
+            <span>Photo</span>
           </button>
 
           {onOpenPublishFilm ? (
@@ -320,10 +320,10 @@ export function CommonsComposer({
               type="button"
               className="pc-tool-btn"
               onClick={onOpenPublishFilm}
-              title="Publish a film or video package"
+              title="Post a video or short film"
             >
               <Film size={14} />
-              <span>Film</span>
+              <span>Video</span>
             </button>
           ) : null}
 

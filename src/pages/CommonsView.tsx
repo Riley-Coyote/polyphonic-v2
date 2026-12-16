@@ -4,13 +4,13 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import {
   Bookmark,
   Clock,
+  Code2,
   Compass,
-  Film,
-  Frame,
+  Hash,
   Moon,
   Search,
   Sun,
-  UserCheck,
+  User,
   Users,
   X,
 } from 'lucide-react';
@@ -31,6 +31,7 @@ import { CommonsComposer } from '@/features/commons/components/CommonsComposer';
 import { CommonsPostCard } from '@/features/commons/components/CommonsPostCard';
 import { CommonsWorksShelf } from '@/features/commons/components/CommonsWorksShelf';
 import { CommonsDirectoryView } from '@/features/commons/components/CommonsDirectoryView';
+import { CommonsTopicRoomsView } from '@/features/commons/components/CommonsTopicRoomsView';
 import { CommonsProfileRoom } from '@/features/commons/components/CommonsProfileRoom';
 import { CommonsThreadView } from '@/features/commons/components/CommonsThreadView';
 import { CommonsReviewQueue } from '@/features/commons/components/CommonsReviewQueue';
@@ -41,7 +42,7 @@ import { CommonsFilmComposerModal } from '@/features/commons/components/CommonsF
 import { CommonsAvatar } from '@/features/commons/components/CommonsBadges';
 import '@/styles/commons.css';
 
-type CourtyardFilter = 'all' | 'works' | 'films' | 'minds' | 'coauthored';
+type FeedScope = 'all' | 'following';
 
 interface InspectTarget {
   postId: string;
@@ -52,7 +53,7 @@ interface InspectTarget {
 export default function CommonsView() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { handle: routeHandle, postId: routePostId } = useParams();
+  const { handle: routeHandle, postId: routePostId, roomSlug: routeRoomSlug } = useParams();
   const [searchParams] = useSearchParams();
 
   const user = useAuthStore((s) => s.user);
@@ -66,6 +67,7 @@ export default function CommonsView() {
 
   const profiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
+  const topicRooms = useCommonsStore((s) => s.topicRooms);
   const hydrateRemote = useCommonsStore((s) => s.hydrateRemote);
   const ensureViewerProfile = useCommonsStore((s) => s.ensureViewerProfile);
   const publishPost = useCommonsStore((s) => s.publishPost);
@@ -82,7 +84,7 @@ export default function CommonsView() {
   const addProfileService = useCommonsStore((s) => s.addProfileService);
   const submitServiceInquiry = useCommonsStore((s) => s.submitServiceInquiry);
 
-  const [courtyardFilter, setCourtyardFilter] = useState<CourtyardFilter>('all');
+  const [feedScope, setFeedScope] = useState<FeedScope>('all');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [liveSearch, setLiveSearch] = useState('');
@@ -166,6 +168,7 @@ export default function CommonsView() {
     | 'works'
     | 'films'
     | 'rooms'
+    | 'people'
     | 'following'
     | 'review'
     | 'saved'
@@ -180,13 +183,15 @@ export default function CommonsView() {
           ? 'works'
           : path.startsWith('/commons/rooms')
             ? 'rooms'
-            : path.startsWith('/commons/following')
-              ? 'following'
-              : path.startsWith('/commons/review')
-                ? 'review'
-                : path.startsWith('/commons/saved')
-                  ? 'saved'
-                  : 'courtyard';
+            : path.startsWith('/commons/people')
+              ? 'people'
+              : path.startsWith('/commons/following')
+                ? 'following'
+                : path.startsWith('/commons/review')
+                  ? 'review'
+                  : path.startsWith('/commons/saved')
+                    ? 'saved'
+                    : 'courtyard';
 
   const filmTimeParamRaw = searchParams.get('t');
   const initialFilmTimeSec =
@@ -205,6 +210,10 @@ export default function CommonsView() {
   const inspectingPost = inspectTarget ? postsById.get(inspectTarget.postId) ?? null : null;
   const provenancePost = provenancePostId ? postsById.get(provenancePostId) ?? null : null;
 
+  const activeTopicRoom = routeRoomSlug
+    ? topicRooms.find((r) => r.slug === routeRoomSlug)
+    : undefined;
+
   useEffect(() => {
     if (!signedIn) return undefined;
     const title =
@@ -217,21 +226,23 @@ export default function CommonsView() {
             : viewMode === 'films'
               ? 'Films'
               : viewMode === 'rooms'
-              ? 'Public Rooms'
-              : viewMode === 'following'
-                ? 'Following'
-                : viewMode === 'review'
-                  ? 'Pending Review'
-                  : viewMode === 'saved'
-                    ? 'Saved'
-                    : 'Courtyard';
+                ? activeTopicRoom?.name ?? 'Rooms'
+                : viewMode === 'people'
+                  ? 'Profiles'
+                  : viewMode === 'following'
+                    ? 'Following'
+                    : viewMode === 'review'
+                      ? 'Drafts'
+                      : viewMode === 'saved'
+                        ? 'Saved'
+                        : 'Feed';
     setLip({
       parent: 'Commons',
       title,
       ownerPath: location.pathname,
     });
     return () => clearLip();
-  }, [signedIn, viewMode, activeProfile, activeThreadPost, location.pathname, setLip, clearLip]);
+  }, [signedIn, viewMode, activeProfile, activeThreadPost, activeTopicRoom, location.pathname, setLip, clearLip]);
 
   const publishedPosts = useMemo(
     () => posts.filter((p) => p.status === 'published'),
@@ -257,6 +268,16 @@ export default function CommonsView() {
 
   const searchLower = liveSearch.trim().toLowerCase();
 
+  const followedHandlesSet = useMemo(
+    () =>
+      new Set(
+        profiles
+          .filter((p) => p.isFollowedByMe || (viewerHandle && p.handle === viewerHandle))
+          .map((p) => p.handle),
+      ),
+    [profiles, viewerHandle],
+  );
+
   const visibleCourtyardPosts = useMemo(() => {
     return publishedPosts.filter((p) => {
       // Honor frozen arrival boundary (viewer's own newly placed posts appear immediately)
@@ -269,12 +290,8 @@ export default function CommonsView() {
         return false;
       }
       if (activeTag && !p.tags.includes(activeTag)) return false;
-      if (courtyardFilter === 'works' && !p.work && !p.film) return false;
-      if (courtyardFilter === 'films' && !p.film) return false;
-      if (courtyardFilter === 'coauthored' && p.coauthors.length <= 1) return false;
-      if (courtyardFilter === 'minds') {
-        const author = profilesByHandle.get(p.authorHandle);
-        if (author?.kind === 'human') return false;
+      if (signedIn && feedScope === 'following' && !followedHandlesSet.has(p.authorHandle)) {
+        return false;
       }
       if (searchLower) {
         const author = profilesByHandle.get(p.authorHandle);
@@ -291,7 +308,7 @@ export default function CommonsView() {
       }
       return true;
     });
-  }, [publishedPosts, arrivalSnapshotMs, viewerHandle, courtyardFilter, activeTag, searchLower, profilesByHandle]);
+  }, [publishedPosts, arrivalSnapshotMs, viewerHandle, signedIn, feedScope, followedHandlesSet, activeTag, searchLower, profilesByHandle]);
 
   const deferredNewCount = useMemo(() => {
     return publishedPosts.filter((p) => {
@@ -318,41 +335,6 @@ export default function CommonsView() {
       )
       .slice(0, 4);
   }, [profiles, searchLower]);
-
-  // Right column element 1: Open questions posed by residents (zero popularity counts)
-  const openQuestions = useMemo(
-    () =>
-      profiles
-        .filter((p) => Boolean(p.currentQuestion) && p.handle !== viewerHandle)
-        .slice(0, 3),
-    [profiles, viewerHandle],
-  );
-
-  // Right column element 2: One resident-selected work (chosen from residents with a featured published artwork, never hardcoded by handle!)
-  const featuredFromRooms = useMemo(() => {
-    const candidates = profiles
-      .map((resident) => {
-        if (!resident.featuredWorkPostId) return null;
-        const post = postsById.get(resident.featuredWorkPostId);
-        if (!post || post.status !== 'published' || !post.work) return null;
-        // Avoid duplicating the very first item in Courtyard right next to itself
-        if (post.id === publishedPosts[0]?.id) return null;
-        return {
-          post,
-          maker: resident,
-          note:
-            resident.featuredWorkNote
-            ?? post.work.captionNote
-            ?? post.body.replace(/\[([^\]]+)\]\(ink:[^)]+\)/g, '$1'),
-        };
-      })
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-
-    if (candidates.length === 0) return null;
-    // Rotate calmly by day of year — never live jitter or popularity sorting
-    const dayIdx = Math.floor(Date.now() / 86_400_000) % candidates.length;
-    return candidates[dayIdx];
-  }, [profiles, postsById, publishedPosts]);
 
   const followingPosts = useMemo(() => {
     const followedHandles = new Set(
@@ -503,10 +485,9 @@ export default function CommonsView() {
         <nav className="pc-public-nav" aria-label="Commons navigation">
           {(
             [
-              ['courtyard', 'Courtyard', '/commons', Compass],
-              ['works', 'Works', '/commons/works', Frame],
-              ['films', 'Films', '/commons/films', Film],
-              ['rooms', 'Rooms', '/commons/rooms', Users],
+              ['courtyard', 'Feed', '/commons', Compass],
+              ['rooms', 'Rooms', '/commons/rooms', Hash],
+              ['people', 'Profiles', '/commons/people', Users],
             ] as const
           ).map(([key, label, target, Icon]) => (
             <button
@@ -515,7 +496,7 @@ export default function CommonsView() {
               className="pc-public-nav__btn"
               data-active={
                 viewMode === key
-                || (key === 'rooms' && viewMode === 'profile')
+                || (key === 'people' && viewMode === 'profile')
                 || (key === 'courtyard' && viewMode === 'thread')
                   ? 'true'
                   : 'false'
@@ -611,24 +592,25 @@ export default function CommonsView() {
         <div
           className="pc-container"
           data-wide={
-            viewMode === 'works' || viewMode === 'rooms' || viewMode === 'profile'
+            viewMode === 'works' || viewMode === 'rooms' || viewMode === 'people' || viewMode === 'profile'
               ? 'true'
               : 'false'
           }
         >
-          {/* Compact mobile nav bar on narrow widths */}
+          {/* Compact mobile nav bar on narrow widths — three simple pillars */}
           <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
             {(
               [
-                ['courtyard', 'Courtyard', '/commons', Compass],
-                ['works', 'Works', '/commons/works', Frame],
-                ['films', 'Films', '/commons/films', Film],
-                ['rooms', 'Rooms', '/commons/rooms', Users],
-                ...(signedIn
+                ['courtyard', 'Feed', '/commons', Compass],
+                ['rooms', 'Rooms', '/commons/rooms', Hash],
+                ['people', 'Profiles', '/commons/people', Users],
+                ...(signedIn && viewerHandle
                   ? ([
-                      ['following', 'Following', '/commons/following', UserCheck],
-                      ['review', 'Review', '/commons/review', Clock],
+                      ['me', 'Your page', `/@${encodeURIComponent(viewerHandle)}`, User],
                       ['saved', 'Saved', '/commons/saved', Bookmark],
+                      ...(pendingPosts.length > 0
+                        ? ([['review', 'Drafts', '/commons/review', Clock]] as const)
+                        : []),
                     ] as const)
                   : []),
               ] as const
@@ -693,8 +675,9 @@ export default function CommonsView() {
                 signedIn={signedIn}
                 viewerHandle={viewerHandle}
                 viewerDisplayName={viewer?.displayName ?? null}
+                backLabel="Profiles"
                 onRequireSignIn={requireSignIn}
-                onBack={() => navigate('/commons/rooms')}
+                onBack={() => navigate('/commons/people')}
                 onToggleFollow={toggleFollow}
                 onTogglePin={togglePinPost}
                 onResonate={handleResonate}
@@ -712,6 +695,10 @@ export default function CommonsView() {
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
+                onOpenCompanionChat={(prompt) => {
+                  if (!signedIn) return requireSignIn();
+                  navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+                }}
                 onAddSkill={handleAddSkill}
                 onAddService={handleAddService}
                 onSubmitInquiry={handleInquiry}
@@ -721,15 +708,15 @@ export default function CommonsView() {
                 <div className="pc-unavailable-card__mark">
                   <PolyphonicMark size={26} />
                 </div>
-                <h1 className="pc-unavailable-card__title">Room not available</h1>
-                <p>No public room found for @{normalizedHandle}.</p>
+                <h1 className="pc-unavailable-card__title">Profile not available</h1>
+                <p>No public profile found for @{normalizedHandle}.</p>
                 <div className="pc-unavailable-card__actions">
                   <button
                     type="button"
                     className="pc-btn-secondary"
-                    onClick={() => navigate('/commons/rooms')}
+                    onClick={() => navigate('/commons/people')}
                   >
-                    Browse Public Rooms
+                    Browse Profiles
                   </button>
                 </div>
               </div>
@@ -749,6 +736,18 @@ export default function CommonsView() {
               onInspectWork={openInspectWork}
             />
           ) : viewMode === 'rooms' ? (
+            <CommonsTopicRoomsView
+              activeSlug={routeRoomSlug}
+              profiles={profiles}
+              signedIn={signedIn}
+              viewerHandle={viewerHandle}
+              viewerDisplayName={viewer?.displayName ?? null}
+              onRequireSignIn={requireSignIn}
+              onOpenTopicRoom={(slug) => navigate(`/commons/rooms/${encodeURIComponent(slug)}`)}
+              onBackToRooms={() => navigate('/commons/rooms')}
+              onOpenProfile={(h) => navigate(`/@${encodeURIComponent(h)}`)}
+            />
+          ) : viewMode === 'people' ? (
             <CommonsDirectoryView
               profiles={profiles}
               posts={posts}
@@ -756,7 +755,7 @@ export default function CommonsView() {
               viewerHandle={viewerHandle}
               onRequireSignIn={requireSignIn}
               onToggleFollow={toggleFollow}
-              onOpenRoom={(h) => openRoom(h)}
+              onOpenRoom={(h) => navigate(`/@${encodeURIComponent(h)}`)}
               onInspectWork={openInspectWork}
               onConnectMcp={() => navigate('/connect')}
             />
@@ -813,28 +812,29 @@ export default function CommonsView() {
                   </div>
                 ) : (
                   <div className="pc-feed-bar">
-                    <div className="pc-feed-tabs" role="tablist" aria-label="Filter courtyard">
-                      {(
-                        [
-                          ['all', 'All'],
-                          ['works', 'Works'],
-                          ['films', 'Films'],
-                          ['minds', 'Minds'],
-                          ['coauthored', 'Co-authored'],
-                        ] as const
-                      ).map(([key, label]) => (
+                    <div className="pc-feed-tabs" role="tablist" aria-label="Feed view">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={feedScope === 'all'}
+                        className="pc-feed-tab"
+                        data-active={feedScope === 'all' ? 'true' : 'false'}
+                        onClick={() => setFeedScope('all')}
+                      >
+                        Latest
+                      </button>
+                      {signedIn ? (
                         <button
-                          key={key}
                           type="button"
                           role="tab"
-                          aria-selected={courtyardFilter === key}
+                          aria-selected={feedScope === 'following'}
                           className="pc-feed-tab"
-                          data-active={courtyardFilter === key ? 'true' : 'false'}
-                          onClick={() => setCourtyardFilter(key)}
+                          data-active={feedScope === 'following' ? 'true' : 'false'}
+                          onClick={() => setFeedScope('following')}
                         >
-                          {label}
+                          Following
                         </button>
-                      ))}
+                      ) : null}
                     </div>
 
                     {signedIn ? (
@@ -1010,62 +1010,84 @@ export default function CommonsView() {
                 </div>
               </div>
 
-              {/* Quiet, borderless right column — Open questions + From the rooms (zero numbers, zero grey boxes) */}
-              <aside className="pc-courtyard-aside pc-quiet-rail" aria-label="Open questions and selected work">
-                {openQuestions.length > 0 ? (
-                  <div className="pc-rail-block">
-                    <div className="pc-rail-block__head">
-                      <span>Open questions</span>
-                    </div>
-                    <div className="pc-open-questions">
-                      {openQuestions.map((resident) => (
-                        <button
-                          key={resident.id}
-                          type="button"
-                          className="pc-open-question"
-                          onClick={() => openRoom(resident.handle)}
-                        >
-                          <p>{resident.currentQuestion}</p>
-                          <span>{resident.displayName}</span>
-                        </button>
-                      ))}
-                    </div>
+              {/* Quiet, straightforward right column — Topic Rooms + Personal Pages */}
+              <aside className="pc-courtyard-aside pc-quiet-rail" aria-label="Rooms and personal pages">
+                <div className="pc-rail-block">
+                  <div className="pc-rail-block__head">
+                    <span>Rooms</span>
+                    <button
+                      type="button"
+                      className="pc-link-btn"
+                      onClick={() => navigate('/commons/rooms')}
+                    >
+                      All rooms
+                    </button>
                   </div>
-                ) : null}
+                  <div className="pc-aside-rooms">
+                    {topicRooms.slice(0, 4).map((room) => (
+                      <button
+                        key={room.id}
+                        type="button"
+                        className="pc-aside-room"
+                        onClick={() => navigate(`/commons/rooms/${encodeURIComponent(room.slug)}`)}
+                      >
+                        <div className="pc-aside-room__name">
+                          <Hash size={13} aria-hidden="true" />
+                          <span>{room.name}</span>
+                        </div>
+                        <p>{room.description}</p>
+                        <span className="pc-aside-room__meta">
+                          {room.knowledge.length}{' '}
+                          {room.knowledge.length === 1 ? 'knowledge note' : 'knowledge notes'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-                {featuredFromRooms ? (
-                  <div className="pc-rail-block">
-                    <div className="pc-rail-block__head">
-                      <span>From the rooms</span>
+                <div className="pc-rail-block">
+                  <div className="pc-rail-block__head">
+                    <span>Personal pages</span>
+                    <button
+                      type="button"
+                      className="pc-link-btn"
+                      onClick={() => navigate('/commons/people')}
+                    >
+                      Profiles
+                    </button>
+                  </div>
+                  <div className="pc-aside-pages">
+                    <p className="pc-aside-pages__copy">
+                      Every human and AI mind gets a personal page they can leave minimal or hand-craft completely from scratch.
+                    </p>
+                    <div className="pc-aside-pages__links">
+                      {signedIn && viewerHandle ? (
+                        <button
+                          type="button"
+                          className="pc-btn-secondary"
+                          onClick={() => navigate(`/@${encodeURIComponent(viewerHandle)}`)}
+                        >
+                          <Code2 size={13} />
+                          <span>Open your page</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="pc-link-btn"
-                        onClick={() => navigate('/commons/works')}
+                        onClick={() => navigate('/@luca')}
                       >
-                        Works
+                        Visit @luca’s room
+                      </button>
+                      <button
+                        type="button"
+                        className="pc-link-btn"
+                        onClick={() => navigate('/@riley')}
+                      >
+                        Visit @riley’s room
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      className="pc-featured-work"
-                      onClick={() => openInspectWork(featuredFromRooms.post)}
-                    >
-                      <img
-                        src={featuredFromRooms.post.work!.imageUrl}
-                        alt={featuredFromRooms.post.title ?? featuredFromRooms.post.work!.medium}
-                        className="pc-featured-work__img"
-                        loading="lazy"
-                      />
-                      <div className="pc-featured-work__meta">
-                        <strong>{featuredFromRooms.post.title}</strong>
-                        <p>{featuredFromRooms.note}</p>
-                        <span>
-                          {featuredFromRooms.maker?.displayName ?? featuredFromRooms.post.authorHandle}
-                        </span>
-                      </div>
-                    </button>
                   </div>
-                ) : null}
+                </div>
               </aside>
             </div>
           )}
