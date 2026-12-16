@@ -266,6 +266,8 @@ export function CommonsFilmComposerModal({
         aspectRatio: `${dims.w} / ${dims.h}`,
         width: dims.w,
         height: dims.h,
+        // The browser does not report a frame rate; 0 reads as "unknown" downstream.
+        fps: 0,
         durationSec,
         fileSha256: uploadedVideo.sha256,
         creationMethods: methods,

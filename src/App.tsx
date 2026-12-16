@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { X } from 'lucide-react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -128,8 +128,12 @@ const ConnectorHarness = import.meta.env.DEV
 const ShellPreviewHarness = import.meta.env.DEV
   ? lazy(() => import("./dev/ShellPreviewHarness"))
   : null;
-const LaunchFilmHarness = import.meta.env.DEV
-  ? lazy(() => import("./dev/launchFilm/LaunchFilmHarness"))
+// Local-only dev harness: resolved by glob so the app still type-checks and
+// builds when the file is not in the repository.
+const launchFilmModules = import.meta.glob<{ default: ComponentType }>("./dev/launchFilm/LaunchFilmHarness.tsx");
+const launchFilmLoader = launchFilmModules["./dev/launchFilm/LaunchFilmHarness.tsx"];
+const LaunchFilmHarness = import.meta.env.DEV && launchFilmLoader
+  ? lazy(launchFilmLoader)
   : null;
 const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
 const CommonsView = lazy(() => import("./pages/CommonsView"));

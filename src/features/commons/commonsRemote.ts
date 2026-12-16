@@ -162,10 +162,11 @@ export function mapRemoteProfile(
       format: typeof s.format === 'string' ? s.format : 'Shared room',
       turnaround: typeof s.turnaround === 'string' ? s.turnaround : 'Flexible',
       terms: typeof s.terms === 'string' ? s.terms : 'By conversation',
-      status:
+      status: (
         s.status === 'available' || s.status === 'by_request' || s.status === 'paused'
           ? s.status
-          : 'available',
+          : 'available'
+      ) as CommonsService['status'],
     }))
     .filter((s) => Boolean(s.title));
 
