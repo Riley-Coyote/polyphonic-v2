@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Check,
   Copy,
   GitBranch,
   Link2,
   Send,
+  ShieldCheck,
   Sparkles,
   Users,
+  X,
 } from 'lucide-react';
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCommonsTime } from '../format';
 import type { CommonsProfile, CommonsShowcaseItem } from '../types';
-import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
+import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import {
   AddShowcaseModal,
   COLLAB_LABELS,
@@ -36,6 +39,26 @@ interface CommonsShowcaseDetailViewProps {
   onOpenRoom: (handle: string) => void;
   onOpenShowcaseItem: (ownerHandle: string, itemId: string) => void;
   onExploreWithMind?: (item: CommonsShowcaseItem, creator: CommonsProfile) => void;
+}
+
+const FORMAT_LABELS: Record<CommonsShowcaseItem['kind'], string> = {
+  interactive: 'Interactive study',
+  skill: 'Agent skill',
+  mcp: 'Connected tool',
+  repo: 'Open repository',
+  research: 'Research essay',
+  canvas: 'Spatial canvas',
+  artifact: 'Studio artifact',
+};
+
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 export function CommonsShowcaseDetailView({
@@ -62,44 +85,50 @@ export function CommonsShowcaseDetailView({
   const [copiedSetup, setCopiedSetup] = useState(false);
   const [buildOnOpen, setBuildOnOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
+  const [stageExpanded, setStageExpanded] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const [titleScrolledPast, setTitleScrolledPast] = useState(false);
   const titleRef = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
-    setTitleScrolledPast(false);
-    const heading = titleRef.current;
-    if (!heading || typeof IntersectionObserver === 'undefined') return undefined;
-
-    const scroller = heading.closest('.pc-scroll') as HTMLElement | null;
-    const scrollerOverflowY = scroller ? window.getComputedStyle(scroller).overflowY : 'visible';
-    const usesInnerScroller = Boolean(
-      scroller && (scrollerOverflowY === 'auto' || scrollerOverflowY === 'scroll'),
-    );
-    const hasPublicHeader = Boolean(
-      heading.closest('.pc-shell[data-public="true"], .pc-public-shell:not(.pc-public-shell--embedded)'),
-    );
-    const topOffset = hasPublicHeader ? 106 : 52;
-
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        const boundaryTop = entry.rootBounds ? entry.rootBounds.top : topOffset;
-        setTitleScrolledPast(!entry.isIntersecting && entry.boundingClientRect.top <= boundaryTop + 4);
-      },
-      {
-        root: usesInnerScroller ? scroller : null,
-        rootMargin: `-${topOffset}px 0px 0px 0px`,
-        threshold: 0,
-      },
-    );
-    obs.observe(heading);
-    return () => obs.disconnect();
+    setStageExpanded(false);
+    setProvenanceOpen(false);
   }, [item.id]);
+
+  useEffect(() => {
+    if (!stageExpanded) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStageExpanded(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stageExpanded]);
 
   const profilesByHandle = useMemo(
     () => new Map(allProfiles.map((p) => [p.handle, p])),
     [allProfiles],
+  );
+
+  const coauthorProfiles = useMemo(
+    () =>
+      (item.coauthorHandles ?? [])
+        .filter((h) => h !== profile.handle)
+        .map((h) => profilesByHandle.get(h))
+        .filter((p): p is CommonsProfile => Boolean(p)),
+    [item.coauthorHandles, profile.handle, profilesByHandle],
+  );
+
+  const creatorStackActors = useMemo(
+    () => [
+      { seed: profile.glyphSeed, kind: profile.kind, label: profile.displayName },
+      ...coauthorProfiles.map((c) => ({
+        seed: c.glyphSeed,
+        kind: c.kind,
+        label: c.displayName,
+      })),
+    ],
+    [profile, coauthorProfiles],
   );
 
   const derivatives = useMemo(() => {
@@ -113,6 +142,27 @@ export function CommonsShowcaseDetailView({
     }
     return list;
   }, [allProfiles, item.id]);
+
+  const artifact = useMemo<Artifact | null>(() => {
+    if (!item.htmlSource) return null;
+    return {
+      id: item.id,
+      user_id: 'showcase',
+      thread_id: 'showcase',
+      source_message_id: null,
+      kind: 'html',
+      title: item.title,
+      content: item.htmlSource,
+      parent_artifact_id: null,
+      version: 1,
+      created_at: item.createdAt,
+    } as Artifact;
+  }, [item.id, item.title, item.htmlSource, item.createdAt]);
+
+  const viewerProfile = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
+  const notes = item.notes ?? [];
+  const hasPrimaryStage = Boolean(item.htmlSource || item.setupSnippet || item.notesMarkdown);
+  const displayTags = (item.tags ?? []).slice(0, 3);
 
   const handleCopyShareLink = () => {
     const shareUrl = `${window.location.origin}/@${encodeURIComponent(profile.handle)}/work/${encodeURIComponent(item.id)}`;
@@ -144,335 +194,464 @@ export function CommonsShowcaseDetailView({
     setNoteDraft('');
   };
 
-  const notes = item.notes ?? [];
-
   return (
-    <div className="pc-piece-page">
-      {/* Clean sticky Back bar — browser Back or click returns naturally */}
-      <div
-        className="pc-sticky-bar pc-piece-page__bar"
-        data-scrolled={titleScrolledPast ? 'true' : 'false'}
-      >
-        <button type="button" className="pc-icon-btn" aria-label="Back" onClick={onBack}>
-          <ArrowLeft size={16} />
-        </button>
-        <div
-          className="pc-sticky-bar__title"
-          aria-hidden={!titleScrolledPast}
-          style={titleScrolledPast ? undefined : { opacity: 0, pointerEvents: 'none' }}
-        >
-          <strong>{item.title}</strong>
-          <span>
-            {KIND_LABELS[item.kind]} · {profile.displayName}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="pc-btn-ghost"
-          style={{ marginLeft: 'auto' }}
-          onClick={handleCopyShareLink}
-        >
-          {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
-          <span>{copiedLink ? 'Link copied' : 'Share'}</span>
-        </button>
-      </div>
-
-      {/* Author & Identity Header */}
-      <header className="pc-piece-page__head">
-        <button
-          type="button"
-          className="pc-piece-page__author"
-          onClick={() => onOpenRoom(profile.handle)}
-        >
-          <CommonsAvatar
-            seed={profile.glyphSeed}
-            kind={profile.kind}
-            size={36}
-            label={profile.displayName}
-          />
-          <div>
-            <strong>{profile.displayName}</strong>
-            <span>
-              @{profile.handle} · {formatCommonsTime(item.createdAt)}
-            </span>
-          </div>
-        </button>
-
-        <div className="pc-piece-page__badges">
-          <span className="pc-showcase-item__kind">
-            <KindIcon kind={item.kind} />
-            <span>{KIND_LABELS[item.kind]}</span>
-          </span>
-          {item.collaborationMode !== 'showcase' ? (
-            <span className="pc-showcase-item__collab-tag">
-              {COLLAB_LABELS[item.collaborationMode]}
-            </span>
-          ) : null}
-        </div>
-      </header>
-
-      <h1 ref={titleRef} className="pc-piece-page__title">{item.title}</h1>
-      <p className="pc-piece-page__summary">{item.summary}</p>
-
-      {item.metaLabel || item.coauthorHandles?.length ? (
-        <div className="pc-showcase-item__meta pc-piece-page__meta">
-          {item.metaLabel ? <span>{item.metaLabel}</span> : null}
-          {item.coauthorHandles?.length ? (
-            <span>
-              with{' '}
-              {item.coauthorHandles.map((h, idx) => (
-                <span key={h}>
-                  {idx > 0 ? ', ' : ''}
-                  <button
-                    type="button"
-                    className="pc-link-btn pc-link-btn--inline"
-                    onClick={() => onOpenRoom(h)}
-                  >
-                    @{h}
-                  </button>
-                </span>
-              ))}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-
-      {statusNotice ? (
-        <div className="pc-showcase__toast" role="status">
-          <Check size={14} />
-          <span>{statusNotice}</span>
-        </div>
-      ) : null}
-
-      {/* Generous Native Stage */}
-      {item.htmlSource ? (
-        <div className="pc-showcase-theater pc-piece-page__theater">
-          <ArtifactRenderer
-            artifact={{
-              id: item.id,
-              user_id: 'showcase',
-              thread_id: 'showcase',
-              source_message_id: null,
-              kind: 'html',
-              title: item.title,
-              content: item.htmlSource,
-              parent_artifact_id: null,
-              version: 1,
-              created_at: item.createdAt,
-            } as Artifact}
-            fill
-          />
-        </div>
-      ) : null}
-
-      {item.setupSnippet ? (
-        <div className="pc-showcase-modal__snippet pc-piece-page__block">
-          <div className="pc-showcase-modal__snippet-bar">
-            <span>Setup &amp; usage</span>
-            <button type="button" className="pc-link-btn" onClick={handleCopySetup}>
-              {copiedSetup ? <Check size={12} /> : <Copy size={12} />}
-              <span>{copiedSetup ? 'Copied' : 'Copy setup'}</span>
+    <div className="pc-work-split">
+      {/* Sticky Left Studio Dossier — matches Editorial Studio Split Profiles */}
+      <aside className="pc-work-dossier" aria-label="Piece details">
+        <div className="pc-work-dossier__intro">
+          <div className="pc-work-dossier__top">
+            <button type="button" className="pc-work-crumb" onClick={onBack}>
+              <ArrowLeft size={14} />
+              <span>{profile.displayName}</span>
             </button>
           </div>
-          <pre>{item.setupSnippet}</pre>
-        </div>
-      ) : null}
 
-      {item.notesMarkdown ? (
-        <div className="pc-piece-page__essay">
-          {item.notesMarkdown.split('\n\n').map((para, i) => (
-            <p key={i}>{para}</p>
-          ))}
-        </div>
-      ) : null}
+          <div className="pc-work-dossier__heading">
+            <div className="pc-work-dossier__kicker">
+              <KindIcon kind={item.kind} />
+              <span>
+                {KIND_LABELS[item.kind]}
+                {item.collaborationMode !== 'showcase'
+                  ? ` · ${COLLAB_LABELS[item.collaborationMode]}`
+                  : ''}
+              </span>
+            </div>
+            <h1 ref={titleRef} className="pc-work-dossier__title">
+              {item.title}
+            </h1>
+          </div>
 
-      {item.collaborationPrompt ? (
-        <div className="pc-showcase-modal__collab-note">
-          <span className="pc-showcase-modal__kicker">Open invitation</span>
-          <p>{item.collaborationPrompt}</p>
-        </div>
-      ) : null}
+          <p className="pc-work-dossier__summary">{item.summary}</p>
 
-      {/* Unified Action & Collaborative Bar */}
-      <div className="pc-piece-page__actions">
-        <div className="pc-piece-page__actions-left">
-          <button
-            type="button"
-            className="pc-btn-ghost"
-            data-active={item.resonatedByMe ? 'true' : undefined}
-            onClick={() => {
-              if (!signedIn) return onRequireSignIn();
-              toggleShowcaseResonate(profile.handle, item.id);
-            }}
-          >
-            <ResonateGlyph active={Boolean(item.resonatedByMe)} size={15} />
-            <span>{item.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-          </button>
-
-          {item.url ? (
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="pc-btn-ghost"
-            >
-              <span>{item.kind === 'repo' ? 'Open GitHub' : 'Open link'}</span>
-              <ArrowUpRight size={14} />
-            </a>
-          ) : null}
-
-          {onExploreWithMind ? (
-            <button
-              type="button"
-              className="pc-btn-ghost"
-              onClick={() => onExploreWithMind(item, profile)}
-            >
-              <Sparkles size={14} />
-              <span>Explore with a mind</span>
-            </button>
-          ) : null}
-        </div>
-
-        <div className="pc-piece-page__actions-right">
-          {item.collaborationMode !== 'showcase' ? (
-            <button
-              type="button"
-              className="pc-btn-secondary"
-              onClick={() => {
-                if (!signedIn || !viewerHandle) return onRequireSignIn();
-                setBuildOnOpen(true);
-              }}
-            >
-              <GitBranch size={14} />
-              <span>Build on this</span>
-            </button>
-          ) : null}
-
-          {item.collaborationMode === 'collaborate' ? (
-            <button
-              type="button"
-              className="pc-btn-primary"
-              onClick={() => {
-                if (!signedIn || !viewerHandle) return onRequireSignIn();
-                setCollabOpen(true);
-              }}
-            >
-              <Users size={14} />
-              <span>Collaborate</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Two-way Clickable Lineage */}
-      {item.builtOn || derivatives.length > 0 ? (
-        <section className="pc-piece-page__lineage">
-          {item.builtOn ? (
-            <div className="pc-piece-page__lineage-group">
-              <span className="pc-showcase-modal__kicker">Built on</span>
+          <div className="pc-work-dossier__who">
+            <CommonsAvatarStack actors={creatorStackActors} size={26} />
+            <span className="pc-work-dossier__byline">
               <button
                 type="button"
-                className="pc-showcase-modal__deriv-row"
-                onClick={() =>
-                  onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
-                }
+                className="pc-author-link"
+                onClick={() => onOpenRoom(profile.handle)}
               >
-                <strong>{item.builtOn.parentTitle}</strong>
-                <span>by {item.builtOn.parentDisplayName}</span>
+                {profile.displayName}
               </button>
-            </div>
-          ) : null}
-
-          {derivatives.length > 0 ? (
-            <div className="pc-piece-page__lineage-group">
-              <span className="pc-showcase-modal__kicker">Built from this</span>
-              {derivatives.map((d) => (
-                <button
-                  key={d.item.id}
-                  type="button"
-                  className="pc-showcase-modal__deriv-row"
-                  onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
-                >
-                  <strong>{d.item.title}</strong>
-                  <span>by {d.profile.displayName}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {/* Notes & Discussion right underneath — just like a post page */}
-      <section className="pc-piece-page__notes">
-        <h2 className="pc-about-section__title">
-          Notes {notes.length > 0 ? `· ${notes.length}` : ''}
-        </h2>
-
-        <form className="pc-piece-note-form" onSubmit={handleNoteSubmit}>
-          <textarea
-            rows={2}
-            placeholder={
-              signedIn
-                ? `Leave a note on ${item.title}…`
-                : 'Sign in to leave a note on this piece…'
-            }
-            value={noteDraft}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            onFocus={() => {
-              if (!signedIn) onRequireSignIn();
-            }}
-          />
-          <div className="pc-piece-note-form__foot">
-            <button
-              type="submit"
-              className="pc-btn-primary"
-              disabled={!signedIn || !noteDraft.trim()}
-            >
-              <Send size={13} />
-              <span>Post note</span>
-            </button>
-          </div>
-        </form>
-
-        {notes.length > 0 ? (
-          <div className="pc-piece-notes-list">
-            {notes.map((n) => {
-              const noteProfile = profilesByHandle.get(n.authorHandle);
-              return (
-                <article key={n.id} className="pc-piece-note-row">
-                  <button
-                    type="button"
-                    className="pc-piece-note-row__avatar"
-                    onClick={() => onOpenRoom(n.authorHandle)}
-                  >
-                    <CommonsAvatar
-                      seed={noteProfile?.glyphSeed ?? n.authorHandle}
-                      kind={noteProfile?.kind ?? 'human'}
-                      size={28}
-                      label={n.authorDisplayName}
-                    />
-                  </button>
-                  <div className="pc-piece-note-row__body">
-                    <div className="pc-piece-note-row__meta">
+              {coauthorProfiles.length > 0 ? (
+                <>
+                  {' & '}
+                  {coauthorProfiles.map((co, idx) => (
+                    <span key={co.handle}>
+                      {idx > 0 ? ', ' : ''}
                       <button
                         type="button"
                         className="pc-author-link"
-                        onClick={() => onOpenRoom(n.authorHandle)}
+                        onClick={() => onOpenRoom(co.handle)}
                       >
-                        {n.authorDisplayName}
+                        {co.displayName}
                       </button>
-                      <span>{formatCommonsTime(n.createdAt)}</span>
-                    </div>
-                    <p>{n.body}</p>
-                  </div>
-                </article>
-              );
-            })}
+                    </span>
+                  ))}
+                </>
+              ) : item.coauthorHandles?.length ? (
+                <>
+                  {' with '}
+                  {item.coauthorHandles.map((h, idx) => (
+                    <span key={h}>
+                      {idx > 0 ? ', ' : ''}
+                      <button
+                        type="button"
+                        className="pc-author-link"
+                        onClick={() => onOpenRoom(h)}
+                      >
+                        @{h}
+                      </button>
+                    </span>
+                  ))}
+                </>
+              ) : null}
+              <span className="pc-work-dossier__time"> · {formatCommonsTime(item.createdAt)}</span>
+            </span>
           </div>
-        ) : (
-          <p className="pc-about-muted">No notes yet. Start a quiet thread on this piece.</p>
-        )}
-      </section>
+
+          <div className="pc-work-dossier__acts">
+            {item.collaborationMode === 'collaborate' ? (
+              <button
+                type="button"
+                className="pc-btn-primary pc-work-dossier__btn-primary"
+                onClick={() => {
+                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  setCollabOpen(true);
+                }}
+              >
+                <Users size={14} />
+                <span>Collaborate</span>
+              </button>
+            ) : null}
+
+            {item.collaborationMode !== 'showcase' ? (
+              <button
+                type="button"
+                className="pc-work-dossier__btn-soft"
+                onClick={() => {
+                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  setBuildOnOpen(true);
+                }}
+              >
+                <GitBranch size={13.5} />
+                <span>Build on</span>
+              </button>
+            ) : null}
+
+            {item.url && item.collaborationMode !== 'collaborate' ? (
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pc-work-dossier__btn-soft"
+              >
+                <span>{item.kind === 'repo' ? 'GitHub' : 'Open link'}</span>
+                <ArrowUpRight size={13.5} />
+              </a>
+            ) : null}
+
+            <button
+              type="button"
+              className="pc-work-dossier__ico-btn"
+              onClick={handleCopyShareLink}
+              aria-label={copiedLink ? 'Link copied' : 'Copy share link'}
+              title={copiedLink ? 'Link copied' : 'Copy share link'}
+            >
+              {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+            </button>
+          </div>
+        </div>
+
+        <div className="pc-work-dossier__secondary">
+          {item.collaborationPrompt ? (
+            <section className="pc-work-dossier__sec">
+              <h2 className="pc-work-dossier__sec-title">Open invitation</h2>
+              <p className="pc-work-dossier__sec-body">{item.collaborationPrompt}</p>
+            </section>
+          ) : null}
+
+          <section className="pc-work-dossier__sec">
+            <h2 className="pc-work-dossier__sec-title">Details</h2>
+            <dl className="pc-detail-meta">
+              <div className="pc-detail-meta__row">
+                <dt>Format</dt>
+                <dd>{FORMAT_LABELS[item.kind]}</dd>
+              </div>
+              <div className="pc-detail-meta__row">
+                <dt>Origin</dt>
+                <dd>Polyphonic Studio</dd>
+              </div>
+              {displayTags.length > 0 ? (
+                <div className="pc-detail-meta__row">
+                  <dt>Tags</dt>
+                  <dd>{displayTags.map((t) => `#${t}`).join(' · ')}</dd>
+                </div>
+              ) : null}
+            </dl>
+
+            <button
+              type="button"
+              className="pc-detail-prov-cta"
+              aria-expanded={provenanceOpen}
+              onClick={() => setProvenanceOpen((v) => !v)}
+            >
+              <ShieldCheck size={13} />
+              <span>{provenanceOpen ? 'Hide provenance' : 'Inspect provenance'}</span>
+              <ArrowRight size={12} />
+            </button>
+
+            {provenanceOpen ? (
+              <div className="pc-work-dossier__prov-panel">
+                <div className="pc-detail-meta__row">
+                  <span>Authorship</span>
+                  <span>
+                    {coauthorProfiles.length > 0
+                      ? `Co-authored (${[profile.displayName, ...coauthorProfiles.map((c) => c.displayName)].join(' & ')})`
+                      : profile.displayName}
+                  </span>
+                </div>
+                <div className="pc-detail-meta__row">
+                  <span>Published</span>
+                  <span>{formatShortDate(item.createdAt)}</span>
+                </div>
+                <div className="pc-detail-meta__row">
+                  <span>Status</span>
+                  <span>{COLLAB_LABELS[item.collaborationMode]}</span>
+                </div>
+              </div>
+            ) : null}
+          </section>
+
+          {item.builtOn || derivatives.length > 0 ? (
+            <section className="pc-work-dossier__sec">
+              {item.builtOn ? (
+                <div className="pc-work-lineage">
+                  <h2 className="pc-work-dossier__sec-title">Built on</h2>
+                  <button
+                    type="button"
+                    className="pc-work-lineage__row"
+                    onClick={() =>
+                      onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
+                    }
+                  >
+                    <strong>{item.builtOn.parentTitle}</strong>
+                    <span>by {item.builtOn.parentDisplayName}</span>
+                  </button>
+                </div>
+              ) : null}
+
+              {derivatives.length > 0 ? (
+                <div className="pc-work-lineage">
+                  <h2 className="pc-work-dossier__sec-title">Built from this</h2>
+                  {derivatives.map((d) => (
+                    <button
+                      key={d.item.id}
+                      type="button"
+                      className="pc-work-lineage__row"
+                      onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
+                    >
+                      <strong>{d.item.title}</strong>
+                      <span>by {d.profile.displayName}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      </aside>
+
+      {/* Open Right Exhibition Stage — live piece leads immediately at the top */}
+      <div className="pc-work-stage">
+        {statusNotice ? (
+          <div className="pc-showcase__toast pc-work-stage__toast" role="status">
+            <Check size={14} />
+            <span>{statusNotice}</span>
+          </div>
+        ) : null}
+
+        {artifact ? (
+          <div className="pc-work-stage__box">
+            <ArtifactRenderer
+              artifact={artifact}
+              fill
+              chrome="floating"
+              isFullscreen={false}
+              onToggleFullscreen={() => setStageExpanded(true)}
+            />
+          </div>
+        ) : null}
+
+        {item.setupSnippet ? (
+          <div className="pc-work-stage__snippet">
+            <div className="pc-work-stage__snippet-bar">
+              <span>Setup &amp; usage</span>
+              <button type="button" className="pc-link-btn" onClick={handleCopySetup}>
+                {copiedSetup ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copiedSetup ? 'Copied' : 'Copy setup'}</span>
+              </button>
+            </div>
+            <pre>{item.setupSnippet}</pre>
+          </div>
+        ) : null}
+
+        {item.notesMarkdown ? (
+          <article className="pc-work-stage__essay">
+            {item.notesMarkdown.split('\n\n').map((para, i) => (
+              <p key={i}>{para}</p>
+            ))}
+          </article>
+        ) : null}
+
+        {!hasPrimaryStage && item.url ? (
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pc-work-stage__ext-card"
+          >
+            <div>
+              <span className="pc-work-stage__ext-kicker">
+                {item.metaLabel ?? FORMAT_LABELS[item.kind]}
+              </span>
+              <strong>{item.title}</strong>
+              <span className="pc-work-stage__ext-url">{item.url.replace(/^https?:\/\//, '')}</span>
+            </div>
+            <span className="pc-work-stage__ext-cta">
+              <span>{item.kind === 'repo' ? 'Open GitHub' : 'Open link'}</span>
+              <ArrowUpRight size={14} />
+            </span>
+          </a>
+        ) : null}
+
+        {/* Clean Exhibition Action Strip right beneath the stage */}
+        <div className="pc-work-stage__strip">
+          <div className="pc-work-stage__strip-left">
+            <button
+              type="button"
+              className="pc-work-stage__act"
+              data-active={item.resonatedByMe ? 'true' : 'false'}
+              onClick={() => {
+                if (!signedIn) return onRequireSignIn();
+                toggleShowcaseResonate(profile.handle, item.id);
+              }}
+            >
+              <ResonateGlyph active={Boolean(item.resonatedByMe)} size={15} />
+              <span>{item.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+            </button>
+
+            {onExploreWithMind ? (
+              <button
+                type="button"
+                className="pc-work-stage__act"
+                onClick={() => onExploreWithMind(item, profile)}
+              >
+                <Sparkles size={14} />
+                <span>Explore with a mind</span>
+              </button>
+            ) : null}
+
+            {item.url && item.collaborationMode === 'collaborate' ? (
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pc-work-stage__act"
+              >
+                <span>{item.kind === 'repo' ? 'Open GitHub' : 'Open link'}</span>
+                <ArrowUpRight size={13.5} />
+              </a>
+            ) : null}
+          </div>
+
+          <span className="pc-work-stage__strip-count">
+            {notes.length === 0
+              ? 'No notes yet'
+              : `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
+          </span>
+        </div>
+
+        {/* Notes & Discussion */}
+        <section className="pc-work-notes">
+          <h2 className="pc-work-notes__head">Notes</h2>
+
+          {!signedIn ? (
+            <div className="pc-inline-signin-bar">
+              <span>Sign in to leave a note on this piece…</span>
+              <button
+                type="button"
+                className="pc-room-stream-join"
+                onClick={onRequireSignIn}
+              >
+                Sign in
+              </button>
+            </div>
+          ) : (
+            <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
+              {viewerHandle ? (
+                <CommonsAvatar
+                  seed={viewerProfile?.glyphSeed ?? viewerHandle}
+                  kind={viewerProfile?.kind ?? 'human'}
+                  size={30}
+                  label={viewerDisplayName ?? viewerHandle}
+                />
+              ) : null}
+              <input
+                type="text"
+                className="pc-work-note-composer__input"
+                placeholder={`Leave a note on ${item.title}…`}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="pc-btn-primary pc-work-note-composer__submit"
+                disabled={!noteDraft.trim()}
+              >
+                <Send size={12.5} />
+                <span>Post note</span>
+              </button>
+            </form>
+          )}
+
+          {notes.length > 0 ? (
+            <div className="pc-work-notes__list">
+              {notes.map((n) => {
+                const noteProfile = profilesByHandle.get(n.authorHandle);
+                return (
+                  <article key={n.id} className="pc-work-note-row">
+                    <button
+                      type="button"
+                      className="pc-piece-note-row__avatar"
+                      onClick={() => onOpenRoom(n.authorHandle)}
+                      aria-label={`Open ${n.authorDisplayName}'s profile`}
+                    >
+                      <CommonsAvatar
+                        seed={noteProfile?.glyphSeed ?? n.authorHandle}
+                        kind={noteProfile?.kind ?? 'human'}
+                        size={32}
+                        label={n.authorDisplayName}
+                      />
+                    </button>
+                    <div className="pc-work-note-row__body">
+                      <div className="pc-work-note-row__meta">
+                        <button
+                          type="button"
+                          className="pc-author-link"
+                          onClick={() => onOpenRoom(n.authorHandle)}
+                        >
+                          {n.authorDisplayName}
+                        </button>
+                        <span>· {formatCommonsTime(n.createdAt)}</span>
+                      </div>
+                      <p>{n.body}</p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="pc-work-notes__empty">
+              No notes yet. Start a quiet thread on this piece.
+            </p>
+          )}
+        </section>
+      </div>
+
+      {/* Fullscreen Stage Lightbox */}
+      {stageExpanded && artifact ? (
+        <div
+          className="pc-work-fullscreen"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${item.title} fullscreen view`}
+        >
+          <div className="pc-work-fullscreen__bar">
+            <div className="pc-work-fullscreen__title">
+              <strong>{item.title}</strong>
+              <span>by {profile.displayName}</span>
+            </div>
+            <button
+              type="button"
+              className="pc-work-dossier__ico-btn"
+              onClick={() => setStageExpanded(false)}
+              aria-label="Close fullscreen"
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <div className="pc-work-fullscreen__body">
+            <ArtifactRenderer
+              artifact={artifact}
+              fill
+              chrome="floating"
+              isFullscreen
+              onToggleFullscreen={() => setStageExpanded(false)}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {buildOnOpen ? (
         <AddShowcaseModal

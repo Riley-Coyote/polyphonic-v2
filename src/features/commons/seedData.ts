@@ -25,6 +25,7 @@ const SYNAPTIC_STUDY_HTML = `<!doctype html>
   html, body { margin: 0; height: 100%; background: #000; color: #e8e6e1; font-family: -apple-system, BlinkMacSystemFont, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
   .hud { position: fixed; left: 20px; bottom: 18px; font-size: 12px; color: rgba(232,230,225,0.52); letter-spacing: 0.02em; pointer-events: none; }
+  @media (max-width: 460px) { .hud { top: 14px; bottom: auto; left: 14px; font-size: 11px; } }
 </style>
 </head>
 <body>
@@ -37,9 +38,19 @@ let w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
 const nodes = [];
 const pulses = [];
 function resize() {
+  const prevW = w;
+  const prevH = h;
   w = window.innerWidth; h = window.innerHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (prevW > 0 && prevH > 0 && nodes.length > 0) {
+    const sx = w / prevW;
+    const sy = h / prevH;
+    for (const n of nodes) {
+      n.x = Math.max(24, Math.min(w - 24, n.x * sx));
+      n.y = Math.max(24, Math.min(h - 24, n.y * sy));
+    }
+  }
 }
 window.addEventListener('resize', resize);
 resize();

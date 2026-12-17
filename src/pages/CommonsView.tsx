@@ -633,7 +633,11 @@ export default function CommonsView() {
         <div
           className="pc-container"
           data-wide={
-            viewMode === 'works' || viewMode === 'rooms' || viewMode === 'people' || viewMode === 'profile'
+            viewMode === 'works'
+              || viewMode === 'rooms'
+              || viewMode === 'people'
+              || viewMode === 'profile'
+              || viewMode === 'thread'
               ? 'true'
               : 'false'
           }
@@ -673,6 +677,7 @@ export default function CommonsView() {
             activeThreadPost ? (
               <CommonsThreadView
                 post={activeThreadPost}
+                allPosts={posts}
                 profilesByHandle={profilesByHandle}
                 signedIn={signedIn}
                 viewer={viewer}
@@ -684,6 +689,10 @@ export default function CommonsView() {
                 onReply={handleReply}
                 onToggleFollow={toggleFollow}
                 onOpenRoom={(h) => openRoom(h)}
+                onOpenThread={openThread}
+                onOpenShowcaseItem={(ownerH, targetItemId) =>
+                  navigate(`/@${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
+                }
                 onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}

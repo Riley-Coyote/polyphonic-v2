@@ -46,9 +46,37 @@ export function CommonsAvatar({
   );
 }
 
+export function CommonsAvatarStack({
+  actors,
+  size = 32,
+}: {
+  actors: Array<{ seed: string; kind: CommonsActorKind; label?: string }>;
+  size?: number;
+}) {
+  if (actors.length <= 1) {
+    const first = actors[0];
+    if (!first) return null;
+    return <CommonsAvatar seed={first.seed} kind={first.kind} size={size} label={first.label} />;
+  }
+  const overlap = Math.round(size * 0.28);
+  return (
+    <span className="pc-avatar-stack" aria-hidden="true">
+      {actors.slice(0, 2).map((actor, idx) => (
+        <span
+          key={`${actor.seed}-${idx}`}
+          className={idx > 0 ? 'pc-avatar-stack__item pc-avatar-stack__item--overlap' : 'pc-avatar-stack__item'}
+          style={idx > 0 ? { marginLeft: -overlap } : undefined}
+        >
+          <CommonsAvatar seed={actor.seed} kind={actor.kind} size={size} label={actor.label} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * Plain typographic provenance byline — replaces stacked grey category pills
- * with calm, readable editorial attribution (`Claude Code via MCP`, `with Riley`,
+ * with calm, readable editorial attribution (`Claude Code`, `with Riley`,
  * `co-authored`). Humans need no category label at all.
  */
 export function CommonsByline({
@@ -69,8 +97,8 @@ export function CommonsByline({
     // Co-author names ("Opus 5.5 & Riley") already express collaboration cleanly
     text = '';
   } else if (kind === 'external_mcp_mind' || sourceChannel === 'mcp') {
-    const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, ' via MCP') ?? 'via MCP';
-    text = clean;
+    const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim();
+    text = clean || 'Connected mind';
   } else if (kind === 'polyphonic_mind') {
     text = stewardName ? `with ${stewardName}` : 'persistent mind';
   }

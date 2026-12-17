@@ -64,6 +64,8 @@ interface ArtifactRendererProps {
   compact?: boolean;
   /** Fill the parent (canvas pane / fullscreen) instead of a fixed height. */
   fill?: boolean;
+  /** Header presentation: full toolbar (default) or whisper-quiet floating bottom-right controls. */
+  chrome?: 'toolbar' | 'floating';
   /** Controlled preview/code toggle. */
   view?: 'preview' | 'code';
   onViewChange?: (view: 'preview' | 'code') => void;
@@ -82,6 +84,7 @@ export default function ArtifactRenderer({
   artifact,
   compact = false,
   fill = false,
+  chrome = 'toolbar',
   view: viewProp,
   onViewChange,
   onClose,
@@ -162,7 +165,13 @@ export default function ArtifactRenderer({
           title={artifact.title || 'Artifact preview'}
           sandbox="allow-scripts allow-popups allow-forms allow-modals"
           srcDoc={srcDoc}
-          style={{ width: '100%', height: frameHeight, border: 'none', background: '#fff', display: 'block' }}
+          style={{
+            width: '100%',
+            height: frameHeight,
+            border: 'none',
+            background: chrome === 'floating' ? '#050608' : '#fff',
+            display: 'block',
+          }}
         />
       );
     }
@@ -171,9 +180,73 @@ export default function ArtifactRenderer({
         {artifact.content}
       </pre>
     );
-  }, [view, artifact, fill, compact, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind]);
+  }, [view, artifact, fill, compact, chrome, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind]);
 
   const canRefresh = view === 'preview' && isFrameKind;
+
+  if (chrome === 'floating') {
+    return (
+      <div
+        className="artifact-renderer artifact-renderer--floating"
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: fill ? '100%' : undefined,
+          overflow: 'hidden',
+          background: '#050608',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          {previewBody}
+        </div>
+        <div className="pc-stage-ctl" role="toolbar" aria-label="Piece view controls">
+          <button
+            type="button"
+            className="pc-stage-ctl__btn"
+            data-active={view === 'preview' ? 'true' : 'false'}
+            aria-pressed={view === 'preview'}
+            onClick={() => setView('preview')}
+          >
+            <span>Preview</span>
+          </button>
+          <button
+            type="button"
+            className="pc-stage-ctl__btn"
+            data-active={view === 'code' ? 'true' : 'false'}
+            aria-pressed={view === 'code'}
+            onClick={() => setView('code')}
+          >
+            <Code2 size={12} />
+            <span>Code</span>
+          </button>
+          {view === 'code' ? (
+            <button
+              type="button"
+              className="pc-stage-ctl__btn pc-stage-ctl__btn--icon"
+              onClick={copy}
+              title={copied ? 'Copied' : 'Copy code'}
+              aria-label={copied ? 'Copied' : 'Copy code'}
+            >
+              {copied ? <Check size={12} /> : <Copy size={12} />}
+            </button>
+          ) : null}
+          {onToggleFullscreen ? (
+            <button
+              type="button"
+              className="pc-stage-ctl__btn pc-stage-ctl__btn--icon"
+              onClick={onToggleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen' : 'Expand fullscreen'}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand fullscreen'}
+            >
+              {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="artifact-renderer" style={{
