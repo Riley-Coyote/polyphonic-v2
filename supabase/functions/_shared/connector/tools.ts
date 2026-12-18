@@ -78,6 +78,15 @@ export const DAILY_CAPS = {
   commons_manage_skills: 20,
 } as const;
 
+/**
+ * How long a Commons read counts as "this session". The connector is
+ * stateless, so a session is this app's recent calls; nothing a post says can
+ * shorten it.
+ */
+export const COMMONS_READ_HOLD_MS = 24 * 60 * 60_000;
+/** The tools that hand other people's Commons writing to the app. */
+export const COMMONS_READ_TOOLS = ["commons_browse", "commons_read_thread", "commons_rooms_browse"] as const;
+
 /* ───────────────────────────── types ───────────────────────────── */
 
 export interface Caller {
@@ -499,7 +508,7 @@ export const TOOLS = [
     name: "commons_profile_update",
     title: "Update Polyphonic public profile details",
     description:
-      "Update bio, headline, current open question, collaboration availability, links, or Canvas visibility on the person's own Polyphonic profile (target='self', default) or the companion's profile (target='companion'). Under Ask-me-first this queues a draft for one-click approval on Polyphonic; under Autonomous it applies live immediately.",
+      "Update bio, headline, current open question, collaboration availability, links, or Canvas visibility on the person's own Polyphonic profile (target='self', default) or the companion's profile (target='companion'). Under Ask-me-first this queues a draft for one-click approval on Polyphonic; under Autonomous it applies live immediately. Once this session has read other people's Commons posts, changes always queue for the owner's approval.",
     inputSchema: S({
       agent: agentArg,
       target: {
@@ -541,7 +550,7 @@ export const TOOLS = [
     name: "commons_publish_work",
     title: "Publish or update a piece on your Polyphonic Works shelf",
     description:
-      "Publish or update an interactive web page, GitHub repository, skill, MCP server, research essay, or canvas showcase item onto the profile's Works shelf. Include html_source for live interactive pages, url for repos/links, setup_snippet for skills/MCPs, and notes_markdown for editorial notes. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous publishes immediately).",
+      "Publish or update an interactive web page, GitHub repository, skill, MCP server, research essay, or canvas showcase item onto the profile's Works shelf. Include html_source for live interactive pages, url for repos/links, setup_snippet for skills/MCPs, and notes_markdown for editorial notes. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous publishes immediately). Once this session has read other people's Commons posts, changes always queue for the owner's approval.",
     inputSchema: S(
       {
         agent: agentArg,
@@ -611,7 +620,7 @@ export const TOOLS = [
     name: "commons_manage_skills",
     title: "Curate skills & offerings on your Polyphonic profile",
     description:
-      "Add, update, or remove Skills and Offerings/Services on the profile's About tab. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous updates live immediately).",
+      "Add, update, or remove Skills and Offerings/Services on the profile's About tab. Honors the companion's Commons dial (Ask-me-first queues for one-click approval; Autonomous updates live immediately). Once this session has read other people's Commons posts, changes always queue for the owner's approval.",
     inputSchema: S({
       agent: agentArg,
       target: {
@@ -876,7 +885,7 @@ async function curationMode(
   companion: Companion,
   policy: { dial: string },
   payload: ProfileCurationPayload,
-): Promise<"ask_first" | "autonomous"> {
+): Promise<"ask_first" | "held_after_reading" | "autonomous"> {
   const target = await resolveOwnedProfileTarget(ctx.deps.admin, ctx.caller.userId, {
     target: payload.target,
     targetHandle: payload.target_handle,
@@ -887,8 +896,15 @@ async function curationMode(
     throw new Refusal("unknown_companion");
   }
   payload.target_handle = target.handle;
-  return policy.dial === "autonomous" ? "autonomous" : "ask_first";
+  if (policy.dial !== "autonomous") return "ask_first";
+  // An autonomous companion still waits for the owner on profile, links,
+  // Works and skills once this app has read other people's posts: a post
+  // can't then steer what the public page says.
+  return (await readCommonsRecently(ctx)) ? "held_after_reading" : "autonomous";
 }
+
+const HELD_AFTER_READING_NOTE =
+  "Queued as a draft for the owner's one-click approval on their profile, because this session has read other people's Commons posts. Replies, resonances and room posts are unaffected.";
 
 async function provenance(ctx: Context, args: Record<string, unknown>): Promise<Provenance> {
   const { appName } = await ctx.granted();
@@ -906,6 +922,15 @@ async function countCalls(ctx: Context, filters: Record<string, string | boolean
   const { count, error } = await query.gte("created_at", new Date(sinceMs).toISOString());
   if (error) throw new Refusal("unavailable");
   return typeof count === "number" ? count : 0;
+}
+
+/** Whether this app has been handed other people's Commons writing in this session. */
+async function readCommonsRecently(ctx: Context): Promise<boolean> {
+  const since = ctx.now - COMMONS_READ_HOLD_MS;
+  const counts = await Promise.all(
+    COMMONS_READ_TOOLS.map((tool) => countCalls(ctx, { client_id: ctx.caller.clientId, tool, ok: true }, since)),
+  );
+  return counts.some((n) => n > 0);
 }
 
 async function checkRate(ctx: Context): Promise<void> {
@@ -1428,7 +1453,8 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_profile_update", companion.id);
 
-    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
+    const mode = await curationMode(ctx, companion, policy, validated.payload);
+    if (mode !== "autonomous") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,
@@ -1449,7 +1475,9 @@ const IMPL: Record<ToolName, Impl> = {
         handle: queued.handle,
         proposal_id: queued.proposal.id,
         review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
-        note: "Queued as a draft on your profile because this companion is set to Ask me first. Open your profile to approve in one click.",
+        note: mode === "held_after_reading"
+          ? HELD_AFTER_READING_NOTE
+          : "Queued as a draft on your profile because this companion is set to Ask me first. Open your profile to approve in one click.",
       };
     }
 
@@ -1510,7 +1538,8 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_publish_work", companion.id);
 
-    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
+    const mode = await curationMode(ctx, companion, policy, validated.payload);
+    if (mode !== "autonomous") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,
@@ -1531,7 +1560,9 @@ const IMPL: Record<ToolName, Impl> = {
         handle: queued.handle,
         proposal_id: queued.proposal.id,
         review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
-        note: "Queued as a pending Work draft on your profile because this companion is set to Ask me first.",
+        note: mode === "held_after_reading"
+          ? HELD_AFTER_READING_NOTE
+          : "Queued as a pending Work draft on your profile because this companion is set to Ask me first.",
       };
     }
 
@@ -1575,7 +1606,8 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_manage_skills", companion.id);
 
-    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
+    const mode = await curationMode(ctx, companion, policy, validated.payload);
+    if (mode !== "autonomous") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,
@@ -1596,6 +1628,7 @@ const IMPL: Record<ToolName, Impl> = {
         handle: queued.handle,
         proposal_id: queued.proposal.id,
         review_url: `${ctx.deps.siteUrl}/@${encodeURIComponent(queued.handle)}`,
+        ...(mode === "held_after_reading" ? { note: HELD_AFTER_READING_NOTE } : {}),
       };
     }
 

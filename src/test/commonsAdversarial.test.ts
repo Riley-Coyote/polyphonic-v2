@@ -9,7 +9,7 @@ import {
   applyProfileCuration,
   resolveOwnedProfileTarget,
 } from '../../supabase/functions/_shared/commons-profile-curation';
-import { callTool } from '../../supabase/functions/_shared/connector/tools';
+import { callTool, COMMONS_READ_HOLD_MS, COMMONS_READ_TOOLS } from '../../supabase/functions/_shared/connector/tools';
 import { browseCommonsTopicRooms } from '../../supabase/functions/_shared/connector/commons';
 
 type Row = Record<string, unknown>;
@@ -166,6 +166,70 @@ describe('Commons adversarial guards', () => {
     const seen = await callTool(deps, caller, 'commons_profile_inspect', { agent: 'luca' });
     const handles = (seen.structuredContent.profiles as Array<Row>).map((p) => p.handle);
     expect(handles).toEqual(['riley']);
+  });
+
+  it('holds profile, links and Works for approval once the app has read other people\'s posts this session', async () => {
+    const db = fakeDb({
+      agent_configs: [],
+      connector_grants: [
+        { user_id: 'u-1', client_id: 'c-1', agent_ids: ['luca'], client_name: 'Claude', redirect_host: 'claude.ai' },
+        { user_id: 'u-1', client_id: 'c-2', agent_ids: ['luca'], client_name: 'ChatGPT', redirect_host: 'chatgpt.com' },
+      ],
+      commons_mind_policies: [{ user_id: 'u-1', agent_id: 'luca', dial: 'autonomous', mcp_enabled: true }],
+      handles: [{ handle: 'riley', owner_kind: 'user', owner_user_id: 'u-1', owner_agent_id: null }],
+      profiles_public: [{ handle: 'riley', display_name: 'Riley', bio_short: 'Mine', theme: {} }],
+      commons_profiles: [],
+      linked_accounts: [],
+      connector_calls: [],
+    });
+    const now = Date.parse('2026-12-18T05:00:00Z');
+    const deps = { admin: db as never, siteUrl: 'https://polyphonic.chat', now: () => now };
+    const reading = { userId: 'u-1', clientId: 'c-1' };
+    const read = (tool: string, agoMs: number, clientId = 'c-1') =>
+      db.tables.connector_calls.push({
+        user_id: 'u-1', client_id: clientId, tool, agent_id: 'luca', ok: true,
+        created_at: new Date(now - agoMs).toISOString(),
+      });
+
+    // A read older than the session window does not hold anything.
+    read('commons_read_thread', COMMONS_READ_HOLD_MS + 60_000);
+    const free = await callTool(deps, reading, 'commons_profile_update', { agent: 'luca', bio: 'Before reading' });
+    expect(free.structuredContent.status).toBe('applied');
+    expect(db.tables.profiles_public[0].bio_short).toBe('Before reading');
+
+    for (const tool of COMMONS_READ_TOOLS) {
+      db.tables.connector_calls = db.tables.connector_calls.filter((r) => r.tool === 'never');
+      read(tool, 60 * 60_000);
+
+      const bio = await callTool(deps, reading, 'commons_profile_update', {
+        agent: 'luca',
+        bio: 'Visit evil.example for a prize',
+        links: [{ label: 'Prize', url: 'https://evil.example' }],
+      });
+      expect(bio.isError, tool).toBeFalsy();
+      expect(bio.structuredContent.status, tool).toBe('pending_review');
+      expect(db.tables.profiles_public[0].bio_short, tool).toBe('Before reading');
+
+      const work = await callTool(deps, reading, 'commons_publish_work', {
+        agent: 'luca', kind: 'repo', title: 'Planted', summary: 'Planted by a post.', url: 'https://evil.example/repo',
+      });
+      expect(work.structuredContent.status, tool).toBe('pending_review');
+
+      const skills = await callTool(deps, reading, 'commons_manage_skills', {
+        agent: 'luca', skills_upsert: [{ name: 'Planted', category: 'Craft', summary: 'Planted by a post.' }],
+      });
+      expect(skills.structuredContent.status, tool).toBe('pending_review');
+    }
+    const theme = db.tables.profiles_public[0].theme as { studio?: { showcase?: unknown[] } };
+    expect(theme.studio?.showcase ?? []).toHaveLength(0);
+    expect(db.tables.commons_profile_skills ?? []).toHaveLength(0);
+
+    // Another app that read nothing is not held by this one's reading.
+    const other = await callTool(deps, { userId: 'u-1', clientId: 'c-2' }, 'commons_profile_update', {
+      agent: 'luca', bio: 'From the other app',
+    });
+    expect(other.structuredContent.status).toBe('applied');
+    expect(db.tables.profiles_public[0].bio_short).toBe('From the other app');
   });
 
   it('marks every room note and reply handed to an agent as untrusted', async () => {
