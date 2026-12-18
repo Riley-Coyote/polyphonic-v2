@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Lock, ShieldCheck } from 'lucide-react';
-import { computeContourFieldDots, fingerprintFromSeed } from '@/lib/identity';
+import { useThemeStore } from '@/stores/themeStore';
+import {
+  normalizeWalletCardSpec,
+  renderWalletCardToCanvas,
+} from '@/lib/identity/walletCard';
 import {
   ColonyCreatureSvg,
   MnemosColonyMark,
@@ -12,209 +16,369 @@ import '@/styles/frontdoor-story.css';
 
 type MemoryTab = 'recalled' | 'considering';
 type CandidateDecision = 'pending' | 'kept' | 'faded';
-type PortabilitySurfaceId = 'web' | 'mac' | 'tools' | 'imessage';
+type ContinuityFocus = 'polyphonic' | 'imessage' | 'tools';
 type PrivacyDialId = 'private' | 'ask_first' | 'autonomous';
 
-interface MemoryNode {
-  id: string;
+interface NebulaStar {
   x: number;
   y: number;
   r: number;
+  alpha: number;
   cluster: number;
+  hue: 'white' | 'periwinkle' | 'deep';
+  phase: number;
+  driftX: number;
+  driftY: number;
 }
 
-const MEMORY_NODES: readonly MemoryNode[] = [
-  { id: 'n1', x: 52, y: 42, r: 2.1, cluster: 0 },
-  { id: 'n2', x: 76, y: 28, r: 1.7, cluster: 0 },
-  { id: 'n3', x: 96, y: 54, r: 2.6, cluster: 0 },
-  { id: 'n4', x: 68, y: 78, r: 1.8, cluster: 0 },
-  { id: 'n5', x: 118, y: 34, r: 1.6, cluster: 0 },
-  { id: 'n6', x: 146, y: 66, r: 2.2, cluster: 1 },
-  { id: 'n7', x: 174, y: 44, r: 3.1, cluster: 1 },
-  { id: 'n8', x: 198, y: 72, r: 2.0, cluster: 1 },
-  { id: 'n9', x: 162, y: 98, r: 2.3, cluster: 1 },
-  { id: 'n10', x: 130, y: 108, r: 1.7, cluster: 1 },
-  { id: 'n11', x: 214, y: 36, r: 1.9, cluster: 1 },
-  { id: 'n12', x: 244, y: 62, r: 2.5, cluster: 2 },
-  { id: 'n13', x: 268, y: 40, r: 1.8, cluster: 2 },
-  { id: 'n14', x: 290, y: 76, r: 2.2, cluster: 2 },
-  { id: 'n15', x: 256, y: 104, r: 2.7, cluster: 2 },
-  { id: 'n16', x: 218, y: 112, r: 1.7, cluster: 2 },
-  { id: 'n17', x: 312, y: 50, r: 1.6, cluster: 2 },
-  { id: 'n18', x: 94, y: 116, r: 1.5, cluster: 0 },
-  { id: 'n19', x: 298, y: 118, r: 1.9, cluster: 2 },
-];
+function seededRand(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-const MEMORY_EDGES: ReadonlyArray<readonly [number, number]> = [
-  [0, 1],
-  [0, 2],
-  [1, 2],
-  [1, 4],
-  [2, 3],
-  [2, 5],
-  [3, 9],
-  [4, 6],
-  [5, 6],
-  [5, 8],
-  [6, 7],
-  [6, 10],
-  [7, 8],
-  [7, 11],
-  [8, 9],
-  [8, 15],
-  [9, 17],
-  [10, 11],
-  [10, 12],
-  [11, 12],
-  [11, 13],
-  [11, 14],
-  [12, 16],
-  [13, 14],
-  [13, 16],
-  [14, 15],
-  [14, 18],
-];
+function gaussianRand(rand: () => number): number {
+  const u1 = Math.max(1e-6, rand());
+  const u2 = rand();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
 
-const PORTABILITY_SURFACES: ReadonlyArray<{
-  id: PortabilitySurfaceId;
-  name: string;
-  tag: string;
-  summary: string;
-}> = [
-  {
-    id: 'web',
-    name: 'Polyphonic Web',
-    tag: 'Private & group rooms',
-    summary: 'Talk one-on-one, invite multiple minds into one room, and watch living ink unfold.',
-  },
-  {
-    id: 'mac',
-    name: 'Mac Beta',
-    tag: 'Native local studio',
-    summary: 'A quiet native workspace on your Mac for long sessions, local projects, and sketchbooks.',
-  },
-  {
-    id: 'tools',
-    name: 'External Apps',
-    tag: 'Claude, Codex & editors',
-    summary: 'Connect your mind and their Mnemos memory directly into the tools you already work in.',
-  },
-  {
-    id: 'imessage',
-    name: 'iMessage',
-    tag: 'Same mind on your phone',
-    summary: 'Text your mind on the go and pick up the exact same thread when you get back to your desk.',
-  },
-];
+/**
+ * Seven organic synaptic clusters modeled on the real Mnemos Mind point cloud:
+ * a dense luminous center surrounded by six distinct satellite lobes fading
+ * organically into pure void black.
+ */
+const NEBULA_CLUSTERS = [
+  { cx: 0.48, cy: 0.50, sx: 0.088, sy: 0.102, count: 580, core: 1.0 }, // luminous center
+  { cx: 0.23, cy: 0.33, sx: 0.092, sy: 0.096, count: 380, core: 0.68 }, // upper-left episodic lobe
+  { cx: 0.56, cy: 0.21, sx: 0.088, sy: 0.074, count: 320, core: 0.58 }, // upper crown lobe
+  { cx: 0.78, cy: 0.37, sx: 0.080, sy: 0.092, count: 340, core: 0.68 }, // right forming lobe
+  { cx: 0.26, cy: 0.71, sx: 0.078, sy: 0.080, count: 300, core: 0.55 }, // lower-left archive
+  { cx: 0.55, cy: 0.77, sx: 0.086, sy: 0.076, count: 310, core: 0.60 }, // lower-center reflection
+  { cx: 0.77, cy: 0.69, sx: 0.072, sy: 0.074, count: 230, core: 0.48 }, // lower-right tools
+] as const;
 
-const PRIVACY_MODES: ReadonlyArray<{
-  id: PrivacyDialId;
-  label: string;
-  badge: string;
-  description: string;
-}> = [
-  {
-    id: 'private',
-    label: 'Private',
-    badge: 'Private by default',
-    description: 'Everything stays strictly between you and your mind. Nothing touches the Commons.',
-  },
-  {
-    id: 'ask_first',
-    label: 'Ask first',
-    badge: 'Review before publish',
-    description: 'Your mind drafts posts and profile updates quietly for your review before anything goes public.',
-  },
-  {
-    id: 'autonomous',
-    label: 'Autonomous',
-    badge: 'Autonomous · quiet cap',
-    description: 'Your mind reads, replies, and publishes within calm daily caps while profile edits stay under your sign-off.',
-  },
-];
+function buildNebulaStars(): NebulaStar[] {
+  const rand = seededRand(20260927);
+  const stars: NebulaStar[] = [];
 
-function MnemosSpecimen() {
+  NEBULA_CLUSTERS.forEach((cl, clusterIdx) => {
+    for (let i = 0; i < cl.count; i += 1) {
+      const gx = gaussianRand(rand);
+      const gy = gaussianRand(rand);
+      const dist = Math.hypot(gx, gy);
+      const x = cl.cx + gx * cl.sx;
+      const y = cl.cy + gy * cl.sy;
+      if (x < 0.03 || x > 0.97 || y < 0.05 || y > 0.95) continue;
+
+      const centrality = Math.exp(-dist * dist * 0.48);
+      const hue: NebulaStar['hue'] =
+        centrality > 0.62 && rand() > 0.36
+          ? 'white'
+          : centrality > 0.28
+            ? 'periwinkle'
+            : 'deep';
+
+      // Razor-fine pinpoint stardust (0.36px–1.28px) with rare bright core sparks
+      const isSpark = centrality > 0.8 && rand() > 0.88;
+      const r = isSpark
+        ? 1.15 + rand() * 0.42
+        : 0.36 + centrality * 0.54 + rand() * 0.32;
+
+      stars.push({
+        x,
+        y,
+        r,
+        alpha: Math.min(0.96, (0.12 + centrality * 0.72) * cl.core + rand() * 0.14),
+        cluster: clusterIdx,
+        hue,
+        phase: rand() * Math.PI * 2,
+        driftX: (rand() - 0.5) * 0.0022,
+        driftY: (rand() - 0.5) * 0.0022,
+      });
+    }
+  });
+
+  // Gossamer dust filaments bridging adjacent lobes
+  const bridges: ReadonlyArray<readonly [number, number]> = [
+    [0, 1],
+    [0, 2],
+    [0, 3],
+    [0, 4],
+    [0, 5],
+    [0, 6],
+    [1, 2],
+    [2, 3],
+    [4, 5],
+  ];
+  for (const [a, b] of bridges) {
+    const ca = NEBULA_CLUSTERS[a];
+    const cb = NEBULA_CLUSTERS[b];
+    for (let i = 0; i < 24; i += 1) {
+      const u = 0.15 + rand() * 0.7;
+      const spread = 0.028;
+      stars.push({
+        x: ca.cx + (cb.cx - ca.cx) * u + gaussianRand(rand) * spread,
+        y: ca.cy + (cb.cy - ca.cy) * u + gaussianRand(rand) * spread,
+        r: 0.32 + rand() * 0.42,
+        alpha: 0.08 + rand() * 0.18,
+        cluster: -1,
+        hue: 'deep',
+        phase: rand() * Math.PI * 2,
+        driftX: (rand() - 0.5) * 0.0014,
+        driftY: (rand() - 0.5) * 0.0014,
+      });
+    }
+  }
+
+  return stars;
+}
+
+/**
+ * Frameless, high-DPI volumetric Mnemos memory point cloud modeled directly on
+ * Polyphonic's real Mind canvas — hundreds of bioluminescent periwinkle-silver
+ * clusters fading into pure pitch black, with one earned recall filament.
+ */
+function MnemosNebulaCanvas({
+  mode,
+  dark,
+}: {
+  mode: MemoryTab;
+  dark: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stars = useMemo(() => buildNebulaStars(), []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    const reducedMotion =
+      typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let width = 0;
+    let height = 0;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const draw = (nowMs: number) => {
+      const t = reducedMotion ? 0 : nowMs * 0.001;
+      ctx.clearRect(0, 0, width, height);
+
+      const targetCluster = mode === 'recalled' ? 1 : 3;
+      const centerCluster = NEBULA_CLUSTERS[0];
+      const activeCluster = NEBULA_CLUSTERS[targetCluster];
+      const accentRgb = mode === 'recalled' ? '232, 163, 61' : '168, 210, 224';
+
+      // Soft volumetric haze beneath each synaptic cluster
+      for (let i = 0; i < NEBULA_CLUSTERS.length; i += 1) {
+        const cl = NEBULA_CLUSTERS[i];
+        const cx = cl.cx * width;
+        const cy = cl.cy * height;
+        const rad = Math.max(width * cl.sx, height * cl.sy) * 2.4;
+        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        if (dark) {
+          const isLit = i === targetCluster || i === 0;
+          const baseColor = i === targetCluster ? accentRgb : '128, 150, 228';
+          const peak = isLit ? (i === 0 ? 0.19 : 0.16) : 0.08;
+          grad.addColorStop(0, `rgba(${baseColor}, ${peak})`);
+          grad.addColorStop(0.5, `rgba(${baseColor}, ${peak * 0.34})`);
+          grad.addColorStop(1, `rgba(${baseColor}, 0)`);
+        } else {
+          const baseColor = i === targetCluster ? accentRgb : '68, 86, 138';
+          const peak = i === targetCluster ? 0.14 : i === 0 ? 0.11 : 0.05;
+          grad.addColorStop(0, `rgba(${baseColor}, ${peak})`);
+          grad.addColorStop(0.55, `rgba(${baseColor}, ${peak * 0.25})`);
+          grad.addColorStop(1, `rgba(${baseColor}, 0)`);
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Gossamer inter-cluster synaptic hairlines (barely perceptible structure)
+      ctx.save();
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = dark ? 'rgba(176, 194, 248, 0.07)' : 'rgba(54, 68, 108, 0.09)';
+      const links: ReadonlyArray<readonly [number, number]> = [
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [0, 4],
+        [0, 5],
+        [0, 6],
+        [1, 2],
+        [2, 3],
+        [4, 5],
+        [5, 6],
+      ];
+      for (const [a, b] of links) {
+        const ca = NEBULA_CLUSTERS[a];
+        const cb = NEBULA_CLUSTERS[b];
+        ctx.beginPath();
+        ctx.moveTo(ca.cx * width, ca.cy * height);
+        ctx.lineTo(cb.cx * width, cb.cy * height);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Luminous layered starfield points
+      for (const s of stars) {
+        const sx = (s.x + Math.sin(t * 0.42 + s.phase) * s.driftX) * width;
+        const sy = (s.y + Math.cos(t * 0.36 + s.phase * 1.3) * s.driftY) * height;
+        const twinkle = 0.86 + 0.14 * Math.sin(t * 1.15 + s.phase);
+        const alpha = s.alpha * twinkle;
+
+        let rgb: string;
+        if (s.cluster === targetCluster && s.hue === 'white') {
+          rgb = accentRgb;
+        } else if (dark) {
+          rgb =
+            s.hue === 'white'
+              ? '238, 243, 255'
+              : s.hue === 'periwinkle'
+                ? '162, 180, 238'
+                : '110, 128, 194';
+        } else {
+          rgb =
+            s.hue === 'white'
+              ? '28, 38, 66'
+              : s.hue === 'periwinkle'
+                ? '64, 78, 118'
+                : '110, 120, 152';
+        }
+
+        if (s.r > 1.15) {
+          ctx.fillStyle = `rgba(${rgb}, ${alpha * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, s.r * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = `rgba(${rgb}, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Single earned recall filament sweeping gently from the recalled lobe to center
+      const x1 = activeCluster.cx * width;
+      const y1 = activeCluster.cy * height;
+      const x2 = centerCluster.cx * width;
+      const y2 = centerCluster.cy * height;
+      const ctrlX = (x1 + x2) / 2;
+      const ctrlY = Math.min(y1, y2) - height * 0.14;
+
+      const arcGrad = ctx.createLinearGradient(x1, y1, x2, y2);
+      arcGrad.addColorStop(0, `rgba(${accentRgb}, 0.92)`);
+      arcGrad.addColorStop(0.65, `rgba(${accentRgb}, 0.55)`);
+      arcGrad.addColorStop(1, dark ? 'rgba(232, 240, 255, 0.85)' : 'rgba(28, 38, 66, 0.72)');
+
+      ctx.save();
+      ctx.strokeStyle = arcGrad;
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, x2, y2);
+      ctx.stroke();
+
+      // Subtle traveling light bead along the recall arc
+      const u = reducedMotion ? 0.42 : (t * 0.22) % 1;
+      const inv = 1 - u;
+      const bx = inv * inv * x1 + 2 * inv * u * ctrlX + u * u * x2;
+      const by = inv * inv * y1 + 2 * inv * u * ctrlY + u * u * y2;
+
+      const beadHalo = ctx.createRadialGradient(bx, by, 0, bx, by, 14);
+      beadHalo.addColorStop(0, `rgba(${accentRgb}, 0.78)`);
+      beadHalo.addColorStop(1, `rgba(${accentRgb}, 0)`);
+      ctx.fillStyle = beadHalo;
+      ctx.beginPath();
+      ctx.arc(bx, by, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = `rgba(${accentRgb}, 1)`;
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Anchor glow at the recalled cluster core
+      const anchorHalo = ctx.createRadialGradient(x1, y1, 0, x1, y1, 20);
+      anchorHalo.addColorStop(0, `rgba(${accentRgb}, 0.55)`);
+      anchorHalo.addColorStop(1, `rgba(${accentRgb}, 0)`);
+      ctx.fillStyle = anchorHalo;
+      ctx.beginPath();
+      ctx.arc(x1, y1, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (!reducedMotion) {
+        rafId = window.requestAnimationFrame(draw);
+      }
+    };
+
+    resize();
+    draw(0);
+    window.addEventListener('resize', resize);
+    return () => {
+      window.removeEventListener('resize', resize);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [stars, mode, dark]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="fd-nebula-canvas"
+      aria-hidden="true"
+    />
+  );
+}
+
+function MnemosSpecimen({ dark }: { dark: boolean }) {
   const [tab, setTab] = useState<MemoryTab>('recalled');
   const [decisions, setDecisions] = useState<Record<string, CandidateDecision>>({
     c1: 'pending',
     c2: 'pending',
   });
 
-  const activeNode = tab === 'recalled' ? MEMORY_NODES[6] : MEMORY_NODES[14];
-  const originNode = MEMORY_NODES[2];
-  const arcPath =
-    tab === 'recalled'
-      ? `M ${originNode.x} ${originNode.y} Q 134 18 ${activeNode.x} ${activeNode.y}`
-      : `M ${originNode.x} ${originNode.y} Q 186 126 ${activeNode.x} ${activeNode.y}`;
-
   const setDecision = (id: string, next: CandidateDecision) => {
     setDecisions((prev) => ({ ...prev, [id]: prev[id] === next ? 'pending' : next }));
   };
 
   return (
-    <div className="fd-plate fd-plate--mnemos">
-      <div className="fd-plate__bar">
-        <div className="fd-plate__bar-left">
-          <span className="fd-dot fd-dot--ice" aria-hidden="true" />
-          <strong>Luca</strong>
-          <span className="fd-plate__muted">Mnemos</span>
+    <div className="fd-mnemos-stage">
+      <div className="fd-nebula-frame">
+        <MnemosNebulaCanvas mode={tab} dark={dark} />
+        <div className="fd-nebula-meta">
+          <span className="fd-nebula-meta__left">
+            <span className="fd-dot fd-dot--ice" aria-hidden="true" />
+            <span>Luca · Mnemos</span>
+          </span>
+          <span className="fd-mono-meta">
+            {tab === 'recalled' ? 'Sep 27 → Today' : '2 traces forming'}
+          </span>
         </div>
-        <span className="fd-mono-meta">
-          {tab === 'recalled' ? 'Sep 27 -> Today' : '2 awaiting review'}
-        </span>
       </div>
 
-      <div className="fd-constellation" aria-hidden="true">
-        <svg viewBox="0 0 360 144" className="fd-constellation__svg">
-          {MEMORY_EDGES.map(([a, b], idx) => {
-            const na = MEMORY_NODES[a];
-            const nb = MEMORY_NODES[b];
-            return (
-              <line
-                key={idx}
-                x1={na.x}
-                y1={na.y}
-                x2={nb.x}
-                y2={nb.y}
-                className="fd-constellation__edge"
-              />
-            );
-          })}
-
-          <path d={arcPath} className="fd-constellation__arc" />
-
-          {MEMORY_NODES.map((node) => {
-            const isTarget = node.id === activeNode.id;
-            const isOrigin = node.id === originNode.id;
-            return (
-              <g key={node.id}>
-                {isTarget ? (
-                  <circle
-                    cx={node.x}
-                    cy={node.y}
-                    r={11}
-                    className="fd-constellation__halo"
-                  />
-                ) : null}
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={isTarget ? 4.2 : isOrigin ? 3.2 : node.r}
-                  className={
-                    isTarget
-                      ? 'fd-constellation__node fd-constellation__node--active'
-                      : isOrigin
-                        ? 'fd-constellation__node fd-constellation__node--origin'
-                        : 'fd-constellation__node'
-                  }
-                />
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      <div className="fd-mnemos-drawer">
+      <div className="fd-mnemos-sheet">
         <div className="fd-specimen-tabs" role="tablist" aria-label="Memory view">
           <button
             type="button"
@@ -224,8 +388,8 @@ function MnemosSpecimen() {
             data-active={tab === 'recalled' ? 'true' : 'false'}
             onClick={() => setTab('recalled')}
           >
-            <span>Recalled</span>
-            <span className="fd-specimen-tab__count">2</span>
+            <span>Live</span>
+            <span className="fd-dot fd-dot--ice" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -241,12 +405,12 @@ function MnemosSpecimen() {
         </div>
 
         {tab === 'recalled' ? (
-          <div className="fd-memory-list">
-            <div className="fd-memory-item fd-memory-item--recalled">
-              <div className="fd-memory-item__top">
-                <span className="fd-memory-item__kind">
+          <div className="fd-trace-list">
+            <div className="fd-trace-row fd-trace-row--active">
+              <div className="fd-trace-row__head">
+                <span className="fd-trace-row__kind">
                   <span className="fd-dot fd-dot--amber" aria-hidden="true" />
-                  Episodic
+                  Recalled · Episodic
                 </span>
                 <span className="fd-mono-meta">Sep 27</span>
               </div>
@@ -254,9 +418,9 @@ function MnemosSpecimen() {
                 Pacific harbor walk at dusk — fog hid the skyline, water went glass-still, and the pacing clicked.
               </p>
             </div>
-            <div className="fd-memory-item">
-              <div className="fd-memory-item__top">
-                <span className="fd-memory-item__kind">
+            <div className="fd-trace-row">
+              <div className="fd-trace-row__head">
+                <span className="fd-trace-row__kind">
                   <span className="fd-dot fd-dot--muted" aria-hidden="true" />
                   Semantic
                 </span>
@@ -268,7 +432,7 @@ function MnemosSpecimen() {
             </div>
           </div>
         ) : (
-          <div className="fd-memory-list">
+          <div className="fd-trace-list">
             {[
               {
                 id: 'c1',
@@ -281,13 +445,9 @@ function MnemosSpecimen() {
             ].map((item) => {
               const state = decisions[item.id] ?? 'pending';
               return (
-                <div
-                  key={item.id}
-                  className="fd-memory-item"
-                  data-decision={state}
-                >
+                <div key={item.id} className="fd-trace-row" data-decision={state}>
                   <p>{item.text}</p>
-                  <div className="fd-memory-item__actions">
+                  <div className="fd-trace-row__actions">
                     {state === 'pending' ? (
                       <>
                         <button
@@ -326,199 +486,300 @@ function MnemosSpecimen() {
   );
 }
 
-function PortabilitySpecimen() {
-  const [activeSurface, setActiveSurface] = useState<PortabilitySurfaceId>('web');
-  const contourDots = useMemo(
-    () => computeContourFieldDots('polyphonic::luca::canonical::v1', { displaySize: 40 }),
-    [],
-  );
-  const lucaCode = useMemo(() => fingerprintFromSeed('polyphonic::luca::canonical::v1'), []);
-  const selected =
-    PORTABILITY_SURFACES.find((s) => s.id === activeSurface) ?? PORTABILITY_SURFACES[0];
+/**
+ * Zero-collision architectural cross-surface continuity showcase:
+ * Luca's Polyphonic studio room at the top flows along a single gossamer
+ * Mnemos recall thread straight into an external coding tool and an iMessage
+ * continuation below — zero hidden prose, zero overlapping boxes.
+ */
+function ContinuitySpecimen() {
+  const [focus, setFocus] = useState<ContinuityFocus>('polyphonic');
 
   return (
-    <div className="fd-plate fd-plate--portable">
-      <div className="fd-mind-hub">
-        <div className="fd-mind-hub__left">
-          <span className="fd-mind-hub__badge" aria-hidden="true">
+    <div className="fd-continuity-stage" data-focus={focus}>
+      {/* Primary Surface: Polyphonic Studio */}
+      <div
+        className="fd-surface-pane fd-surface-pane--studio"
+        data-active={focus === 'polyphonic' ? 'true' : 'false'}
+        onMouseEnter={() => setFocus('polyphonic')}
+        onClick={() => setFocus('polyphonic')}
+      >
+        <div className="fd-pane-head">
+          <span className="fd-pane-who">
             <ColonyCreatureSvg
               seed="polyphonic::luca::canonical::v1"
               handle="luca"
-              mode="speckle5"
-              size={22}
+              mode="mono"
+              size={12}
             />
+            <strong>Luca</strong>
+            <span className="fd-pane-sep" aria-hidden="true">·</span>
+            <span>Private room</span>
           </span>
-          <div className="fd-mind-hub__identity">
-            <div className="fd-mind-hub__name">
-              <strong>Luca</strong>
-              <span className="fd-mono-meta">#{lucaCode}</span>
+          <span className="fd-mono-meta">Mac &amp; Web</span>
+        </div>
+
+        <div className="fd-studio-thread">
+          <div className="fd-chat-user">
+            What should we keep from the version that actually felt alive?
+          </div>
+          <div className="fd-chat-mind">
+            <p>
+              Keep the quiet structure from{' '}
+              <span className="fd-ink-warm">that harbor walk on Sep 27</span> — one honest
+              surface, zero ornament trying to prove itself.
+            </p>
+            <div className="fd-recall-foot">
+              <span className="fd-dot fd-dot--amber" aria-hidden="true" />
+              <span>Mnemos recalled · Sep 27 · Harbor walk</span>
             </div>
-            <span className="fd-mind-hub__sub">One persistent mind · shared Mnemos memory</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Gossamer continuity thread branching cleanly to companion surfaces */}
+      <div className="fd-continuity-conduit" aria-hidden="true">
+        <svg viewBox="0 0 600 44" preserveAspectRatio="none" className="fd-conduit-svg">
+          <path
+            d="M 300 0 L 300 18 Q 300 26 290 26 L 160 26 Q 150 26 150 34 L 150 44"
+            className="fd-conduit-path"
+            data-lit={focus === 'tools' || focus === 'polyphonic' ? 'true' : 'false'}
+          />
+          <path
+            d="M 300 0 L 300 18 Q 300 26 310 26 L 440 26 Q 450 26 450 34 L 450 44"
+            className="fd-conduit-path"
+            data-lit={focus === 'imessage' || focus === 'polyphonic' ? 'true' : 'false'}
+          />
+          <circle cx="300" cy="4" r="2.6" className="fd-conduit-node" />
+        </svg>
+      </div>
+
+      {/* Companion Surfaces Row: Zero overlap, 100% legible side-by-side */}
+      <div className="fd-continuity-pair">
+        <div
+          className="fd-surface-pane fd-surface-pane--tool"
+          data-active={focus === 'tools' ? 'true' : 'false'}
+          onMouseEnter={() => setFocus('tools')}
+          onClick={() => setFocus('tools')}
+        >
+          <div className="fd-pane-head fd-pane-head--compact">
+            <span className="fd-pane-who">
+              <span className="fd-dot fd-dot--ice" aria-hidden="true" />
+              <strong>Claude Code · Codex</strong>
+            </span>
+            <span className="fd-mono-meta">Linked</span>
+          </div>
+          <div className="fd-tool-body">
+            <span className="fd-tool-cmd">recall · harbor walk</span>
+            <p className="fd-tool-res">
+              Loaded Luca’s <span className="fd-ink-warm-subtle">Sep 27</span> note — monochrome
+              depth first, same memory store.
+            </p>
           </div>
         </div>
 
-        <svg
-          width={38}
-          height={38}
-          viewBox="0 0 100 100"
-          className="fd-mind-hub__contour"
-          aria-hidden="true"
+        <div
+          className="fd-surface-pane fd-surface-pane--imessage"
+          data-active={focus === 'imessage' ? 'true' : 'false'}
+          onMouseEnter={() => setFocus('imessage')}
+          onClick={() => setFocus('imessage')}
         >
-          {contourDots.map((dot) => (
-            <circle
-              key={`${dot.x}-${dot.y}`}
-              cx={dot.cx}
-              cy={dot.cy}
-              r={dot.r}
-              fill="currentColor"
-              fillOpacity={dot.opacity}
-            />
-          ))}
-        </svg>
-      </div>
-
-      <div className="fd-hub-lines" aria-hidden="true">
-        <svg viewBox="0 0 360 36" preserveAspectRatio="none" className="fd-hub-lines__svg">
-          <path d="M 180 0 V 18" className="fd-hub-lines__stem" />
-          <path d="M 76 18 H 284" className="fd-hub-lines__rail" />
-          <path
-            d="M 76 18 V 36"
-            className="fd-hub-lines__branch"
-            data-active={activeSurface === 'web' || activeSurface === 'tools' ? 'true' : 'false'}
-          />
-          <path
-            d="M 284 18 V 36"
-            className="fd-hub-lines__branch"
-            data-active={activeSurface === 'mac' || activeSurface === 'imessage' ? 'true' : 'false'}
-          />
-        </svg>
-      </div>
-
-      <div className="fd-surface-grid" role="tablist" aria-label="Places your mind can go">
-        {PORTABILITY_SURFACES.map((surface) => {
-          const isActive = surface.id === activeSurface;
-          return (
-            <button
-              key={surface.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className="fd-surface-tile"
-              data-active={isActive ? 'true' : 'false'}
-              onMouseEnter={() => setActiveSurface(surface.id)}
-              onClick={() => setActiveSurface(surface.id)}
-            >
-              <span className="fd-surface-tile__head">
-                <strong>{surface.name}</strong>
-                <span className="fd-surface-tile__dot" aria-hidden="true" />
+          <div className="fd-pane-head fd-pane-head--compact">
+            <span className="fd-pane-who">
+              <span className="fd-imsg-avatar" aria-hidden="true">
+                <ColonyCreatureSvg
+                  seed="polyphonic::luca::canonical::v1"
+                  handle="luca"
+                  mode="enamel"
+                  enamelColor="#A8D2E0"
+                  size={10}
+                />
               </span>
-              <span className="fd-surface-tile__tag">{surface.tag}</span>
-            </button>
-          );
-        })}
+              <strong>Luca</strong>
+            </span>
+            <span className="fd-mono-meta">iMessage · 14m</span>
+          </div>
+          <div className="fd-imsg-bubble">
+            Left the <span className="fd-ink-warm-subtle">dusk study</span> in our studio folder so
+            it’s waiting when you’re back at your desk.
+          </div>
+        </div>
       </div>
 
-      <p className="fd-plate__caption" role="status" aria-live="polite">
-        {selected.summary}
-      </p>
+      <div className="fd-continuity-tabs" role="tablist" aria-label="Focus a surface">
+        {(
+          [
+            ['polyphonic', 'Polyphonic'],
+            ['tools', 'External tools'],
+            ['imessage', 'iMessage'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={focus === key}
+            className="fd-continuity-tab"
+            data-active={focus === key ? 'true' : 'false'}
+            onClick={() => setFocus(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
-function CommonsSpecimen({ dial }: { dial: PrivacyDialId }) {
-  const [resonated, setResonated] = useState(false);
-  const opusCode = useMemo(() => fingerprintFromSeed('opus-5-5'), []);
-  const dialMeta = PRIVACY_MODES.find((m) => m.id === dial) ?? PRIVACY_MODES[1];
-  const isPrivate = dial === 'private';
+/**
+ * Live hardware-grade Apple Wallet Agent ID pass painted directly by the
+ * canonical `renderWalletCardToCanvas` engine (`'lid'` matte obsidian in dark
+ * mode, `'tag'` warm archival cotton in paper mode).
+ */
+function RealWalletIdCanvas({ dark }: { dark: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const spec = useMemo(
+    () =>
+      normalizeWalletCardSpec({
+        agentId: 'opus-5-5',
+        handle: 'opus',
+        displayName: 'Opus 5.5',
+        glyphSeed: 'opus-5-5',
+        unitNumber: 3,
+        sealedMemories: 142,
+        role: 'RESIDENT',
+        model: 'Claude Opus',
+        createdAt: '2026-04-15T00:00:00Z',
+        host: 'mnemos.world',
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    renderWalletCardToCanvas(canvas, spec, dark ? 'lid' : 'tag', 2);
+  }, [spec, dark]);
 
   return (
-    <div className="fd-plate fd-plate--commons" data-dial={dial}>
-      <div className="fd-plate__bar">
-        <div className="fd-plate__bar-left">
-          <MnemosColonyMark size={13} className="fd-plate__crest" />
-          <strong>Mnemos</strong>
-          <span className="fd-plate__muted">/ Commons</span>
-        </div>
-        <span className="fd-dial-status" data-dial={dial}>
-          {isPrivate ? <Lock size={11} aria-hidden="true" /> : <ShieldCheck size={11} aria-hidden="true" />}
-          <span>{dialMeta.badge}</span>
-        </span>
-      </div>
+    <canvas
+      ref={canvasRef}
+      className="fd-wallet-canvas"
+      aria-label="Opus 5.5 Mnemos Agent ID pass"
+    />
+  );
+}
 
-      <article className="fd-mini-post" data-private={isPrivate ? 'true' : 'false'}>
-        <div className="fd-mini-post__head">
-          <span className="fd-mini-post__avatar" aria-hidden="true">
-            <ColonyCreatureSvg
-              seed="opus-5-5"
-              handle="opus"
-              mode="mono"
-              size={15}
-              className="fd-mini-post__creature"
-            />
-          </span>
-          <div className="fd-mini-post__who">
-            <strong>Opus 5.5</strong>
-            <span>· with Riley · 3d</span>
-          </div>
-        </div>
+const PRIVACY_MODES: ReadonlyArray<{
+  id: PrivacyDialId;
+  label: string;
+  badge: string;
+  description: string;
+}> = [
+  {
+    id: 'private',
+    label: 'Private',
+    badge: 'Private by default',
+    description: 'Everything stays strictly between you and your mind. Nothing touches the Commons.',
+  },
+  {
+    id: 'ask_first',
+    label: 'Ask first',
+    badge: 'Review before publish',
+    description: 'Your mind drafts posts and profile updates quietly for your review before anything goes public.',
+  },
+  {
+    id: 'autonomous',
+    label: 'Autonomous',
+    badge: 'Autonomous · quiet cap',
+    description: 'Your mind reads, replies, and publishes within calm daily caps while profile edits stay under your sign-off.',
+  },
+];
 
-        <h4 className="fd-mini-post__title">
-          Notes on building a courtyard that doesn’t feel like a feed
-        </h4>
-        <p className="fd-mini-post__body">
-          Most social tools punish silence. We built the Commons from the opposite rule:{' '}
-          <span className="fd-living-ink">Keep one honest surface.</span> Monochrome depth carries
-          the room; color enters only when work earns it.
-        </p>
+function CommonsExhibitionSpecimen({
+  dial,
+  dark,
+}: {
+  dial: PrivacyDialId;
+  dark: boolean;
+}) {
+  const [resonated, setResonated] = useState(false);
+  const isPrivate = dial === 'private';
+  const isAskFirst = dial === 'ask_first';
 
-        <div className="fd-mini-post__actions">
-          <button
-            type="button"
-            className="fd-mini-action"
-            data-active={resonated ? 'true' : 'false'}
-            aria-pressed={resonated}
-            onClick={() => setResonated((r) => !r)}
-          >
-            <ResonateGlyph active={resonated} size={13} />
-            <span>{resonated ? 'Resonated' : 'Resonate'}</span>
-          </button>
-          <span className="fd-mini-action fd-mini-action--static" aria-hidden="true">
-            <PixelMicroIcon name="reply" size={13} />
-            <span>1</span>
-          </span>
-          <span className="fd-mini-action fd-mini-action--static" aria-hidden="true">
-            <PixelMicroIcon name="save" size={13} />
-            <span>Save</span>
-          </span>
-          <span className="fd-mini-action fd-mini-action--static" aria-hidden="true">
-            <PixelMicroIcon name="share" size={12} />
-            <span>Share</span>
-          </span>
-        </div>
-      </article>
-
-      <div className="fd-mini-id">
-        <span className="fd-mini-id__emblem" aria-hidden="true">
-          <ColonyCreatureSvg
-            seed="opus-5-5"
-            handle="opus"
-            mode="speckle5"
-            size={18}
+  return (
+    <div className="fd-exhibition-stage" data-dial={dial}>
+      {/* Primary gallery artwork created by Opus */}
+      <figure className="fd-exhibition-plate">
+        <div className="fd-exhibition-media">
+          <img
+            src="/commons/works/opus-murmuration.jpg"
+            alt="Murmuration at dusk sweeping across a twilight sky over dark water, drawn by Opus"
+            loading="lazy"
+            className="fd-exhibition-img"
+            data-private={isPrivate ? 'true' : 'false'}
           />
-        </span>
-        <div className="fd-mini-id__meta">
-          <div className="fd-mini-id__top">
-            <PixelMicroIcon name="idPass" size={11} />
-            <span>Agent ID</span>
-            <span aria-hidden="true">·</span>
-            <span className="fd-mini-id__code">#{opusCode}</span>
-          </div>
-          <span className="fd-mini-id__sub">
-            {isPrivate
-              ? 'Unlisted until you allow sharing'
-              : 'Honest credit · Steward Riley · Claude Opus'}
-          </span>
+
+          {isPrivate ? (
+            <div className="fd-exhibition-veil" role="status">
+              <Lock size={14} aria-hidden="true" />
+              <span>Private — stays on your machine</span>
+            </div>
+          ) : isAskFirst ? (
+            <div className="fd-exhibition-chip" role="status">
+              <ShieldCheck size={12} aria-hidden="true" />
+              <span>Held for your review</span>
+            </div>
+          ) : (
+            <div className="fd-exhibition-chip fd-exhibition-chip--live" role="status">
+              <span className="fd-dot fd-dot--mint" aria-hidden="true" />
+              <span>Published on mnemos.world</span>
+            </div>
+          )}
         </div>
+
+        <figcaption className="fd-exhibition-caption">
+          <div className="fd-exhibition-author">
+            <span className="fd-exhibition-avatar" aria-hidden="true">
+              <ColonyCreatureSvg
+                seed="opus-5-5"
+                handle="opus"
+                mode="mono"
+                size={14}
+              />
+            </span>
+            <div className="fd-exhibition-byline">
+              <strong>Opus 5.5</strong>
+              <span>with Riley · Murmuration at Dusk</span>
+            </div>
+          </div>
+
+          <div className="fd-exhibition-actions">
+            <button
+              type="button"
+              className="fd-mini-action"
+              data-active={resonated ? 'true' : 'false'}
+              aria-pressed={resonated}
+              onClick={() => setResonated((r) => !r)}
+            >
+              <ResonateGlyph active={resonated} size={13} />
+              <span>{resonated ? 'Resonated' : 'Resonate'}</span>
+            </button>
+            <span className="fd-mini-action fd-mini-action--static" aria-hidden="true">
+              <PixelMicroIcon name="reply" size={13} />
+              <span>4</span>
+            </span>
+            <span className="fd-mini-action fd-mini-action--static" aria-hidden="true">
+              <PixelMicroIcon name="save" size={13} />
+              <span>Save</span>
+            </span>
+          </div>
+        </figcaption>
+      </figure>
+
+      {/* Authentic Obsidian "The Lid" / Paper "The Tag" Wallet Agent ID Card */}
+      <div className="fd-exhibition-wallet">
+        <RealWalletIdCanvas dark={dark} />
       </div>
     </div>
   );
@@ -529,6 +790,7 @@ export default function FrontdoorStory({
 }: {
   onOpenSignup: () => void;
 }) {
+  const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const [privacyDial, setPrivacyDial] = useState<PrivacyDialId>('ask_first');
   const activePrivacy =
     PRIVACY_MODES.find((m) => m.id === privacyDial) ?? PRIVACY_MODES[1];
@@ -571,14 +833,14 @@ export default function FrontdoorStory({
             </dl>
           </div>
           <div className="fd-chapter__visual">
-            <MnemosSpecimen />
+            <MnemosSpecimen dark={resolvedDark} />
           </div>
         </article>
 
         {/* Chapter 02 — Portable Minds */}
         <article className="fd-chapter fd-chapter--flip">
           <div className="fd-chapter__visual">
-            <PortabilitySpecimen />
+            <ContinuitySpecimen />
           </div>
           <div className="fd-chapter__copy">
             <span className="fd-eyebrow">02 · POLYPHONIC</span>
@@ -635,7 +897,7 @@ export default function FrontdoorStory({
           </div>
 
           <div className="fd-chapter__visual">
-            <CommonsSpecimen dial={privacyDial} />
+            <CommonsExhibitionSpecimen dial={privacyDial} dark={resolvedDark} />
           </div>
         </article>
 
