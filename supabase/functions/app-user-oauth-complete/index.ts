@@ -21,7 +21,10 @@ Deno.serve(async (req) => {
 
   try {
     const userId = await requestUserId(req);
-    if (!userId) return json({ error: "Sign in required" }, 401);
+    if (!userId) {
+      console.warn("app-user-oauth-complete: request had no signed-in user");
+      return json({ error: "Sign in required" }, 401);
+    }
 
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400);

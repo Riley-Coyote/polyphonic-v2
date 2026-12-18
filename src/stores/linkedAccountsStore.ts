@@ -42,9 +42,18 @@ function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
         event.origin !== window.location.origin
         || event.source !== popup
         || event.data?.connectorId !== connector
-        || (type !== 'appUserConnectorOAuthComplete' && type !== 'appUserConnectorOAuthFailed')
+        || (type !== 'appUserConnectorOAuthComplete' && type !== 'appUserConnectorOAuthFailed'
+          && type !== 'appUserConnectorOAuthCode')
       ) return;
       cleanup();
+      if (type === 'appUserConnectorOAuthCode') {
+        // The window hands back a single-use code; this page is the signed-in one, so it finishes the link.
+        const code = typeof event.data?.code === 'string' ? event.data.code : '';
+        call('app-user-oauth-complete', { connector, code })
+          .then(() => resolve(), (error) => reject(error))
+          .finally(() => popup.close());
+        return;
+      }
       if (type === 'appUserConnectorOAuthComplete') {
         resolve();
         return;

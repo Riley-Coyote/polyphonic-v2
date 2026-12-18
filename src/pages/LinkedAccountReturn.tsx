@@ -36,14 +36,27 @@ export default function LinkedAccountReturn() {
       fail('The link finished without the details needed to complete it.');
       return;
     }
-    void supabase.functions
-      .invoke('app-user-oauth-complete', { body: { connector, code } })
-      .then(({ error }) => {
-        if (error) throw error;
-        notify('appUserConnectorOAuthComplete');
-        window.close();
-      })
-      .catch(() => fail('Could not finish linking this account. Close this window and try again.', true));
+    const finishHere = () =>
+      supabase.functions
+        .invoke('app-user-oauth-complete', { body: { connector, code } })
+        .then(({ error }) => {
+          if (error) throw error;
+          notify('appUserConnectorOAuthComplete');
+          window.close();
+        })
+        .catch(() => fail('Could not finish linking this account. Close this window and try again.', true));
+
+    // This window can open without the sign-in the page that launched it has (the
+    // editor preview keeps its session apart), so the launching page finishes the
+    // link. The code is single-use and only the server can exchange it.
+    if (window.opener) {
+      window.opener.postMessage(
+        { type: 'appUserConnectorOAuthCode', connectorId: connector, code },
+        window.location.origin,
+      );
+      return;
+    }
+    void finishHere();
   }, [connector]);
 
   return (
