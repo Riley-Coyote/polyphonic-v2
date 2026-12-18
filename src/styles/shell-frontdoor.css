@@ -359,11 +359,23 @@
 :root[data-luca-shell] .poly-fd-tagline {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 0.9375rem;
+  font-size: 0.96875rem;
   font-weight: var(--w-regular);
-  line-height: 1.45;
+  line-height: 1.42;
   letter-spacing: -0.005em;
-  color: hsl(var(--mn-ink-muted));
+  color: hsl(var(--mn-ink) / 0.88);
+  text-wrap: balance;
+}
+
+:root[data-luca-shell] .poly-fd-subline {
+  margin: 10px 0 0;
+  max-width: 52ch;
+  font-family: var(--font-ui);
+  font-size: 0.84375rem;
+  font-weight: var(--w-regular);
+  line-height: 1.54;
+  letter-spacing: -0.003em;
+  color: hsl(var(--mn-ink-muted) / 0.84);
   text-wrap: balance;
 }
 
@@ -466,11 +478,57 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  gap: 16px;
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 0 40px 8px;
+  padding: 0 40px 10px;
   pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-fd-waterline__cue {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  font-family: var(--font-ui);
+  font-size: 0.78125rem;
+  font-weight: var(--w-regular);
+  letter-spacing: -0.003em;
+  color: hsl(var(--mn-ink) / 0.66);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__cue:hover,
+:root[data-luca-shell] .poly-fd-waterline__cue[data-lit='true'] {
+  color: hsl(var(--mn-ink) / 0.96);
+  background: hsl(var(--mn-ink) / 0.06);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__cue:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-fd-waterline__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.72);
+  flex: none;
+  animation: polyFdPulse 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  transition: background-color 260ms var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__cue:hover .poly-fd-waterline__dot,
+:root[data-luca-shell] .poly-fd-waterline__cue[data-lit='true'] .poly-fd-waterline__dot {
+  background: #86D8A8;
 }
 
 :root[data-luca-shell] .poly-fd-waterline__group {
@@ -1818,13 +1876,29 @@
     align-items: stretch;
   }
 
+  :root[data-luca-shell] .poly-fd-composer__input {
+    font-size: 0.875rem;
+  }
+
   :root[data-luca-shell] .poly-fd-commons-cta {
     width: 100%;
     height: 46px;
   }
 
   :root[data-luca-shell] .poly-fd-waterline {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 10px;
     padding: 0 22px 6px;
+  }
+
+  :root[data-luca-shell] .poly-fd-waterline__cue {
+    order: -1;
+    width: 100%;
+    justify-content: center;
+    white-space: normal;
+    text-align: center;
+    font-size: 0.75rem;
   }
 
   :root[data-luca-shell] .poly-fd-waterline__group {
@@ -1876,6 +1950,7 @@
   :root[data-luca-shell] .poly-morph-glyph,
   :root[data-luca-shell] .poly-fd-composer,
   :root[data-luca-shell] .poly-fd-composer__send--launching,
+  :root[data-luca-shell] .poly-fd-waterline__dot,
   :root[data-luca-shell] .poly-ob-stage {
     animation: none;
   }

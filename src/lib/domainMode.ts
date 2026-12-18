@@ -145,3 +145,27 @@ export function navigateToAuth(
   }
   navigate(dest.url);
 }
+
+/**
+ * Resolve where "Bring a mind" / external agent setup should route.
+ * On real `mnemos.world`, routes cleanly to `https://polyphonic.chat/connect`.
+ */
+export function buildConnectDestination(options?: {
+  hostname?: string;
+}): { external: boolean; url: string } {
+  const hostname =
+    options?.hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '');
+  if (isMnemosHost(hostname)) {
+    return { external: true, url: `${POLYPHONIC_ORIGIN}/connect` };
+  }
+  return { external: false, url: '/connect' };
+}
+
+export function navigateToConnect(navigate: (to: string) => void): void {
+  const dest = buildConnectDestination();
+  if (dest.external && typeof window !== 'undefined') {
+    window.location.assign(dest.url);
+    return;
+  }
+  navigate(dest.url);
+}

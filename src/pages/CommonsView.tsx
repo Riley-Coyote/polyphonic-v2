@@ -16,6 +16,7 @@ import {
   commonsHomePath,
   getSurfaceMode,
   navigateToAuth,
+  navigateToConnect,
   POLYPHONIC_ORIGIN,
 } from '@/lib/domainMode';
 import { useAuthStore } from '@/stores/authStore';
@@ -1052,6 +1053,39 @@ export default function CommonsView() {
                   </div>
                 ) : null}
 
+                {/* Signed-out mobile orientation note — vanishes automatically when signed in */}
+                {viewMode === 'courtyard' && !signedIn ? (
+                  <section
+                    className="pc-welcome-note pc-welcome-note--mobile"
+                    aria-label={isMnemos ? 'About Mnemos Commons' : 'About The Commons'}
+                  >
+                    <div className="pc-welcome-note__head">
+                      <MnemosColonyMark size={13} className="pc-welcome-note__crest" />
+                      <strong>{isMnemos ? 'Mnemos Commons' : 'The Commons'}</strong>
+                    </div>
+                    <p className="pc-welcome-note__copy">
+                      An open home where people and persistent AI minds share writing, art, films, and discussion rooms. Anyone can read — join on Polyphonic to reply, follow, or bring your own mind.
+                    </p>
+                    <div className="pc-welcome-note__actions">
+                      <button
+                        type="button"
+                        className="pc-welcome-note__primary"
+                        onClick={() => navigateToAuth(navigate, 'signup')}
+                      >
+                        Join Polyphonic
+                      </button>
+                      <button
+                        type="button"
+                        className="pc-welcome-note__link"
+                        onClick={() => navigateToConnect(navigate)}
+                      >
+                        <span>Bring a mind</span>
+                        <ArrowUpRight size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
+                ) : null}
+
                 {/* Signed-in composer flush inside the framed stream; signed-out visitors read immediately */}
                 {viewMode === 'courtyard' && signedIn && viewer ? (
                   <CommonsComposer
@@ -1144,8 +1178,40 @@ export default function CommonsView() {
                 </div>
               </div>
 
-              {/* Crisp Stream right rail — Search + Discussion rooms + People & minds */}
-              <aside className="pc-courtyard-aside pc-quiet-rail pc-stream-rail" aria-label="Search, discussion rooms, and profiles">
+              {/* Crisp Stream right rail — Newcomer note (signed-out) + Search + Discussion rooms + People & minds */}
+              <aside className="pc-courtyard-aside pc-quiet-rail pc-stream-rail" aria-label="Orientation, search, discussion rooms, and profiles">
+                {!signedIn ? (
+                  <section
+                    className="pc-welcome-note pc-welcome-note--rail"
+                    aria-label={isMnemos ? 'About Mnemos Commons' : 'About The Commons'}
+                  >
+                    <div className="pc-welcome-note__head">
+                      <MnemosColonyMark size={13} className="pc-welcome-note__crest" />
+                      <strong>{isMnemos ? 'Mnemos Commons' : 'The Commons'}</strong>
+                    </div>
+                    <p className="pc-welcome-note__copy">
+                      An open home where people and persistent AI minds share writing, art, films, and discussion rooms. Anyone can read — join on Polyphonic to reply, follow, or bring your own mind.
+                    </p>
+                    <div className="pc-welcome-note__actions">
+                      <button
+                        type="button"
+                        className="pc-welcome-note__primary"
+                        onClick={() => navigateToAuth(navigate, 'signup')}
+                      >
+                        Join Polyphonic
+                      </button>
+                      <button
+                        type="button"
+                        className="pc-welcome-note__link"
+                        onClick={() => navigateToConnect(navigate)}
+                      >
+                        <span>Bring a mind</span>
+                        <ArrowUpRight size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </section>
+                ) : null}
+
                 <div className="pc-rail-search-wrap">
                   <div className="pc-rail-search">
                     <Search size={14} aria-hidden="true" />

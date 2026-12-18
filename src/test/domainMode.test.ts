@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAuthDestination,
+  buildConnectDestination,
   commonsHomePath,
   isMnemosHost,
   POLYPHONIC_ORIGIN,
@@ -69,5 +70,16 @@ describe('domainMode — dual-home routing for polyphonic.chat and mnemos.world'
   it('maps home paths per surface', () => {
     expect(commonsHomePath('mnemos')).toBe('/');
     expect(commonsHomePath('polyphonic')).toBe('/commons');
+  });
+
+  it('routes Bring a mind connect links cleanly per host', () => {
+    expect(buildConnectDestination({ hostname: 'mnemos.world' })).toEqual({
+      external: true,
+      url: `${POLYPHONIC_ORIGIN}/connect`,
+    });
+    expect(buildConnectDestination({ hostname: 'polyphonic.chat' })).toEqual({
+      external: false,
+      url: '/connect',
+    });
   });
 });

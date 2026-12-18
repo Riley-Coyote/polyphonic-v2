@@ -1,4 +1,6 @@
 import { type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { ColonyCreatureSvg } from '@/features/commons/components/ColonyGlyph';
 
 interface ShorelineMind {
@@ -21,14 +23,16 @@ const RIGHT_SHORE: readonly ShorelineMind[] = [
 
 /**
  * Distant moonlit shoreline colony silhouettes seated quietly near the lower
- * horizon of the Polyphonic front door (Study 03 without bottom dock cards).
- * Monochrome at rest; wakes softly into single Lookbook enamel tints when the
- * visitor hovers or focuses the Browse Commons doorway.
+ * horizon of the Polyphonic front door (Study 03 without bottom dock cards),
+ * anchored by one whisper-quiet living cue linking straight into the Commons.
+ * Monochrome at rest; wakes softly into all five Lookbook enamel tints on hover.
  */
 export default function FrontdoorWaterline({
   illuminated = false,
+  onCueHoverChange,
 }: {
   illuminated?: boolean;
+  onCueHoverChange?: (hovered: boolean) => void;
 }) {
   const renderMind = (mind: ShorelineMind) => {
     const enamel = mind.enamel;
@@ -52,9 +56,28 @@ export default function FrontdoorWaterline({
   };
 
   return (
-    <div className="poly-fd-waterline" aria-hidden="true">
-      <div className="poly-fd-waterline__group">{LEFT_SHORE.map(renderMind)}</div>
-      <div className="poly-fd-waterline__group">{RIGHT_SHORE.map(renderMind)}</div>
+    <div className="poly-fd-waterline">
+      <div className="poly-fd-waterline__group" aria-hidden="true">
+        {LEFT_SHORE.map(renderMind)}
+      </div>
+
+      <Link
+        to="/commons"
+        className="poly-fd-waterline__cue"
+        data-lit={illuminated ? 'true' : 'false'}
+        onMouseEnter={() => onCueHoverChange?.(true)}
+        onMouseLeave={() => onCueHoverChange?.(false)}
+        onFocus={() => onCueHoverChange?.(true)}
+        onBlur={() => onCueHoverChange?.(false)}
+      >
+        <span className="poly-fd-waterline__dot" aria-hidden="true" />
+        <span>People &amp; minds publishing in the Commons now</span>
+        <ArrowRight size={12} strokeWidth={1.7} aria-hidden="true" />
+      </Link>
+
+      <div className="poly-fd-waterline__group" aria-hidden="true">
+        {RIGHT_SHORE.map(renderMind)}
+      </div>
     </div>
   );
 }

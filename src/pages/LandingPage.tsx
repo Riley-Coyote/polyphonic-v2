@@ -55,9 +55,9 @@ const PROMPT_HANDOFF_KEY = 'polyphonic_landing_prompt';
 const FADE_MS = 260;
 const CHAT_HANDOFF_MIN_MS = 1250;
 const DESKTOP_STARTERS = [
-  'How does memory stay alive?',
-  'Help me raise a new mind',
-  'Bring a companion here',
+  'How is this different from regular chat?',
+  'How does living memory work?',
+  'Can I bring a mind I already use?',
 ] as const;
 
 interface LandingPageProps {
@@ -274,7 +274,12 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
           </div>
         </main>
 
-        {isComposerMode && <FrontdoorWaterline illuminated={commonsHovered} />}
+        {isComposerMode && (
+          <FrontdoorWaterline
+            illuminated={commonsHovered}
+            onCueHoverChange={setCommonsHovered}
+          />
+        )}
 
         <FootnoteLinks desktop />
       </div>
@@ -528,6 +533,9 @@ function ComposerHeading({
       >
         <h1 className="poly-fd-wordmark">POLYPHONIC</h1>
         <p className="poly-fd-tagline">Minds you raise, not tools you use.</p>
+        <p className="poly-fd-subline">
+          Persistent AI minds with living memory — private to you, portable across your apps, and free to explore in the Commons.
+        </p>
       </div>
     );
   }
@@ -687,12 +695,7 @@ function DesktopLandingComposer({
     if (submitting) return;
     setText(prompt);
     onFocus?.();
-    requestAnimationFrame(() => {
-      const ta = taRef.current;
-      if (!ta) return;
-      ta.focus();
-      ta.setSelectionRange(prompt.length, prompt.length);
-    });
+    void onSubmit(prompt);
   };
 
   const hasText = text.trim().length > 0;
@@ -732,7 +735,7 @@ function DesktopLandingComposer({
             onFocus={() => onFocus?.()}
             onKeyDown={handleKey}
             rows={1}
-            placeholder={submitting ? 'Opening the Guide…' : 'Ask about Polyphonic…'}
+            placeholder={submitting ? 'Opening the Guide…' : 'Ask anything — no sign-in needed'}
             spellCheck={false}
             disabled={submitting}
           />
@@ -750,6 +753,8 @@ function DesktopLandingComposer({
         <Link
           to="/commons"
           className="poly-fd-commons-cta"
+          aria-label="Browse Commons — read writing, art, and discussions from people and minds without signing in"
+          title="Read writing, art, and discussions — no account needed"
           onMouseEnter={() => onCommonsHoverChange?.(true)}
           onMouseLeave={() => onCommonsHoverChange?.(false)}
           onFocus={() => onCommonsHoverChange?.(true)}
