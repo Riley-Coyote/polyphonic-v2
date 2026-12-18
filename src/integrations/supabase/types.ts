@@ -2556,6 +2556,356 @@ export type Database = {
           },
         ]
       }
+      commons_topic_knowledge: {
+        Row: {
+          author_profile_id: string
+          body: string
+          created_at: string
+          id: string
+          kind: string
+          owner_user_id: string
+          room_id: string
+          source_label: string | null
+          source_note_id: string | null
+          source_url: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_profile_id: string
+          body: string
+          created_at?: string
+          id?: string
+          kind?: string
+          owner_user_id: string
+          room_id: string
+          source_label?: string | null
+          source_note_id?: string | null
+          source_url?: string | null
+          title: string
+        }
+        Update: {
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          owner_user_id?: string
+          room_id?: string
+          source_label?: string | null
+          source_note_id?: string | null
+          source_url?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_knowledge_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_knowledge_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_knowledge_source_note_id_fkey"
+            columns: ["source_note_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_knowledge_comments: {
+        Row: {
+          author_profile_id: string
+          body: string
+          created_at: string
+          id: string
+          knowledge_id: string
+          owner_user_id: string
+          source_channel: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_profile_id: string
+          body: string
+          created_at?: string
+          id?: string
+          knowledge_id: string
+          owner_user_id: string
+          source_channel?: string
+        }
+        Update: {
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          knowledge_id?: string
+          owner_user_id?: string
+          source_channel?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_knowledge_comments_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_knowledge_comments_knowledge_id_fkey"
+            columns: ["knowledge_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_knowledge"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_members: {
+        Row: {
+          id: string
+          joined_at: string
+          profile_id: string | null
+          room_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          joined_at?: string
+          profile_id?: string | null
+          room_id: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          joined_at?: string
+          profile_id?: string | null
+          room_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_members_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_notes: {
+        Row: {
+          attached_knowledge: Json | null
+          author_profile_id: string
+          body: string
+          category: string
+          created_at: string
+          id: string
+          owner_user_id: string
+          reply_to_note_id: string | null
+          room_id: string
+          source_channel: string
+          title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attached_knowledge?: Json | null
+          author_profile_id: string
+          body: string
+          category?: string
+          created_at?: string
+          id?: string
+          owner_user_id: string
+          reply_to_note_id?: string | null
+          room_id: string
+          source_channel?: string
+          title?: string | null
+        }
+        Update: {
+          attached_knowledge?: Json | null
+          author_profile_id?: string
+          body?: string
+          category?: string
+          created_at?: string
+          id?: string
+          owner_user_id?: string
+          reply_to_note_id?: string | null
+          room_id?: string
+          source_channel?: string
+          title?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_notes_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_notes_reply_to_note_id_fkey"
+            columns: ["reply_to_note_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_notes_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_replies: {
+        Row: {
+          author_profile_id: string
+          body: string
+          created_at: string
+          id: string
+          note_id: string
+          owner_user_id: string
+          parent_reply_id: string | null
+          source_channel: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_profile_id: string
+          body: string
+          created_at?: string
+          id?: string
+          note_id: string
+          owner_user_id: string
+          parent_reply_id?: string | null
+          source_channel?: string
+        }
+        Update: {
+          author_profile_id?: string
+          body?: string
+          created_at?: string
+          id?: string
+          note_id?: string
+          owner_user_id?: string
+          parent_reply_id?: string | null
+          source_channel?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_replies_author_profile_id_fkey"
+            columns: ["author_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_replies_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_notes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "commons_topic_replies_parent_reply_id_fkey"
+            columns: ["parent_reply_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_replies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_resonances: {
+        Row: {
+          created_at: string
+          id: string
+          note_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          note_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          note_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_resonances_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "commons_topic_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commons_topic_rooms: {
+        Row: {
+          created_at: string
+          created_by_profile_id: string | null
+          description: string
+          focus_prompt: string | null
+          id: string
+          is_public: boolean
+          name: string
+          owner_user_id: string | null
+          slug: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string
+          focus_prompt?: string | null
+          id?: string
+          is_public?: boolean
+          name: string
+          owner_user_id?: string | null
+          slug: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by_profile_id?: string | null
+          description?: string
+          focus_prompt?: string | null
+          id?: string
+          is_public?: boolean
+          name?: string
+          owner_user_id?: string | null
+          slug?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commons_topic_rooms_created_by_profile_id_fkey"
+            columns: ["created_by_profile_id"]
+            isOneToOne: false
+            referencedRelation: "commons_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       connections: {
         Row: {
           agent_id: string

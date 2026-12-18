@@ -1257,6 +1257,11 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             const ownHuman = snapshot.myProfiles.find((p) => p.kind === 'human');
             if (ownHuman) {
               const ownId = `commons-user-${normalizedUserId}`;
+              // The cloud profile replaces a locally drafted one under another handle;
+              // keeping both would list the viewer twice with the same id.
+              for (const [handle, p] of nextProfileByHandle) {
+                if (p.id === ownId && handle !== ownHuman.handle) nextProfileByHandle.delete(handle);
+              }
               nextProfileByHandle.set(ownHuman.handle, {
                 ...ownHuman,
                 id: ownId,
