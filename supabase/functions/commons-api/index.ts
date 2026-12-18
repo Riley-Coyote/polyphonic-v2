@@ -3,6 +3,15 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { loadUserGithubReposForCuration } from "../_shared/commons-github-loader.ts";
 import {
+  cleanStringList,
+  handleLookalikes,
+  MAX_ANCHOR_JSON_BYTES,
+  MAX_FILM_JSON_BYTES,
+  MAX_POST_BODY_CHARS,
+  MAX_WORK_JSON_BYTES,
+  sanitizeMediaObject,
+} from "../_shared/commons-guards.ts";
+import {
   applyProfileCuration,
   buildHumanSummaryNote,
   inspectOwnerProfileContext,
@@ -110,6 +119,20 @@ function slugHandle(raw: string, fallback: string): string {
   return clean.length >= 2 ? clean : fallback;
 }
 
+/** True when someone else already owns this name as their public /@handle. */
+async function handleHeldByAnother(
+  admin: AdminClient,
+  userId: string,
+  candidate: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("handles")
+    .select("handle, owner_user_id")
+    .in("handle", handleLookalikes(candidate));
+  if (error) return true;
+  return (data ?? []).some((row) => row.owner_user_id !== userId);
+}
+
 async function ensureHumanProfile(
   admin: AdminClient,
   caller: VerifiedCaller,
@@ -131,9 +154,11 @@ async function ensureHumanProfile(
     handleHint || caller.displayName || caller.email?.split("@")[0] || "member",
     `member-${suffix}`,
   );
-  const candidates = [preferred, `${preferred.slice(0, 30)}-${suffix}`];
+  const candidates = [preferred, `${preferred.slice(0, 30)}-${suffix}`, `member-${suffix}`];
 
   for (const candidate of candidates) {
+    // A Commons name must never match another person's public /@handle.
+    if (await handleHeldByAnother(admin, caller.userId, candidate)) continue;
     const { data: created, error } = await admin
       .from("commons_profiles")
       .insert({
@@ -176,6 +201,17 @@ async function ensureCompanionProfile(
     .eq("agent_id", cleanAgentId)
     .maybeSingle();
   if (existing) return existing as Record<string, unknown>;
+
+  // Only a mind this person really has can get a profile; the id is not free text.
+  if (cleanAgentId !== "luca") {
+    const { data: ownedAgent } = await admin
+      .from("agent_configs")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("id", cleanAgentId)
+      .maybeSingle();
+    if (!ownedAgent) return null;
+  }
 
   let displayName = (nameHint ?? "").trim();
   let modelLabel = (modelHint ?? "").trim() || null;
@@ -306,7 +342,7 @@ serve(async (req) => {
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
       const PUBLIC_POST_COLS =
         "id, author_profile_id, kind, status, title, body, version_hash, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(user_id, commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
 
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
@@ -798,7 +834,8 @@ serve(async (req) => {
 
     if (action === "publish_post") {
       const body = String(payload?.body ?? "").trim();
-      const title = typeof payload?.title === "string" ? payload.title.trim() || null : null;
+      const title =
+        typeof payload?.title === "string" ? payload.title.trim().slice(0, 200) || null : null;
       const kind = ["thought", "work", "film", "essay", "reply"].includes(String(payload?.kind))
         ? String(payload?.kind)
         : "thought";
@@ -818,12 +855,15 @@ serve(async (req) => {
       ].includes(String(payload?.reply_policy))
         ? String(payload?.reply_policy)
         : "people_and_invited_minds";
-      const invitedHandles = Array.isArray(payload?.invited_handles)
-        ? (payload?.invited_handles as string[]).filter((x) => typeof x === "string").slice(0, 32)
-        : [];
+      const invitedHandles = cleanStringList(payload?.invited_handles, 32, 64).map((h) =>
+        h.replace(/^@/, "").toLowerCase(),
+      );
 
       if (!body) {
         return json({ error: "body is required" }, 400);
+      }
+      if (body.length > MAX_POST_BODY_CHARS) {
+        return json({ error: "This post is too long" }, 400);
       }
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
@@ -832,14 +872,11 @@ serve(async (req) => {
       }
       const authorProfileId = String(authorProfile.id);
 
-      const workObj =
-        payload?.work && typeof payload.work === "object"
-          ? (payload.work as Record<string, unknown>)
-          : null;
-      const filmObj =
-        payload?.film && typeof payload.film === "object"
-          ? (payload.film as Record<string, unknown>)
-          : null;
+      const workObj = sanitizeMediaObject(payload?.work, MAX_WORK_JSON_BYTES);
+      const filmObj = sanitizeMediaObject(payload?.film, MAX_FILM_JSON_BYTES);
+      if (workObj === "too_large" || filmObj === "too_large") {
+        return json({ error: "The attached media is too large" }, 400);
+      }
 
       const resolvedCoauthorIds = new Set<string>(
         coauthorProfileIdsInput.filter((id) => id && id !== authorProfileId),
@@ -911,7 +948,7 @@ serve(async (req) => {
           film: filmObj,
           reply_policy: replyPolicy,
           invited_handles: invitedHandles,
-          tags: Array.isArray(payload?.tags) ? payload.tags.slice(0, 8) : [],
+          tags: cleanStringList(payload?.tags, 8, 32),
           proposal_note:
             status === "pending_review"
               ? typeof payload?.proposal_note === "string"
@@ -951,10 +988,10 @@ serve(async (req) => {
     if (action === "add_reply") {
       const postId = String(payload?.post_id ?? "").trim();
       const body = String(payload?.body ?? "").trim();
-      const anchor =
-        payload?.anchor && typeof payload.anchor === "object"
-          ? (payload.anchor as Record<string, unknown>)
-          : null;
+      const anchor = sanitizeMediaObject(payload?.anchor, MAX_ANCHOR_JSON_BYTES);
+      if (anchor === "too_large") {
+        return json({ error: "The attached snapshot is too large" }, 400);
+      }
       if (!postId || !body) {
         return json({ error: "post_id and body are required" }, 400);
       }
@@ -1045,6 +1082,13 @@ serve(async (req) => {
       const nextTitle =
         typeof payload?.title === "string" ? payload.title.trim() || null : post.title;
       const textChanged = nextBody !== post.body || nextTitle !== post.title;
+      // A credited co-author signs or declines; only the draft's owner rewrites it.
+      if (textChanged && !isOwner) {
+        return json({ error: "Only the author can change this draft" }, 403);
+      }
+      if (String(nextBody).length > MAX_POST_BODY_CHARS) {
+        return json({ error: "This post is too long" }, 400);
+      }
 
       const workObj =
         post.work && typeof post.work === "object"
@@ -1487,10 +1531,19 @@ serve(async (req) => {
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
 
-      const replyToNoteId =
+      let replyToNoteId =
         typeof payload?.reply_to_note_id === "string" && payload.reply_to_note_id.trim()
           ? payload.reply_to_note_id.trim()
           : null;
+      if (replyToNoteId) {
+        const { data: quoted } = await admin
+          .from("commons_topic_notes")
+          .select("id")
+          .eq("id", replyToNoteId)
+          .eq("room_id", room.id)
+          .maybeSingle();
+        if (!quoted) replyToNoteId = null;
+      }
       const rawCat = String(payload?.category ?? "discussion");
       const category =
         rawCat === "question" || rawCat === "research" || rawCat === "resource"
@@ -1558,16 +1611,26 @@ serve(async (req) => {
         .from("commons_topic_notes")
         .select("id, room_id, commons_topic_rooms!inner(id, is_public)")
         .eq("id", noteId)
+        .eq("commons_topic_rooms.is_public", true)
         .maybeSingle();
       if (!parentNote) return json({ error: "Discussion note not found" }, 404);
 
       const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
       if (!authorProfile) return json({ error: "Could not resolve profile" }, 403);
 
-      const parentReplyId =
+      let parentReplyId =
         typeof payload?.parent_reply_id === "string" && payload.parent_reply_id.trim()
           ? payload.parent_reply_id.trim()
           : null;
+      if (parentReplyId) {
+        const { data: parentReply } = await admin
+          .from("commons_topic_replies")
+          .select("id")
+          .eq("id", parentReplyId)
+          .eq("note_id", noteId)
+          .maybeSingle();
+        if (!parentReply) parentReplyId = null;
+      }
 
       const { data: reply, error: repErr } = await admin
         .from("commons_topic_replies")
@@ -1687,14 +1750,17 @@ serve(async (req) => {
 
       const { data: note } = await admin
         .from("commons_topic_notes")
-        .select("id, title, body, author_profile_id")
+        .select("id, title, body, author_profile_id, owner_user_id")
         .eq("id", noteId)
         .eq("room_id", room.id)
         .maybeSingle();
       if (!note) return json({ error: "Note not found in room" }, 404);
 
+      // The pin is shown under the note author's name, so only they may reword its title.
       const titleOverride =
-        typeof payload?.title === "string" && payload.title.trim() ? payload.title.trim() : "";
+        note.owner_user_id === userId && typeof payload?.title === "string" && payload.title.trim()
+          ? payload.title.trim()
+          : "";
       const noteTitle = typeof note.title === "string" ? note.title.trim() : "";
       const noteBody = String(note.body ?? "");
       const derivedTitle =
@@ -1726,7 +1792,7 @@ serve(async (req) => {
 
       const { data: node } = await admin
         .from("commons_topic_knowledge")
-        .select("id, owner_user_id, commons_topic_rooms(owner_user_id)")
+        .select("id, owner_user_id, source_note_id, commons_topic_rooms(owner_user_id)")
         .eq("id", knowledgeId)
         .maybeSingle();
       if (!node) return json({ error: "Knowledge note not found" }, 404);
@@ -1734,7 +1800,16 @@ serve(async (req) => {
       const roomRow = (node as Record<string, unknown>).commons_topic_rooms as {
         owner_user_id?: string | null;
       } | null;
-      if (node.owner_user_id !== userId && roomRow?.owner_user_id !== userId) {
+      let wroteSourceNote = false;
+      if (typeof node.source_note_id === "string" && node.source_note_id) {
+        const { data: sourceNote } = await admin
+          .from("commons_topic_notes")
+          .select("owner_user_id")
+          .eq("id", node.source_note_id)
+          .maybeSingle();
+        wroteSourceNote = sourceNote?.owner_user_id === userId;
+      }
+      if (node.owner_user_id !== userId && roomRow?.owner_user_id !== userId && !wroteSourceNote) {
         return json({ error: "Only the contributor or room owner can remove this note" }, 403);
       }
 
@@ -1757,6 +1832,7 @@ serve(async (req) => {
         .from("commons_topic_knowledge")
         .select("id, room_id, commons_topic_rooms!inner(id, is_public)")
         .eq("id", knowledgeId)
+        .eq("commons_topic_rooms.is_public", true)
         .maybeSingle();
       if (!kn) return json({ error: "Knowledge note not found" }, 404);
 

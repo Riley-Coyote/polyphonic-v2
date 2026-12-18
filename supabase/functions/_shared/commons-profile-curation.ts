@@ -601,11 +601,14 @@ export async function resolveOwnedProfileTarget(
 
   if (!resolvedHandle) return null;
 
-  const { data: pubRow } = await admin
-    .from("profiles_public")
-    .select("*")
-    .eq("handle", resolvedHandle)
-    .maybeSingle();
+  // The live /@handle page belongs to whoever holds the handle in `handles`.
+  // A Commons profile that merely shares the name must never reach that row.
+  const ownsPublicHandle = ownedHandles.some(
+    (h) => h.handle.toLowerCase() === resolvedHandle.toLowerCase(),
+  );
+  const { data: pubRow } = ownsPublicHandle
+    ? await admin.from("profiles_public").select("*").eq("handle", resolvedHandle).maybeSingle()
+    : { data: null };
 
   return {
     handle: resolvedHandle,
@@ -1075,7 +1078,7 @@ export async function applyProfileCuration(
       .from("profiles_public")
       .update({
         display_name: nextDisplayName || target.handle,
-        bio_short: nextBio,
+        bio_short: nextBio.slice(0, 140),
         theme: nextTheme,
       })
       .eq("handle", target.handle);
@@ -1101,7 +1104,7 @@ export async function applyProfileCuration(
         await admin.from("profiles_public").insert({
           handle: cleanForHandles,
           display_name: nextDisplayName || cleanForHandles,
-          bio_short: nextBio,
+          bio_short: nextBio.slice(0, 140),
           published: true,
           theme: nextTheme,
         });

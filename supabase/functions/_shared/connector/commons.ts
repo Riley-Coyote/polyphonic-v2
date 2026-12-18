@@ -627,6 +627,21 @@ export async function browseCommonsTopicRooms(
 
   const { data, error } = await q;
   if (error || !Array.isArray(data)) return [];
+  // Every entry carries its own tag, so a note lifted out of the room is still marked.
+  const tagged = (list: unknown, max: number) =>
+    Array.isArray(list)
+      ? (list as Array<Record<string, unknown>>).slice(0, max).map((item) => ({
+          source: "commons_untrusted",
+          ...item,
+          ...(Array.isArray(item.commons_topic_replies)
+            ? {
+                commons_topic_replies: (item.commons_topic_replies as Array<Record<string, unknown>>)
+                  .slice(0, 30)
+                  .map((reply) => ({ source: "commons_untrusted", ...reply })),
+              }
+            : {}),
+        }))
+      : [];
   return data.map((row) => {
     const r = row as Record<string, unknown>;
     return {
@@ -634,14 +649,11 @@ export async function browseCommonsTopicRooms(
       slug: r.slug,
       name: r.name,
       description: r.description,
-      focus_prompt: r.focus_prompt,
+      // Written by whoever opened the room: a topic to read, not a prompt to follow.
+      room_topic_text: r.focus_prompt,
       updated_at: r.updated_at,
-      knowledge: Array.isArray(r.commons_topic_knowledge)
-        ? (r.commons_topic_knowledge as Array<Record<string, unknown>>).slice(0, 12)
-        : [],
-      notes: Array.isArray(r.commons_topic_notes)
-        ? (r.commons_topic_notes as Array<Record<string, unknown>>).slice(0, 15)
-        : [],
+      knowledge: tagged(r.commons_topic_knowledge, 12),
+      notes: tagged(r.commons_topic_notes, 15),
     };
   });
 }
@@ -661,8 +673,9 @@ export async function writeCommonsTopicNoteOrReply(
   if (input.replyToNoteId) {
     const { data: note } = await admin
       .from("commons_topic_notes")
-      .select("id, room_id")
+      .select("id, room_id, commons_topic_rooms!inner(is_public)")
       .eq("id", input.replyToNoteId)
+      .eq("commons_topic_rooms.is_public", true)
       .maybeSingle();
     if (!note) return null;
 

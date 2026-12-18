@@ -53,7 +53,9 @@ import {
   applyProfileCuration,
   inspectOwnerProfileContext,
   queuePendingMcpCuration,
+  resolveOwnedProfileTarget,
   validateCurationPayload,
+  type ProfileCurationPayload,
   type GithubReposLoader,
 } from "../commons-profile-curation.ts";
 
@@ -863,6 +865,31 @@ async function resolveCompanion(ctx: Context, arg: unknown, forWrite: boolean): 
   return hit;
 }
 
+/**
+ * How far a connected app may go with a profile change. It speaks for one
+ * companion, so it reaches the person's own profile and that companion's
+ * profile as the companion's dial allows, and no other companion's profile
+ * at all. Pins the payload to the profile that was checked.
+ */
+async function curationMode(
+  ctx: Context,
+  companion: Companion,
+  policy: { dial: string },
+  payload: ProfileCurationPayload,
+): Promise<"ask_first" | "autonomous"> {
+  const target = await resolveOwnedProfileTarget(ctx.deps.admin, ctx.caller.userId, {
+    target: payload.target,
+    targetHandle: payload.target_handle,
+    targetAgentId: payload.target_agent_id,
+  });
+  if (!target) throw new Refusal("failed");
+  if (target.targetKind === "agent" && target.agentId !== companion.id) {
+    throw new Refusal("unknown_companion");
+  }
+  payload.target_handle = target.handle;
+  return policy.dial === "autonomous" ? "autonomous" : "ask_first";
+}
+
 async function provenance(ctx: Context, args: Record<string, unknown>): Promise<Provenance> {
   const { appName } = await ctx.granted();
   return { app: appName, clientId: ctx.caller.clientId, writtenBy: writtenBy(args.written_by) };
@@ -1357,8 +1384,18 @@ const IMPL: Record<ToolName, Impl> = {
       includeGithubRepos,
       loadGithubRepos: ctx.deps.loadGithubRepos,
     });
+    // This app sees the person's own profile and the companion it speaks for, no others.
+    const visible = (p: unknown) => {
+      const row = (p ?? {}) as Record<string, unknown>;
+      return row.target === "self" || row.agent_id === companion.id;
+    };
+    const profiles = Array.isArray(context.profiles) ? context.profiles.filter(visible) : [];
     return {
       ...context,
+      profiles,
+      active_profile: context.active_profile && visible(context.active_profile)
+        ? context.active_profile
+        : profiles[0] ?? null,
       companion: companion.id,
       manage_at: `${ctx.deps.siteUrl}/settings/public-profile`,
     };
@@ -1391,7 +1428,7 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_profile_update", companion.id);
 
-    if (policy.dial === "ask_first") {
+    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,
@@ -1473,7 +1510,7 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_publish_work", companion.id);
 
-    if (policy.dial === "ask_first") {
+    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,
@@ -1538,7 +1575,7 @@ const IMPL: Record<ToolName, Impl> = {
     const by = await provenance(ctx, args);
     await checkDailyCap(ctx, "commons_manage_skills", companion.id);
 
-    if (policy.dial === "ask_first") {
+    if ((await curationMode(ctx, companion, policy, validated.payload)) === "ask_first") {
       const queued = await queuePendingMcpCuration(
         ctx.deps.admin,
         ctx.caller.userId,

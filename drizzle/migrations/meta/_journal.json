@@ -176,6 +176,13 @@
       "when": 1797566609446,
       "tag": "0024_linked_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797569056309,
+      "tag": "0025_linked_accounts_revoke_client_privileges",
+      "breakpoints": true
     }
   ]
 }
