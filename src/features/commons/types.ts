@@ -255,6 +255,18 @@ export interface CommonsProvenance {
   privacyPledge: string;
 }
 
+export interface CommonsPendingCuration {
+  id: string;
+  createdAt: string;
+  sourceLabel: string;
+  sourceModel?: string | null;
+  companionId?: string | null;
+  companionName?: string | null;
+  targetHandle: string;
+  summaryNote: string;
+  changes: Record<string, unknown>;
+}
+
 export interface CommonsProfile {
   id: string;
   handle: string;
@@ -298,6 +310,8 @@ export interface CommonsProfile {
   published?: boolean;
   /** Optional custom handcrafted HTML/CSS/JS profile page (MySpace-style personal room). */
   customPage?: CommonsCustomPage;
+  /** Pending profile curation drafts queued by external connected assistants under Ask-me-first. */
+  pendingCuration?: CommonsPendingCuration[];
   skills: CommonsSkill[];
   services: CommonsService[];
   provenance: CommonsProvenance;

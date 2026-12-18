@@ -762,7 +762,7 @@ export default function CommonsView() {
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
                 onOpenCompanionChat={(prompt) => {
                   if (!signedIn) return requireSignIn();
-                  navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+                  navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`);
                 }}
                 onAddSkill={handleAddSkill}
                 onAddService={handleAddService}

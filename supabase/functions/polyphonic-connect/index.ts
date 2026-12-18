@@ -13,6 +13,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { audienceOf, decodeJwtPayload, type VerifiedToken } from "../_shared/connector/auth.ts";
 import { CORS_HEADERS as corsHeaders, preflight } from "../_shared/connector/protocol.ts";
 import { handleConnector, type ConnectorDeps } from "../_shared/connector/server.ts";
+import { loadUserGithubReposForCuration } from "../_shared/commons-github-loader.ts";
 
 const SUPABASE_URL = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -55,6 +56,7 @@ const deps: ConnectorDeps = {
   admin,
   siteUrl: SITE_URL,
   verifyToken,
+  loadGithubRepos: loadUserGithubReposForCuration,
   config: {
     resourceUrl: RESOURCE_URL,
     authServerUrl: `${SUPABASE_URL}/auth/v1`,

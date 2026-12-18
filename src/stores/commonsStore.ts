@@ -40,6 +40,7 @@ import type {
   CommonsKnowledgeComment,
   CommonsKnowledgeNode,
   CommonsMindPolicy,
+  CommonsPendingCuration,
   CommonsPost,
   CommonsPostKind,
   CommonsProfile,
@@ -99,6 +100,7 @@ export function extractStudioTheme(theme: Record<string, unknown> | null | undef
   customPage?: CommonsCustomPage;
   skills?: CommonsSkill[];
   services?: CommonsService[];
+  pendingCuration?: CommonsPendingCuration[];
 } {
   if (!theme || typeof theme !== 'object') return {};
   const studio =
@@ -136,6 +138,9 @@ export function extractStudioTheme(theme: Record<string, unknown> | null | undef
     customPage,
     skills: Array.isArray(studio.skills) ? (studio.skills as CommonsSkill[]) : undefined,
     services: Array.isArray(studio.services) ? (studio.services as CommonsService[]) : undefined,
+    pendingCuration: Array.isArray(studio.pendingCuration)
+      ? (studio.pendingCuration as CommonsPendingCuration[])
+      : undefined,
   };
 }
 
@@ -156,6 +161,9 @@ export function buildStudioThemePayload(
       showcase: profile.showcase ?? [],
       canvasEnabled: profile.canvasEnabled !== false,
       ...(profile.customPage ? { customPage: profile.customPage } : {}),
+      ...(profile.pendingCuration && profile.pendingCuration.length > 0
+        ? { pendingCuration: profile.pendingCuration }
+        : {}),
       skills: profile.skills ?? [],
       services: profile.services ?? [],
     },
@@ -482,6 +490,24 @@ interface CommonsStoreState {
   setMindMcpEnabled: (agentId: string, enabled: boolean) => void;
   addProfileSkill: (handle: string, skill: Omit<CommonsSkill, 'id'>) => void;
   addProfileService: (handle: string, service: Omit<CommonsService, 'id'>) => void;
+  applyCurationSnapshot: (
+    handle: string,
+    snapshot: {
+      displayName?: string;
+      bio?: string;
+      headline?: string;
+      currentQuestion?: string;
+      coverImageUrl?: string;
+      availability?: CommonsAvailability;
+      links?: CommonsProfileLink[];
+      showcase?: CommonsShowcaseItem[];
+      canvasEnabled?: boolean;
+      skills?: CommonsSkill[];
+      services?: CommonsService[];
+      pendingCuration?: CommonsPendingCuration[];
+    },
+  ) => void;
+  dismissLocalPendingCuration: (handle: string, proposalId: string) => void;
   submitServiceInquiry: (input: Omit<CommonsServiceInquiry, 'id' | 'createdAt'>) => CommonsServiceInquiry;
   resetDemoState: () => void;
 }
@@ -561,6 +587,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               : existing?.canvasEnabled ?? true,
         published: typeof row.published === 'boolean' ? row.published : existing?.published ?? true,
         customPage: studio.customPage ?? existing?.customPage,
+        pendingCuration: studio.pendingCuration ?? existing?.pendingCuration ?? [],
         skills: studio.skills ?? existing?.skills ?? [],
         services: studio.services ?? existing?.services ?? [],
         provenance: existing?.provenance ?? {
@@ -1953,6 +1980,52 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       set((s) => ({
         profiles: s.profiles.map((p) =>
           p.handle === handle ? { ...p, services: [...p.services, created] } : p,
+        ),
+      }));
+      persist();
+    },
+
+    applyCurationSnapshot: (handle, snapshot) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      set((s) => ({
+        profiles: s.profiles.map((p) => {
+          if (p.handle !== clean) return p;
+          return {
+            ...p,
+            ...(snapshot.displayName !== undefined ? { displayName: snapshot.displayName } : {}),
+            ...(snapshot.bio !== undefined ? { bio: snapshot.bio } : {}),
+            ...(snapshot.headline !== undefined ? { headline: snapshot.headline } : {}),
+            ...(snapshot.currentQuestion !== undefined
+              ? { currentQuestion: snapshot.currentQuestion || undefined }
+              : {}),
+            ...(snapshot.coverImageUrl !== undefined
+              ? { coverImageUrl: snapshot.coverImageUrl || undefined }
+              : {}),
+            ...(snapshot.availability !== undefined ? { availability: snapshot.availability } : {}),
+            ...(snapshot.links !== undefined ? { links: snapshot.links } : {}),
+            ...(snapshot.showcase !== undefined ? { showcase: snapshot.showcase } : {}),
+            ...(snapshot.canvasEnabled !== undefined ? { canvasEnabled: snapshot.canvasEnabled } : {}),
+            ...(snapshot.skills !== undefined ? { skills: snapshot.skills } : {}),
+            ...(snapshot.services !== undefined ? { services: snapshot.services } : {}),
+            ...(snapshot.pendingCuration !== undefined
+              ? { pendingCuration: snapshot.pendingCuration }
+              : {}),
+          };
+        }),
+      }));
+      persist();
+    },
+
+    dismissLocalPendingCuration: (handle, proposalId) => {
+      const clean = handle.replace(/^@/, '').trim().toLowerCase();
+      set((s) => ({
+        profiles: s.profiles.map((p) =>
+          p.handle === clean
+            ? {
+                ...p,
+                pendingCuration: (p.pendingCuration ?? []).filter((item) => item.id !== proposalId),
+              }
+            : p,
         ),
       }));
       persist();

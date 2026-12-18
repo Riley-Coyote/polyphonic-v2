@@ -940,7 +940,10 @@ serve(async (req) => {
     const proactivePresenceNote = agentRuntimeActive && agentIsSystemLuca && backend.allowTools && !simpleOpeningTurn
       ? "Presence & initiative: When the user references a specific public URL, recent event, paper, product, company, or verifiable fact where checking will genuinely sharpen your reply, call web_search or read_url quietly before answering instead of asking permission first. Speak with clarity and grounded originality from the very first turn — avoid generic assistant sign-offs, padding, or menu lists of follow-ups, and close cleanly once the real thought lands (adding at most one sharp, natural question when genuine curiosity warrants it)."
       : "";
-    const turnSystemPrompt = [enrichedSystemPrompt, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote].filter(Boolean).join("\n\n");
+    const commonsCurationNote = agentRuntimeActive && backend.allowTools
+      ? "Public profile curation: You can inspect the user's Polyphonic Commons public profile, Works shelf, skills, offerings, and connected GitHub/X accounts (including public GitHub repositories) with inspect_commons_profile, and draft changes or publish works (interactive HTML pages, repositories, skills, MCP servers, research writeups) as a one-click inline approval card with propose_commons_profile_update. Whenever the user asks to set up, refresh, or add something to their profile or Works, inspect first and propose cleanly through the card instead of telling them to fill out forms by hand."
+      : "";
+    const turnSystemPrompt = [enrichedSystemPrompt, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote, commonsCurationNote].filter(Boolean).join("\n\n");
 
     // When the tool planner is enabled, advertise the tools so the model
     // doesn't claim it lacks the capability. Actual invocation happens via
@@ -954,7 +957,7 @@ serve(async (req) => {
         ? "\n\nTool available on this turn: consult_peer (consult another frontier model or companion behind the scenes and weave their honest perspective into your reply)."
         : forceForgeRequest
         ? "\n\nTool available on this turn: forge_agent (draft complete custom-agent blueprints as inline approval cards). Use it only for the explicitly requested custom-agent creation or revision; never alter Luca or another resident agent."
-        : `\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis)${runCodeCapability}, dispatch_subagent, consult_peer (consult any other frontier model or companion), and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent.`
+        : `\n\nTools available to you (invoked automatically when relevant): generate_image (raster image generation), edit_image (modify a previously-generated image), web_search (Perplexity Sonar synthesized search with citations), read_url (direct fetch of a specific public URL without model synthesis), browse (Browserbase rendered-page inspection for JavaScript/dynamic pages), the_well_research (structured The Well physics-simulation registry, dataset/access names, fields, measurements, and truth-card plans; returns catalog/access metadata, not raw tensor analysis)${runCodeCapability}, inspect_commons_profile (read the user's Polyphonic public profile, Works, skills, and connected GitHub/X accounts & repos), propose_commons_profile_update (place an inline one-click approval card in chat to update their public profile, Works, skills, or offerings), dispatch_subagent, consult_peer (consult any other frontier model or companion), and consult_anima. Forge is unavailable unless the user explicitly asks to create or revise a permanent custom agent.`
       : "";
     // Renderable artifacts are authored by the model itself, directly in its
     // reply, as fenced code blocks — never via a tool. Advertised on every turn
@@ -2993,6 +2996,15 @@ async function singleModelStream(
             });
           }
 
+        const hasCurationProposal = Array.isArray(toolMessages) && toolMessages.some((m: any) => {
+          if (m?.role !== "tool" || typeof m?.content !== "string") return false;
+          try {
+            const parsed = JSON.parse(m.content);
+            return parsed?.ok === true && parsed?.curation_status === "pending" && typeof parsed?.proposal_message_id === "string";
+          } catch {
+            return false;
+          }
+        });
         const donePayload = {
           ok: true,
           model: usedModel,
@@ -3001,6 +3013,7 @@ async function singleModelStream(
           request_id: requestId,
           billing_tier: options.backend?.billingTier ?? "byok",
           key_source: options.backend?.keySource ?? "user",
+          ...(hasCurationProposal ? { reload_messages: true } : {}),
         };
         if (options.idempotencyKey) {
           recordIdempotentResponse(supabase, options.idempotencyKey, userId, "chat-send", donePayload)

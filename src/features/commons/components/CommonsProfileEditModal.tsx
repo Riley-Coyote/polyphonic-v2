@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { CommonsAvailability, CommonsProfile, CommonsProfileLink } from '../types';
 import type { ProfileStudioPatch } from '@/stores/commonsStore';
 import { LinkedAccountsEditor } from './CommonsLinkedAccounts';
@@ -17,12 +17,14 @@ interface CommonsProfileEditModalProps {
   profile: CommonsProfile;
   onClose: () => void;
   onSave: (patch: ProfileStudioPatch) => void;
+  onSetUpWithMind?: () => void;
 }
 
 export function CommonsProfileEditModal({
   profile,
   onClose,
   onSave,
+  onSetUpWithMind,
 }: CommonsProfileEditModalProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [bio, setBio] = useState(profile.bio);
@@ -80,6 +82,33 @@ export function CommonsProfileEditModal({
           </div>
 
           <div className="pc-showcase-modal__body pc-showcase-form">
+            {onSetUpWithMind ? (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: 'var(--pc-surface-2, var(--surface-2))',
+                }}
+              >
+                <span style={{ fontSize: 12.5, color: 'var(--pc-ink-soft, var(--text-secondary))' }}>
+                  Prefer not to fill this out by hand? Let a mind draft it for you.
+                </span>
+                <button
+                  type="button"
+                  className="pc-btn-secondary"
+                  style={{ flexShrink: 0 }}
+                  onClick={onSetUpWithMind}
+                >
+                  <Sparkles size={13} />
+                  <span>Set up with a mind</span>
+                </button>
+              </div>
+            ) : null}
+
             <div className="pc-showcase-form__field">
               <label htmlFor="ed-name">Display name</label>
               <input

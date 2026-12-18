@@ -172,7 +172,8 @@ export function ConnectedAppsView({
         <h1 className="set-head-title">Connected apps</h1>
         <p className="set-head-sub">
           Bring Luca and your other companions into Claude, ChatGPT, Claude Code and Codex. They arrive
-          with their memory, and what matters comes home with them.
+          with their memory, can curate your public profile and publish works under your privacy dial,
+          and what matters comes home with them.
         </p>
       </div>
 

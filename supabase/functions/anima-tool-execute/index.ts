@@ -336,6 +336,132 @@ const TOOL_SCHEMAS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "inspect_commons_profile",
+      description:
+        "Inspect the user's own Polyphonic Commons public profile(s), existing Works shelf, skills, offerings, and connected GitHub/X accounts (including their public GitHub repositories if linked). Call this first whenever the user wants help setting up, refreshing, or curating their public profile or Works.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            enum: ["self", "companion"],
+            description: "Inspect the user's own profile ('self', default) or a companion's profile ('companion').",
+          },
+          target_handle: { type: "string", description: "Optional specific owned handle to inspect." },
+          include_github_repos: {
+            type: "boolean",
+            description: "Whether to include the user's public GitHub repositories if GitHub is linked (default true).",
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "propose_commons_profile_update",
+      description:
+        "Draft updates to the user's (or a companion's) Polyphonic Commons public profile and place an inline one-click approval card in this chat. Can update bio, headline, current open question, collaboration openness, external links, publish/update Works (interactive HTML pages, GitHub repositories, skills, MCP servers, research writeups), and curate skills or offerings. Never mutates the live profile until the user clicks Apply on the card.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: {
+            type: "string",
+            enum: ["self", "companion"],
+            description: "Target owned profile ('self' default, or 'companion').",
+          },
+          target_handle: { type: "string", description: "Optional specific owned handle." },
+          target_agent_id: { type: "string", description: "Optional companion id when target='companion'." },
+          summary_note: {
+            type: "string",
+            description: "Short plain-language description of what this proposal adds or updates.",
+          },
+          profile: {
+            type: "object",
+            properties: {
+              display_name: { type: "string" },
+              headline: { type: "string" },
+              bio: { type: "string" },
+              current_question: { type: "string" },
+              availability: { type: "string", enum: ["open", "selective", "quiet"] },
+              canvas_enabled: { type: "boolean" },
+              links: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    label: { type: "string" },
+                    url: { type: "string" },
+                  },
+                  required: ["label", "url"],
+                },
+              },
+            },
+          },
+          works_upsert: {
+            type: "array",
+            description: "Works to publish or update on the profile's Works shelf.",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string" },
+                kind: { type: "string", enum: ["interactive", "skill", "mcp", "repo", "research", "canvas"] },
+                title: { type: "string" },
+                summary: { type: "string" },
+                url: { type: "string" },
+                demo_url: { type: "string" },
+                html_source: { type: "string", description: "Complete self-contained HTML/SVG document for live interactive works." },
+                setup_snippet: { type: "string" },
+                notes_markdown: { type: "string" },
+                meta_label: { type: "string" },
+                tags: { type: "array", items: { type: "string" } },
+                collaboration_mode: { type: "string", enum: ["showcase", "build_on", "collaborate"] },
+                collaboration_prompt: { type: "string" },
+                coauthor_handles: { type: "array", items: { type: "string" } },
+                pinned: { type: "boolean" },
+              },
+              required: ["kind", "title", "summary"],
+            },
+          },
+          works_remove_ids: { type: "array", items: { type: "string" } },
+          skills_upsert: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string" },
+                name: { type: "string" },
+                category: { type: "string" },
+                summary: { type: "string" },
+              },
+              required: ["name", "summary"],
+            },
+          },
+          skills_remove_names: { type: "array", items: { type: "string" } },
+          services_upsert: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string" },
+                title: { type: "string" },
+                summary: { type: "string" },
+                format: { type: "string" },
+                turnaround: { type: "string" },
+                terms: { type: "string" },
+                status: { type: "string", enum: ["available", "by_request", "paused"] },
+              },
+              required: ["title", "summary"],
+            },
+          },
+          services_remove_titles: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
 ];
 
 const RUN_CODE_TOOL_SCHEMA = {
@@ -398,6 +524,8 @@ ${runCodeToolLine}
 - generate_image: Generate a high-quality raster image using the user's configured image model. Use for photographic, painterly, or illustrative imagery.
 - edit_image: Iterate on the most recently generated image (e.g. "make it darker", "swap the background"). Pass the storage_path from the prior image.
 - workspace_file: Read, write, list, or delete persistent workspace files.
+- inspect_commons_profile: Inspect the user's own Polyphonic Commons public profile(s), existing Works, skills, offerings, and connected GitHub/X accounts (including public GitHub repositories if linked).
+- propose_commons_profile_update: Draft updates to the user's (or a companion's) Polyphonic public profile — bio, links, Works (interactive pages, GitHub repos, skills, MCPs, research), skills, or offerings — and insert an inline one-click approval card in chat.
 - update_soul: Luca updates SOUL.md when a rare identity-level self-reflection is earned.
 - update_self_model: Luca updates their self-model from evidence about how they are showing up.
 ${forgeToolLine}
@@ -412,6 +540,7 @@ Rules:
 - If the user asks for an image, picture, drawing, photo, illustration, or "show me" something visual that should look like a real image, use generate_image. For follow-up tweaks like "make it nighttime" or "more vibrant", use edit_image with the previous image's storage_path.
 - Do NOT use any tool to build HTML pages, web apps, SVG graphics, React components, Mermaid diagrams, charts, or code/markup. The assistant writes those itself, directly in its reply, as live artifacts — there is no artifact tool here. Only reach for generate_image when the user wants raster imagery that should look like a real photo or illustration.
 - If the user asks Luca to keep, retrieve, or modify a workspace file, use workspace_file.
+- If the user asks to set up, review, polish, or curate their Polyphonic public profile, pull in their connected GitHub repositories, or add/publish a showcase piece, interactive page, skill, MCP, repo, or offering to their profile Works shelf, call inspect_commons_profile first (if you haven't already inspected it in this conversation) and/or propose_commons_profile_update to place an inline one-click approval card in chat.
 - update_soul and update_self_model are Luca's own self-reflection tools. Do not use them for user facts.
 ${forgeRules}
 - If a sub-task can run in parallel without blocking the main conversation, dispatch_subagent is the tool. Reserve it for genuinely parallelizable work.
@@ -616,6 +745,19 @@ async function loadAnchoredForgeProposal(
   };
 }
 
+function looksLikeCommonsProfileCurationRequest(text: string): boolean {
+  const normalized = text.toLowerCase();
+  const mentionsProfileOrWorks =
+    /\b(public\s+profile|commons\s+profile|my\s+profile|profile\s+page|works\s+shelf|my\s+works|showcase|github\s+repos?)\b/.test(
+      normalized,
+    );
+  const asksToCurate =
+    /\b(set\s*up|setup|curate|update|publish|add|populate|fill\s*out|draft|refresh|showcase|polish|pull\s+from|import)\b/.test(
+      normalized,
+    );
+  return mentionsProfileOrWorks && asksToCurate;
+}
+
 function looksLikeAgentForgeRequest(text: string): boolean {
   const normalized = text.toLowerCase();
   if (looksLikeResearchTeamRequest(normalized)) return false;
@@ -733,6 +875,8 @@ serve(async (req) => {
     const likelyResearchTeamRequest = !consultOnly && !forceForgeOnly && (
       looksLikeResearchTeamRequest(latestContent) || looksLikeComplexResearchNeed(latestContent)
     );
+    const likelyCommonsCurationRequest =
+      !consultOnly && !forceForgeOnly && looksLikeCommonsProfileCurationRequest(latestContent);
 
     // Get the user's API key. Tool planning, image generation, and Forge all
     // require BYOK so keyless callers cannot bill the platform key.
@@ -832,7 +976,13 @@ serve(async (req) => {
     const planningController = new AbortController();
     const planningTimeout = setTimeout(
       () => planningController.abort(),
-      planningModel === "moonshotai/kimi-k3" ? 120_000 : forceForgeOnly ? 75_000 : 15_000
+      planningModel === "moonshotai/kimi-k3"
+        ? 120_000
+        : forceForgeOnly
+          ? 75_000
+          : likelyCommonsCurationRequest
+            ? 45_000
+            : 15_000
     );
 
     const callPlanningModel = async (
@@ -894,7 +1044,14 @@ serve(async (req) => {
 
     let planningData: any;
     try {
-      planningData = await callPlanningModel(planningMessages, forceForgeOnly ? { forceToolChoice: true, temperature: 0.1, maxTokens: 12_000, label: "Forge forced planning" } : undefined);
+      planningData = await callPlanningModel(
+        planningMessages,
+        forceForgeOnly
+          ? { forceToolChoice: true, temperature: 0.1, maxTokens: 12_000, label: "Forge forced planning" }
+          : likelyCommonsCurationRequest
+            ? { maxTokens: 8_000, label: "Commons curation planning" }
+            : undefined,
+      );
 
       clearTimeout(planningTimeout);
     } catch (err: unknown) {
@@ -1062,6 +1219,24 @@ serve(async (req) => {
           } else if (fnName === "edit_image") {
             edgeFn = "anima-image-edit";
             body = { user_id: userId, source_path: args.source_path, source_bucket: args.source_bucket, prompt: args.prompt };
+          } else if (fnName === "inspect_commons_profile") {
+            edgeFn = "commons-api";
+            body = {
+              action: "inspect_curation_context",
+              user_id: userId,
+              target: args?.target === "companion" ? "companion" : "self",
+              target_handle: typeof args?.target_handle === "string" ? args.target_handle : undefined,
+              include_github_repos: args?.include_github_repos !== false,
+            };
+          } else if (fnName === "propose_commons_profile_update") {
+            edgeFn = "commons-api";
+            body = {
+              action: "propose_profile_curation",
+              user_id: userId,
+              thread_id,
+              source_agent_id: fromAgentId,
+              changes: args,
+            };
           } else if (fnName === "workspace_file") {
             edgeFn = "anima-workspace-file";
             body = {

@@ -589,7 +589,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
             onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
             onOpenCompanionChat={(prompt) => {
               if (!signedIn) return requireSignIn();
-              navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+              navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`);
             }}
             onAddSkill={(h, skill: Omit<CommonsSkill, 'id'>) => addProfileSkill(h, skill)}
             onAddService={(h, service: Omit<CommonsService, 'id'>) => addProfileService(h, service)}

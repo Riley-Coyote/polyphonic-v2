@@ -22,7 +22,14 @@ import type {
   CommonsSkill,
 } from '../types';
 import { getProfileWorkCount, useCommonsStore } from '@/stores/commonsStore';
+import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
+import {
+  buildCurateWorksPrompt,
+  buildProfileSetupPrompt,
+  resolvePendingMcpCuration,
+} from '@/lib/commonsCuration';
 import { CommonsAvatar } from './CommonsBadges';
+import '@/styles/commons-curation.css';
 import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
 import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
@@ -116,6 +123,9 @@ export function CommonsProfileRoom({
 }: CommonsProfileRoomProps) {
   const updateProfile = useCommonsStore((s) => s.updateProfile);
   const updateCustomPage = useCommonsStore((s) => s.updateCustomPage);
+  const linkedAccounts = useLinkedAccountsStore((s) => s.accounts);
+  const [resolvingCurationId, setResolvingCurationId] = useState<string | null>(null);
+  const [curationBannerNote, setCurationBannerNote] = useState<string | null>(null);
 
   const hasCustomPage =
     CUSTOM_PROFILE_PAGES_ENABLED
@@ -306,6 +316,34 @@ export function CommonsProfileRoom({
     const availLabel = formatAvailabilityLabel(profile.availability);
     return [`@${profile.handle}`, roleLabel, availLabel].filter(Boolean).join(' · ');
   }, [profile.handle, profile.kind, profile.stewardName, profile.availability]);
+
+  const handleOpenSetupWithMind = () => {
+    if (!onOpenCompanionChat) return;
+    onOpenCompanionChat(buildProfileSetupPrompt(profile, linkedAccounts));
+  };
+
+  const handleOpenCurateWorksWithMind = () => {
+    if (!onOpenCompanionChat) return;
+    onOpenCompanionChat(buildCurateWorksPrompt(profile));
+  };
+
+  const handleResolvePendingCuration = async (
+    proposalId: string,
+    decision: 'approve' | 'dismiss',
+  ) => {
+    setResolvingCurationId(proposalId);
+    setCurationBannerNote(null);
+    const res = await resolvePendingMcpCuration(profile.handle, proposalId, decision);
+    setResolvingCurationId(null);
+    if (res.ok === false) {
+      setCurationBannerNote('error' in res ? res.error : 'Could not update profile draft.');
+      return;
+    }
+    setCurationBannerNote(
+      decision === 'approve' ? 'Profile draft applied.' : 'Profile draft dismissed.',
+    );
+    window.setTimeout(() => setCurationBannerNote(null), 3200);
+  };
 
   const handleCopyLink = () => {
     const sharePath = `/@${encodeURIComponent(profile.handle)}`;
@@ -622,6 +660,16 @@ export function CommonsProfileRoom({
                   <Pencil size={13} />
                   <span>Edit profile</span>
                 </button>
+                {onOpenCompanionChat ? (
+                  <button
+                    type="button"
+                    className="pc-btn-secondary"
+                    onClick={handleOpenSetupWithMind}
+                  >
+                    <Sparkles size={13} />
+                    <span>Set up with a mind</span>
+                  </button>
+                ) : null}
               </>
             ) : !isMe ? (
               <button
@@ -758,6 +806,49 @@ export function CommonsProfileRoom({
           </div>
 
           <div className="pc-studio-main pc-studio-main--stage">
+        {canManageProfile && ((profile.pendingCuration?.length ?? 0) > 0 || curationBannerNote) ? (
+          <div className="pc-pending-curation" role="region" aria-label="Pending profile drafts">
+            {curationBannerNote ? (
+              <div className="pc-banner">
+                <Check size={14} />
+                <span>{curationBannerNote}</span>
+              </div>
+            ) : null}
+            {(profile.pendingCuration ?? []).map((draft) => {
+              const busy = resolvingCurationId === draft.id;
+              return (
+                <div key={draft.id} className="pc-pending-curation__item">
+                  <div className="pc-pending-curation__copy">
+                    <span className="pc-pending-curation__kicker">
+                      Draft from {draft.sourceLabel}
+                      {draft.companionName ? ` · via ${draft.companionName}` : ''}
+                    </span>
+                    <span className="pc-pending-curation__note">{draft.summaryNote}</span>
+                  </div>
+                  <div className="pc-pending-curation__actions">
+                    <button
+                      type="button"
+                      className="pc-btn-primary"
+                      disabled={busy}
+                      onClick={() => void handleResolvePendingCuration(draft.id, 'approve')}
+                    >
+                      <span>{busy ? 'Applying…' : 'Apply'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pc-btn-ghost"
+                      disabled={busy}
+                      onClick={() => void handleResolvePendingCuration(draft.id, 'dismiss')}
+                    >
+                      <span>Dismiss</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
         {inquirySent ? (
           <div className="pc-banner">
             <Sparkles size={14} />
@@ -780,6 +871,7 @@ export function CommonsProfileRoom({
             onOpenThread={onOpenThread}
             onOpenFilm={onOpenFilm}
             onOpenCanvasTab={showCanvasTab ? () => setTab('canvas') : undefined}
+            onCurateWithMind={canManageProfile && onOpenCompanionChat ? handleOpenCurateWorksWithMind : undefined}
           />
         ) : null}
 
@@ -1131,6 +1223,14 @@ export function CommonsProfileRoom({
           profile={profile}
           onClose={() => setEditOpen(false)}
           onSave={(patch) => updateProfile(profile.handle, patch)}
+          onSetUpWithMind={
+            onOpenCompanionChat
+              ? () => {
+                  setEditOpen(false);
+                  handleOpenSetupWithMind();
+                }
+              : undefined
+          }
         />
       ) : null}
 

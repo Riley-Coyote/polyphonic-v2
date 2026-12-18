@@ -31,6 +31,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { CommonsPageStudio } from '@/features/commons/components/CommonsPageStudio';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '@/features/commons/profilePageTemplates';
+import { buildProfileSetupPrompt } from '@/lib/commonsCuration';
+import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 import '@/styles/shell-secondary.css';
 import '@/styles/commons.css';
 
@@ -86,6 +88,7 @@ export default function PublicProfileSettings() {
   const commonsProfiles = useCommonsStore((s) => s.profiles);
   const commonsPosts = useCommonsStore((s) => s.posts);
   const updateCustomPage = useCommonsStore((s) => s.updateCustomPage);
+  const linkedAccounts = useLinkedAccountsStore((s) => s.accounts);
   const navigate = useNavigate();
   const { toast } = useToast();
   const time = useClock();
@@ -524,6 +527,20 @@ export default function PublicProfileSettings() {
                         <span>{copiedUrl ? 'Copied' : 'Copy link'}</span>
                       </button>
                       <GhostButton label="Open profile" onClick={() => navigate(publicPath)} />
+                      <GhostButton
+                        label="Set up with a mind"
+                        onClick={() => {
+                          const prompt = buildProfileSetupPrompt(
+                            {
+                              handle: activeHandleRecord.handle,
+                              displayName: form.display_name || activeHandleRecord.handle,
+                              kind: selectedTarget === 'self' ? 'human' : 'polyphonic_mind',
+                            },
+                            linkedAccounts,
+                          );
+                          navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`);
+                        }}
+                      />
                       {CUSTOM_PROFILE_PAGES_ENABLED ? (
                         <GhostButton label="Customize page" onClick={() => setPageStudioOpen(true)} />
                       ) : null}
@@ -928,7 +945,9 @@ export default function PublicProfileSettings() {
                 : `@${activeHandleRecord.handle} returned to the default layout (draft kept).`,
             });
           }}
-          onOpenCompanionChat={(prompt) => navigate(`/chat?prompt=${encodeURIComponent(prompt)}`)}
+          onOpenCompanionChat={(prompt) =>
+            navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`)
+          }
         />
       ) : null}
     </SettingsPage>

@@ -31,6 +31,8 @@ const KNOWN_TOOLS = [
   "create_artifact",
   "dispatch_subagent",
   "forge_agent",
+  "inspect_commons_profile",
+  "propose_commons_profile_update",
   "update_soul",
   "update_self_model",
 ];

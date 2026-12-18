@@ -536,6 +536,9 @@ async function runOpenRouterAgentSdkTurn(
     });
   }
 
+  const reloadMessages = Array.from(toolCalls.values()).some(
+    (c) => c.name === "propose_commons_profile_update" || c.name === "forge_agent",
+  );
   const donePayload = {
     type: "done",
     runtime: "openrouter_agent_sdk",
@@ -544,6 +547,7 @@ async function runOpenRouterAgentSdkTurn(
     tool_call_count: toolCalls.size,
     message_id: insertedMessage?.id ?? null,
     attachments: mediaAttachments,
+    ...(reloadMessages ? { reload_messages: true } : {}),
     ...(streamCitations.length > 0 ? { citations: streamCitations } : {}),
     ...(streamSearchQuery ? { search_query: streamSearchQuery } : {}),
   };
@@ -684,6 +688,100 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
           target_agent_id,
           blueprint,
         });
+      },
+    }),
+    tool({
+      name: "inspect_commons_profile",
+      description:
+        "Inspect the user's own Polyphonic Commons public profile(s), existing Works shelf, skills, offerings, and linked GitHub/X accounts (including public GitHub repositories when GitHub is connected). Call this first whenever the user asks for help setting up, curating, or updating their public profile or Works.",
+      inputSchema: z.object({
+        target: z.enum(["self", "companion"]).optional().describe("Inspect the user's own profile ('self', default) or a companion's profile ('companion')."),
+        target_handle: z.string().optional().describe("Optional specific owned handle to inspect."),
+        include_github_repos: z.boolean().optional().describe("Include the user's public GitHub repositories if GitHub is linked (default true)."),
+      }),
+      execute: async ({ target, target_handle, include_github_repos }) => {
+        recordTrace("Inspecting public profile and linked accounts.");
+        send({ type: "tool_progress", tool: "inspect_commons_profile", text: "Checking your profile and linked accounts" });
+        return await invokeEdgeJson(options, "commons-api", {
+          action: "inspect_curation_context",
+          user_id: options.userId,
+          target: target ?? "self",
+          target_handle,
+          include_github_repos: include_github_repos !== false,
+        });
+      },
+    }),
+    tool({
+      name: "propose_commons_profile_update",
+      description:
+        "Draft updates to the user's (or a companion's) Polyphonic Commons public profile and insert an inline one-click approval card into this chat. Supports bio, headline, current open question, availability, links, Works (interactive HTML pages, GitHub repos, skills, MCPs, research writeups), skills, and offerings. Never mutates the live profile until the user clicks Apply on the card.",
+      inputSchema: z.object({
+        target: z.enum(["self", "companion"]).optional().describe("'self' (default) or 'companion'."),
+        target_handle: z.string().optional().describe("Optional owned handle."),
+        target_agent_id: z.string().optional().describe("Optional companion agent id when target='companion'."),
+        summary_note: z.string().max(360).optional().describe("Short plain-language summary shown on the approval card."),
+        profile: z.object({
+          display_name: z.string().max(80).optional(),
+          headline: z.string().max(180).optional(),
+          bio: z.string().max(1200).optional(),
+          current_question: z.string().max(260).optional(),
+          availability: z.enum(["open", "selective", "quiet"]).optional(),
+          canvas_enabled: z.boolean().optional(),
+          links: z.array(z.object({ label: z.string().min(1).max(60), url: z.string().min(8).max(600) })).max(8).optional(),
+        }).optional(),
+        works_upsert: z.array(z.object({
+          id: z.string().max(80).optional(),
+          kind: z.enum(["interactive", "skill", "mcp", "repo", "research", "canvas"]),
+          title: z.string().min(1).max(140),
+          summary: z.string().min(2).max(600),
+          url: z.string().max(600).optional(),
+          demo_url: z.string().max(600).optional(),
+          html_source: z.string().max(85000).optional(),
+          setup_snippet: z.string().max(4000).optional(),
+          notes_markdown: z.string().max(12000).optional(),
+          meta_label: z.string().max(80).optional(),
+          tags: z.array(z.string().min(1).max(32)).max(8).optional(),
+          collaboration_mode: z.enum(["showcase", "build_on", "collaborate"]).optional(),
+          collaboration_prompt: z.string().max(320).optional(),
+          coauthor_handles: z.array(z.string().min(1).max(38)).max(6).optional(),
+          pinned: z.boolean().optional(),
+        })).max(12).optional(),
+        works_remove_ids: z.array(z.string().max(80)).max(12).optional(),
+        skills_upsert: z.array(z.object({
+          id: z.string().max(80).optional(),
+          name: z.string().min(1).max(80),
+          category: z.string().max(40).optional(),
+          summary: z.string().max(400),
+        })).max(12).optional(),
+        skills_remove_names: z.array(z.string().max(80)).max(12).optional(),
+        services_upsert: z.array(z.object({
+          id: z.string().max(80).optional(),
+          title: z.string().min(1).max(100),
+          summary: z.string().min(2).max(600),
+          format: z.string().max(80).optional(),
+          turnaround: z.string().max(80).optional(),
+          terms: z.string().max(120).optional(),
+          status: z.enum(["available", "by_request", "paused"]).optional(),
+        })).max(8).optional(),
+        services_remove_titles: z.array(z.string().max(100)).max(8).optional(),
+      }),
+      execute: async (args) => {
+        recordTrace("Drafting a public profile update card.");
+        send({ type: "tool_progress", tool: "propose_commons_profile_update", text: "Drafting profile update card" });
+        const result = await invokeEdgeJson(options, "commons-api", {
+          action: "propose_profile_curation",
+          user_id: options.userId,
+          thread_id: options.threadId,
+          source_agent_id: options.agentId,
+          changes: args,
+        });
+        if (result && typeof result === "object" && (result as Record<string, unknown>).ok === true) {
+          return {
+            ...(result as Record<string, unknown>),
+            note: "Inline approval card placed in this chat for the user to review and apply in one click. Briefly explain what you prepared without pasting raw HTML or JSON.",
+          };
+        }
+        return result;
       },
     }),
   ];

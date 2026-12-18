@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Code2, Eye, RefreshCw, Copy, Check, Download, ExternalLink, X, Maximize2, Minimize2 } from 'lucide-react';
+import { Code2, Eye, RefreshCw, Copy, Check, Download, ExternalLink, X, Maximize2, Minimize2, ArrowUpRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import RichBody from '@/components/rich/RichBody';
 import CodeBlock from '@/components/rich/CodeBlock';
 import type { Artifact } from '@/stores/artifactStore';
+import { useAuthStore } from '@/stores/authStore';
 import { buildHtmlDoc, buildReactRuntimeDoc } from './artifactRuntime';
 import SimulationCard from '@/components/simulations/SimulationCard';
+import PublishArtifactToWorksModal from '@/components/commons/PublishArtifactToWorksModal';
 
 const EXT_FOR_KIND: Record<string, string> = {
   html: 'html', svg: 'svg', mermaid: 'mmd', markdown: 'md', react: 'tsx', simulation: 'json',
@@ -94,6 +96,7 @@ export default function ArtifactRenderer({
   onRuntimeMessage,
 }: ArtifactRendererProps) {
   const navigate = useNavigate();
+  const signedIn = useAuthStore((s) => Boolean(s.user));
   const [internalView, setInternalView] = useState<'preview' | 'code'>('preview');
   const view = viewProp ?? internalView;
   const setView = (v: 'preview' | 'code') => {
@@ -102,11 +105,16 @@ export default function ArtifactRenderer({
   };
   const [iframeKey, setIframeKey] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const ext = EXT_FOR_KIND[artifact.kind] || 'txt';
   const lang = LANG_FOR_KIND[artifact.kind] || 'text';
   const isFrameKind = artifact.kind === 'html' || artifact.kind === 'svg' || artifact.kind === 'react';
+  const canPublishToWorks =
+    signedIn &&
+    !compact &&
+    (artifact.kind === 'html' || artifact.kind === 'svg' || artifact.kind === 'react' || artifact.kind === 'markdown');
 
   // Forward iframe runtime diagnostics (only from THIS artifact's frame).
   useEffect(() => {
@@ -284,6 +292,19 @@ export default function ArtifactRenderer({
               <Code2 size={11} /><span className="code-copy-label">code</span>
             </button>
           </div>
+          {canPublishToWorks && (
+            <button
+              type="button"
+              className="code-icon-btn"
+              onClick={() => setPublishOpen(true)}
+              title="Publish to profile Works"
+              aria-label="Publish to profile Works"
+              style={{ padding: '0 8px', gap: 4, width: 'auto' }}
+            >
+              <ArrowUpRight size={11} />
+              <span className="code-copy-label">Publish to Works</span>
+            </button>
+          )}
           {canRefresh && (
             <button type="button" className="code-icon-btn" onClick={() => setIframeKey((n) => n + 1)} title="Refresh preview" aria-label="Refresh preview">
               <RefreshCw size={12} />
@@ -317,6 +338,9 @@ export default function ArtifactRenderer({
         </div>
       </div>
       {fill ? <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>{previewBody}</div> : previewBody}
+      {publishOpen ? (
+        <PublishArtifactToWorksModal artifact={artifact} onClose={() => setPublishOpen(false)} />
+      ) : null}
     </div>
   );
 }

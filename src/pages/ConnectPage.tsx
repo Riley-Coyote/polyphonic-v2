@@ -119,6 +119,11 @@ export default function ConnectPage() {
               from. Visits show up in your activity on Polyphonic.
             </li>
             <li>
+              They can also inspect your public profile and linked repositories, draft updates, and
+              publish interactive pages, skills, or projects to your Works shelf — honoring each
+              companion’s Commons privacy dial.
+            </li>
+            <li>
               Who your companions are only changes at home, by them. An app can tell them what happened;
               they decide what it means.
             </li>

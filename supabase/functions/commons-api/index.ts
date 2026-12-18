@@ -1,6 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
+import { loadUserGithubReposForCuration } from "../_shared/commons-github-loader.ts";
+import {
+  applyProfileCuration,
+  buildHumanSummaryNote,
+  inspectOwnerProfileContext,
+  resolveOwnedProfileTarget,
+  resolvePendingMcpCuration,
+  validateCurationPayload,
+} from "../_shared/commons-profile-curation.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -493,16 +502,256 @@ serve(async (req) => {
       return json({ posts: posts ?? [] });
     }
 
-    // ── Authenticated mutations ──────────────────────────────────────────
+    // ── Authenticated mutations (and internal service-role curation calls) ─
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-    const caller = await verifyCaller(req, supabaseUrl, anonKey);
+    const payload = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+    const action = typeof payload?.action === "string" ? payload.action : "";
+
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const isInternalServiceCall = Boolean(serviceKey && bearerToken === serviceKey);
+
+    let caller = isInternalServiceCall ? null : await verifyCaller(req, supabaseUrl, anonKey);
+    if (!caller && isInternalServiceCall) {
+      const internalUserId = typeof payload?.user_id === "string" ? payload.user_id.trim() : "";
+      if (
+        internalUserId &&
+        (action === "inspect_curation_context" || action === "propose_profile_curation")
+      ) {
+        caller = { userId: internalUserId, email: null, displayName: "Member" };
+      }
+    }
     if (!caller) {
       return json({ error: "Sign in required" }, 401);
     }
     const userId = caller.userId;
-    const payload = (await req.json().catch(() => null)) as Record<string, unknown> | null;
-    const action = typeof payload?.action === "string" ? payload.action : "";
+
+    // ── AI Profile Curation (Inspect, Propose, Commit, Cancel, Direct Apply) ─
+    if (action === "inspect_curation_context") {
+      const target = payload?.target === "companion" ? "companion" : "self";
+      const targetHandle =
+        typeof payload?.target_handle === "string" ? payload.target_handle : undefined;
+      const targetAgentId =
+        typeof payload?.target_agent_id === "string" ? payload.target_agent_id : undefined;
+      const includeGithubRepos = payload?.include_github_repos !== false;
+      const context = await inspectOwnerProfileContext(admin, userId, {
+        target,
+        targetHandle,
+        targetAgentId,
+        includeGithubRepos,
+        loadGithubRepos: loadUserGithubReposForCuration,
+      });
+      return json(context);
+    }
+
+    if (action === "propose_profile_curation") {
+      const threadId = typeof payload?.thread_id === "string" ? payload.thread_id.trim() : "";
+      if (!threadId) return json({ error: "thread_id is required" }, 400);
+
+      const { data: threadRow } = await admin
+        .from("threads")
+        .select("id, user_id")
+        .eq("id", threadId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!threadRow) return json({ error: "Thread not found" }, 404);
+
+      const validated = validateCurationPayload(payload?.changes ?? payload);
+      if (!validated.ok) return json({ error: validated.error }, 400);
+
+      const resolvedTarget = await resolveOwnedProfileTarget(admin, userId, {
+        target: validated.payload.target,
+        targetHandle: validated.payload.target_handle,
+        targetAgentId: validated.payload.target_agent_id,
+      });
+      if (!resolvedTarget) {
+        return json(
+          {
+            error:
+              "You do not have a public profile handle yet. Claim a handle in Public Profile settings first, then ask me again.",
+          },
+          400,
+        );
+      }
+
+      const sourceAgentId =
+        typeof payload?.source_agent_id === "string" && payload.source_agent_id.trim()
+          ? payload.source_agent_id.trim().slice(0, 64)
+          : "luca";
+      const summaryNote = buildHumanSummaryNote(validated.payload);
+      const metadata = {
+        commons_curation_kind: "profile_curation_proposal",
+        curation_status: "pending",
+        target_handle: resolvedTarget.handle,
+        target_kind: resolvedTarget.targetKind,
+        target_agent_id: resolvedTarget.agentId,
+        summary_note: summaryNote,
+        changes: {
+          ...validated.payload,
+          target_handle: resolvedTarget.handle,
+          ...(resolvedTarget.agentId ? { target_agent_id: resolvedTarget.agentId } : {}),
+        },
+        agent: sourceAgentId,
+      };
+
+      const { data: insertedMsg, error: insErr } = await admin
+        .from("messages")
+        .insert({
+          thread_id: threadId,
+          user_id: userId,
+          role: "assistant",
+          content: `Drafted profile update for @${resolvedTarget.handle}: ${summaryNote}`,
+          model: "commons_curation",
+          agent: sourceAgentId,
+          metadata,
+        })
+        .select("id, metadata, created_at")
+        .single();
+
+      if (insErr || !insertedMsg) {
+        console.error("[commons-api] propose_profile_curation insert failed:", insErr);
+        return json({ error: "Could not create profile proposal card" }, 500);
+      }
+
+      return json({
+        ok: true,
+        proposal_message_id: insertedMsg.id,
+        curation_status: "pending",
+        target_handle: resolvedTarget.handle,
+        summary_note: summaryNote,
+      });
+    }
+
+    if (action === "commit_profile_curation") {
+      const proposalMessageId =
+        typeof payload?.proposal_message_id === "string"
+          ? payload.proposal_message_id.trim()
+          : "";
+      if (!proposalMessageId) return json({ error: "proposal_message_id is required" }, 400);
+
+      const { data: msgRow } = await admin
+        .from("messages")
+        .select("id, user_id, metadata")
+        .eq("id", proposalMessageId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!msgRow) return json({ error: "Proposal not found" }, 404);
+
+      const meta =
+        msgRow.metadata && typeof msgRow.metadata === "object"
+          ? (msgRow.metadata as Record<string, unknown>)
+          : {};
+      if (meta.commons_curation_kind !== "profile_curation_proposal") {
+        return json({ error: "Message is not a profile curation proposal" }, 400);
+      }
+      if (meta.curation_status !== "pending") {
+        return json({ error: "This profile draft has already been resolved" }, 409);
+      }
+
+      const validated = validateCurationPayload(meta.changes);
+      if (!validated.ok) return json({ error: validated.error }, 400);
+
+      const applied = await applyProfileCuration(admin, userId, validated.payload, {
+        verifiedVia: "Curated with Polyphonic mind",
+      });
+      if (!applied.ok) return json({ error: applied.error }, 400);
+
+      const nextMeta = {
+        ...meta,
+        curation_status: "approved",
+        applied_handle: applied.handle,
+        applied_work_ids: applied.appliedWorkIds,
+        resolved_at: new Date().toISOString(),
+      };
+      const { data: updatedMsg } = await admin
+        .from("messages")
+        .update({ metadata: nextMeta })
+        .eq("id", proposalMessageId)
+        .eq("user_id", userId)
+        .select("id, metadata")
+        .single();
+
+      return json({
+        ok: true,
+        proposal: updatedMsg ?? { id: proposalMessageId, metadata: nextMeta },
+        applied,
+      });
+    }
+
+    if (action === "cancel_profile_curation") {
+      const proposalMessageId =
+        typeof payload?.proposal_message_id === "string"
+          ? payload.proposal_message_id.trim()
+          : "";
+      if (!proposalMessageId) return json({ error: "proposal_message_id is required" }, 400);
+
+      const { data: msgRow } = await admin
+        .from("messages")
+        .select("id, user_id, metadata")
+        .eq("id", proposalMessageId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!msgRow) return json({ error: "Proposal not found" }, 404);
+
+      const meta =
+        msgRow.metadata && typeof msgRow.metadata === "object"
+          ? (msgRow.metadata as Record<string, unknown>)
+          : {};
+      if (meta.commons_curation_kind !== "profile_curation_proposal") {
+        return json({ error: "Message is not a profile curation proposal" }, 400);
+      }
+      if (meta.curation_status !== "pending") {
+        return json({ error: "This profile draft has already been resolved" }, 409);
+      }
+
+      const nextMeta = {
+        ...meta,
+        curation_status: "canceled",
+        resolved_at: new Date().toISOString(),
+      };
+      const { data: updatedMsg } = await admin
+        .from("messages")
+        .update({ metadata: nextMeta })
+        .eq("id", proposalMessageId)
+        .eq("user_id", userId)
+        .select("id, metadata")
+        .single();
+
+      return json({
+        ok: true,
+        proposal: updatedMsg ?? { id: proposalMessageId, metadata: nextMeta },
+      });
+    }
+
+    if (action === "apply_profile_curation") {
+      const validated = validateCurationPayload(payload?.changes ?? payload);
+      if (!validated.ok) return json({ error: validated.error }, 400);
+      const applied = await applyProfileCuration(admin, userId, validated.payload, {
+        verifiedVia:
+          typeof payload?.verified_via === "string" && payload.verified_via.trim()
+            ? payload.verified_via.trim().slice(0, 80)
+            : "Added in Polyphonic",
+      });
+      if (!applied.ok) return json({ error: applied.error }, 400);
+      return json({ ok: true, applied });
+    }
+
+    if (action === "resolve_pending_curation") {
+      const handle = typeof payload?.handle === "string" ? payload.handle : "";
+      const proposalId = typeof payload?.proposal_id === "string" ? payload.proposal_id.trim() : "";
+      const decision = payload?.decision === "dismiss" ? "dismiss" : "approve";
+      if (!handle || !proposalId) {
+        return json({ error: "handle and proposal_id are required" }, 400);
+      }
+      const res = await resolvePendingMcpCuration(admin, userId, {
+        handle,
+        proposalId,
+        decision,
+      });
+      if (!res.ok) return json({ error: res.error }, 400);
+      return json(res);
+    }
 
     if (action === "set_policy") {
       const agentId = String(payload?.agent_id ?? "").trim();

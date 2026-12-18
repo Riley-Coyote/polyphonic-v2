@@ -121,6 +121,12 @@ import {
   readLandingPrompt,
 } from '@/lib/guestChat';
 import { getForgeProposalMetadata } from '@/lib/agentForge';
+import {
+  cancelCommonsProfileCuration,
+  commitCommonsProfileCuration,
+  getCommonsCurationProposalMetadata,
+} from '@/lib/commonsCuration';
+import CommonsProfileProposalCard from '@/components/commons/CommonsProfileProposalCard';
 import { resolveAccessTier, type ModelKeyStatus } from '@/lib/accessTier';
 import { appendStreamingDelta } from '@/lib/streamingText';
 import { extractStreamingArtifacts } from '@/lib/streamingArtifacts';
@@ -743,8 +749,10 @@ export default function ChatView() {
     void setLastChatTarget(target);
   }, [setLastChatTarget]);
 
-  // Honor `/chat?agent=<id>` and `/chat?project=<id>` draft deep links from
-  // the sidebar without eagerly creating empty "New conversation" DB rows.
+  const pendingPromptAutosendRef = useRef<string | null>(null);
+
+  // Honor `/chat?agent=<id>`, `/chat?project=<id>`, and `/chat?prompt=<text>`
+  // draft deep links without eagerly creating empty "New conversation" DB rows.
   useEffect(() => {
     if (threadId) {
       setPendingProjectId(null);
@@ -752,9 +760,11 @@ export default function ChatView() {
     }
     const requestedAgent = searchParams.get('agent')?.trim() || '';
     const requestedProject = resolvePendingProjectId(searchParams, false);
+    const requestedPrompt = searchParams.get('prompt')?.trim() || '';
+    const wantsAutosend = searchParams.get('autosend') === '1';
     // An agent-only or plain chat draft explicitly leaves any prior project.
     setPendingProjectId(requestedProject);
-    if (!requestedAgent && !requestedProject) return;
+    if (!requestedAgent && !requestedProject && !requestedPrompt) return;
 
     if (requestedAgent) {
       const matchedConfig = agents.find((a) => a.id === requestedAgent);
@@ -777,8 +787,17 @@ export default function ChatView() {
       setEnsembleLocked(false);
     }
 
+    if (requestedPrompt) {
+      setInput(requestedPrompt);
+      if (wantsAutosend) {
+        pendingPromptAutosendRef.current = requestedPrompt;
+      }
+    }
+
     const next = new URLSearchParams(searchParams);
     next.delete('agent');
+    next.delete('prompt');
+    next.delete('autosend');
     // Keep project ownership in the draft URL until the first message creates
     // its thread, so a later agent-only or plain draft can explicitly clear it.
     setSearchParams(next, { replace: true });
@@ -800,6 +819,8 @@ export default function ChatView() {
   const draftKeyRef = useRef(activeDraftKey);
   const [forgeBusyById, setForgeBusyById] = useState<Record<string, boolean>>({});
   const [forgeErrorById, setForgeErrorById] = useState<Record<string, string | null>>({});
+  const [curationBusyById, setCurationBusyById] = useState<Record<string, boolean>>({});
+  const [curationErrorById, setCurationErrorById] = useState<Record<string, string | null>>({});
   const [landingAutosend] = useState(() => consumeLandingAutosendFlag());
   const [focused, setFocused] = useState(false);
   const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
@@ -2203,6 +2224,77 @@ export default function ChatView() {
     );
   }, []);
 
+  const commitProfileCuration = useCallback(async (msg: Message) => {
+    if (!user) return;
+    const proposal = getCommonsCurationProposalMetadata(msg);
+    if (!proposal || proposal.curation_status !== 'pending') return;
+
+    setCurationBusyById((state) => ({ ...state, [msg.id]: true }));
+    setCurationErrorById((state) => ({ ...state, [msg.id]: null }));
+    patchMessage(msg.id, {
+      metadata: {
+        ...((msg.metadata as Record<string, unknown> | null) || {}),
+        curation_status: 'committing',
+      },
+    });
+
+    const result = await commitCommonsProfileCuration(msg.id);
+    setCurationBusyById((state) => ({ ...state, [msg.id]: false }));
+
+    if (result.ok === false) {
+      const errMsg = 'error' in result ? result.error : 'Could not apply profile draft.';
+      setCurationErrorById((state) => ({ ...state, [msg.id]: errMsg }));
+      patchMessage(msg.id, {
+        metadata: {
+          ...((msg.metadata as Record<string, unknown> | null) || {}),
+          curation_status: 'pending',
+          error: errMsg,
+        },
+      });
+      return;
+    }
+
+    const nextMetadata = result.proposal?.metadata || {
+      ...((msg.metadata as Record<string, unknown> | null) || {}),
+      curation_status: 'approved',
+      applied_handle: result.applied.handle,
+      applied_work_ids: result.applied.appliedWorkIds,
+    };
+    patchMessage(msg.id, { metadata: nextMetadata });
+  }, [patchMessage, user]);
+
+  const cancelProfileCuration = useCallback(async (msg: Message) => {
+    if (!user) return;
+    const proposal = getCommonsCurationProposalMetadata(msg);
+    if (!proposal || proposal.curation_status !== 'pending') return;
+
+    setCurationBusyById((state) => ({ ...state, [msg.id]: true }));
+    setCurationErrorById((state) => ({ ...state, [msg.id]: null }));
+
+    const result = await cancelCommonsProfileCuration(msg.id);
+    setCurationBusyById((state) => ({ ...state, [msg.id]: false }));
+
+    if (result.ok === false) {
+      const errMsg = 'error' in result ? result.error : 'Could not dismiss profile draft.';
+      setCurationErrorById((state) => ({ ...state, [msg.id]: errMsg }));
+      return;
+    }
+
+    const nextMetadata = result.proposal?.metadata || {
+      ...((msg.metadata as Record<string, unknown> | null) || {}),
+      curation_status: 'canceled',
+    };
+    patchMessage(msg.id, { metadata: nextMetadata });
+  }, [patchMessage, user]);
+
+  const adjustProfileCuration = useCallback((msg: Message) => {
+    const proposal = getCommonsCurationProposalMetadata(msg);
+    if (!proposal) return;
+    setInput(
+      `Adjust the profile draft for @${proposal.target_handle} ("${proposal.summary_note}"). Keep everything else and change: `,
+    );
+  }, []);
+
 
   const switchToForgedAgent = useCallback((agentId: string) => {
     // Land the new agent on its own fresh empty hero — the blank landing that
@@ -2900,6 +2992,7 @@ export default function ChatView() {
       let collectedCritique: CouncilV2Critique | null = null;
       let collectedRevised: string | null = null;
       let agentTraceStarted = false;
+      let sawInlineProposalTool = false;
 
       const appendAgentTrace = (line: string | null) => {
         if (!line) return;
@@ -2925,6 +3018,9 @@ export default function ChatView() {
             data.type === 'tool_result'
           ) {
             appendAgentTrace(agentTraceLine(data));
+            if (data.tool === 'propose_commons_profile_update') {
+              sawInlineProposalTool = true;
+            }
           }
           if (isImageGenerationTool(data.tool) && tid) {
             const mode: 'create' | 'edit' = isImageEditTool(data.tool) ? 'edit' : 'create';
@@ -3199,7 +3295,12 @@ export default function ChatView() {
                   addLocalArtifacts(tid!, localSimulationArtifacts);
                 }
                 justStreamedRef.current = true;
-                if (tid) loadArtifacts(tid);
+                if (tid) {
+                  loadArtifacts(tid);
+                  if (sawInlineProposalTool || data.reload_messages === true) {
+                    void loadMessages(tid);
+                  }
+                }
               } else if (data.type === 'error') {
                 setStreamingMediaGen(null);
                 void persistChatError(
@@ -3343,6 +3444,18 @@ export default function ChatView() {
       void sendMessageRef.current?.({ text, hiddenHandoff: landingHiddenHandoff });
     }, 80);
   }, [landingAutosend, landingHiddenHandoff, user?.id, isStreaming, firstTurnHandoff, threadId, currentThreadId, input]);
+
+  // Single-fire autosend for explicit deep-link CTAs like "Set up with a mind"
+  // (`/chat?agent=luca&prompt=...&autosend=1`).
+  useEffect(() => {
+    const queuedPrompt = pendingPromptAutosendRef.current;
+    if (!queuedPrompt) return;
+    if (!user || isStreaming || firstTurnHandoff || threadId || modelKeyMissing) return;
+    pendingPromptAutosendRef.current = null;
+    window.setTimeout(() => {
+      void sendMessageRef.current?.({ text: queuedPrompt });
+    }, 80);
+  }, [user?.id, isStreaming, firstTurnHandoff, threadId, modelKeyMissing, input]);
 
   // Auto-disarm one-shot ensemble after a successful send (locked stays on).
   const prevStreamingRef = useRef(isStreaming);
@@ -5066,6 +5179,41 @@ export default function ChatView() {
                   />
                 ) : null}
                 {visibleEntries.map(({ msg, index: i }) => {
+
+            const curationProposal = getCommonsCurationProposalMetadata(msg);
+            if (curationProposal) {
+              return (
+                <div key={msg.id} className="msg-row" ref={arrivalRef(arrivals.get(msg.id))}>
+                  <div className="msg-sidehead">
+                    {showTimestamps && (
+                      <div className="msg-time">
+                        {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
+                      </div>
+                    )}
+                    <div className="msg-author">
+                      {getAgentDisplayName(msg.agent, agentNameById)}
+                    </div>
+                  </div>
+                  <div className="msg-body">
+                    <CommonsProfileProposalCard
+                      proposal={curationProposal}
+                      busy={!!curationBusyById[msg.id]}
+                      error={curationErrorById[msg.id]}
+                      onCommit={() => { void commitProfileCuration(msg); }}
+                      onCancel={() => { void cancelProfileCuration(msg); }}
+                      onAdjust={() => adjustProfileCuration(msg)}
+                      onOpenProfile={(handle, workId) =>
+                        navigate(
+                          workId
+                            ? `/@${encodeURIComponent(handle)}/work/${encodeURIComponent(workId)}`
+                            : `/@${encodeURIComponent(handle)}`,
+                        )
+                      }
+                    />
+                  </div>
+                </div>
+              );
+            }
 
             const forgeProposal = getForgeProposalMetadata(msg);
             if (forgeProposal) {

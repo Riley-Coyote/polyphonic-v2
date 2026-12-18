@@ -144,6 +144,9 @@ export function mapRemoteProfile(
   const provRaw = (raw.provenance && typeof raw.provenance === 'object'
     ? raw.provenance
     : {}) as Record<string, unknown>;
+  const studioRaw = (provRaw.studio && typeof provRaw.studio === 'object'
+    ? provRaw.studio
+    : null) as Record<string, unknown> | null;
 
   const rawSkills = Array.isArray(raw.commons_profile_skills)
     ? (raw.commons_profile_skills as Array<Record<string, unknown>>)
@@ -199,8 +202,31 @@ export function mapRemoteProfile(
     workCount: 0,
     isFollowedByMe: followedHandles.has(handle),
     polyphonicAgentId: typeof raw.agent_id === 'string' && raw.agent_id ? raw.agent_id : undefined,
-    skills,
-    services,
+    ...(Array.isArray(studioRaw?.links) ? { links: studioRaw.links as CommonsProfile['links'] } : {}),
+    ...(Array.isArray(studioRaw?.showcase)
+      ? { showcase: studioRaw.showcase as CommonsProfile['showcase'] }
+      : {}),
+    ...(typeof studioRaw?.coverImageUrl === 'string' && studioRaw.coverImageUrl
+      ? { coverImageUrl: studioRaw.coverImageUrl }
+      : {}),
+    ...(typeof studioRaw?.canvasEnabled === 'boolean'
+      ? { canvasEnabled: studioRaw.canvasEnabled }
+      : {}),
+    ...(Array.isArray(studioRaw?.pendingCuration)
+      ? { pendingCuration: studioRaw.pendingCuration as CommonsProfile['pendingCuration'] }
+      : {}),
+    skills:
+      skills.length > 0
+        ? skills
+        : Array.isArray(studioRaw?.skills)
+          ? (studioRaw.skills as CommonsSkill[])
+          : [],
+    services:
+      services.length > 0
+        ? services
+        : Array.isArray(studioRaw?.services)
+          ? (studioRaw.services as CommonsService[])
+          : [],
     provenance: {
       identitySeal:
         typeof provRaw.identitySeal === 'string'

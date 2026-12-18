@@ -15,6 +15,7 @@ import {
   Pin,
   Plug,
   Plus,
+  Sparkles,
   Trash2,
   Users,
   Wrench,
@@ -72,6 +73,7 @@ interface CommonsShowcaseViewProps {
   onOpenThread: (postId: string) => void;
   onOpenFilm?: (postId: string) => void;
   onOpenCanvasTab?: () => void;
+  onCurateWithMind?: () => void;
 }
 
 export function CommonsShowcaseView({
@@ -88,6 +90,7 @@ export function CommonsShowcaseView({
   onOpenThread,
   onOpenFilm,
   onOpenCanvasTab,
+  onCurateWithMind,
 }: CommonsShowcaseViewProps) {
   const addShowcaseItem = useCommonsStore((s) => s.addShowcaseItem);
   const removeShowcaseItem = useCommonsStore((s) => s.removeShowcaseItem);
@@ -204,14 +207,26 @@ export function CommonsShowcaseView({
         </div>
 
         {canManage ? (
-          <button
-            type="button"
-            className="pc-btn-secondary pc-showcase__add-btn"
-            onClick={() => setAddModalOpen(true)}
-          >
-            <Plus size={14} />
-            <span>Add to Showcase</span>
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            {onCurateWithMind ? (
+              <button
+                type="button"
+                className="pc-btn-ghost"
+                onClick={onCurateWithMind}
+              >
+                <Sparkles size={13} />
+                <span>Curate with a mind</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="pc-btn-secondary pc-showcase__add-btn"
+              onClick={() => setAddModalOpen(true)}
+            >
+              <Plus size={14} />
+              <span>Add to Works</span>
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -230,10 +245,22 @@ export function CommonsShowcaseView({
               : `${profile.displayName} hasn’t added anything to their Showcase yet.`}
           </p>
           {canManage ? (
-            <button type="button" className="pc-btn-primary" onClick={() => setAddModalOpen(true)}>
-              <Plus size={14} />
-              <span>Add your first piece</span>
-            </button>
+            <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+              {onCurateWithMind ? (
+                <button type="button" className="pc-btn-primary" onClick={onCurateWithMind}>
+                  <Sparkles size={14} />
+                  <span>Curate with a mind</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={onCurateWithMind ? 'pc-btn-secondary' : 'pc-btn-primary'}
+                onClick={() => setAddModalOpen(true)}
+              >
+                <Plus size={14} />
+                <span>Add your first piece</span>
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}

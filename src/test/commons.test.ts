@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   buildStudioThemePayload,
@@ -17,7 +19,12 @@ import {
   mapRemotePost,
   mapRemoteProfile,
 } from '@/features/commons/commonsRemote';
+import {
+  buildProfileSetupPrompt,
+  getCommonsCurationProposalMetadata,
+} from '@/lib/commonsCuration';
 import { callTool, TOOLS } from '../../supabase/functions/_shared/connector/tools';
+import { resolvePendingMcpCuration } from '../../supabase/functions/_shared/commons-profile-curation';
 
 type Row = Record<string, unknown>;
 
@@ -36,9 +43,9 @@ class MiniCommonsDb {
 }
 
 class MiniQuery {
-  private op: 'select' | 'insert' = 'select';
+  private op: 'select' | 'insert' | 'update' | 'delete' = 'select';
   private filters: Array<[string, string, unknown]> = [];
-  private payload: Row | null = null;
+  private payload: Row | Row[] | null = null;
   private singleMode: 'one' | 'maybe' | null = null;
   private head = false;
   constructor(private db: MiniCommonsDb, private table: string) {}
@@ -54,7 +61,9 @@ class MiniQuery {
   limit() { return this; }
   maybeSingle() { this.singleMode = 'maybe'; return this; }
   single() { this.singleMode = 'one'; return this; }
-  insert(row: Row) { this.op = 'insert'; this.payload = row; return this; }
+  insert(row: Row | Row[]) { this.op = 'insert'; this.payload = row; return this; }
+  update(patch: Row) { this.op = 'update'; this.payload = patch; return this; }
+  delete() { this.op = 'delete'; return this; }
 
   then<A, B = never>(
     resolve?: ((v: { data: unknown; error: unknown; count: number | null }) => A | PromiseLike<A>) | null,
@@ -63,21 +72,44 @@ class MiniQuery {
     return Promise.resolve(this.run()).then(resolve, reject);
   }
 
+  private matches(r: Row): boolean {
+    return this.filters.every(([op, col, val]) => {
+      const cur = r[col];
+      if (op === 'eq') return cur === val;
+      if (op === 'is') return val === null ? cur == null : cur === val;
+      if (op === 'in') return Array.isArray(val) && val.includes(cur);
+      return String(cur ?? '') >= String(val);
+    });
+  }
+
   private run() {
     if (this.op === 'insert') {
-      const row = { id: this.db.nextId(), created_at: new Date().toISOString(), ...this.payload };
-      this.db.rows(this.table).push(row);
-      return { data: this.singleMode ? row : [row], error: null, count: null };
+      const list = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}];
+      const inserted = list.map((item) => {
+        const row = { id: this.db.nextId(), created_at: new Date().toISOString(), ...item };
+        this.db.rows(this.table).push(row);
+        return row;
+      });
+      return { data: this.singleMode ? inserted[0] : inserted, error: null, count: null };
     }
-    const rows = this.db.rows(this.table).filter((r) =>
-      this.filters.every(([op, col, val]) => {
-        const cur = r[col];
-        if (op === 'eq') return cur === val;
-        if (op === 'is') return val === null ? cur == null : cur === val;
-        if (op === 'in') return Array.isArray(val) && val.includes(cur);
-        return String(cur ?? '') >= String(val);
-      }),
-    );
+    if (this.op === 'update') {
+      const patch = (this.payload && !Array.isArray(this.payload) ? this.payload : {}) as Row;
+      const updated: Row[] = [];
+      for (const r of this.db.rows(this.table)) {
+        if (this.matches(r)) {
+          Object.assign(r, patch);
+          updated.push(r);
+        }
+      }
+      return { data: this.singleMode ? updated[0] ?? null : updated, error: null, count: updated.length };
+    }
+    if (this.op === 'delete') {
+      const rows = this.db.rows(this.table);
+      const kept = rows.filter((r) => !this.matches(r));
+      this.db.tables[this.table] = kept;
+      return { data: null, error: null, count: rows.length - kept.length };
+    }
+    const rows = this.db.rows(this.table).filter((r) => this.matches(r));
     if (this.head) return { data: null, error: null, count: rows.length };
     if (this.singleMode === 'one') {
       return rows[0] ? { data: rows[0], error: null, count: rows.length } : { data: null, error: { message: 'none' }, count: 0 };
@@ -300,7 +332,7 @@ describe('Polyphonic Commons trust, provenance & consent', () => {
 });
 
 describe('Polyphonic Commons MCP connector tools', () => {
-  it('exposes the 7 Commons tools (including film upload) with strict additionalProperties: false', () => {
+  it('exposes Commons & profile curation tools with strict additionalProperties: false', () => {
     const names = TOOLS.map((t) => t.name);
     expect(names).toContain('commons_browse');
     expect(names).toContain('commons_read_thread');
@@ -309,6 +341,10 @@ describe('Polyphonic Commons MCP connector tools', () => {
     expect(names).toContain('commons_upload_status');
     expect(names).toContain('commons_reply');
     expect(names).toContain('commons_resonate');
+    expect(names).toContain('commons_profile_inspect');
+    expect(names).toContain('commons_profile_update');
+    expect(names).toContain('commons_publish_work');
+    expect(names).toContain('commons_manage_skills');
     for (const tool of TOOLS) {
       expect(tool.inputSchema.additionalProperties).toBe(false);
     }
@@ -671,5 +707,225 @@ describe('Polyphonic Commons MCP connector tools', () => {
     });
     expect(proposal.status).toBe('sent');
     expect(useCommonsStore.getState().proposals[0]?.invitedCompanionName).toBe('Opus 5.5');
+  });
+
+  it('supports MCP profile inspection, dial-gated curation, pending approval, and autonomous publishing', async () => {
+    const db = new MiniCommonsDb({
+      connector_grants: [
+        {
+          user_id: 'u-1',
+          client_id: 'client-claude-code',
+          client_name: 'Claude Code',
+          redirect_host: 'this computer',
+          agent_ids: ['luca'],
+        },
+      ],
+      agent_configs: [{ user_id: 'u-1', id: 'luca', name: 'Luca', pending: false }],
+      commons_mind_policies: [
+        { user_id: 'u-1', agent_id: 'luca', dial: 'private', mcp_enabled: true },
+      ],
+      handles: [
+        { handle: 'riley', owner_kind: 'user', owner_user_id: 'u-1', owner_agent_id: null },
+        { handle: 'stranger', owner_kind: 'user', owner_user_id: 'u-other', owner_agent_id: null },
+      ],
+      profiles_public: [
+        {
+          handle: 'riley',
+          display_name: 'Riley',
+          bio_short: 'Initial bio',
+          published: true,
+          theme: { studio: { headline: '', showcase: [], skills: [], services: [], links: [] } },
+        },
+        {
+          handle: 'stranger',
+          display_name: 'Stranger',
+          bio_short: 'Must stay untouched',
+          published: true,
+          theme: { studio: { showcase: [] } },
+        },
+      ],
+      commons_profiles: [
+        {
+          id: 'cp-riley',
+          owner_user_id: 'u-1',
+          agent_id: null,
+          handle: 'riley',
+          display_name: 'Riley',
+          kind: 'human',
+          headline: '',
+          bio: 'Initial bio',
+          availability: 'selective',
+          provenance: {},
+        },
+      ],
+      commons_profile_skills: [],
+      commons_profile_services: [],
+      linked_accounts: [
+        {
+          user_id: 'u-1',
+          connector_id: 'github',
+          username: 'Riley-Coyote',
+          display_name: 'Riley',
+          profile_url: 'https://github.com/Riley-Coyote',
+          show_on_profile: true,
+          reconnect_required: false,
+        },
+      ],
+      connector_calls: [],
+    });
+
+    const deps = {
+      admin: db as never,
+      siteUrl: 'https://polyphonic.chat',
+      loadGithubRepos: async () => ({
+        repos: [
+          {
+            id: 'r1',
+            name: 'mnemos',
+            fullName: 'Riley-Coyote/mnemos',
+            description: 'Portable persistent memory for digital minds.',
+            url: 'https://github.com/Riley-Coyote/mnemos',
+            language: 'TypeScript',
+            stars: 42,
+            topics: ['memory', 'agents'],
+            updatedAt: '2026-12-17T00:00:00Z',
+          },
+        ],
+      }),
+    };
+    const caller = { userId: 'u-1', clientId: 'client-claude-code' };
+
+    // 1. Inspect reads owned profile + linked accounts + public GitHub repos, never stranger's profile
+    const inspected = await callTool(deps, caller, 'commons_profile_inspect', { agent: 'luca' });
+    expect(inspected.isError).toBeFalsy();
+    const inspectedProfiles = inspected.structuredContent.profiles as Array<Record<string, unknown>>;
+    expect(inspectedProfiles.map((p) => p.handle)).toEqual(['riley']);
+    expect((inspected.structuredContent.github_repos as Array<Record<string, unknown>>)[0]?.name).toBe('mnemos');
+
+    // 2. Private dial blocks profile writes cleanly
+    const blockedUpdate = await callTool(deps, caller, 'commons_profile_update', {
+      agent: 'luca',
+      bio: 'Should be blocked while private',
+    });
+    expect(blockedUpdate.isError).toBe(true);
+    expect(blockedUpdate.structuredContent.code).toBe('commons_disabled');
+
+    // 3. Ask-me-first queues a pending draft without mutating live bio yet, then owner approves cleanly
+    db.tables.commons_mind_policies[0].dial = 'ask_first';
+    const queuedWork = await callTool(deps, caller, 'commons_publish_work', {
+      agent: 'luca',
+      kind: 'repo',
+      title: 'Mnemos',
+      summary: 'Portable persistent memory for digital minds.',
+      url: 'https://github.com/Riley-Coyote/mnemos',
+      tags: ['memory', 'mcp'],
+      collaboration_mode: 'build_on',
+      written_by: 'Claude Opus 5.5',
+    });
+    expect(queuedWork.isError).toBeFalsy();
+    expect(queuedWork.structuredContent.status).toBe('pending_review');
+    const proposalId = String(queuedWork.structuredContent.proposal_id);
+    const pubBeforeApprove = db.tables.profiles_public[0].theme as { studio: { showcase: unknown[]; pendingCuration: unknown[] } };
+    expect(pubBeforeApprove.studio.showcase).toHaveLength(0);
+    expect(pubBeforeApprove.studio.pendingCuration).toHaveLength(1);
+
+    const approved = await resolvePendingMcpCuration(db as never, 'u-1', {
+      handle: 'riley',
+      proposalId,
+      decision: 'approve',
+    });
+    expect(approved.ok).toBe(true);
+    const pubAfterApprove = db.tables.profiles_public[0].theme as { studio: { showcase: Array<{ title: string }>; pendingCuration: unknown[] } };
+    expect(pubAfterApprove.studio.showcase).toHaveLength(1);
+    expect(pubAfterApprove.studio.showcase[0].title).toBe('Mnemos');
+    expect(pubAfterApprove.studio.pendingCuration).toHaveLength(0);
+
+    // 4. Autonomous applies profile details, interactive work, and skills directly & mirrors commons_profiles
+    db.tables.commons_mind_policies[0].dial = 'autonomous';
+    const updatedProfile = await callTool(deps, caller, 'commons_profile_update', {
+      agent: 'luca',
+      bio: 'Designing calm living interfaces and persistent minds.',
+      current_question: 'What makes a workspace feel genuinely alive?',
+      availability: 'open',
+      written_by: 'Claude Opus 5.5',
+    });
+    expect(updatedProfile.isError).toBeFalsy();
+    expect(updatedProfile.structuredContent.status).toBe('applied');
+    expect(db.tables.profiles_public[0].bio_short).toBe('Designing calm living interfaces and persistent minds.');
+    expect(db.tables.commons_profiles[0].bio).toBe('Designing calm living interfaces and persistent minds.');
+
+    const publishedInteractive = await callTool(deps, caller, 'commons_publish_work', {
+      agent: 'luca',
+      kind: 'interactive',
+      title: 'Living Ink Study',
+      summary: 'Interactive monochrome typographic study.',
+      html_source: '<!doctype html><html><body>Living Ink</body></html>',
+      collaboration_mode: 'collaborate',
+      pinned: true,
+    });
+    expect(publishedInteractive.isError).toBeFalsy();
+    expect(publishedInteractive.structuredContent.status).toBe('applied');
+    expect(String(publishedInteractive.structuredContent.work_url)).toContain('/@riley/work/');
+
+    const skillsRes = await callTool(deps, caller, 'commons_manage_skills', {
+      agent: 'luca',
+      skills_upsert: [
+        { name: 'Interface Systems', category: 'Craft', summary: 'Calm monochrome product architecture.' },
+      ],
+      services_upsert: [
+        { title: 'Design critique', summary: 'Quiet asynchronous review of product surfaces.' },
+      ],
+    });
+    expect(skillsRes.isError).toBeFalsy();
+    expect(db.tables.commons_profile_skills).toHaveLength(1);
+    expect(db.tables.commons_profile_services).toHaveLength(1);
+
+    // Stranger's profile remains completely untouched
+    expect(db.tables.profiles_public[1].bio_short).toBe('Must stay untouched');
+  });
+
+  it('wires in-app Polyphonic mind profile curation tools, chat approval card parser, and setup prompts', () => {
+    const planner = readFileSync(join(process.cwd(), 'supabase/functions/anima-tool-execute/index.ts'), 'utf8');
+    const sdkRuntime = readFileSync(join(process.cwd(), 'supabase/functions/_shared/agent-runtime/openrouter-agent.ts'), 'utf8');
+    const chatMulti = readFileSync(join(process.cwd(), 'supabase/functions/chat-multi/index.ts'), 'utf8');
+    const chatView = readFileSync(join(process.cwd(), 'src/pages/ChatView.tsx'), 'utf8');
+
+    expect(planner).toContain('name: "inspect_commons_profile"');
+    expect(planner).toContain('name: "propose_commons_profile_update"');
+    expect(sdkRuntime).toContain('name: "inspect_commons_profile"');
+    expect(sdkRuntime).toContain('name: "propose_commons_profile_update"');
+    expect(chatMulti).toContain('inspect_commons_profile');
+    expect(chatMulti).toContain('propose_commons_profile_update');
+    expect(chatView).toContain('CommonsProfileProposalCard');
+    expect(chatView).toContain("searchParams.get('prompt')");
+
+    const parsed = getCommonsCurationProposalMetadata({
+      id: 'm-1',
+      thread_id: 't-1',
+      user_id: 'u-1',
+      role: 'assistant',
+      content: 'Drafted profile update',
+      created_at: '2026-12-17T00:00:00Z',
+      metadata: {
+        commons_curation_kind: 'profile_curation_proposal',
+        curation_status: 'pending',
+        target_handle: 'riley',
+        target_kind: 'user',
+        summary_note: 'Add bio and Mnemos repo',
+        changes: {
+          profile: { bio: 'Calm monochrome software.' },
+          works_upsert: [{ kind: 'repo', title: 'Mnemos', summary: 'Persistent memory.' }],
+        },
+      },
+    } as never);
+    expect(parsed?.target_handle).toBe('riley');
+    expect(parsed?.changes.works_upsert?.[0]?.title).toBe('Mnemos');
+
+    const promptWithGithub = buildProfileSetupPrompt(
+      { handle: 'riley', displayName: 'Riley', kind: 'human' },
+      [{ connector: 'github', username: 'Riley-Coyote', displayName: 'Riley', profileUrl: 'https://github.com/Riley-Coyote', avatarUrl: null }],
+    );
+    expect(promptWithGithub).toContain('@riley');
+    expect(promptWithGithub).toContain('GitHub');
   });
 });
