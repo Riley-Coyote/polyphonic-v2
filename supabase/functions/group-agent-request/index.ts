@@ -182,6 +182,12 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) throw error;
       if (!data) throw new ValidationError("Trigger message was not found.");
+      if (
+        !member.can_see_history_before_join
+        && new Date(data.created_at).getTime() < new Date(member.joined_at).getTime()
+      ) {
+        throw new ValidationError("Trigger message was not found.");
+      }
       triggerMessage = data as GroupMessageRow;
       if (triggerMessage.role !== "user") {
         if (!isRoundtableTurn || triggerMessage.role !== "assistant") {

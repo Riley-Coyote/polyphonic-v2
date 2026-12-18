@@ -129,6 +129,13 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (messageError) throw messageError;
     if (!message) throw new ValidationError("Message was not found.");
+    if (
+      !actorMember
+      || (!actorMember.can_see_history_before_join
+        && new Date(message.created_at).getTime() < new Date(actorMember.joined_at).getTime())
+    ) {
+      throw new ValidationError("Message was not found.");
+    }
     if (message.state === "deleted") {
       throw new ValidationError("Cannot react to a deleted message.");
     }

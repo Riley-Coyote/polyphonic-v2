@@ -110,7 +110,7 @@ export default function MnemosOverview() {
         body: { user_id: user.id, agent_id: activeAgentId, force: true, lookback_hours: 168 },
       });
       if (error) throw error;
-      await Promise.all([loadAll(user.id, activeAgentId), loadCandidates(user.id, activeAgentId)]);
+      await Promise.all([loadAll(user.id, activeAgentId, true), loadCandidates(user.id, activeAgentId)]);
       const result = (data ?? {}) as Record<string, unknown>;
       const candidatesFound = Number(result.candidates_found ?? 0);
       const promoted = Number(result.promotions ?? 0);

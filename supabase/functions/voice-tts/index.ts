@@ -5,6 +5,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 
 const DEFAULT_VOICE_ID = "EXAVITQu4vr4xnSDxMaL"; // Sarah
 const DEFAULT_MODEL = "eleven_turbo_v2_5";
+const ALLOWED_MODELS = new Set(["eleven_turbo_v2_5", "eleven_flash_v2_5", "eleven_multilingual_v2"]);
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflightIfNeeded(req);
@@ -41,10 +42,10 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const voiceId = typeof body.voiceId === "string" && body.voiceId
+    const voiceId = typeof body.voiceId === "string" && /^[A-Za-z0-9]{16,32}$/.test(body.voiceId)
       ? body.voiceId
       : DEFAULT_VOICE_ID;
-    const modelId = typeof body.modelId === "string" && body.modelId ? body.modelId : DEFAULT_MODEL;
+    const modelId = typeof body.modelId === "string" && ALLOWED_MODELS.has(body.modelId) ? body.modelId : DEFAULT_MODEL;
 
     if (!text) {
       return new Response(JSON.stringify({ error: "text is required" }), {

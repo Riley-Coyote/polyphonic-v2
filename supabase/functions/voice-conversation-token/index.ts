@@ -36,25 +36,28 @@ Deno.serve(async (req) => {
     const userId = claims.claims.sub;
 
     const body = await req.json().catch(() => ({}));
-    let agentId: string | null = typeof body.agentId === "string" && body.agentId.trim()
+    const requestedAgentId: string | null = typeof body.agentId === "string" && body.agentId.trim()
       ? body.agentId.trim()
       : null;
 
-    // Fall back to user's default, then global app_config default.
-    if (!agentId) {
-      const { data: us } = await supabase
-        .from("user_settings")
-        .select("elevenlabs_agent_id")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (us?.elevenlabs_agent_id) agentId = us.elevenlabs_agent_id;
-    }
-    if (!agentId) {
-      const { data: cfg } = await supabase.rpc("get_app_config", {
-        config_key: "elevenlabs_default_agent_id",
-      });
-      if (typeof cfg === "string" && cfg.trim()) agentId = cfg.trim();
-    }
+    // The voice agent is always resolved server-side: the user's saved agent,
+    // then the app default. A requested id is honoured only when it is one of those.
+    const { data: us } = await supabase
+      .from("user_settings")
+      .select("elevenlabs_agent_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const userAgentId = typeof us?.elevenlabs_agent_id === "string" && us.elevenlabs_agent_id.trim()
+      ? us.elevenlabs_agent_id.trim()
+      : null;
+    const { data: cfg } = await supabase.rpc("get_app_config", {
+      config_key: "elevenlabs_default_agent_id",
+    });
+    const defaultAgentId = typeof cfg === "string" && cfg.trim() ? cfg.trim() : null;
+    const allowed = [userAgentId, defaultAgentId].filter((v): v is string => !!v);
+    const agentId: string | null = requestedAgentId && allowed.includes(requestedAgentId)
+      ? requestedAgentId
+      : allowed[0] ?? null;
 
     if (!agentId) {
       return new Response(JSON.stringify({

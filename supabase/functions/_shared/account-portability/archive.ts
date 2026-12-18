@@ -1,3 +1,4 @@
+import { PORTABLE_TABLE_COLUMNS } from "./columns.ts";
 export const ACCOUNT_EXPORT_FORMAT = "polyphonic-account-export";
 export const ACCOUNT_EXPORT_VERSION = 1;
 export const ACCOUNT_PORTABILITY_BUCKET = "account-portability";
@@ -417,6 +418,30 @@ export function createIdMaps(payload: AccountExportPayload, existingAgentIds: Se
   return { ids, agents, assets: {} };
 }
 
+const UNSAFE_JSON_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+// Columns an archive may never set. `undefined` drops the column so the table
+// default applies; any other value is written instead of the archive's value.
+const IMPORT_PROTECTED_COLUMNS: Record<string, Record<string, JsonValue | undefined>> = {
+  agent_configs: {
+    is_system: false,
+    locked: false,
+    openclaw_agent_id: undefined,
+    preferred_device_id: undefined,
+    elevenlabs_agent_id: undefined,
+  },
+  threads: { provider_connection_id: undefined },
+  engrams: { digest_id: undefined },
+  engram_archive: { digest_id: undefined },
+  user_settings: { elevenlabs_agent_id: undefined },
+};
+
+function ownedStoragePath(path: unknown, targetUserId: string): boolean {
+  return typeof path === "string"
+    && !path.split("/").includes("..")
+    && (path.startsWith(`${targetUserId}/`) || path.startsWith(`imported/${targetUserId}/`));
+}
+
 export function transformRowForImport(
   config: PortableTableConfig,
   row: JsonRecord,
@@ -425,7 +450,20 @@ export function transformRowForImport(
   importJobId: string,
   exportId: string,
 ): JsonRecord {
-  const out: JsonRecord = { ...row };
+  // Copy only known columns for this table: an archive is caller-supplied, so it
+  // must not be able to set fields the table does not hand to its owner.
+  const allowed = PORTABLE_TABLE_COLUMNS[config.name];
+  const protectedColumns = IMPORT_PROTECTED_COLUMNS[config.name] || {};
+  const out: JsonRecord = {};
+  for (const key of Object.keys(row)) {
+    if (UNSAFE_JSON_KEYS.has(key) || !/^[a-z_][a-z0-9_]*$/.test(key)) continue;
+    if (allowed && !allowed.includes(key)) continue;
+    if (key in protectedColumns) continue;
+    out[key] = row[key];
+  }
+  for (const [column, forced] of Object.entries(protectedColumns)) {
+    if (forced !== undefined) out[column] = forced;
+  }
   const sourceId = sourceRowId(config, row);
   const mappedId = sourceId ? maps.ids[config.name]?.[sourceId] : undefined;
 
@@ -490,8 +528,19 @@ export function transformRowForImport(
     const sourceBucket = typeof row.bucket === "string" ? row.bucket : "chat-attachments";
     const sourcePath = typeof row.storage_path === "string" ? row.storage_path : "";
     const mappedAsset = sourcePath ? maps.assets[`${sourceBucket}/${sourcePath}`] : undefined;
-    out.bucket = mappedAsset?.bucket || "chat-attachments";
-    out.storage_path = mappedAsset?.path || `imported/${targetUserId}/${importJobId}/missing/${mappedId || crypto.randomUUID()}`;
+    out.bucket = "chat-attachments";
+    // Derivative files are signed from this row's bucket, so keep only the ones
+    // that were restored into the importing user's own folder.
+    if (Array.isArray(out.derivatives)) {
+      out.derivatives = out.derivatives.filter((item) => {
+        if (!isRecord(item)) return false;
+        const path = item.storage_path ?? item.storagePath;
+        return path === undefined || path === null || ownedStoragePath(path, targetUserId);
+      }) as JsonValue;
+    }
+    out.storage_path = mappedAsset && mappedAsset.bucket === "chat-attachments" && ownedStoragePath(mappedAsset.path, targetUserId)
+      ? mappedAsset.path
+      : `imported/${targetUserId}/${importJobId}/missing/${mappedId || crypto.randomUUID()}`;
     out.upload_batch_id = crypto.randomUUID();
     // Group membership is not portable across accounts. Preserve the private
     // asset and descriptor as an unattached record instead of restoring an
@@ -576,12 +625,36 @@ export function collectStorageRefsFromTables(tables: Record<string, JsonRecord[]
   return [...refs.values()];
 }
 
-export function rewriteStoragePathForUser(asset: PortableAsset, sourceUserId: string, targetUserId: string, importJobId: string): string {
-  const cleanPath = asset.path.replace(/^\/+/, "");
-  if (asset.bucket === "workspace-files") {
-    return cleanPath.replace(new RegExp(`^workspaces/${escapeRegExp(sourceUserId)}/`), `workspaces/${targetUserId}/`);
+export const IMPORTABLE_ASSET_BUCKETS = new Set(["generated-images", "profile-uploads", "chat-attachments", "workspace-files"]);
+export const MAX_IMPORT_ASSET_BYTES = 25 * 1024 * 1024;
+export const MAX_IMPORT_TOTAL_ASSET_BYTES = 200 * 1024 * 1024;
+
+const PUBLIC_BUCKET_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const SAFE_ASSET_TYPE = /^(image\/(png|jpeg|webp|gif|avif|heic|heif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+|text\/(plain|markdown|csv)|application\/(pdf|json|zip))$/;
+
+/** Content type an imported file is stored with; null means the file is refused. */
+export function importAssetContentType(bucket: string, contentType: string | null | undefined): string | null {
+  const type = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (bucket === "profile-uploads") {
+    return PUBLIC_BUCKET_IMAGE_TYPES.has(type) ? type : null;
   }
-  if (cleanPath.startsWith(`${sourceUserId}/`)) {
+  // Anything a browser could run (HTML, SVG, scripts) is stored as a plain download.
+  return SAFE_ASSET_TYPE.test(type) ? type : "application/octet-stream";
+}
+
+export function rewriteStoragePathForUser(asset: PortableAsset, sourceUserId: string, targetUserId: string, importJobId: string): string {
+  const cleanPath = String(asset.path || "")
+    .split("/")
+    .filter((part) => part && part !== "." && part !== "..")
+    .join("/");
+  if (asset.bucket === "workspace-files") {
+    const sourcePrefix = `workspaces/${sourceUserId}/`;
+    // Never write outside the importing user's own workspace folder.
+    return cleanPath.startsWith(sourcePrefix) && sourceUserId
+      ? `workspaces/${targetUserId}/${cleanPath.slice(sourcePrefix.length)}`
+      : `workspaces/${targetUserId}/imported/${importJobId}/${cleanPath.split("/").map(safePathPart).join("/")}`;
+  }
+  if (sourceUserId && cleanPath.startsWith(`${sourceUserId}/`)) {
     return cleanPath.replace(new RegExp(`^${escapeRegExp(sourceUserId)}/`), `${targetUserId}/`);
   }
   return `imported/${targetUserId}/${importJobId}/${cleanPath.split("/").map(safePathPart).join("/")}`;
@@ -617,7 +690,10 @@ function sanitizeJson(value: unknown): JsonValue {
   if (Array.isArray(value)) return value.map(sanitizeJson);
   if (typeof value === "object") {
     const out: JsonRecord = {};
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) out[key] = sanitizeJson(nested);
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      out[key] = sanitizeJson(nested);
+    }
     return out;
   }
   return String(value);
@@ -682,7 +758,10 @@ function rewriteJsonStorageRefs(value: JsonValue, maps: ImportIdMaps): JsonValue
   if (Array.isArray(value)) return value.map((item) => rewriteJsonStorageRefs(item, maps));
   if (!isRecord(value)) return value;
   const out: JsonRecord = {};
-  for (const [key, nested] of Object.entries(value)) out[key] = rewriteJsonStorageRefs(nested, maps);
+  for (const [key, nested] of Object.entries(value)) {
+    if (UNSAFE_JSON_KEYS.has(key)) continue;
+    out[key] = rewriteJsonStorageRefs(nested, maps);
+  }
   const bucket = typeof out.bucket === "string" ? out.bucket : undefined;
   const path = typeof out.path === "string" ? out.path : undefined;
   if (bucket && path) {

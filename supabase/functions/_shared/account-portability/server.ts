@@ -31,6 +31,10 @@ import {
   parsePortableArchiveText,
   redactPortableRow,
   rewriteStoragePathForUser,
+  IMPORTABLE_ASSET_BUCKETS,
+  importAssetContentType,
+  MAX_IMPORT_ASSET_BYTES,
+  MAX_IMPORT_TOTAL_ASSET_BYTES,
   sha256Text,
   sourceRowId,
   tableCounts,
@@ -287,6 +291,9 @@ function scheduleExportRun(payload: ExportRunPayload, expiresAt?: string): void 
  * Executes one bounded slice of an export job. Returns the phase reached so the
  * caller can report it; continuation is scheduled internally.
  */
+/** Consecutive slice failures after which an export stops retrying and reports failure. */
+const MAX_EXPORT_SLICE_FAILURES = 3;
+
 export async function runExportSlice(
   admin: SupabaseAdmin,
   payload: ExportRunPayload,
@@ -296,10 +303,12 @@ export async function runExportSlice(
   let state: ExportRunState | null = null;
   let checkpoint: ExportRunPayload | null = null;
   let leaseStamp = "";
+  let priorErrors: string[] = [];
   try {
     const { data: job, error: jobError } = await admin.from("account_portability_jobs").select("*")
       .eq("id", jobId).eq("user_id", userId).eq("direction", "export").maybeSingle();
     if (jobError || !job) throw new Error(jobError?.message || "Export job not found");
+    priorErrors = Array.isArray(job.errors) ? job.errors.map(String) : [];
     if (typeof job.updated_at !== "string") throw new Error("Export timestamp missing");
     if (job.status !== "processing") return { status: job.status === "completed" ? "completed" : "failed", phase: "inactive" };
     const progress = (job.preview as { progress?: { active?: boolean } } | null)?.progress;
@@ -486,13 +495,19 @@ export async function runExportSlice(
     await deleteExportJobChunks(admin, userId, jobId).catch(() => {});
     return { status: "completed", phase: "completed" };
   } catch (error) {
-    console.error("account export slice failed", jobId, error instanceof Error ? error.message : "export failed");
+    const message = error instanceof Error ? error.message : "Unknown export error";
+    const errors = [...priorErrors, message].slice(-MAX_EXPORT_SLICE_FAILURES);
+    const exhausted = errors.length >= MAX_EXPORT_SLICE_FAILURES;
+    console.error("account export slice failed", jobId, message);
     // Preserve the last committed state and staged files. Status polling or the
-    // existing maintenance job retries after the lease expires.
+    // existing maintenance job retries after the lease expires, but a job that
+    // keeps failing must stop retrying and tell the user instead of hanging.
     await admin.from("account_portability_jobs").update({
-      errors: [error instanceof Error ? error.message : "Unknown export error"],
+      errors,
+      ...(exhausted ? { status: "failed" } : {}),
     }).eq("id", jobId).eq("user_id", userId).eq("status", "processing");
-    return { status: "continue", phase: state?.phase || "unknown" };
+    if (exhausted) await deleteExportJobChunks(admin, userId, jobId).catch(() => {});
+    return { status: exhausted ? "failed" : "continue", phase: state?.phase || "unknown" };
   }
 }
 
@@ -1371,6 +1386,7 @@ async function uploadAssetsForImport(
 ): Promise<{ uploaded: number; missing: number }> {
   let uploaded = 0;
   let missing = 0;
+  let totalBytes = 0;
   for (const asset of payload.assets || []) {
     const key = `${asset.bucket}/${asset.path}`;
     if (asset.missing || !asset.base64) {
@@ -1378,14 +1394,33 @@ async function uploadAssetsForImport(
       warnings.push(`Storage asset was not present in archive: ${key}`);
       continue;
     }
+    if (typeof asset.bucket !== "string" || typeof asset.path !== "string" || !IMPORTABLE_ASSET_BUCKETS.has(asset.bucket)) {
+      missing += 1;
+      warnings.push(`Storage asset skipped: unsupported location (${String(asset.bucket)})`);
+      continue;
+    }
+    const contentType = importAssetContentType(asset.bucket, asset.content_type);
+    if (!contentType) {
+      missing += 1;
+      warnings.push(`Storage asset skipped: unsupported file type for ${key}`);
+      continue;
+    }
+    // base64 is 4 characters per 3 bytes; check before decoding.
+    const approxBytes = Math.floor((String(asset.base64).length * 3) / 4);
+    if (approxBytes > MAX_IMPORT_ASSET_BYTES || totalBytes + approxBytes > MAX_IMPORT_TOTAL_ASSET_BYTES) {
+      missing += 1;
+      warnings.push(`Storage asset skipped: too large to import (${key})`);
+      continue;
+    }
+    totalBytes += approxBytes;
     const targetPath = rewriteStoragePathForUser(asset, payload.source_user_id, targetUserId, importJobId);
     const bytes = base64ToUint8(asset.base64);
-    const blob = new Blob([bytes as unknown as BlobPart], { type: asset.content_type || "application/octet-stream" });
+    const blob = new Blob([bytes as unknown as BlobPart], { type: contentType });
     const { error } = await admin.storage
       .from(asset.bucket)
       .upload(targetPath, blob, {
         upsert: true,
-        contentType: asset.content_type || "application/octet-stream",
+        contentType,
       });
     if (error) {
       missing += 1;

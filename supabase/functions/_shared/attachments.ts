@@ -148,7 +148,10 @@ export function assertSafeSvg(text: string) {
   }
 }
 
-export function descriptorFromRow(row: Record<string, any>, signed?: { original?: string | null; display?: string | null; thumbnail?: string | null; derivatives?: any[] }) {
+import { attachmentUrlTtlSeconds, OWN_ATTACHMENT_URL_TTL_SECONDS } from "./attachment-url-ttl.ts";
+export { attachmentUrlTtlSeconds } from "./attachment-url-ttl.ts";
+
+export function descriptorFromRow(row: Record<string, any>, signed?: { ttlSeconds?: number; original?: string | null; display?: string | null; thumbnail?: string | null; derivatives?: any[] }) {
   const derivatives = (signed?.derivatives || (Array.isArray(row.derivatives) ? row.derivatives : []))
     .map((derivative: Record<string, unknown>) => ({
       ...derivative,
@@ -167,7 +170,7 @@ export function descriptorFromRow(row: Record<string, any>, signed?: { original?
       url: signed.display || signed.original,
       thumbnailUrl: signed.thumbnail || undefined,
       downloadUrl: signed.original,
-      expiresAt: new Date(Date.now() + 55 * 60 * 1000).toISOString(),
+      expiresAt: new Date(Date.now() + Math.max(60, (signed.ttlSeconds ?? OWN_ATTACHMENT_URL_TTL_SECONDS) - 60) * 1000).toISOString(),
     } } : {}),
     capabilities: row.capabilities || {},
     ...(derivatives.length ? { derivatives } : {}),
@@ -186,7 +189,7 @@ export function descriptorFromRow(row: Record<string, any>, signed?: { original?
   };
 }
 
-export async function signedDescriptor(admin: AttachmentAdmin, row: Record<string, any>, expiresIn = 3600) {
+export async function signedDescriptor(admin: AttachmentAdmin, row: Record<string, any>, expiresIn = attachmentUrlTtlSeconds(row)) {
   let original: string | null = null;
   let display: string | null = null;
   let thumbnail: string | null = null;
@@ -209,7 +212,7 @@ export async function signedDescriptor(admin: AttachmentAdmin, row: Record<strin
     if (item.kind === "safe-display" && url && !display) display = url;
     if ((item.kind === "thumbnail" || item.kind === "safe-display") && url && !thumbnail) thumbnail = url;
   }
-  return descriptorFromRow(row, { original, display, thumbnail, derivatives });
+  return descriptorFromRow(row, { original, display, thumbnail, derivatives, ttlSeconds: expiresIn });
 }
 
 export async function resolveAttachmentRows(admin: AttachmentAdmin, userId: string, ids: unknown): Promise<Record<string, any>[]> {

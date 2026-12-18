@@ -94,6 +94,7 @@ import {
 import AttachmentChip from '@/components/attachments/AttachmentChip';
 import AttachmentDropOverlay from '@/components/attachments/AttachmentDropOverlay';
 import DurableAttachment from '@/components/attachments/DurableAttachment';
+import { openLegacyGroupAttachment } from '@/lib/groupAttachmentLinks';
 import AttachmentSourceControl from '@/components/attachments/AttachmentSourceControl';
 import { cancelChatAttachment, retryChatAttachment, uploadChatAttachment } from '@/lib/attachmentApi';
 import { CHAT_ATTACHMENT_ACCEPT, MAX_CHAT_ATTACHMENTS, MAX_CHAT_ATTACHMENT_BYTES } from '@/lib/chatAttachments';
@@ -2695,7 +2696,7 @@ function MessageRow({
                         return isCanonicalAttachment(run.att) ? (
                           <DurableAttachment key={run.key} initial={run.att} />
                         ) : (
-                          <a key={run.key} href={run.att.signedUrl || '#'} target="_blank" rel="noreferrer">
+                          <a key={run.key} href="#" onClick={(event) => { event.preventDefault(); void openLegacyGroupAttachment((run.att as { path?: string }).path); }}>
                             <Paperclip size={12} /> {run.att.name}
                           </a>
                         );
@@ -2704,7 +2705,7 @@ function MessageRow({
                   : message.attachments.map((attachment, index) => isCanonicalAttachment(attachment)
                     ? <DurableAttachment key={attachment.id} initial={attachment} />
                     : (
-                      <a key={`${attachment.path}-${index}`} href={attachment.signedUrl || '#'} target="_blank" rel="noreferrer">
+                      <a key={`${attachment.path}-${index}`} href="#" onClick={(event) => { event.preventDefault(); void openLegacyGroupAttachment(attachment.path); }}>
                         <Paperclip size={12} /> {attachment.name}
                       </a>
                     ))}

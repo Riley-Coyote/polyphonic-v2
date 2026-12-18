@@ -775,6 +775,7 @@ serve(async (req) => {
           .from("messages")
           .select("attachments, created_at")
           .eq("thread_id", thread_id)
+          .eq("user_id", userId)
           .eq("role", "assistant")
           .not("attachments", "is", null)
           .order("created_at", { ascending: false })

@@ -57,6 +57,14 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "Invalid source image" }), { status: 400, headers: jsonHeaders });
     }
 
+    // A user may only edit images stored under their own folder.
+    if (
+      userId !== "system" &&
+      (!sourcePath.startsWith(`${userId}/`) || sourcePath.includes("..") || sourcePath.includes("//"))
+    ) {
+      return new Response(JSON.stringify({ error: "Source image not found" }), { status: 404, headers: jsonHeaders });
+    }
+
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     const { config, error: cfgErr } = await resolveImageModel(supabase, userId);

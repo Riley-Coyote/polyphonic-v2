@@ -267,7 +267,8 @@ export function CommonsFilmComposerModal({
         width: dims.w,
         height: dims.h,
         durationSec,
-        fps: 24,
+        // The browser does not report a frame rate; 0 reads as "unknown" downstream.
+        fps: 0,
         fileSha256: uploadedVideo.sha256,
         creationMethods: methods,
         hasSyntheticVoice,

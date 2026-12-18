@@ -120,6 +120,41 @@
       "when": 1797009202294,
       "tag": "0016_lock_mnemos_cohort_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797235281371,
+      "tag": "0017_add_missing_model_and_memory_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797240118523,
+      "tag": "0018_remove_first_admin_auto_assign",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797376109781,
+      "tag": "0019_polyphonic_commons",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797376123931,
+      "tag": "0020_commons_server_only_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797376439129,
+      "tag": "0021_scope_membership_and_role_checks_to_caller",
+      "breakpoints": true
     }
   ]
 }

@@ -420,3 +420,69 @@ describe('account portability edge safety', () => {
     expect(server).toContain('importBatchSizeFor(config)');
   });
 });
+
+describe('account import field safety', () => {
+  const typesSource = readFileSync(join(process.cwd(), 'src/integrations/supabase/types.ts'), 'utf8');
+  const publicSchema = typesSource.slice(typesSource.indexOf('  public: {'));
+
+  it('keeps the import column allowlist in step with the database schema', async () => {
+    const { PORTABLE_TABLE_COLUMNS } = await import('../../supabase/functions/_shared/account-portability/columns');
+    for (const table of PORTABLE_TABLES) {
+      const match = publicSchema.match(new RegExp(`\\n      ${table.name}: \\{\\n        Row: \\{\\n([\\s\\S]*?)\\n        \\}`));
+      expect(match, `${table.name} is missing from generated types`).toBeTruthy();
+      const columns = [...match![1].matchAll(/^ {10}([a-z_][a-z0-9_]*)\??:/gm)].map((m) => m[1]);
+      expect([...PORTABLE_TABLE_COLUMNS[table.name]].sort(), table.name).toEqual(columns.sort());
+    }
+  });
+
+  it('drops unknown and protected fields from imported rows', () => {
+    const maps: ImportIdMaps = { ids: { agent_configs: { 'agent-old': 'agent-new' } }, agents: { 'agent-old': 'agent-new' }, assets: {} };
+    const agent = transformRowForImport(PORTABLE_TABLE_BY_NAME.get('agent_configs')!, JSON.parse(
+      '{"id":"agent-old","user_id":"victim","name":"Mine","role":"custom","is_system":true,"locked":true,"elevenlabs_agent_id":"x","not_a_column":1,"__proto__":{"polluted":true}}',
+    ), 'target-user', maps, 'job', 'export');
+    expect(agent.user_id).toBe('target-user');
+    expect(agent.name).toBe('Mine');
+    expect(agent.is_system).toBe(false);
+    expect(agent.locked).toBe(false);
+    expect('elevenlabs_agent_id' in agent).toBe(false);
+    expect('not_a_column' in agent).toBe(false);
+    expect((agent as Record<string, unknown>).polluted).toBeUndefined();
+
+    const thread = transformRowForImport(PORTABLE_TABLE_BY_NAME.get('threads')!, {
+      id: 't', user_id: 'victim', title: 'T', provider_connection_id: 'someone-elses',
+    }, 'target-user', { ids: { threads: { t: 't2' } }, agents: {}, assets: {} }, 'job', 'export');
+    expect('provider_connection_id' in thread).toBe(false);
+  });
+
+  it('never points an imported attachment at files outside the importing user', () => {
+    const maps: ImportIdMaps = {
+      ids: { chat_attachments: { a: 'a2' } },
+      agents: {},
+      assets: { 'chat-attachments/victim/file.png': { bucket: 'chat-attachments', path: 'victim/file.png' } },
+    };
+    const row = transformRowForImport(PORTABLE_TABLE_BY_NAME.get('chat_attachments')!, {
+      id: 'a', user_id: 'victim', bucket: 'chat-attachments', storage_path: 'victim/file.png', status: 'ready',
+      derivatives: [
+        { kind: 'thumbnail', storage_path: 'victim/thumb.png' },
+        { kind: 'thumbnail', storage_path: 'target-user/thumb.png' },
+      ],
+    }, 'target-user', maps, 'job', 'export');
+    expect(row.bucket).toBe('chat-attachments');
+    expect(String(row.storage_path).startsWith('imported/target-user/')).toBe(true);
+    expect(row.derivatives).toEqual([{ kind: 'thumbnail', storage_path: 'target-user/thumb.png' }]);
+  });
+
+  it('confines imported files to the importing user and safe file types', async () => {
+    const { rewriteStoragePathForUser, importAssetContentType } = await import('../../supabase/functions/_shared/account-portability/archive');
+    expect(rewriteStoragePathForUser({ bucket: 'workspace-files', path: 'workspaces/victim/notes.md' }, 'source', 'target', 'job'))
+      .toBe('workspaces/target/imported/job/workspaces/victim/notes.md');
+    expect(rewriteStoragePathForUser({ bucket: 'workspace-files', path: 'workspaces/source/notes.md' }, 'source', 'target', 'job'))
+      .toBe('workspaces/target/notes.md');
+    expect(rewriteStoragePathForUser({ bucket: 'chat-attachments', path: '../../victim/x.png' }, 'source', 'target', 'job'))
+      .toBe('imported/target/job/victim/x.png');
+    expect(importAssetContentType('profile-uploads', 'text/html')).toBeNull();
+    expect(importAssetContentType('profile-uploads', 'image/png')).toBe('image/png');
+    expect(importAssetContentType('chat-attachments', 'text/html')).toBe('application/octet-stream');
+    expect(importAssetContentType('chat-attachments', 'application/pdf')).toBe('application/pdf');
+  });
+});

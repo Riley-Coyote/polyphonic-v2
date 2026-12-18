@@ -179,7 +179,9 @@ export default function GraphTab() {
       const { engrams: mockE, connections: mockC } = generateMockGraph(uid, 140, 7, activeAgentId);
       useMemoryStore.setState({ engrams: mockE, connections: mockC });
     } else if (userId) {
-      loadAll(userId, activeAgentId);
+      // Demo mode overwrote the store with mock data, so this load must bypass
+      // the recent-load cache or the mock graph stays on screen.
+      loadAll(userId, activeAgentId, true);
     }
   }, [demoMode, userId, activeAgentId, loadAll]);
 

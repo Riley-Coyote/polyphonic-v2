@@ -274,20 +274,10 @@ function normalizeMessage(message: GroupMessage): GroupMessage {
   };
 }
 
+// Older file links are created when someone opens the file (see
+// openLegacyGroupAttachment), so no long-lived link is handed out on load.
 async function signMessageAttachments(messages: GroupMessage[]): Promise<GroupMessage[]> {
-  const signed = await Promise.all(messages.map(async (message) => {
-    if (!Array.isArray(message.attachments) || message.attachments.length === 0) return normalizeMessage(message);
-    const attachments = await Promise.all(message.attachments.map(async (attachment) => {
-      if (isCanonicalAttachment(attachment)) return attachment;
-      if (!attachment?.path) return attachment;
-      const { data } = await supabase.storage
-        .from('group-attachments')
-        .createSignedUrl(attachment.path, 60 * 60);
-      return { ...attachment, signedUrl: data?.signedUrl ?? null };
-    }));
-    return normalizeMessage({ ...message, attachments });
-  }));
-  return signed;
+  return messages.map(normalizeMessage);
 }
 
 function upsertById<T extends { id: string }>(items: T[], row: T): T[] {
