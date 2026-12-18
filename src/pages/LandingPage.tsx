@@ -98,6 +98,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
 
   const fieldRef = useRef<LandingFieldHandle>(null);
   const fadeTimerRef = useRef<number | null>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   /** The actual card element on screen — composer or auth card. The
    *  particle field reads its bounding box every frame so the
    *  exclusion rectangle conforms to the card's exact size. */
@@ -211,6 +212,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   if (isDesktopShell) {
     return (
       <div
+        ref={shellRef}
         className={`landing-shell poly-fd${composerLaunching ? ' landing-shell--handoff' : ''}`}
         data-landing-mode={mode}
         data-field-state={fieldState}
@@ -311,7 +313,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
           <>
             <FrontdoorStory
               onOpenSignup={() => {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                shellRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
                 goTo('signup');
               }}
             />

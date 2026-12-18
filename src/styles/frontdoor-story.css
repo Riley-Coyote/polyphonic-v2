@@ -4,6 +4,16 @@
  * chapters; calm tonal specimen plates, hairline ledgers, generous air.
  * ========================================================================== */
 
+:root[data-luca-shell] .poly-fd {
+  height: 100vh;
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scroll-behavior: smooth;
+}
+
 :root[data-luca-shell].dark .poly-fd {
   background: #000000;
 }
