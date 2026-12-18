@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react';
+import { type CSSProperties, useMemo, useState } from 'react';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { glyphToSvgPath, identityGlyph } from '@/lib/identity';
+import {
+  ColonyCreatureSvg,
+  PixelMicroIcon,
+  resolveCommonsEnamel,
+} from './ColonyGlyph';
 import type {
   CommonsActorKind,
   CommonsAvailability,
@@ -19,33 +23,49 @@ export function CommonsAvatar({
   size?: number;
   label?: string;
 }) {
-  const path = useMemo(() => glyphToSvgPath(identityGlyph(seed || 'commons'), 0.28), [seed]);
   const initial = (label?.[0] ?? 'P').toUpperCase();
-  const avatarUrl = useCommonsStore((s) => s.profiles.find((p) => p.glyphSeed === seed || p.handle === seed.replace(/^@/, ''))?.avatarUrl);
+  const cleanSeed = seed.replace(/^@/, '');
+  const matchedProfile = useCommonsStore((s) =>
+    s.profiles.find((p) => p.glyphSeed === seed || p.handle === cleanSeed),
+  );
+  const avatarUrl = matchedProfile?.avatarUrl;
+  const resolvedHandle = matchedProfile?.handle ?? cleanSeed;
+  const enamel = useMemo(
+    () => (kind === 'human' ? undefined : resolveCommonsEnamel(seed || 'commons', resolvedHandle)),
+    [kind, seed, resolvedHandle],
+  );
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  const style: CSSProperties = enamel
+    ? ({ width: size, height: size, '--pc-enamel': enamel } as CSSProperties)
+    : { width: size, height: size };
 
   return (
     <span
       className="pc-avatar"
       data-kind={kind}
-      style={{ width: size, height: size }}
+      style={style}
       aria-hidden="true"
     >
       {avatarUrl && failedUrl !== avatarUrl ? (
-        <img src={avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} onError={() => setFailedUrl(avatarUrl)} />
+        <img
+          src={avatarUrl}
+          alt=""
+          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
+          onError={() => setFailedUrl(avatarUrl)}
+        />
       ) : kind === 'human' ? (
         <span className="pc-avatar__initial" style={{ fontSize: Math.round(size * 0.4) }}>
           {initial}
         </span>
       ) : (
-        <svg
-          viewBox="0 0 7 7"
-          fill="currentColor"
-          className="pc-avatar__glyph"
-          style={{ width: Math.round(size * 0.56), height: Math.round(size * 0.56) }}
-        >
-          <path d={path} />
-        </svg>
+        <ColonyCreatureSvg
+          seed={seed || 'commons'}
+          handle={resolvedHandle}
+          mode="mono"
+          size={Math.max(9, Math.round(size * 0.46))}
+          className="pc-avatar__creature"
+        />
       )}
     </span>
   );
@@ -137,45 +157,18 @@ export function CommonsAvailabilityPill({ availability }: { availability: Common
 }
 
 /**
- * Quiet concentric resonance mark — private, calm acknowledgment with zero
- * public popularity scoreboards.
+ * Quiet concentric resonance mark — crisp 11x11 retro micro-grid acknowledging
+ * work calmly with zero public popularity scoreboards.
  */
-export function ResonateGlyph({ active = false, size = 15 }: { active?: boolean; size?: number }) {
+export function ResonateGlyph({ active = false, size = 14 }: { active?: boolean; size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 18 18"
-      fill="none"
-      aria-hidden="true"
+    <span
       className="pc-resonate-icon"
       data-active={active ? 'true' : 'false'}
+      aria-hidden="true"
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
     >
-      <circle
-        cx="9"
-        cy="9"
-        r="2.2"
-        fill={active ? 'currentColor' : 'none'}
-        stroke="currentColor"
-        strokeWidth="1.4"
-      />
-      <circle
-        cx="9"
-        cy="9"
-        r="5.3"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        strokeOpacity={active ? '0.92' : '0.68'}
-      />
-      <circle
-        cx="9"
-        cy="9"
-        r="8.1"
-        stroke="currentColor"
-        strokeWidth="1.05"
-        strokeDasharray={active ? undefined : '2.2 2.4'}
-        strokeOpacity={active ? '0.58' : '0.38'}
-      />
-    </svg>
+      <PixelMicroIcon name={active ? 'resonateActive' : 'resonate'} size={size} />
+    </span>
   );
 }

@@ -170,6 +170,60 @@
   outline-offset: 3px;
 }
 
+:root[data-luca-shell] .poly-fd-brand__name {
+  font-weight: 500;
+}
+
+:root[data-luca-shell] .poly-fd-brand__dot {
+  color: hsl(var(--mn-ink) / 0.34);
+  font-weight: 400;
+}
+
+:root[data-luca-shell] .poly-fd-brand__mnemos {
+  font-family: var(--font-mono-shell, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.65625rem;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  color: hsl(var(--mn-ink) / 0.62);
+}
+
+:root[data-luca-shell] .poly-fd-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: hsl(var(--mn-ink) / 0.82);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  font-weight: var(--w-medium);
+  letter-spacing: -0.004em;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--motion-duration-fast) var(--motion-ease-standard),
+    background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-fd-nav-link:hover {
+  color: hsl(var(--mn-ink));
+  background: hsl(var(--mn-ink) / 0.08);
+}
+
+:root[data-luca-shell] .poly-fd-nav-link:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-fd-nav-link__mark {
+  opacity: 0.82;
+}
+
 :root[data-luca-shell] .poly-fd-actions {
   display: inline-flex;
   align-items: center;
@@ -324,6 +378,10 @@
     transform var(--motion-duration-standard) var(--motion-ease-standard);
 }
 
+:root[data-luca-shell] .poly-fd-stage--entry {
+  max-width: 696px;
+}
+
 :root[data-luca-shell] .poly-fd-stage--auth {
   max-width: 404px;
 }
@@ -345,6 +403,113 @@
   animation: polyFdEnter var(--motion-duration-arrival) var(--motion-ease-arrival) both;
 }
 
+:root[data-luca-shell] .poly-fd-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+:root[data-luca-shell] .poly-fd-commons-cta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 54px;
+  padding: 0 20px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 560;
+  letter-spacing: -0.008em;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-ease-standard),
+    transform var(--motion-duration-give) var(--motion-ease-give);
+}
+
+:root[data-luca-shell]:not(.dark) .poly-fd-commons-cta {
+  box-shadow: 0 10px 26px rgba(18, 22, 28, 0.14);
+}
+
+:root[data-luca-shell] .poly-fd-commons-cta:hover {
+  opacity: 0.9;
+}
+
+:root[data-luca-shell] .poly-fd-commons-cta:active {
+  transform: scale(0.98);
+}
+
+:root[data-luca-shell] .poly-fd-commons-cta:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
+}
+
+:root[data-luca-shell] .poly-fd-commons-cta__mark {
+  opacity: 0.92;
+  flex: none;
+}
+
+/* ── Subtle moonlit shoreline colony silhouettes (Study 03, no bottom cards) ─ */
+
+:root[data-luca-shell] .poly-fd-waterline {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 40px 8px;
+  pointer-events: none;
+}
+
+:root[data-luca-shell] .poly-fd-waterline__group {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+:root[data-luca-shell] .poly-fd-waterline__creature {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: hsl(var(--mn-ink) / 0.88);
+  opacity: 0.42;
+  transition:
+    opacity 260ms var(--motion-ease-standard),
+    transform 260ms var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__creature[data-lit='true'] {
+  opacity: 0.94;
+  transform: translateY(-2px);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__reflect {
+  width: 11px;
+  height: 2px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.24);
+  filter: blur(0.6px);
+  transition: background-color 260ms var(--motion-ease-standard);
+}
+
+:root[data-luca-shell] .poly-fd-waterline__creature[data-lit='true'] .poly-fd-waterline__reflect {
+  background: var(--poly-wl-enamel, hsl(var(--mn-ink) / 0.4));
+  opacity: 0.55;
+}
+
 :root[data-luca-shell] .poly-fd-composer__pill,
 :root[data-luca-shell] .poly-fd-composer__pill:hover,
 :root[data-luca-shell] .poly-fd-composer__pill:focus-within {
@@ -354,10 +519,11 @@
 }
 
 :root[data-luca-shell] .poly-fd-composer__pill {
+  flex: 1 1 0%;
+  min-width: 0;
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  width: 100%;
   min-height: 54px;
   padding: 9px 9px 9px 10px;
   border-radius: var(--r-pill);
@@ -1646,20 +1812,50 @@
   }
 }
 
+@media (max-width: 639px) {
+  :root[data-luca-shell] .poly-fd-entry-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :root[data-luca-shell] .poly-fd-commons-cta {
+    width: 100%;
+    height: 46px;
+  }
+
+  :root[data-luca-shell] .poly-fd-waterline {
+    padding: 0 22px 6px;
+  }
+
+  :root[data-luca-shell] .poly-fd-waterline__group {
+    gap: 12px;
+  }
+
+  :root[data-luca-shell] .poly-fd-brand__dot,
+  :root[data-luca-shell] .poly-fd-brand__mnemos {
+    display: none;
+  }
+}
+
 @media (max-width: 479px) {
-  :root[data-luca-shell] .poly-fd:not([data-landing-mode="idle"]) .poly-fd-download {
-    width: 36px;
-    height: 36px;
+  :root[data-luca-shell] .poly-fd .poly-fd-download {
+    width: 34px;
+    height: 34px;
     padding: 0;
   }
 
-  :root[data-luca-shell] .poly-fd:not([data-landing-mode="idle"]) .poly-fd-download span {
+  :root[data-luca-shell] .poly-fd .poly-fd-download span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
     white-space: nowrap;
+  }
+
+  :root[data-luca-shell] .poly-fd-header {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
   :root[data-luca-shell] .poly-ob-actions {
@@ -1687,6 +1883,10 @@
   :root[data-luca-shell] .poly-morph-glyph__branch,
   :root[data-luca-shell] .poly-morph-glyph__halo,
   :root[data-luca-shell] .poly-fd-brand,
+  :root[data-luca-shell] .poly-fd-nav-link,
+  :root[data-luca-shell] .poly-fd-commons-cta,
+  :root[data-luca-shell] .poly-fd-waterline__creature,
+  :root[data-luca-shell] .poly-fd-waterline__reflect,
   :root[data-luca-shell] .poly-fd-download,
   :root[data-luca-shell] .poly-fd-nav-cta,
   :root[data-luca-shell] .poly-fd-hero,

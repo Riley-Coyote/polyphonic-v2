@@ -27,6 +27,7 @@ import { useTokenGateStore } from "./stores/tokenGateStore";
 import { useInterfaceModeStore } from "./stores/interfaceModeStore";
 import { prefetchCoreSettingsRoutes, prefetchPrimaryNavRoutes } from "./lib/routePrefetch";
 import { isAnonymousUser } from "./lib/accessTier";
+import { buildAuthDestination, isMnemosSurface, isRealMnemosHost } from "./lib/domainMode";
 import { readLandingChatTransitionFlag } from "./lib/guestChat";
 import { Drawer, DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from "./components/ui/luca";
 import UndoToast from "./components/subagents/UndoToast";
@@ -200,6 +201,10 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/living-ink'
     || location.pathname === '/commons'
     || location.pathname.startsWith('/commons/')
+    || location.pathname === '/read'
+    || location.pathname.startsWith('/read/')
+    || location.pathname === '/field'
+    || location.pathname.startsWith('/field/')
     || location.pathname.startsWith('/__dev/')
     || location.pathname.startsWith('/u/')
     || location.pathname.startsWith('/@')
@@ -719,13 +724,37 @@ function DrawerRouter() {
   );
 }
 
+function MnemosAuthHandoff({ mode }: { mode: 'login' | 'signup' }) {
+  const location = useLocation();
+  const realMnemos = isRealMnemosHost();
+
+  useEffect(() => {
+    if (!realMnemos) return;
+    const params = new URLSearchParams(location.search);
+    const next = params.get('next') ?? undefined;
+    const dest = buildAuthDestination(mode, next);
+    if (dest.external) {
+      window.location.replace(dest.url);
+    }
+  }, [realMnemos, mode, location.search]);
+
+  if (realMnemos) {
+    return <RouteFallback />;
+  }
+  return <LandingPage initialMode={mode === 'signup' ? 'signup' : 'signin'} />;
+}
+
 function RootRedirect() {
   const { user, loading } = useAuthStore();
+  // On mnemos.world (or ?surface=mnemos preview), the root doorway opens
+  // straight into the Mnemos-branded Commons with zero login wall.
+  if (isMnemosSurface()) {
+    return <CommonsRoute />;
+  }
   if (loading) return <RouteFallback />;
   const landingChatTransition = readLandingChatTransitionFlag();
   // Authenticated users go straight to chat. Unauthenticated visitors land
-  // on the public landing surface (composer + auth states), not the bare
-  // login form.
+  // on the public landing surface (composer + Browse Commons + auth states).
   return user && !landingChatTransition ? <Navigate to="/chat" replace /> : <LandingPage initialMode="idle" />;
 }
 
@@ -786,8 +815,8 @@ const App = () => (
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/" element={<RootRedirect />} />
-                <Route path="/auth/login" element={<LandingPage initialMode="signin" />} />
-                <Route path="/auth/signup" element={<LandingPage initialMode="signup" />} />
+                <Route path="/auth/login" element={<MnemosAuthHandoff mode="login" />} />
+                <Route path="/auth/signup" element={<MnemosAuthHandoff mode="signup" />} />
                 <Route path="/auth/legacy-login" element={<LoginPage />} />
                 <Route path="/auth/legacy-signup" element={<SignupPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -810,6 +839,11 @@ const App = () => (
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
+                {/* Legacy mnemos.world bookmarks land seamlessly in the new Commons */}
+                <Route path="/read" element={<CommonsRoute />} />
+                <Route path="/read/*" element={<CommonsRoute />} />
+                <Route path="/field" element={<CommonsRoute />} />
+                <Route path="/field/*" element={<CommonsRoute />} />
                 <Route path="/connect" element={<ConnectPage />} />
                 <Route path="/oauth/consent" element={<ProtectedRoute skipTokenGate><OAuthConsentPage /></ProtectedRoute>} />
                 <Route path="/oauth/:connector/return" element={<LinkedAccountReturn />} />

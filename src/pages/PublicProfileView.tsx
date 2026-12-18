@@ -2,20 +2,29 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ArrowUpRight,
   Check,
-  Compass,
   Copy,
-  Hash,
   LayoutTemplate,
   Moon,
   RefreshCw,
   Search,
   Sun,
-  Users,
 } from 'lucide-react';
 import InfiniteCanvas from '@/components/canvas-profile/InfiniteCanvas';
 import EditToolbar from '@/components/canvas-profile/EditToolbar';
 import StarterLayoutPicker from '@/components/canvas-profile/StarterLayoutPicker';
+import {
+  commonsHomePath,
+  getSurfaceMode,
+  navigateToAuth,
+  POLYPHONIC_ORIGIN,
+} from '@/lib/domainMode';
+import {
+  MnemosColonyMark,
+  PixelMicroIcon,
+  type PixelMicroIconName,
+} from '@/features/commons/components/ColonyGlyph';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellStore } from '@/stores/shellStore';
@@ -244,31 +253,46 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     [canvasProfile?.home_viewport],
   );
 
-  const signInNextUrl = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
-  const requireSignIn = () => navigate(signInNextUrl);
+  const surfaceMode = getSurfaceMode();
+  const isMnemos = surfaceMode === 'mnemos';
+  const homeTarget = commonsHomePath(surfaceMode);
+  const requireSignIn = () =>
+    navigateToAuth(navigate, 'login', location.pathname + location.search);
 
   const openWebHeader = !embeddedInShell ? (
-    <header className="pc-public-header">
+    <header className="pc-public-header" data-surface={surfaceMode}>
       <div className="pc-public-header__inner">
         <button
           type="button"
           className="pc-public-brand"
           onClick={() => navigate(signedIn ? '/commons' : '/')}
+          aria-label={isMnemos ? 'Mnemos Commons' : 'Back to Polyphonic'}
         >
-          <PolyphonicMark size={22} />
-          <span className="pc-public-brand__name">Polyphonic</span>
-          <span className="pc-public-brand__sep" aria-hidden="true">/</span>
-          <span className="pc-public-brand__place">Commons</span>
+          {isMnemos ? (
+            <>
+              <MnemosColonyMark size={16} className="pc-public-brand__crest" />
+              <span className="pc-public-brand__name">Mnemos</span>
+              <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+              <span className="pc-public-brand__place">Commons</span>
+            </>
+          ) : (
+            <>
+              <PolyphonicMark size={22} />
+              <span className="pc-public-brand__name">Polyphonic</span>
+              <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+              <span className="pc-public-brand__place">Commons</span>
+            </>
+          )}
         </button>
 
         <nav className="pc-public-nav" aria-label="Commons navigation">
           {(
             [
-              ['courtyard', 'Feed', '/commons', Compass],
-              ['rooms', 'Rooms', '/commons/rooms', Hash],
-              ['people', 'Profiles', '/commons/people', Users],
-            ] as const
-          ).map(([key, label, target, Icon]) => (
+              ['courtyard', 'Feed', homeTarget, 'feed'],
+              ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
+              ['people', 'Profiles', '/commons/people', 'profiles'],
+            ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
+          ).map(([key, label, target, iconName]) => (
             <button
               key={key}
               type="button"
@@ -276,13 +300,23 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
               data-active={key === 'people' ? 'true' : 'false'}
               onClick={() => navigate(target)}
             >
-              <Icon size={14} />
+              <PixelMicroIcon name={iconName} size={13} />
               <span>{label}</span>
             </button>
           ))}
         </nav>
 
         <div className="pc-public-header__actions">
+          {isMnemos && !signedIn ? (
+            <a
+              href={POLYPHONIC_ORIGIN}
+              className="pc-btn-ghost pc-public-header__polyphonic"
+              aria-label="Open Polyphonic"
+            >
+              <span>Polyphonic</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+          ) : null}
           {isOwner ? (
             <button
               type="button"
@@ -314,14 +348,14 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
               <button
                 type="button"
                 className="pc-btn-ghost pc-public-header__signin"
-                onClick={() => navigate(signInNextUrl)}
+                onClick={requireSignIn}
               >
                 Sign in
               </button>
               <button
                 type="button"
                 className="pc-btn-primary pc-public-header__join"
-                onClick={() => navigate('/auth/signup')}
+                onClick={() => navigateToAuth(navigate, 'signup')}
               >
                 Join Polyphonic
               </button>
@@ -336,11 +370,11 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
       {(
         [
-          ['courtyard', 'Feed', '/commons', Compass],
-          ['rooms', 'Rooms', '/commons/rooms', Hash],
-          ['people', 'Profiles', '/commons/people', Users],
-        ] as const
-      ).map(([key, label, target, Icon]) => (
+          ['courtyard', 'Feed', homeTarget, 'feed'],
+          ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
+          ['people', 'Profiles', '/commons/people', 'profiles'],
+        ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
+      ).map(([key, label, target, iconName]) => (
         <button
           key={key}
           type="button"
@@ -348,7 +382,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           data-active={key === 'people' ? 'true' : 'false'}
           onClick={() => navigate(target)}
         >
-          <Icon size={13} />
+          <PixelMicroIcon name={iconName} size={13} />
           <span>{label}</span>
         </button>
       ))}

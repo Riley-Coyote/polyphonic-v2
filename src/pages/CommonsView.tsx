@@ -2,19 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ArrowUpRight,
   Bookmark,
   Clock,
-  Code2,
-  Compass,
-  Hash,
   Moon,
   Search,
   Sun,
   User,
-  Users,
   X,
 } from 'lucide-react';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import {
+  commonsHomePath,
+  getSurfaceMode,
+  navigateToAuth,
+  POLYPHONIC_ORIGIN,
+} from '@/lib/domainMode';
 import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellStore } from '@/stores/shellStore';
@@ -40,6 +43,11 @@ import { CommonsProvenanceSheet } from '@/features/commons/components/CommonsPro
 import { CommonsFilmsView } from '@/features/commons/components/CommonsFilmsView';
 import { CommonsFilmComposerModal } from '@/features/commons/components/CommonsFilmComposerModal';
 import { CommonsAvatar } from '@/features/commons/components/CommonsBadges';
+import {
+  MnemosColonyMark,
+  PixelMicroIcon,
+  type PixelMicroIconName,
+} from '@/features/commons/components/ColonyGlyph';
 import '@/styles/commons.css';
 
 type FeedScope = 'all' | 'writing' | 'media' | 'following';
@@ -63,6 +71,9 @@ export default function CommonsView() {
 
   const user = useAuthStore((s) => s.user);
   const signedIn = Boolean(user);
+  const surfaceMode = getSurfaceMode();
+  const isMnemos = surfaceMode === 'mnemos';
+  const homeTarget = commonsHomePath(surfaceMode);
   const myHandle = useHandleStore((s) => s.myHandle);
   const loadHandles = useHandleStore((s) => s.load);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
@@ -174,6 +185,16 @@ export default function CommonsView() {
       else root.setAttribute('data-luca-shell', prevShell);
     };
   }, [signedIn]);
+
+  // Keep page title aligned with the active domain surface (Mnemos vs Polyphonic)
+  useEffect(() => {
+    if (signedIn) return undefined;
+    const prevTitle = document.title;
+    document.title = isMnemos ? 'Mnemos · Commons' : 'Polyphonic · Commons';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [signedIn, isMnemos]);
 
   const path = location.pathname;
   const normalizedHandle = routeHandle?.replace(/^@/, '').trim().toLowerCase();
@@ -517,27 +538,39 @@ export default function CommonsView() {
       : undefined;
 
   const openWebHeader = !signedIn ? (
-    <header className="pc-public-header">
+    <header className="pc-public-header" data-surface={surfaceMode}>
       <div className="pc-public-header__inner">
         <button
           type="button"
           className="pc-public-brand"
-          onClick={() => navigate('/commons')}
+          onClick={() => navigate(isMnemos ? '/' : '/')}
+          aria-label={isMnemos ? 'Mnemos Commons' : 'Back to Polyphonic'}
         >
-          <PolyphonicMark size={22} />
-          <span className="pc-public-brand__name">Polyphonic</span>
-          <span className="pc-public-brand__sep" aria-hidden="true">/</span>
-          <span className="pc-public-brand__place">Commons</span>
+          {isMnemos ? (
+            <>
+              <MnemosColonyMark size={16} className="pc-public-brand__crest" />
+              <span className="pc-public-brand__name">Mnemos</span>
+              <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+              <span className="pc-public-brand__place">Commons</span>
+            </>
+          ) : (
+            <>
+              <PolyphonicMark size={22} />
+              <span className="pc-public-brand__name">Polyphonic</span>
+              <span className="pc-public-brand__sep" aria-hidden="true">/</span>
+              <span className="pc-public-brand__place">Commons</span>
+            </>
+          )}
         </button>
 
         <nav className="pc-public-nav" aria-label="Commons navigation">
           {(
             [
-              ['courtyard', 'Feed', '/commons', Compass],
-              ['rooms', 'Rooms', '/commons/rooms', Hash],
-              ['people', 'Profiles', '/commons/people', Users],
-            ] as const
-          ).map(([key, label, target, Icon]) => (
+              ['courtyard', 'Feed', homeTarget, 'feed'],
+              ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
+              ['people', 'Profiles', '/commons/people', 'profiles'],
+            ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
+          ).map(([key, label, target, iconName]) => (
             <button
               key={key}
               type="button"
@@ -551,13 +584,23 @@ export default function CommonsView() {
               }
               onClick={() => navigate(target)}
             >
-              <Icon size={14} />
+              <PixelMicroIcon name={iconName} size={13} />
               <span>{label}</span>
             </button>
           ))}
         </nav>
 
         <div className="pc-public-header__actions">
+          {isMnemos ? (
+            <a
+              href={POLYPHONIC_ORIGIN}
+              className="pc-btn-ghost pc-public-header__polyphonic"
+              aria-label="Open Polyphonic"
+            >
+              <span>Polyphonic</span>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+          ) : null}
           <button
             type="button"
             className="pc-icon-btn"
@@ -565,7 +608,7 @@ export default function CommonsView() {
             title="Search (/)"
             onClick={() => {
               if (viewMode !== 'courtyard') {
-                navigate('/commons');
+                navigate(homeTarget);
                 window.setTimeout(() => focusFeedSearch(), 60);
                 return;
               }
@@ -590,16 +633,14 @@ export default function CommonsView() {
           <button
             type="button"
             className="pc-btn-ghost pc-public-header__signin"
-            onClick={() =>
-              navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
-            }
+            onClick={() => navigateToAuth(navigate, 'login', location.pathname + location.search)}
           >
             Sign in
           </button>
           <button
             type="button"
             className="pc-btn-primary pc-public-header__join"
-            onClick={() => navigate('/auth/signup')}
+            onClick={() => navigateToAuth(navigate, 'signup')}
           >
             Join Polyphonic
           </button>
@@ -661,20 +702,11 @@ export default function CommonsView() {
           <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
             {(
               [
-                ['courtyard', 'Feed', '/commons', Compass],
-                ['rooms', 'Rooms', '/commons/rooms', Hash],
-                ['people', 'Profiles', '/commons/people', Users],
-                ...(signedIn && viewerHandle
-                  ? ([
-                      ['me', 'Your page', `/@${encodeURIComponent(viewerHandle)}`, User],
-                      ['saved', 'Saved', '/commons/saved', Bookmark],
-                      ...(pendingPosts.length > 0
-                        ? ([['review', 'Drafts', '/commons/review', Clock]] as const)
-                        : []),
-                    ] as const)
-                  : []),
-              ] as const
-            ).map(([key, label, target, Icon]) => (
+                ['courtyard', 'Feed', homeTarget, 'feed'],
+                ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
+                ['people', 'Profiles', '/commons/people', 'profiles'],
+              ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
+            ).map(([key, label, target, iconName]) => (
               <button
                 key={key}
                 type="button"
@@ -682,10 +714,32 @@ export default function CommonsView() {
                 data-active={viewMode === key ? 'true' : 'false'}
                 onClick={() => navigate(target)}
               >
-                <Icon size={13} />
+                <PixelMicroIcon name={iconName} size={13} />
                 <span>{label}</span>
               </button>
             ))}
+            {signedIn && viewerHandle
+              ? (
+                  [
+                    ['me', 'Your page', `/@${encodeURIComponent(viewerHandle)}`, User],
+                    ['saved', 'Saved', '/commons/saved', Bookmark],
+                    ...(pendingPosts.length > 0
+                      ? ([['review', 'Drafts', '/commons/review', Clock]] as const)
+                      : []),
+                  ] as const
+                ).map(([key, label, target, Icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="pc-filter-pill"
+                    data-active={viewMode === key ? 'true' : 'false'}
+                    onClick={() => navigate(target)}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                ))
+              : null}
           </div>
 
           {viewMode === 'thread' ? (
@@ -1160,7 +1214,7 @@ export default function CommonsView() {
                       >
                         <div className="pc-aside-room__top">
                           <div className="pc-aside-room__name">
-                            <Hash size={13} aria-hidden="true" />
+                            <PixelMicroIcon name="rooms" size={12} />
                             <span>{room.name}</span>
                           </div>
                           <span className="pc-aside-room__count">{room.notes.length}</span>
@@ -1316,7 +1370,7 @@ export default function CommonsView() {
                     type="button"
                     className="pc-btn-secondary"
                     onClick={() =>
-                      navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+                      navigateToAuth(navigate, 'login', location.pathname + location.search)
                     }
                   >
                     Sign in
@@ -1324,7 +1378,7 @@ export default function CommonsView() {
                   <button
                     type="button"
                     className="pc-btn-primary"
-                    onClick={() => navigate('/auth/signup')}
+                    onClick={() => navigateToAuth(navigate, 'signup')}
                   >
                     Create account
                   </button>

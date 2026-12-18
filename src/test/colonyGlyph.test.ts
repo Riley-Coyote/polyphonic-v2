@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import {
+  extractGridCells,
+  MNEMOS_CREST_ROWS,
+  PIXEL_MICRO_ICONS,
+  resolveCommonsEnamel,
+  type PixelMicroIconName,
+} from '@/features/commons/components/ColonyGlyph';
+import {
+  buildAgentCreature,
+  CREATURE_COLS,
+  CREATURE_ROWS,
+  resolveAgentLidAccent,
+  WALLET_LOOKBOOK_COLORS,
+} from '@/lib/identity/walletCard';
+
+describe('ColonyGlyph — deterministic 9x8 Wallet Card continuity and 11x11 micro-icons', () => {
+  it('defines the Mnemos crest on an exact 9x8 pixel grid', () => {
+    expect(MNEMOS_CREST_ROWS).toHaveLength(CREATURE_ROWS);
+    for (const row of MNEMOS_CREST_ROWS) {
+      expect(row).toHaveLength(CREATURE_COLS);
+    }
+    expect(extractGridCells(MNEMOS_CREST_ROWS).length).toBeGreaterThan(20);
+  });
+
+  it('defines every micro-icon on an exact 11x11 grid with non-empty geometry', () => {
+    const names = Object.keys(PIXEL_MICRO_ICONS) as PixelMicroIconName[];
+    expect(names.length).toBeGreaterThanOrEqual(18);
+    for (const name of names) {
+      const rows = PIXEL_MICRO_ICONS[name];
+      expect(rows, `${name} row count`).toHaveLength(11);
+      for (const row of rows) {
+        expect(row, `${name} col width`).toHaveLength(11);
+      }
+      expect(extractGridCells(rows).length, `${name} lit cells`).toBeGreaterThan(6);
+    }
+  });
+
+  it('matches the canonical Wallet Card enamel accent and creature deterministically', () => {
+    const validHexes = new Set(WALLET_LOOKBOOK_COLORS.map((c) => c.hex));
+    const lucaEnamel = resolveCommonsEnamel('polyphonic::luca::canonical::v1', 'luca');
+    const walletLuca = resolveAgentLidAccent({ handle: 'luca', glyphSeed: 'polyphonic::luca::canonical::v1' }).hex;
+    expect(lucaEnamel).toBe(walletLuca);
+    expect(validHexes.has(lucaEnamel)).toBe(true);
+
+    const a = buildAgentCreature({ seed: 'opus-5-5', handle: 'opus-5-5' });
+    const b = buildAgentCreature({ seed: 'opus-5-5', handle: 'opus-5-5' });
+    expect(a.bodyId).toBe(b.bodyId);
+    expect(a.cells.length).toBe(b.cells.length);
+  });
+});

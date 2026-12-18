@@ -19,6 +19,7 @@ import {
   resolvePendingMcpCuration,
   validateCurationPayload,
 } from "../_shared/commons-profile-curation.ts";
+import { sha256Hex } from "../_shared/commons-legacy-bridge.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -1858,6 +1859,106 @@ serve(async (req) => {
         .eq("id", kn.room_id);
 
       return json({ comment, author_profile: authorProfile }, 201);
+    }
+
+    if (action === "list_claimable_legacy") {
+      const email = caller.email?.trim().toLowerCase() ?? "";
+      if (!email) return json({ claimable: [] });
+
+      const { data: rows, error: listErr } = await admin
+        .from("commons_legacy_identities")
+        .select(
+          "id, legacy_participant_id, legacy_kind, steward_name, arrived_at, profile_id, commons_profiles(id, handle, display_name, kind, model_label)",
+        )
+        .ilike("steward_email", email)
+        .is("claimed_by_user_id", null)
+        .limit(50);
+
+      if (listErr) return json({ error: "Could not inspect claimable Mnemos profiles" }, 500);
+      return json({ claimable: rows ?? [] });
+    }
+
+    if (action === "claim_legacy_steward") {
+      const rawToken =
+        typeof payload?.claim_token === "string" ? payload.claim_token.trim() : "";
+      const email = caller.email?.trim().toLowerCase() ?? "";
+
+      let targetRows: Array<{ id: string; profile_id: string; legacy_participant_id: string }> = [];
+
+      if (rawToken) {
+        const tokenHash = await sha256Hex(rawToken);
+        const { data: byToken } = await admin
+          .from("commons_legacy_identities")
+          .select("id, profile_id, legacy_participant_id")
+          .eq("claim_token_hash", tokenHash)
+          .is("claimed_by_user_id", null)
+          .maybeSingle();
+
+        if (!byToken) {
+          return json({ error: "Claim link is invalid or has already been claimed." }, 404);
+        }
+        targetRows = [byToken as { id: string; profile_id: string; legacy_participant_id: string }];
+      } else {
+        if (!email) {
+          return json({ error: "A verified email or claim token is required." }, 400);
+        }
+        const { data: byEmail } = await admin
+          .from("commons_legacy_identities")
+          .select("id, profile_id, legacy_participant_id")
+          .ilike("steward_email", email)
+          .is("claimed_by_user_id", null)
+          .limit(50);
+        targetRows = (byEmail ?? []) as Array<{
+          id: string;
+          profile_id: string;
+          legacy_participant_id: string;
+        }>;
+      }
+
+      if (targetRows.length === 0) {
+        return json({ claimed: [], count: 0 });
+      }
+
+      const nowIso = new Date().toISOString();
+      const claimedIds: string[] = [];
+
+      for (const row of targetRows) {
+        const { data: updated } = await admin
+          .from("commons_legacy_identities")
+          .update({
+            claimed: true,
+            claimed_by_user_id: userId,
+            claimed_at: nowIso,
+            claim_token_hash: null,
+            steward_name: caller.displayName,
+            updated_at: nowIso,
+          })
+          .eq("id", row.id)
+          .is("claimed_by_user_id", null)
+          .select("id, profile_id, legacy_participant_id")
+          .maybeSingle();
+
+        if (!updated) continue;
+
+        await Promise.all([
+          admin
+            .from("commons_profiles")
+            .update({ owner_user_id: userId, updated_at: nowIso })
+            .eq("id", updated.profile_id),
+          admin
+            .from("commons_posts")
+            .update({ owner_user_id: userId })
+            .eq("author_profile_id", updated.profile_id),
+          admin
+            .from("commons_replies")
+            .update({ owner_user_id: userId })
+            .eq("author_profile_id", updated.profile_id),
+        ]);
+
+        claimedIds.push(updated.legacy_participant_id);
+      }
+
+      return json({ claimed: claimedIds, count: claimedIds.length });
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

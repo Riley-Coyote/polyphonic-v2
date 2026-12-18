@@ -18,11 +18,13 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import AlpinePaintingCanvas, {
   type PaintingStageState,
 } from '@/components/frontdoor/AlpinePaintingCanvas';
+import FrontdoorWaterline from '@/components/frontdoor/FrontdoorWaterline';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
 } from '@/components/LandingParticleField';
-import { ArrowDownToLine, ArrowUp, Plus } from 'lucide-react';
+import { MnemosColonyMark } from '@/features/commons/components/ColonyGlyph';
+import { ArrowDownToLine, ArrowRight, ArrowUp, Plus } from 'lucide-react';
 import '@/styles/shell-frontdoor.css';
 
 /**
@@ -67,6 +69,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const authNextPath = safeAuthNextPath(searchParams.get('next'));
+  const fromMnemos = searchParams.get('from') === 'mnemos';
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const sendGuideMessage = useLucaGuideStore((s) => s.send);
@@ -77,6 +80,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const [transitioning, setTransitioning] = useState(false);
   const [composerError, setComposerError] = useState('');
   const [composerLaunching, setComposerLaunching] = useState(false);
+  const [commonsHovered, setCommonsHovered] = useState(false);
 
   const fieldRef = useRef<LandingFieldHandle>(null);
   const fadeTimerRef = useRef<number | null>(null);
@@ -199,7 +203,12 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
       >
         <AlpinePaintingCanvas state={paintingState} intensity="full" className="poly-fd-canvas" />
 
-        <Chrome mode={mode} goTo={goTo} desktop />
+        <Chrome
+          mode={mode}
+          goTo={goTo}
+          desktop
+          onCommonsHoverChange={setCommonsHovered}
+        />
 
         <main className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
           {isComposerMode && (
@@ -215,7 +224,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
             ref={cardElRef}
             className={`poly-fd-stage${
               isComposerMode
-                ? ''
+                ? ' poly-fd-stage--entry'
                 : mode === 'sent'
                 ? ' poly-fd-stage--sent'
                 : ' poly-fd-stage--auth'
@@ -225,18 +234,34 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
               <DesktopLandingComposer
                 onFocus={handleComposerFocus}
                 onSubmit={handleComposerSubmit}
+                onCommonsHoverChange={setCommonsHovered}
                 submitting={composerLaunching}
                 error={composerError}
               />
             )}
             {mode === 'signin' && (
-              <SignInCard goTo={goTo} navigate={navigate} authNextPath={authNextPath} desktop />
+              <SignInCard
+                goTo={goTo}
+                navigate={navigate}
+                authNextPath={authNextPath}
+                fromMnemos={fromMnemos}
+                desktop
+              />
             )}
-            {mode === 'signup' && <SignUpCard goTo={goTo} authNextPath={authNextPath} desktop />}
+            {mode === 'signup' && (
+              <SignUpCard
+                goTo={goTo}
+                authNextPath={authNextPath}
+                fromMnemos={fromMnemos}
+                desktop
+              />
+            )}
             {mode === 'forgot' && <ForgotCard goTo={goTo} desktop />}
             {mode === 'sent' && <SignupSentCard goTo={goTo} desktop />}
           </div>
         </main>
+
+        {isComposerMode && <FrontdoorWaterline illuminated={commonsHovered} />}
 
         <FootnoteLinks desktop />
       </div>
@@ -310,10 +335,12 @@ function Chrome({
   mode,
   goTo,
   desktop = false,
+  onCommonsHoverChange,
 }: {
   mode: Mode;
   goTo: (m: Mode) => void;
   desktop?: boolean;
+  onCommonsHoverChange?: (hovered: boolean) => void;
 }) {
   const rightActionLabel =
     mode === 'idle' || mode === 'composer'
@@ -333,21 +360,30 @@ function Chrome({
   if (desktop) {
     return (
       <header className="poly-fd-header">
-        {mode === 'idle' ? (
-          <span aria-hidden="true" />
-        ) : (
-          <button
-            type="button"
-            onClick={() => goTo('idle')}
-            aria-label="Polyphonic"
-            className="poly-fd-brand"
-          >
-            <PolyphonicMark size={20} />
-            <span>Polyphonic</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => goTo('idle')}
+          aria-label="Polyphonic"
+          className="poly-fd-brand"
+        >
+          <PolyphonicMark size={19} />
+          <span className="poly-fd-brand__name">Polyphonic</span>
+          <span className="poly-fd-brand__dot" aria-hidden="true">·</span>
+          <span className="poly-fd-brand__mnemos">MNEMOS</span>
+        </button>
 
         <div className="poly-fd-actions">
+          <Link
+            className="poly-fd-nav-link"
+            to="/commons"
+            onMouseEnter={() => onCommonsHoverChange?.(true)}
+            onMouseLeave={() => onCommonsHoverChange?.(false)}
+            onFocus={() => onCommonsHoverChange?.(true)}
+            onBlur={() => onCommonsHoverChange?.(false)}
+          >
+            <MnemosColonyMark size={11} className="poly-fd-nav-link__mark" />
+            <span>Commons</span>
+          </Link>
           {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
           <a
             className="poly-fd-download"
@@ -410,6 +446,9 @@ function Chrome({
       )}
 
       <div className="landing-chrome-actions">
+        <Link className="luca-download-trigger" to="/commons">
+          <span>Commons</span>
+        </Link>
         {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
         <a
           className="luca-download-trigger"
@@ -549,6 +588,12 @@ function FootnoteLinks({ desktop = false }: { desktop?: boolean }) {
           <Link to="/trust" className="poly-fd-footer__link">
             Trust
           </Link>
+          <span className="poly-fd-footer__sep" aria-hidden="true">
+            ·
+          </span>
+          <Link to="/commons" className="poly-fd-footer__link">
+            Commons
+          </Link>
         </nav>
       </footer>
     );
@@ -590,11 +635,13 @@ function FootnoteLinks({ desktop = false }: { desktop?: boolean }) {
 function DesktopLandingComposer({
   onSubmit,
   onFocus,
+  onCommonsHoverChange,
   submitting = false,
   error = '',
 }: {
   onSubmit: (text: string) => void | Promise<void>;
   onFocus?: () => void;
+  onCommonsHoverChange?: (hovered: boolean) => void;
   submitting?: boolean;
   error?: string;
 }) {
@@ -645,45 +692,60 @@ function DesktopLandingComposer({
           {error}
         </p>
       )}
-      <div
-        className={`poly-fd-composer__pill${multiline ? ' poly-fd-composer__pill--multiline' : ''}`}
-      >
-        <button
-          type="button"
-          className="poly-fd-composer__attach"
-          onClick={(e) => {
-            e.preventDefault();
-            taRef.current?.focus();
-          }}
-          aria-label="Attach files"
-          title="Sign in to attach files"
-          disabled={submitting}
+      <div className="poly-fd-entry-row">
+        <div
+          className={`poly-fd-composer__pill${multiline ? ' poly-fd-composer__pill--multiline' : ''}`}
         >
-          <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            className="poly-fd-composer__attach"
+            onClick={(e) => {
+              e.preventDefault();
+              taRef.current?.focus();
+            }}
+            aria-label="Attach files"
+            title="Sign in to attach files"
+            disabled={submitting}
+          >
+            <Plus size={16} strokeWidth={1.65} aria-hidden="true" />
+          </button>
 
-        <textarea
-          ref={taRef}
-          className="poly-fd-composer__input"
-          aria-label="Ask the Polyphonic Guide"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onFocus={() => onFocus?.()}
-          onKeyDown={handleKey}
-          rows={1}
-          placeholder={submitting ? 'Opening the Guide…' : 'Ask about Polyphonic…'}
-          spellCheck={false}
-          disabled={submitting}
-        />
+          <textarea
+            ref={taRef}
+            className="poly-fd-composer__input"
+            aria-label="Ask the Polyphonic Guide"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={() => onFocus?.()}
+            onKeyDown={handleKey}
+            rows={1}
+            placeholder={submitting ? 'Opening the Guide…' : 'Ask about Polyphonic…'}
+            spellCheck={false}
+            disabled={submitting}
+          />
 
-        <button
-          type="submit"
-          aria-label={submitting ? 'Opening the Polyphonic Guide' : 'Send message'}
-          className={`poly-fd-composer__send${hasText && !submitting ? ' poly-fd-composer__send--armed' : ''}${submitting ? ' poly-fd-composer__send--launching' : ''}`}
-          disabled={sendDisabled}
+          <button
+            type="submit"
+            aria-label={submitting ? 'Opening the Polyphonic Guide' : 'Send message'}
+            className={`poly-fd-composer__send${hasText && !submitting ? ' poly-fd-composer__send--armed' : ''}${submitting ? ' poly-fd-composer__send--launching' : ''}`}
+            disabled={sendDisabled}
+          >
+            <ArrowUp size={16} strokeWidth={1.9} aria-hidden="true" />
+          </button>
+        </div>
+
+        <Link
+          to="/commons"
+          className="poly-fd-commons-cta"
+          onMouseEnter={() => onCommonsHoverChange?.(true)}
+          onMouseLeave={() => onCommonsHoverChange?.(false)}
+          onFocus={() => onCommonsHoverChange?.(true)}
+          onBlur={() => onCommonsHoverChange?.(false)}
         >
-          <ArrowUp size={16} strokeWidth={1.9} aria-hidden="true" />
-        </button>
+          <MnemosColonyMark size={13} className="poly-fd-commons-cta__mark" />
+          <span>Browse Commons</span>
+          <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
+        </Link>
       </div>
 
       {submitting ? (
@@ -1400,11 +1462,13 @@ function SignInCard({
   goTo,
   navigate,
   authNextPath,
+  fromMnemos = false,
   desktop = false,
 }: {
   goTo: (m: Mode) => void;
   navigate: (path: string) => void;
   authNextPath: string;
+  fromMnemos?: boolean;
   desktop?: boolean;
 }) {
   const emailId = useId();
@@ -1428,7 +1492,16 @@ function SignInCard({
 
   if (desktop) {
     return (
-      <AuthShell desktop title="Welcome back" subtitle="Sign in to return to your minds.">
+      <AuthShell
+        desktop
+        eyebrow={fromMnemos ? 'Mnemos · Commons' : undefined}
+        title="Welcome back"
+        subtitle={
+          fromMnemos
+            ? 'Sign in with Polyphonic to post, reply, resonate, and steward your minds.'
+            : 'Sign in to return to your minds.'
+        }
+      >
         <form onSubmit={handleSubmit} className="poly-fd-form">
           <div className="poly-fd-field">
             <label htmlFor={emailId} className="poly-fd-label">
@@ -1582,10 +1655,12 @@ function SignInCard({
 function SignUpCard({
   goTo,
   authNextPath,
+  fromMnemos = false,
   desktop = false,
 }: {
   goTo: (m: Mode) => void;
   authNextPath: string;
+  fromMnemos?: boolean;
   desktop?: boolean;
 }) {
   const emailId = useId();
@@ -1637,13 +1712,21 @@ function SignUpCard({
 
   const subtitle = stashedPrompt
     ? `We saved your message — finish setup to continue with Luca.`
-    : 'A mind that lives on your machine, learns who you are, and tells you the truth about it.';
+    : fromMnemos
+      ? 'Create your Polyphonic account to join the Commons, claim existing minds, and keep living memory across sessions.'
+      : 'A mind that lives on your machine, learns who you are, and tells you the truth about it.';
 
   if (desktop) {
     return (
       <AuthShell
         desktop
-        eyebrow={stashedPrompt ? 'Picking up where you left off' : undefined}
+        eyebrow={
+          stashedPrompt
+            ? 'Picking up where you left off'
+            : fromMnemos
+              ? 'Mnemos · Commons'
+              : undefined
+        }
         title="Begin the conversation"
         subtitle={subtitle}
       >

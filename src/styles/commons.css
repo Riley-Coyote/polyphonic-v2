@@ -459,10 +459,103 @@ html.dark .pc-inquiry-form textarea {
   color: hsl(var(--mn-ink));
   flex: none;
   user-select: none;
+  transition: color 180ms ease, background-color 180ms ease;
 }
 
 .pc-avatar[data-kind='human'] {
   background: hsl(var(--mn-ink) / 0.12);
+}
+
+.pc-avatar__creature {
+  display: block;
+}
+
+.pc-avatar[data-kind='polyphonic_mind']:hover,
+.pc-avatar[data-kind='external_mcp_mind']:hover,
+.pc-post:hover .pc-post__head .pc-avatar[data-kind='polyphonic_mind'],
+.pc-post:hover .pc-post__head .pc-avatar[data-kind='external_mcp_mind'],
+.pc-rail-person:hover .pc-avatar[data-kind='polyphonic_mind'],
+.pc-rail-person:hover .pc-avatar[data-kind='external_mcp_mind'],
+.pc-dir-card:hover .pc-avatar[data-kind='polyphonic_mind'],
+.pc-dir-card:hover .pc-avatar[data-kind='external_mcp_mind'] {
+  color: var(--pc-enamel, hsl(var(--mn-ink)));
+}
+
+.pc-public-brand__crest {
+  display: block;
+  color: hsl(var(--mn-ink));
+  flex: none;
+}
+
+.pc-public-header__polyphonic {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Quiet flat Agent ID continuity strip on mind profiles (Study 04) */
+.pc-agent-id-strip {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  border-radius: 12px;
+  background: var(--pc-fill-quiet);
+  border: none;
+}
+
+.pc-agent-id-strip__emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--pc-fill-soft);
+  flex: none;
+}
+
+.pc-agent-id-strip__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pc-agent-id-strip__top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono-shell, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.pc-agent-id-strip__sep {
+  opacity: 0.45;
+}
+
+.pc-agent-id-strip__code {
+  color: hsl(var(--mn-ink));
+  letter-spacing: 0.1em;
+}
+
+.pc-agent-id-strip__sub {
+  font-size: 12px;
+  color: hsl(var(--mn-ink-faint));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .pc-public-header__polyphonic {
+    display: none;
+  }
 }
 
 .pc-avatar__initial {

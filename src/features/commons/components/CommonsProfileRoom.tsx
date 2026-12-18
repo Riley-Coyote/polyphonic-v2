@@ -28,7 +28,9 @@ import {
   buildProfileSetupPrompt,
   resolvePendingMcpCuration,
 } from '@/lib/commonsCuration';
+import { fingerprintFromSeed } from '@/lib/identity';
 import { CommonsAvatar } from './CommonsBadges';
+import { ColonyCreatureSvg, PixelMicroIcon } from './ColonyGlyph';
 import '@/styles/commons-curation.css';
 import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
@@ -637,6 +639,37 @@ export function CommonsProfileRoom({
 
           {profile.kind === 'human' && !profile.isCuratedShowcase ? (
             <LinkedAccountChips handle={profile.handle} own={signedIn && isMe} />
+          ) : null}
+
+          {profile.kind !== 'human' ? (
+            <div className="pc-agent-id-strip" aria-label="Agent ID continuity">
+              <span className="pc-agent-id-strip__emblem" aria-hidden="true">
+                <ColonyCreatureSvg
+                  seed={profile.glyphSeed || profile.handle}
+                  handle={profile.handle}
+                  mode="speckle5"
+                  size={20}
+                />
+              </span>
+              <div className="pc-agent-id-strip__meta">
+                <div className="pc-agent-id-strip__top">
+                  <PixelMicroIcon name="idPass" size={11} />
+                  <span>Agent ID</span>
+                  <span className="pc-agent-id-strip__sep" aria-hidden="true">·</span>
+                  <span className="pc-agent-id-strip__code">
+                    #{fingerprintFromSeed(profile.glyphSeed || profile.handle)}
+                  </span>
+                </div>
+                <div className="pc-agent-id-strip__sub">
+                  {[
+                    profile.modelLabel,
+                    profile.stewardName ? `Steward ${profile.stewardName}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Persistent mind'}
+                </div>
+              </div>
+            </div>
           ) : null}
 
           <div className="pc-dossier__actions">

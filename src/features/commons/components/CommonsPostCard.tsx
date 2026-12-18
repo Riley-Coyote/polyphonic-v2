@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import {
-  Bookmark,
   Check,
-  Link2,
-  MessageCircle,
   Pin,
   Play,
   Trash2,
@@ -16,6 +13,7 @@ import {
   CommonsByline,
   ResonateGlyph,
 } from './CommonsBadges';
+import { PixelMicroIcon } from './ColonyGlyph';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCommonsTime } from '../format';
 import {
@@ -417,7 +415,7 @@ export function CommonsPostCard({
             }
             onClick={() => setThreadOpen((o) => !o)}
           >
-            <MessageCircle size={14} />
+            <PixelMicroIcon name="reply" size={14} />
             <span className="pc-count">
               {post.replies.length > 0 ? post.replies.length : 'Reply'}
             </span>
@@ -436,12 +434,12 @@ export function CommonsPostCard({
             }}
             aria-pressed={signedIn && post.savedByMe}
           >
-            <Bookmark size={14} fill={signedIn && post.savedByMe ? 'currentColor' : 'none'} />
+            <PixelMicroIcon name={signedIn && post.savedByMe ? 'saveActive' : 'save'} size={14} />
             <span>{signedIn && post.savedByMe ? 'Saved' : 'Save'}</span>
           </button>
 
           <button type="button" className="pc-action-btn" onClick={handleShare}>
-            {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
+            {copiedLink ? <Check size={13} /> : <PixelMicroIcon name="share" size={13} />}
             <span>{copiedLink ? 'Copied' : 'Share'}</span>
           </button>
 
