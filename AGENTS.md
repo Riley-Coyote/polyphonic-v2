@@ -22,3 +22,4 @@
 - SECURITY DEFINER yes/no helpers that take a user id answer only for the caller unless the request is server-side; this stops signed-in users probing other people's membership, role or plan.
 - Links to room files are short-lived (TTL in _shared/attachment-url-ttl.ts) and older room files are signed only on click; a long-lived link would keep working after someone is removed from a room.
 - Token-gated actions re-check the wallet's current holding via _shared/token-gate.ts and use the saved verification only when that lookup fails; a saved verification alone outlives the holding.
+- Linked GitHub and X accounts go through the App User Connector gateway in server functions only; connection keys are stored encrypted in app_user_connections and linked_accounts is server-only, so no token or handle mapping is readable from a browser.

@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { GithubRepoPicker } from './CommonsGithubRepoPicker';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import type {
   CommonsCollaborationMode,
@@ -668,6 +669,22 @@ export function AddShowcaseModal({
                 ))}
               </div>
             </div>
+
+            {kind === 'repo' && !parentItem ? (
+              <GithubRepoPicker
+                selectedUrl={url}
+                onPick={(repo) => {
+                  setTitle(repo.name);
+                  setSummary(repo.description || `${repo.fullName} on GitHub.`);
+                  setUrl(repo.url);
+                  setMetaLabel(
+                    [repo.language, repo.stars > 0 ? `${repo.stars} stars` : null, 'GitHub']
+                      .filter(Boolean)
+                      .join(' · '),
+                  );
+                }}
+              />
+            ) : null}
 
             <div className="pc-showcase-form__field">
               <label htmlFor="sh-title">Title</label>

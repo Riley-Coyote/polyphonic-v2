@@ -169,6 +169,13 @@
       "when": 1797563084513,
       "tag": "0023_commons_topic_rooms_server_only_access",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797566609446,
+      "tag": "0024_linked_accounts",
+      "breakpoints": true
     }
   ]
 }

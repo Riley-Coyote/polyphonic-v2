@@ -14,6 +14,7 @@ import { useGroupSessionStore } from '@/stores/groupSessionStore';
 import { useHandleStore } from '@/stores/handleStore';
 import { useHypomnemaStore } from '@/stores/hypomnemaStore';
 import { useImportStore } from '@/stores/importStore';
+import { useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 import { useMemoryCandidatesStore } from '@/stores/memoryCandidatesStore';
 import { invalidateMemoryLoads, useMemoryStore } from '@/stores/memoryStore';
 import { useNotificationStore } from '@/stores/notificationStore';
@@ -38,6 +39,7 @@ export function resetClientSessionStores(): void {
     streamingThinking: '',
   });
   useProjectStore.setState({ projects: [], loading: false, error: null });
+  useLinkedAccountsStore.getState().reset();
   useAttachmentStore.setState({ pending: [] });
   invalidateMemoryLoads();
   useMemoryStore.setState({

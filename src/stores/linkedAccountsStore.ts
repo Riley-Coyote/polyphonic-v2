@@ -1,0 +1,201 @@
+import { create } from 'zustand';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
+import type { LinkedConnector, LinkedRepo } from '@/lib/linkedAccountRules';
+
+export interface LinkedAccount {
+  connector: LinkedConnector;
+  username: string;
+  displayName: string | null;
+  profileUrl: string;
+  avatarUrl: string | null;
+  showOnProfile?: boolean;
+  reconnectRequired?: boolean;
+}
+
+export const LINKED_SERVICE_NAMES: Record<LinkedConnector, string> = { github: 'GitHub', x: 'X' };
+
+async function call<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    let message = error.message;
+    if (error instanceof FunctionsHttpError) {
+      const payload = await error.context.json().catch(() => null);
+      const detail = payload && typeof payload.details === 'string' ? payload.details : '';
+      message = (payload && typeof payload.error === 'string' ? payload.error : message) + (detail ? ` ${detail}` : '');
+    }
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
+  return new Promise<void>((resolve, reject) => {
+    let poll: number | undefined;
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      if (poll !== undefined) window.clearInterval(poll);
+    };
+    const onMessage = (event: MessageEvent) => {
+      const type = event.data?.type;
+      if (
+        event.origin !== window.location.origin
+        || event.source !== popup
+        || event.data?.connectorId !== connector
+        || (type !== 'appUserConnectorOAuthComplete' && type !== 'appUserConnectorOAuthFailed')
+      ) return;
+      cleanup();
+      if (type === 'appUserConnectorOAuthComplete') {
+        resolve();
+        return;
+      }
+      popup.close();
+      reject(new Error(event.data?.reason ?? 'The account was not linked.'));
+    };
+    window.addEventListener('message', onMessage);
+    poll = window.setInterval(() => {
+      if (!popup.closed) return;
+      cleanup();
+      reject(new Error('The window was closed before linking finished.'));
+    }, 500);
+  });
+}
+
+interface LinkedAccountsState {
+  accounts: LinkedAccount[];
+  loaded: boolean;
+  busy: LinkedConnector | null;
+  load: (force?: boolean) => Promise<void>;
+  /** Must be called directly from a click, so the browser allows the window. */
+  connect: (connector: LinkedConnector) => Promise<LinkedAccount | null>;
+  disconnect: (connector: LinkedConnector) => Promise<void>;
+  setVisibility: (connector: LinkedConnector, show: boolean) => Promise<void>;
+  reset: () => void;
+}
+
+let loading: Promise<void> | null = null;
+
+export const useLinkedAccountsStore = create<LinkedAccountsState>((set, get) => ({
+  accounts: [],
+  loaded: false,
+  busy: null,
+
+  load: async (force = false) => {
+    if (get().loaded && !force) return;
+    if (loading) return loading;
+    loading = (async () => {
+      try {
+        const { data: session } = await supabase.auth.getSession();
+        if (!session.session) {
+          set({ accounts: [], loaded: true });
+          return;
+        }
+        const res = await call<{ accounts?: LinkedAccount[] }>('linked-accounts', { action: 'status' });
+        set({ accounts: res.accounts ?? [], loaded: true });
+      } catch {
+        set({ loaded: true });
+      } finally {
+        loading = null;
+      }
+    })();
+    return loading;
+  },
+
+  connect: async (connector) => {
+    const popup = window.open('', 'polyphonic-link-account', 'width=600,height=720');
+    if (!popup) throw new Error('Your browser blocked the window. Allow pop-ups and try again.');
+    set({ busy: connector });
+    try {
+      const data = await call<{ authorizationUrl: string }>('app-user-oauth-start', {
+        connector,
+        origin: window.location.origin,
+      });
+      const completion = waitForLinkPopup(popup, connector);
+      popup.location.href = data.authorizationUrl;
+      await completion;
+      publicCache.clear();
+      await get().load(true);
+      return get().accounts.find((a) => a.connector === connector) ?? null;
+    } catch (error) {
+      popup.close();
+      throw error;
+    } finally {
+      set({ busy: null });
+    }
+  },
+
+  disconnect: async (connector) => {
+    set({ busy: connector });
+    try {
+      await call('linked-accounts', { action: 'disconnect', connector });
+      publicCache.clear();
+      set((s) => ({ accounts: s.accounts.filter((a) => a.connector !== connector) }));
+    } finally {
+      set({ busy: null });
+    }
+  },
+
+  setVisibility: async (connector, show) => {
+    const before = get().accounts;
+    set({ accounts: before.map((a) => (a.connector === connector ? { ...a, showOnProfile: show } : a)) });
+    try {
+      await call('linked-accounts', { action: 'set_visibility', connector, show });
+      publicCache.clear();
+    } catch (error) {
+      set({ accounts: before });
+      throw error;
+    }
+  },
+
+  reset: () => set({ accounts: [], loaded: false, busy: null }),
+}));
+
+const publicCache = new Map<string, Promise<LinkedAccount[]>>();
+
+/** Accounts a published profile chose to show. Empty for anything else. */
+export function fetchPublicLinkedAccounts(handle: string): Promise<LinkedAccount[]> {
+  const key = handle.replace(/^@/, '').trim().toLowerCase();
+  if (!key) return Promise.resolve([]);
+  const cached = publicCache.get(key);
+  if (cached) return cached;
+  const request = call<{ accounts?: LinkedAccount[] }>('linked-accounts', { action: 'public', handle: key })
+    .then((res) => res.accounts ?? [])
+    .catch(() => {
+      publicCache.delete(key);
+      return [] as LinkedAccount[];
+    });
+  publicCache.set(key, request);
+  return request;
+}
+
+function markReconnect(connector: LinkedConnector) {
+  useLinkedAccountsStore.setState((s) => ({
+    accounts: s.accounts.map((a) => (a.connector === connector ? { ...a, reconnectRequired: true } : a)),
+  }));
+}
+
+export async function fetchGithubRepos(): Promise<LinkedRepo[]> {
+  const res = await call<{ connected?: boolean; reconnectRequired?: boolean; repos?: LinkedRepo[] }>(
+    'linked-accounts',
+    { action: 'github_repos' },
+  );
+  if (res.reconnectRequired) {
+    markReconnect('github');
+    throw new Error('Your GitHub access needs to be renewed.');
+  }
+  if (!res.connected) throw new Error('GitHub is not linked yet.');
+  return res.repos ?? [];
+}
+
+export async function shareToX(text: string): Promise<string | null> {
+  const res = await call<{ connected?: boolean; reconnectRequired?: boolean; url?: string | null }>(
+    'linked-accounts',
+    { action: 'share_to_x', text },
+  );
+  if (res.reconnectRequired) {
+    markReconnect('x');
+    throw new Error('Your X access needs to be renewed.');
+  }
+  if (!res.connected) throw new Error('X is not linked yet.');
+  return res.url ?? null;
+}

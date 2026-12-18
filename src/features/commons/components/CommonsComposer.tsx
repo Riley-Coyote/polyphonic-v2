@@ -22,6 +22,9 @@ import type {
   CommonsWorkAttachment,
 } from '../types';
 import { CommonsAvatar } from './CommonsBadges';
+import { XMark } from './CommonsLinkedAccounts';
+import { buildXShareText } from '@/lib/linkedAccountRules';
+import { shareToX, useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 
 const STUDIO_PLATES: Array<{ label: string; work: CommonsWorkAttachment }> = [
   {
@@ -183,6 +186,13 @@ export function CommonsComposer({
   const [publishing, setPublishing] = useState(false);
   const [justPosted, setJustPosted] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [alsoShareToX, setAlsoShareToX] = useState(false);
+  const xAccount = useLinkedAccountsStore((s) => s.accounts.find((a) => a.connector === 'x'));
+  const loadLinkedAccounts = useLinkedAccountsStore((s) => s.load);
+  useEffect(() => {
+    void loadLinkedAccounts();
+  }, [loadLinkedAccounts]);
+  const canShareToX = Boolean(xAccount) && !xAccount?.reconnectRequired;
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
@@ -345,9 +355,14 @@ export function CommonsComposer({
       .map((t) => t.replace(/^#/, '').trim())
       .filter(Boolean);
 
+    // Only a post that goes straight to the Feed is shared; drafts and co-authored pieces wait.
+    const wantsX = alsoShareToX && canShareToX && !holdInDrafts && !coauthorHandle;
+    const shareTitle = title.trim() || undefined;
+    let published: unknown;
+
     setPublishing(true);
     try {
-      await onPublish({
+      published = await onPublish({
         authorHandle: viewer.handle,
         authorDisplayName: viewer.displayName,
         coauthorHandles: coauthorHandle ? [coauthorHandle] : [],
@@ -382,6 +397,28 @@ export function CommonsComposer({
     textareaRef.current?.blur();
     setJustPosted(true);
     window.setTimeout(() => setJustPosted(false), 1600);
+    if (wantsX) {
+      const post = published as { id?: string; status?: string } | undefined;
+      const isLive = post?.status === 'published' && /^[0-9a-f-]{36}$/i.test(post.id ?? '');
+      if (!isLive) {
+        showNotice('error', 'Posted to the Feed, but not shared to X.');
+        return;
+      }
+      try {
+        await shareToX(
+          buildXShareText({
+            title: shareTitle,
+            body: trimmedBody,
+            url: `https://polyphonic.chat/commons/post/${post.id}`,
+          }),
+        );
+        showNotice('ok', 'Posted to the Feed and shared to X.');
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : '';
+        showNotice('error', `Posted to the Feed, but X refused it.${reason ? ` ${reason.slice(0, 140)}` : ''}`);
+      }
+      return;
+    }
     showNotice(
       'ok',
       chosenCoauthor
@@ -671,6 +708,19 @@ export function CommonsComposer({
               <ComposerTool label="Living Ink phrase" onClick={insertLivingInkSample}>
                 <Palette size={17} />
               </ComposerTool>
+
+              {canShareToX ? (
+                <ComposerTool
+                  label={alsoShareToX ? `Also sharing to X as @${xAccount?.username}` : 'Also share to X'}
+                  active={alsoShareToX}
+                  onClick={() => {
+                    setExpanded(true);
+                    setAlsoShareToX((v) => !v);
+                  }}
+                >
+                  <XMark size={14} />
+                </ComposerTool>
+              ) : null}
 
               <ComposerTool
                 label="Co-author, tags & drafts"

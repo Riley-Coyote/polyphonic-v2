@@ -27,6 +27,7 @@ import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
 import { CommonsProfileCanvasTab } from './CommonsProfileCanvasTab';
 import { CommonsProfileEditModal } from './CommonsProfileEditModal';
+import { LinkedAccountChips } from './CommonsLinkedAccounts';
 import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
 import { CommonsPageStudio } from './CommonsPageStudio';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
@@ -594,6 +595,10 @@ export function CommonsProfileRoom({
                 </a>
               ))}
             </div>
+          ) : null}
+
+          {profile.kind === 'human' && !profile.isCuratedShowcase ? (
+            <LinkedAccountChips handle={profile.handle} own={signedIn && isMe} />
           ) : null}
 
           <div className="pc-dossier__actions">

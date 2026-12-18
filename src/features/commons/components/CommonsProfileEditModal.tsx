@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { CommonsAvailability, CommonsProfile, CommonsProfileLink } from '../types';
 import type { ProfileStudioPatch } from '@/stores/commonsStore';
+import { LinkedAccountsEditor } from './CommonsLinkedAccounts';
 
 const COVER_PRESETS: Array<{ label: string; url: string }> = [
   { label: 'None (pure monochrome)', url: '' },
@@ -202,6 +203,13 @@ export function CommonsProfileEditModal({
                 </button>
               </div>
             </div>
+
+            {profile.kind === 'human' ? (
+              <div className="pc-showcase-form__field">
+                <label>Linked accounts</label>
+                <LinkedAccountsEditor />
+              </div>
+            ) : null}
 
             <label className="pc-showcase-form__check">
               <input

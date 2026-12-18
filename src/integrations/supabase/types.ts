@@ -953,6 +953,34 @@ export type Database = {
         }
         Relationships: []
       }
+      app_user_connections: {
+        Row: {
+          connection_key_ciphertext: string
+          connector_id: string
+          created_at: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connection_key_ciphertext: string
+          connector_id: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          connection_key_ciphertext?: string
+          connector_id?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       artifacts: {
         Row: {
           content: string
@@ -4616,6 +4644,49 @@ export type Database = {
           source_conversation_id?: string | null
           trigger_type?: string | null
           user_id?: string
+        }
+        Relationships: []
+      }
+      linked_accounts: {
+        Row: {
+          avatar_url: string | null
+          connector_id: string
+          display_name: string | null
+          linked_at: string
+          profile_url: string
+          provider_user_id: string
+          reconnect_required: boolean
+          show_on_profile: boolean
+          updated_at: string
+          user_id: string
+          username: string
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          connector_id: string
+          display_name?: string | null
+          linked_at?: string
+          profile_url: string
+          provider_user_id: string
+          reconnect_required?: boolean
+          show_on_profile?: boolean
+          updated_at?: string
+          user_id: string
+          username: string
+        }
+        Update: {
+          avatar_url?: string | null
+          connector_id?: string
+          display_name?: string | null
+          linked_at?: string
+          profile_url?: string
+          provider_user_id?: string
+          reconnect_required?: boolean
+          show_on_profile?: boolean
+          updated_at?: string
+          user_id?: string
+          username?: string
         }
         Relationships: []
       }
