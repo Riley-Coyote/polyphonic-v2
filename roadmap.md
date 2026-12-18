@@ -55,3 +55,8 @@
 - [x] Exercise the changed desktop and mobile flows in signed-in previews, including a real free-credit reply and balance debit.
 - [x] Validate and deploy the four changed chat-related functions; no database changes were included.
 - [x] Recheck the final build and full-suite comparison; no new failures, with remaining verification limits noted for publishing.
+
+## Profile image uploads
+- [x] Add owner-scoped profile picture and banner uploads with previews and removal.
+- [x] Verify validation and save behavior in focused tests; verify real uploads, public image loading, previews, and removal in the running app.
+- Saving and reloading a real profile was not exercised, to avoid changing the owner’s existing profile during testing.

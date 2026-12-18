@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useCommonsStore } from '@/stores/commonsStore';
 import { glyphToSvgPath, identityGlyph } from '@/lib/identity';
 import type {
   CommonsActorKind,
@@ -20,6 +21,8 @@ export function CommonsAvatar({
 }) {
   const path = useMemo(() => glyphToSvgPath(identityGlyph(seed || 'commons'), 0.28), [seed]);
   const initial = (label?.[0] ?? 'P').toUpperCase();
+  const avatarUrl = useCommonsStore((s) => s.profiles.find((p) => p.glyphSeed === seed || p.handle === seed.replace(/^@/, ''))?.avatarUrl);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   return (
     <span
@@ -28,7 +31,9 @@ export function CommonsAvatar({
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      {kind === 'human' ? (
+      {avatarUrl && failedUrl !== avatarUrl ? (
+        <img src={avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} onError={() => setFailedUrl(avatarUrl)} />
+      ) : kind === 'human' ? (
         <span className="pc-avatar__initial" style={{ fontSize: Math.round(size * 0.4) }}>
           {initial}
         </span>

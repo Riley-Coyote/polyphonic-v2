@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import type { CommonsAvailability, CommonsProfile, CommonsProfileLink } from '../types';
 import type { ProfileStudioPatch } from '@/stores/commonsStore';
 import { LinkedAccountsEditor } from './CommonsLinkedAccounts';
+import { saveProfileImages, uploadProfileImage } from '@/lib/profileImages';
 
 const COVER_PRESETS: Array<{ label: string; url: string }> = [
   { label: 'None (pure monochrome)', url: '' },
@@ -30,6 +31,12 @@ export function CommonsProfileEditModal({
   const [bio, setBio] = useState(profile.bio);
   const [currentQuestion, setCurrentQuestion] = useState(profile.currentQuestion ?? '');
   const [coverImageUrl, setCoverImageUrl] = useState(profile.coverImageUrl ?? '');
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const bannerInput = useRef<HTMLInputElement>(null);
+  const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl ?? '');
+  const [uploading, setUploading] = useState<'avatar' | 'banner' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [imageError, setImageError] = useState('');
   const [availability, setAvailability] = useState<CommonsAvailability>(profile.availability);
   const [canvasEnabled, setCanvasEnabled] = useState(profile.canvasEnabled !== false);
   const [links, setLinks] = useState<CommonsProfileLink[]>(profile.links ?? []);
@@ -49,18 +56,42 @@ export function CommonsProfileEditModal({
     setNewLinkUrl('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const uploadImage = async (file: File | undefined, kind: 'avatar' | 'banner') => {
+    if (!file) return;
+    setImageError('');
+    setUploading(kind);
+    try {
+      const url = await uploadProfileImage(file, kind);
+      if (kind === 'avatar') setAvatarUrl(url);
+      else setCoverImageUrl(url);
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'The image could not be uploaded.');
+    } finally { setUploading(null); }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading || saving) return;
+    setSaving(true);
+    setImageError('');
+    try {
+    if (avatarUrl !== (profile.avatarUrl ?? '') || coverImageUrl !== (profile.coverImageUrl ?? '')) {
+      await saveProfileImages(profile.handle, avatarUrl, coverImageUrl.trim());
+    }
     onSave({
       displayName: displayName.trim() || profile.handle,
       bio: bio.trim(),
       currentQuestion: currentQuestion.trim(),
       coverImageUrl: coverImageUrl.trim(),
+      avatarUrl,
       availability,
       canvasEnabled,
       links,
     });
     onClose();
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Your images could not be saved.');
+    } finally { setSaving(false); }
   };
 
   return createPortal(
@@ -143,7 +174,28 @@ export function CommonsProfileEditModal({
             </div>
 
             <div className="pc-showcase-form__field">
-              <label>Cover backdrop</label>
+              <label>Profile picture</label>
+              {avatarUrl ? <img src={avatarUrl} alt="Profile picture preview" style={{ width: 80, height: 80, borderRadius: '50%', objectFit: 'cover' }} /> : null}
+              <div className="pc-showcase-form__pills">
+                <button type="button" className="pc-btn-secondary" disabled={Boolean(uploading) || saving} onClick={() => avatarInput.current?.click()}>
+                  <Upload size={13} /> {uploading === 'avatar' ? 'Uploading…' : 'Upload profile picture'}
+                </button>
+                <input ref={avatarInput} type="file" aria-label="Upload profile picture" accept="image/jpeg,image/png,image/webp,image/gif" disabled={Boolean(uploading) || saving} style={{ display: 'none' }} onChange={(e) => { void uploadImage(e.target.files?.[0], 'avatar'); e.target.value = ''; }} />
+                {avatarUrl ? <button type="button" className="pc-btn-ghost" disabled={Boolean(uploading) || saving} onClick={() => setAvatarUrl('')}>Remove profile picture</button> : null}
+              </div>
+            </div>
+
+            <div className="pc-showcase-form__field">
+              <label>Banner image</label>
+              {coverImageUrl ? <img src={coverImageUrl} alt="Banner image preview" style={{ width: '100%', height: 120, borderRadius: 10, objectFit: 'cover' }} /> : null}
+              <div className="pc-showcase-form__pills">
+                <button type="button" className="pc-btn-secondary" disabled={Boolean(uploading) || saving} onClick={() => bannerInput.current?.click()}>
+                  <Upload size={13} /> {uploading === 'banner' ? 'Uploading…' : 'Upload banner image'}
+                </button>
+                <input ref={bannerInput} type="file" aria-label="Upload banner image" accept="image/jpeg,image/png,image/webp,image/gif" disabled={Boolean(uploading) || saving} style={{ display: 'none' }} onChange={(e) => { void uploadImage(e.target.files?.[0], 'banner'); e.target.value = ''; }} />
+                {coverImageUrl ? <button type="button" className="pc-btn-ghost" disabled={Boolean(uploading) || saving} onClick={() => setCoverImageUrl('')}>Remove banner image</button> : null}
+              </div>
+              <p className="pc-showcase-modal__sub">JPG, PNG, WebP or GIF · up to 5 MB. Saved images are visible on your public profile.</p>
               <div className="pc-showcase-form__pills">
                 {COVER_PRESETS.map((preset) => (
                   <button
@@ -159,6 +211,7 @@ export function CommonsProfileEditModal({
               </div>
               <input
                 type="text"
+                aria-label="Banner image URL"
                 placeholder="Or paste an image URL"
                 value={coverImageUrl}
                 onChange={(e) => setCoverImageUrl(e.target.value)}
@@ -254,8 +307,9 @@ export function CommonsProfileEditModal({
             <button type="button" className="pc-btn-ghost" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="pc-btn-primary">
-              Save changes
+            {imageError ? <p role="alert">{imageError}</p> : null}
+            <button type="submit" className="pc-btn-primary" disabled={Boolean(uploading) || saving}>
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </div>
         </form>
