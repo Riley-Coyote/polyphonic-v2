@@ -18,12 +18,13 @@ import AlpinePaintingCanvas, {
   type PaintingStageState,
 } from '@/components/frontdoor/AlpinePaintingCanvas';
 import FrontdoorWaterline from '@/components/frontdoor/FrontdoorWaterline';
+import FrontdoorStory from '@/components/frontdoor/FrontdoorStory';
 import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
 } from '@/components/LandingParticleField';
 import { MnemosColonyMark } from '@/features/commons/components/ColonyGlyph';
-import { ArrowDownToLine, ArrowRight, ArrowUp, Plus } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import '@/styles/shell-frontdoor.css';
 
 /**
@@ -214,74 +215,109 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
         data-landing-mode={mode}
         data-field-state={fieldState}
       >
-        <AlpinePaintingCanvas state={paintingState} intensity="full" className="poly-fd-canvas" />
+        <div className={`poly-fd-fold${isComposerMode ? ' poly-fd-fold--scrollable' : ''}`}>
+          <AlpinePaintingCanvas
+            contained={isComposerMode}
+            state={paintingState}
+            intensity="full"
+            className="poly-fd-canvas"
+          />
 
-        <Chrome
-          mode={mode}
-          goTo={goTo}
-          desktop
-          onCommonsHoverChange={setCommonsHovered}
-        />
+          <Chrome
+            mode={mode}
+            goTo={goTo}
+            desktop
+            onCommonsHoverChange={setCommonsHovered}
+          />
 
-        <main className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
-          {isComposerMode && (
-            <ComposerHeading
-              transitioning={transitioning}
-              faded={mode === 'idle'}
-              desktop
-            />
-          )}
-
-          <div
-            key={cardKey}
-            ref={cardElRef}
-            className={`poly-fd-stage${
-              isComposerMode
-                ? ' poly-fd-stage--entry'
-                : mode === 'sent'
-                ? ' poly-fd-stage--sent'
-                : ' poly-fd-stage--auth'
-            }${transitioning ? ' poly-fd-stage--transitioning' : ''}`}
-          >
+          <main className={`poly-fd-main${isComposerMode ? '' : ' poly-fd-main--auth'}`}>
             {isComposerMode && (
-              <DesktopLandingComposer
-                onFocus={handleComposerFocus}
-                onSubmit={handleComposerSubmit}
-                onCommonsHoverChange={setCommonsHovered}
-                submitting={composerLaunching}
-                error={composerError}
-              />
-            )}
-            {mode === 'signin' && (
-              <SignInCard
-                goTo={goTo}
-                navigate={navigate}
-                authNextPath={authNextPath}
-                fromMnemos={fromMnemos}
+              <ComposerHeading
+                transitioning={transitioning}
+                faded={mode === 'idle'}
                 desktop
               />
             )}
-            {mode === 'signup' && (
-              <SignUpCard
-                goTo={goTo}
-                authNextPath={authNextPath}
-                fromMnemos={fromMnemos}
-                desktop
+
+            <div
+              key={cardKey}
+              ref={cardElRef}
+              className={`poly-fd-stage${
+                isComposerMode
+                  ? ' poly-fd-stage--entry'
+                  : mode === 'sent'
+                  ? ' poly-fd-stage--sent'
+                  : ' poly-fd-stage--auth'
+              }${transitioning ? ' poly-fd-stage--transitioning' : ''}`}
+            >
+              {isComposerMode && (
+                <DesktopLandingComposer
+                  onFocus={handleComposerFocus}
+                  onSubmit={handleComposerSubmit}
+                  onCommonsHoverChange={setCommonsHovered}
+                  submitting={composerLaunching}
+                  error={composerError}
+                />
+              )}
+              {mode === 'signin' && (
+                <SignInCard
+                  goTo={goTo}
+                  navigate={navigate}
+                  authNextPath={authNextPath}
+                  fromMnemos={fromMnemos}
+                  desktop
+                />
+              )}
+              {mode === 'signup' && (
+                <SignUpCard
+                  goTo={goTo}
+                  authNextPath={authNextPath}
+                  fromMnemos={fromMnemos}
+                  desktop
+                />
+              )}
+              {mode === 'forgot' && <ForgotCard goTo={goTo} desktop />}
+              {mode === 'sent' && <SignupSentCard goTo={goTo} desktop />}
+            </div>
+          </main>
+
+          {isComposerMode ? (
+            <>
+              <FrontdoorWaterline
+                illuminated={commonsHovered}
+                onCueHoverChange={setCommonsHovered}
               />
-            )}
-            {mode === 'forgot' && <ForgotCard goTo={goTo} desktop />}
-            {mode === 'sent' && <SignupSentCard goTo={goTo} desktop />}
-          </div>
-        </main>
+              <div className="poly-fd-scroll-hint">
+                <button
+                  type="button"
+                  className="poly-fd-scroll-btn"
+                  onClick={() => {
+                    document
+                      .getElementById('how-it-works')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  <span>How it works</span>
+                  <ChevronDown size={13} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <FootnoteLinks desktop />
+          )}
+        </div>
 
         {isComposerMode && (
-          <FrontdoorWaterline
-            illuminated={commonsHovered}
-            onCueHoverChange={setCommonsHovered}
-          />
+          <>
+            <FrontdoorStory
+              onOpenSignup={() => {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                goTo('signup');
+              }}
+            />
+            <FootnoteLinks desktop />
+          </>
         )}
-
-        <FootnoteLinks desktop />
       </div>
     );
   }

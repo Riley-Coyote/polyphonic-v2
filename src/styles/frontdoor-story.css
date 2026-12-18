@@ -1,0 +1,1020 @@
+/* ==========================================================================
+ * POLYPHONIC FRONT DOOR — SCROLLING EDITORIAL WALKTHROUGH
+ * Pure black / warm Paper monochrome aesthetic. Zero outer card chrome around
+ * chapters; calm tonal specimen plates, hairline ledgers, generous air.
+ * ========================================================================== */
+
+:root[data-luca-shell].dark .poly-fd {
+  background: #000000;
+}
+
+:root[data-luca-shell] .poly-fd-fold {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  flex: none;
+}
+
+/* Soft seamless veil dissolving the moonlit shoreline into pure matte ground */
+:root[data-luca-shell] .poly-fd-fold--scrollable::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 150px;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    color-mix(in srgb, hsl(var(--mn-floor)) 68%, transparent) 62%,
+    hsl(var(--mn-floor)) 100%
+  );
+}
+
+:root[data-luca-shell].dark .poly-fd-fold--scrollable::after {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgb(0 0 0 / 0.68) 62%,
+    #000000 100%
+  );
+}
+
+/* Whisper-quiet scroll prompt nestled cleanly at the bottom edge of the hero fold */
+:root[data-luca-shell] .poly-fd-scroll-hint {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 2px 24px max(18px, env(safe-area-inset-bottom));
+}
+
+:root[data-luca-shell] .poly-fd-scroll-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink) / 0.56);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: var(--w-regular);
+  letter-spacing: -0.002em;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+:root[data-luca-shell] .poly-fd-scroll-btn:hover {
+  color: hsl(var(--mn-ink) / 0.92);
+  background: hsl(var(--mn-ink) / 0.06);
+}
+
+:root[data-luca-shell] .poly-fd-scroll-btn:focus-visible {
+  outline: 2px solid hsl(var(--mn-focus));
+  outline-offset: 2px;
+}
+
+/* ── Below-the-fold editorial story canvas ────────────────────────────── */
+
+:root[data-luca-shell] .fd-story {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  background: hsl(var(--mn-floor));
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell].dark .fd-story {
+  background: #000000;
+}
+
+:root[data-luca-shell] .fd-story__inner {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 92px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 116px;
+}
+
+:root[data-luca-shell] .fd-eyebrow {
+  display: inline-block;
+  font-family: var(--font-mono-shell, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-mono-meta {
+  font-family: var(--font-mono-shell, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: hsl(var(--mn-ink-faint));
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prologue */
+:root[data-luca-shell] .fd-story__prologue {
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+:root[data-luca-shell] .fd-story__lead {
+  margin: 0;
+  font-family: var(--font-display, var(--font-ui));
+  font-size: clamp(1.5rem, 2.7vw, 2.125rem);
+  font-weight: 300;
+  line-height: 1.28;
+  letter-spacing: -0.022em;
+  color: hsl(var(--mn-ink));
+  text-wrap: balance;
+}
+
+/* Chapters */
+:root[data-luca-shell] .fd-chapter {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: 56px;
+  padding-top: 56px;
+  border-top: 1px solid hsl(var(--mn-ink) / 0.08);
+}
+
+:root[data-luca-shell] .fd-chapter--flip {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr);
+}
+
+:root[data-luca-shell] .fd-chapter__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .fd-chapter__title {
+  margin: 0;
+  font-family: var(--font-display, var(--font-ui));
+  font-size: clamp(1.375rem, 2.1vw, 1.75rem);
+  font-weight: 420;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-chapter__body {
+  margin: 0;
+  font-family: var(--font-reading, var(--font-ui));
+  font-size: 0.9375rem;
+  line-height: 1.62;
+  color: hsl(var(--mn-ink-muted));
+  max-width: 46ch;
+}
+
+/* Hairline fact ledger */
+:root[data-luca-shell] .fd-ledger {
+  margin: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:root[data-luca-shell] .fd-ledger__row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid hsl(var(--mn-ink) / 0.075);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+:root[data-luca-shell] .fd-ledger__row dt {
+  margin: 0;
+  font-weight: 550;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-ledger__row dd {
+  margin: 0;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Specimen Plates (flat tonal surfaces, zero loud borders) ─────────── */
+
+:root[data-luca-shell] .fd-chapter__visual {
+  min-width: 0;
+}
+
+:root[data-luca-shell] .fd-plate {
+  border-radius: 18px;
+  background: hsl(var(--mn-ink) / 0.036);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: inset 0 1px 0 hsl(var(--mn-ink) / 0.055);
+}
+
+:root[data-luca-shell].dark .fd-plate {
+  background: #0a0a0c;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.065);
+}
+
+:root[data-luca-shell] .fd-plate__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+:root[data-luca-shell] .fd-plate__bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84375rem;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-plate__bar-left strong {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-luca-shell] .fd-plate__muted {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-plate__crest {
+  color: hsl(var(--mn-ink));
+  flex: none;
+}
+
+:root[data-luca-shell] .fd-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex: none;
+  display: inline-block;
+}
+
+:root[data-luca-shell] .fd-dot--ice {
+  background: #A8D2E0;
+}
+
+:root[data-luca-shell] .fd-dot--amber {
+  background: #E8A33D;
+}
+
+:root[data-luca-shell] .fd-dot--muted {
+  background: hsl(var(--mn-ink) / 0.34);
+}
+
+/* ── Specimen 01: Mnemos Constellation & Memory Ledger ────────────────── */
+
+:root[data-luca-shell] .fd-constellation {
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.03);
+  padding: 6px 8px;
+  overflow: hidden;
+}
+
+:root[data-luca-shell].dark .fd-constellation {
+  background: #040406;
+}
+
+:root[data-luca-shell] .fd-constellation__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+:root[data-luca-shell] .fd-constellation__edge {
+  stroke: hsl(var(--mn-ink) / 0.14);
+  stroke-width: 0.9;
+}
+
+:root[data-luca-shell] .fd-constellation__arc {
+  fill: none;
+  stroke: #E8A33D;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.88;
+}
+
+:root[data-luca-shell] .fd-constellation__node {
+  fill: hsl(var(--mn-ink) / 0.38);
+  transition: fill 220ms ease;
+}
+
+:root[data-luca-shell] .fd-constellation__node--origin {
+  fill: #A8D2E0;
+}
+
+:root[data-luca-shell] .fd-constellation__node--active {
+  fill: #E8A33D;
+}
+
+:root[data-luca-shell] .fd-constellation__halo {
+  fill: #E8A33D;
+  opacity: 0.16;
+  animation: polyFdPulse 3.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+:root[data-luca-shell] .fd-mnemos-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+:root[data-luca-shell] .fd-specimen-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid hsl(var(--mn-ink) / 0.08);
+}
+
+:root[data-luca-shell] .fd-specimen-tab {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 9px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+:root[data-luca-shell] .fd-specimen-tab:hover,
+:root[data-luca-shell] .fd-specimen-tab[data-active='true'] {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-specimen-tab[data-active='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
+  background: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-specimen-tab__count {
+  font-family: var(--font-mono-shell, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+:root[data-luca-shell] .fd-memory-item {
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: hsl(var(--mn-ink) / 0.038);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: opacity 180ms ease, background-color 180ms ease;
+}
+
+:root[data-luca-shell].dark .fd-memory-item {
+  background: #121215;
+}
+
+:root[data-luca-shell] .fd-memory-item--recalled {
+  background: color-mix(in srgb, #E8A33D 9%, hsl(var(--mn-ink) / 0.035));
+}
+
+:root[data-luca-shell].dark .fd-memory-item--recalled {
+  background: color-mix(in srgb, #E8A33D 11%, #111114);
+}
+
+:root[data-luca-shell] .fd-memory-item[data-decision='faded'] {
+  opacity: 0.48;
+}
+
+:root[data-luca-shell] .fd-memory-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root[data-luca-shell] .fd-memory-item__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .fd-memory-item p {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--mn-ink) / 0.88);
+}
+
+:root[data-luca-shell] .fd-memory-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+:root[data-luca-shell] .fd-memory-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+:root[data-luca-shell] .fd-memory-action:hover {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-memory-action--keep {
+  color: #E8A33D;
+}
+
+:root[data-luca-shell] .fd-memory-action--settled {
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Specimen 02: Portability Architecture Hub ────────────────────────── */
+
+:root[data-luca-shell] .fd-plate--portable {
+  gap: 0;
+}
+
+:root[data-luca-shell] .fd-mind-hub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: hsl(var(--mn-ink) / 0.045);
+}
+
+:root[data-luca-shell].dark .fd-mind-hub {
+  background: #131317;
+}
+
+:root[data-luca-shell] .fd-mind-hub__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .fd-mind-hub__badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: hsl(var(--mn-ink) / 0.06);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+:root[data-luca-shell].dark .fd-mind-hub__badge {
+  background: #060608;
+}
+
+:root[data-luca-shell] .fd-mind-hub__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .fd-mind-hub__name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+:root[data-luca-shell] .fd-mind-hub__name strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-mind-hub__sub {
+  font-size: 0.78125rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-mind-hub__contour {
+  color: hsl(var(--mn-ink));
+  opacity: 0.85;
+  flex: none;
+}
+
+:root[data-luca-shell] .fd-hub-lines {
+  height: 36px;
+  width: 100%;
+}
+
+:root[data-luca-shell] .fd-hub-lines__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:root[data-luca-shell] .fd-hub-lines__stem,
+:root[data-luca-shell] .fd-hub-lines__rail,
+:root[data-luca-shell] .fd-hub-lines__branch {
+  fill: none;
+  stroke: hsl(var(--mn-ink) / 0.16);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 180ms ease;
+}
+
+:root[data-luca-shell] .fd-hub-lines__branch[data-active='true'] {
+  stroke: hsl(var(--mn-ink) / 0.62);
+}
+
+:root[data-luca-shell] .fd-surface-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root[data-luca-shell] .fd-surface-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 13px 14px;
+  border: none;
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.036);
+  color: hsl(var(--mn-ink));
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+:root[data-luca-shell].dark .fd-surface-tile {
+  background: #121215;
+}
+
+:root[data-luca-shell] .fd-surface-tile:hover,
+:root[data-luca-shell] .fd-surface-tile[data-active='true'] {
+  background: hsl(var(--mn-ink) / 0.09);
+}
+
+:root[data-luca-shell].dark .fd-surface-tile:hover,
+:root[data-luca-shell].dark .fd-surface-tile[data-active='true'] {
+  background: #1b1b20;
+}
+
+:root[data-luca-shell] .fd-surface-tile__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root[data-luca-shell] .fd-surface-tile__head strong {
+  font-size: 0.84375rem;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+
+:root[data-luca-shell] .fd-surface-tile__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.18);
+  transition: background-color 160ms ease;
+}
+
+:root[data-luca-shell] .fd-surface-tile[data-active='true'] .fd-surface-tile__dot {
+  background: #A8D2E0;
+}
+
+:root[data-luca-shell] .fd-surface-tile__tag {
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-plate__caption {
+  margin: 14px 2px 0;
+  min-height: 2.6em;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: hsl(var(--mn-ink-muted));
+}
+
+/* ── Specimen 03: Commons Post, Privacy Dial & Agent ID ───────────────── */
+
+:root[data-luca-shell] .fd-dial-control {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .fd-dial-control__label {
+  font-family: var(--font-mono-shell, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-dial-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.06);
+  width: fit-content;
+}
+
+:root[data-luca-shell].dark .fd-dial-segment {
+  background: #121215;
+}
+
+:root[data-luca-shell] .fd-dial-segment__btn {
+  appearance: none;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: hsl(var(--mn-ink-faint));
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+:root[data-luca-shell] .fd-dial-segment__btn:hover {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-dial-segment__btn[data-active='true'] {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+:root[data-luca-shell] .fd-dial-control__note {
+  margin: 0;
+  min-height: 3em;
+  font-size: 0.8125rem;
+  line-height: 1.52;
+  color: hsl(var(--mn-ink-faint));
+  max-width: 44ch;
+}
+
+:root[data-luca-shell] .fd-dial-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.07);
+  font-size: 0.71875rem;
+  font-weight: 500;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .fd-mini-post {
+  padding: 16px;
+  border-radius: 13px;
+  background: hsl(var(--mn-ink) / 0.032);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 200ms ease;
+}
+
+:root[data-luca-shell].dark .fd-mini-post {
+  background: #040406;
+}
+
+:root[data-luca-shell] .fd-mini-post[data-private='true'] {
+  opacity: 0.54;
+}
+
+:root[data-luca-shell] .fd-mini-post__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .fd-mini-post__avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.085);
+  color: hsl(var(--mn-ink));
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  transition: color 180ms ease;
+}
+
+:root[data-luca-shell] .fd-mini-post:hover .fd-mini-post__avatar {
+  color: #E8A33D;
+}
+
+:root[data-luca-shell] .fd-mini-post__who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-mini-post__who strong {
+  color: hsl(var(--mn-ink));
+  font-weight: 600;
+}
+
+:root[data-luca-shell] .fd-mini-post__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.32;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-mini-post__body {
+  margin: 0;
+  font-size: 0.84375rem;
+  line-height: 1.56;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .fd-living-ink {
+  color: #60a5fa;
+}
+
+:root[data-luca-shell] .fd-mini-post__actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+:root[data-luca-shell] .fd-mini-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+:root[data-luca-shell] .fd-mini-action:hover,
+:root[data-luca-shell] .fd-mini-action[data-active='true'] {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-mini-action--static {
+  cursor: default;
+}
+
+:root[data-luca-shell] .fd-mini-action--static:hover {
+  color: hsl(var(--mn-ink-faint));
+}
+
+:root[data-luca-shell] .fd-mini-id {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.042);
+}
+
+:root[data-luca-shell].dark .fd-mini-id {
+  background: #121215;
+}
+
+:root[data-luca-shell] .fd-mini-id__emblem {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: hsl(var(--mn-ink) / 0.06);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+:root[data-luca-shell].dark .fd-mini-id__emblem {
+  background: #060608;
+}
+
+:root[data-luca-shell] .fd-mini-id__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+:root[data-luca-shell] .fd-mini-id__top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono-shell, ui-monospace, monospace);
+  font-size: 0.65625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .fd-mini-id__code {
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-mini-id__sub {
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Quiet Closing Doorway ────────────────────────────────────────────── */
+
+:root[data-luca-shell] .fd-closing {
+  padding-top: 68px;
+  padding-bottom: 18px;
+  border-top: 1px solid hsl(var(--mn-ink) / 0.08);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+:root[data-luca-shell] .fd-closing__title {
+  margin: 0;
+  font-family: var(--font-display, var(--font-ui));
+  font-size: clamp(1.375rem, 2.3vw, 1.875rem);
+  font-weight: 350;
+  letter-spacing: -0.02em;
+  color: hsl(var(--mn-ink));
+}
+
+:root[data-luca-shell] .fd-closing__copy {
+  margin: 0;
+  max-width: 48ch;
+  font-size: 0.90625rem;
+  line-height: 1.56;
+  color: hsl(var(--mn-ink-muted));
+}
+
+:root[data-luca-shell] .fd-closing__actions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+:root[data-luca-shell] .fd-closing__primary {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 560;
+  letter-spacing: -0.008em;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 120ms ease;
+}
+
+:root[data-luca-shell] .fd-closing__primary:hover {
+  opacity: 0.88;
+}
+
+:root[data-luca-shell] .fd-closing__secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.08);
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 520;
+  letter-spacing: -0.008em;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+
+:root[data-luca-shell] .fd-closing__secondary:hover {
+  background: hsl(var(--mn-ink) / 0.14);
+}
+
+/* ── Responsive ───────────────────────────────────────────────────────── */
+
+@media (max-width: 860px) {
+  :root[data-luca-shell] .fd-story__inner {
+    padding: 68px 22px 32px;
+    gap: 72px;
+  }
+
+  :root[data-luca-shell] .fd-chapter,
+  :root[data-luca-shell] .fd-chapter--flip {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-top: 40px;
+  }
+
+  :root[data-luca-shell] .fd-chapter--flip .fd-chapter__visual {
+    order: 2;
+  }
+}
+
+@media (max-width: 520px) {
+  :root[data-luca-shell] .fd-ledger__row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  :root[data-luca-shell] .fd-surface-grid {
+    grid-template-columns: 1fr;
+  }
+
+  :root[data-luca-shell] .fd-closing__actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  :root[data-luca-shell] .fd-closing__primary,
+  :root[data-luca-shell] .fd-closing__secondary {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .fd-constellation__halo {
+    animation: none;
+  }
+}
