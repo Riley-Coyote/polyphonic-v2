@@ -48,7 +48,6 @@ const FORMAT_LABELS: Record<CommonsShowcaseItem['kind'], string> = {
   repo: 'Open repository',
   research: 'Research essay',
   canvas: 'Spatial canvas',
-  artifact: 'Studio artifact',
 };
 
 function formatShortDate(iso: string): string {

@@ -867,7 +867,7 @@ export function CommonsThreadView({
           <div className="pc-thread-creators">
             {creators.map((c) => {
               const isSelf = Boolean(viewerHandle && viewerHandle === c.handle);
-              const isFollowing = Boolean(signedIn && c.profile?.following);
+              const isFollowing = Boolean(signedIn && c.profile?.isFollowedByMe);
               return (
                 <div key={c.handle} className="pc-thread-creator-row">
                   <button

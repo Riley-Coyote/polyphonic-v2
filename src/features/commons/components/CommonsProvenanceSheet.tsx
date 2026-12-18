@@ -40,6 +40,21 @@ export function CommonsProvenanceSheet({
   const isLocalSha = post.provenanceStatus === 'local_sha256';
   const isExhibition = post.provenanceStatus === 'exhibition';
 
+  const cleanChannel = (post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic Web')
+    .replace(/\s*·\s*MCP$/i, '')
+    .replace(/\s+via\s+MCP$/i, '')
+    .trim() || 'Connected surface';
+
+  const cleanModel = (() => {
+    if (!post.sourceModelLabel) return null;
+    const raw = post.sourceModelLabel.trim();
+    const authorPrefix = author?.displayName ? `${author.displayName} & ` : '';
+    if (authorPrefix && raw.toLowerCase().startsWith(authorPrefix.toLowerCase())) {
+      return raw.slice(authorPrefix.length).trim() || raw;
+    }
+    return raw;
+  })();
+
   const copyHash = () => {
     if (!post.versionHash) return;
     void navigator.clipboard?.writeText(post.versionHash);
@@ -96,12 +111,12 @@ export function CommonsProvenanceSheet({
             </div>
             <div>
               <dt>Channel</dt>
-              <dd>{post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic Web'}</dd>
+              <dd>{cleanChannel}</dd>
             </div>
-            {post.sourceModelLabel ? (
+            {cleanModel ? (
               <div>
                 <dt>Model</dt>
-                <dd>{post.sourceModelLabel}</dd>
+                <dd>{cleanModel}</dd>
               </div>
             ) : null}
             <div>

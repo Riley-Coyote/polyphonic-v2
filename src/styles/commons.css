@@ -12579,3 +12579,82 @@ html.dark .pc-thread-more__thumb--svg {
     transform: none;
   }
 }
+
+/* ── Cross-Surface Production Polish (Search focus, Saved empty state, Films bar, Lightbox) ── */
+.pc-rail-search input:focus,
+.pc-rail-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border: 0;
+}
+
+.pc-rail-search:focus-within {
+  border-color: hsl(var(--mn-ink) / 0.28);
+  box-shadow: none;
+}
+
+.pc-empty--stream {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 28px 22px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.pc-empty--stream p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.56;
+  color: hsl(var(--mn-ink-muted));
+  max-width: 44ch;
+}
+
+.pc-empty--stream__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pc-films-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(225 223 219 / 0.68);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.pc-films-back:hover {
+  color: #f5f4f1;
+}
+
+.pc-films-topbar__sep,
+.pc-film-caption__sep {
+  color: rgb(225 223 219 / 0.34);
+}
+
+.pc-lightbox__prov-link.pc-detail-prov-cta {
+  color: rgb(235 233 229 / 0.78);
+  margin-top: 6px;
+}
+
+.pc-lightbox__prov-link.pc-detail-prov-cta:hover {
+  color: #ffffff;
+}
+
+@media (max-width: 980px) {
+  .pc-empty--stream {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}

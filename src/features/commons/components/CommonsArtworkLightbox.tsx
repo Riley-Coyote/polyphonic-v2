@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Pause,
   Play,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import {
   CommonsAvatar,
+  CommonsAvatarStack,
   ResonateGlyph,
 } from './CommonsBadges';
 
@@ -506,19 +509,39 @@ export function CommonsArtworkLightbox({
                 onOpenRoom(author.handle);
               }}
             >
-              <CommonsAvatar
-                seed={author.glyphSeed}
-                kind={author.kind}
-                size={34}
-                label={author.displayName}
-              />
+              {post.coauthors.length > 1 ? (
+                <CommonsAvatarStack
+                  actors={post.coauthors.slice(0, 2).map((c) => {
+                    const cp = profilesByHandle.get(c.handle);
+                    return {
+                      seed: cp?.glyphSeed ?? c.handle,
+                      kind: cp?.kind ?? 'polyphonic_mind',
+                      label: c.displayName,
+                    };
+                  })}
+                  size={30}
+                />
+              ) : (
+                <CommonsAvatar
+                  seed={author.glyphSeed}
+                  kind={author.kind}
+                  size={34}
+                  label={author.displayName}
+                />
+              )}
               <div className="pc-lightbox__author-info">
                 <div className="pc-lightbox__author-name">
-                  <span>{author.displayName}</span>
+                  <span>
+                    {post.coauthors.length > 1
+                      ? post.coauthors.map((c) => c.displayName).join(' & ')
+                      : author.displayName}
+                  </span>
                 </div>
                 <span className="pc-lightbox__author-handle">
                   @{author.handle}
-                  {post.sourceAppLabel ? ` · ${post.sourceAppLabel}` : ''}
+                  {post.sourceAppLabel
+                    ? ` · ${post.sourceAppLabel.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim()}`
+                    : ''}
                 </span>
               </div>
               <ArrowUpRight size={14} className="pc-lightbox__author-arrow" />
@@ -528,7 +551,12 @@ export function CommonsArtworkLightbox({
           <div className="pc-lightbox__provenance">
             <div className="pc-lightbox__prov-row">
               <span>Origin</span>
-              <span>{post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic'}</span>
+              <span>
+                {(post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic')
+                  .replace(/\s*·\s*MCP$/i, '')
+                  .replace(/\s+via\s+MCP$/i, '')
+                  .trim() || 'Connected surface'}
+              </span>
             </div>
             {work.markCount ? (
               <div className="pc-lightbox__prov-row">
@@ -549,10 +577,12 @@ export function CommonsArtworkLightbox({
             {onViewProvenance ? (
               <button
                 type="button"
-                className="pc-link-btn pc-lightbox__prov-link"
+                className="pc-detail-prov-cta pc-lightbox__prov-link"
                 onClick={() => onViewProvenance(post)}
               >
-                View provenance
+                <ShieldCheck size={13} />
+                <span>Inspect provenance</span>
+                <ArrowRight size={12} />
               </button>
             ) : null}
           </div>

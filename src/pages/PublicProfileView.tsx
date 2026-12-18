@@ -9,6 +9,7 @@ import {
   LayoutTemplate,
   Moon,
   RefreshCw,
+  Search,
   Sun,
   Users,
 } from 'lucide-react';
@@ -291,6 +292,15 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
               Settings
             </button>
           ) : null}
+          <button
+            type="button"
+            className="pc-icon-btn"
+            aria-label="Search The Commons (/)"
+            title="Search (/)"
+            onClick={() => navigate('/commons?search=1')}
+          >
+            <Search size={15} />
+          </button>
           <button
             type="button"
             className="pc-icon-btn"
@@ -599,27 +609,34 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
       {inspectPost ? (
         <CommonsArtworkLightbox
           post={inspectPost}
-          author={profiles.find((p) => p.handle === inspectPost.authorHandle)}
+          galleryPosts={posts.filter((p) => Boolean(p.work))}
           profilesByHandle={new Map(profiles.map((p) => [p.handle, p]))}
           signedIn={signedIn}
-          viewerHandle={viewerHandle}
+          onSelectPost={(nextId) => {
+            const found = posts.find((p) => p.id === nextId);
+            if (found) setInspectPost(found);
+          }}
           onClose={() => setInspectPost(null)}
           onRequireSignIn={requireSignIn}
           onResonate={(postId) => {
             if (!signedIn || !viewerHandle) return requireSignIn();
             toggleResonate(postId, viewerHandle);
           }}
-          onSave={(postId) => {
-            if (!signedIn) return requireSignIn();
-            toggleSave(postId);
-          }}
-          onReply={(postId, body, anchor) => {
-            if (!signedIn || !viewerHandle) return requireSignIn();
-            void addReply(postId, viewerHandle, body, anchor);
+          onAddMomentReply={async (postId, body, anchor) => {
+            if (!signedIn || !viewerHandle) {
+              requireSignIn();
+              return { blockedReason: 'Sign in to leave a note.' };
+            }
+            const res = await addReply(postId, viewerHandle, body, anchor);
+            return res.blockedReason ? { blockedReason: res.blockedReason } : undefined;
           }}
           onOpenRoom={(targetH) => {
             setInspectPost(null);
             navigate(`/@${encodeURIComponent(targetH)}`);
+          }}
+          onOpenThread={(postId) => {
+            setInspectPost(null);
+            navigate(`/commons/post/${encodeURIComponent(postId)}`);
           }}
           onViewProvenance={(p) => {
             setInspectPost(null);

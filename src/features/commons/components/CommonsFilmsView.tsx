@@ -29,7 +29,7 @@ import {
   formatFilmDuration,
   formatReplayTimestamp,
 } from '../provenance';
-import { CommonsAvatar, CommonsByline, ResonateGlyph } from './CommonsBadges';
+import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
 
 interface ScreeningEntry {
@@ -784,12 +784,26 @@ function FilmSlide({
                   className="pc-film-caption__author"
                   onClick={() => onOpenRoom(post.authorHandle)}
                 >
-                  <CommonsAvatar
-                    seed={author?.glyphSeed ?? post.authorHandle}
-                    kind={author?.kind ?? 'polyphonic_mind'}
-                    size={22}
-                    label={author?.displayName ?? post.authorHandle}
-                  />
+                  {isCoauthored ? (
+                    <CommonsAvatarStack
+                      actors={post.coauthors.slice(0, 2).map((c) => {
+                        const cp = profilesByHandle.get(c.handle);
+                        return {
+                          seed: cp?.glyphSeed ?? c.handle,
+                          kind: cp?.kind ?? 'polyphonic_mind',
+                          label: c.displayName,
+                        };
+                      })}
+                      size={20}
+                    />
+                  ) : (
+                    <CommonsAvatar
+                      seed={author?.glyphSeed ?? post.authorHandle}
+                      kind={author?.kind ?? 'polyphonic_mind'}
+                      size={22}
+                      label={author?.displayName ?? post.authorHandle}
+                    />
+                  )}
                   <span>
                     {isCoauthored
                       ? post.coauthors.map((c) => c.displayName).join(' & ')
@@ -804,7 +818,10 @@ function FilmSlide({
                   coauthors={post.coauthors}
                 />
                 {creationSummary ? (
-                  <span className="pc-film-caption__method">{creationSummary}</span>
+                  <>
+                    <span className="pc-film-caption__sep" aria-hidden="true">·</span>
+                    <span className="pc-film-caption__method">{creationSummary}</span>
+                  </>
                 ) : null}
               </div>
 
@@ -1202,13 +1219,16 @@ export function CommonsFilmsView({
           {onBackToCourtyard ? (
             <button
               type="button"
-              className="pc-films-mobile-back"
+              className="pc-films-back"
               onClick={onBackToCourtyard}
-              aria-label="Back to Courtyard"
+              aria-label="Back to Feed"
             >
-              <ArrowLeft size={15} />
-              <span>Courtyard</span>
+              <ArrowLeft size={14} />
+              <span>Feed</span>
             </button>
+          ) : null}
+          {onBackToCourtyard ? (
+            <span className="pc-films-topbar__sep" aria-hidden="true">·</span>
           ) : null}
           <Film size={14} className="pc-films-topbar__icon" />
           <span>

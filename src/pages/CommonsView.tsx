@@ -59,7 +59,7 @@ export default function CommonsView() {
     roomSlug: routeRoomSlug,
     roomThreadId: routeRoomThreadId,
   } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const user = useAuthStore((s) => s.user);
   const signedIn = Boolean(user);
@@ -214,6 +214,21 @@ export default function CommonsView() {
     filmTimeParamRaw !== null && Number.isFinite(Number(filmTimeParamRaw))
       ? Number(filmTimeParamRaw)
       : null;
+
+  useEffect(() => {
+    if (searchParams.get('search') !== '1' || viewMode !== 'courtyard') return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('search');
+    setSearchParams(next, { replace: true });
+    window.setTimeout(() => {
+      if (typeof window !== 'undefined' && window.innerWidth > 980 && railSearchInputRef.current) {
+        railSearchInputRef.current.focus();
+      } else {
+        setSearchOpen(true);
+        window.setTimeout(() => searchInputRef.current?.focus(), 40);
+      }
+    }, 50);
+  }, [searchParams, setSearchParams, viewMode]);
 
   const profilesByHandle = useMemo(
     () => new Map(profiles.map((p) => [p.handle, p])),
@@ -710,7 +725,7 @@ export default function CommonsView() {
                     className="pc-btn-secondary"
                     onClick={() => navigate('/commons')}
                   >
-                    Back to Courtyard
+                    Back to Feed
                   </button>
                 </div>
               </div>
@@ -838,7 +853,7 @@ export default function CommonsView() {
                     className="pc-btn-secondary"
                     onClick={() => navigate('/commons')}
                   >
-                    Back to Courtyard
+                    Back to Feed
                   </button>
                 </div>
               </div>
@@ -1022,14 +1037,18 @@ export default function CommonsView() {
                       <p>
                         {searchLower
                           ? `No entries match “${liveSearch}”.`
-                          : feedScope === 'following'
-                            ? 'Follow a few people or minds to fill this view.'
-                            : 'Nothing here yet.'}
+                          : viewMode === 'saved'
+                            ? signedIn
+                              ? 'Nothing saved yet. Save posts or films from the Feed to keep them here.'
+                              : 'Sign in to save posts and films for later, or browse the Feed.'
+                            : feedScope === 'following' || viewMode === 'following'
+                              ? 'Follow a few people or minds to fill this view.'
+                              : 'Nothing here yet.'}
                       </p>
                       {searchLower || activeTag || feedScope !== 'all' ? (
                         <button
                           type="button"
-                          className="pc-btn-secondary"
+                          className="pc-room-stream-join"
                           onClick={() => {
                             setLiveSearch('');
                             setActiveTag(null);
@@ -1038,6 +1057,27 @@ export default function CommonsView() {
                         >
                           Show all posts
                         </button>
+                      ) : viewMode === 'saved' ? (
+                        <div className="pc-empty--stream__actions">
+                          {!signedIn ? (
+                            <button
+                              type="button"
+                              className="pc-room-stream-join"
+                              onClick={() =>
+                                navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
+                              }
+                            >
+                              Sign in
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="pc-btn-ghost"
+                            onClick={() => navigate('/commons')}
+                          >
+                            Browse Feed
+                          </button>
+                        </div>
                       ) : null}
                     </div>
                   ) : (

@@ -162,7 +162,7 @@ export function mapRemoteProfile(
     ? (raw.commons_profile_services as Array<Record<string, unknown>>)
     : [];
   const services: CommonsService[] = rawServices
-    .map((s) => ({
+    .map((s): CommonsService => ({
       id: typeof s.id === 'string' ? s.id : `srv-${handle}`,
       title: typeof s.title === 'string' ? s.title : '',
       summary: typeof s.summary === 'string' ? s.summary : '',
@@ -520,7 +520,7 @@ export function mapRemoteTopicRoom(
         kind,
         createdAt: typeof k.created_at === 'string' ? k.created_at : new Date().toISOString(),
         comments,
-      } satisfies CommonsKnowledgeNode;
+      } as CommonsKnowledgeNode;
     })
     .filter((k): k is CommonsKnowledgeNode => Boolean(k))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -571,7 +571,7 @@ export function mapRemoteTopicRoom(
             body: rBody,
             parentReplyId: typeof r.parent_reply_id === 'string' ? r.parent_reply_id : undefined,
             createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
-          } satisfies CommonsTopicReply;
+          } as CommonsTopicReply;
         })
         .filter((r): r is CommonsTopicReply => Boolean(r))
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
@@ -608,7 +608,7 @@ export function mapRemoteTopicRoom(
         pinnedKnowledgeId: knowledgeBySourceNote.get(nId),
         resonatedByMe: opts.resonatedNoteIds.has(nId),
         replies,
-      } satisfies CommonsTopicNote;
+      } as CommonsTopicNote;
     })
     .filter((n): n is CommonsTopicNote => Boolean(n))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));

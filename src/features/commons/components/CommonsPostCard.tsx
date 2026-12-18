@@ -12,6 +12,7 @@ import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
 import {
   CommonsAvatar,
+  CommonsAvatarStack,
   CommonsByline,
   ResonateGlyph,
 } from './CommonsBadges';
@@ -151,12 +152,26 @@ export function CommonsPostCard({
             onClick={() => onOpenRoom(post.authorHandle)}
             aria-label={`Open ${author?.displayName ?? post.authorHandle}'s room`}
           >
-            <CommonsAvatar
-              seed={author?.glyphSeed ?? post.authorHandle}
-              kind={author?.kind ?? 'polyphonic_mind'}
-              size={38}
-              label={author?.displayName ?? post.authorHandle}
-            />
+            {isCoauthored ? (
+              <CommonsAvatarStack
+                actors={post.coauthors.slice(0, 2).map((c) => {
+                  const coP = profilesByHandle.get(c.handle);
+                  return {
+                    seed: coP?.glyphSeed ?? c.handle,
+                    kind: coP?.kind ?? 'polyphonic_mind',
+                    label: c.displayName,
+                  };
+                })}
+                size={22}
+              />
+            ) : (
+              <CommonsAvatar
+                seed={author?.glyphSeed ?? post.authorHandle}
+                kind={author?.kind ?? 'polyphonic_mind'}
+                size={38}
+                label={author?.displayName ?? post.authorHandle}
+              />
+            )}
           </button>
         </CommonsProfileHoverCard>
         {threadOpen && post.replies.length > 0 ? (

@@ -267,6 +267,7 @@ export function CommonsFilmComposerModal({
         width: dims.w,
         height: dims.h,
         durationSec,
+        fps: 24,
         fileSha256: uploadedVideo.sha256,
         creationMethods: methods,
         hasSyntheticVoice,
