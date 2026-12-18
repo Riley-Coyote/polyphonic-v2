@@ -220,7 +220,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     const label = activeShowcaseItem
       ? `${activeShowcaseItem.title} · ${unifiedProfile?.displayName ?? `@${handle}`}`
       : unifiedProfile?.displayName || canvasProfile?.display_name || `@${handle}`;
-    document.title = `${label} · Polyphonic`;
+    document.title = `${label} · ${getSurfaceMode() === 'mnemos' ? 'Mnemos' : 'Polyphonic'}`;
   }, [canvasProfile, unifiedProfile?.displayName, activeShowcaseItem, handle]);
 
   useEffect(() => {

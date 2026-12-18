@@ -14,7 +14,6 @@ import { ensureGuideSession } from '@/lib/guestChat';
 import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { isAnonymousUser } from '@/lib/accessTier';
 import { useSidebarStore } from '@/stores/sidebarStore';
-import { useShellVersionStore } from '@/stores/shellVersionStore';
 import AlpinePaintingCanvas, {
   type PaintingStageState,
 } from '@/components/frontdoor/AlpinePaintingCanvas';
@@ -73,8 +72,22 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
   const sendGuideMessage = useLucaGuideStore((s) => s.send);
-  const shellVersion = useShellVersionStore((s) => s.version);
-  const isDesktopShell = shellVersion === 'desktop';
+  const isDesktopShell = searchParams.get('ui') !== 'classic';
+
+  // Ensure the Study 03 front door always receives desktop token variables cleanly,
+  // even when a returning browser still has `classic` cached for in-app chat.
+  useEffect(() => {
+    if (!isDesktopShell) return undefined;
+    const root = document.documentElement;
+    const prevShell = root.getAttribute('data-luca-shell');
+    if (prevShell === null) {
+      root.setAttribute('data-luca-shell', 'desktop');
+      return () => {
+        root.removeAttribute('data-luca-shell');
+      };
+    }
+    return undefined;
+  }, [isDesktopShell]);
 
   const [mode, setMode] = useState<Mode>(initialMode);
   const [transitioning, setTransitioning] = useState(false);

@@ -746,10 +746,16 @@ function MnemosAuthHandoff({ mode }: { mode: 'login' | 'signup' }) {
 
 function RootRedirect() {
   const { user, loading } = useAuthStore();
+  const location = useLocation();
   // On mnemos.world (or ?surface=mnemos preview), the root doorway opens
   // straight into the Mnemos-branded Commons with zero login wall.
   if (isMnemosSurface()) {
     return <CommonsRoute />;
+  }
+  const explicitFrontdoorPreview =
+    new URLSearchParams(location.search).get('surface')?.trim().toLowerCase() === 'polyphonic';
+  if (explicitFrontdoorPreview) {
+    return <LandingPage initialMode="idle" />;
   }
   if (loading) return <RouteFallback />;
   const landingChatTransition = readLandingChatTransitionFlag();
