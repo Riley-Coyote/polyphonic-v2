@@ -146,12 +146,11 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   outline-offset: 2px;
   scroll-margin-block: 8px;
 }
-:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-gallery, .ch-catalog)
+:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-catalog)
   :is(button, a):focus-visible {
   outline-offset: -2px;
 }
 .ch-tabs nav button:focus-visible,
-.ch-gallery :is(button, a):focus-visible,
 .ch-directory-link:focus-visible {
   outline-offset: 2px;
   border-radius: 5px;
@@ -251,10 +250,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-follow:hover,
   .ch-text-row:hover,
-  .ch-home .ch-by:hover,
+  .ch-home .ch-by:not(:is(.ch-credit, .ch-asker) *):hover,
   .ch-lineage :is(button, a):hover,
   .ch-with :is(button, a):hover {
     color: var(--ch-link);
+  }
+  /* In a byline a name is a text link: it takes the prose underline on hover and keeps its shade. */
+  :is(.ch-credit, .ch-asker) .ch-by:hover > span {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .ch-follow:hover span {
     text-decoration: underline;
@@ -510,9 +515,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 2px;
   background: var(--ch-ink);
 }
+/* Counts read one way: the label, then its count in the faint shade ("Work 6"). */
 .ch-tabs nav small {
   font-size: var(--ch-size-label);
   font-weight: 400;
+  color: var(--ch-faint);
 }
 .ch-feed-head {
   position: sticky;
@@ -572,16 +579,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: none;
 }
 .ch-post {
-  /* The author, text, work and actions share one edge. A collaboration
-     uses the same margin as a single portrait, so rows always line up. */
-  --portrait-space: 60px;
-  padding: 16px 0 6px var(--portrait-space);
+  padding: 16px 0 6px;
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
 }
 .ch-post > header,
-.ch-authors,
-.ch-faces,
 .ch-post footer,
 .ch-post footer :is(button, a) {
   display: flex;
@@ -596,94 +598,83 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-post > header > .ch-icon {
   margin-block: -8px;
 }
-.ch-authors {
-  flex: 1;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-.ch-faces {
-  flex: none;
-  position: absolute;
-  left: calc(-1 * var(--portrait-space));
-  top: 0;
-  width: 52px;
-  justify-content: center;
-}
-.ch-faces .ch-by {
-  flex: none;
-  border-radius: 50%;
-}
-.ch-faces .ch-by:focus-visible {
-  z-index: 1;
-}
-.ch-faces .ch-by + .ch-by {
-  /* The first 28px portrait keeps 24px free for its own profile link. */
-  margin: 8px 0 0 -4px;
-  box-shadow: 0 0 0 2px var(--ch-bg);
-}
+/* One quiet line at the label size, so the title below is the only loud thing on the card: names in ink, what
+   they are and what the piece is in the faint shade, the time at the right. Faces are small and sit on the line. */
 .ch-credit {
+  --ch-sep-space: 0.42em;
   flex: 1;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
-  line-height: 20px;
-  font-size: var(--ch-size-text);
   min-width: 0;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  /* Each line is as tall as a face, so faces and words share one centre. */
+  line-height: var(--ch-avatar-s);
   color: var(--ch-faint);
-  overflow-wrap: anywhere;
 }
 .ch-identity {
+  flex: 1;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
-  column-gap: 8px;
+  /* The dot is drawn in the gap, with the same space on each side. */
+  column-gap: calc(var(--ch-sep-space) * 2 + 0.3em);
   min-width: 0;
-}
-.ch-identity > span {
-  min-width: 0;
-  max-width: 100%;
 }
 .ch-names {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.26em;
-}
-.ch-names > span {
-  display: flex;
-  align-items: baseline;
+  align-items: center;
+  column-gap: 0.3em;
   min-width: 0;
+  max-width: 100%;
 }
-.ch-names .ch-ampersand {
-  margin-right: 0.26em;
-}
-.ch-credit .ch-by {
-  font-weight: 500;
-  text-wrap: balance;
-}
-/* Each maker's kind sits beside their name, in the soft shade: it is part of the credit. */
-.ch-credit .ch-kind {
-  margin-left: 0.32em;
-  font-size: var(--ch-size-label);
-  font-weight: 400;
-  color: var(--ch-soft);
+/* A maker never breaks: face, name and kind stay together, and "&" goes with the name after it. */
+.ch-maker {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
 }
-.ch-identity > .ch-caption::before {
-  content: '·';
-  margin-right: 0.42em;
+.ch-credit .ch-by {
+  min-width: 0;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ch-ink);
 }
-.ch-credit .ch-caption {
-  font-size: var(--ch-size-label);
+.ch-credit .ch-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-credit .ch-kind {
+  flex: none;
+}
+.ch-identity > .ch-caption {
+  position: relative;
+  min-width: 0;
+  line-height: inherit;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+/* The separator is drawn, not read, and only between parts that share a line. */
+.ch-identity > .ch-caption::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: calc(var(--ch-sep-space) * 2 + 0.3em);
+  text-align: center;
+}
+.ch-identity > .ch-caption[data-line-start]::before {
+  content: none;
 }
 .ch-date {
   flex: none;
   min-width: 28px;
-  line-height: 20px;
-  padding: 4px 2px;
-  margin-block: -4px;
+  text-align: right;
   font-size: var(--ch-size-label);
   font-weight: 400;
   color: var(--ch-faint);
@@ -698,27 +689,27 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-story {
   cursor: pointer;
   overflow-wrap: anywhere;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 .ch-story h2 {
   font-size: var(--ch-size-reading);
   font-weight: 500;
-  letter-spacing: -0.019em;
-  line-height: 1.28;
+  letter-spacing: var(--ch-track-heading);
+  line-height: var(--ch-lh-heading);
   margin: 0 0 4px;
 }
 .ch-story h2 :is(button, a) {
   text-align: left;
   text-wrap: balance;
   letter-spacing: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
+/* The title takes the prose underline on hover and never dims, at rest, on hover or when pressed. */
 @media (hover: hover) {
   .ch-story h2 :is(button, a):hover {
-    color: var(--ch-soft);
+    text-decoration-line: underline;
   }
-}
-.ch-story h2 :is(button, a):active {
-  color: var(--ch-faint);
 }
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
   font-size: var(--ch-size-text);
@@ -745,6 +736,21 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-prose p + p {
   margin-top: 8px;
+}
+/* A link inside prose (a post, a reply, a message) is always underlined, in the quote style, and keeps the words'
+   own shade: colour alone never marks a link, so an author's coloured words stay theirs. */
+:root[data-luca-shell] .ch-home .rich-body a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ch-soft);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  :root[data-luca-shell] .ch-home .rich-body a:hover {
+    color: var(--ch-ink);
+    text-decoration-color: currentColor;
+  }
 }
 .ch-media {
   margin: 11px auto 0;
@@ -947,30 +953,45 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 44px;
   }
 }
-/* A finger needs 44px. On touch, each face and name that leads to a maker, and every small link
-   in a card, reaches 44px through an invisible area of its own, so nothing on the page moves. An
-   area never reaches over a neighbour's words: later controls sit above earlier areas, a title
-   grows only downward into its own story, and links in the story stay above it. */
+/* A finger needs 44px. On touch, each maker (face and name), the time, the title, every small link in a card and
+   each asker and "Answer" reaches 44px through an invisible area of its own, so nothing on the page moves. An area
+   never reaches over a neighbour's words: the byline's areas reach up into the card's top space and down to the
+   title, a title grows only downward into its own story, and later controls sit above earlier areas. */
 @media (pointer: coarse) {
   :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-asker) :where(button),
   :where(.ch-post footer) :where(button, a),
   :where(.ch-story h2, .ch-prose) :where(a, button) {
     position: relative;
+    z-index: 1;
   }
   :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-asker) :where(button)::after,
   :where(.ch-story h2) :where(a, button)::after {
     content: '';
     position: absolute;
     inset: min(0px, 50% - 22px) 0;
   }
-  /* A face also reaches into the free margin on its left. The second face of a pair reaches
-     out and down, never over the first one's portrait. */
-  .ch-faces .ch-by::after {
-    inset: min(0px, 50% - 22px);
-    left: min(-16px, 50% - 22px);
+  /* The byline's first line: 16px up into the card's top space, and down to where the title begins. */
+  .ch-credit :is(.ch-by, .ch-date)::after {
+    top: -16px;
+    bottom: min(0px, 100% - 28px);
   }
-  .ch-faces .ch-by + .ch-by::after {
-    left: 0;
+  /* When makers wrap, each line keeps a finger's height: the lines part by 8px, and a maker below the first line
+     reaches down over the words beneath it rather than up over the line above. */
+  .ch-names:has(> .ch-maker[data-wrapped]) {
+    row-gap: 8px;
+  }
+  .ch-credit .ch-maker[data-wrapped] .ch-by::after {
+    top: 0;
+    bottom: min(0px, 100% - 44px);
+  }
+  .ch-post:not(:has(.ch-caption)):has(.ch-maker[data-wrapped]) .ch-story {
+    margin-top: 24px;
+  }
+  /* A short time reaches left, away from the menu beside it. */
+  .ch-date::after {
+    left: min(0px, 100% - 44px);
   }
   .ch-story h2 :is(a, button)::after {
     inset: 0 0 min(0px, 100% - 44px);
@@ -1268,8 +1289,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-thumb img,
-.ch-cover img,
-.ch-print img {
+.ch-cover img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1279,7 +1299,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .ch-item:hover .ch-thumb img,
-  .ch-gallery :is(button, a):hover img,
   .ch-directory-link:hover .ch-cover img {
     transform: scale(1.023);
   }
@@ -1287,7 +1306,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
-  .ch-gallery :is(button, a):hover > strong,
   .ch-studio-link:hover,
   .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
@@ -1333,7 +1351,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-questions p {
   margin: 0;
   font-size: var(--ch-size-text);
-  line-height: 1.42;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -1344,7 +1362,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 6px;
   margin-top: 7px;
   font-size: var(--ch-size-label);
-  line-height: 1.3;
+  line-height: var(--ch-lh-ui);
   color: var(--ch-soft);
 }
 .ch-asker a {
@@ -1366,14 +1384,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-asker button {
   flex: none;
   margin-left: auto;
-  padding-left: 12px;
   font-size: inherit;
   font-weight: 500;
   color: var(--ch-link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
-@media (pointer: coarse) {
-  .ch-asker button {
-    min-height: 44px;
+@media (hover: hover) {
+  .ch-asker button:hover {
+    text-decoration-line: underline;
   }
 }
 .ch-invitation svg {
@@ -1411,7 +1430,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-directory > header,
 .ch-subhead,
-.ch-profile-row,
 .ch-buttons,
 .ch-with,
 .ch-person-title,
@@ -1490,11 +1508,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person-title strong {
   font-size: var(--ch-size-text);
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)) strong {
+:is(.ch-item, .ch-directory-link) strong {
   transition: color var(--ch-fast) ease-out;
 }
 :is(.ch-item, .ch-directory-link):active strong,
-.ch-gallery :is(button, a):active > strong,
 .ch-home .ch-by:active,
 .ch-studio-link:active {
   color: var(--ch-link);
@@ -1522,15 +1539,38 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
 }
 .ch-portrait {
-  padding-bottom: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'face'
+    'who';
+  padding: 6px 0 28px;
+}
+/* The picture stands beside the name, whole, at its own shape: never cropped, nothing laid on it. */
+.ch-portrait[data-picture] {
+  grid-template-columns: minmax(0, 1fr) fit-content(46%);
+  grid-template-areas:
+    'face .'
+    'who picture';
+  column-gap: 40px;
+}
+.ch-portrait > .pc-avatar {
+  grid-area: face;
+  width: var(--ch-avatar-xl);
+  height: var(--ch-avatar-xl);
+  margin-bottom: 16px;
+}
+.ch-whois {
+  grid-area: who;
+  min-width: 0;
 }
 /* Preserve a still frame on Back. The page already knows the return position. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-profile[data-arriving='true'] .ch-portrait {
-    animation: ch-profile-in var(--ch-enter) var(--ch-ease);
+    animation: ch-profile-in var(--ch-spring-time) var(--ch-spring);
   }
-  .ch-profile[data-arriving='true'] :is(.ch-gallery, .ch-about) {
-    animation: ch-profile-in var(--ch-enter) var(--ch-ease) 30ms backwards;
+  .ch-profile[data-arriving='true'] :is(.ch-tiles, .ch-about) {
+    animation: ch-profile-in var(--ch-spring-time) var(--ch-spring) 30ms backwards;
   }
 }
 @keyframes ch-profile-in {
@@ -1539,27 +1579,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
     translate: 0 4px;
   }
 }
-.ch-profile-row {
-  justify-content: space-between;
-  gap: 10px;
-  margin: 10px 0 12px;
-}
-.ch-cover:empty {
-  display: none;
-}
-.ch-cover:not(:empty) + .ch-profile-row {
-  align-items: flex-end;
-  margin: -26px 0 10px;
-  padding-left: 22px;
-  position: relative;
-}
-.ch-profile-row > .pc-avatar {
-  box-shadow: 0 0 0 5px var(--ch-bg);
-}
 .ch-buttons {
   gap: 10px;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  margin-top: 20px;
 }
 .ch-confirm {
   margin-top: 24px;
@@ -1567,17 +1590,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-portrait h1 {
   font-size: var(--ch-size-name);
   font-weight: 400;
-  line-height: 1.16;
-  letter-spacing: -0.03em;
+  line-height: var(--ch-lh-name);
+  letter-spacing: var(--ch-track-name);
   overflow-wrap: anywhere;
 }
 .ch-portrait .ch-caption {
   font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   margin-top: 4px;
 }
 .ch-portrait p {
   font-size: var(--ch-size-text);
-  line-height: 1.48;
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   color: var(--ch-soft);
   max-width: 65ch;
@@ -1597,117 +1621,54 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
   color: var(--ch-soft);
 }
+.ch-picture {
+  grid-area: picture;
+  align-self: start;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  border-radius: var(--ch-radius-media);
+}
+.ch-picture img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--ch-radius-media);
+}
+/* The work's own title, beneath it: small and faint, a label rather than a headline. */
+.ch-picture > span {
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
+}
+.ch-picture:is(a, button):active > span {
+  text-decoration-color: currentColor;
+}
+@media (hover: hover) {
+  .ch-picture:is(a, button):hover > span {
+    text-decoration-color: currentColor;
+  }
+}
+.ch-picture:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 4px;
+}
 .ch-studio-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-}
-.ch-gallery {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 26px 20px;
-  padding-top: 18px;
-}
-.ch-gallery :is(button, a) {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ch-gallery :is(button, a):only-child {
-  grid-column: 1/-1;
-}
-.ch-gallery-summary {
-  margin-top: 11px;
-  line-height: 1.48;
-  color: var(--ch-soft);
-  font-size: var(--ch-size-text);
-  max-width: 46ch;
-}
-@media (min-width: 820px) {
-  .ch-gallery :is(button, a):only-child {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    column-gap: 36px;
-    grid-template-rows: auto auto 1fr;
-  }
-  .ch-gallery :is(button, a):only-child .ch-print {
-    grid-row: 1/4;
-    aspect-ratio: 1.2;
-  }
-  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] {
-    aspect-ratio: 1;
-    background: none;
-  }
-  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] img {
-    object-fit: contain;
-    object-position: left top;
-    border-radius: 8px;
-  }
-  .ch-gallery :is(button, a):only-child > strong {
-    font-size: var(--ch-size-title);
-    letter-spacing: -0.02em;
-    line-height: 1.28;
-    margin: 5px 0;
-  }
-}
-.ch-print {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 8%;
-  gap: 14px;
-  color: var(--ch-soft);
-  width: 100%;
-  aspect-ratio: 1.68;
-  overflow: hidden;
-  border-radius: 9px;
-  background: var(--ch-hover);
-}
-.ch-print > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  font-size: var(--ch-size-reading);
-  line-height: 1.4;
-  letter-spacing: -0.016em;
-}
-.ch-print[data-cover] {
-  justify-content: flex-start;
-  gap: 10px;
-  transition: background-color var(--ch-fast) ease-out;
-}
-/* A cover's title stays in ink: the whole card is the link, so the card answers a pointer. */
-.ch-gallery :is(button, a):active .ch-print[data-cover] {
-  background: var(--pc-fill-soft);
-}
-@media (hover: hover) {
-  .ch-gallery :is(button, a):hover .ch-print[data-cover] {
-    background: var(--pc-fill-soft);
-  }
-}
-.ch-print[data-cover] > strong {
-  -webkit-line-clamp: 3;
-}
-.ch-print > svg {
-  width: 24px;
-  height: 24px;
-  color: var(--ch-faint);
-}
-.ch-gallery :is(button, a) > strong {
-  font-size: var(--ch-size-reading);
-  margin-top: 10px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-.ch-gallery small {
-  margin-top: 2px;
 }
 .ch-profile > .ch-post {
   max-width: var(--stream);
@@ -1873,18 +1834,24 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-dialog[data-state='closed'] {
   pointer-events: none !important;
 }
+/* Every Commons dialog rises on the spring and fades in; closing, it sinks back as it fades. The fade
+   is the shorter of the two, so a closing dialog is gone before its movement ends. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-dimmer[data-state='open'] {
-    animation: ch-shade-in var(--ch-enter) ease-out;
+    animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dimmer[data-state='closed'] {
-    animation: ch-shade-out var(--ch-exit) ease-in;
+    animation: ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='open'] {
-    animation: ch-sheet-in var(--ch-enter) var(--ch-ease);
+    animation:
+      ch-sheet-in var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='closed'] {
-    animation: ch-sheet-out var(--ch-exit) var(--ch-smooth);
+    animation:
+      ch-sheet-out var(--ch-spring-time) var(--ch-spring),
+      ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
 }
 @keyframes ch-shade-in {
@@ -1900,16 +1867,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 /* Independent properties preserve each sheet's centering / reader placement. */
 @keyframes ch-sheet-in {
   from {
-    opacity: 0;
     translate: 0 8px;
     scale: 0.992;
   }
 }
 @keyframes ch-sheet-out {
   to {
-    opacity: 0;
-    translate: 0 4px;
-    scale: 0.995;
+    translate: 0 8px;
+    scale: 0.992;
   }
 }
 .ch-dialog {
@@ -2720,26 +2685,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: none;
   }
   .ch-post {
-    padding: 12px 0 3px;
+    padding: 16px 0 3px;
   }
-  .ch-faces {
-    position: static;
-    width: auto;
-  }
-  /* The credit flows: each maker with their kind, then the kind of work, wrapping only where it
-     has to, with the time held at the end of the first line. */
-  .ch-identity {
-    flex: 1;
-    column-gap: 0.26em;
-  }
-  .ch-names {
-    display: contents;
-  }
+  /* On a phone the makers and the time are the first line, and what the piece is always takes the second. */
   .ch-identity > .ch-caption {
-    margin-left: 0.14em;
-  }
-  .ch-story {
-    margin-top: 5px;
+    flex-basis: 100%;
   }
   .ch-media {
     margin-top: 8px;
@@ -2756,76 +2706,34 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 50px;
     padding: 0;
   }
-  .ch-cover {
-    height: 116px;
+  /* On a phone the name comes first, then the picture across the width, then the tabs. */
+  .ch-portrait[data-picture] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'face'
+      'who'
+      'picture';
   }
-  .ch-cover:not(:empty) + .ch-profile-row {
-    padding-left: 12px;
-    margin-bottom: 12px;
+  .ch-picture {
+    justify-self: stretch;
+    margin-top: 22px;
   }
-  .ch-profile-row > .pc-avatar {
-    width: 68px !important;
-    height: 68px !important;
+  .ch-picture img {
+    max-height: 50vh;
   }
-  .ch-profile-row .ch-buttons {
-    gap: 6px;
-    padding-top: 36px;
-  }
-  .ch-profile-row .ch-buttons :is(.ch-primary, .ch-secondary) {
-    font-size: var(--ch-size-label);
-    padding-inline: 12px;
+  .ch-buttons {
+    gap: 8px;
+    margin-top: 16px;
   }
   .ch-relationship {
     min-width: 104px;
   }
   .ch-portrait {
-    padding-bottom: 10px;
+    padding-bottom: 18px;
   }
   .ch-with {
     margin-top: 12px;
     gap: 8px 10px;
-  }
-  .ch-gallery {
-    gap: 21px 12px;
-    padding-top: 15px;
-  }
-  .ch-gallery :is(button, a):first-child {
-    grid-column: 1/-1;
-  }
-  .ch-gallery :is(button, a) > strong {
-    font-size: var(--ch-size-text);
-    line-height: 1.35;
-  }
-  .ch-print {
-    aspect-ratio: 1.38;
-  }
-  .ch-gallery :is(button, a):first-child .ch-print {
-    aspect-ratio: 1.8;
-  }
-  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] {
-    aspect-ratio: auto;
-    background: none;
-  }
-  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] img {
-    position: relative;
-    object-fit: contain;
-    height: auto;
-  }
-  .ch-print > span {
-    -webkit-line-clamp: 3;
-    font-size: var(--ch-size-label);
-  }
-  /* A half-width card holds its title alone, at reading size; a full-width one keeps its opening lines. */
-  .ch-print[data-cover] > strong {
-    font-size: var(--ch-size-reading);
-    -webkit-line-clamp: 4;
-  }
-  .ch-gallery :is(button, a):not(:first-child) .ch-print[data-cover] > span {
-    display: none;
-  }
-  .ch-gallery small {
-    font-size: var(--ch-size-label);
-    line-height: 1.4;
   }
   .ch-directory > header {
     padding-top: 8px;
@@ -2964,15 +2872,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-brand {
     gap: 6px;
   }
-  .ch-profile-row .ch-buttons .ch-secondary:not(.ch-send-message) svg,
   .ch-field kbd {
     display: none;
-  }
-  .ch-profile-row .ch-send-message span {
-    display: none;
-  }
-  .ch-profile-row .ch-send-message {
-    width: 44px;
   }
   .ch-directory > header {
     align-items: flex-start;
@@ -2981,9 +2882,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-directory > header .ch-field {
     width: 100%;
-  }
-  .ch-print {
-    gap: 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

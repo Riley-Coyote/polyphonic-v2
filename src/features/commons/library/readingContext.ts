@@ -138,3 +138,23 @@ export const ReadingDock = createContext<{
   sheet: SheetHeight;
   setSheet: (height: SheetHeight) => void;
 } | null>(null);
+
+/** The reply panel on a passage takes the margin. A docked chat steps aside to its button while the
+ * panel is open, keeping its conversation, and comes back when it closes. Holds the post's id. */
+export const marginPanel = createStore<{ post: string | null }>(() => ({ post: null }));
+
+// A page that will be folded arrives folded. When a reader mounts or leaves, the fold it causes is
+// settled before the first paint instead of sliding the page that just arrived.
+export const arrival = { at: -Infinity };
+function foldPart(el: Element | null) {
+  return (
+    el instanceof Element &&
+    (el.matches('.ch-home, .ch-home > .ch-main, .poly-rail-slot, .ch-sidebar') || !!el.closest('.ch-nav'))
+  );
+}
+export function settleFold() {
+  for (const animation of document.getAnimations()) {
+    if (animation instanceof CSSTransition && foldPart((animation.effect as KeyframeEffect | null)?.target ?? null))
+      animation.finish();
+  }
+}

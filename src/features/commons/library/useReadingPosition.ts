@@ -30,6 +30,23 @@ export function scrollView(el: HTMLElement) {
   return el.closest<HTMLElement>('.ch-main') ?? el.closest<HTMLElement>('.pc-scroll');
 }
 
+// A figure a reply sends you to lands with its top a third of the way down the free reading height,
+// clear of the toolbar's rule; one too tall for that rises only as far as it must to fit. `floor` is
+// where the free height ends when something (a lowered sheet) will cover the bottom of the page.
+export function bringFigure(destination: HTMLElement, floor?: number) {
+  const figure = destination.querySelector<HTMLElement>('.cl-figure');
+  const view = scrollView(destination);
+  if (!figure || !view) return jump(destination);
+  destination.focus({ preventScroll: true });
+  const frame = view.getBoundingClientRect();
+  const ceiling = view.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top;
+  const bottom = Math.min(floor ?? frame.bottom, frame.bottom);
+  const box = figure.getBoundingClientRect();
+  const clear = 24;
+  const top = Math.max(ceiling + clear, Math.min(ceiling + (bottom - ceiling) / 3, bottom - clear - box.height));
+  view.scrollTop += box.top - top;
+}
+
 // Following an inline citation is an explicit request to see the source.
 // Leave the pinned window alone when the page can do the moving. A tall
 // data table may follow the chart, but only the plot needs to fit at once.

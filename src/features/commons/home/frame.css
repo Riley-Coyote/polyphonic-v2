@@ -520,7 +520,7 @@
 }
 /* Reading folds the standalone menu into a rail of its own icons. Every mark keeps its left edge
    and settles on the rail's centre line (48px wide), so the fold is one motion: the column
-   narrows over 260ms and the labels fade in its first half. Leaving reverses it. */
+   narrows on the spring and the labels fade as it starts. Leaving reverses it. */
 @media screen and (min-width: 681px) {
   .ch-home:has(.cl-reading-bar, .cl-writing) {
     --nav: 48px;
@@ -584,29 +584,32 @@
 .ch-nav nav :is(button, a) {
   position: relative;
 }
+/* The fold is the Commons' one fold (reading.css): space on the spring, labels on the fade. A page
+   that is folded arrives folded and one that isn't arrives open (ReadingBar.tsx settles it before the
+   first paint), so the motion is only ever seen when the fold changes in place. */
 @media screen and (min-width: 681px) and (prefers-reduced-motion: no-preference) {
   .ch-home[data-layout='standalone'] {
     transition:
-      grid-template-columns var(--ch-fold) var(--ch-smooth),
-      padding-left var(--ch-fold) var(--ch-smooth),
-      column-gap var(--ch-fold) var(--ch-smooth);
+      grid-template-columns var(--ch-spring-time) var(--ch-spring),
+      padding-left var(--ch-spring-time) var(--ch-spring),
+      column-gap var(--ch-spring-time) var(--ch-spring);
   }
   .ch-home[data-layout='standalone'] > .ch-main {
-    transition: padding-right var(--ch-fold) var(--ch-smooth);
+    transition: padding-right var(--ch-spring-time) var(--ch-spring);
   }
   .ch-home[data-layout='standalone']
     .ch-nav
     :is(nav :is(button, a), .ch-nav-search, .ch-brand, .ch-new, .ch-frame-switch, .ch-account) {
     transition:
-      padding var(--ch-fold) var(--ch-smooth),
-      margin-left var(--ch-fold) var(--ch-smooth),
-      width var(--ch-fold) var(--ch-smooth),
-      gap var(--ch-fold) var(--ch-smooth),
-      border-radius var(--ch-fold) var(--ch-smooth),
-      background-color var(--ch-fast) var(--ch-ease),
-      color var(--ch-fast) var(--ch-ease);
+      padding var(--ch-spring-time) var(--ch-spring),
+      margin-left var(--ch-spring-time) var(--ch-spring),
+      width var(--ch-spring-time) var(--ch-spring),
+      gap var(--ch-spring-time) var(--ch-spring),
+      border-radius var(--ch-spring-time) var(--ch-spring),
+      background-color var(--ch-fade-time) var(--ch-fade),
+      color var(--ch-fade-time) var(--ch-fade);
   }
-  /* Labels return in the second half, once there is room for them. */
+  /* Labels return once there is room for them. */
   .ch-home[data-layout='standalone']
     .ch-nav
     :is(
@@ -619,8 +622,8 @@
       .ch-frame-switch span
     ) {
     transition:
-      opacity calc(var(--ch-fold) / 2) ease-out calc(var(--ch-fold) / 2),
-      max-width var(--ch-fold) var(--ch-smooth),
+      opacity var(--ch-fade-time) var(--ch-fade) calc(var(--ch-spring-time) - var(--ch-fade-time)),
+      max-width var(--ch-spring-time) var(--ch-spring),
       visibility 0s;
   }
   .ch-home[data-layout='standalone']:has(.cl-reading-bar, .cl-writing)
@@ -635,9 +638,9 @@
       .ch-frame-switch span
     ) {
     transition:
-      opacity calc(var(--ch-fold) / 2) ease-out,
-      max-width var(--ch-fold) var(--ch-smooth),
-      visibility 0s linear var(--ch-fold);
+      opacity var(--ch-fade-time) var(--ch-fade),
+      max-width var(--ch-spring-time) var(--ch-spring),
+      visibility 0s linear var(--ch-spring-time);
   }
 }
 @media (max-width: 767px) {

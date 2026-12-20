@@ -353,39 +353,77 @@
     width: 30px;
   }
 }
+/* The door (artworkDoor.ts). While the drawing travels from its card, the viewer around it isn't
+   there yet: no panel, no chrome, only the dimmed page. Once it lands, the chrome fades in; the frame
+   itself stays hidden until the travelling picture hands over to it in one frame. */
+.ch-art-flyer {
+  position: fixed;
+  z-index: 91;
+  margin: 0;
+  border-radius: 8px;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.ch-art:is([data-door='flying'], [data-door='landed'], [data-door='closing']) .pc-lightbox__frame {
+  visibility: hidden;
+}
+.ch-art[data-door='closing'] {
+  pointer-events: none;
+}
+.ch-art[data-door] .pc-lightbox__dialog {
+  animation: none;
+}
+.ch-art:is([data-door='flying'], [data-door='closing']) .pc-lightbox__dialog {
+  background-color: transparent;
+  box-shadow: none;
+}
+.ch-art:is([data-door='flying'], [data-door='closing']) .pc-lightbox__stage {
+  background-color: transparent;
+}
+.ch-art:is([data-door='flying'], [data-door='closing'])
+  :is(.ch-art-controls, .pc-witness-column > :not(.pc-lightbox__frame), .pc-lightbox__meta) {
+  opacity: 0;
+}
+/* Hidden at once for the flight; faded in on landing and out on closing. */
+.ch-art:is([data-door='landed'], [data-door='open'], [data-door='closing']) :is(.pc-lightbox__dialog, .pc-lightbox__stage) {
+  transition:
+    background-color var(--ch-fade-time) var(--ch-fade),
+    box-shadow var(--ch-fade-time) var(--ch-fade);
+}
+.ch-art:is([data-door='landed'], [data-door='open'], [data-door='closing'])
+  :is(.ch-art-controls, .pc-witness-column > :not(.pc-lightbox__frame), .pc-lightbox__meta) {
+  transition: opacity var(--ch-fade-time) var(--ch-fade);
+}
+/* Opened any other way, the viewer rises like every Commons dialog. Stepping to the next work fades
+   its picture and words in place (CommonsArtworkLightbox.tsx). */
+.ch-art {
+  animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
+}
+.ch-art :is(.pc-witness-composer, .pc-witness-saved) {
+  animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
+}
+.ch-art :is(button, a) {
+  transition:
+    background-color var(--ch-fade-time) var(--ch-fade),
+    color var(--ch-fade-time) var(--ch-fade);
+}
 @media (prefers-reduced-motion: no-preference) {
-  .ch-art {
-    animation: ch-shade-in var(--ch-enter) ease-out;
-  }
   .ch-art .pc-lightbox__dialog {
-    animation: ch-sheet-in var(--ch-enter) var(--ch-ease);
-  }
-  .ch-art :is(.pc-witness-column, .pc-lightbox__meta, .pc-witness-composer, .pc-witness-saved) {
-    animation: ch-art-in 165ms var(--ch-ease);
+    animation:
+      ch-sheet-in var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-art :is(button, a) {
     transition:
-      background-color var(--ch-fast),
-      color var(--ch-fast),
-      opacity var(--ch-fast),
-      scale var(--ch-fast) var(--ch-ease);
+      background-color var(--ch-fade-time) var(--ch-fade),
+      color var(--ch-fade-time) var(--ch-fade),
+      scale var(--ch-spring-time) var(--ch-spring);
   }
   .ch-art :is(button:not(:disabled), a):active {
     scale: 0.95;
   }
   .ch-art .pc-lightbox__author:active {
     scale: 0.99;
-  }
-}
-@keyframes ch-art-in {
-  from {
-    opacity: 0;
-    translate: 0 3px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ch-art * {
-    transition: none !important;
-    animation: none !important;
   }
 }

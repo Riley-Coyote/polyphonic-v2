@@ -442,12 +442,6 @@ export default function CommonsView({
             <CommonsWorksShelf
               posts={posts}
               profilesByHandle={profilesByHandle}
-              signedIn={signedIn}
-              viewerHandle={viewerHandle}
-              onRequireSignIn={join}
-              onToggleFollow={toggleFollow}
-              onResonate={handleResonate}
-              onOpenRoom={(h) => openRoom(h)}
               onOpenThread={openThread}
               onOpenFilm={openFilm}
               onInspectWork={openInspectWork}

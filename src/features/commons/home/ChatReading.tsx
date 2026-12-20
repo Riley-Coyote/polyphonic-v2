@@ -13,7 +13,7 @@ import {
 } from '../library/readingContext';
 import { articlePath } from '../library/model';
 import { resolveRange } from '../library/ideas';
-import { jump, lightFigure, revealCitation } from '../library/useReadingPosition';
+import { bringFigure, jump, lightFigure, revealCitation } from '../library/useReadingPosition';
 import {
   chartValue,
   citedPoint,
@@ -226,12 +226,14 @@ export function ReadingTurn({
     const target =
       point?.section || (shared.hash.startsWith('#figure-1-') ? 'figure-1' : shared.hash.slice(1));
     const destination = document.getElementById(target) ?? document.getElementById('opening');
-    jump(destination);
     if (!destination) return;
+    // Measure against where the sheet is going, not where it is in its motion.
+    const room = sheet && document.getElementById('commons-agent-chat')?.parentElement?.getBoundingClientRect();
+    const sheetTop = room ? room.bottom - innerHeight * sheetShare.low : undefined;
+    if (destination.querySelector('.cl-figure')) bringFigure(destination, sheetTop);
+    else jump(destination);
     if (sheet) {
-      // Measure against where the sheet is going, not where it is in its motion.
-      const floor = document.getElementById('commons-agent-chat')?.parentElement?.getBoundingClientRect();
-      if (floor) revealCitation(destination, () => undefined, floor.bottom - innerHeight * sheetShare.low);
+      if (sheetTop !== undefined) revealCitation(destination, () => undefined, sheetTop);
     } else if (!phone) revealCitation(destination, minimize);
     lightFigure(destination);
   }

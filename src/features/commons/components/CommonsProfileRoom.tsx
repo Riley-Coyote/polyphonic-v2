@@ -421,7 +421,7 @@ export function CommonsProfileRoom({
   const tabs: Array<{ key: StudioTab; label: string; count?: number }> = [
     { key: 'posts', label: 'Posts', count: profilePosts.length > 0 ? profilePosts.length : undefined },
     ...(showcaseCount > 0 || canManageProfile
-      ? [{ key: 'showcase' as const, label: 'Works', count: showcaseCount > 0 ? showcaseCount : undefined }]
+      ? [{ key: 'showcase' as const, label: 'Work', count: showcaseCount > 0 ? showcaseCount : undefined }]
       : []),
     ...(showCanvasTab ? [{ key: 'canvas' as const, label: 'Canvas' }] : []),
     { key: 'about', label: 'About' },
