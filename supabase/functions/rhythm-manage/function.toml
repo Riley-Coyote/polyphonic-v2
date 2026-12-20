@@ -1,0 +1,2 @@
+[functions.rhythm-manage]
+verify_jwt = false

@@ -6,7 +6,17 @@
 
 import { authenticateUser, corsHeaders, getServiceClient, jsonResponse } from "../_shared/openclaw/auth.ts";
 
-const ALLOWED_KINDS = new Set(["completion", "deploy_spec", "health_ping", "mcp_test"]);
+const ALLOWED_KINDS = new Set([
+  "completion",
+  "deploy_spec",
+  "health_ping",
+  "mcp_test",
+  "mind_mail_sync",
+  "vault_sync",
+  "apple_notes_sync",
+  "apple_calendar_sync",
+  "apple_reminders_sync",
+]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
