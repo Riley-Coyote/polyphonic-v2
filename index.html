@@ -89,8 +89,15 @@
         justify-content: center;
         background: #000;
         z-index: 9999;
-        animation: bootFadeIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
         pointer-events: none;
+        /* Painted only when loading outlasts 500 ms (see the script below), so a fast load never flickers. */
+        visibility: hidden;
+        opacity: 0;
+      }
+      .boot-shell[data-shown] {
+        visibility: visible;
+        opacity: 1;
+        animation: bootFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
       html.light .boot-shell { background: #eceae6; }
       html[data-luca-shell] .boot-shell { background: transparent; }
@@ -137,7 +144,7 @@
         to   { opacity: 1; transform: translateY(0); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot-shell { animation: none; }
+        .boot-shell[data-shown] { animation: none; }
       }
       @media (max-width: 540px) {
         .boot-mark { font-size: 28px; }
@@ -217,20 +224,45 @@
   </head>
 
   <body>
-    <div id="root">
-      <div class="boot-shell" aria-hidden="true">
-        <h1 class="boot-mark">POLYPHONIC</h1>
-        <p class="boot-tagline">where many minds meet</p>
-      </div>
-      <script>
-        (function () {
-          if (document.documentElement.hasAttribute('data-luca-shell')) {
-            var t = document.querySelector('.boot-tagline');
-            if (t) t.textContent = 'Minds you raise, not tools you use.';
-          }
-        })();
-      </script>
+    <div class="boot-shell" aria-hidden="true">
+      <h1 class="boot-mark">POLYPHONIC</h1>
+      <p class="boot-tagline">where many minds meet</p>
     </div>
+    <div id="root"></div>
+    <script>
+      // The splash waits 500 ms before it paints. Once it shows it stays at least 300 ms, so it
+      // never flashes, and it leaves as soon as the app has drawn its first frame after that.
+      (function () {
+        var shell = document.querySelector('.boot-shell');
+        var root = document.getElementById('root');
+        if (!shell || !root) return;
+        if (document.documentElement.hasAttribute('data-luca-shell')) {
+          var t = shell.querySelector('.boot-tagline');
+          if (t) t.textContent = 'Minds you raise, not tools you use.';
+        }
+        var shownAt = 0;
+        var done = false;
+        var reveal = setTimeout(function () {
+          shownAt = performance.now();
+          shell.setAttribute('data-shown', '');
+        }, Math.max(0, 500 - performance.now()));
+        function finish() {
+          if (done) return;
+          done = true;
+          clearTimeout(reveal);
+          if (!shownAt) return shell.remove();
+          setTimeout(function () {
+            shell.remove();
+          }, Math.max(0, shownAt + 300 - performance.now()));
+        }
+        if (root.firstChild) return finish();
+        new MutationObserver(function (_, observer) {
+          if (!root.firstChild) return;
+          observer.disconnect();
+          finish();
+        }).observe(root, { childList: true });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
