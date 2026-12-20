@@ -940,7 +940,7 @@
   padding: 3px 7px 2px;
   margin-left: 41px;
 }
-.ch-chat-identity:has(.ch-reading-presence) .luca-agent-dendrite {
+.ch-chat-identity:has(.ch-reading-presence) :is(.luca-agent-dendrite, .pc-avatar) {
   position: absolute;
   left: 6px;
   top: 50%;
@@ -997,7 +997,7 @@
     padding-inline: 5px 0;
     gap: 4px;
   }
-  .ch-chat-identity:has(.ch-reading-presence) .luca-agent-dendrite {
+  .ch-chat-identity:has(.ch-reading-presence) :is(.luca-agent-dendrite, .pc-avatar) {
     left: 4px;
   }
   .ch-chat-log {
@@ -1018,7 +1018,7 @@
       max-width: 100%;
       padding-left: 32px;
     }
-    .ch-chat-identity:has(.ch-reading-presence) .luca-agent-dendrite {
+    .ch-chat-identity:has(.ch-reading-presence) :is(.luca-agent-dendrite, .pc-avatar) {
       top: 14px;
       left: 4px;
       transform-origin: left center;

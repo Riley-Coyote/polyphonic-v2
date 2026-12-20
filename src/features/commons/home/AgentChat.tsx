@@ -53,6 +53,8 @@ import { signInToRead } from './layout';
 import { ReadingPresence, ReadingTurn, ReadingPrompts, type Paper } from './ChatReading';
 import { Composer } from '../components/Composer';
 import { ExampleScene, useMember } from './context';
+import { Face } from './Controls';
+import type { AvatarSize } from '../components/CommonsBadges';
 import type { Entry } from './entries';
 import {
   prepareWork,
@@ -83,6 +85,18 @@ interface WindowProps extends WindowControls {
   clearWork: () => void;
   onUnread: (unread: boolean) => void;
 }
+
+// A mind with a Commons profile wears that face here too, the one on its profile. Any other agent keeps the
+// app's own mark.
+function MindFace({ id, size, busy }: { id: string; size: AvatarSize; busy?: boolean }) {
+  const { profiles } = useMember();
+  const mind = useMemo(() => {
+    for (const p of profiles.values()) if (p.kind !== 'human' && (p.polyphonicAgentId ?? p.handle) === id) return p;
+  }, [profiles, id]);
+  if (mind) return <Face person={mind} size={size} />;
+  return <AgentDendrite residentKey={id} size={dendriteSize[size]} working={busy} group="commons" />;
+}
+const dendriteSize: Record<AvatarSize, number> = { s: 18, m: 30, l: 46, xl: 72 };
 
 function threadTitle(thread?: Thread) {
   return (thread?.title && plainExpressionText(thread.title).trim()) || 'New chat';
@@ -135,7 +149,7 @@ function ChatSelector({
           {guide ? (
             <PolyphonicMark size={28} />
           ) : (
-            <AgentDendrite residentKey={target.agentId} size={30} working={busy} group="commons" />
+            <MindFace id={target.agentId} size="m" busy={busy} />
           )}
           <span>
             <strong>
@@ -149,7 +163,7 @@ function ChatSelector({
           <Menu.Content className="ch-menu ch-chat-menu" align="start" collisionPadding={12} sideOffset={6}>
             {resume && (
               <Menu.Item onSelect={() => switchGuide(false)}>
-                <AgentDendrite residentKey={target.agentId} size={18} working={busy} group="commons" />
+                <MindFace id={target.agentId} size="s" busy={busy} />
                 <span>
                   Back to {agent}
                   <small>{threadTitle(current)}</small>
@@ -168,7 +182,7 @@ function ChatSelector({
             <Menu.Label>New chat with</Menu.Label>
             {agents.map((a) => (
               <Menu.Item key={a.id} disabled={busy} onSelect={() => select({ agentId: a.id })}>
-                <AgentDendrite residentKey={a.id} size={18} group="commons" />
+                <MindFace id={a.id} size="s" />
                 <span>{a.name}</span>
                 {!guide && !current && target.agentId === a.id ? <Check /> : <Plus />}
               </Menu.Item>
@@ -425,7 +439,7 @@ function Transcript({
               !turn.input && !turn.needsKey && <ReadingPrompts edit={turn.edit} />
             ) : (
               <>
-                <AgentDendrite residentKey={agent.id} size={46} group="commons" />
+                <MindFace id={agent.id} size="l" />
                 <strong>{agent.name}</strong>
               </>
             )}
