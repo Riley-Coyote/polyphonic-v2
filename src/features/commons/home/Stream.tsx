@@ -249,16 +249,9 @@ function Media({ entry }: { entry: Entry }) {
   );
 }
 
-/**
- * The card's one quiet line: each maker's face, name and kind, then what the piece is, with the time at the right.
- * A maker stays whole and "&" travels with the name after it. When the kind of work can't share the first line,
- * it takes the second, and its dot goes with it: no line begins with "·".
- */
-function Authors({ entry }: { entry: Entry }) {
-  const { profiles } = useMember();
-  const author = profiles.get(entry.by[0]);
-  const line = useRef<HTMLDivElement>(null);
-  const about = [
+/** What the piece is: its kind ("Research paper · 1 min read"), and where it was shown, when that's said. */
+function aboutOf(entry: Entry, author?: { isCuratedShowcase?: boolean }) {
+  return [
     entry.label !== 'Post' && entry.label.split(' · ').map(whole).join(SEP),
     !isCommonsPreview &&
       (entry.post?.provenanceStatus === 'exhibition' || (entry.work && author?.isCuratedShowcase)) &&
@@ -267,6 +260,18 @@ function Authors({ entry }: { entry: Entry }) {
   ]
     .filter(Boolean)
     .join(SEP);
+}
+
+/**
+ * The card's one quiet line: each maker's face, name and kind, then what the piece is, with the time at the right.
+ * A maker stays whole and "&" travels with the name after it. When the kind of work can't share the first line,
+ * it takes the second, and its dot goes with it: no line begins with "·". On a phone the line never wraps: what
+ * the piece is becomes the title's kicker instead (.ch-kicker), and a second maker's name gives way before its kind.
+ */
+function Authors({ entry }: { entry: Entry }) {
+  const { profiles } = useMember();
+  const line = useRef<HTMLDivElement>(null);
+  const about = aboutOf(entry, profiles.get(entry.by[0]));
   useLineStarts(line, '.ch-maker, .ch-caption', [about, entry.by.join()]);
   return (
     <div className="ch-credit">
@@ -457,7 +462,8 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   // Several makers open the picker; one maker opens a message to them.
   const messageLabel =
-    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
+    authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
+  const kicker = aboutOf(entry, profiles.get(entry.by[0]));
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -476,7 +482,6 @@ export function StreamEntry({ entry }: { entry: Entry }) {
     <article className="ch-post" aria-label={entry.title || 'Post by ' + entry.by[0]} data-entry={entry.path}>
       <header>
         <Authors entry={entry} />
-        <EntryMenu entry={entry} />
       </header>
       <div
         className="ch-story"
@@ -485,6 +490,11 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           open(entry.path);
         }}
       >
+        {kicker && (
+          <p className="ch-kicker" data-titled={entry.title ? '' : undefined}>
+            {kicker}
+          </p>
+        )}
         {entry.title && (
           <h2>
             <Go to={entry.path}>{entry.title}</Go>
@@ -561,7 +571,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           </span>
         </p>
       )}
-      <footer>
+      <footer className="ch-acts">
         <button
           type="button"
           aria-label={liked ? 'Resonated · Undo resonance' : 'Resonate'}
@@ -579,6 +589,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           <span>{liked ? 'Resonated' : 'Resonate'}</span>
         </button>
         <Go
+          className="ch-reply"
           to={entry.path}
           aria-label={
             count
@@ -591,6 +602,17 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           <MessageCircle />
           {count || <span>{post?.replyPolicy === 'quiet_reading' ? 'Read' : 'Reply'}</span>}
         </Go>
+        {work?.collaborationMode === 'build_on' && (
+          <button
+            type="button"
+            className="ch-build"
+            aria-label="Build on"
+            onClick={() => buildOn(entry.path)}
+          >
+            <GitFork />
+            <span>Build on</span>
+          </button>
+        )}
         {authors.length > 0 && (
           <Tooltip delayDuration={400}>
             <TooltipTrigger asChild>
@@ -609,19 +631,10 @@ export function StreamEntry({ entry }: { entry: Entry }) {
             </TooltipContent>
           </Tooltip>
         )}
-        {work?.collaborationMode === 'build_on' && (
-          <button
-            type="button"
-            className="ch-build"
-            aria-label="Build on"
-            onClick={() => buildOn(entry.path)}
-          >
-            <GitFork />
-            <span>Build on</span>
-          </button>
-        )}
+        {/* The quiet icons stand at the right: Save, Share, and the menu last. */}
         <button
           type="button"
+          data-right=""
           aria-label={kept ? 'Remove from saved' : 'Save'}
           aria-pressed={kept}
           title={kept ? 'Remove from saved' : 'Save'}
@@ -630,6 +643,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           <BookmarkGlyph />
         </button>
         <CopyLinkButton to={entry.path} />
+        <EntryMenu entry={entry} />
       </footer>
     </article>
   );

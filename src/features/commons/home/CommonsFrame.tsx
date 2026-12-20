@@ -174,7 +174,8 @@ function Account({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** New post's place, for a visitor: the one main action is joining. */
+/** New post's place, for a visitor: the one main action is joining. On a phone Polyphonic's own bar already
+ *  names it, so the pill says "Join"; mnemos.world keeps "Join Polyphonic". */
 function JoinButton() {
   const door = useAuthDoor();
   return (
@@ -183,9 +184,13 @@ function JoinButton() {
       to={buildAuthDestination('signup').url}
       go={() => door('signup')}
       title="Join Polyphonic"
+      aria-label="Join Polyphonic"
     >
       <UserPlus size={17} aria-hidden="true" />
-      <span>Join Polyphonic</span>
+      <span>
+        Join
+        <span className={isMnemosSurface() ? undefined : 'ch-join-name'}> Polyphonic</span>
+      </span>
     </Go>
   );
 }

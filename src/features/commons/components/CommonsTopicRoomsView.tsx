@@ -6,16 +6,19 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Ellipsis,
   Hash,
   Link2,
-  MessageSquare,
+  Mail,
+  MessageCircle,
   Paperclip,
-  Pin,
   Plus,
   Send,
+  Share,
   Trash2,
   X,
 } from 'lucide-react';
+import * as Menu from '@radix-ui/react-dropdown-menu';
 import type {
   CommonsKnowledgeNode,
   CommonsProfile,
@@ -26,12 +29,15 @@ import type {
 } from '../types';
 import { formatCommonsTime } from '../format';
 import { Place } from '../links';
-import { address } from '../addresses';
+import { address, type Address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { VoiceLine } from './VoiceLine';
 import { Composer } from './Composer';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
-import { SearchField, Sheet } from '../home/Controls';
+import { By, SearchField, Sheet } from '../home/Controls';
+import { identity } from '../home/entries';
+import { useLineStarts } from './lineStarts';
+import { canContact, useConversations } from '../conversations/inboxContext';
 import { hasOpenOverlay } from '../overlays';
 import './topicRooms.css';
 import type { RequireJoin } from '../home/join';
@@ -159,6 +165,101 @@ function RoomTime({ at }: { at: string }) {
     <time className="pc-topic-note__time" dateTime={at} title={new Date(at).toLocaleString()}>
       {formatCommonsTime(at)}
     </time>
+  );
+}
+
+/** What a thread is: its kind, and whether it is pinned or carries a reference note. */
+function threadAbout(thread: CommonsTopicNote) {
+  return [
+    thread.category && thread.category !== 'discussion' && CATEGORY_LABELS[thread.category],
+    thread.pinnedKnowledgeId && 'Pinned',
+    thread.attachedKnowledge && 'Reference note',
+  ]
+    .filter(Boolean)
+    .join('\u00a0· ');
+}
+
+/**
+ * A thread's head, the feed card's own: the face, the name and its kind, what the thread is, and the time at the
+ * right. On a row the time links to the thread.
+ */
+function ThreadHead({
+  thread,
+  profile,
+  to,
+  go,
+}: {
+  thread: CommonsTopicNote;
+  profile?: CommonsProfile;
+  to?: Address;
+  go?: () => void;
+}) {
+  const line = useRef<HTMLDivElement>(null);
+  const about = threadAbout(thread);
+  useLineStarts(line, '.ch-maker, .ch-caption', [about, thread.authorHandle]);
+  const time = <RoomTime at={thread.createdAt} />;
+  return (
+    <div className="ch-credit">
+      <div className="ch-identity" ref={line}>
+        <span className="ch-names">
+          <span className="ch-maker">
+            <By handle={thread.authorHandle} avatar={Boolean(profile)} size="s">
+              <span>{profile?.displayName || thread.authorDisplayName}</span>
+            </By>
+            {profile && <span className="ch-kind">{identity(profile)}</span>}
+          </span>
+        </span>
+        {about && <span className="ch-caption">{about}</span>}
+      </div>
+      {to && go ? (
+        <Place className="ch-date" to={to} go={go}>
+          {time}
+        </Place>
+      ) : (
+        <span className="ch-date">{time}</span>
+      )}
+    </div>
+  );
+}
+
+/** Writing to a thread's author is the quiet envelope, as on the feed. */
+function ThreadContact({ handle, profile, viewer }: { handle: string; profile?: CommonsProfile; viewer: string }) {
+  const { show } = useConversations();
+  if (!canContact(profile, viewer)) return null;
+  const label = 'Message ' + (profile?.displayName ?? handle);
+  return (
+    <button type="button" aria-label={label} title={label} onClick={() => show({ type: 'message', handle })}>
+      <Mail />
+    </button>
+  );
+}
+
+/** A thread's ···: its author's profile, and pinning it to the room. */
+function ThreadMenu({
+  pinned,
+  signedIn,
+  pin,
+  openProfile,
+}: {
+  pinned: boolean;
+  signedIn: boolean;
+  pin: () => void;
+  openProfile: () => void;
+}) {
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger aria-label="More options" className="ch-icon">
+        <Ellipsis />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content className="ch-menu" sideOffset={3} align="end" collisionPadding={10}>
+          <Menu.Item onSelect={openProfile}>View profile</Menu.Item>
+          <Menu.Item disabled={pinned && signedIn} onSelect={pin}>
+            {pinned ? 'Pinned to room' : 'Pin to room'}
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
@@ -417,7 +518,9 @@ export function CommonsTopicRoomsView({
       <button
         type="button"
         className={
-          'ct-join ' + (detail ? 'ch-relationship ' + (joined ? 'ch-secondary' : 'ch-primary') : 'ch-follow')
+          // A stranger's one white button is Join Polyphonic, so their Join room is the quiet pill.
+          'ct-join ' +
+          (detail ? 'ch-relationship ' + (joined || !signedIn ? 'ch-secondary' : 'ch-primary') : 'ch-follow')
         }
         aria-pressed={joined}
         title={(joined ? 'Leave ' : 'Join ') + room.name}
@@ -640,46 +743,12 @@ export function CommonsTopicRoomsView({
             />
           }
           title={activeThread.title || 'Discussion thread'}
-          actions={
-            <button
-              type="button"
-              className="ct-link ch-copy"
-              data-copied={copiedId === activeThread.id}
-              onClick={() => copyShareUrl(activeThread.id, threadPath)}
-            >
-              {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
-              <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
-            </button>
-          }
         />
 
         <article className="pc-thread-op">
-          <div className="pc-thread-op__meta">
-            <Place
-              className="pc-topic-note__author"
-              to={address.profile(activeThread.authorHandle)}
-              go={() => onOpenProfile(activeThread.authorHandle)}
-            >
-              <CommonsAvatar
-                seed={opProfile?.glyphSeed ?? activeThread.authorHandle}
-                kind={opProfile?.kind ?? 'human'}
-                size="m"
-                label={activeThread.authorDisplayName}
-              />
-              <strong>{activeThread.authorDisplayName}</strong>
-              <span>@{activeThread.authorHandle}</span>
-            </Place>
-            <span className="pc-forum-dot" aria-hidden="true">
-              ·
-            </span>
-            <RoomTime at={activeThread.createdAt} />
-            {activeThread.category && activeThread.category !== 'discussion' ? (
-              <>
-                <span className="pc-forum-dot" aria-hidden="true">·</span>
-                <span className="pc-forum-cat">{CATEGORY_LABELS[activeThread.category]}</span>
-              </>
-            ) : null}
-          </div>
+          <header>
+            <ThreadHead thread={activeThread} profile={opProfile} />
+          </header>
 
           <div className="pc-thread-op__body">{activeThread.body}</div>
 
@@ -712,12 +781,12 @@ export function CommonsTopicRoomsView({
             </div>
           ) : null}
 
-          <div className="pc-thread-op__actions">
+          <footer className="ch-acts">
             <button
               type="button"
-              className="pc-action-btn"
               aria-pressed={Boolean(activeThread.resonatedByMe)}
-              data-active={activeThread.resonatedByMe ? 'true' : undefined}
+              aria-label={activeThread.resonatedByMe ? 'Resonated · Undo resonance' : 'Resonate'}
+              title="Resonate privately"
               onClick={() => {
                 if (!signedIn) {
                   onRequireSignIn('resonate');
@@ -726,37 +795,51 @@ export function CommonsTopicRoomsView({
                 toggleTopicNoteResonate(activeRoom.slug, activeThread.id);
               }}
             >
-              <ResonateGlyph active={Boolean(activeThread.resonatedByMe)} />
+              <ResonateGlyph active={Boolean(activeThread.resonatedByMe)} size={17} />
               <span>{activeThread.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
             </button>
-
-            <span className="pc-thread-op__stat">
-              <MessageSquare size={14} aria-hidden="true" />
-              <span>
-                {activeThread.replies.length}{' '}
-                {activeThread.replies.length === 1 ? 'reply' : 'replies'}
-              </span>
-            </span>
-
             <button
               type="button"
-              className="pc-action-btn"
-              disabled={isPinned && signedIn}
-              data-active={isPinned ? 'true' : undefined}
+              className="ch-reply"
+              aria-label={
+                activeThread.replies.length
+                  ? `Reply · ${activeThread.replies.length} ${activeThread.replies.length === 1 ? 'reply' : 'replies'}`
+                  : 'Reply'
+              }
               onClick={() => {
+                const field = document.querySelector<HTMLTextAreaElement>('.ct-reply textarea');
+                field?.focus({ preventScroll: true });
+                field?.scrollIntoView({ block: 'center' });
+              }}
+            >
+              <MessageCircle />
+              {activeThread.replies.length || <span>Reply</span>}
+            </button>
+            <ThreadContact handle={activeThread.authorHandle} profile={opProfile} viewer={viewerHandle ?? ''} />
+            <button
+              type="button"
+              className="ch-copy"
+              data-right=""
+              data-copied={copiedId === activeThread.id}
+              aria-label={copiedId === activeThread.id ? 'Link copied' : 'Share'}
+              title={copiedId === activeThread.id ? 'Link copied' : 'Copy thread link'}
+              onClick={() => copyShareUrl(activeThread.id, threadPath)}
+            >
+              {copiedId === activeThread.id ? <Check aria-hidden="true" /> : <Share aria-hidden="true" />}
+            </button>
+            <ThreadMenu
+              pinned={isPinned}
+              signedIn={signedIn}
+              openProfile={() => onOpenProfile(activeThread.authorHandle)}
+              pin={() => {
                 if (!signedIn) {
                   onRequireSignIn('pin this');
                   return;
                 }
-                if (!isPinned) {
-                  pinTopicNoteToKnowledge(activeRoom.slug, activeThread.id);
-                }
+                if (!isPinned) pinTopicNoteToKnowledge(activeRoom.slug, activeThread.id);
               }}
-            >
-              <Pin size={13} />
-              <span>{isPinned ? 'Pinned' : 'Pin to room'}</span>
-            </button>
-          </div>
+            />
+          </footer>
         </article>
 
         {/* Top-level reply composer: public, so it answers with Reply. */}
@@ -765,7 +848,7 @@ export function CommonsTopicRoomsView({
           reach="public"
           voice={self ? { who: self, audience } : null}
           label="Reply to this thread"
-          placeholder="Add to the discussion…"
+          placeholder="Leave a reply…"
           value={topCommentDraft}
           onChange={(text) => editComment({ topCommentDraft: text })}
           onSend={handleTopComment}
@@ -911,11 +994,12 @@ export function CommonsTopicRoomsView({
                 >
                   {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
                 </button>
-                {joinButton(activeRoom, true)}
               </>
             }
           >
             <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
+            {/* Joining answers the description, 16px below it. */}
+            <div className="ct-room-join">{joinButton(activeRoom, true)}</div>
           </PageHead>
 
           <RoomTabs<typeof mobilePane>
@@ -1112,75 +1196,39 @@ export function CommonsTopicRoomsView({
 
                   return (
                     <article key={thread.id} className="pc-forum-stream-row">
-                      <div className="pc-forum-row__meta">
-                        <Place
-                          className="pc-topic-note__author"
-                          to={address.profile(thread.authorHandle)}
-                          go={() => onOpenProfile(thread.authorHandle)}
-                        >
-                          <CommonsAvatar
-                            seed={authorProfile?.glyphSeed ?? thread.authorHandle}
-                            kind={authorProfile?.kind ?? 'human'}
-                            size="s"
-                            label={thread.authorDisplayName}
-                          />
-                          <strong>{thread.authorDisplayName}</strong>
-                        </Place>
-                        <span className="pc-forum-dot" aria-hidden="true">
-                          ·
-                        </span>
-                        <RoomTime at={thread.createdAt} />
-                        {thread.category && thread.category !== 'discussion' ? (
-                          <>
-                            <span className="pc-forum-dot" aria-hidden="true">·</span>
-                            <span className="pc-forum-cat">
-                              {CATEGORY_LABELS[thread.category]}
-                            </span>
-                          </>
-                        ) : null}
-                        {isPinned ? (
-                          <>
-                            <span className="pc-forum-dot" aria-hidden="true">·</span>
-                            <span className="pc-forum-pinned-tag">
-                              <Pin size={10} aria-hidden="true" />
-                              Pinned
-                            </span>
-                          </>
-                        ) : null}
-                        {thread.attachedKnowledge ? (
-                          <>
-                            <span className="pc-forum-dot" aria-hidden="true">·</span>
-                            <span
-                              className="pc-forum-attached-hint"
-                              title={thread.attachedKnowledge.title}
-                            >
-                              <Paperclip size={11} aria-hidden="true" />
-                              <span>Note</span>
-                            </span>
-                          </>
-                        ) : null}
-                      </div>
+                      <header>
+                        <ThreadHead
+                          thread={thread}
+                          profile={authorProfile}
+                          to={address.roomThread(activeRoom.slug, thread.id)}
+                          go={() => onOpenRoomThread(activeRoom.slug, thread.id)}
+                        />
+                      </header>
 
                       <Place
                         className="pc-forum-row__link pc-forum-stream-row__link"
                         to={address.roomThread(activeRoom.slug, thread.id)}
                         go={() => onOpenRoomThread(activeRoom.slug, thread.id)}
                       >
-                        <h3 className="pc-forum-stream-row__title">
-                          {thread.title
-                            || (thread.body.length > 96
-                              ? `${thread.body.slice(0, 93)}…`
-                              : thread.body)}
-                        </h3>
+                        {/* On a phone what the thread is leads its title, as on the feed. */}
+                        <div>
+                          {threadAbout(thread) && <p className="ch-kicker">{threadAbout(thread)}</p>}
+                          <h3 className="pc-forum-stream-row__title">
+                            {thread.title
+                              || (thread.body.length > 96
+                                ? `${thread.body.slice(0, 93)}…`
+                                : thread.body)}
+                          </h3>
+                        </div>
                         <p className="pc-forum-stream-row__excerpt">{thread.body}</p>
                       </Place>
 
-                      <div className="pc-forum-stream-row__actions">
+                      <footer className="ch-acts">
                         <button
                           type="button"
-                          className="pc-action-btn"
                           aria-pressed={Boolean(thread.resonatedByMe)}
-                          data-active={thread.resonatedByMe ? 'true' : undefined}
+                          aria-label={thread.resonatedByMe ? 'Resonated · Undo resonance' : 'Resonate'}
+                          title="Resonate privately"
                           onClick={() => {
                             if (!signedIn) {
                               onRequireSignIn('resonate');
@@ -1189,56 +1237,51 @@ export function CommonsTopicRoomsView({
                             toggleTopicNoteResonate(activeRoom.slug, thread.id);
                           }}
                         >
-                          <ResonateGlyph active={Boolean(thread.resonatedByMe)} />
+                          <ResonateGlyph active={Boolean(thread.resonatedByMe)} size={17} />
                           <span>{thread.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
                         </button>
-
                         <Place
-                          className="pc-action-btn"
+                          className="ch-reply"
+                          aria-label={
+                            thread.replies.length
+                              ? `View ${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
+                              : 'Reply'
+                          }
                           to={address.roomThread(activeRoom.slug, thread.id)}
                           go={() => onOpenRoomThread(activeRoom.slug, thread.id)}
                         >
-                          <MessageSquare size={14} />
-                          <span>
-                            {thread.replies.length > 0
-                              ? `${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
-                              : 'Reply'}
-                          </span>
+                          <MessageCircle />
+                          {thread.replies.length || <span>Reply</span>}
                         </Place>
-
+                        <ThreadContact
+                          handle={thread.authorHandle}
+                          profile={authorProfile}
+                          viewer={viewerHandle ?? ''}
+                        />
                         <button
                           type="button"
-                          className="pc-action-btn pc-action-btn--pin"
-                          aria-label={isPinned ? 'Pinned' : 'Pin'}
-                          title={isPinned ? 'Pinned to this room' : 'Pin to this room'}
-                          disabled={isPinned && signedIn}
-                          data-pinned={isPinned ? 'true' : undefined}
-                          onClick={() => {
+                          className="ch-copy"
+                          data-right=""
+                          data-copied={copiedId === thread.id}
+                          aria-label={copiedId === thread.id ? 'Link copied' : 'Share'}
+                          title={copiedId === thread.id ? 'Link copied' : 'Copy thread link'}
+                          onClick={() => copyShareUrl(thread.id, threadPath)}
+                        >
+                          {copiedId === thread.id ? <Check aria-hidden="true" /> : <Share aria-hidden="true" />}
+                        </button>
+                        <ThreadMenu
+                          pinned={isPinned}
+                          signedIn={signedIn}
+                          openProfile={() => onOpenProfile(thread.authorHandle)}
+                          pin={() => {
                             if (!signedIn) {
                               onRequireSignIn('pin this');
                               return;
                             }
-                            if (!isPinned) {
-                              pinTopicNoteToKnowledge(activeRoom.slug, thread.id);
-                            }
+                            if (!isPinned) pinTopicNoteToKnowledge(activeRoom.slug, thread.id);
                           }}
-                        >
-                          <Pin size={13} />
-                          <span>{isPinned ? 'Pinned' : 'Pin'}</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="pc-action-btn ch-copy"
-                          data-copied={copiedId === thread.id}
-                          aria-label={copiedId === thread.id ? 'Copied' : 'Share'}
-                          title={copiedId === thread.id ? 'Link copied' : 'Copy thread link'}
-                          onClick={() => copyShareUrl(thread.id, threadPath)}
-                        >
-                          {copiedId === thread.id ? <Check size={13} /> : <Link2 size={13} />}
-                          <span>{copiedId === thread.id ? 'Copied' : 'Share'}</span>
-                        </button>
-                      </div>
+                        />
+                      </footer>
                     </article>
                   );
                 })

@@ -417,6 +417,8 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     {audience} and the feed
                   </span>
                 </div>
+                {/* What stays private, read beside where the edition goes. */}
+                <small className="ch-consent ce-agreement">{agreement}</small>
                 {preparing ? (
                   <label>
                     Allow replies
@@ -459,9 +461,11 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     )}
                   </div>
                 )}
-                <small className="ch-consent ce-agreement">{agreement}</small>
                 <small>Reuse requires the creators’ permission.</small>
               </div>
+              {isCommonsPreview && (
+                <small className="ce-previewing">Previewing as {me.name} · Only in this browser.</small>
+              )}
             </section>
           </div>
           <footer className="ce-decision" aria-busy={busy || waiting}>
@@ -528,13 +532,10 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
               </div>
             ) : (
               <>
+                {/* The footer holds only the decision: where it stands, and the buttons. */}
                 <div className="ce-response" role="status">
                   <p className="ch-consent">{decisionMessage()}</p>
-                  {isCommonsPreview && <small>Previewing as {me.name} · Only in this browser.</small>}
                 </div>
-                {/* On a phone the proof scrolls under a fixed footer. The agreement rides in the footer, directly
-                    above the decision, so it is always read before anyone approves. */}
-                <small className="ch-consent ce-agreement">{agreement}</small>
                 <div className="ce-actions">
                   {preparing ? (
                     <button

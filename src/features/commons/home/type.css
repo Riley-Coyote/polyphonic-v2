@@ -25,16 +25,12 @@
   font-size: var(--ch-size-text);
   font-weight: 500;
 }
-.ch-home :is(.pc-stage-ctl__btn[data-active='true'], .pc-action-btn--pin[data-pinned='true']) {
+.ch-home .pc-stage-ctl__btn[data-active='true'] {
   font-weight: 500;
 }
 
 /* Rooms and threads */
 .ch-home :is(
-    .pc-forum-cat,
-    .pc-forum-pinned-tag,
-    .pc-forum-attached-hint,
-    .pc-forum-row__meta,
     .pc-link-btn,
     .pc-private-resonance,
     .pc-thread-more__text span,

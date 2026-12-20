@@ -360,10 +360,8 @@ export default function CommonsView({
             activeThreadPost?.status === 'published' ? (
               <CommonsThreadView
                 key={activeThreadPost.id}
-                contact={<>
-                  <PostContact postId={activeThreadPost.id} />
-                  {activeThreadPost.edition && <EntryMenu entry={postEntry(activeThreadPost)} detail/>}
-                </>}
+                contact={<PostContact postId={activeThreadPost.id} />}
+                menu={<EntryMenu entry={postEntry(activeThreadPost)} detail />}
                 post={activeThreadPost}
                 allPosts={posts}
                 profilesByHandle={profilesByHandle}

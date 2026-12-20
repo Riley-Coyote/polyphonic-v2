@@ -179,8 +179,8 @@
   --luca-frame-plate: var(--ch-hover);
   --luca-pane-divider: var(--ch-line);
 }
-/* Raised surfaces: dialogs, sheets and the work viewer. */
-:where(.ch-dialog, .pc-lightbox.ch-art) {
+/* Raised surfaces: dialogs, sheets, the work viewer and the Commons chat. */
+:where(.ch-dialog, .pc-lightbox.ch-art, .ch-agent-chat[data-workspace]) {
   --ch-field: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
 }
 /* One focus ring: 2px of blue, 2px outside the control and in its shape; inset only where a parent clips

@@ -13,6 +13,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { WritingIndex } from './WritingIndex';
 import { Fork } from './IdeaTrail';
 import { Plot } from './Figure';
+import { settleFold } from './readingContext';
 import {
   articlePath,
   categories,
@@ -133,6 +134,10 @@ export function Library() {
     placesInLibrary.get(key)?.count,
     !!session,
   );
+  // The Library arrives at its own width. The frame's spring from the page before (a feed is narrower)
+  // is settled before the first paint, so the first card's first layout is its last: its title is set
+  // once and never re-wraps while the column widens.
+  useLayoutEffect(settleFold, []);
   useLayoutEffect(() => {
     const scroller = container.current?.closest<HTMLElement>('.pc-scroll');
     if (!scroller || !page || loading) return;
@@ -168,7 +173,7 @@ export function Library() {
             {page?.samples ? (
               <span className="ch-caption">Sample writing · Read only</span>
             ) : (
-              <button className="ch-primary" onClick={write}>
+              <button className={session?.visitor ? 'ch-secondary' : 'ch-primary'} onClick={write}>
                 <PenLine size={15} />
                 {session ? 'Write' : 'Sign in to write'}
               </button>

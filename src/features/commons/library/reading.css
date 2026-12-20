@@ -39,6 +39,11 @@
   font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
+/* Inter is the paper's own voice: its title, abstract, body, captions and figure labels. The chrome around it, the
+   reading bar, "In this paper" with the idea trail and the record, and the consent note, speaks in the interface's. */
+.pc-thread-stream-layout[data-article] :is(.cl-reading-bar, .ch-consent) {
+  font-family: var(--ch-face-interface);
+}
 .pc-thread-stream-layout[data-article] .pc-thread-stream-main {
   min-height: 0;
   border: 0;
@@ -91,7 +96,7 @@
 .cl-reading-bar::after {
   transform: scaleX(var(--read, 0));
   transform-origin: left;
-  background: var(--ch-link);
+  background: var(--ch-soft);
 }
 .cl-reading-tools,
 .cl-reading-tools button,
@@ -198,6 +203,10 @@
   font-weight: 500;
   color: var(--ch-ink);
   font-size: var(--ch-size-label);
+}
+/* Inspect full record ↗ acts on its own: blue. */
+.cl-margin .cl-record-link {
+  color: var(--ch-link);
 }
 .cl-margin nav > div button:focus-visible {
   outline-offset: -2px;
@@ -1027,12 +1036,17 @@
   :root[data-reading-together='true'] .ch-home .pc-thread-stream-layout[data-article] {
     --gutter: 0px;
   }
-  /* The column rises where the outline stood; when the chat closes, the outline fades back in. */
+  /* The column rises where the outline stood. The outline fades out as the menu folds, before the chat
+     arrives and before the bar narrows beneath it; when the chat closes, it fades back in. */
+  :root[data-reading-together='fold'] .ch-home .cl-reading-bar .cl-margin {
+    opacity: 0;
+    visibility: hidden;
+  }
   :root[data-reading-together='true'] .ch-home .cl-reading-bar .cl-margin {
     display: none;
   }
-  /* Until the page has made room, the docked chat waits out of sight. */
-  :root:not([data-reading-together='true']) .ch-agent-chat[data-docked='column']:not([data-exiting]) {
+  /* Until the page has made room (AgentChat.tsx marks it risen), the docked chat waits out of sight. */
+  .ch-agent-chat[data-docked='column']:not([data-risen], [data-exiting]) {
     opacity: 0;
     pointer-events: none;
     transition: none;
@@ -1106,9 +1120,14 @@
 .ch-agent-chat[data-docked='sheet'] .ch-chat-head {
   padding-top: 18px;
 }
-/* Lowered to show the figure, the sheet keeps the conversation and lets the field wait until it rises. */
-.ch-agent-chat[data-sheet='low'] .ch-chat-foot {
-  display: none;
+.ch-agent-chat[data-docked='sheet'] .ch-chat-identity:has(.ch-reading-presence) .pc-avatar {
+  left: 8px;
+}
+/* At every resting height the field stays pinned to the sheet's foot and everything above it scrolls; lowered to
+   show the figure, the conversation keeps what room is left. The field and its voice line start where the
+   header's face does. */
+.ch-agent-chat[data-docked='sheet'] .ch-chat-foot {
+  padding-inline: 15px;
 }
 .ch-agent-chat[data-sheet='low'] .ch-chat-log {
   padding-block: 10px 14px;
@@ -1195,9 +1214,8 @@
   .ch-agent-chat[data-workspace]:not([hidden], [data-exiting], [data-docked]):has(.ch-chat-person) {
     animation: cl-chat-rise var(--ch-spring-time) var(--ch-spring);
   }
-  /* Docked, it waited out of sight while the menu folded, so it fades in as it rises. */
-  :root[data-reading-together='true']
-    .ch-agent-chat[data-workspace][data-docked='column']:not([hidden], [data-exiting]):has(.ch-chat-person) {
+  /* Docked, it waited out of sight while the list faded, so it fades in as it rises. */
+  .ch-agent-chat[data-workspace][data-docked='column'][data-risen]:not([hidden], [data-exiting]):has(.ch-chat-person) {
     animation:
       cl-chat-rise var(--ch-spring-time) var(--ch-spring),
       ch-shade-in var(--ch-fade-time) var(--ch-fade);
@@ -1216,7 +1234,32 @@
     transform: translateY(12px);
   }
 }
-.ch-agent-chat :is(.ch-reading-presence span, .ch-reading-prompts)[data-still] {
+/* The empty dock opens on what was asked, in the paper's words: three lines at most, then the starters. */
+.ch-reading-asked {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 8px;
+  border: 1px solid var(--ch-line);
+  border-radius: var(--ch-radius-row);
+  color: var(--ch-soft);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ch-reading-asked b {
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-reading-asked {
+    animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
+  }
+}
+.ch-agent-chat :is(.ch-reading-presence span, .ch-reading-prompts, .ch-reading-asked)[data-still] {
   animation: none;
 }
 

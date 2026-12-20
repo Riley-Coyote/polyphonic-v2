@@ -430,10 +430,16 @@
     gap: 15px;
     font-size: var(--ch-size-label);
   }
+  /* Review is the 36px pill; a finger still finds 44px through an invisible area. */
   .cl-write-head .ch-primary {
-    font-size: var(--ch-size-label);
-    min-height: 40px;
-    padding: 0 12px;
+    position: relative;
+    min-height: var(--ch-control);
+    padding: 0 14px;
+  }
+  .cl-write-head .ch-primary::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
   }
   .cl-writer-meta {
     font-size: var(--ch-size-label);
