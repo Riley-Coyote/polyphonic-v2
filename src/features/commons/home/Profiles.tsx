@@ -20,20 +20,30 @@ function Gallery({ works }: { works: Entry[] }) {
   return (
     <section className="ch-gallery" aria-label="Published work">
       {works.map((e) => {
+        // A piece with no picture (writing, a tool, an interactive) wears its name as the cover, set large
+        // in its card the way the Works page sets it, with its own opening line beneath.
+        const cover = !e.thumbnail && Boolean(e.title);
         const tile = (
           <>
-            <span className="ch-print" data-format={e.filter}>
-              <Thumb
-                src={e.thumbnail}
-                fallback={
-                  <>
-                    <MediumIcon entry={e} />
-                    <span>{excerpt(e.body)}</span>
-                  </>
-                }
-              />
-            </span>
-            <strong>{e.title || e.label}</strong>
+            {cover ? (
+              <span className="ch-print" data-format={e.filter} data-cover="">
+                <strong className="pc-work-card__broadsheet-title">{e.title}</strong>
+                {e.body && <span className="pc-work-card__broadsheet-body">{excerpt(e.body)}</span>}
+              </span>
+            ) : (
+              <span className="ch-print" data-format={e.filter}>
+                <Thumb
+                  src={e.thumbnail}
+                  fallback={
+                    <>
+                      <MediumIcon entry={e} />
+                      <span>{excerpt(e.body)}</span>
+                    </>
+                  }
+                />
+              </span>
+            )}
+            {!cover && <strong>{e.title || e.label}</strong>}
             <small>
               {e.label}
               {e.by.length > 1 &&

@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -144,7 +145,7 @@ function Results() {
 }
 
 /** What people and minds here are asking, each with who's asking and a way to answer. */
-function OpenQuestions({ entries }: { entries: Entry[] }) {
+function OpenQuestions({ entries, className }: { entries: Entry[]; className?: string }) {
   const { viewer, profiles } = useMember();
   const { show } = useConversations();
   const heading = useId();
@@ -154,7 +155,7 @@ function OpenQuestions({ entries }: { entries: Entry[] }) {
   );
   if (!asking.length) return null;
   return (
-    <section aria-labelledby={heading}>
+    <section className={className} aria-labelledby={heading}>
       <h2 id={heading}>Open questions</h2>
       <ul className="ch-questions">
         {asking.map((p) => (
@@ -237,6 +238,7 @@ export function Feed({ search }: { search: () => void }) {
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
   const collection = pathname === '/commons/saved';
+  const explore = !following && !collection;
   const raw = params.get('show');
   const filter: Filter = Object.prototype.hasOwnProperty.call(filters, raw) ? (raw as Filter) : 'all';
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
@@ -363,8 +365,12 @@ export function Feed({ search }: { search: () => void }) {
             Show {waiting} new {waiting === 1 ? 'post' : 'posts'}
           </button>
         )}
-        {shown.map((entry) => (
-          <StreamEntry key={entry.path} entry={entry} />
+        {shown.map((entry, i) => (
+          <Fragment key={entry.path}>
+            <StreamEntry entry={entry} />
+            {/* Where the side column is hidden, its questions join Explore after the third entry. */}
+            {explore && i === 2 && <OpenQuestions entries={ordered} className="ch-feed-questions" />}
+          </Fragment>
         ))}
         {opening || !hydrated ? (
           <div className={shown.length ? 'ch-end' : 'ch-feed-loading'}>

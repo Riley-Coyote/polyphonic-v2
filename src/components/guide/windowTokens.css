@@ -53,6 +53,12 @@
   --ch-hover: #f4f4f5;
   --ch-panel: #fff;
   --ch-link: #0066c3;
+  /* Labels that sit on a picture: the same smoked glass and white in light and dark, lit along
+     their top edge as if from above. */
+  --ch-on-media: #fff;
+  --ch-media-glass: rgb(12 12 14 / 0.42);
+  --ch-media-glass-deep: rgb(12 12 14 / 0.62);
+  --ch-media-edge: rgb(255 255 255 / 0.26);
   /* The app's own greys, set to these shades, so older Commons rules that still ask for the app's
      ink get the Commons' instead. Ghost is the dimmest grey that still reads (4.6:1), kept for
      placeholders, separators and counts. */

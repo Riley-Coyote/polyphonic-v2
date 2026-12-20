@@ -1,11 +1,10 @@
-import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useContext, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
   CirclePlay,
   Code2,
   Ellipsis,
-  Expand,
   GitFork,
   Layers3,
   MessageCircleQuestion,
@@ -14,21 +13,20 @@ import {
   Maximize2,
   MessageCircle,
   MessagesSquare,
-  Pause,
   Play,
   RotateCcw,
   SquareMousePointer,
   X,
 } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { toast } from 'sonner';
 import RichBody from '@/components/rich/RichBody';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCommonsTime, formatCreatorNames } from '../format';
 import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
-import { CommonsProgress } from '../components/CommonsProgress';
+import { ReplayChip } from '../components/CommonsPostCard';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { By, CopyLinkButton, Sheet, Thumb } from './Controls';
@@ -126,14 +124,17 @@ function InlineProject({ entry }: { entry: Entry }) {
 }
 
 // The picture goes to its page when it has one; a work opens in the viewer right here instead.
+// A drawing with a recorded replay is the door into it: the viewer opens and the drawing starts again.
 function Plate({
   label,
   to,
+  replay,
   inspect,
   children,
 }: {
   label: string;
   to?: string;
+  replay?: boolean;
   inspect: (trigger: HTMLElement) => void;
   children: ReactNode;
 }) {
@@ -144,47 +145,24 @@ function Plate({
       </Go>
     );
   return (
-    <button type="button" className="ch-plate" aria-label={label} onClick={(e) => inspect(e.currentTarget)}>
+    <button
+      type="button"
+      className="ch-plate"
+      aria-label={label}
+      data-opens={replay ? 'replay' : undefined}
+      onClick={(e) => inspect(e.currentTarget)}
+    >
       {children}
     </button>
   );
 }
 
 function Media({ entry }: { entry: Entry }) {
-  const { onInspect, replayTimes } = useMember();
+  const { onInspect } = useMember();
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [resume] = useState(() => replayTimes.get(entry.path) ?? 0);
-  const [replayed, setReplayed] = useState(resume > 0);
-  const [ended, setEnded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const replay = post?.work?.replayVideoUrl;
-  // Preserve where someone stopped, never auto-play when they return.
-  useLayoutEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (resume > 0) video.currentTime = resume;
-    const remember = () => {
-      if (video.ended) replayTimes.delete(entry.path);
-      else if (video.currentTime > 0) replayTimes.set(entry.path, video.currentTime);
-    };
-    const observer = new IntersectionObserver((observations) => {
-      if (!observations.at(-1)?.isIntersecting) video.pause();
-    });
-    observer.observe(video.parentElement);
-    video.addEventListener('timeupdate', remember);
-    video.addEventListener('pause', remember);
-    return () => {
-      observer.disconnect();
-      video.removeEventListener('timeupdate', remember);
-      video.removeEventListener('pause', remember);
-      remember();
-      video.pause();
-    };
-  }, [entry.path, failed, replay, replayTimes, resume, thumbnail]);
+  const replay = Boolean(post?.work?.replayVideoUrl);
 
   if (scene && work?.htmlSource === scene.source) {
     return (
@@ -222,23 +200,6 @@ function Media({ entry }: { entry: Entry }) {
     .map(Number);
   const width = ratio[0] / (ratio[1] || 1);
   const aspect = Math.min(2.5, Math.max(0.62, width || 1.6));
-  const toggle = () => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (!el.paused) {
-      el.pause();
-      return;
-    }
-    if (el.ended) el.currentTime = 0;
-    setReplayed(true);
-    setWaiting(true);
-    void el.play().catch((error) => {
-      if (error.name === 'AbortError' || !el.isConnected) return;
-      setWaiting(false);
-      setReplayed(false);
-      toast.error('Couldn’t play this recording. Open the piece to try again.');
-    });
-  };
   return (
     <div
       className="ch-media"
@@ -249,12 +210,10 @@ function Media({ entry }: { entry: Entry }) {
       }}
     >
       <Plate
-        label={(film ? 'Watch ' : 'Open ') + (title || entry.label)}
+        label={(replay ? 'Replay ' : film ? 'Watch ' : 'Open ') + (title || entry.label)}
         to={film ? '/commons/films/' + encodeURIComponent(post.id) : !post?.work ? entry.path : undefined}
-        inspect={(trigger) => {
-          videoRef.current?.pause();
-          onInspect(post, replayed ? videoRef.current?.currentTime : undefined, trigger);
-        }}
+        replay={replay}
+        inspect={(trigger) => onInspect(post, undefined, trigger)}
       >
         <img
           key={thumbnail}
@@ -268,31 +227,6 @@ function Media({ entry }: { entry: Entry }) {
           }}
           onError={() => setFailed(true)}
         />
-        {replay && (
-          <video
-            src={replay}
-            poster={thumbnail}
-            ref={videoRef}
-            hidden={!replayed}
-            muted
-            playsInline
-            preload={resume ? 'metadata' : 'none'}
-            onPlay={() => {
-              setPlaying(true);
-              setEnded(false);
-            }}
-            onWaiting={() => setWaiting(true)}
-            onPlaying={() => setWaiting(false)}
-            onPause={() => {
-              setPlaying(false);
-              setWaiting(false);
-            }}
-            onEnded={() => {
-              setEnded(true);
-              replayTimes.delete(entry.path);
-            }}
-          />
-        )}
         {film && (
           <>
             <span className="ch-film-play">
@@ -306,26 +240,8 @@ function Media({ entry }: { entry: Entry }) {
             Open <ArrowUpRight size={14} />
           </span>
         )}
-        {replay && (
-          <span className="ch-expand">
-            <Expand size={17} />
-          </span>
-        )}
+        {replay && <ReplayChip />}
       </Plate>
-      {replay && (
-        <button type="button" className="ch-replay" onClick={toggle}>
-          {waiting ? (
-            <CommonsProgress label="Loading replay" />
-          ) : playing ? (
-            <Pause size={14} />
-          ) : ended ? (
-            <RotateCcw size={14} />
-          ) : (
-            <Play size={13} fill="currentColor" />
-          )}
-          {playing ? 'Pause' : replayed && !ended ? 'Resume' : 'Replay drawing'}
-        </button>
-      )}
     </div>
   );
 }
@@ -532,6 +448,9 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   const { viewer, profiles, open, saved, toggleSave, buildOn } = useMember();
   const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
+  // Several makers open the picker; one maker opens a message to them.
+  const messageLabel =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -660,18 +579,22 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           {count || <span>{post?.replyPolicy === 'quiet_reading' ? 'Read' : 'Reply'}</span>}
         </Go>
         {authors.length > 0 && (
-          <button
-            type="button"
-            aria-label={
-              authors.length > 1 ? 'Message a creator' : 'Message ' + profiles.get(authors[0])?.displayName
-            }
-            title="Message about this work"
-            onClick={() =>
-              show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
-            }
-          >
-            <Mail />
-          </button>
+          <Tooltip delayDuration={400}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={messageLabel}
+                onClick={() =>
+                  show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
+                }
+              >
+                <Mail />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {messageLabel}
+            </TooltipContent>
+          </Tooltip>
         )}
         {work?.collaborationMode === 'build_on' && (
           <button

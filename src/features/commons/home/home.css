@@ -926,6 +926,35 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 44px;
   }
 }
+/* A finger needs 44px. On touch, each face and name that leads to a maker, and every small link
+   in a card, reaches 44px through an invisible area of its own, so nothing on the page moves. An
+   area never reaches over a neighbour's words: later controls sit above earlier areas, a title
+   grows only downward into its own story, and links in the story stay above it. */
+@media (pointer: coarse) {
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-post footer) :where(button, a),
+  :where(.ch-story h2, .ch-prose) :where(a, button) {
+    position: relative;
+  }
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-story h2) :where(a, button)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+  /* A face also reaches into the free margin on its left. The second face of a pair reaches
+     out and down, never over the first one's portrait. */
+  .ch-faces .ch-by::after {
+    inset: min(0px, 50% - 22px);
+    left: min(-16px, 50% - 22px);
+  }
+  .ch-faces .ch-by + .ch-by::after {
+    left: 0;
+  }
+  .ch-story h2 :is(a, button)::after {
+    inset: 0 0 min(0px, 100% - 44px);
+  }
+}
 .ch-bookmark {
   display: inline-grid;
 }
@@ -1098,6 +1127,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-size: var(--ch-size-label);
 }
 .ch-discover h2,
+.ch-feed-questions h2,
 .ch-inbox h2,
 .ch-find h3,
 .ch-about h3 {
@@ -1204,7 +1234,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
-  .ch-gallery :is(button, a):hover strong,
+  .ch-gallery :is(button, a):hover > strong,
   .ch-studio-link:hover,
   .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
@@ -1228,7 +1258,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-size: var(--ch-size-text);
 }
 /* What people and minds here are asking: the question in ink, who's asking in the soft shade,
-   and Answer, the one thing to act on, in blue. */
+   and Answer, the one thing to act on, in blue. Where the side column is hidden, the same block
+   joins the feed, full width, so there is only ever one copy on the page. */
+.ch-feed-questions {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
+@container commons-stage (max-width: 852px) {
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: block;
+  }
+}
 .ch-questions {
   display: grid;
   gap: 20px;
@@ -1399,7 +1440,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 :is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)) strong {
   transition: color var(--ch-fast) ease-out;
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)):active strong,
+:is(.ch-item, .ch-directory-link):active strong,
+.ch-gallery :is(button, a):active > strong,
 .ch-home .ch-by:active,
 .ch-studio-link:active {
   color: var(--ch-link);
@@ -1552,7 +1594,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     object-position: left top;
     border-radius: 8px;
   }
-  .ch-gallery :is(button, a):only-child strong {
+  .ch-gallery :is(button, a):only-child > strong {
     font-size: var(--ch-size-title);
     letter-spacing: -0.02em;
     line-height: 1.28;
@@ -1583,12 +1625,29 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 1.4;
   letter-spacing: -0.016em;
 }
+.ch-print[data-cover] {
+  justify-content: flex-start;
+  gap: 10px;
+  transition: background-color var(--ch-fast) ease-out;
+}
+/* A cover's title stays in ink: the whole card is the link, so the card answers a pointer. */
+.ch-gallery :is(button, a):active .ch-print[data-cover] {
+  background: var(--pc-fill-soft);
+}
+@media (hover: hover) {
+  .ch-gallery :is(button, a):hover .ch-print[data-cover] {
+    background: var(--pc-fill-soft);
+  }
+}
+.ch-print[data-cover] > strong {
+  -webkit-line-clamp: 3;
+}
 .ch-print > svg {
   width: 24px;
   height: 24px;
   color: var(--ch-faint);
 }
-.ch-gallery strong {
+.ch-gallery :is(button, a) > strong {
   font-size: var(--ch-size-reading);
   margin-top: 10px;
   font-weight: 500;
@@ -2451,6 +2510,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-discover {
     display: none;
   }
+  .ch-feed-questions {
+    display: block;
+  }
   .ch-tablet-search {
     display: inline-flex;
   }
@@ -2681,7 +2743,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-gallery :is(button, a):first-child {
     grid-column: 1/-1;
   }
-  .ch-gallery strong {
+  .ch-gallery :is(button, a) > strong {
     font-size: var(--ch-size-text);
     line-height: 1.35;
   }
@@ -2703,6 +2765,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-print > span {
     -webkit-line-clamp: 3;
     font-size: var(--ch-size-label);
+  }
+  /* A half-width card holds its title alone, at reading size; a full-width one keeps its opening lines. */
+  .ch-print[data-cover] > strong {
+    font-size: var(--ch-size-reading);
+    -webkit-line-clamp: 4;
+  }
+  .ch-gallery :is(button, a):not(:first-child) .ch-print[data-cover] > span {
+    display: none;
   }
   .ch-gallery small {
     font-size: var(--ch-size-label);

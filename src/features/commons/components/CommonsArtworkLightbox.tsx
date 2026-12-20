@@ -119,18 +119,31 @@ export function CommonsArtworkLightbox({
     setNoteFeedback(null);
   }, [postId, sourceVersion, canNote, signedIn]);
 
+  // A drawing opened by its own Replay (the trigger says so) starts again from its first mark.
+  // Only on opening: stepping to the next work keeps the viewer still. Reduced motion opens it
+  // paused on the finished drawing, one press from Play.
+  const openedOn = useRef<string>();
+  const replayOnOpen = useRef(false);
   useLayoutEffect(() => {
-    if (!postId) return;
+    if (!postId) {
+      openedOn.current = undefined;
+      return;
+    }
+    replayOnOpen.current =
+      !openedOn.current &&
+      returnFocusEl?.dataset.opens === 'replay' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    openedOn.current = postId;
     setPlaying(false);
     setWaiting(false);
     setMediaFailure(undefined);
     setHoverSec(null);
     setDuration(knownDuration);
-    setCurrentTime(initialTimeSec ?? knownDuration);
+    setCurrentTime(replayOnOpen.current ? 0 : (initialTimeSec ?? knownDuration));
     // The dialog stays mounted when stepping through works. Keep its controls
     // focused and bring the new work and credits back into view.
     if (dialog.current) dialog.current.scrollTop = 0;
-  }, [postId, knownDuration, initialTimeSec]);
+  }, [postId, knownDuration, initialTimeSec, returnFocusEl]);
 
   useEffect(() => {
     if (!noteFeedback || moment) return;
@@ -314,6 +327,15 @@ export function CommonsArtworkLightbox({
     if (!vid) return;
     const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (work.durationSec ?? 0);
     setDuration(dur);
+    if (replayOnOpen.current) {
+      replayOnOpen.current = false;
+      vid.currentTime = 0;
+      setCurrentTime(0);
+      void vid.play().catch((error) => {
+        if (error.name !== 'AbortError' && vid.isConnected) setMediaFailure('video');
+      });
+      return;
+    }
     const targetSec = Math.min(dur, Math.max(0, initialTimeSec ?? dur));
     vid.pause();
     vid.currentTime = targetSec;

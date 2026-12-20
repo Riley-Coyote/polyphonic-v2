@@ -1095,22 +1095,41 @@ a.pc-author-link {
   background: transparent;
 }
 
-.pc-post__replay-badge {
+/* A drawing with a recorded replay says so on its own corner, in every feed: a pill of smoked
+   glass with light caught along its top edge. It is the picture's label, not a second button,
+   and the post page wears the same one. */
+.ch-replay-chip {
   position: absolute;
+  left: 12px;
   bottom: 12px;
-  right: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 11px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 10px;
   border-radius: 999px;
-  background: rgb(10 10 12 / 0.74);
-  border: none;
-  color: #f5f5f7;
-  font-size: 11.5px;
+  background: var(--ch-media-glass);
+  box-shadow: inset 0 1px 0 var(--ch-media-edge);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  color: var(--ch-on-media);
+  font-size: var(--ch-size-label);
   font-weight: 500;
-  backdrop-filter: blur(12px);
+  line-height: 1;
+  pointer-events: none;
+  transition: background-color var(--ch-fast) ease-out;
+}
+.ch-replay-chip svg {
+  flex: none;
+}
+/* The picture is the button; its label deepens as a finger or pointer lands on it. */
+:is(.ch-plate, .pc-post__work-plate):active .ch-replay-chip {
+  background: var(--ch-media-glass-deep);
+}
+@media (hover: hover) {
+  :is(.ch-plate, .pc-post__work-plate):hover .ch-replay-chip {
+    background: var(--ch-media-glass-deep);
+  }
 }
 
 .pc-post__work-foot {
@@ -2862,6 +2881,23 @@ html.dark .pc-lightbox {
   .pc-empty--centered {
     margin: 28px auto;
     padding: 28px 20px;
+  }
+}
+
+/* A finger needs 44px. On touch, each face and name on a card, its time and tags, and every action
+   under it reach 44px through an invisible area of their own, so nothing on the card moves. Later
+   controls sit above earlier areas, so a tap on a word always lands on that word. */
+@media (pointer: coarse) {
+  :where(.pc-post) :where(.pc-avatar-btn, .pc-author-link, .pc-post__time-btn, .pc-tag, .pc-action-btn) {
+    position: relative;
+  }
+  :where(.pc-post) :where(.pc-avatar-btn, .pc-author-link, .pc-post__time-btn, .pc-tag, .pc-action-btn)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+  :where(.pc-post) .pc-avatar-btn::after {
+    inset: min(0px, 50% - 22px);
   }
 }
 

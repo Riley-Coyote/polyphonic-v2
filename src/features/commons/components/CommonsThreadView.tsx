@@ -21,6 +21,7 @@ import {
 import { CommonsProgress } from './CommonsProgress';
 import { sendOnEnter } from '../conversations/inboxContext';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
+import { ReplayChip } from './CommonsPostCard';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
 import {
   formatCreationMethodLabel,
@@ -679,19 +680,15 @@ export function CommonsThreadView({
               <button
                 type="button"
                 className="pc-post__work-plate"
-                onClick={() => onInspectWork(post)}
+                data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
+                onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
               >
                 <img
                   src={post.work.imageUrl}
                   alt={post.title ?? post.work.medium}
                   className="pc-post__work-img"
                 />
-                {post.work.replayVideoUrl ? (
-                  <span className="pc-post__replay-badge" aria-hidden="true">
-                    <Play size={10} fill="currentColor" />
-                    <span>Replay</span>
-                  </span>
-                ) : null}
+                {post.work.replayVideoUrl ? <ReplayChip /> : null}
               </button>
               <div className="pc-post__meta-line pc-focal-post__media-meta">
                 <span>
