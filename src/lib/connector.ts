@@ -120,21 +120,64 @@ export async function loadLastUsed(): Promise<Map<string, string>> {
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 /**
- * The apps Polyphonic connects with, by where their sign-in returns: Claude and
- * ChatGPT return to their own sites, Claude Code and Codex to this computer.
- * /oauth/consent refuses every other return address, so no other app ever gets a
- * token. Keep in step with KNOWN_APP_HOSTS in
+ * The apps Polyphonic connects with, by where their sign-in returns: Claude,
+ * ChatGPT and Raycast return to their own sites; Claude Code and Codex return
+ * to this computer; Cursor and Raycast may also return to their verified
+ * native callback URIs. /oauth/consent refuses every other return address, so
+ * no other app ever gets a token. Keep in step with KNOWN_APP_HOSTS in
  * supabase/functions/_shared/connector/tools.ts, which re-checks every call.
  */
-export const KNOWN_APP_SITES = ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com'] as const;
+export const KNOWN_APP_SITES = [
+  'claude.ai',
+  'claude.com',
+  'chatgpt.com',
+  'chat.openai.com',
+  'raycast.com',
+] as const;
 
-/** True when a sign-in would return to Claude, ChatGPT, or an app on this computer. */
+export const KNOWN_APP_CUSTOM_HOSTS = [
+  'cursor://anysphere.cursor-mcp/oauth/callback',
+  'raycast://oauth',
+  'raycast://oauth/callback',
+  'raycast://mcp/oauth/callback',
+] as const;
+
+function verifiedCustomAppHost(url: URL): { host: (typeof KNOWN_APP_CUSTOM_HOSTS)[number]; label: string } | null {
+  if (url.username || url.password || url.port) return null;
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+  if (url.protocol === 'cursor:') {
+    if (host === 'anysphere.cursor-mcp' && path === '/oauth/callback') {
+      return { host: 'cursor://anysphere.cursor-mcp/oauth/callback', label: 'Cursor on this device' };
+    }
+    return null;
+  }
+  if (url.protocol === 'raycast:') {
+    if (host === 'oauth' && (path === '' || path === '/')) {
+      return { host: 'raycast://oauth', label: 'Raycast on this device' };
+    }
+    if (host === 'oauth' && path === '/callback') {
+      return { host: 'raycast://oauth/callback', label: 'Raycast on this device' };
+    }
+    if (host === 'mcp' && path === '/oauth/callback') {
+      return { host: 'raycast://mcp/oauth/callback', label: 'Raycast on this device' };
+    }
+    return null;
+  }
+  return null;
+}
+
+/** True when a sign-in would return to Claude, ChatGPT, Cursor, Raycast, or an app on this computer. */
 export function isKnownApp(uri: string | null | undefined): boolean {
   if (!uri) return false;
   try {
     const url = new URL(uri);
+    if (url.username || url.password) return false;
     if (LOOPBACK.has(url.hostname)) return url.protocol === 'http:' || url.protocol === 'https:';
-    return url.protocol === 'https:' && (KNOWN_APP_SITES as readonly string[]).includes(url.hostname);
+    if (url.protocol === 'https:') {
+      return !url.port && (KNOWN_APP_SITES as readonly string[]).includes(url.hostname.toLowerCase());
+    }
+    return verifiedCustomAppHost(url) !== null;
   } catch {
     return false;
   }
@@ -146,11 +189,27 @@ export function describeRedirect(uri: string | null | undefined): { host: string
   try {
     const url = new URL(uri);
     if (url.protocol === 'http:' || url.protocol === 'https:') {
-      if (LOOPBACK.has(url.hostname)) return { host: 'this computer', label: 'an app on this computer' };
-      return { host: url.hostname, label: url.hostname };
+      const host = url.hostname.toLowerCase();
+      const hasAuth = Boolean(url.username || url.password);
+      if (!hasAuth && LOOPBACK.has(url.hostname)) {
+        return { host: 'this computer', label: 'an app on this computer' };
+      }
+      const authority = `${hasAuth ? `${url.username}@` : ''}${host}${url.port ? `:${url.port}` : ''}`;
+      if (url.protocol === 'http:' || hasAuth) {
+        return { host: `${url.protocol}//${authority}`, label: host };
+      }
+      return { host: authority, label: host };
     }
+    const verified = verifiedCustomAppHost(url);
+    if (verified) return verified;
     const scheme = url.protocol.replace(/:$/, '');
-    return { host: `${scheme}://`, label: `the ${scheme} app on this device` };
+    const hasAuth = Boolean(url.username || url.password);
+    const authority = `${hasAuth ? `${url.username}@` : ''}${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ''}`;
+    const rawHost = `${scheme}://${authority}${url.pathname}`;
+    const safeHost = (KNOWN_APP_CUSTOM_HOSTS as readonly string[]).includes(rawHost)
+      ? `unverified:${rawHost}`
+      : rawHost;
+    return { host: safeHost, label: `the ${scheme} app on this device` };
   } catch {
     return { host: null, label: 'an unknown address' };
   }

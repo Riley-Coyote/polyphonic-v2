@@ -747,10 +747,16 @@ export function AddShowcaseModal({
                   setUrl(repo.url);
                   setInvalidUrl(false);
                   setMetaLabel(
-                    [repo.language, repo.stars > 0 ? `${repo.stars} stars` : null, 'GitHub']
-                      .filter(Boolean)
-                      .join(' · '),
+                    repo.metaLabel ||
+                      [repo.latestReleaseTag ?? null, repo.language, repo.stars > 0 ? `${repo.stars} stars` : null, 'GitHub']
+                        .filter(Boolean)
+                        .join(' · '),
                   );
+                }}
+                onHydrated={(hydrated) => {
+                  if (hydrated.metaLabel) {
+                    setMetaLabel(hydrated.metaLabel);
+                  }
                 }}
               />
             ) : null}

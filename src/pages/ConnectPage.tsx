@@ -1,72 +1,131 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { isAnonymousUser } from '@/lib/accessTier';
 import { AlpinePaintingCanvas } from '@/components/frontdoor/AlpinePaintingCanvas';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import { CodeBlock } from '@/components/settings/CodeBlock';
 import { CONNECTOR_URL } from '@/lib/connector';
+import { createCaptureToken } from '@/features/portability/api';
+import {
+  buildAppleShortcutJsonBody,
+  buildCursorMcpDeeplink,
+  buildCursorMcpJson,
+  buildQuickCaptureCurlSnippet,
+  buildRaycastMcpConfig,
+  QUICK_CAPTURE_ENDPOINT,
+} from '@/features/portability/cursorDeeplink';
 import '@/styles/shell-public.css';
+import '@/features/portability/portability.css';
 
 /**
  * /connect — how to bring your companions into other apps. Public, so the
  * connector's metadata can point here (resource_documentation) and people can
- * share it. One address; a few steps per app.
+ * share it. One address; one-click setup for Claude, Claude Code, Codex,
+ * Cursor, Raycast, ChatGPT, and Apple Shortcuts lock-screen capture.
  */
 
-interface AppGuide {
-  name: string;
-  where: string;
-  steps: React.ReactNode[];
-  commands?: string[];
-  note?: string;
-}
+type ConnectTabId =
+  | 'all'
+  | 'claude'
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'raycast'
+  | 'shortcuts'
+  | 'chatgpt';
 
-const GUIDES: AppGuide[] = [
-  {
-    name: 'Claude',
-    where: 'claude.ai and the Claude desktop app. Free plans can add one custom connector.',
-    steps: [
-      <>Open <strong>Customize</strong>, then <strong>Connectors</strong>.</>,
-      <>Choose <strong>+</strong>, then <strong>Add custom connector</strong>.</>,
-      <>Name it Polyphonic, paste the address above, and choose <strong>Add</strong>.</>,
-      <>Choose <strong>Connect</strong>, sign in to Polyphonic, and pick who may come along.</>,
-    ],
-    note: 'In a chat, turn it on from the + button under Connectors, then say hello to Luca.',
-  },
-  {
-    name: 'ChatGPT',
-    where: 'On the web, for Plus, Pro, Business, Enterprise and Education plans.',
-    steps: [
-      <>In settings, turn on <strong>Developer mode</strong>.</>,
-      <>Create an app: name it Polyphonic, paste the address above, and choose <strong>OAuth</strong>.</>,
-      <>Sign in to Polyphonic when asked, and pick who may come along.</>,
-    ],
-    note: 'ChatGPT asks you to confirm each save your companion makes.',
-  },
-  {
-    name: 'Claude Code',
-    where: 'In your terminal.',
-    commands: [`claude mcp add --transport http --scope user polyphonic ${CONNECTOR_URL}`],
-    steps: [
-      <>Run the command above once.</>,
-      <>In Claude Code, type <code>/mcp</code>, choose polyphonic, then <strong>Authenticate</strong>.</>,
-      <>Sign in to Polyphonic in the browser tab that opens, and pick who may come along.</>,
-    ],
-  },
-  {
-    name: 'Codex',
-    where: 'The Codex CLI. The ChatGPT desktop app and the Codex IDE extension share the same setup.',
-    commands: [`codex mcp add polyphonic --url ${CONNECTOR_URL}`, 'codex mcp login polyphonic'],
-    steps: [
-      <>Run the two commands above.</>,
-      <>Sign in to Polyphonic in the browser tab that opens, and pick who may come along.</>,
-    ],
-  },
+const TABS: Array<{ id: ConnectTabId; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'claude', label: 'Claude' },
+  { id: 'claude-code', label: 'Claude Code' },
+  { id: 'codex', label: 'Codex' },
+  { id: 'cursor', label: 'Cursor' },
+  { id: 'raycast', label: 'Raycast' },
+  { id: 'shortcuts', label: 'Apple Shortcuts' },
+  { id: 'chatgpt', label: 'ChatGPT' },
 ];
+
+function CopyableSnippet({ label, code }: { label: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Clipboard may be blocked in insecure contexts; text remains selectable.
+    }
+  };
+
+  return (
+    <div className="port-code-block-wrap">
+      <div className="port-code-block-head">
+        <span>{label}</span>
+        <button type="button" className="port-copy-btn" onClick={() => void handleCopy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre className="port-code-pre">{code}</pre>
+    </div>
+  );
+}
 
 export default function ConnectPage() {
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const user = useAuthStore((s) => s.user);
+  const signedIn = Boolean(user && !isAnonymousUser(user));
+
+  const [activeTab, setActiveTab] = useState<ConnectTabId>('all');
+  const [mintingKey, setMintingKey] = useState(false);
+  const [mintedKey, setMintedKey] = useState<string | null>(null);
+  const [captureEndpoint, setCaptureEndpoint] = useState(QUICK_CAPTURE_ENDPOINT);
+  const [mintAllowAsk, setMintAllowAsk] = useState(false);
+  const [mintError, setMintError] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  const cursorDeeplink = buildCursorMcpDeeplink(CONNECTOR_URL);
+  const cursorJson = buildCursorMcpJson(CONNECTOR_URL);
+  const raycastConfig = buildRaycastMcpConfig(CONNECTOR_URL);
+  const shortcutBody = buildAppleShortcutJsonBody(mintAllowAsk ? 'ask' : 'capture');
+  const shortcutCurl = buildQuickCaptureCurlSnippet(
+    captureEndpoint,
+    mintedKey ?? 'pc_cap_YOUR_KEY_HERE',
+  );
+
+  const show = (id: Exclude<ConnectTabId, 'all'>) => activeTab === 'all' || activeTab === id;
+
+  const handleQuickMintKey = async () => {
+    setMintingKey(true);
+    setMintError(null);
+    try {
+      const res = await createCaptureToken({
+        label: 'iPhone Action Button',
+        agentId: 'luca',
+        allowQuickAsk: mintAllowAsk,
+      });
+      setMintedKey(res.token);
+      if (res.quickCaptureUrl) setCaptureEndpoint(res.quickCaptureUrl);
+      setCopiedKey(false);
+    } catch (err) {
+      setMintError(err instanceof Error ? err.message : 'Could not create capture key.');
+    } finally {
+      setMintingKey(false);
+    }
+  };
+
+  const handleCopyMintedKey = async () => {
+    if (!mintedKey) return;
+    try {
+      await navigator.clipboard.writeText(mintedKey);
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 1600);
+    } catch {
+      // Fallback: key remains selectable in the box.
+    }
+  };
 
   return (
     <main className="poly-connect-page connect-page">
@@ -77,34 +136,289 @@ export default function ConnectPage() {
           <span>{user ? 'Back to Polyphonic' : 'Polyphonic'}</span>
         </Link>
 
-        <p className="connect-eyebrow">Polyphonic · Connector</p>
+        <p className="connect-eyebrow">Polyphonic · Connector & Portability</p>
         <h1 className="connect-title">Bring Luca anywhere</h1>
         <p className="connect-lede">
-          Your companions live on Polyphonic. With one address, Luca and the agents you've made can join
-          you in Claude, ChatGPT, Claude Code and Codex, with their memory. What matters comes home with them.
+          Your companions live on Polyphonic. With one MCP address, Luca and the agents you’ve made
+          can join you in Claude, Claude Code, Codex, Cursor, Raycast, and ChatGPT — plus
+          lock-screen capture from Apple Shortcuts — carrying their memory and @mnemos.world mail drafts cleanly.
         </p>
 
         <div className="poly-connect-endpoint poly-connect-code">
           <CodeBlock code={CONNECTOR_URL} prompt="" />
         </div>
 
-        {GUIDES.map((guide) => (
-          <section className="connect-app" key={guide.name}>
-            <h2>{guide.name}</h2>
-            <p className="connect-app-where">{guide.where}</p>
-            {guide.commands?.map((command) => (
-              <div className="poly-connect-code" key={command}>
-                <CodeBlock code={command} />
-              </div>
-            ))}
+        <div className="port-tabs" role="tablist" aria-label="Choose an app to connect">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              className="port-tab"
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {show('cursor') ? (
+          <section className="connect-app" aria-label="Cursor setup">
+            <h2>Cursor</h2>
+            <p className="connect-app-where">
+              One-click MCP install for Cursor desktop, or paste into <code>.cursor/mcp.json</code>.
+            </p>
+            <div className="port-cta-row">
+              <a href={cursorDeeplink} className="port-btn-primary">
+                Install in Cursor
+              </a>
+              <span className="connect-app-where" style={{ margin: 0 }}>
+                Opens Cursor and authenticates via verified <code>cursor://anysphere.cursor-mcp</code> callback.
+              </span>
+            </div>
+            <CopyableSnippet label=".cursor/mcp.json" code={cursorJson} />
             <ol className="connect-steps">
-              {guide.steps.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
+              <li>
+                Click <strong>Install in Cursor</strong> above (or add the JSON block to{' '}
+                <code>.cursor/mcp.json</code> or <code>~/.cursor/mcp.json</code>).
+              </li>
+              <li>
+                When Cursor prompts to connect Polyphonic, sign in on polyphonic.chat and choose
+                which companions Cursor may reach.
+              </li>
+              <li>
+                Ask Cursor to call <code>open_companion</code>, inspect your GitHub works, or draft{' '}
+                <code>@mnemos.world</code> Mind Mail.
+              </li>
             </ol>
-            {guide.note && <p className="connect-note">{guide.note}</p>}
+            <p className="connect-note">
+              Only Cursor’s verified MCP callback URI is permitted; arbitrary custom schemes remain blocked.
+            </p>
           </section>
-        ))}
+        ) : null}
+
+        {show('claude') ? (
+          <section className="connect-app" aria-label="Claude setup">
+            <h2>Claude</h2>
+            <p className="connect-app-where">
+              claude.ai and the Claude desktop app. Free plans can add one custom connector.
+            </p>
+            <ol className="connect-steps">
+              <li>
+                Open <strong>Customize</strong>, then <strong>Connectors</strong>.
+              </li>
+              <li>
+                Choose <strong>+</strong>, then <strong>Add custom connector</strong>.
+              </li>
+              <li>
+                Name it Polyphonic, paste the address above, and choose <strong>Add</strong>.
+              </li>
+              <li>
+                Choose <strong>Connect</strong>, sign in to Polyphonic, and pick who may come along.
+              </li>
+            </ol>
+            <p className="connect-note">
+              In a chat, turn it on from the + button under Connectors, then say hello to Luca.
+            </p>
+          </section>
+        ) : null}
+
+        {show('claude-code') ? (
+          <section className="connect-app" aria-label="Claude Code setup">
+            <h2>Claude Code</h2>
+            <p className="connect-app-where">In your terminal.</p>
+            <div className="poly-connect-code">
+              <CodeBlock code={`claude mcp add --transport http --scope user polyphonic ${CONNECTOR_URL}`} />
+            </div>
+            <ol className="connect-steps">
+              <li>Run the command above once.</li>
+              <li>
+                In Claude Code, type <code>/mcp</code>, choose polyphonic, then{' '}
+                <strong>Authenticate</strong>.
+              </li>
+              <li>Sign in to Polyphonic in the browser tab that opens, and pick who may come along.</li>
+            </ol>
+          </section>
+        ) : null}
+
+        {show('codex') ? (
+          <section className="connect-app" aria-label="Codex setup">
+            <h2>Codex</h2>
+            <p className="connect-app-where">
+              The Codex CLI. The ChatGPT desktop app and the Codex IDE extension share the same setup.
+            </p>
+            <div className="poly-connect-code">
+              <CodeBlock code={`codex mcp add polyphonic --url ${CONNECTOR_URL}`} />
+              <CodeBlock code="codex mcp login polyphonic" />
+            </div>
+            <ol className="connect-steps">
+              <li>Run the two commands above.</li>
+              <li>Sign in to Polyphonic in the browser tab that opens, and pick who may come along.</li>
+            </ol>
+          </section>
+        ) : null}
+
+        {show('raycast') ? (
+          <section className="connect-app" aria-label="Raycast setup">
+            <h2>Raycast</h2>
+            <p className="connect-app-where">
+              Raycast MCP servers on macOS — reach your companions from Quick AI or custom AI Commands.
+            </p>
+            <CopyableSnippet label="Raycast MCP server config" code={raycastConfig} />
+            <ol className="connect-steps">
+              <li>
+                Open Raycast, run <strong>Manage MCP Servers</strong>, and choose{' '}
+                <strong>Add Remote Server</strong>.
+              </li>
+              <li>
+                Set Name to <strong>Polyphonic</strong>, Transport to <strong>HTTP</strong>, and paste{' '}
+                <code>{CONNECTOR_URL}</code>.
+              </li>
+              <li>
+                Complete OAuth sign-in when Raycast opens polyphonic.chat (verified{' '}
+                <code>raycast.com</code> / <code>raycast://</code> callback), then invoke{' '}
+                <code>@polyphonic</code> in Raycast AI.
+              </li>
+            </ol>
+            <p className="connect-note">
+              Supports <code>open_companion</code>, <code>recall</code>, <code>remember</code>,{' '}
+              <code>mind_mail_read</code>, and draft-first <code>mind_mail_draft</code>.
+            </p>
+          </section>
+        ) : null}
+
+        {show('shortcuts') ? (
+          <section className="connect-app" aria-label="Apple Shortcuts Lock-Screen Capture setup">
+            <h2>Apple Shortcuts · Lock-Screen Capture</h2>
+            <p className="connect-app-where">
+              Bind your iPhone Action Button, Lock Screen widget, or iOS Share Sheet to capture
+              notes, links, photos, or voice memos straight to Mnemos — or ask a quick spoken question.
+            </p>
+            <div className="poly-connect-code">
+              <CodeBlock code={captureEndpoint} prompt="" />
+            </div>
+            <ol className="connect-steps">
+              <li>
+                Create a scoped <code>pc_cap_…</code> capture key below (or in{' '}
+                <Link to="/settings/connected-apps" className="connected-link">
+                  Settings → Connected apps
+                </Link>
+                ). Capture keys are limited to 60 captures/hour and cannot touch billing, settings, or
+                external writes.
+              </li>
+              <li>
+                In the iOS <strong>Shortcuts</strong> app, create a new Shortcut: add{' '}
+                <strong>Ask for Input</strong> (or <strong>Dictate Text</strong> /{' '}
+                <strong>Take Photo</strong> / <strong>Record Audio</strong>).
+              </li>
+              <li>
+                Add <strong>Get Contents of URL</strong> targeting the endpoint above with Method{' '}
+                <strong>POST</strong>, Header <code>Authorization: Bearer pc_cap_…</code>, and either
+                JSON (<code>text</code>, <code>url</code>, <code>tags</code>, <code>mode</code>) or
+                Form (<code>file</code> up to 15 MiB + optional <code>text</code>).
+              </li>
+              <li>
+                For spoken Quick Ask (<code>&quot;mode&quot;: &quot;ask&quot;</code>), add{' '}
+                <strong>Get Dictionary Value</strong> for <code>reply_text</code> followed by{' '}
+                <strong>Speak Text</strong> or <strong>Show Notification</strong>.
+              </li>
+              <li>
+                In iOS <strong>Settings → Action Button → Shortcut</strong>, pick your Polyphonic
+                Shortcut for instant lock-screen capture.
+              </li>
+            </ol>
+
+            <CopyableSnippet label="JSON payload template" code={shortcutBody} />
+            <CopyableSnippet label="Verify from terminal" code={shortcutCurl} />
+
+            <div className="port-shortcut-mint">
+              {signedIn ? (
+                <>
+                  <div className="cap-toggle-row">
+                    <label className="cap-checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={mintAllowAsk}
+                        onChange={(e) => setMintAllowAsk(e.target.checked)}
+                        disabled={mintingKey}
+                      />
+                      <span>Enable spoken Quick Ask replies (requires your OpenRouter key)</span>
+                    </label>
+                    <div className="port-cta-row" style={{ margin: 0 }}>
+                      <button
+                        type="button"
+                        className="port-btn-primary"
+                        onClick={() => void handleQuickMintKey()}
+                        disabled={mintingKey}
+                      >
+                        {mintingKey ? 'Generating…' : 'Generate iPhone capture key'}
+                      </button>
+                      <Link to="/settings/connected-apps" className="port-btn-secondary">
+                        Manage keys
+                      </Link>
+                    </div>
+                  </div>
+                  {mintedKey ? (
+                    <div className="cap-reveal" role="status" aria-live="polite">
+                      <div className="cap-reveal-head">
+                        <span>One-time capture key — copy now</span>
+                        <button
+                          type="button"
+                          className="port-copy-btn"
+                          onClick={() => void handleCopyMintedKey()}
+                        >
+                          {copiedKey ? 'Copied' : 'Copy key'}
+                        </button>
+                      </div>
+                      <div className="cap-reveal-token">{mintedKey}</div>
+                    </div>
+                  ) : null}
+                  {mintError ? (
+                    <p className="cap-error" role="alert">
+                      {mintError}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <div className="cap-toggle-row">
+                  <span className="connect-app-where" style={{ margin: 0 }}>
+                    Sign in to generate a scoped <code>pc_cap_…</code> Action Button capture key.
+                  </span>
+                  <Link to="/auth/login?next=%2Fconnect" className="port-btn-secondary">
+                    Sign in
+                  </Link>
+                </div>
+              )}
+            </div>
+            <p className="connect-note">
+              Respects Mac Memory Mode automatically: when memory lives on your Mac, captures queue as{' '}
+              <code>pending_mac</code> instead of writing cloud engrams.
+            </p>
+          </section>
+        ) : null}
+
+        {show('chatgpt') ? (
+          <section className="connect-app" aria-label="ChatGPT setup">
+            <h2>ChatGPT</h2>
+            <p className="connect-app-where">
+              On the web, for Plus, Pro, Business, Enterprise and Education plans.
+            </p>
+            <ol className="connect-steps">
+              <li>
+                In settings, turn on <strong>Developer mode</strong>.
+              </li>
+              <li>
+                Create an app: name it Polyphonic, paste the address above, and choose{' '}
+                <strong>OAuth</strong>.
+              </li>
+              <li>Sign in to Polyphonic when asked, and pick who may come along.</li>
+            </ol>
+            <p className="connect-note">
+              ChatGPT asks you to confirm each save your companion makes.
+            </p>
+          </section>
+        ) : null}
 
         <section className="connect-app">
           <h2>What connecting means</h2>
@@ -119,6 +433,10 @@ export default function ConnectPage() {
               from. Visits show up in your activity on Polyphonic.
             </li>
             <li>
+              They can read your companion’s <code>@mnemos.world</code> Mind Mail (inbound mail is
+              isolated as untrusted data) and compose version-locked drafts awaiting your approval.
+            </li>
+            <li>
               They can also inspect your public profile and linked repositories, draft updates, and
               publish interactive pages, skills, or projects to your Works shelf — honoring each
               companion’s Commons privacy dial.
@@ -129,7 +447,7 @@ export default function ConnectPage() {
             </li>
           </ol>
           <p className="connect-note">
-            You can disconnect an app anytime{' '}
+            You can disconnect an app or revoke a capture key anytime{' '}
             {user ? (
               <>
                 in{' '}
