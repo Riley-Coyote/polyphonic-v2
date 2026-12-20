@@ -1111,9 +1111,14 @@
 .ch-agent-chat[data-docked='sheet'] .ch-chat-head {
   padding-top: 18px;
 }
-/* Lowered to show the figure, the sheet keeps the conversation and lets the field wait until it rises. */
-.ch-agent-chat[data-sheet='low'] .ch-chat-foot {
-  display: none;
+.ch-agent-chat[data-docked='sheet'] .ch-chat-identity:has(.ch-reading-presence) .pc-avatar {
+  left: 8px;
+}
+/* At every resting height the field stays pinned to the sheet's foot and everything above it scrolls; lowered to
+   show the figure, the conversation keeps what room is left. The field and its voice line start where the
+   header's face does. */
+.ch-agent-chat[data-docked='sheet'] .ch-chat-foot {
+  padding-inline: 15px;
 }
 .ch-agent-chat[data-sheet='low'] .ch-chat-log {
   padding-block: 10px 14px;
