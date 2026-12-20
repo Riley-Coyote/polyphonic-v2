@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -133,26 +133,38 @@ export default function CraftWorkshopPanel({
   const [steeringId, setSteeringId] = useState<string | null>(null);
   const [steeringText, setSteeringText] = useState('');
   const [previewArtifact, setPreviewArtifact] = useState<Record<string, string | null>>({});
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     if (isPreview) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const res = await listCraftProjects({ agentId });
+      if (seq !== loadSeqRef.current) return;
       setProjects(res.projects ?? []);
       setMilestonesByProject(res.milestonesByProject ?? {});
       setLogsByProject(res.logsByProject ?? {});
       setArtifactsByProject(res.artifactsByProject ?? {});
       setDraftsByProject(res.draftsByProject ?? {});
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not load craft projects.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [agentId, isPreview]);
 
   useEffect(() => {
+    setError(null);
+    setNotice(null);
+    setSteeringId(null);
+    setSteeringText('');
+    setComposerOpen(false);
+    setPreviewArtifact({});
     void load();
   }, [load]);
 
@@ -426,6 +438,10 @@ export default function CraftWorkshopPanel({
               : null;
             const logsExpanded = Boolean(openLogs[project.id]);
 
+            const todayUtc = new Date().toISOString().slice(0, 10);
+            const dailyUsedToday = project.daily_steps_date === todayUtc ? project.daily_steps_used : 0;
+            const atHardCeiling = project.steps_completed >= 120;
+
             return (
               <article key={project.id} className="craft-ws__card">
                 <div className="craft-ws__card-head">
@@ -436,7 +452,7 @@ export default function CraftWorkshopPanel({
                       <span>·</span>
                       <span>{project.steps_completed}/{project.max_total_steps} steps</span>
                       <span>·</span>
-                      <span>{project.daily_steps_used}/{project.max_daily_steps} today</span>
+                      <span>{dailyUsedToday}/{project.max_daily_steps} today</span>
                       <span>·</span>
                       <span>{project.target_days}d target</span>
                       {project.next_work_at ? (
@@ -529,7 +545,33 @@ export default function CraftWorkshopPanel({
                     </>
                   ) : null}
 
-                  {project.status === 'paused' || project.status === 'budget_paused' ? (
+                  {project.status === 'awaiting_feedback' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="craft-ws__btn craft-ws__btn--primary"
+                        disabled={isBusy || isPreview}
+                        onClick={() => {
+                          setSteeringId(project.id);
+                          setSteeringText('');
+                        }}
+                      >
+                        <Send size={13} />
+                        <span>Reply &amp; resume</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="craft-ws__btn"
+                        disabled={isBusy || isPreview}
+                        onClick={() => void runAction(project.id, () => resumeCraftProject(project.id), 'Project resumed.')}
+                      >
+                        <Play size={13} />
+                        <span>Resume</span>
+                      </button>
+                    </>
+                  ) : null}
+
+                  {project.status === 'paused' || (project.status === 'budget_paused' && !atHardCeiling) ? (
                     <button
                       type="button"
                       className="craft-ws__btn craft-ws__btn--primary"
@@ -546,20 +588,26 @@ export default function CraftWorkshopPanel({
                     </button>
                   ) : null}
 
+                  {project.status === 'budget_paused' && atHardCeiling ? (
+                    <span className="craft-ws__log-meta">Maximum 120-step ceiling reached.</span>
+                  ) : null}
+
                   {!['completed', 'cancelled'].includes(project.status) ? (
                     <>
-                      <button
-                        type="button"
-                        className="craft-ws__btn"
-                        disabled={isBusy || isPreview}
-                        onClick={() => {
-                          setSteeringId((cur) => (cur === project.id ? null : project.id));
-                          setSteeringText('');
-                        }}
-                      >
-                        <Send size={13} />
-                        <span>Steer</span>
-                      </button>
+                      {project.status !== 'awaiting_feedback' ? (
+                        <button
+                          type="button"
+                          className="craft-ws__btn"
+                          disabled={isBusy || isPreview}
+                          onClick={() => {
+                            setSteeringId((cur) => (cur === project.id ? null : project.id));
+                            setSteeringText('');
+                          }}
+                        >
+                          <Send size={13} />
+                          <span>Steer</span>
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="craft-ws__btn craft-ws__btn--danger"
@@ -617,7 +665,7 @@ export default function CraftWorkshopPanel({
                         >
                           <FileText size={12} />
                           <span>{art.title || 'Artifact'}</span>
-                          <span className="craft-ws__log-meta">v{art.version}</span>
+                          <span className="craft-ws__log-meta">{art.kind} · v{art.version}</span>
                         </button>
                       ))}
                     </div>

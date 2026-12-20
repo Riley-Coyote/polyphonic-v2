@@ -156,8 +156,9 @@ Deno.serve(async (req) => {
           .select("*")
           .eq("user_id", userId)
           .eq("status", "pending")
+          .not("payload->>craft_project_id", "is", null)
           .order("created_at", { ascending: false })
-          .limit(40),
+          .limit(60),
       ]);
 
       const milestonesByProject: Record<string, unknown[]> = {};
@@ -411,6 +412,7 @@ Deno.serve(async (req) => {
           .from("external_drafts")
           .select("*")
           .eq("user_id", userId)
+          .eq("payload->>craft_project_id", craftProjectId)
           .order("created_at", { ascending: false })
           .limit(30),
       ]);
@@ -457,25 +459,12 @@ Deno.serve(async (req) => {
         return json(req, { error: `Only proposed craft projects can be approved (currently ${project.status}).` }, 409);
       }
 
-      let threadId = project.thread_id;
-      if (!threadId) {
-        const { data: thread } = await admin
-          .from("threads")
-          .insert({
-            user_id: userId,
-            agent_id: project.agent_id || "luca",
-            title: `Craft: ${project.title}`.slice(0, 140),
-          })
-          .select("id")
-          .single();
-        if (thread?.id) threadId = thread.id;
-      }
-
-      const { data: updated, error: updErr } = await admin
+      // Claim the proposed -> active transition atomically BEFORE creating any backing thread
+      // so concurrent approve calls cannot orphan threads.
+      const { data: transitioned, error: updErr } = await admin
         .from("craft_projects")
         .update({
           status: "active",
-          thread_id: threadId,
           next_work_at: nowIso,
           lease_until: null,
           updated_at: nowIso,
@@ -486,7 +475,34 @@ Deno.serve(async (req) => {
         .select("*")
         .maybeSingle();
       if (updErr) return json(req, { error: "Could not approve craft project" }, 500);
-      if (!updated) return json(req, { error: "Craft project was already approved or changed concurrently." }, 409);
+      if (!transitioned) return json(req, { error: "Craft project was already approved or changed concurrently." }, 409);
+
+      let updated = transitioned as CraftProjectRow;
+      if (!updated.thread_id) {
+        const effectiveAgentId = project.agent_id || "luca";
+        const { data: thread } = await admin
+          .from("threads")
+          .insert({
+            user_id: userId,
+            agent_id: effectiveAgentId,
+            primary_agent_id: effectiveAgentId,
+            participating_agent_ids: [effectiveAgentId],
+            project_id: project.project_id ?? null,
+            title: `Craft: ${project.title}`.slice(0, 140),
+          })
+          .select("id")
+          .single();
+        if (thread?.id) {
+          const { data: withThread } = await admin
+            .from("craft_projects")
+            .update({ thread_id: thread.id, updated_at: nowIso })
+            .eq("id", craftProjectId)
+            .eq("user_id", userId)
+            .select("*")
+            .maybeSingle();
+          if (withThread) updated = withThread as CraftProjectRow;
+        }
+      }
 
       await admin
         .from("craft_milestones")
@@ -552,6 +568,13 @@ Deno.serve(async (req) => {
         ? clampInt(body?.extra_steps, 2, 40, 6)
         : 0;
       const nextMaxTotal = Math.min(120, project.max_total_steps + extraSteps);
+      if (nextMaxTotal <= project.steps_completed) {
+        return json(
+          req,
+          { error: "This craft project has reached the maximum 120-step ceiling." },
+          409,
+        );
+      }
 
       const { data: updated, error: updErr } = await admin
         .from("craft_projects")
@@ -709,16 +732,26 @@ Deno.serve(async (req) => {
       }
 
       const safeToolExecutor = createCraftSafeToolExecutor(supabaseUrl, serviceRoleKey);
-      const outcome = await executeCraftStep(leased as CraftProjectRow, {
-        db,
-        trigger: "manual",
-        checkDailyQuota: async (uid) => {
-          await checkAndIncrement(uid, "byok-chat-message", 500);
-        },
-        executeSafeTool: safeToolExecutor,
-        dispatchNotification: (payload) =>
-          dispatchProactiveEngagement(admin, supabaseUrl, serviceRoleKey, payload),
-      });
+      let outcome;
+      try {
+        outcome = await executeCraftStep(leased as CraftProjectRow, {
+          db,
+          trigger: "manual",
+          checkDailyQuota: async (uid) => {
+            await checkAndIncrement(uid, "byok-chat-message", 500);
+          },
+          executeSafeTool: safeToolExecutor,
+          dispatchNotification: (payload) =>
+            dispatchProactiveEngagement(admin, supabaseUrl, serviceRoleKey, payload),
+        });
+      } catch (stepErr) {
+        await admin
+          .from("craft_projects")
+          .update({ lease_until: null, updated_at: new Date().toISOString() })
+          .eq("id", craftProjectId)
+          .eq("user_id", userId);
+        throw stepErr;
+      }
 
       const { data: refreshed } = await admin
         .from("craft_projects")

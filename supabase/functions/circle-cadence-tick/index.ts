@@ -16,6 +16,7 @@
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { authorizeCronOrSelf } from "../_shared/cronAuth.ts";
 import { trackCronJob } from "../_shared/cronHealth.ts";
+import { assertUuid, ExternalVaultError } from "../_shared/external-vault/cipher.ts";
 import { adminClient, insertSystemMessage, notifyRoomMembers } from "../_shared/group-rooms.ts";
 import {
   openScheduledCircleSession,
@@ -50,9 +51,17 @@ Deno.serve(async (req) => {
     }
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-    const targetUserId = typeof body.user_id === "string" && body.user_id.trim()
-      ? body.user_id.trim()
-      : null;
+    let targetUserId: string | null = null;
+    if (typeof body.user_id === "string" && body.user_id.trim()) {
+      try {
+        targetUserId = assertUuid(body.user_id.trim());
+      } catch (err) {
+        if (err instanceof ExternalVaultError) {
+          return json(req, { error: "Invalid user_id UUID" }, 400);
+        }
+        throw err;
+      }
+    }
 
     const auth = await authorizeCronOrSelf(req, targetUserId);
     if (!auth.ok) {

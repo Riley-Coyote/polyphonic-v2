@@ -134,13 +134,17 @@ export function buildCirclePromptBlock(ctx: CirclePromptContext): string {
     );
   }
 
-  // Room-scoped peer impressions — strictly filtered by BOTH room_id and observer!
+  // Room-scoped peer impressions — strictly filtered by room_id, observer, and active fellow cast!
+  const activeSubjectKeys = new Set(
+    otherCast.map((f) => `${f.owner_user_id}:${f.agent_id}`),
+  );
   const scopedImpressions = ctx.peerImpressions.filter(
     (imp) =>
       imp.room_id === ctx.roomId &&
       imp.observer_owner_user_id === ctx.observerOwnerUserId &&
       imp.observer_agent_id === ctx.observerAgentId &&
       !(imp.subject_owner_user_id === ctx.observerOwnerUserId && imp.subject_agent_id === ctx.observerAgentId) &&
+      (ctx.fellowCast.length === 0 || activeSubjectKeys.has(`${imp.subject_owner_user_id}:${imp.subject_agent_id}`)) &&
       typeof imp.impression === "string" &&
       imp.impression.trim().length > 0,
   );
@@ -178,9 +182,44 @@ export function buildCirclePromptBlock(ctx: CirclePromptContext): string {
   return `\n${lines.join("\n\n")}`;
 }
 
+function parseDowToken(token: string): number | null {
+  const upper = token.trim().toUpperCase();
+  if (!upper) return null;
+  if (DOW_MAP[upper] !== undefined) return DOW_MAP[upper];
+  if (/^[0-7]$/.test(upper)) return Number(upper) % 7;
+  return null;
+}
+
+function parseCronDows(dowRaw: string): number[] | null {
+  if (dowRaw === "*") return null;
+  const days = new Set<number>();
+  for (const segment of dowRaw.split(",")) {
+    const trimmed = segment.trim();
+    if (!trimmed) continue;
+    if (trimmed.includes("-")) {
+      const [startRaw, endRaw] = trimmed.split("-");
+      const start = parseDowToken(startRaw ?? "");
+      const end = parseDowToken(endRaw ?? "");
+      if (start === null || end === null) return [];
+      let cur = start;
+      for (let i = 0; i < 7; i += 1) {
+        days.add(cur);
+        if (cur === end) break;
+        cur = (cur + 1) % 7;
+      }
+    } else {
+      const single = parseDowToken(trimmed);
+      if (single === null) return [];
+      days.add(single);
+    }
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
 /**
  * Computes the next scheduled session timestamp from a simple cadence expression:
- * supports `"daily"`, `"weekly"`, `"biweekly"`, or 5-field UTC cron (`M H * * DOW`).
+ * supports `"daily"`, `"weekly"`, `"biweekly"`, or 5-field UTC cron (`M H * * DOW`
+ * including comma lists like `MON,THU` and ranges like `1-5`).
  */
 export function computeNextCircleSessionAt(
   cadenceExpr: string | null | undefined,
@@ -207,7 +246,14 @@ export function computeNextCircleSessionAt(
   const [minuteRaw, hourRaw, , , dowRaw] = parts;
   const minute = Number(minuteRaw);
   const hour = Number(hourRaw);
-  if (!Number.isFinite(minute) || !Number.isFinite(hour) || minute < 0 || minute > 59 || hour < 0 || hour > 23) {
+  if (
+    !Number.isInteger(minute) ||
+    !Number.isInteger(hour) ||
+    minute < 0 ||
+    minute > 59 ||
+    hour < 0 ||
+    hour > 23
+  ) {
     return new Date(from.getTime() + 7 * 24 * 3600_000);
   }
 
@@ -215,17 +261,17 @@ export function computeNextCircleSessionAt(
   next.setUTCSeconds(0, 0);
   next.setUTCHours(hour, minute, 0, 0);
 
-  if (dowRaw !== "*") {
-    const mapped = DOW_MAP[dowRaw.toUpperCase()];
-    const numeric = Number(dowRaw);
-    const wanted = mapped !== undefined
-      ? mapped
-      : Number.isFinite(numeric)
-        ? ((Math.round(numeric) % 7) + 7) % 7
-        : 1;
-    let deltaDays = (wanted - next.getUTCDay() + 7) % 7;
-    if (deltaDays === 0 && next.getTime() <= from.getTime()) deltaDays = 7;
-    next.setUTCDate(next.getUTCDate() + deltaDays);
+  const wantedDows = parseCronDows(dowRaw);
+  if (wantedDows !== null) {
+    const candidates = wantedDows.length > 0 ? wantedDows : [1];
+    let bestDelta = 8;
+    const baseDow = next.getUTCDay();
+    for (const wanted of candidates) {
+      let delta = (wanted - baseDow + 7) % 7;
+      if (delta === 0 && next.getTime() <= from.getTime()) delta = 7;
+      if (delta < bestDelta) bestDelta = delta;
+    }
+    next.setUTCDate(next.getUTCDate() + bestDelta);
     return next;
   }
 

@@ -17,6 +17,14 @@ import type { ToolPluginDefinition } from "./types.ts";
 
 const MAX_OPEN_CRAFT_PROJECTS_PER_USER = 20;
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function optionalUuid(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
@@ -124,7 +132,7 @@ export const proposeCraftProjectTool: ToolPluginDefinition = {
       .insert({
         user_id: ctx.userId,
         agent_id: ctx.agentId || "luca",
-        thread_id: ctx.threadId ?? null,
+        thread_id: optionalUuid(ctx.threadId),
         title,
         brief,
         kind,

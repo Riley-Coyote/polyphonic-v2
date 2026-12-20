@@ -18,15 +18,17 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { authorizeCronOrSelf } from "../_shared/cronAuth.ts";
 import { trackCronJob } from "../_shared/cronHealth.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
+import { assertUuid, ExternalVaultError } from "../_shared/external-vault/cipher.ts";
 import { dispatchProactiveEngagement } from "../_shared/proactive-engagement.ts";
-import { loadQuietHours } from "../_shared/quiet-hours.ts";
-import { executeCraftStep } from "../_shared/craft/engine.ts";
+import {
+  executeCraftStep,
+  flushDeferredCraftNotifications,
+} from "../_shared/craft/engine.ts";
 import { createCraftSafeToolExecutor } from "../_shared/craft/runtime-tools.ts";
 import type {
   CraftDbClient,
   CraftProjectRow,
   CraftStepOutcome,
-  CraftWorkingState,
 } from "../_shared/craft/types.ts";
 
 function json(req: Request, body: unknown, status = 200): Response {
@@ -56,9 +58,17 @@ Deno.serve(async (req) => {
     }
 
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-    const targetUserId = typeof body.user_id === "string" && body.user_id.trim()
-      ? body.user_id.trim()
-      : null;
+    let targetUserId: string | null = null;
+    if (typeof body.user_id === "string" && body.user_id.trim()) {
+      try {
+        targetUserId = assertUuid(body.user_id.trim());
+      } catch (err) {
+        if (err instanceof ExternalVaultError) {
+          return json(req, { error: "Invalid user_id UUID" }, 400);
+        }
+        throw err;
+      }
+    }
 
     const auth = await authorizeCronOrSelf(req, targetUserId);
     if (!auth.ok) {
@@ -75,47 +85,16 @@ Deno.serve(async (req) => {
       const db = admin as unknown as CraftDbClient;
       const safeToolExecutor = createCraftSafeToolExecutor(supabaseUrl, serviceRoleKey);
 
-      // Flush any notifications previously deferred by quiet hours (best-effort)
+      // Atomically flush quiet-hours-deferred notifications using ->> filter + lease lock
       let deferredNotificationsDelivered = 0;
       if (auth.mode === "service") {
-        const { data: pendingNotifRows } = await admin
-          .from("craft_projects")
-          .select("id, user_id, agent_id, title, working_state")
-          .in("status", ["active", "awaiting_feedback", "completed"])
-          .not("working_state->pending_notification", "is", null)
-          .limit(10);
-
-        for (const row of (pendingNotifRows ?? []) as Array<{
-          id: string;
-          user_id: string;
-          agent_id: string;
-          title: string;
-          working_state: CraftWorkingState;
-        }>) {
-          const pending = row.working_state?.pending_notification;
-          if (!pending) continue;
-          const quiet = await loadQuietHours(admin, row.user_id);
-          if (quiet.isQuiet) continue;
-
-          await dispatchProactiveEngagement(admin, supabaseUrl, serviceRoleKey, {
-            userId: row.user_id,
-            agentId: row.agent_id,
-            source: "background_craft",
-            severity: pending.severity || "notable",
-            title: pending.title,
-            summary: pending.summary,
-            rationale: `Delivered deferred craft update for "${row.title}" after quiet hours ended.`,
-            activityType: pending.reason || "craft_update",
-            content: { craft_project_id: row.id, deferred_from_quiet_hours: true },
-          });
-
-          const nextState = { ...(row.working_state ?? {}), pending_notification: null };
-          await admin
-            .from("craft_projects")
-            .update({ working_state: nextState, updated_at: new Date().toISOString() })
-            .eq("id", row.id);
-          deferredNotificationsDelivered += 1;
-        }
+        const flushed = await flushDeferredCraftNotifications({
+          db,
+          limit: 10,
+          dispatchNotification: (payload) =>
+            dispatchProactiveEngagement(admin, supabaseUrl, serviceRoleKey, payload),
+        });
+        deferredNotificationsDelivered = flushed.delivered;
       }
 
       // Claim due projects via service-only FOR UPDATE SKIP LOCKED RPC

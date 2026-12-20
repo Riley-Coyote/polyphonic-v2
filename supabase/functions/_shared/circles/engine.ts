@@ -195,43 +195,73 @@ function buildDeterministicFallbackWrap(
   };
 }
 
+function extractWrapJson(raw: string): Record<string, unknown> {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error("Wrap model returned invalid JSON");
+  }
+}
+
 async function defaultCallWrapModel(params: {
   apiKey: string;
   systemPrompt: string;
   userPrompt: string;
 }): Promise<CircleWrapSynthesis> {
-  const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": "https://polyphonic.chat",
-      "X-Title": "Polyphonic Circle Session Wrap",
-    },
-    body: JSON.stringify({
+  const headers = {
+    Authorization: `Bearer ${params.apiKey}`,
+    "Content-Type": "application/json",
+    "HTTP-Referer": "https://polyphonic.chat",
+    "X-Title": "Polyphonic Circle Session Wrap",
+  };
+  const makeBody = (withResponseFormat: boolean) =>
+    JSON.stringify({
       model: DEFAULT_CIRCLE_WRAP_MODEL,
       temperature: 0.35,
       max_tokens: 1800,
-      response_format: { type: "json_object" },
+      ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: params.systemPrompt },
         { role: "user", content: params.userPrompt },
       ],
-    }),
+    });
+
+  let resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers,
+    body: makeBody(true),
     signal: AbortSignal.timeout(55_000),
   });
+
+  if (!resp.ok && [400, 404, 422].includes(resp.status)) {
+    resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers,
+      body: makeBody(false),
+      signal: AbortSignal.timeout(55_000),
+    });
+  }
 
   if (!resp.ok) {
     throw new Error(`OpenRouter wrap call failed (${resp.status})`);
   }
 
   const payload = await resp.json();
-  const raw = payload?.choices?.[0]?.message?.content;
+  const choice = payload?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new Error("Wrap model output was truncated (finish_reason=length)");
+  }
+  const raw = choice?.message?.content;
   if (typeof raw !== "string" || !raw.trim()) {
     throw new Error("Wrap model returned empty content");
   }
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+  const parsed = extractWrapJson(raw);
   return {
     summary: typeof parsed.summary === "string" ? parsed.summary : "",
     decisions: Array.isArray(parsed.decisions)
@@ -392,7 +422,7 @@ export async function wrapCircleSession(
     synthesis = buildDeterministicFallbackWrap(session, visibleMessages, labelOf);
   }
 
-  // Persist wrapped session
+  // Persist wrapped session atomically (only if still 'open' so concurrent wraps cannot double-post)
   const { data: updatedSession, error: updateErr } = await db
     .from("circle_sessions")
     .update({
@@ -406,11 +436,15 @@ export async function wrapCircleSession(
     })
     .eq("id", session.id)
     .eq("room_id", input.roomId)
+    .eq("status", "open")
     .select("*")
-    .single();
+    .maybeSingle();
 
-  if (updateErr || !updatedSession) {
+  if (updateErr) {
     throw new Error("Could not save wrapped circle session.");
+  }
+  if (!updatedSession) {
+    throw new Error("This circle session was already wrapped.");
   }
 
   // Clear current_session_id if it points to this wrapped session

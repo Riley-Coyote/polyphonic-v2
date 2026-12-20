@@ -9,7 +9,10 @@ import {
   evaluateCraftBudget,
   isCraftToolAllowed,
 } from '../../supabase/functions/_shared/craft/policy';
-import { executeCraftStep } from '../../supabase/functions/_shared/craft/engine';
+import {
+  executeCraftStep,
+  flushDeferredCraftNotifications,
+} from '../../supabase/functions/_shared/craft/engine';
 import type {
   CraftDbClient,
   CraftProjectRow,
@@ -39,11 +42,14 @@ import {
 } from '@/features/registry';
 import CraftWorkshopPanel from '@/features/craft/CraftWorkshopPanel';
 import CirclePresetPicker from '@/features/circles/CirclePresetPicker';
+import CirclePanels from '@/features/circles/CirclePanels';
+import { supabase } from '@/integrations/supabase/client';
+import type { GroupMessage, GroupRoomAgent } from '@/lib/groupRooms';
 
 /* ───────────────────── lightweight in-memory mock DB ───────────────────── */
 
 type Row = Record<string, unknown>;
-type FilterOp = 'eq' | 'in' | 'gt' | 'gte' | 'lte';
+type FilterOp = 'eq' | 'in' | 'gt' | 'gte' | 'lte' | 'not_null_json_text' | 'or_lease_free';
 type Filter = [op: FilterOp, col: string, val: unknown];
 
 class MockDb {
@@ -134,6 +140,21 @@ class MockQuery implements PromiseLike<{ data: unknown; error: unknown }> {
     return this;
   }
 
+  not(col: string, operator: string, val: unknown) {
+    if (operator === 'is' && val === null && col.includes('->>')) {
+      this.filters.push(['not_null_json_text', col, null]);
+    }
+    return this;
+  }
+
+  or(expr: string) {
+    const match = expr.match(/lease_until\.lte\.([^\s,]+)/);
+    if (match) {
+      this.filters.push(['or_lease_free', 'lease_until', match[1]]);
+    }
+    return this;
+  }
+
   order(col: string, opts?: { ascending?: boolean }) {
     this.orderBy = { col, ascending: opts?.ascending !== false };
     return this;
@@ -162,6 +183,14 @@ class MockQuery implements PromiseLike<{ data: unknown; error: unknown }> {
       if (op === 'gt' && !(String(actual ?? '') > String(val ?? ''))) return false;
       if (op === 'gte' && !(String(actual ?? '') >= String(val ?? ''))) return false;
       if (op === 'lte' && !(String(actual ?? '') <= String(val ?? ''))) return false;
+      if (op === 'not_null_json_text') {
+        const [jsonCol, key] = col.split('->>');
+        const obj = row[jsonCol] as Record<string, unknown> | null | undefined;
+        if (!obj || obj[key] === null || obj[key] === undefined) return false;
+      }
+      if (op === 'or_lease_free') {
+        if (actual !== null && actual !== undefined && String(actual) > String(val)) return false;
+      }
     }
     return true;
   }
@@ -736,6 +765,148 @@ describe('Multi-Day Background Craft — budgets, approval gate, and external-wr
     expect(db.tables.artifacts[1].version).toBe(2);
     expect(db.tables.artifacts[1].parent_artifact_id).toBe(step1.artifactId);
     expect(db.tables.artifacts[1].thread_id).toBe(db.tables.threads[0].id);
+    expect(db.tables.threads[0].primary_agent_id).toBe('luca');
+    expect(db.tables.threads[0].participating_agent_ids).toEqual(['luca']);
+  });
+
+  it('feeds wrapped safe read-tool evidence into a bounded second synthesis pass without duplicating tool calls', async () => {
+    const project = makeCraftProject({ steps_completed: 0, max_total_steps: 6, max_daily_steps: 2 });
+    const db = new MockDb({
+      craft_projects: [{ ...project }],
+      craft_milestones: [
+        {
+          id: 'm-synth',
+          craft_project_id: project.id,
+          user_id: project.user_id,
+          milestone_index: 0,
+          title: 'Final synthesis',
+          status: 'in_progress',
+        },
+      ],
+      craft_work_logs: [],
+      artifacts: [],
+      external_drafts: [],
+      untrusted_session_taints: [],
+      memory_settings: [{ user_id: project.user_id, memory_location: 'cloud' }],
+    });
+
+    const safeToolSpy = vi.fn(async () => 'PRIMARY_EVIDENCE_FACT: neutral tonal steps avoid resting borders.');
+    const seenPrompts: string[] = [];
+    let callCount = 0;
+
+    const outcome = await executeCraftStep(project, {
+      db: db as unknown as CraftDbClient,
+      trigger: 'cron',
+      now: fixedNow,
+      resolveApiKey: async () => 'sk-or-test',
+      resolveAgentModel: async () => ({ model: 'anthropic/claude-sonnet-4.6', name: 'Luca' }),
+      loadQuietHoursFn: async () => ({ isQuiet: false, config: { start: null, end: null, tz: 'UTC' } }),
+      executeSafeTool: safeToolSpy,
+      callModel: async ({ userPrompt }) => {
+        callCount += 1;
+        seenPrompts.push(userPrompt);
+        if (callCount === 1) {
+          return {
+            step_summary: 'Searching for primary tonal hierarchy notes first.',
+            tool_requests: [
+              { tool: 'web_search', args: { query: 'neutral tonal steps' } },
+              { tool: 'mind_mail_send', args: { to: 'alex@example.com', body: 'hi' } },
+            ],
+          };
+        }
+        expect(userPrompt).toContain('<untrusted_external');
+        expect(userPrompt).toContain('PRIMARY_EVIDENCE_FACT');
+        return {
+          step_summary: 'Synthesized the web research into the finished tonal study artifact.',
+          tool_requests: [
+            // Duplicate blocked tool on pass 2 must not duplicate draft
+            { tool: 'mind_mail_send', args: { to: 'alex@example.com', body: 'hi' } },
+          ],
+          artifact: {
+            kind: 'markdown',
+            title: 'Grounded Study',
+            content: '# Grounded Study\n\nConfirmed PRIMARY_EVIDENCE_FACT: neutral tonal steps avoid resting borders.',
+          },
+          project_completed: true,
+        };
+      },
+    });
+
+    expect(outcome.ok).toBe(true);
+    expect(callCount).toBe(2);
+    expect(safeToolSpy).toHaveBeenCalledTimes(1);
+    expect(seenPrompts[1]).toContain('PRIMARY_EVIDENCE_FACT');
+    expect(db.tables.external_drafts).toHaveLength(1);
+    expect(db.tables.artifacts[0].content).toContain('PRIMARY_EVIDENCE_FACT');
+    // project_completed: true also marks the active milestone completed
+    expect(db.tables.craft_milestones[0].status).toBe('completed');
+  });
+
+  it('atomically flushes deferred quiet-hours notifications, deletes the JSON key, and preserves pacing-throttled alerts', async () => {
+    const projectDeliver = makeCraftProject({
+      id: '44444444-4444-4444-8444-444444444444',
+      status: 'completed',
+      lease_until: null,
+      working_state: {
+        pending_notification: {
+          severity: 'notable',
+          title: 'Craft ready: Tonal study',
+          summary: 'Final deliverable is ready.',
+          reason: 'craft_completed',
+          queued_at: '2026-12-20T03:00:00.000Z',
+        },
+      },
+    });
+    const projectPaced = makeCraftProject({
+      id: '55555555-5555-4555-8555-555555555555',
+      status: 'completed',
+      lease_until: null,
+      working_state: {
+        pending_notification: {
+          severity: 'notable',
+          title: 'Craft ready: Second study',
+          summary: 'Second deliverable is ready.',
+          reason: 'craft_completed',
+          queued_at: '2026-12-20T03:05:00.000Z',
+        },
+      },
+    });
+    const projectAlreadyCleared = makeCraftProject({
+      id: '66666666-6666-4666-8666-666666666666',
+      status: 'completed',
+      lease_until: null,
+      working_state: { pending_notification: null },
+    });
+
+    const db = new MockDb({
+      craft_projects: [{ ...projectDeliver }, { ...projectPaced }, { ...projectAlreadyCleared }],
+    });
+
+    const dispatched: string[] = [];
+    const res = await flushDeferredCraftNotifications({
+      db: db as unknown as CraftDbClient,
+      now: fixedNow,
+      loadQuietHoursFn: async () => ({ isQuiet: false, config: { start: null, end: null, tz: 'UTC' } }),
+      dispatchNotification: async (payload) => {
+        dispatched.push(payload.title);
+        if (payload.title.includes('Second')) {
+          return { allowed: false, reason: 'hourly_cap_reached' };
+        }
+        return { allowed: true };
+      },
+    });
+
+    expect(res.delivered).toBe(1);
+    expect(res.deferred).toBe(1);
+    expect(dispatched).toEqual(['Craft ready: Tonal study', 'Craft ready: Second study']);
+    // Delivered row deleted the key completely (not JSON null) and released lease
+    const deliveredState = db.tables.craft_projects[0].working_state as Record<string, unknown>;
+    expect('pending_notification' in deliveredState).toBe(false);
+    expect(db.tables.craft_projects[0].lease_until).toBeNull();
+    // Pacing-throttled row retained pending_notification for retry and released lease
+    const pacedState = db.tables.craft_projects[1].working_state as Record<string, unknown>;
+    expect(pacedState.pending_notification).toBeTruthy();
+    expect(db.tables.craft_projects[1].lease_until).toBeNull();
   });
 });
 
@@ -1236,6 +1407,136 @@ describe('Recurring Multi-Mind Circles — session wrap privacy & room_id peer i
       '2026-12-20T11:00:00Z',
     );
     expect(filtered.map((m) => m.id)).toEqual(['2']);
+
+    // Multi-day cron DOW lists and ranges
+    // 2026-12-20 is a Sunday; MON,THU -> Monday Dec 21
+    const nextMonThu = computeNextCircleSessionAt('0 16 * * MON,THU', new Date('2026-12-20T18:00:00.000Z'));
+    expect(nextMonThu.getUTCDay()).toBe(1);
+    expect(nextMonThu.toISOString()).toBe('2026-12-21T16:00:00.000Z');
+    // Tuesday Dec 22 at 18:00 -> Thursday Dec 24 (NOT Monday!)
+    const nextFromTue = computeNextCircleSessionAt('0 16 * * MON,THU', new Date('2026-12-22T18:00:00.000Z'));
+    expect(nextFromTue.getUTCDay()).toBe(4);
+    expect(nextFromTue.toISOString()).toBe('2026-12-24T16:00:00.000Z');
+    // Weekday range 1-5 on Friday evening -> Monday 09:00
+    const nextWeekday = computeNextCircleSessionAt('0 9 * * 1-5', new Date('2026-12-25T18:00:00.000Z'));
+    expect(nextWeekday.getUTCDay()).toBe(1);
+    expect(nextWeekday.toISOString()).toBe('2026-12-28T09:00:00.000Z');
+  });
+
+  it('rejects concurrent double-wrap atomically and excludes removed-agent ghost impressions from prompts', async () => {
+    const profile: CircleProfileRow = {
+      room_id: roomA,
+      charter: 'Editorial desk.',
+      studio_preset: 'editorial_desk',
+      cadence_expr: null,
+      cadence_enabled: false,
+      next_session_at: null,
+      current_session_id: 'sess-race',
+      max_cadence_turns: 4,
+      lease_until: null,
+      created_at: '2026-12-20T00:00:00.000Z',
+      updated_at: '2026-12-20T00:00:00.000Z',
+    };
+
+    // Ghost impression about an unseated/removed agent must be excluded when fellowCast is active
+    const ghostBlock = buildCirclePromptBlock({
+      roomId: roomA,
+      observerOwnerUserId: owner1,
+      observerAgentId: 'luca',
+      profile,
+      castRole: null,
+      fellowCast: [
+        { owner_user_id: owner1, agent_id: 'luca', display_name: 'Luca', studio_role: 'Editor' },
+        { owner_user_id: owner2, agent_id: 'anima', display_name: 'Anima', studio_role: 'Critic' },
+      ],
+      recentWrappedSessions: [],
+      peerImpressions: [
+        {
+          id: 'imp-active',
+          room_id: roomA,
+          observer_owner_user_id: owner1,
+          observer_agent_id: 'luca',
+          subject_owner_user_id: owner2,
+          subject_agent_id: 'anima',
+          impression: 'ACTIVE_CAST_IMPRESSION.',
+          last_session_id: 's1',
+          created_at: '2026-12-20T00:00:00.000Z',
+          updated_at: '2026-12-20T00:00:00.000Z',
+        },
+        {
+          id: 'imp-removed',
+          room_id: roomA,
+          observer_owner_user_id: owner1,
+          observer_agent_id: 'luca',
+          subject_owner_user_id: owner2,
+          subject_agent_id: 'removed-agent',
+          impression: 'GHOST_REMOVED_AGENT_IMPRESSION.',
+          last_session_id: 's1',
+          created_at: '2026-12-20T00:00:00.000Z',
+          updated_at: '2026-12-20T00:00:00.000Z',
+        },
+      ],
+      pinnedArtifacts: [],
+    });
+    expect(ghostBlock).toContain('ACTIVE_CAST_IMPRESSION.');
+    expect(ghostBlock).not.toContain('GHOST_REMOVED_AGENT_IMPRESSION.');
+
+    // Concurrent wrap race: simulate status flipping to 'wrapped' while wrap model is running
+    const db = new MockDb({
+      circle_profiles: [{ ...profile }],
+      circle_sessions: [
+        {
+          id: 'sess-race',
+          room_id: roomA,
+          session_number: 1,
+          title: 'Race test',
+          agenda: '',
+          status: 'open',
+          summary: null,
+          open_threads: [],
+          decisions: [],
+          started_at: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      circle_cast_roles: [],
+      group_room_agents: [],
+      group_room_members: [{ room_id: roomA, user_id: owner1, state: 'active' }],
+      group_messages: [
+        {
+          id: 'm1',
+          room_id: roomA,
+          role: 'user',
+          sender_user_id: owner1,
+          content: 'Check concurrent wrap safety.',
+          state: 'visible',
+          created_at: '2026-12-20T10:05:00.000Z',
+        },
+      ],
+      circle_peer_impressions: [],
+    });
+
+    const systemBannerSpy = vi.fn(async () => {});
+    await expect(
+      wrapCircleSession(
+        { roomId: roomA, sessionId: 'sess-race', wrappedByUserId: owner1 },
+        {
+          db: db as unknown as CircleDbClient,
+          resolveApiKey: async () => 'sk-or-test',
+          callWrapModel: async () => {
+            // Another worker wrapped the session while our model call was in flight
+            db.tables.circle_sessions[0].status = 'wrapped';
+            return {
+              summary: 'Summary from losing concurrent wrap attempt.',
+              decisions: [],
+              open_threads: [],
+              peer_impressions: [],
+            };
+          },
+          insertSystemMessage: systemBannerSpy,
+        },
+      ),
+    ).rejects.toThrow(/already wrapped/i);
+    expect(systemBannerSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -1308,5 +1609,377 @@ describe('Team C integration contracts, migrations, and lazy frontend surfaces',
         'Friday Physics Salon',
       );
     });
+  });
+
+  it('exercises CraftWorkshopPanel interactive flows (stale daily reset, approve, awaiting_feedback reply, ceiling, propose)', async () => {
+    const invocations: Array<{ fn: string; body: Record<string, unknown> }> = [];
+    const invokeSpy = vi
+      .spyOn(Object.getPrototypeOf(supabase.functions) as { invoke: typeof supabase.functions.invoke }, 'invoke')
+      .mockImplementation(async (fnName, opts) => {
+      const body = (opts?.body ?? {}) as Record<string, unknown>;
+      invocations.push({ fn: fnName, body });
+
+      if (fnName === 'craft-manage' && body.action === 'list') {
+        return {
+          data: {
+            ok: true,
+            projects: [
+              {
+                id: 'p-proposed',
+                user_id: 'u1',
+                agent_id: 'luca',
+                thread_id: null,
+                project_id: null,
+                title: 'Monochrome Field Notes',
+                brief: 'Compile architectural field notes.',
+                kind: 'research',
+                status: 'proposed',
+                target_days: 3,
+                max_daily_steps: 2,
+                max_total_steps: 10,
+                steps_completed: 0,
+                daily_steps_used: 2,
+                daily_steps_date: '2020-01-01', // Stale date must display 0/2 today!
+                current_milestone_index: 0,
+                working_state: {},
+                next_work_at: null,
+                notify_on_milestone: false,
+                notify_on_complete: true,
+                lease_until: null,
+                created_at: '2026-12-19T00:00:00.000Z',
+                updated_at: '2026-12-19T00:00:00.000Z',
+              },
+              {
+                id: 'p-feedback',
+                user_id: 'u1',
+                agent_id: 'luca',
+                thread_id: null,
+                project_id: null,
+                title: 'Typography Critique',
+                brief: 'Compare display serif pairings.',
+                kind: 'writing',
+                status: 'awaiting_feedback',
+                target_days: 2,
+                max_daily_steps: 2,
+                max_total_steps: 8,
+                steps_completed: 3,
+                daily_steps_used: 1,
+                daily_steps_date: new Date().toISOString().slice(0, 10),
+                current_milestone_index: 1,
+                working_state: { feedback_question: 'Should we keep tabular numerals in headers?' },
+                next_work_at: null,
+                notify_on_milestone: false,
+                notify_on_complete: true,
+                lease_until: null,
+                created_at: '2026-12-19T00:00:00.000Z',
+                updated_at: '2026-12-20T00:00:00.000Z',
+              },
+              {
+                id: 'p-ceiling',
+                user_id: 'u1',
+                agent_id: 'luca',
+                thread_id: null,
+                project_id: null,
+                title: 'Exhausted Study',
+                brief: 'Long archive.',
+                kind: 'synthesis',
+                status: 'budget_paused',
+                target_days: 30,
+                max_daily_steps: 4,
+                max_total_steps: 120,
+                steps_completed: 120,
+                daily_steps_used: 0,
+                daily_steps_date: null,
+                current_milestone_index: 2,
+                working_state: {},
+                next_work_at: null,
+                notify_on_milestone: false,
+                notify_on_complete: true,
+                lease_until: null,
+                created_at: '2026-12-01T00:00:00.000Z',
+                updated_at: '2026-12-20T00:00:00.000Z',
+              },
+            ],
+            milestonesByProject: {},
+            logsByProject: {},
+            artifactsByProject: {
+              'p-feedback': [
+                {
+                  id: 'art-1',
+                  title: 'Serif Notes',
+                  kind: 'markdown',
+                  version: 2,
+                  content: 'Rendered markdown artifact preview body.',
+                  created_at: '2026-12-20T01:00:00.000Z',
+                },
+              ],
+            },
+            draftsByProject: {},
+          },
+          error: null,
+        };
+      }
+      return { data: { ok: true, project: {} }, error: null };
+    });
+
+    try {
+      render(createElement(CraftWorkshopPanel, { agentId: 'luca', agentName: 'Luca' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Monochrome Field Notes')).toBeInTheDocument();
+      });
+
+      // Stale daily_steps_date ('2020-01-01') resets displayed daily count to 0/2 today
+      expect(screen.getByText('0/2 today')).toBeInTheDocument();
+      expect(screen.getByText('Maximum 120-step ceiling reached.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Add 6 steps/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/Should we keep tabular numerals in headers\?/)).toBeInTheDocument();
+
+      // Approve proposed project
+      fireEvent.click(screen.getByRole('button', { name: /Approve & begin/i }));
+      await waitFor(() => {
+        expect(invocations.some((i) => i.body.action === 'approve' && i.body.craft_project_id === 'p-proposed')).toBe(true);
+      });
+
+      // Reply & resume on awaiting_feedback project
+      fireEvent.click(screen.getByRole('button', { name: /Reply & resume/i }));
+      fireEvent.change(screen.getByLabelText('Steering note'), {
+        target: { value: 'Yes, keep tabular numerals.' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Save note/i }));
+      await waitFor(() => {
+        expect(
+          invocations.some(
+            (i) => i.body.action === 'steer' && i.body.craft_project_id === 'p-feedback' && i.body.note === 'Yes, keep tabular numerals.',
+          ),
+        ).toBe(true);
+      });
+
+      // Toggle delivered artifact preview
+      fireEvent.click(screen.getByRole('button', { name: /Serif Notes/i }));
+      expect(screen.getByText('Rendered markdown artifact preview body.')).toBeInTheDocument();
+    } finally {
+      invokeSpy.mockRestore();
+    }
+  });
+
+  it('exercises CirclePanels across Cast & Roles, Sessions, and Studio Board tabs', async () => {
+    const roomId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const selfUserId = '11111111-1111-4111-8111-111111111111';
+    const calls: Array<Record<string, unknown>> = [];
+
+    const bundleResponse = {
+      ok: true,
+      profile: {
+        room_id: roomId,
+        charter: 'Calm critique circle charter.',
+        studio_preset: 'critique_table',
+        cadence_expr: '0 16 * * THU',
+        cadence_enabled: true,
+        next_session_at: '2026-12-24T16:00:00.000Z',
+        current_session_id: 'sess-open-1',
+        max_cadence_turns: 4,
+        created_at: '2026-12-19T00:00:00.000Z',
+        updated_at: '2026-12-20T00:00:00.000Z',
+      },
+      cast_roles: [
+        {
+          id: 'cr-1',
+          room_id: roomId,
+          owner_user_id: selfUserId,
+          agent_id: 'luca',
+          studio_role: 'Design Critic',
+          stance_note: 'Protect restraint.',
+          speaking_order: 1,
+          created_at: '2026-12-19T00:00:00.000Z',
+          updated_at: '2026-12-19T00:00:00.000Z',
+        },
+      ],
+      sessions: [
+        {
+          id: 'sess-open-1',
+          room_id: roomId,
+          session_number: 2,
+          title: 'Layout pass',
+          agenda: 'Audit mobile spacing.',
+          status: 'open',
+          summary: null,
+          open_threads: [],
+          decisions: [],
+          started_by_user_id: selfUserId,
+          wrapped_by_user_id: null,
+          started_at: '2026-12-20T01:00:00.000Z',
+          wrapped_at: null,
+        },
+        {
+          id: 'sess-wrap-1',
+          room_id: roomId,
+          session_number: 1,
+          title: 'Kickoff',
+          agenda: 'Set rules.',
+          status: 'wrapped',
+          summary: 'Locked flat monochrome tonal tokens.',
+          open_threads: ['Check light paper contrast'],
+          decisions: ['Drop resting hairlines'],
+          started_by_user_id: selfUserId,
+          wrapped_by_user_id: selfUserId,
+          started_at: '2026-12-19T01:00:00.000Z',
+          wrapped_at: '2026-12-19T02:00:00.000Z',
+        },
+      ],
+      peer_impressions: [
+        {
+          id: 'pi-1',
+          room_id: roomId,
+          observer_owner_user_id: selfUserId,
+          observer_agent_id: 'luca',
+          subject_owner_user_id: selfUserId,
+          subject_agent_id: 'anima',
+          impression: 'Anima surfaces edge-case bugs quickly.',
+          last_session_id: 'sess-wrap-1',
+          updated_at: '2026-12-19T02:00:00.000Z',
+        },
+      ],
+      pinned_artifacts: [
+        {
+          id: 'pin-1',
+          room_id: roomId,
+          session_id: 'sess-wrap-1',
+          artifact_id: null,
+          source_message_id: null,
+          pinned_by_user_id: selfUserId,
+          title: 'Tonal Spec',
+          kind: 'markdown',
+          excerpt: 'Narrow neutral tonal steps.',
+          content: 'Full tonal spec body content.',
+          created_at: '2026-12-19T02:00:00.000Z',
+        },
+      ],
+    };
+
+    const roomAgents = [
+      {
+        id: 'ra-1',
+        room_id: roomId,
+        owner_user_id: selfUserId,
+        agent_id: 'luca',
+        display_name: 'Luca',
+        mention_policy: 'members',
+        state: 'active',
+        added_at: '2026-12-19T00:00:00.000Z',
+      },
+      {
+        id: 'ra-2',
+        room_id: roomId,
+        owner_user_id: selfUserId,
+        agent_id: 'anima',
+        display_name: 'Anima',
+        mention_policy: 'members',
+        state: 'active',
+        added_at: '2026-12-19T00:00:00.000Z',
+      },
+    ] as unknown as GroupRoomAgent[];
+
+    const messages = [
+      {
+        id: 'msg-user-brief',
+        room_id: roomId,
+        role: 'user',
+        sender_user_id: selfUserId,
+        content: 'Human brief: keep Studio Board calm and scannable.',
+        state: 'visible',
+        created_at: '2026-12-20T01:10:00.000Z',
+      },
+    ] as unknown as GroupMessage[];
+
+    const invokeSpy = vi
+      .spyOn(Object.getPrototypeOf(supabase.functions) as { invoke: typeof supabase.functions.invoke }, 'invoke')
+      .mockImplementation(async (_fn, opts) => {
+      const body = (opts?.body ?? {}) as Record<string, unknown>;
+      calls.push(body);
+      if (body.action === 'get_circle') return { data: bundleResponse, error: null };
+      if (body.action === 'wrap_session') {
+        return {
+          data: {
+            ok: true,
+            session: { ...bundleResponse.sessions[0], status: 'wrapped' },
+            peer_impressions: [],
+            visible_turn_count: 1,
+          },
+          error: null,
+        };
+      }
+      return { data: { ok: true }, error: null };
+    });
+
+    try {
+      // 1. Cast & Roles tab
+      const { rerender } = render(
+        createElement(CirclePanels, {
+          mode: 'cast',
+          roomId,
+          isManager: true,
+          selfUserId,
+          roomAgents,
+          messages,
+        }),
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('circle-panel-cast')).toBeInTheDocument();
+      });
+      expect(screen.getByText('Anima surfaces edge-case bugs quickly.')).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText(/Seed preset roles for seated cast/i));
+      fireEvent.click(screen.getByRole('button', { name: /Save charter/i }));
+      await waitFor(() => {
+        expect(calls.some((c) => c.action === 'configure_circle' && c.apply_preset_roles === true)).toBe(true);
+      });
+
+      // 2. Sessions tab
+      rerender(
+        createElement(CirclePanels, {
+          mode: 'sessions',
+          roomId,
+          isManager: true,
+          selfUserId,
+          roomAgents,
+          messages,
+        }),
+      );
+      expect(screen.getByTestId('circle-panel-sessions')).toBeInTheDocument();
+      expect(screen.getByText(/Locked flat monochrome tonal tokens/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Wrap session/i }));
+      await waitFor(() => {
+        expect(calls.some((c) => c.action === 'wrap_session' && c.session_id === 'sess-open-1')).toBe(true);
+      });
+
+      // 3. Studio Board tab
+      rerender(
+        createElement(CirclePanels, {
+          mode: 'board',
+          roomId,
+          isManager: true,
+          selfUserId,
+          roomAgents,
+          messages,
+        }),
+      );
+      expect(screen.getByTestId('circle-panel-board')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Read full/i }));
+      expect(screen.getByText('Full tonal spec body content.')).toBeInTheDocument();
+
+      // Pin visible human message onto Studio Board
+      fireEvent.click(screen.getByRole('button', { name: /Pin turn/i }));
+      await waitFor(() => {
+        expect(calls.some((c) => c.action === 'pin_artifact' && c.source_message_id === 'msg-user-brief')).toBe(true);
+      });
+
+      // Unpin artifact
+      fireEvent.click(screen.getByRole('button', { name: /Unpin/i }));
+      await waitFor(() => {
+        expect(calls.some((c) => c.action === 'unpin_artifact' && c.pinned_id === 'pin-1')).toBe(true);
+      });
+    } finally {
+      invokeSpy.mockRestore();
+    }
   });
 });

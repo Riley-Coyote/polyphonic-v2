@@ -146,32 +146,60 @@ async function defaultResolveAgentModel(
   };
 }
 
+function extractJsonObject(raw: string): Record<string, unknown> {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error("Craft model returned invalid step JSON");
+  }
+}
+
 export async function defaultCallCraftModel(params: {
   apiKey: string;
   model: string;
   systemPrompt: string;
   userPrompt: string;
 }): Promise<CraftModelStepPlan> {
-  const resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": "https://polyphonic.chat",
-      "X-Title": "Polyphonic Background Craft",
-    },
-    body: JSON.stringify({
+  const requestBody = (withResponseFormat: boolean) =>
+    JSON.stringify({
       model: params.model,
       temperature: 0.55,
       max_tokens: 2400,
-      response_format: { type: "json_object" },
+      ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: params.systemPrompt },
         { role: "user", content: params.userPrompt },
       ],
-    }),
+    });
+
+  const headers = {
+    Authorization: `Bearer ${params.apiKey}`,
+    "Content-Type": "application/json",
+    "HTTP-Referer": "https://polyphonic.chat",
+    "X-Title": "Polyphonic Background Craft",
+  };
+
+  let resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers,
+    body: requestBody(true),
     signal: AbortSignal.timeout(65_000),
   });
+
+  if (!resp.ok && [400, 404, 422].includes(resp.status)) {
+    resp = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers,
+      body: requestBody(false),
+      signal: AbortSignal.timeout(65_000),
+    });
+  }
 
   if (!resp.ok) {
     const errText = await resp.text().catch(() => "");
@@ -179,12 +207,15 @@ export async function defaultCallCraftModel(params: {
   }
 
   const payload = await resp.json();
-  const raw = payload?.choices?.[0]?.message?.content;
+  const choice = payload?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new Error("Craft model output was truncated (finish_reason=length)");
+  }
+  const raw = choice?.message?.content;
   if (typeof raw !== "string" || !raw.trim()) {
     throw new Error("Craft model returned empty content");
   }
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  const parsed = JSON.parse(cleaned) as CraftModelStepPlan;
+  const parsed = extractJsonObject(raw) as unknown as CraftModelStepPlan;
   if (!parsed || typeof parsed !== "object" || typeof parsed.step_summary !== "string") {
     throw new Error("Craft model returned invalid step JSON");
   }
@@ -200,6 +231,7 @@ function buildCraftPrompts(params: {
   stepNumber: number;
   cloudMemorySnippet: string;
   toolEvidence: string[];
+  isToolSynthesisPass?: boolean;
 }): { systemPrompt: string; userPrompt: string } {
   const state = asWorkingState(params.project.working_state);
   const currentMilestone =
@@ -224,7 +256,9 @@ function buildCraftPrompts(params: {
   const systemPrompt = [
     `You are ${params.agentName}, working quietly in your Multi-Day Background Craft Workshop.`,
     params.agentPrompt ? `Your core voice & orientation:\n${params.agentPrompt.slice(0, 1200)}` : "",
-    "Carry out ONE focused, concrete step of work on this multi-day project. Do not rush to finish prematurely, and do not invent fake completion.",
+    params.isToolSynthesisPass
+      ? "Safe read tool outputs for this step have been gathered below. Synthesize them into your final `step_summary`, `artifact` (if appropriate), and `working_notes`. Return `\"tool_requests\": []` (do not request additional tools in this synthesis pass)."
+      : "Carry out ONE focused, concrete step of work on this multi-day project. Do not rush to finish prematurely, and do not invent fake completion.",
     "Safety boundaries (hard enforced):",
     "- Allowed safe tools ONLY: web_search, read_url, workspace_read, workspace_write, artifact_write, sketch_svg.",
     "- ALL external write actions (sending email, posting to X/social, creating external issues/events/messages, publishing to Commons) are HARD-BLOCKED from direct execution.",
@@ -246,7 +280,9 @@ function buildCraftPrompts(params: {
     `Recent work log:\n${recentLogsBlock}`,
     params.cloudMemorySnippet ? `Relevant background context:\n${params.cloudMemorySnippet}` : "",
     params.toolEvidence.length > 0 ? `Tool outputs gathered in this step:\n${params.toolEvidence.join("\n\n")}` : "",
-    "Produce one bounded, thoughtful step of real progress now.",
+    params.isToolSynthesisPass
+      ? "Synthesize the gathered evidence into one complete, bounded craft step now."
+      : "Produce one bounded, thoughtful step of real progress now.",
   ].filter(Boolean).join("\n\n");
 
   return { systemPrompt, userPrompt };
@@ -275,11 +311,15 @@ async function ensureCraftThreadId(
   project: CraftProjectRow,
 ): Promise<string> {
   if (project.thread_id) return project.thread_id;
+  const effectiveAgentId = project.agent_id || "luca";
   const { data, error } = await db
     .from("threads")
     .insert({
       user_id: project.user_id,
-      agent_id: project.agent_id || "luca",
+      agent_id: effectiveAgentId,
+      primary_agent_id: effectiveAgentId,
+      participating_agent_ids: [effectiveAgentId],
+      project_id: project.project_id ?? null,
       title: `Craft: ${project.title}`.slice(0, 140),
     })
     .select("id")
@@ -361,66 +401,67 @@ export async function executeCraftStep(
     };
   }
 
-  // 2. Mac Memory Mode check (fails CLOSED on DB error -> macMode = true)
-  const macMode = await isMacMemoryMode(db, project.user_id);
+  let macMode = true;
+  try {
+    // 2. Mac Memory Mode check (fails CLOSED on DB error -> macMode = true)
+    macMode = await isMacMemoryMode(db, project.user_id);
 
-  // 3. Quiet hours check (never disturb during quiet hours on background cron ticks)
-  const quietLookup = deps.trigger === "cron"
-    ? await (deps.loadQuietHoursFn ?? loadQuietHours)(db, project.user_id)
-    : { isQuiet: false, config: { start: null, end: null, tz: "UTC" } };
+    // 3. Quiet hours check (never disturb during quiet hours on background cron ticks)
+    const quietLookup = deps.trigger === "cron"
+      ? await (deps.loadQuietHoursFn ?? loadQuietHours)(db, project.user_id)
+      : { isQuiet: false, config: { start: null, end: null, tz: "UTC" } };
 
-  // 4. BYOK OpenRouter key gate
-  const apiKey = await (deps.resolveApiKey
-    ? deps.resolveApiKey(project.user_id)
-    : defaultResolveApiKey(db, project.user_id));
+    // 4. BYOK OpenRouter key gate
+    const apiKey = await (deps.resolveApiKey
+      ? deps.resolveApiKey(project.user_id)
+      : defaultResolveApiKey(db, project.user_id));
 
-  if (!apiKey) {
-    const retryAt = new Date(now.getTime() + 6 * 3600_000).toISOString();
-    await releaseLease(db, project.id, { next_work_at: retryAt }, now);
-    await db.from("craft_work_logs").insert({
-      craft_project_id: project.id,
-      user_id: project.user_id,
-      agent_id: project.agent_id,
-      step_number: project.steps_completed,
-      milestone_index: project.current_milestone_index,
-      action_kind: "skip_missing_key",
-      summary: "Skipped background craft step because no OpenRouter BYOK key is connected.",
-      tools_used: [],
-      status: "skipped",
-      metadata: { reason: "missing_api_key", mac_memory_mode: macMode },
-    });
-    return {
-      ok: false,
-      skipped: true,
-      reason: "missing_api_key",
-      projectId: project.id,
-      status: project.status,
-      stepNumber: project.steps_completed,
-      cloudMemorySkipped: macMode,
-    };
-  }
-
-  // 5. Optional daily quota guard
-  if (deps.checkDailyQuota) {
-    try {
-      await deps.checkDailyQuota(project.user_id);
-    } catch (quotaErr) {
+    if (!apiKey) {
       const retryAt = new Date(now.getTime() + 6 * 3600_000).toISOString();
       await releaseLease(db, project.id, { next_work_at: retryAt }, now);
+      await db.from("craft_work_logs").insert({
+        craft_project_id: project.id,
+        user_id: project.user_id,
+        agent_id: project.agent_id,
+        step_number: project.steps_completed,
+        milestone_index: project.current_milestone_index,
+        action_kind: "skip_missing_key",
+        summary: "Skipped background craft step because no OpenRouter BYOK key is connected.",
+        tools_used: [],
+        status: "skipped",
+        metadata: { reason: "missing_api_key", mac_memory_mode: macMode },
+      });
       return {
         ok: false,
         skipped: true,
-        reason: "quota_exceeded",
+        reason: "missing_api_key",
         projectId: project.id,
         status: project.status,
         stepNumber: project.steps_completed,
-        error: quotaErr instanceof Error ? quotaErr.message : String(quotaErr),
         cloudMemorySkipped: macMode,
       };
     }
-  }
 
-  try {
+    // 5. Optional daily quota guard
+    if (deps.checkDailyQuota) {
+      try {
+        await deps.checkDailyQuota(project.user_id);
+      } catch (quotaErr) {
+        const retryAt = new Date(now.getTime() + 6 * 3600_000).toISOString();
+        await releaseLease(db, project.id, { next_work_at: retryAt }, now);
+        return {
+          ok: false,
+          skipped: true,
+          reason: "quota_exceeded",
+          projectId: project.id,
+          status: project.status,
+          stepNumber: project.steps_completed,
+          error: quotaErr instanceof Error ? quotaErr.message : String(quotaErr),
+          cloudMemorySkipped: macMode,
+        };
+      }
+    }
+
     // Load milestones + recent logs
     const [milestonesRes, logsRes, agentInfo] = await Promise.all([
       db
@@ -461,7 +502,7 @@ export async function executeCraftStep(
       toolEvidence: [],
     });
 
-    const stepPlan = await callModelFn({
+    const initialPlan = await callModelFn({
       apiKey,
       model: agentInfo.model,
       systemPrompt: prompts.systemPrompt,
@@ -471,36 +512,50 @@ export async function executeCraftStep(
     // 6. Enforce safe tool allowlist + hard-block ALL external write tools
     const toolsUsed: string[] = [];
     const blockedExternalTools: string[] = [];
+    const blockedToolSignatures = new Set<string>();
     const routedExternalDrafts: ExternalDraftRecord[] = [];
     const safeToolOutputs: string[] = [];
+    const readEvidence: string[] = [];
     let taintedDuringStep = false;
 
-    const requestedTools = Array.isArray(stepPlan.tool_requests)
-      ? stepPlan.tool_requests.slice(0, MAX_TOOLS_PER_CRAFT_STEP)
+    const handleBlockedTool = async (
+      verdict: { allowed: false; tool: string; provider: string; actionKind: string },
+      args: Record<string, unknown>,
+    ) => {
+      const signature = `${verdict.tool}:${JSON.stringify(args)}`;
+      if (blockedToolSignatures.has(signature)) return;
+      blockedToolSignatures.add(signature);
+      if (!blockedExternalTools.includes(verdict.tool)) {
+        blockedExternalTools.push(verdict.tool);
+      }
+      if (routedExternalDrafts.length < MAX_EXTERNAL_DRAFTS_PER_CRAFT_STEP) {
+        const draft = await routeBlockedExternalActionToDraft(
+          db,
+          project,
+          {
+            provider: verdict.provider,
+            action_kind: verdict.actionKind,
+            title: `Proposed ${verdict.tool} from "${project.title}"`,
+            summary: `External write tool "${verdict.tool}" was hard-blocked during background craft and routed here for steward approval.`,
+            payload: {
+              blocked_tool: verdict.tool,
+              requested_args: args,
+            },
+          },
+          { untrustedOrigin: true },
+        );
+        routedExternalDrafts.push(draft);
+      }
+    };
+
+    const requestedTools = Array.isArray(initialPlan.tool_requests)
+      ? initialPlan.tool_requests.slice(0, MAX_TOOLS_PER_CRAFT_STEP)
       : [];
 
     for (const reqTool of requestedTools) {
       const verdict = classifyCraftTool(reqTool?.tool);
       if (!verdict.allowed) {
-        blockedExternalTools.push(verdict.tool);
-        if (routedExternalDrafts.length < MAX_EXTERNAL_DRAFTS_PER_CRAFT_STEP) {
-          const draft = await routeBlockedExternalActionToDraft(
-            db,
-            project,
-            {
-              provider: verdict.provider,
-              action_kind: verdict.actionKind,
-              title: `Proposed ${verdict.tool} from "${project.title}"`,
-              summary: `External write tool "${verdict.tool}" was hard-blocked during background craft and routed here for steward approval.`,
-              payload: {
-                blocked_tool: verdict.tool,
-                requested_args: reqTool?.args ?? {},
-              },
-            },
-            { untrustedOrigin: true },
-          );
-          routedExternalDrafts.push(draft);
-        }
+        await handleBlockedTool(verdict, reqTool?.args ?? {});
         continue;
       }
 
@@ -525,9 +580,52 @@ export async function executeCraftStep(
                 : verdict.tool,
             now,
           });
-          safeToolOutputs.push(wrapUntrustedExternal("web", rawOut, { tool: verdict.tool }));
+          const wrapped = wrapUntrustedExternal("web", rawOut, { tool: verdict.tool });
+          safeToolOutputs.push(wrapped);
+          if (rawOut.trim()) readEvidence.push(wrapped);
+        } else if (verdict.tool === "workspace_read") {
+          safeToolOutputs.push(rawOut);
+          if (rawOut.trim()) {
+            const pathLabel = typeof reqTool?.args?.path === "string" ? reqTool.args.path.slice(0, 120) : "file";
+            readEvidence.push(`[workspace_read: ${pathLabel}]\n${rawOut.slice(0, 4000)}`);
+          }
         } else {
           safeToolOutputs.push(rawOut);
+        }
+      }
+    }
+
+    // Bounded 2nd synthesis pass when read tools returned real evidence
+    let stepPlan = initialPlan;
+    let toolSynthesisRan = false;
+    if (readEvidence.length > 0) {
+      const synthPrompts = buildCraftPrompts({
+        agentName: agentInfo.name,
+        agentPrompt: agentInfo.prompt,
+        project,
+        milestones,
+        recentLogs,
+        stepNumber: budget.nextStepNumber,
+        cloudMemorySnippet,
+        toolEvidence: readEvidence,
+        isToolSynthesisPass: true,
+      });
+      stepPlan = await callModelFn({
+        apiKey,
+        model: agentInfo.model,
+        systemPrompt: synthPrompts.systemPrompt,
+        userPrompt: synthPrompts.userPrompt,
+      });
+      toolSynthesisRan = true;
+
+      // Never execute tools on pass 2, but still hard-block & route any new external write attempts
+      const pass2Tools = Array.isArray(stepPlan.tool_requests)
+        ? stepPlan.tool_requests.slice(0, MAX_TOOLS_PER_CRAFT_STEP)
+        : [];
+      for (const reqTool of pass2Tools) {
+        const verdict = classifyCraftTool(reqTool?.tool);
+        if (!verdict.allowed) {
+          await handleBlockedTool(verdict, reqTool?.args ?? {});
         }
       }
     }
@@ -611,7 +709,7 @@ export async function executeCraftStep(
     let milestoneCompletedTitle: string | null = null;
     const activeMilestone = milestones.find((m) => m.milestone_index === currentMilestoneIndex) ?? null;
 
-    if (stepPlan.milestone_completed && activeMilestone && activeMilestone.status !== "completed") {
+    if ((stepPlan.milestone_completed || stepPlan.project_completed) && activeMilestone && activeMilestone.status !== "completed") {
       await db
         .from("craft_milestones")
         .update({
@@ -624,14 +722,16 @@ export async function executeCraftStep(
         .eq("user_id", project.user_id);
 
       milestoneCompletedTitle = activeMilestone.title;
-      const nextMilestone = milestones.find((m) => m.milestone_index > currentMilestoneIndex && m.status === "pending");
-      if (nextMilestone) {
-        currentMilestoneIndex = nextMilestone.milestone_index;
-        await db
-          .from("craft_milestones")
-          .update({ status: "in_progress", updated_at: now.toISOString() })
-          .eq("id", nextMilestone.id)
-          .eq("user_id", project.user_id);
+      if (!stepPlan.project_completed) {
+        const nextMilestone = milestones.find((m) => m.milestone_index > currentMilestoneIndex && m.status === "pending");
+        if (nextMilestone) {
+          currentMilestoneIndex = nextMilestone.milestone_index;
+          await db
+            .from("craft_milestones")
+            .update({ status: "in_progress", updated_at: now.toISOString() })
+            .eq("id", nextMilestone.id)
+            .eq("user_id", project.user_id);
+        }
       }
     } else if (activeMilestone && artifactId) {
       await db
@@ -693,15 +793,17 @@ export async function executeCraftStep(
           ? "craft_awaiting_feedback"
           : "craft_milestone_completed";
 
+      const pendingPayload = {
+        severity: "notable" as const,
+        title: notifTitle,
+        summary: notifSummary.slice(0, 240),
+        reason: notifReason,
+        queued_at: now.toISOString(),
+      };
+
       if (quietLookup.isQuiet) {
         notificationDeferredQuietHours = true;
-        workingState.pending_notification = {
-          severity: "notable",
-          title: notifTitle,
-          summary: notifSummary.slice(0, 240),
-          reason: notifReason,
-          queued_at: now.toISOString(),
-        };
+        workingState.pending_notification = pendingPayload;
       } else if (deps.dispatchNotification) {
         const res = await deps.dispatchNotification({
           userId: project.user_id,
@@ -720,7 +822,12 @@ export async function executeCraftStep(
           },
         });
         notificationSent = Boolean(res?.allowed);
-        workingState.pending_notification = null;
+        if (res?.reason === "quiet_hours") {
+          notificationDeferredQuietHours = true;
+          workingState.pending_notification = pendingPayload;
+        } else {
+          delete workingState.pending_notification;
+        }
       }
     }
 
@@ -767,6 +874,7 @@ export async function executeCraftStep(
         blocked_external_tools: blockedExternalTools,
         routed_external_draft_ids: routedExternalDrafts.map((d) => d.id),
         safe_tool_output_count: safeToolOutputs.length,
+        tool_synthesis_ran: toolSynthesisRan,
         milestone_completed: milestoneCompletedTitle,
         notification_sent: notificationSent,
         notification_deferred_quiet_hours: notificationDeferredQuietHours,
@@ -824,4 +932,124 @@ export async function executeCraftStep(
       cloudMemorySkipped: macMode,
     };
   }
+}
+
+export interface FlushDeferredCraftNotificationsDeps {
+  db: CraftDbClient;
+  now?: Date;
+  limit?: number;
+  loadQuietHoursFn?: (db: CraftDbClient, userId: string) => Promise<QuietHoursLookup>;
+  dispatchNotification: (payload: CraftNotificationPayload) => Promise<{ allowed: boolean; reason?: string }>;
+}
+
+const RETRYABLE_PROACTIVE_REASONS = new Set([
+  "quiet_hours",
+  "hourly_cap_reached",
+  "daily_cap_reached",
+]);
+
+/**
+ * Atomically claims and flushes quiet-hours-deferred craft notifications.
+ *
+ * Uses `->>` (JSON text extraction, which turns JSON `null` into SQL `NULL`),
+ * claims a short `lease_until` before dispatching so concurrent cron ticks
+ * never double-deliver, retains `pending_notification` on transient pacing/quiet
+ * deferrals, and deletes the `pending_notification` key cleanly on completion.
+ */
+export async function flushDeferredCraftNotifications(
+  deps: FlushDeferredCraftNotificationsDeps,
+): Promise<{ delivered: number; deferred: number }> {
+  const now = deps.now ?? new Date();
+  const nowIso = now.toISOString();
+  const limit = Math.max(1, Math.min(20, deps.limit ?? 10));
+  const db = deps.db;
+
+  let query = db
+    .from("craft_projects")
+    .select("id, user_id, agent_id, title, working_state, lease_until")
+    .in("status", ["active", "awaiting_feedback", "completed"]);
+
+  if (typeof query.not === "function") {
+    query = query.not("working_state->>pending_notification", "is", null);
+  }
+  if (typeof query.or === "function") {
+    query = query.or(`lease_until.is.null,lease_until.lte.${nowIso}`);
+  }
+
+  const { data: candidateRows } = await query.limit(limit);
+  let delivered = 0;
+  let deferred = 0;
+
+  for (const candidate of (Array.isArray(candidateRows) ? candidateRows : []) as Array<{
+    id: string;
+    user_id: string;
+    agent_id: string;
+    title: string;
+    working_state: CraftWorkingState;
+  }>) {
+    if (!candidate?.working_state?.pending_notification) continue;
+
+    const quiet = await (deps.loadQuietHoursFn ?? loadQuietHours)(db, candidate.user_id);
+    if (quiet.isQuiet) {
+      deferred += 1;
+      continue;
+    }
+
+    // Atomic lease claim so overlapping craft-tick workers cannot double-dispatch
+    const leaseIso = new Date(now.getTime() + 5 * 60_000).toISOString();
+    let claimQuery = db
+      .from("craft_projects")
+      .update({ lease_until: leaseIso, updated_at: nowIso })
+      .eq("id", candidate.id);
+    if (typeof claimQuery.or === "function") {
+      claimQuery = claimQuery.or(`lease_until.is.null,lease_until.lte.${nowIso}`);
+    }
+    const { data: claimedRow } = await claimQuery
+      .select("id, user_id, agent_id, title, working_state")
+      .maybeSingle();
+
+    if (!claimedRow) continue;
+    const claimed = claimedRow as {
+      id: string;
+      user_id: string;
+      agent_id: string;
+      title: string;
+      working_state: CraftWorkingState;
+    };
+    const pending = claimed.working_state?.pending_notification;
+    if (!pending) {
+      await releaseLease(db, claimed.id, {}, now);
+      continue;
+    }
+
+    try {
+      const res = await deps.dispatchNotification({
+        userId: claimed.user_id,
+        agentId: claimed.agent_id,
+        source: "background_craft",
+        severity: pending.severity || "notable",
+        title: pending.title,
+        summary: pending.summary,
+        rationale: `Delivered deferred craft update for "${claimed.title}" after quiet hours ended.`,
+        activityType: pending.reason || "craft_update",
+        content: { craft_project_id: claimed.id, deferred_from_quiet_hours: true },
+      });
+
+      if (!res?.allowed && res?.reason && RETRYABLE_PROACTIVE_REASONS.has(res.reason)) {
+        deferred += 1;
+        await releaseLease(db, claimed.id, {}, now);
+        continue;
+      }
+
+      const nextState = asWorkingState(claimed.working_state);
+      delete nextState.pending_notification;
+      await releaseLease(db, claimed.id, { working_state: nextState }, now);
+      if (res?.allowed) delivered += 1;
+    } catch (err) {
+      console.warn(`[craft] deferred notification flush failed for ${claimed.id}:`, err);
+      await releaseLease(db, claimed.id, {}, now);
+    }
+  }
+
+  return { delivered, deferred };
 }

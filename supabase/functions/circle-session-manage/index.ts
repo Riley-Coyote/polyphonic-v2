@@ -27,7 +27,6 @@ import {
   requireRoomManager,
   requireString,
 } from "../_shared/group-rooms.ts";
-import { assertUuid } from "../_shared/external-vault/cipher.ts";
 import { wrapCircleSession } from "../_shared/circles/engine.ts";
 import {
   CIRCLE_STUDIO_PRESETS,
@@ -50,6 +49,16 @@ const VALID_PINNED_KINDS = new Set<CirclePinnedKind>([
   "note",
 ]);
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function requireUuid(value: unknown, field: string): string {
+  const raw = requireString(value, field);
+  if (!UUID_RE.test(raw)) {
+    throw new ValidationError(`Invalid ${field} UUID`);
+  }
+  return raw.toLowerCase();
+}
+
 function normalizePinnedKind(value: unknown, fallback: CirclePinnedKind = "note"): CirclePinnedKind {
   const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
   return VALID_PINNED_KINDS.has(raw as CirclePinnedKind) ? (raw as CirclePinnedKind) : fallback;
@@ -69,7 +78,7 @@ Deno.serve(async (req) => {
     const ctx = await requireAuthedContext(req);
     const body = await readJson(req);
     const action = requireString(body.action, "action");
-    const roomId = assertUuid(requireString(body.room_id, "room_id"));
+    const roomId = requireUuid(body.room_id, "room_id");
 
     // Strict active room membership check before any read or write
     const member = await loadActiveMember(ctx.admin, roomId, ctx.userId);
@@ -153,10 +162,14 @@ Deno.serve(async (req) => {
         ? clampCadenceTurns(body.max_cadence_turns, presetDef?.defaultMaxCadenceTurns ?? 4)
         : clampCadenceTurns(existingProfile?.max_cadence_turns, presetDef?.defaultMaxCadenceTurns ?? 4);
 
+      const cadenceChanged =
+        cadenceExpr !== (existingProfile?.cadence_expr ?? null) ||
+        !existingProfile?.cadence_enabled;
+
       const nextSessionAt = cadenceEnabled
         ? (typeof body.next_session_at === "string" && Number.isFinite(Date.parse(body.next_session_at))
           ? new Date(body.next_session_at).toISOString()
-          : (existingProfile?.next_session_at && Date.parse(existingProfile.next_session_at) > now.getTime()
+          : (!cadenceChanged && existingProfile?.next_session_at && Date.parse(existingProfile.next_session_at) > now.getTime()
             ? existingProfile.next_session_at
             : computeNextCircleSessionAt(cadenceExpr, now).toISOString()))
         : null;
@@ -218,7 +231,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "save_cast_role") {
-      const ownerUserId = assertUuid(requireString(body.owner_user_id, "owner_user_id"));
+      const ownerUserId = requireUuid(body.owner_user_id, "owner_user_id");
       const agentId = requireString(body.agent_id, "agent_id").slice(0, 120);
       if (!isManager && ownerUserId !== ctx.userId) {
         throw new ForbiddenError("Only room admins or the agent's owner can edit this cast role.");
@@ -314,7 +327,17 @@ Deno.serve(async (req) => {
         })
         .select("*")
         .single();
-      if (createErr || !created) throw createErr ?? new Error("Could not start session");
+      if (createErr) {
+        if ((createErr as { code?: string }).code === "23505") {
+          throw new AppError(
+            "conflict",
+            "An open session already exists for this room. Wrap it before starting another session.",
+            409,
+          );
+        }
+        throw createErr;
+      }
+      if (!created) throw new Error("Could not start session");
 
       await ctx.admin
         .from("circle_profiles")
@@ -342,7 +365,7 @@ Deno.serve(async (req) => {
     if (action === "wrap_session") {
       let targetSessionId = optionalString(body.session_id);
       if (targetSessionId) {
-        targetSessionId = assertUuid(targetSessionId);
+        targetSessionId = requireUuid(targetSessionId, "session_id");
       } else {
         const { data: openRow } = await ctx.admin
           .from("circle_sessions")
@@ -358,20 +381,32 @@ Deno.serve(async (req) => {
         targetSessionId = openRow.id as string;
       }
 
-      const wrapped = await wrapCircleSession(
-        {
-          roomId,
-          sessionId: targetSessionId,
-          wrappedByUserId: ctx.userId,
-          visibleSince: member.can_see_history_before_join ? null : member.joined_at,
-        },
-        {
-          db,
-          now,
-          insertSystemMessage: (rId, content, metadata) =>
-            insertSystemMessage(ctx.admin, rId, content, metadata),
-        },
-      );
+      let wrapped;
+      try {
+        wrapped = await wrapCircleSession(
+          {
+            roomId,
+            sessionId: targetSessionId,
+            wrappedByUserId: ctx.userId,
+            visibleSince: member.can_see_history_before_join ? null : member.joined_at,
+          },
+          {
+            db,
+            now,
+            insertSystemMessage: (rId, content, metadata) =>
+              insertSystemMessage(ctx.admin, rId, content, metadata),
+          },
+        );
+      } catch (wrapErr) {
+        const msg = wrapErr instanceof Error ? wrapErr.message : String(wrapErr);
+        if (/already wrapped/i.test(msg)) {
+          throw new AppError("conflict", msg, 409);
+        }
+        if (/not found/i.test(msg)) {
+          throw new ValidationError(msg);
+        }
+        throw wrapErr;
+      }
 
       return jsonResponse(
         {
@@ -398,7 +433,7 @@ Deno.serve(async (req) => {
       let excerpt = optionalString(body.excerpt)?.slice(0, 1000) ?? null;
 
       if (requestedSessionId) {
-        const sid = assertUuid(requestedSessionId);
+        const sid = requireUuid(requestedSessionId, "session_id");
         const { data: sess } = await ctx.admin
           .from("circle_sessions")
           .select("id")
@@ -409,7 +444,7 @@ Deno.serve(async (req) => {
       }
 
       if (requestedArtifactId) {
-        const aid = assertUuid(requestedArtifactId);
+        const aid = requireUuid(requestedArtifactId, "artifact_id");
         const { data: art, error: artErr } = await ctx.admin
           .from("artifacts")
           .select("id, user_id, title, kind, content")
@@ -423,7 +458,7 @@ Deno.serve(async (req) => {
         kind = normalizePinnedKind(art.kind, "markdown");
         if (!content) content = String(art.content || "").slice(0, 120000);
       } else if (requestedMessageId) {
-        const mid = assertUuid(requestedMessageId);
+        const mid = requireUuid(requestedMessageId, "source_message_id");
         const { data: msg, error: msgErr } = await ctx.admin
           .from("group_messages")
           .select("id, room_id, content, state, created_at")
@@ -475,7 +510,7 @@ Deno.serve(async (req) => {
     }
 
     if (action === "unpin_artifact") {
-      const pinnedId = assertUuid(requireString(body.pinned_id, "pinned_id"));
+      const pinnedId = requireUuid(body.pinned_id, "pinned_id");
       const { data: existingPin, error: pinFetchErr } = await ctx.admin
         .from("circle_pinned_artifacts")
         .select("id, pinned_by_user_id")

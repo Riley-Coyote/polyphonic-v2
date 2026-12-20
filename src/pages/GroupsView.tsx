@@ -928,6 +928,7 @@ export default function GroupsView() {
       // Room is created even if circle configuration is completed later in the panel.
     }
     setRightPanel('cast');
+    setDesktopSideOpen(true);
     navigate(`/groups/${created.id}`);
   };
 

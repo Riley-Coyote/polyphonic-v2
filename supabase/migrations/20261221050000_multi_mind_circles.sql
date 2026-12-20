@@ -111,6 +111,9 @@ CREATE INDEX IF NOT EXISTS circle_sessions_room_number_idx
   ON public.circle_sessions (room_id, session_number DESC);
 CREATE INDEX IF NOT EXISTS circle_sessions_room_status_idx
   ON public.circle_sessions (room_id, status, started_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS circle_sessions_one_open_per_room_idx
+  ON public.circle_sessions (room_id)
+  WHERE status = 'open';
 
 DROP TRIGGER IF EXISTS circle_sessions_updated_at ON public.circle_sessions;
 CREATE TRIGGER circle_sessions_updated_at

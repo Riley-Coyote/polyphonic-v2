@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Check, Pin, Play, Trash2 } from 'lucide-react';
 import type { GroupMessage, GroupRoomAgent } from '@/lib/groupRooms';
 import {
@@ -68,6 +68,7 @@ export default function CirclePanels({
   const [cadenceEnabled, setCadenceEnabled] = useState(false);
   const [cadenceExpr, setCadenceExpr] = useState('0 16 * * MON');
   const [maxTurns, setMaxTurns] = useState(4);
+  const [applyPresetRoles, setApplyPresetRoles] = useState(false);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, { role: string; stance: string; order: number }>>({});
 
   // Sessions draft state
@@ -78,6 +79,7 @@ export default function CirclePanels({
   const [pinTitle, setPinTitle] = useState('');
   const [pinContent, setPinContent] = useState('');
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const activeAgents = useMemo(
     () => roomAgents.filter((a) => a.state === 'active'),
@@ -85,10 +87,12 @@ export default function CirclePanels({
   );
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const bundle = await getCircleBundle(roomId);
+      if (seq !== loadSeqRef.current) return;
       setProfile(bundle.profile);
       setCastRoles(bundle.cast_roles ?? []);
       setSessions(bundle.sessions ?? []);
@@ -100,6 +104,7 @@ export default function CirclePanels({
       setCadenceEnabled(Boolean(bundle.profile?.cadence_enabled));
       setCadenceExpr(bundle.profile?.cadence_expr ?? '0 16 * * MON');
       setMaxTurns(bundle.profile?.max_cadence_turns ?? 4);
+      setApplyPresetRoles(false);
 
       const nextDrafts: Record<string, { role: string; stance: string; order: number }> = {};
       for (const r of bundle.cast_roles ?? []) {
@@ -111,13 +116,24 @@ export default function CirclePanels({
       }
       setRoleDrafts(nextDrafts);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not load circle studio state.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [roomId]);
 
   useEffect(() => {
+    setError(null);
+    setNotice(null);
+    setSelectedPinId(null);
+    setNewSessionTitle('');
+    setNewSessionAgenda('');
+    setPinTitle('');
+    setPinContent('');
+    setApplyPresetRoles(false);
     void load();
   }, [load]);
 
@@ -139,10 +155,15 @@ export default function CirclePanels({
     return map;
   }, [roomAgents]);
 
+  const nextSessionNumber = useMemo(
+    () => sessions.reduce((max, s) => Math.max(max, s.session_number), 0) + 1,
+    [sessions],
+  );
+
   const recentPinnableMessages = useMemo(
     () =>
       messages
-        .filter((m) => m.state === 'visible' && m.role === 'assistant' && m.content.trim().length > 0)
+        .filter((m) => m.state === 'visible' && (m.role === 'assistant' || m.role === 'user') && m.content.trim().length > 0)
         .slice(-5)
         .reverse(),
     [messages],
@@ -160,6 +181,7 @@ export default function CirclePanels({
         cadenceEnabled,
         cadenceExpr: cadenceExpr.trim() || null,
         maxCadenceTurns: maxTurns,
+        applyPresetRoles: Boolean(applyPresetRoles && presetDraft && presetDraft !== 'custom'),
       });
       setNotice('Circle charter and cadence saved.');
       await load();
@@ -307,7 +329,7 @@ export default function CirclePanels({
           <section className="circle-panel__section">
             <div className="circle-panel__eyebrow">
               <span>Circle charter</span>
-              {profile?.studio_preset ? <span className="circle-panel__pill">{profile.studio_preset.replace('_', ' ')}</span> : null}
+              {profile?.studio_preset ? <span className="circle-panel__pill">{profile.studio_preset.replace(/_/g, ' ')}</span> : null}
             </div>
             <select
               className="circle-panel__select"
@@ -369,6 +391,19 @@ export default function CirclePanels({
                   aria-label="Max cadence turns"
                   title="Max cadence turns"
                 />
+              </div>
+            ) : null}
+            {isManager && presetDraft && presetDraft !== 'custom' && activeAgents.length > 0 ? (
+              <div className="circle-panel__row">
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78125rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={applyPresetRoles}
+                    disabled={busy}
+                    onChange={(e) => setApplyPresetRoles(e.target.checked)}
+                  />
+                  <span>Seed preset roles for seated cast</span>
+                </label>
               </div>
             ) : null}
             {isManager ? (
@@ -533,7 +568,7 @@ export default function CirclePanels({
                   className="circle-panel__input"
                   value={newSessionTitle}
                   onChange={(e) => setNewSessionTitle(e.target.value)}
-                  placeholder={`Session ${sessions.length + 1} title (optional)`}
+                  placeholder={`Session ${nextSessionNumber} title (optional)`}
                   aria-label="New session title"
                 />
                 <textarea

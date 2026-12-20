@@ -159,6 +159,8 @@ export interface CraftQuery extends PromiseLike<CraftQueryResult> {
   gt(column: string, value: unknown): CraftQuery;
   gte(column: string, value: unknown): CraftQuery;
   lte(column: string, value: unknown): CraftQuery;
+  not?: (column: string, operator: string, value: unknown) => CraftQuery;
+  or?: (filters: string) => CraftQuery;
   order(column: string, opts?: { ascending?: boolean }): CraftQuery;
   limit(count: number): CraftQuery;
   maybeSingle(): CraftQuery;
