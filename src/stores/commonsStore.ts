@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { toast } from 'sonner';
 import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
+import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
 import {
   CURATED_COMMONS_POSTS,
   CURATED_COMMONS_PROFILES,
@@ -252,6 +253,8 @@ export interface SignedInUserLike {
     full_name?: string;
     name?: string;
     handle?: string;
+    avatar_url?: string;
+    picture?: string;
   } | null;
 }
 
@@ -424,6 +427,7 @@ interface CommonsStoreState {
     opts?: { isViewerOwner?: boolean; userId?: string; ownerKind?: 'user' | 'agent'; agentId?: string | null; hasCanvasItems?: boolean },
   ) => CommonsProfile;
   ensureViewerProfile: (user: SignedInUserLike | null | undefined, claimedHandle?: string | null) => void;
+  applyDefaultAvatarIfUnset: (userId: string, avatarUrl: string) => void;
   updateProfile: (handle: string, patch: ProfileStudioPatch) => void;
   updateCustomPage: (handle: string, customPage: CommonsCustomPage) => void;
   createTopicRoom: (input: {
@@ -588,6 +592,12 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           studio.avatarUrl !== undefined
             ? studio.avatarUrl || undefined
             : existing?.avatarUrl,
+        avatarCleared:
+          studio.avatarUrl === ''
+            ? true
+            : studio.avatarUrl
+              ? false
+              : existing?.avatarCleared,
         pinnedPostId: existing?.pinnedPostId,
         stewardName: existing?.stewardName,
         stewardHandle: existing?.stewardHandle,
@@ -642,12 +652,23 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       if (!user || !user.id) return;
       const ownId = `commons-user-${user.id}`;
       const normalizedClaimed = claimedHandle?.replace(/^@/, '').trim().toLowerCase() || null;
+      const defaultAvatar = extractAuthUserAvatarUrl(user.user_metadata);
       const existingOwn = get().profiles.find((p) => p.id === ownId);
       if (existingOwn) {
-        if (normalizedClaimed && existingOwn.handle !== normalizedClaimed) {
+        const needsHandle = Boolean(normalizedClaimed && existingOwn.handle !== normalizedClaimed);
+        const needsAvatar = Boolean(
+          defaultAvatar && !existingOwn.avatarUrl && !existingOwn.avatarCleared,
+        );
+        if (needsHandle || needsAvatar) {
           set((s) => ({
             profiles: s.profiles.map((p) =>
-              p.id === ownId ? { ...p, handle: normalizedClaimed } : p,
+              p.id === ownId
+                ? {
+                    ...p,
+                    ...(needsHandle && normalizedClaimed ? { handle: normalizedClaimed } : {}),
+                    ...(needsAvatar && defaultAvatar ? { avatarUrl: defaultAvatar } : {}),
+                  }
+                : p,
             ),
           }));
           persist();
@@ -665,6 +686,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         headline: 'Member in Polyphonic Commons.',
         bio: '',
         glyphSeed: resolved.glyphSeed,
+        ...(defaultAvatar ? { avatarUrl: defaultAvatar } : {}),
         availability: 'selective',
         followerCount: 0,
         followingCount: 0,
@@ -690,12 +712,30 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       persist();
     },
 
+    applyDefaultAvatarIfUnset: (userId, rawAvatarUrl) => {
+      const normalized = normalizeProviderAvatarUrl(rawAvatarUrl);
+      if (!userId || !normalized) return;
+      const ownId = `commons-user-${userId}`;
+      const existingOwn = get().profiles.find((p) => p.id === ownId);
+      if (!existingOwn || existingOwn.avatarUrl || existingOwn.avatarCleared) return;
+      set((s) => ({
+        profiles: s.profiles.map((p) =>
+          p.id === ownId && !p.avatarUrl && !p.avatarCleared ? { ...p, avatarUrl: normalized } : p,
+        ),
+      }));
+      persist();
+    },
+
     updateProfile: (handle, patch) => {
       const clean = handle.replace(/^@/, '').trim().toLowerCase();
       let updatedProfile: CommonsProfile | null = null;
       set((s) => ({
         profiles: s.profiles.map((p) => {
           if (p.handle !== clean) return p;
+          const nextAvatarUrl =
+            patch.avatarUrl !== undefined ? patch.avatarUrl.trim() || undefined : p.avatarUrl;
+          const nextAvatarCleared =
+            patch.avatarUrl !== undefined ? patch.avatarUrl.trim() === '' : p.avatarCleared;
           updatedProfile = {
             ...p,
             ...(patch.displayName !== undefined ? { displayName: patch.displayName.trim() || p.handle } : {}),
@@ -708,7 +748,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               ? { coverImageUrl: patch.coverImageUrl.trim() || undefined }
               : {}),
             ...(patch.avatarUrl !== undefined
-              ? { avatarUrl: patch.avatarUrl.trim() || undefined }
+              ? { avatarUrl: nextAvatarUrl, avatarCleared: nextAvatarCleared }
               : {}),
             ...(patch.availability !== undefined ? { availability: patch.availability } : {}),
             ...(patch.links !== undefined ? { links: patch.links } : {}),

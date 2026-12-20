@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { extractAuthUserAvatarUrl } from '@/lib/defaultAvatar';
 import {
   Activity,
   Bot,
@@ -84,6 +85,13 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
   const commonsPendingCount = useCommonsStore(
     (s) => s.posts.filter((p) => p.status === 'pending_review').length,
   );
+  const ownProfile = useCommonsStore((s) =>
+    user?.id ? s.profiles.find((p) => p.id === `commons-user-${user.id}`) : undefined,
+  );
+  const [avatarFailedUrl, setAvatarFailedUrl] = useState<string | null>(null);
+  const avatarUrl = ownProfile?.avatarCleared
+    ? null
+    : (ownProfile?.avatarUrl || extractAuthUserAvatarUrl(user?.user_metadata));
 
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
@@ -249,7 +257,17 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
               aria-label="Account menu"
               data-testid="shell-avatar-button"
             >
-              {initial}
+              {avatarUrl && avatarFailedUrl !== avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  className="luca-shell-avatar__img"
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailedUrl(avatarUrl)}
+                />
+              ) : (
+                initial
+              )}
             </button>
           </PopoverTrigger>
           <PopoverContent

@@ -1,7 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Camera, Check, ChevronDown, Image, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { CommonsAvailability, CommonsProfile, CommonsProfileLink } from '../types';
 import type { ProfileStudioPatch } from '@/stores/commonsStore';
+import { useAuthStore } from '@/stores/authStore';
+import { LINKED_SERVICE_NAMES, useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
+import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defaultAvatar';
 import { saveProfileImages, uploadProfileImage } from '@/lib/profileImages';
 import { Sheet, Thumb } from '../home/Controls';
 import { isCommonsPreview } from '../session';
@@ -107,6 +110,37 @@ export function CommonsProfileEditModal({
   const [invalidLink, setInvalidLink] = useState<number>();
   const [invalidBanner, setInvalidBanner] = useState(false);
   const [leaving, setLeaving] = useState<'close' | 'mind'>();
+  const authUser = useAuthStore((s) => s.user);
+  const linkedAccounts = useLinkedAccountsStore((s) => s.accounts);
+  const loadLinkedAccounts = useLinkedAccountsStore((s) => s.load);
+
+  useEffect(() => {
+    if (!isCommonsPreview && profile.kind === 'human' && imagesOpen) {
+      void loadLinkedAccounts();
+    }
+  }, [imagesOpen, loadLinkedAccounts, profile.kind]);
+
+  const connectedPhotoSources = useMemo(() => {
+    if (isCommonsPreview || profile.kind !== 'human') return [];
+    const seen = new Set<string>();
+    const list: Array<{ id: string; label: string; url: string }> = [];
+    const push = (id: string, label: string, raw: unknown) => {
+      const normalized = normalizeProviderAvatarUrl(raw);
+      if (!normalized || seen.has(normalized)) return;
+      seen.add(normalized);
+      list.push({ id, label, url: normalized });
+    };
+    for (const acc of linkedAccounts) {
+      if (acc.avatarUrl) {
+        push(acc.connector, LINKED_SERVICE_NAMES[acc.connector], acc.avatarUrl);
+      }
+    }
+    const authAvatar = extractAuthUserAvatarUrl(authUser?.user_metadata);
+    if (authAvatar) {
+      push('google', 'Google', authAvatar);
+    }
+    return list;
+  }, [authUser?.user_metadata, linkedAccounts, profile.kind]);
   const form = useRef<HTMLFormElement>(null);
   const bannerLink = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -316,6 +350,28 @@ export function CommonsProfileEditModal({
                         )}
                         <UploadButton label="banner image" upload={(file) => uploadImage(file, 'banner')} />
                       </div>
+                      {connectedPhotoSources.length > 0 && (
+                        <div className="ep-avatar-sources" role="group" aria-label="Use photo from a connected account">
+                          <span className="ep-avatar-sources__label">Use photo from</span>
+                          <div className="ep-avatar-sources__chips">
+                            {connectedPhotoSources.map((src) => (
+                              <button
+                                key={src.id}
+                                type="button"
+                                className="ep-avatar-source-chip"
+                                aria-pressed={avatarUrl === src.url}
+                                onClick={() => {
+                                  setAvatarUrl(src.url);
+                                  setIssue('');
+                                }}
+                              >
+                                <img src={src.url} alt="" referrerPolicy="no-referrer" />
+                                <span>{src.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       <p className="pc-showcase-modal__sub">
                         JPG, PNG, WebP or GIF up to 5 MB. Uploaded images are public.
                       </p>

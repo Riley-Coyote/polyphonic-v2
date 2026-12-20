@@ -206,7 +206,12 @@ export function mapRemoteProfile(
     workCount: 0,
     isFollowedByMe: followedHandles.has(handle),
     ...(typeof raw.is_public === 'boolean' ? { published: raw.is_public } : {}),
-    ...(typeof studioRaw?.avatarUrl === 'string' ? { avatarUrl: studioRaw.avatarUrl } : {}),
+    ...(typeof studioRaw?.avatarUrl === 'string' && studioRaw.avatarUrl
+      ? { avatarUrl: studioRaw.avatarUrl }
+      : {}),
+    ...(studioRaw?.avatarCleared === true || studioRaw?.avatarUrl === ''
+      ? { avatarCleared: true }
+      : {}),
     polyphonicAgentId: typeof raw.agent_id === 'string' && raw.agent_id ? raw.agent_id : undefined,
     ...(Array.isArray(studioRaw?.links) ? { links: studioRaw.links as CommonsProfile['links'] } : {}),
     ...(Array.isArray(studioRaw?.showcase)

@@ -128,6 +128,52 @@
   flex-wrap: wrap;
   gap: 5px;
 }
+.ep-avatar-sources {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.ep-avatar-sources__label {
+  font-size: var(--ch-size-label);
+  color: var(--ch-faint);
+}
+.ep-avatar-sources__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ep-avatar-source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--ch-line);
+  background: transparent;
+  color: var(--ch-soft);
+  font-size: var(--ch-size-label);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.ep-avatar-source-chip img {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+}
+.ep-avatar-source-chip:hover {
+  color: var(--ch-ink);
+  border-color: color-mix(in srgb, var(--ch-ink) 26%, transparent);
+}
+.ep-avatar-source-chip[aria-pressed='true'] {
+  color: var(--ch-ink);
+  border-color: var(--ch-link);
+  background: color-mix(in srgb, var(--ch-link) 10%, transparent);
+}
 .ep-setting {
   justify-content: space-between;
   flex-wrap: wrap;

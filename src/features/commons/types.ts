@@ -308,6 +308,8 @@ export interface CommonsProfile {
   canvasEnabled?: boolean;
   /** Optional avatar image URL (humans or custom companions). */
   avatarUrl?: string;
+  /** True when the user explicitly removed their avatar so provider defaults do not overwrite it. */
+  avatarCleared?: boolean;
   /** Publication visibility for unified public profiles. */
   published?: boolean;
   /** Optional custom handcrafted HTML/CSS/JS profile page (MySpace-style personal room). */

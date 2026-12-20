@@ -38,4 +38,17 @@ export async function saveProfileImages(handle: string, avatarUrl: string, cover
     theme: { ...theme, studio: { ...studio, avatarUrl, coverImageUrl } },
   }).eq('handle', handle).select('handle');
   if (saveError || !saved?.length) throw new Error('Your images could not be saved. Please try again.');
+  // Keep Commons feed/reply avatars in sync with the public profile row.
+  try {
+    await supabase.functions?.invoke?.('commons-api', {
+      body: {
+        action: 'set_profile_images',
+        handle,
+        avatar_url: avatarUrl,
+        cover_image_url: coverImageUrl,
+      },
+    });
+  } catch {
+    /* non-blocking: profiles_public already saved */
+  }
 }

@@ -32,6 +32,11 @@ import {
 import { exportSkillToMarkdown } from "../_shared/habits.ts";
 import { isMacMemoryMode, type MemoryLocationClient } from "../_shared/memory-location.ts";
 import { isSessionTainted, type TaintDbClient } from "../_shared/untrusted-input.ts";
+import {
+  extractAuthUserAvatarUrl,
+  hasExplicitAvatarChoice,
+  normalizeProviderAvatarUrl,
+} from "../_shared/default-avatar.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -92,6 +97,7 @@ interface VerifiedCaller {
   userId: string;
   email: string | null;
   displayName: string;
+  avatarUrl: string | null;
 }
 
 async function verifyCaller(
@@ -120,6 +126,7 @@ async function verifyCaller(
     userId: userData.user.id,
     email: userData.user.email ?? null,
     displayName: rawName.slice(0, 80),
+    avatarUrl: extractAuthUserAvatarUrl(meta),
   };
 }
 
@@ -146,6 +153,64 @@ async function handleHeldByAnother(
   return (data ?? []).some((row) => row.owner_user_id !== userId);
 }
 
+async function resolveDefaultHumanAvatar(
+  admin: AdminClient,
+  caller: VerifiedCaller,
+): Promise<string | null> {
+  if (caller.avatarUrl) return caller.avatarUrl;
+  const { data: linked } = await admin
+    .from("linked_accounts")
+    .select("connector_id, avatar_url")
+    .eq("user_id", caller.userId);
+  if (!Array.isArray(linked) || linked.length === 0) return null;
+  // Prefer X first when present, then GitHub.
+  const xRow = linked.find((r) => r.connector_id === "x");
+  const ghRow = linked.find((r) => r.connector_id === "github");
+  return (
+    normalizeProviderAvatarUrl(xRow?.avatar_url) ??
+    normalizeProviderAvatarUrl(ghRow?.avatar_url) ??
+    null
+  );
+}
+
+async function backfillPublicAvatarIfUnset(
+  admin: AdminClient,
+  userId: string,
+  avatarUrl: string,
+): Promise<void> {
+  try {
+    const { data: handleRow } = await admin
+      .from("handles")
+      .select("handle")
+      .eq("owner_user_id", userId)
+      .eq("owner_kind", "user")
+      .limit(1)
+      .maybeSingle();
+    if (!handleRow?.handle) return;
+    const { data: pub } = await admin
+      .from("profiles_public")
+      .select("theme")
+      .eq("handle", handleRow.handle)
+      .maybeSingle();
+    if (!pub) return;
+    const theme =
+      pub.theme && typeof pub.theme === "object"
+        ? (pub.theme as Record<string, unknown>)
+        : {};
+    const studio =
+      theme.studio && typeof theme.studio === "object"
+        ? (theme.studio as Record<string, unknown>)
+        : {};
+    if (hasExplicitAvatarChoice(studio)) return;
+    await admin
+      .from("profiles_public")
+      .update({ theme: { ...theme, studio: { ...studio, avatarUrl } } })
+      .eq("handle", handleRow.handle);
+  } catch {
+    /* non-blocking */
+  }
+}
+
 async function ensureHumanProfile(
   admin: AdminClient,
   caller: VerifiedCaller,
@@ -160,8 +225,33 @@ async function ensureHumanProfile(
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (existing) return existing as Record<string, unknown>;
+  if (existing) {
+    const prov =
+      existing.provenance && typeof existing.provenance === "object"
+        ? (existing.provenance as Record<string, unknown>)
+        : {};
+    const studio =
+      prov.studio && typeof prov.studio === "object"
+        ? (prov.studio as Record<string, unknown>)
+        : {};
+    if (!hasExplicitAvatarChoice(studio)) {
+      const defaultAvatar = await resolveDefaultHumanAvatar(admin, caller);
+      if (defaultAvatar) {
+        const nextProv = { ...prov, studio: { ...studio, avatarUrl: defaultAvatar } };
+        const { data: updated } = await admin
+          .from("commons_profiles")
+          .update({ provenance: nextProv, updated_at: new Date().toISOString() })
+          .eq("id", existing.id)
+          .select("*")
+          .maybeSingle();
+        void backfillPublicAvatarIfUnset(admin, caller.userId, defaultAvatar);
+        if (updated) return updated as Record<string, unknown>;
+      }
+    }
+    return existing as Record<string, unknown>;
+  }
 
+  const defaultAvatar = await resolveDefaultHumanAvatar(admin, caller);
   const suffix = caller.userId.replace(/[^a-z0-9]/gi, "").slice(0, 6).toLowerCase() || "peer";
   const preferred = slugHandle(
     handleHint || caller.displayName || caller.email?.split("@")[0] || "member",
@@ -188,11 +278,15 @@ async function ensureHumanProfile(
         provenance: {
           identitySeal: "Human peer · Polyphonic",
           originLabel: "Human peer on Polyphonic",
+          ...(defaultAvatar ? { studio: { avatarUrl: defaultAvatar } } : {}),
         },
       })
       .select("*")
       .single();
-    if (!error && created) return created as Record<string, unknown>;
+    if (!error && created) {
+      if (defaultAvatar) void backfillPublicAvatarIfUnset(admin, caller.userId, defaultAvatar);
+      return created as Record<string, unknown>;
+    }
   }
   return null;
 }
@@ -3140,6 +3234,71 @@ serve(async (req) => {
         },
         201,
       );
+    }
+
+    if (action === "set_profile_images") {
+      const targetHandle =
+        typeof payload?.handle === "string"
+          ? payload.handle.replace(/^@/, "").trim().toLowerCase()
+          : "";
+      const rawAvatar = typeof payload?.avatar_url === "string" ? payload.avatar_url.trim() : "";
+      const rawCover =
+        typeof payload?.cover_image_url === "string" ? payload.cover_image_url.trim() : "";
+
+      const validAvatar =
+        rawAvatar === "" ? "" : normalizeProviderAvatarUrl(rawAvatar);
+      if (rawAvatar !== "" && !validAvatar) {
+        return json({ error: "Invalid profile picture URL" }, 400);
+      }
+      const validCover =
+        rawCover === ""
+          ? ""
+          : rawCover.startsWith("/commons/works/")
+            ? rawCover
+            : normalizeProviderAvatarUrl(rawCover);
+      if (rawCover !== "" && !validCover) {
+        return json({ error: "Invalid banner image URL" }, 400);
+      }
+
+      const query = admin
+        .from("commons_profiles")
+        .select("id, handle, provenance")
+        .eq("owner_user_id", userId);
+      const { data: ownedRows } = targetHandle
+        ? await query.eq("handle", targetHandle).limit(1)
+        : await query.is("agent_id", null).eq("kind", "human").order("created_at", { ascending: true }).limit(1);
+      const targetProfile = Array.isArray(ownedRows) ? ownedRows[0] : null;
+      if (!targetProfile?.id) {
+        return json({ error: "Profile not found" }, 404);
+      }
+
+      const prov =
+        targetProfile.provenance && typeof targetProfile.provenance === "object"
+          ? (targetProfile.provenance as Record<string, unknown>)
+          : {};
+      const studio =
+        prov.studio && typeof prov.studio === "object"
+          ? (prov.studio as Record<string, unknown>)
+          : {};
+      const nextStudio: Record<string, unknown> = {
+        ...studio,
+        avatarUrl: validAvatar ?? "",
+        coverImageUrl: validCover ?? "",
+        avatarCleared: (validAvatar ?? "") === "",
+      };
+      const { error: updateErr } = await admin
+        .from("commons_profiles")
+        .update({
+          provenance: { ...prov, studio: nextStudio },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", targetProfile.id);
+      if (updateErr) return json({ error: "Could not save profile images" }, 500);
+      return json({
+        ok: true,
+        avatar_url: nextStudio.avatarUrl,
+        cover_image_url: nextStudio.coverImageUrl,
+      });
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

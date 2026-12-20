@@ -56,6 +56,7 @@ export function CommonsAvatar({
         <img
           src={avatarUrl}
           alt=""
+          referrerPolicy="no-referrer"
           style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
           onError={() => setFailedUrl(avatarUrl)}
         />

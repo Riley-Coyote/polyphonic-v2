@@ -123,7 +123,21 @@ export const useLinkedAccountsStore = create<LinkedAccountsState>((set, get) => 
       await completion;
       publicCache.clear();
       await get().load(true);
-      return get().accounts.find((a) => a.connector === connector) ?? null;
+      const linked = get().accounts.find((a) => a.connector === connector) ?? null;
+      if (linked?.avatarUrl) {
+        try {
+          const [{ data: session }, { useCommonsStore }] = await Promise.all([
+            supabase.auth.getSession(),
+            import('@/stores/commonsStore'),
+          ]);
+          if (session.session?.user?.id) {
+            useCommonsStore.getState().applyDefaultAvatarIfUnset(session.session.user.id, linked.avatarUrl);
+          }
+        } catch {
+          /* non-blocking */
+        }
+      }
+      return linked;
     } catch (error) {
       popup.close();
       throw error;

@@ -3,6 +3,7 @@
 import { appUserReconnectRequired, callAsAppUser } from "./appUserConnector.ts";
 import { adminClient } from "./appUserConnections.ts";
 import { GITHUB_SCOPES, X_SCOPES } from "./appUserScopes.ts";
+import { hasExplicitAvatarChoice, normalizeProviderAvatarUrl } from "./default-avatar.ts";
 import type { LinkedConnector } from "./linked-accounts-rules.ts";
 
 export const GATEWAY_BASE_URL = "https://connector-gateway.lovable.dev";
@@ -78,7 +79,7 @@ export async function fetchLinkedIdentity(
       username: login,
       displayName: typeof u.name === "string" ? u.name : null,
       profileUrl: `https://github.com/${encodeURIComponent(login)}`,
-      avatarUrl: typeof u.avatar_url === "string" && u.avatar_url.startsWith("https://") ? u.avatar_url : null,
+      avatarUrl: normalizeProviderAvatarUrl(u.avatar_url),
     };
   }
   const body = (await providerCall(
@@ -96,10 +97,7 @@ export async function fetchLinkedIdentity(
     username,
     displayName: typeof d.name === "string" ? d.name : null,
     profileUrl: `https://x.com/${encodeURIComponent(username)}`,
-    avatarUrl:
-      typeof d.profile_image_url === "string" && d.profile_image_url.startsWith("https://")
-        ? d.profile_image_url
-        : null,
+    avatarUrl: normalizeProviderAvatarUrl(d.profile_image_url),
   };
 }
 
@@ -125,4 +123,78 @@ export async function saveLinkedIdentity(userId: string, connector: LinkedConnec
     ? await db.from("linked_accounts").update(fields).eq("user_id", userId).eq("connector_id", connector)
     : await db.from("linked_accounts").insert({ user_id: userId, connector_id: connector, linked_at: now, ...fields });
   if (error) throw error;
+
+  if (identity.avatarUrl) {
+    await applyDefaultAvatarIfUnset(db, userId, identity.avatarUrl).catch((err) => {
+      console.warn("applyDefaultAvatarIfUnset skipped:", err instanceof Error ? err.message : err);
+    });
+  }
+}
+
+async function applyDefaultAvatarIfUnset(
+  db: ReturnType<typeof adminClient>,
+  userId: string,
+  avatarUrl: string,
+): Promise<void> {
+  const { data: commonsProfile } = await db
+    .from("commons_profiles")
+    .select("id, provenance")
+    .eq("owner_user_id", userId)
+    .is("agent_id", null)
+    .eq("kind", "human")
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (commonsProfile?.id) {
+    const prov =
+      commonsProfile.provenance && typeof commonsProfile.provenance === "object"
+        ? (commonsProfile.provenance as Record<string, unknown>)
+        : {};
+    const studio =
+      prov.studio && typeof prov.studio === "object"
+        ? (prov.studio as Record<string, unknown>)
+        : {};
+    if (!hasExplicitAvatarChoice(studio)) {
+      await db
+        .from("commons_profiles")
+        .update({
+          provenance: { ...prov, studio: { ...studio, avatarUrl } },
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", commonsProfile.id);
+    }
+  }
+
+  const { data: handleRow } = await db
+    .from("handles")
+    .select("handle")
+    .eq("owner_user_id", userId)
+    .eq("owner_kind", "user")
+    .limit(1)
+    .maybeSingle();
+
+  if (handleRow?.handle) {
+    const { data: pub } = await db
+      .from("profiles_public")
+      .select("theme")
+      .eq("handle", handleRow.handle)
+      .maybeSingle();
+    if (pub) {
+      const theme =
+        pub.theme && typeof pub.theme === "object"
+          ? (pub.theme as Record<string, unknown>)
+          : {};
+      const studio =
+        theme.studio && typeof theme.studio === "object"
+          ? (theme.studio as Record<string, unknown>)
+          : {};
+      if (!hasExplicitAvatarChoice(studio)) {
+        await db
+          .from("profiles_public")
+          .update({ theme: { ...theme, studio: { ...studio, avatarUrl } } })
+          .eq("handle", handleRow.handle);
+      }
+    }
+  }
 }
