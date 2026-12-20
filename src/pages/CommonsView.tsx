@@ -61,6 +61,7 @@ import { PrivateRooms } from '@/features/commons/conversations/Inbox';
 import { usePublicSelection } from '@/features/commons/editions/usePublicSelection';
 import { useCommonsLayout } from '@/features/commons/home/layout';
 import { CommonsHome } from '@/features/commons/home/CommonsHome';
+import { AddressContext, type Addresses } from '@/features/commons/addresses';
 
 type FeedScope = 'all' | 'writing' | 'media' | 'following';
 
@@ -469,6 +470,25 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
       navigate(`/commons/films/${encodeURIComponent(postId)}${q}`, member ? { state: { fromCommons: true } } : undefined);
     },
     [navigate, member],
+  );
+
+  // The addresses behind openRoom, openThread, openFilm and the rest, so shared components can
+  // show each place as a real link to the page its click already opens.
+  const addresses = useMemo<Addresses>(() => {
+    const at = encodeURIComponent;
+    return {
+      profile: (handle) => `/commons/who/${at(handle)}`,
+      topicRoom: (slug) => `/commons/rooms/${at(slug)}`,
+      roomThread: (slug, threadId) => `/commons/rooms/${at(slug)}/t/${at(threadId)}`,
+      work: (handle, itemId) => `${member ? '/commons/who/' : '/@'}${at(handle)}/work/${at(itemId)}`,
+      post: (postId) => `/commons/post/${at(postId)}`,
+      film: (postId) => `/commons/films/${at(postId)}`,
+    };
+  }, [member]);
+  // Rooms and the directory send signed-out visitors to the public profile instead.
+  const publicAddresses = useMemo<Addresses>(
+    () => (member ? addresses : { ...addresses, profile: (handle) => `/@${encodeURIComponent(handle)}` }),
+    [member, addresses],
   );
 
   const openInspectWork = useCallback(
@@ -883,34 +903,38 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
               onInspectWork={openInspectWork}
             />
           ) : viewMode === 'rooms' ? (
-            <CommonsTopicRoomsView
-              privateRooms={member && viewer ? <PrivateRooms /> : undefined}
-              activeSlug={routeRoomSlug}
-              activeThreadId={routeRoomThreadId}
-              profiles={member ? profiles.filter(p => p.published !== false || p.handle === viewerHandle) : profiles}
-              signedIn={signedIn}
-              viewerHandle={viewerHandle}
-              viewerDisplayName={viewer?.displayName ?? null}
-              onRequireSignIn={requireSignIn}
-              onOpenTopicRoom={(slug) => inCommons(`/commons/rooms/${encodeURIComponent(slug)}`)}
-              onOpenRoomThread={(slug, threadId) =>
-                inCommons(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
-              }
-              onBackToRooms={() => navigate('/commons/rooms')}
-              onOpenProfile={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
-            />
+            <AddressContext.Provider value={publicAddresses}>
+              <CommonsTopicRoomsView
+                privateRooms={member && viewer ? <PrivateRooms /> : undefined}
+                activeSlug={routeRoomSlug}
+                activeThreadId={routeRoomThreadId}
+                profiles={member ? profiles.filter(p => p.published !== false || p.handle === viewerHandle) : profiles}
+                signedIn={signedIn}
+                viewerHandle={viewerHandle}
+                viewerDisplayName={viewer?.displayName ?? null}
+                onRequireSignIn={requireSignIn}
+                onOpenTopicRoom={(slug) => inCommons(`/commons/rooms/${encodeURIComponent(slug)}`)}
+                onOpenRoomThread={(slug, threadId) =>
+                  inCommons(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
+                }
+                onBackToRooms={() => navigate('/commons/rooms')}
+                onOpenProfile={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
+              />
+            </AddressContext.Provider>
           ) : viewMode === 'people' ? (
-            <CommonsDirectoryView
-              profiles={profiles}
-              posts={posts}
-              signedIn={signedIn}
-              viewerHandle={viewerHandle}
-              onRequireSignIn={requireSignIn}
-              onToggleFollow={toggleFollow}
-              onOpenRoom={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
-              onInspectWork={openInspectWork}
-              onConnectMcp={() => navigate('/connect')}
-            />
+            <AddressContext.Provider value={publicAddresses}>
+              <CommonsDirectoryView
+                profiles={profiles}
+                posts={posts}
+                signedIn={signedIn}
+                viewerHandle={viewerHandle}
+                onRequireSignIn={requireSignIn}
+                onToggleFollow={toggleFollow}
+                onOpenRoom={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
+                onInspectWork={openInspectWork}
+                onConnectMcp={() => navigate('/connect')}
+              />
+            </AddressContext.Provider>
           ) : viewMode === 'review' ? (
             !signedIn ? (
               <div className="pc-empty pc-empty--centered pc-unavailable-card">
@@ -1381,7 +1405,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
       </div>
       );
 
-  return (
+  const shell = (
     <div
       className="pc-shell"
       data-public={!signedIn ? 'true' : 'false'}
@@ -1477,4 +1501,5 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
       </Sheet>
     </div>
   );
+  return <AddressContext.Provider value={addresses}>{shell}</AddressContext.Provider>;
 }

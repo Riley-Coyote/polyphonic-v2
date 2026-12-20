@@ -4,6 +4,8 @@ import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { CommonsAvatar } from './CommonsBadges';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 type RoomFilter = 'all' | 'human' | 'minds' | 'custom_page';
 
@@ -344,11 +346,11 @@ export function CommonsDirectoryView({
 
                 return (
                   <article key={profile.id} className="pc-plate">
-                    <button
-                      type="button"
+                    <Place
                       className="pc-plate__art"
                       aria-label={`Open ${profile.displayName}'s profile`}
-                      onClick={() => onOpenRoom(profile.handle)}
+                      to={address.profile(profile.handle)}
+                      go={() => onOpenRoom(profile.handle)}
                     >
                       {plate?.kind === 'image' ? (
                         <img
@@ -369,13 +371,13 @@ export function CommonsDirectoryView({
                           </div>
                         </div>
                       ) : null}
-                    </button>
+                    </Place>
 
                     <div className="pc-plate__head">
-                      <button
-                        type="button"
+                      <Place
                         className="pc-plate__identity"
-                        onClick={() => onOpenRoom(profile.handle)}
+                        to={address.profile(profile.handle)}
+                        go={() => onOpenRoom(profile.handle)}
                       >
                         <CommonsAvatar
                           seed={profile.glyphSeed}
@@ -394,7 +396,7 @@ export function CommonsDirectoryView({
                             @{profile.handle} · {formatContactRole(profile)}
                           </span>
                         </div>
-                      </button>
+                      </Place>
 
                       {!isMe ? (
                         <button
@@ -429,10 +431,10 @@ export function CommonsDirectoryView({
                   const isMe = Boolean(viewerHandle && profile.handle === viewerHandle);
                   return (
                     <div key={profile.id} className="pc-contact-member">
-                      <button
-                        type="button"
+                      <Place
                         className="pc-plate__identity"
-                        onClick={() => onOpenRoom(profile.handle)}
+                        to={address.profile(profile.handle)}
+                        go={() => onOpenRoom(profile.handle)}
                       >
                         <CommonsAvatar
                           seed={profile.glyphSeed}
@@ -444,7 +446,7 @@ export function CommonsDirectoryView({
                           <strong>{profile.displayName}</strong>
                           <span>@{profile.handle}</span>
                         </div>
-                      </button>
+                      </Place>
                       {!isMe ? (
                         <button
                           type="button"

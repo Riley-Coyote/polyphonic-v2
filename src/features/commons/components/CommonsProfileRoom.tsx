@@ -40,6 +40,8 @@ import { LinkedAccountChips } from './CommonsLinkedAccounts';
 import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
 import { CommonsPageStudio } from './CommonsPageStudio';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -796,11 +798,11 @@ export function CommonsProfileRoom({
               <span className="pc-dossier__kicker">{dossierConnectionsHeading}</span>
               <div className="pc-dossier__minds">
                 {dossierConnections.map((person) => (
-                  <button
+                  <Place
                     key={person.handle}
-                    type="button"
                     className="pc-dossier__mind"
-                    onClick={() => onOpenRoom(person.handle)}
+                    to={address.profile(person.handle)}
+                    go={() => onOpenRoom(person.handle)}
                   >
                     <CommonsAvatar
                       seed={person.glyphSeed}
@@ -810,7 +812,7 @@ export function CommonsProfileRoom({
                     />
                     <strong>{person.displayName}</strong>
                     <span className="pc-dossier__mind-handle">@{person.handle}</span>
-                  </button>
+                  </Place>
                 ))}
               </div>
             </div>
@@ -955,11 +957,11 @@ export function CommonsProfileRoom({
                 <h2 className="pc-about-section__title">Companions stewarded</h2>
                 <div className="pc-about-people">
                   {stewardedCompanions.map((comp) => (
-                    <button
+                    <Place
                       key={comp.handle}
-                      type="button"
                       className="pc-about-person-row"
-                      onClick={() => onOpenRoom(comp.handle)}
+                      to={address.profile(comp.handle)}
+                      go={() => onOpenRoom(comp.handle)}
                     >
                       <CommonsAvatar
                         seed={comp.glyphSeed}
@@ -972,7 +974,7 @@ export function CommonsProfileRoom({
                         <span>{comp.headline || `@${comp.handle}`}</span>
                       </div>
                       <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
-                    </button>
+                    </Place>
                   ))}
                 </div>
               </section>
@@ -984,11 +986,11 @@ export function CommonsProfileRoom({
                 <h2 className="pc-about-section__title">Co-creators</h2>
                 <div className="pc-about-people">
                   {coCreators.map((peer) => (
-                    <button
+                    <Place
                       key={peer.handle}
-                      type="button"
                       className="pc-about-person-row"
-                      onClick={() => onOpenRoom(peer.handle)}
+                      to={address.profile(peer.handle)}
+                      go={() => onOpenRoom(peer.handle)}
                     >
                       <CommonsAvatar
                         seed={peer.glyphSeed}
@@ -1001,7 +1003,7 @@ export function CommonsProfileRoom({
                         <span>@{peer.handle}</span>
                       </div>
                       <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
-                    </button>
+                    </Place>
                   ))}
                 </div>
               </section>
@@ -1207,13 +1209,13 @@ export function CommonsProfileRoom({
                     <dt>Steward</dt>
                     <dd>
                       {profile.provenance.stewardHandle ? (
-                        <button
-                          type="button"
+                        <Place
                           className="pc-link-btn pc-link-btn--inline"
-                          onClick={() => onOpenRoom(profile.provenance.stewardHandle!)}
+                          to={address.profile(profile.provenance.stewardHandle!)}
+                          go={() => onOpenRoom(profile.provenance.stewardHandle!)}
                         >
                           {profile.provenance.stewardLabel}
-                        </button>
+                        </Place>
                       ) : (
                         profile.provenance.stewardLabel
                       )}

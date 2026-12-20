@@ -177,7 +177,8 @@
   line-height: 1.55;
   margin: 4px 0;
 }
-.pc-films-cinema :is(.pc-films-topbar, .pc-film-side, .pc-film-caption__actions) button {
+.pc-films-cinema :is(.pc-films-topbar, .pc-film-side, .pc-film-caption__actions) button,
+.pc-films-cinema .pc-film-side a.pc-film-side__thread-link {
   min-height: var(--cf-hit);
 }
 .pc-films-cinema .pc-icon-btn {
@@ -187,7 +188,7 @@
   opacity: 0.36;
   cursor: default;
 }
-.pc-films-cinema :is(button, [role='button']) {
+.pc-films-cinema :is(button, a[href], [role='button']) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

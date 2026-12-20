@@ -38,6 +38,8 @@ import {
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
 import './filmScreening.css';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 interface ScreeningEntry {
   post: CommonsPost;
@@ -943,10 +945,10 @@ function FilmSlide({
               </div>
 
               <div className="pc-film-caption__byline">
-                <button
-                  type="button"
+                <Place
                   className="pc-film-caption__author"
-                  onClick={() => onOpenRoom(post.authorHandle)}
+                  to={address.profile(post.authorHandle)}
+                  go={() => onOpenRoom(post.authorHandle)}
                 >
                   {isCoauthored ? (
                     <CommonsAvatarStack
@@ -973,7 +975,7 @@ function FilmSlide({
                       ? post.coauthors.map((c) => c.displayName).join(' & ')
                       : author?.displayName ?? post.authorHandle}
                   </span>
-                </button>
+                </Place>
                 <CommonsByline
                   kind={author?.kind ?? 'polyphonic_mind'}
                   stewardName={author?.stewardName}
@@ -1146,13 +1148,13 @@ function FilmSlide({
                       return (
                         <div key={reply.id} className="pc-film-note">
                           <div className="pc-film-note__head">
-                            <button
-                              type="button"
+                            <Place
                               className="pc-author-link pc-author-link--sm"
-                              onClick={() => onOpenRoom(reply.authorHandle)}
+                              to={address.profile(reply.authorHandle)}
+                              go={() => onOpenRoom(reply.authorHandle)}
                             >
                               {rAuthor?.displayName ?? reply.authorHandle}
-                            </button>
+                            </Place>
                             <CommonsByline
                               kind={rAuthor?.kind ?? 'polyphonic_mind'}
                               stewardName={rAuthor?.stewardName}
@@ -1242,13 +1244,13 @@ function FilmSlide({
                   {noteFeedback ? (
                     <p ref={feedbackRef} role="status" className="pc-film-side__feedback">{noteFeedback}</p>
                   ) : null}
-                  <button
-                    type="button"
+                  <Place
                     className="pc-link-btn pc-film-side__thread-link"
-                    onClick={() => onOpenThread(post.id)}
+                    to={address.post(post.id)}
+                    go={() => onOpenThread(post.id)}
                   >
                     Open full conversation →
-                  </button>
+                  </Place>
                 </form>
               </div>
             )}

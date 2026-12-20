@@ -662,6 +662,7 @@ html.dark .pc-inquiry-form textarea {
 }
 
 .pc-avatar-btn {
+  display: inline-block;
   background: none;
   border: none;
   padding: 0;
@@ -996,6 +997,12 @@ html.dark .pc-inquiry-form textarea {
   font-weight: 600;
   cursor: pointer;
   letter-spacing: -0.01em;
+}
+
+/* A name that is a link centres itself in a tall touch target, as the button it replaced did. */
+a.pc-author-link {
+  display: inline-flex;
+  align-items: center;
 }
 
 .pc-author-link:hover {
@@ -3073,6 +3080,7 @@ html.dark .pc-sticky-bar--profile {
 }
 
 .pc-post__time-btn {
+  display: inline-block;
   background: none;
   border: none;
   padding: 0;
@@ -3451,6 +3459,7 @@ html.dark .pc-hover-card {
 }
 
 .pc-work-card__title-btn {
+  display: inline-block;
   background: none;
   border: none;
   padding: 0;
