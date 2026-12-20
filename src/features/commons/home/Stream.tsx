@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import RichBody from '@/components/rich/RichBody';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCommonsTime, formatCreatorNames } from '../format';
@@ -447,6 +448,9 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   const { viewer, profiles, open, saved, toggleSave, buildOn } = useMember();
   const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
+  // Several makers open the picker; one maker opens a message to them.
+  const messageLabel =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -575,18 +579,22 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           {count || <span>{post?.replyPolicy === 'quiet_reading' ? 'Read' : 'Reply'}</span>}
         </Go>
         {authors.length > 0 && (
-          <button
-            type="button"
-            aria-label={
-              authors.length > 1 ? 'Message a creator' : 'Message ' + profiles.get(authors[0])?.displayName
-            }
-            title="Message about this work"
-            onClick={() =>
-              show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
-            }
-          >
-            <Mail />
-          </button>
+          <Tooltip delayDuration={400}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={messageLabel}
+                onClick={() =>
+                  show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
+                }
+              >
+                <Mail />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {messageLabel}
+            </TooltipContent>
+          </Tooltip>
         )}
         {work?.collaborationMode === 'build_on' && (
           <button
