@@ -1,0 +1,802 @@
+/* ==========================================================================
+ * Personal Mind Email (`<name>@mnemos.world`) — Lazy-Loaded Scoped Styles
+ *
+ * Design discipline:
+ * - Monochrome tonal depth first (`--mn-surface`, `--mn-raised`, `--mn-plate`).
+ * - Zero resting hairline box borders around every card; separation via
+ *   tonal steps, generous spacing, and crisp typographic hierarchy.
+ * - Zero decorative green, sage, or amber chrome; `--destructive` strictly
+ *   for spoof/quarantine alerts and destructive discard actions.
+ * - Responsive down to 390px mobile with zero horizontal overflow.
+ * ========================================================================== */
+
+.mind-mail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-ui, inherit);
+  min-width: 0;
+}
+
+.mind-mail :focus-visible {
+  outline: 1.5px solid color-mix(in srgb, hsl(var(--mn-ink)) 62%, transparent);
+  outline-offset: 2px;
+}
+
+/* ── Top Header Bar ──────────────────────────────────────────────────────── */
+.mind-mail__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mind-mail__identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mind-mail__addr-btn {
+  appearance: none;
+  border: 0;
+  background: hsl(var(--mn-ink) / 0.05);
+  color: hsl(var(--mn-ink));
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  max-width: 100%;
+  transition: background-color 140ms ease;
+}
+
+.mind-mail__addr-btn:hover {
+  background: hsl(var(--mn-ink) / 0.09);
+}
+
+.mind-mail__addr-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mind-mail__status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.035);
+}
+
+.mind-mail__status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.7);
+}
+
+.mind-mail__status-dot[data-state="paused"] {
+  background: hsl(var(--mn-ink-faint) / 0.45);
+}
+
+.mind-mail__bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.mind-mail__btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  background: hsl(var(--mn-ink) / 0.065);
+  color: hsl(var(--mn-ink));
+  transition: background-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+}
+
+.mind-mail__btn:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.11);
+}
+
+.mind-mail__btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.mind-mail__btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.mind-mail__btn--primary {
+  background: hsl(var(--mn-ink));
+  color: hsl(var(--mn-surface));
+}
+
+.mind-mail__btn--primary:hover:not(:disabled) {
+  background: hsl(var(--mn-ink));
+  opacity: 0.88;
+}
+
+.mind-mail__btn--ghost {
+  background: transparent;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.mind-mail__btn--ghost:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.06);
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__btn--danger {
+  background: color-mix(in srgb, hsl(var(--destructive)) 12%, transparent);
+  color: hsl(var(--destructive));
+}
+
+.mind-mail__btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, hsl(var(--destructive)) 20%, transparent);
+}
+
+.mind-mail__btn--sm {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+/* ── Notice Banner ───────────────────────────────────────────────────────── */
+.mind-mail__notice {
+  border-radius: 12px;
+  padding: 11px 14px;
+  background: hsl(var(--mn-ink) / 0.04);
+  color: hsl(var(--mn-ink-muted));
+  font-size: 12.5px;
+  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mind-mail__notice--error {
+  color: hsl(var(--destructive));
+  background: color-mix(in srgb, hsl(var(--destructive)) 9%, transparent);
+}
+
+/* ── Claim Card ──────────────────────────────────────────────────────────── */
+.mind-mail__claim {
+  max-width: 600px;
+  border-radius: 16px;
+  padding: 28px;
+  background: hsl(var(--mn-raised, var(--mn-surface)));
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mind-mail__claim-eyebrow {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+.mind-mail__claim-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__claim-sub {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.56;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.mind-mail__claim-input-wrap {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.05);
+  padding: 4px 6px 4px 14px;
+  gap: 6px;
+}
+
+.mind-mail__claim-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--mn-ink));
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 14px;
+  padding: 8px 0;
+  outline: none;
+}
+
+.mind-mail__claim-domain {
+  flex: none;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 13px;
+  color: hsl(var(--mn-ink-faint));
+  padding-right: 8px;
+  user-select: none;
+}
+
+.mind-mail__claim-status {
+  min-height: 18px;
+  font-size: 12px;
+  color: hsl(var(--mn-ink-muted));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mind-mail__claim-status[data-tone="error"] {
+  color: hsl(var(--destructive));
+}
+
+.mind-mail__claim-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mind-mail__pillar {
+  border-radius: 10px;
+  padding: 12px;
+  background: hsl(var(--mn-ink) / 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mind-mail__pillar-title {
+  font-size: 12px;
+  font-weight: 560;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__pillar-copy {
+  font-size: 11.5px;
+  line-height: 1.44;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── View Switcher ───────────────────────────────────────────────────────── */
+.mind-mail__views {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.04);
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.mind-mail__view-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 480;
+  color: hsl(var(--mn-ink-muted));
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mind-mail__view-btn:hover {
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__view-btn[aria-pressed="true"] {
+  background: hsl(var(--mn-raised, var(--mn-surface)));
+  color: hsl(var(--mn-ink));
+  font-weight: 540;
+}
+
+.mind-mail__view-count {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Split Workspace ─────────────────────────────────────────────────────── */
+.mind-mail__workspace {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+.mind-mail__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mind-mail__thread-row {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  text-align: left;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: transparent;
+  color: hsl(var(--mn-ink));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 130ms ease;
+}
+
+.mind-mail__thread-row:hover {
+  background: hsl(var(--mn-ink) / 0.04);
+}
+
+.mind-mail__thread-row[aria-selected="true"] {
+  background: hsl(var(--mn-ink) / 0.075);
+}
+
+.mind-mail__thread-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mind-mail__thread-sender {
+  font-size: 12px;
+  font-weight: 550;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mind-mail__thread-time {
+  flex: none;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  color: hsl(var(--mn-ink-faint));
+  font-variant-numeric: tabular-nums;
+}
+
+.mind-mail__thread-subject {
+  font-size: 13px;
+  font-weight: 500;
+  color: hsl(var(--mn-ink));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mind-mail__thread-preview {
+  font-size: 12px;
+  line-height: 1.42;
+  color: hsl(var(--mn-ink-faint));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mind-mail__thread-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.mind-mail__tag {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.06);
+  color: hsl(var(--mn-ink-muted));
+}
+
+.mind-mail__tag--alert {
+  background: color-mix(in srgb, hsl(var(--destructive)) 12%, transparent);
+  color: hsl(var(--destructive));
+}
+
+/* ── Reading & Draft Stage ───────────────────────────────────────────────── */
+.mind-mail__stage {
+  border-radius: 16px;
+  padding: 22px 24px;
+  background: hsl(var(--mn-raised, var(--mn-surface)));
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.mind-mail__stage-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid hsl(var(--mn-ink) / 0.07);
+}
+
+.mind-mail__stage-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__stage-participants {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11.5px;
+  color: hsl(var(--mn-ink-faint));
+  word-break: break-word;
+}
+
+.mind-mail__messages {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mind-mail__msg {
+  border-radius: 12px;
+  padding: 16px 18px;
+  background: hsl(var(--mn-ink) / 0.032);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mind-mail__msg--draft {
+  background: hsl(var(--mn-ink) / 0.055);
+}
+
+.mind-mail__msg--quarantined {
+  background: color-mix(in srgb, hsl(var(--destructive)) 6%, hsl(var(--mn-surface)));
+}
+
+.mind-mail__msg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mind-mail__msg-from {
+  font-size: 13px;
+  font-weight: 560;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail__msg-meta {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  color: hsl(var(--mn-ink-faint));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mind-mail__msg-body {
+  margin: 0;
+  font-family: var(--font-reading, inherit);
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: hsl(var(--mn-ink));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mind-mail__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mind-mail__att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 5px 10px;
+  background: hsl(var(--mn-ink) / 0.055);
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  color: hsl(var(--mn-ink-muted));
+}
+
+.mind-mail__quarantine-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, hsl(var(--destructive)) 10%, transparent);
+  color: hsl(var(--destructive));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mind-mail__draft-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.mind-mail__hash {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+.mind-mail__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Forms & Inputs ──────────────────────────────────────────────────────── */
+.mind-mail__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mind-mail__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mind-mail__label {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: hsl(var(--mn-ink-faint));
+}
+
+.mind-mail__input,
+.mind-mail__textarea,
+.mind-mail__select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: hsl(var(--mn-ink) / 0.055);
+  color: hsl(var(--mn-ink));
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mind-mail__textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+
+/* ── Privacy Dial & Allowlist Sheet ──────────────────────────────────────── */
+.mind-mail-sheet {
+  border-radius: 16px;
+  padding: 22px 24px;
+  background: hsl(var(--mn-raised, var(--mn-surface)));
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.mind-mail-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mind-mail-sheet__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 560;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail-sheet__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mind-mail-sheet__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mind-mail-sheet__choice {
+  appearance: none;
+  border: 0;
+  text-align: left;
+  border-radius: 12px;
+  padding: 12px;
+  background: hsl(var(--mn-ink) / 0.035);
+  color: hsl(var(--mn-ink));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.mind-mail-sheet__choice:hover {
+  background: hsl(var(--mn-ink) / 0.07);
+}
+
+.mind-mail-sheet__choice[aria-pressed="true"] {
+  background: hsl(var(--mn-ink) / 0.12);
+}
+
+.mind-mail-sheet__choice-title {
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.mind-mail-sheet__choice-copy {
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: hsl(var(--mn-ink-faint));
+}
+
+.mind-mail-sheet__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: hsl(var(--mn-ink) / 0.035);
+  flex-wrap: wrap;
+}
+
+.mind-mail-sheet__allow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mind-mail-sheet__allow-form {
+  display: grid;
+  grid-template-columns: minmax(120px, 140px) minmax(0, 1fr) minmax(130px, 160px) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ── Empty State ─────────────────────────────────────────────────────────── */
+.mind-mail__empty {
+  border-radius: 14px;
+  padding: 32px 24px;
+  background: hsl(var(--mn-ink) / 0.025);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: hsl(var(--mn-ink-faint));
+  font-size: 13px;
+}
+
+/* ── Connected Apps Summary Card ─────────────────────────────────────────── */
+.mind-mail-connected__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mind-mail-connected__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: hsl(var(--mn-ink) / 0.035);
+  flex-wrap: wrap;
+}
+
+.mind-mail-connected__addr {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 13px;
+  color: hsl(var(--mn-ink));
+}
+
+.mind-mail-connected__meta {
+  font-size: 12px;
+  color: hsl(var(--mn-ink-faint));
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+@media (max-width: 820px) {
+  .mind-mail__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mind-mail__claim-pillars,
+  .mind-mail-sheet__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mind-mail-sheet__allow-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mind-mail__claim,
+  .mind-mail__stage,
+  .mind-mail-sheet {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mind-mail__btn,
+  .mind-mail__addr-btn,
+  .mind-mail__view-btn,
+  .mind-mail__thread-row,
+  .mind-mail-sheet__choice {
+    transition: none;
+  }
+  .mind-mail__btn:active:not(:disabled) {
+    transform: none;
+  }
+}

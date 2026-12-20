@@ -1,0 +1,2 @@
+[functions.mind-email-manage]
+verify_jwt = false
