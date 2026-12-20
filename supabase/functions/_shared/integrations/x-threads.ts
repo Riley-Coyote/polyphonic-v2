@@ -267,7 +267,7 @@ export async function publishXThreadSequential(opts: {
   fetchImpl?: typeof fetch;
 }): Promise<PublishXThreadOutcome> {
   const validation = validateXThread(opts.tweets);
-  if (!validation.ok) {
+  if ('errors' in validation) {
     return {
       ok: false,
       postedTweetIds: [],

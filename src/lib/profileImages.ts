@@ -108,7 +108,7 @@ export async function saveProfileImages(handle: string, avatarUrl: string, cover
   const selectChain = supabase.from('profiles_public').select('theme').eq('handle', handle);
   const rowResult =
     typeof (selectChain as { maybeSingle?: unknown }).maybeSingle === 'function'
-      ? await (selectChain as { maybeSingle: () => Promise<{ data: { theme?: unknown } | null; error: unknown }> }).maybeSingle()
+      ? await (selectChain as unknown as { maybeSingle: () => Promise<{ data: { theme?: unknown } | null; error: unknown }> }).maybeSingle()
       : await selectChain.single();
 
   if (rowResult.error || !rowResult.data) {

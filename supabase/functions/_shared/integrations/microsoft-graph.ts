@@ -76,7 +76,7 @@ export async function listOutlookMailSummaries(opts: {
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, code: "api_error", error: `Outlook mail request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -168,7 +168,7 @@ export async function listOutlookCalendarEvents(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, code: "api_error", error: `Outlook Calendar request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -298,7 +298,7 @@ export async function executeCreateOutlookDraft(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Outlook create draft request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -394,7 +394,7 @@ export async function executeCreateOutlookEvent(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Outlook Calendar create event failed: ${fetched.error}` };
   }
   const { response } = fetched;

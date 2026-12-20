@@ -57,7 +57,7 @@ const vaultMigrationSql = readRepoFile('supabase/migrations/20261221090000_knowl
 
 /* ─────────────────────────── lightweight mock DB ─────────────────────────── */
 
-type Row = Record<string, unknown>;
+type Row = Record<string, any>;
 type FilterOp = 'eq' | 'neq' | 'in' | 'gt' | 'gte' | 'is';
 type Filter = [op: FilterOp, col: string, val: unknown];
 
@@ -822,7 +822,7 @@ describe('ICS calendar feed SSRF guard and VEVENT parser', () => {
       expect(validateIcsFeedUrl(url).ok, `Expected SSRF reject for ${url}`).toBe(false);
       const res = await fetchAndParseIcsFeed(url, { fetchImpl: fetchSpy as unknown as typeof fetch });
       expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.code).toBe('ssrf_blocked');
+      if ('code' in res) expect(res.code).toBe('ssrf_blocked');
     }
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -839,7 +839,7 @@ describe('ICS calendar feed SSRF guard and VEVENT parser', () => {
       fetchImpl: redirectFetch as unknown as typeof fetch,
     });
     expect(redirected.ok).toBe(false);
-    if (!redirected.ok) expect(redirected.code).toBe('ssrf_blocked');
+    if ('code' in redirected) expect(redirected.code).toBe('ssrf_blocked');
 
     const hugeFetch = vi.fn(async () =>
       new Response('x'.repeat(2048), {
@@ -851,7 +851,7 @@ describe('ICS calendar feed SSRF guard and VEVENT parser', () => {
       fetchImpl: hugeFetch as unknown as typeof fetch,
     });
     expect(oversized.ok).toBe(false);
-    if (!oversized.ok) expect(oversized.code).toBe('ics_too_large');
+    if ('code' in oversized) expect(oversized.code).toBe('ics_too_large');
   });
 
   it('parses folded RFC 5545 VEVENTs (start, end, summary, location, all-day) and skips CANCELLED', () => {
@@ -1264,7 +1264,7 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
     });
     expect(failingFetch).toHaveBeenCalledTimes(1);
     expect(outlookNetFail.ok).toBe(false);
-    if (!outlookNetFail.ok) {
+    if ('code' in outlookNetFail) {
       expect(outlookNetFail.code).toBe('api_error');
       expect(outlookNetFail.error).toContain('simulated network timeout');
     }
@@ -1397,7 +1397,7 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
       { userId, agentId: 'luca', period: 'morning', preferences: prefs },
     );
     expect(skipped.ok).toBe(false);
-    if (!skipped.ok) expect(skipped.reason).toBe('byok_required');
+    if ('reason' in skipped) expect(skipped.reason).toBe('byok_required');
 
     // 2. With BYOK key -> wraps ICS events in <untrusted_external>, stages optional draft, dispatches proactive engagement
     const now = new Date('2026-12-21T16:00:00Z');
@@ -1489,7 +1489,7 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
       { userId, agentId: 'luca', period: 'morning', preferences: prefs },
     );
     expect(invalidProse.ok).toBe(false);
-    if (!invalidProse.ok) expect(invalidProse.reason).toBe('incomplete_content');
+    if ('reason' in invalidProse) expect(invalidProse.reason).toBe('incomplete_content');
 
     // Timezone midnight & DST boundaries (PST = UTC-8 in Dec, PDT = UTC-7 in Jul)
     expect(getLocalHourInTimezone(new Date('2026-12-21T08:00:00Z'), 'America/Los_Angeles')).toBe(0);

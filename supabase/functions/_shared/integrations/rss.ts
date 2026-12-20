@@ -451,7 +451,7 @@ export async function fetchAndParseFeed(
   },
 ): Promise<{ ok: true; feed: ParsedFeed } | { ok: false; error: string; status: number }> {
   const initialCheck = validateSafeFeedUrl(rawUrl);
-  if (!initialCheck.ok) {
+  if ('error' in initialCheck) {
     return { ok: false, error: initialCheck.error, status: 400 };
   }
 
@@ -468,7 +468,7 @@ export async function fetchAndParseFeed(
   try {
     for (let hop = 0; hop <= MAX_RSS_REDIRECTS; hop += 1) {
       const hopCheck = validateSafeFeedUrl(currentUrl);
-      if (!hopCheck.ok) {
+      if ('error' in hopCheck) {
         return { ok: false, error: `Blocked unsafe redirect target: ${hopCheck.error}`, status: 400 };
       }
 

@@ -555,7 +555,10 @@ export async function executeCraftStep(
     for (const reqTool of requestedTools) {
       const verdict = classifyCraftTool(reqTool?.tool);
       if (!verdict.allowed) {
-        await handleBlockedTool(verdict, reqTool?.args ?? {});
+        await handleBlockedTool(
+          verdict as { allowed: false; tool: string; provider: string; actionKind: string },
+          reqTool?.args ?? {},
+        );
         continue;
       }
 
@@ -625,7 +628,10 @@ export async function executeCraftStep(
       for (const reqTool of pass2Tools) {
         const verdict = classifyCraftTool(reqTool?.tool);
         if (!verdict.allowed) {
-          await handleBlockedTool(verdict, reqTool?.args ?? {});
+          await handleBlockedTool(
+            verdict as { allowed: false; tool: string; provider: string; actionKind: string },
+            reqTool?.args ?? {},
+          );
         }
       }
     }

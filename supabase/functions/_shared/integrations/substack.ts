@@ -357,7 +357,7 @@ export async function syncSubstackPublishedFeed(
   }
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   const safeCheck = validateSafeFeedUrl(withScheme);
-  if (!safeCheck.ok) {
+  if ('error' in safeCheck) {
     return { ok: false, error: safeCheck.error, status: 400 };
   }
 

@@ -1563,7 +1563,7 @@ export function GroupRoomAuditScreen({
         agent_id: a.id,
         display_name: a.name,
         avatar_color: a.color,
-        mention_policy: 'members_may_mention',
+        mention_policy: 'members',
         state: 'active',
         added_by_user_id: 'preview-user',
         added_at: '2026-12-19T10:00:00.000Z',

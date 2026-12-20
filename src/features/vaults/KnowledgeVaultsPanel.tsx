@@ -95,7 +95,7 @@ async function extractDroppedEntries(dataTransfer: DataTransfer): Promise<NamedF
   const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
   const entries = items
     .map((item) => {
-      const withEntry = item as DataTransferItem & { webkitGetAsEntry?: () => WebkitFileSystemEntry | null };
+      const withEntry = item as unknown as { webkitGetAsEntry?: () => WebkitFileSystemEntry | null };
       return typeof withEntry.webkitGetAsEntry === 'function' ? withEntry.webkitGetAsEntry() : null;
     })
     .filter((e): e is WebkitFileSystemEntry => e !== null);

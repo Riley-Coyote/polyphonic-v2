@@ -124,7 +124,7 @@ export async function executeXThreadDraft(
   const payload = ctx.draft.payload ?? {};
   const rawTweets = Array.isArray(payload.tweets) ? payload.tweets : [];
   const validation = validateXThread(rawTweets);
-  if (!validation.ok) {
+  if ('errors' in validation) {
     return { ok: false, error: validation.errors.map((e) => e.error).join(" ") };
   }
 
@@ -229,7 +229,7 @@ export async function executeGhostDraft(
   const payload = ctx.draft.payload ?? {};
   const siteUrl = typeof payload.site_url === "string" ? payload.site_url.trim() : "";
   const siteCheck = validateGhostSiteUrl(siteUrl);
-  if (!siteCheck.ok) {
+  if ('error' in siteCheck) {
     return { ok: false, error: siteCheck.error };
   }
 
@@ -270,7 +270,7 @@ export async function executeGhostDraft(
     post: { title, markdown, html, excerpt, slug, tags, status: "draft" },
   });
 
-  if (!created.ok) {
+  if ('error' in created) {
     return { ok: false, error: created.error };
   }
 
@@ -297,7 +297,7 @@ export async function executeWordPressDraft(
   const payload = ctx.draft.payload ?? {};
   const siteUrl = typeof payload.site_url === "string" ? payload.site_url.trim() : "";
   const siteCheck = validateWordPressSiteUrl(siteUrl);
-  if (!siteCheck.ok) {
+  if ('error' in siteCheck) {
     return { ok: false, error: siteCheck.error };
   }
 
@@ -340,7 +340,7 @@ export async function executeWordPressDraft(
     post: { title, markdown, html, excerpt, slug, status: "draft" },
   });
 
-  if (!created.ok) {
+  if ('error' in created) {
     return { ok: false, error: created.error };
   }
 
@@ -437,7 +437,7 @@ export async function executeGithubBlogDraft(
     bundle,
     fetchImpl: deps?.fetchImpl,
   });
-  if (!pr.ok) {
+  if ('error' in pr) {
     return { ok: false, error: pr.error };
   }
 
@@ -820,7 +820,7 @@ export const teamGSlot: ToolPluginSlot = {
             : [];
 
         const validation = validateXThread(rawTweets);
-        if (!validation.ok) {
+        if ('errors' in validation) {
           return {
             ok: false,
             error: validation.errors.map((e) => e.error).join(" "),
@@ -983,7 +983,7 @@ export const teamGSlot: ToolPluginSlot = {
 
         if (destination === "ghost") {
           const siteCheck = validateGhostSiteUrl(siteUrl);
-          if (!siteCheck.ok) return { ok: false, error: siteCheck.error };
+          if ('error' in siteCheck) return { ok: false, error: siteCheck.error };
           const built = buildGhostDraftPayload({ title, markdown, excerpt, slug, tags, status: "draft" });
           payload = {
             site_url: siteCheck.siteUrl,
@@ -997,7 +997,7 @@ export const teamGSlot: ToolPluginSlot = {
           summary = `Ghost draft post for ${siteCheck.siteUrl} (status: draft).`;
         } else if (destination === "wordpress") {
           const siteCheck = validateWordPressSiteUrl(siteUrl);
-          if (!siteCheck.ok) return { ok: false, error: siteCheck.error };
+          if ('error' in siteCheck) return { ok: false, error: siteCheck.error };
           const built = buildWordPressDraftPayload({ title, markdown, excerpt, slug, status: "draft" });
           payload = {
             site_url: siteCheck.siteUrl,

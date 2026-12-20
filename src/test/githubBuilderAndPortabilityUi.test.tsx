@@ -73,7 +73,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
       loaded: true,
       busy: null,
       load: vi.fn(async () => {}),
-      connect: vi.fn(async () => {}),
+      connect: vi.fn(async () => ({}) as never),
     });
   });
 
@@ -313,7 +313,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
       loaded: true,
       busy: null,
       load: vi.fn(async () => {}),
-      connect: vi.fn(async () => {}),
+      connect: vi.fn(async () => ({}) as never),
     });
 
     const repoA = {

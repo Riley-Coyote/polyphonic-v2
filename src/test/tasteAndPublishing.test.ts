@@ -548,7 +548,7 @@ describe('SSRF protection across RSS, Ghost, WordPress, and YouTube URL lookups'
       fetchImpl: redirectFetch,
     });
     expect(redirRes.ok).toBe(false);
-    if (!redirRes.ok) {
+    if ('error' in redirRes) {
       expect(redirRes.error).toMatch(/unsafe redirect|public http/i);
     }
     expect(redirectFetch).toHaveBeenCalledTimes(1);
@@ -564,7 +564,7 @@ describe('SSRF protection across RSS, Ghost, WordPress, and YouTube URL lookups'
       fetchImpl: hugeFetch,
     });
     expect(hugeRes.ok).toBe(false);
-    if (!hugeRes.ok) expect(hugeRes.status).toBe(413);
+    if ('status' in hugeRes) expect(hugeRes.status).toBe(413);
   });
 
   it('parses RSS 2.0 podcast episodes, strips unsafe links, and filters OPML SSRF entries', () => {
@@ -861,7 +861,7 @@ describe('Ghost HS256 JWT + strict status:draft enforcement, WordPress & GitHub 
       fetchImpl: throwingFetch,
     });
     expect(ghFail.ok).toBe(false);
-    if (!ghFail.ok) expect(ghFail.error).toContain('ECONNRESET');
+    if ('error' in ghFail) expect(ghFail.error).toContain('ECONNRESET');
   });
 });
 

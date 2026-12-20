@@ -213,7 +213,7 @@ export function EditionHeading({
                     credit.name
                   )}
                   <span className="cl-role">
-                    {kind}
+                    {credit.kind}
                     {credit.role && <span> · {credit.role}</span>}
                   </span>
                 </span>

@@ -42,7 +42,7 @@ import { MindMailThreadView } from '@/features/mind-mail/MindMailThreadView';
 
 /* ───────────────────── lightweight in-memory mock DB ───────────────────── */
 
-type Row = Record<string, unknown>;
+type Row = Record<string, any>;
 type Filter = [op: 'eq' | 'neq' | 'in' | 'gt' | 'gte', col: string, val: unknown];
 
 class MockMailDb {
@@ -896,7 +896,7 @@ describe('Mind Mail approved_version_hash tamper rejection, daily cap & suppress
       to: ['nova@mnemos.world'],
     });
     expect(selfEdit.ok).toBe(false);
-    if (!selfEdit.ok) expect(selfEdit.code).toBe('self_loop_blocked');
+    if ('code' in selfEdit) expect(selfEdit.code).toBe('self_loop_blocked');
   });
 
   it('handles concurrent duplicate rfc_message_id (23505) idempotently and updates SQL thread flags', async () => {
@@ -1103,14 +1103,14 @@ describe('Mind Mail taint downgrade blocking auto-send & tool/executor slot inte
       db: db as unknown as never,
       userId: USER_ID,
       draft: {
-        ...(extDraftRow as never),
+        ...extDraftRow,
         payload: {
           ...(extDraftRow.payload as Record<string, unknown>),
           to: ['ally@studio.org'],
           subject: 'Re: Edited in card',
           text_body: 'Updated recipient and body.',
         },
-      },
+      } as never,
     });
     // Worker URL isn't configured in test env, so it approves the synced edit and returns graceful 503 message
     expect(execEditedTo.ok).toBe(false);
@@ -1126,7 +1126,7 @@ describe('Mind Mail taint downgrade blocking auto-send & tool/executor slot inte
       draft: extDraftRow as never,
     });
     expect(staleExec.ok).toBe(false);
-    if (!staleExec.ok) expect(staleExec.error).toMatch(/version_hash mismatch/i);
+    if ('error' in staleExec) expect(staleExec.error).toMatch(/version_hash mismatch/i);
   });
 });
 

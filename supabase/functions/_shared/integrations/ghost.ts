@@ -192,7 +192,7 @@ export async function createGhostDraft(opts: {
   error: string;
 }> {
   const siteCheck = validateGhostSiteUrl(opts.siteUrl);
-  if (!siteCheck.ok) {
+  if ('error' in siteCheck) {
     return { ok: false, error: siteCheck.error };
   }
 

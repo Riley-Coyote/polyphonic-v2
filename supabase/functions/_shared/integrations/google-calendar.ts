@@ -73,7 +73,7 @@ export async function listGoogleCalendarEvents(opts: {
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, code: "api_error", error: `Google Calendar request failed: ${fetched.error}` };
   }
   const { response } = fetched;
@@ -219,7 +219,7 @@ export async function executeCreateGoogleCalendarEvent(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Google Calendar request failed: ${fetched.error}` };
   }
   const { response } = fetched;

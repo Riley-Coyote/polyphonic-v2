@@ -428,9 +428,9 @@ export const teamASlot: ToolPluginSlot = {
         if (!synced.ok || !synced.draft.approved_version_hash) {
           return {
             ok: false,
-            error: synced.ok
-              ? "Could not compute version hash for edited draft."
-              : synced.error,
+            error: 'error' in synced
+              ? synced.error
+              : "Could not compute version hash for edited draft.",
           };
         }
         hashToDispatch = synced.draft.approved_version_hash;

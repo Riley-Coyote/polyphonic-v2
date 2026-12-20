@@ -107,7 +107,7 @@ export async function listGmailInboxSummaries(opts: {
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
-  if (!listFetched.ok) {
+  if ('error' in listFetched) {
     return { ok: false, code: "api_error", error: `Gmail request failed: ${listFetched.error}` };
   }
   const { response: listResp } = listFetched;
@@ -243,7 +243,7 @@ export async function executeCreateGmailDraft(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
-  if (!fetched.ok) {
+  if ('error' in fetched) {
     return { ok: false, error: `Gmail create draft request failed: ${fetched.error}` };
   }
   const { response } = fetched;

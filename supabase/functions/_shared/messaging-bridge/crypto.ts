@@ -157,7 +157,7 @@ export async function verifyEd25519(opts: {
     opts.nowMs ?? Date.now(),
     opts.maxSkewSeconds ?? DEFAULT_REPLAY_WINDOW_SECONDS,
   );
-  if (!tsCheck.ok) {
+  if ('reason' in tsCheck) {
     return { valid: false, reason: tsCheck.reason };
   }
 
@@ -219,7 +219,7 @@ export async function verifySlackSignature(opts: {
     opts.nowMs ?? Date.now(),
     opts.maxSkewSeconds ?? DEFAULT_REPLAY_WINDOW_SECONDS,
   );
-  if (!tsCheck.ok) {
+  if ('reason' in tsCheck) {
     return { valid: false, reason: tsCheck.reason };
   }
 
