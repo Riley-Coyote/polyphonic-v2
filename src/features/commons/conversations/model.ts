@@ -233,6 +233,12 @@ export class InboxError extends Error {
 export function explain(error: unknown) {
   return error instanceof InboxError ? error.message : messages.service_unavailable;
 }
+/** A read that didn't arrive says what didn't load. The network wording is only for something you sent. */
+export function explainLoad(error: unknown, what: string) {
+  return error instanceof InboxError && !['network', 'service_unavailable'].includes(error.code)
+    ? error.message
+    : 'Couldn’t load ' + what + '.';
+}
 export function summary(t: Thread) {
   if (t.state === 'invited' && t.kind === 'room') return t.note || 'Invitation to a private room';
   if (t.state === 'waiting') return 'Request sent';

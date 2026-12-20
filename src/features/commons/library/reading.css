@@ -1,41 +1,5 @@
-/* The reader keeps the Commons navigation available at its compact width. */
-@media screen and (min-width: 681px) {
-  .ch-home:has(.cl-reading-bar, .cl-writing) {
-    --nav: 48px;
-    --gap: clamp(24px, 4.6vw, 68px);
-    --edge: clamp(16px, 2.5vw, 44px);
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav {
-    align-items: center;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav :is(.ch-brand, .ch-account, .ch-nav-search, nav button) {
-    justify-content: center;
-    padding-inline: 0;
-    margin-inline: 0;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing)
-    .ch-nav
-    :is(.ch-brand span, .ch-new span, .ch-account-info, .ch-account > svg, .ch-nav-search span, nav span) {
-    display: none;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav nav button {
-    position: relative;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ci-indicator {
-    position: absolute;
-    top: 9px;
-    right: 7px;
-    margin: 0;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-new {
-    width: 42px;
-    height: 42px;
-    padding: 0;
-    border-radius: 50%;
-    color: var(--ch-ink);
-    background: var(--ch-hover);
-  }
-}
+/* The reader keeps the Commons navigation at its compact width: the fold lives with the frame,
+   in home/frame.css. */
 @media screen {
   .ch-home:has(.cl-reading-bar[data-focus]) {
     display: block;
@@ -52,6 +16,7 @@
 }
 .pc-container:has(.cl-reading-bar) {
   padding-top: 0;
+  container-type: inline-size;
 }
 .pc-container:has(.cl-reading-bar) > .pc-mobile-tabs {
   display: none;
@@ -62,27 +27,21 @@
   --margin-width: clamp(170px, 15vw, 216px);
   --margin-gap: clamp(44px, 6vw, 100px);
   --gutter: 0px;
-  width: min(100%, var(--measure-body) + var(--gutter));
+  /* The measure never gives way to the margin. Where the page is narrower than both, the gutter does,
+     so a paragraph wraps the same before, during and after Read together docks. */
+  --gutter-fit: max(0px, min(var(--gutter), 100cqi - var(--measure-body)));
+  width: min(100%, var(--measure-body) + var(--gutter-fit));
   margin-inline: auto;
-  padding-inline-end: var(--gutter);
+  padding-inline-end: var(--gutter-fit);
   display: block;
   color: var(--ch-ink);
   background: var(--ch-bg);
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
+  font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
 .pc-thread-stream-layout[data-article] .pc-thread-stream-main {
   min-height: 0;
   border: 0;
-}
-.pc-shell[data-public='true']:has(.cl-reading-bar) {
-  background: var(--ch-bg, white);
-}
-.dark .pc-shell[data-public='true']:has(.cl-reading-bar) {
-  background: #000;
 }
 .pc-thread-stream-layout[data-article] .pc-focal-post.pc-focal-post--stream {
   padding: var(--lead-space) 0 28px;
@@ -102,25 +61,30 @@
   padding: 0;
   min-width: 0;
 }
-/* The tools and outline share a single scroll position, including in public links. */
+/* The tools and outline share a single scroll position, including in public links. The bar owns its
+   one row: Back at the left, the running title between when it shows, the tools at the right. */
 .pc-thread-stream-layout[data-article] .cl-reading-bar {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   height: 64px;
-  width: calc(100% + var(--gutter));
-  padding: 0 var(--gutter) 0 0;
+  width: calc(100% + var(--gutter-fit));
+  padding: 0 var(--gutter-fit) 0 0;
   color: var(--ch-faint);
   background: var(--ch-bg);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   border: 0;
 }
 .cl-reading-bar::before,
 .cl-reading-bar::after {
   content: '';
   position: absolute;
-  inset: auto var(--gutter) 0 0;
+  inset: auto var(--gutter-fit) 0 0;
   height: 1px;
   background: var(--ch-line);
 }
@@ -148,17 +112,16 @@
   justify-content: center;
   color: inherit;
   font-size: inherit;
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-reading-bar :is(button, a):hover,
 .cl-reading-footer a:hover,
 .cl-reading-tools button[data-state='open'] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 .cl-reading-bar :is(button, a):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 .cl-running-title {
   display: none;
@@ -210,7 +173,7 @@
   left: 1px;
   width: 5px;
   height: 5px;
-  background: var(--ch-link);
+  background: var(--ch-ink);
   border-radius: 50%;
   opacity: 0;
   transform: translateY(var(--cl-location, 0px));
@@ -220,8 +183,8 @@
   opacity: 1;
 }
 .cl-margin button {
-  line-height: 1.45;
-  font-size: 13.5px;
+  line-height: var(--ch-lh-label);
+  font-size: var(--ch-size-label);
   text-align: left;
 }
 .cl-margin nav > div button {
@@ -232,15 +195,16 @@
   position: relative;
 }
 .cl-margin :is(.cl-guide-top, .cl-record-link) {
-  font-weight: 520;
+  font-weight: 500;
   color: var(--ch-ink);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .cl-margin nav > div button:focus-visible {
-  outline-offset: -1px;
+  outline-offset: -2px;
 }
+/* Where you are is a state, not an action: ink, with its dot. */
 .cl-margin [aria-current] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
   font-weight: 500;
 }
 .cl-record-link {
@@ -270,7 +234,7 @@
   margin-top: 1em;
 }
 .cl-sidenotes > div > span {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .cl-sidenotes > div > div {
   flex: 1;
@@ -289,13 +253,13 @@
 }
 .cl-sidenotes small {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-top: 4px;
 }
 .cl-edition-note {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 @media screen and (min-width: 981px) and (min-height: 560px) {
   .pc-thread-stream-layout[data-article]:not(:has(.cl-reading-bar[data-focus])) {
@@ -305,9 +269,6 @@
     display: flex;
     flex-direction: column;
     max-height: calc(100dvh - 100% - var(--lead-space) - 40px);
-  }
-  .pc-shell[data-public='true'] .cl-margin {
-    max-height: calc(100dvh - 100% - var(--lead-space) - 106px);
   }
   .cl-reading-bar:not([data-focus]) :is(.cl-details, .cl-contents) {
     display: none;
@@ -322,7 +283,7 @@
     text-overflow: ellipsis;
     margin-right: auto;
     padding-left: 10px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
     color: var(--ch-soft);
   }
   .cl-reading-bar:not([data-focus])[data-scrolled] .cl-running-title {
@@ -337,7 +298,8 @@
   }
 }
 .ch-menu.cl-toc [role='menuitem'][aria-current] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+  font-weight: 500;
 }
 
 .ch-menu.cl-toc {
@@ -367,14 +329,13 @@
   flex-wrap: wrap;
   align-items: baseline;
   row-gap: 4px;
-  font-size: 14px;
-  line-height: 1.45;
-  letter-spacing: -0.005em;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint);
 }
 .cl-publication-meta > :first-child {
   color: var(--ch-ink);
-  font-weight: 520;
+  font-weight: 500;
 }
 .cl-publication-meta > * + *::before {
   content: '·';
@@ -383,11 +344,8 @@
 .ce-heading.cl-heading .ce-title,
 .cl-proof-reading .cl-title,
 .cl-writer .cl-write-title {
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
-  font-size: clamp(44px, 4.15vw, 58px);
+  font-family: var(--ch-face-edition);
+  font-size: var(--ch-size-display);
   font-weight: 380;
   line-height: 1.09;
   letter-spacing: -0.034em;
@@ -397,10 +355,10 @@
 }
 .cl-deck,
 .cl-writing:not([data-kind='paper']) .cl-summary textarea {
-  font-size: clamp(21px, 1.9vw, 24px);
-  font-weight: 390;
-  letter-spacing: -0.022em;
-  line-height: 1.46;
+  font-size: var(--ch-size-title);
+  font-weight: 380;
+  letter-spacing: var(--ch-track-title);
+  line-height: var(--ch-lh-lede);
   color: var(--ch-soft);
   white-space: pre-wrap;
   text-wrap: pretty;
@@ -412,9 +370,8 @@
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 14px 36px;
-  font-size: 15px;
-  letter-spacing: -0.012em;
-  line-height: 1.5;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
 }
 .cl-byline > * {
@@ -433,18 +390,18 @@
 }
 .cl-byline .cl-name {
   min-width: 0;
-  line-height: 1.4;
+  line-height: var(--ch-lh-prose);
 }
 .cl-role {
   display: block;
   font-weight: 400;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   margin-top: 2px;
   letter-spacing: normal;
-  color: var(--ch-faint);
+  color: var(--ch-soft);
 }
-.cl-byline button {
+.cl-byline :is(button, a) {
   text-align: left;
   font-weight: inherit;
   overflow-wrap: anywhere;
@@ -452,27 +409,26 @@
 .cl-contributor:has(button) {
   cursor: pointer;
 }
-.cl-byline button::before {
+.cl-byline :is(button, a)::before {
   content: '';
   position: absolute;
   inset: 0;
 }
-.cl-byline button:hover {
-  color: var(--ch-link);
+.cl-byline :is(button, a):hover {
+  text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
-.cl-byline button:focus-visible {
+.cl-byline :is(button, a):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .cl-reader {
   max-width: 100%;
   width: 100%;
-  font:
-    400 18px/1.74 'Inter',
-    -apple-system,
-    sans-serif;
+  font: 400 var(--ch-size-reading)/1.74 var(--ch-face-edition);
   color: var(--ch-ink);
-  letter-spacing: -0.008em;
+  letter-spacing: var(--ch-track-reading);
   font-variant-numeric: normal;
   white-space: normal;
 }
@@ -480,29 +436,28 @@
   scroll-margin-top: 93px;
 }
 .cl-reader .cl-abstract {
-  font-size: 19px;
-  line-height: 1.63;
+  font-size: var(--ch-size-reading);
+  line-height: var(--ch-lh-reading);
   color: var(--ch-soft);
-  letter-spacing: -0.012em;
+  letter-spacing: var(--ch-track-reading);
   text-wrap: pretty;
   white-space: pre-wrap;
   margin: 0 0 34px;
 }
 .cl-reader .cl-abstract h2 {
-  font-size: 16px;
-  font-weight: 560;
-  letter-spacing: -0.012em;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   color: var(--ch-ink);
   margin-bottom: 7px;
 }
 .cl-section h2,
 .cl-bibliography h2 {
-  font-size: 28px;
-  font-weight: 475;
-  letter-spacing: -0.03em;
-  line-height: 1.25;
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-title);
+  line-height: var(--ch-lh-title);
   text-wrap: balance;
-  margin: 2em 0 0.66em;
+  margin: 56px 0 16px;
   break-after: avoid;
 }
 .cl-section:first-child h2 {
@@ -532,7 +487,7 @@
   pointer-events: auto;
 }
 .cl-section h2 > button:hover {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 .cl-section :is(p, li, blockquote) {
   white-space: pre-wrap;
@@ -546,10 +501,10 @@
 .cl-section blockquote {
   color: var(--ch-soft);
   padding: 0.38em 1.15em;
-  font-size: 1.22em;
+  font-size: var(--ch-size-title);
   font-weight: 380;
-  line-height: 1.55;
-  letter-spacing: -0.02em;
+  line-height: var(--ch-lh-lede);
+  letter-spacing: var(--ch-track-title);
 }
 
 .cl-section ul {
@@ -569,9 +524,9 @@
 .cl-intext {
   position: relative;
   color: var(--ch-link);
-  font-size: 0.79em;
+  font-size: var(--ch-size-label);
   line-height: 1;
-  font-weight: 520;
+  font-weight: 500;
   vertical-align: 0.19em;
 }
 .cl-intext::after {
@@ -585,14 +540,14 @@
   text-underline-offset: 3px;
 }
 .cl-bibliography h2 {
-  font-size: 21px;
+  font-size: var(--ch-size-title);
 }
 .cl-bibliography li {
   display: flex;
   align-items: baseline;
   gap: 13px;
-  font-size: 15px;
-  line-height: 1.57;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   color: var(--ch-soft);
   margin-top: 18px;
 }
@@ -614,11 +569,11 @@
 .cl-bibliography :is(a, button):focus-visible,
 .cl-intext:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .cl-bibliography small {
   display: block;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-top: 3px;
 }
@@ -639,8 +594,8 @@
 }
 .cl-reading-footer {
   margin: 36px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .cl-reading-footer > div {
   gap: 20px;
@@ -653,7 +608,7 @@
 }
 .cl-reading-footer .cl-reading-topics,
 .cl-proof-topics {
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-bottom: 16px;
   row-gap: 2px;
@@ -670,10 +625,7 @@
 .ce-proof-page:has(.cl-title),
 .cl-proof-reading,
 .cl-comparison {
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
+  font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
 .ce-proof-page .cl-meta {
@@ -681,29 +633,29 @@
 }
 .ce-proof-page .cl-title,
 .cl-comparison .cl-title {
-  font-size: clamp(30px, 3vw, 39px);
-  font-weight: 410;
-  letter-spacing: -0.032em;
-  line-height: 1.14;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
+  letter-spacing: var(--ch-track-name);
+  line-height: var(--ch-lh-name);
 }
 .ce-proof-page .cl-deck,
 .cl-comparison .cl-deck {
-  font-size: 19px;
-  line-height: 1.5;
+  font-size: var(--ch-size-reading);
+  line-height: var(--ch-lh-reading);
   margin-top: 14px;
 }
 .cl-comparison .cl-reader {
   margin-top: 20px;
 }
 .ce-proof-page .cl-reader {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   margin-top: 25px;
 }
 .ce-proof-page .cl-abstract {
-  font-size: 17px;
+  font-size: var(--ch-size-reading);
 }
 .ce-proof-page .cl-section h2 {
-  font-size: 22px;
+  font-size: var(--ch-size-title);
 }
 .cl-cite {
   width: min(535px, 94vw);
@@ -714,7 +666,7 @@
 .cl-cite-tabs {
   display: flex;
   gap: 24px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .cl-cite-tabs button {
   color: var(--ch-faint);
@@ -724,27 +676,27 @@
   color: var(--ch-ink);
 }
 .cl-cite-tabs button[aria-pressed='true'] {
-  font-weight: 560;
+  font-weight: 500;
   color: var(--ch-ink);
 }
 .cl-cite pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: inherit;
-  line-height: 1.65;
-  font-size: 15px;
+  line-height: var(--ch-lh-prose);
+  font-size: var(--ch-size-text);
   user-select: all;
   margin: 9px 0 16px;
 }
 .cl-cite:has(.cl-cite-tabs button:last-child[aria-pressed='true']) pre {
   font:
-    13px/1.55 ui-monospace,
+    var(--ch-size-label)/1.55 ui-monospace,
     monospace;
 }
 .cl-cite p {
   color: var(--ch-faint);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   margin: 0 0 21px;
 }
 .pc-passage-bar.cl-selection {
@@ -760,7 +712,7 @@
   color: var(--ch-ink);
   border: 1px solid var(--ch-line);
   box-shadow: var(--ch-shadow);
-  border-radius: 15px;
+  border-radius: var(--ch-radius-media);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -768,7 +720,7 @@
 .pc-passage-bar.cl-selection button {
   color: var(--ch-link);
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   font-weight: 500;
   min-height: 32px;
 }
@@ -776,16 +728,16 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 
 @media screen {
   .ce-heading.cl-heading .ce-title[data-long],
   .cl-proof-reading .cl-title[data-long],
   .cl-writer .cl-write-title[data-long] {
-    font-size: clamp(29px, 3.2vw, 44px);
-    line-height: 1.15;
-    letter-spacing: -0.025em;
+    font-size: var(--ch-size-name);
+    line-height: var(--ch-lh-name);
+    letter-spacing: var(--ch-track-name);
   }
 }
 @media (max-width: 980px) {
@@ -805,7 +757,7 @@
     height: calc(50px + env(safe-area-inset-top, 0px) * var(--safe, 0));
     min-height: 50px;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-reading-bar[data-focus] {
     --safe: 1;
@@ -837,7 +789,7 @@
     padding-left: 0;
   }
   .cl-publication-meta {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-publication-meta > * + *::before {
     padding-inline: 7px;
@@ -845,7 +797,6 @@
   .ce-heading.cl-heading .ce-title,
   .cl-proof-reading .cl-title,
   .cl-writer .cl-write-title {
-    font-size: clamp(33px, 9.5vw, 45px);
     font-weight: 400;
     line-height: 1.1;
     margin-top: 16px;
@@ -855,14 +806,12 @@
   }
   .cl-deck,
   .cl-writing:not([data-kind='paper']) .cl-summary textarea {
-    font-size: 20px;
     margin-top: 15px;
   }
   .cl-proof-reading > .cl-reader {
     margin-top: 26px;
   }
   .cl-byline {
-    font-size: 14px;
     gap: 8px 24px;
     margin-top: 19px;
   }
@@ -870,34 +819,31 @@
     gap: 8px;
   }
   .cl-role {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
     margin-top: 0;
   }
   .cl-role > span {
     display: none;
   }
   .cl-byline .pc-avatar {
-    width: 30px !important;
-    height: 30px !important;
+    width: var(--ch-avatar-m);
+    height: var(--ch-avatar-m);
   }
   .cl-reader {
-    font-size: 17px;
-    line-height: 1.69;
+    line-height: var(--ch-lh-reading);
   }
   .cl-reader :is([id], .cl-intext) {
     scroll-margin-top: 68px;
   }
   .cl-reader .cl-abstract {
-    font-size: 17px;
-    line-height: 1.6;
+    line-height: var(--ch-lh-reading);
     margin-bottom: 24px;
   }
   .cl-reader .cl-abstract h2 {
-    font-size: 15px;
+    font-size: var(--ch-size-text);
   }
   .cl-section h2,
   .cl-bibliography h2 {
-    font-size: 24px;
     margin: 40px 0 14px;
   }
   .pc-passage-bar.cl-selection {
@@ -927,7 +873,7 @@
   .cl-reading-bar .cl-contents {
     padding-inline: 0;
     gap: 2px;
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-reading-tools button:last-child {
     justify-content: center;
@@ -936,7 +882,7 @@
     gap: 0;
   }
   .cl-publication-meta {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .cl-publication-meta > * + *::before {
     padding-inline: 5px;
@@ -961,27 +907,27 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   .cl-running-title,
   .cl-margin nav > div::before {
-    transition: opacity var(--ch-exit) var(--ch-ease);
+    transition: opacity var(--ch-fade-time) var(--ch-fade);
   }
   .cl-margin nav > div:has([aria-current])::before {
     transition:
-      transform var(--ch-enter) var(--ch-smooth),
-      opacity var(--ch-fast) var(--ch-ease);
+      transform var(--ch-spring-time) var(--ch-spring),
+      opacity var(--ch-fade-time) var(--ch-fade);
   }
   .cl-sidenotes > div,
   .cl-cite pre,
   .cl-heading,
   .cl-cite .ch-primary svg {
-    animation: cl-appear var(--ch-enter) var(--ch-ease);
+    animation: cl-appear var(--ch-fade-time) var(--ch-fade);
   }
   .cl-reading-bar .pc-work-crumb svg,
   .cl-bibliography button svg,
   .cl-passage-pins svg,
   .cl-section h2 > button svg {
-    transition: transform var(--ch-fast) var(--ch-ease);
+    transition: transform var(--ch-spring-time) var(--ch-spring);
   }
   .cl-sidenotes :is(span, a) {
-    transition: color var(--ch-fast) var(--ch-ease);
+    transition: color var(--ch-fade-time) var(--ch-fade);
   }
   @media (hover: hover) {
     .cl-reading-bar .pc-work-crumb:hover svg {
@@ -1022,7 +968,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   font-family: ui-monospace, monospace;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .cl-equation:has(.katex) {
   text-align: center;
@@ -1031,4 +977,319 @@
   .cl-equation {
     font-size: clamp(12px, 3.3vw, 15px);
   }
+}
+
+/* ── Reading together: nothing covers the paper ───────────────────────────────────────────────── */
+/* The conversation takes the margin's place, never the paper's. From 1200 wide (the narrowest window
+   where the column fits beside the full 672 measure) it is a column at the
+   right of the workspace, as tall as the page and still while the paper scrolls. The reading column
+   reserves that column, so the two cannot overlap at any width, and "In this paper" folds away under
+   it (the Contents menu above still lists the sections). */
+.ch-workspace {
+  --cl-dock-width: clamp(340px, 24vw, 400px);
+  --cl-dock-inset: 12px;
+  --cl-dock-gap: 40px;
+  --cl-dock-space: calc(var(--cl-dock-width) + var(--cl-dock-inset) + var(--cl-dock-gap));
+}
+.ch-agent-chat[data-workspace][data-docked='column']:not([hidden]) {
+  inset: var(--cl-dock-inset) var(--cl-dock-inset) var(--cl-dock-inset) auto;
+  margin: 0;
+  width: var(--cl-dock-width);
+  height: auto;
+  /* A floor taller than any ceiling the floating window had: the column is the page's height. */
+  min-height: calc(100% - 2 * var(--cl-dock-inset));
+  box-shadow: none;
+}
+/* A docked window has no corner to move to and no size of its own. */
+.ch-agent-chat[data-docked] .ch-chat-grip {
+  visibility: hidden;
+}
+.ch-agent-chat[data-docked] [data-chat-resize] {
+  display: none;
+}
+.ch-agent-chat[data-docked] .ch-chat-head {
+  cursor: default;
+}
+/* Docking runs in two steps (AgentChat.tsx), so the paragraph being read never re-wraps: first the
+   menu folds and the paper keeps its width as the page widens ("fold"); then the paper moves aside
+   and the chat rises into the space it leaves ("true"). Closing runs the steps backwards. */
+@media screen and (min-width: 1200px) {
+  :root[data-reading-together='true']
+    .ch-home[data-layout='app']
+    .ch-main.pc-scroll:has(.cl-reading-bar:not([data-focus])) {
+    /* Keep the paper where it was when the column fits beside it; move it left only as far as it must. */
+    padding-left: max(
+      clamp(20px, 3vw, 48px),
+      min((100% - 980px) / 2, 100% - var(--cl-dock-space) - var(--measure-body, 672px))
+    );
+    padding-right: var(--cl-dock-space);
+  }
+  :root[data-reading-together='true'] .ch-home .pc-thread-stream-layout[data-article] {
+    --gutter: 0px;
+  }
+  /* The column rises where the outline stood; when the chat closes, the outline fades back in. */
+  :root[data-reading-together='true'] .ch-home .cl-reading-bar .cl-margin {
+    display: none;
+  }
+  /* Until the page has made room, the docked chat waits out of sight. */
+  :root:not([data-reading-together='true']) .ch-agent-chat[data-docked='column']:not([data-exiting]) {
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
+  }
+}
+/* Inside the app below about 1380 wide, the column can't sit beside a full paper. The Commons menu folds
+   away while reading together and returns when the chat closes. The rail slot holds the menu's width. */
+@media screen and (min-width: 1200px) and (max-width: 1379px) {
+  :root[data-reading-together] .poly-rail-slot:has(.ch-sidebar) {
+    width: 0;
+  }
+  :root[data-reading-together] .ch-sidebar {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+/* One fold: the rail closes on the spring as the menu fades. The paper then glides aside on the same
+   spring (AgentChat.tsx moves it by transform, so its lines never re-wrap). */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] .poly-rail-slot:has(.ch-sidebar) {
+    transition: width var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-home .cl-reading-bar .cl-margin,
+  .ch-sidebar {
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade),
+      visibility var(--ch-fade-time);
+  }
+  @starting-style {
+    .ch-home[data-layout='app'] .cl-reading-bar .cl-margin {
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-luca-shell] .poly-rail-slot:has(.ch-sidebar) {
+    transition: none;
+  }
+}
+
+/* Below 1200 wide the chat is a sheet under the paper: full width, resting at 40% of the screen, raised
+   to 85% or lowered to 25% to show what a reply points at. The paper keeps scrolling above it, all the
+   way to its end. */
+.ch-workspace:has(> .ch-agent-chat[data-docked='sheet']:not([hidden])) {
+  --cl-sheet: 40dvh;
+}
+.ch-workspace:has(> .ch-agent-chat[data-sheet='full']:not([hidden])) {
+  --cl-sheet: 85dvh;
+}
+.ch-workspace:has(> .ch-agent-chat[data-sheet='low']:not([hidden])) {
+  --cl-sheet: 25dvh;
+}
+.ch-workspace:has(> .ch-agent-chat[data-docked='sheet']:not([hidden])) .ch-main.pc-scroll {
+  padding-bottom: var(--cl-sheet);
+}
+.ch-agent-chat[data-workspace][data-docked='sheet']:not([hidden]) {
+  inset: auto 0 0;
+  margin: 0;
+  width: auto;
+  height: var(--cl-sheet-drag, var(--cl-sheet));
+  min-height: 0;
+  max-height: 100%;
+  border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
+  border-bottom-width: 0;
+  --chat-x: 0px;
+  --chat-y: 18px;
+}
+.ch-agent-chat[data-docked='sheet'] .ch-chat-content {
+  position: relative;
+}
+.ch-agent-chat[data-docked='sheet'] .ch-chat-head {
+  padding-top: 18px;
+}
+/* Lowered to show the figure, the sheet keeps the conversation and lets the field wait until it rises. */
+.ch-agent-chat[data-sheet='low'] .ch-chat-foot {
+  display: none;
+}
+.ch-agent-chat[data-sheet='low'] .ch-chat-log {
+  padding-block: 10px 14px;
+}
+/* The sheet is matter: it rises from below the screen's edge on the spring and leaves the same way,
+   never fading. Between heights it moves on the spring; a drag and its release are driven by hand
+   (AgentChat.tsx), starting the spring at the finger's own speed. */
+@media (prefers-reduced-motion: no-preference) {
+  .ch-agent-chat[data-workspace][data-docked='sheet']:not([hidden]) {
+    transition: height var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-agent-chat[data-workspace][data-docked='sheet']:not([hidden], [data-exiting]):has(.cl-sheet-handle) {
+    animation: cl-sheet-rise var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-agent-chat[data-workspace][data-docked='sheet'][data-exiting]:not([hidden]) {
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-agent-chat[data-workspace][data-docked='sheet'][data-dragging]:not([hidden]) {
+    transition: none;
+  }
+}
+@keyframes cl-sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* The handle sits in the header's empty middle, where the floating window's grip was. */
+.cl-sheet-handle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  width: 112px;
+  height: 44px;
+  padding-top: 7px;
+  border-radius: 0 0 12px 12px;
+  cursor: grab;
+  touch-action: none;
+}
+.cl-sheet-handle span {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--ch-radius-control);
+  background: var(--ch-faint);
+  opacity: 0.55;
+  transition: opacity var(--ch-fade-time) var(--ch-fade);
+}
+.cl-sheet-handle:is(:hover, :active) span,
+.ch-agent-chat[data-dragging] .cl-sheet-handle span {
+  opacity: 1;
+}
+.ch-agent-chat[data-dragging] .cl-sheet-handle {
+  cursor: grabbing;
+}
+.cl-sheet-handle:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: -2px;
+}
+
+/* The chat arrives whole. While the window holds only a placeholder it stays out of sight (a slow
+   connection still sees it after 0.6s); then it rises into place with its words already there: no fade
+   of words over words. */
+.ch-agent-chat[data-workspace]:has(> .ch-chat-content > .ch-chat-loading:not([role='alert'])) {
+  visibility: hidden;
+  animation: cl-chat-late 0s 600ms forwards;
+}
+@keyframes cl-chat-late {
+  to {
+    visibility: visible;
+  }
+}
+@starting-style {
+  .ch-agent-chat[data-workspace]:not([hidden]) {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-agent-chat[data-workspace]:not([hidden], [data-exiting], [data-docked]):has(.ch-chat-person) {
+    animation: cl-chat-rise var(--ch-spring-time) var(--ch-spring);
+  }
+  /* Docked, it waited out of sight while the menu folded, so it fades in as it rises. */
+  :root[data-reading-together='true']
+    .ch-agent-chat[data-workspace][data-docked='column']:not([hidden], [data-exiting]):has(.ch-chat-person) {
+    animation:
+      cl-chat-rise var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
+  }
+  /* Closing reverses the rise: the chat sinks as it fades, then the page closes the space. */
+  .ch-agent-chat[data-workspace][data-docked='column'][data-exiting]:not([hidden]) {
+    opacity: 0;
+    transform: translateY(12px);
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade),
+      transform var(--ch-spring-time) var(--ch-spring);
+  }
+}
+@keyframes cl-chat-rise {
+  from {
+    transform: translateY(12px);
+  }
+}
+.ch-agent-chat :is(.ch-reading-presence span, .ch-reading-prompts)[data-still] {
+  animation: none;
+}
+
+/* The figure a reply sends you to catches the light: its edge lit from above, a soft white bloom that
+   spreads and fades. By day it lifts instead. With reduced motion it is simply outlined for a second. */
+.cl-figure {
+  position: relative;
+  isolation: isolate;
+}
+.cl-figure::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -1px 0;
+  border-radius: var(--ch-radius-media);
+  pointer-events: none;
+  opacity: 0;
+}
+.cl-figure[data-lit]::before {
+  background: var(--ch-bg);
+  box-shadow: var(--ch-shadow);
+  animation: cl-figure-light 1.4s var(--ch-fade);
+}
+/* By night the light falls from above onto the figure's top edge and fades to nothing before either
+   side, so it has no corners. */
+.dark .cl-figure[data-lit]::before {
+  border-radius: 0;
+  background:
+    linear-gradient(
+        90deg,
+        transparent 8%,
+        color-mix(in srgb, var(--ch-ink) 55%, transparent) 50%,
+        transparent 92%
+      )
+      top / 100% 1px no-repeat,
+    radial-gradient(42% 62% at 50% 0%, color-mix(in srgb, var(--ch-ink) 11%, transparent), transparent);
+  box-shadow: none;
+}
+/* Light arrives at once, in the fade's time, and falls away slowly, as it does off a surface. */
+@keyframes cl-figure-light {
+  from {
+    opacity: 0;
+  }
+  9% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-figure[data-lit]::before,
+  .dark .cl-figure[data-lit]::before {
+    background: none;
+    box-shadow: none;
+    outline: 1px solid color-mix(in srgb, var(--ch-ink) 45%, transparent);
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/* The sentence a reply panel quotes keeps a soft underline while the panel is open and after a reply,
+   and takes focus back when the panel closes. */
+.cl-quoted {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ch-soft);
+  text-underline-offset: 3px;
+}
+.cl-formula[data-quoted] {
+  box-shadow: inset 0 -1px var(--ch-soft);
+}
+.pc-focal-post--stream :is(.cl-quoted, .cl-formula)[data-quoted='first']:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
 }

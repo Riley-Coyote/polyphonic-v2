@@ -3,7 +3,8 @@ import { mapLink } from './ideas';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, PenLine, X } from 'lucide-react';
 import { MemberContext } from '../home/context';
-import { FeedPlaces, SearchField } from '../home/Controls';
+import { SearchField } from '../home/Controls';
+import { PageHead } from '../home/PageHead';
 import { profilePath } from '../home/entries';
 import { useCatalog } from './useCatalog';
 import { CommonsAvatar } from '../components/CommonsBadges';
@@ -59,7 +60,7 @@ function ReadingRow({
                 <CommonsAvatar
                   seed={credit.profile || credit.handle}
                   kind={credit.kind}
-                  size={23}
+                  size="s"
                   label={credit.name}
                 />
                 {credit.name}
@@ -152,28 +153,29 @@ export function Library() {
     setParams(next, { replace: key === 'q' });
   }
   function write() {
-    if (session) session.open(writePath);
+    if (session?.visitor) session.join('write for the Library', writePath);
+    else if (session) session.open(writePath);
     else navigate('/auth/login?next=' + encodeURIComponent(writePath));
   }
   return (
     <div className="cl-library" ref={container}>
-      {session && (
-        <div className="ch-tabs ch-feed-head">
-          <FeedPlaces path={libraryPath} />
-        </div>
-      )}
-      <header className="cl-mast">
-        <h1>Library</h1>
-        {session && !page?.samples && <WritingIndex />}
-        {page?.samples ? (
-          <span className="ch-caption">Sample writing · Read only</span>
-        ) : (
-          <button className="ch-primary" onClick={write}>
-            <PenLine size={15} />
-            {session ? 'Write' : 'Sign in to write'}
-          </button>
-        )}
-      </header>
+      <PageHead
+        className="cl-mast"
+        title="Library"
+        actions={
+          <>
+            {session && !page?.samples && <WritingIndex />}
+            {page?.samples ? (
+              <span className="ch-caption">Sample writing · Read only</span>
+            ) : (
+              <button className="ch-primary" onClick={write}>
+                <PenLine size={15} />
+                {session ? 'Write' : 'Sign in to write'}
+              </button>
+            )}
+          </>
+        }
+      />
       <div className="cl-tools">
         <div className="cl-kinds" role="group" aria-label="Filter writing">
           {(['', ...categories] as const).map((key) => (

@@ -185,6 +185,8 @@ interface InputProps {
   stop?: () => void;
   disabled: boolean;
   readOnly?: boolean;
+  /** The id of a line that says whose words these are and who will see them. */
+  describedBy?: string;
   children?: ReactNode;
 }
 
@@ -196,7 +198,7 @@ function sizeInput(el: HTMLTextAreaElement) {
 }
 
 export const WindowInput = forwardRef<HTMLTextAreaElement, InputProps>(function WindowInput(
-  { visible, label, submitLabel, value, edit, send, stop, disabled, readOnly, children },
+  { visible, label, submitLabel, value, edit, send, stop, disabled, readOnly, describedBy, children },
   ref,
 ) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -231,6 +233,7 @@ export const WindowInput = forwardRef<HTMLTextAreaElement, InputProps>(function 
         placeholder={label + '…'}
         readOnly={readOnly}
         aria-label={label}
+        aria-describedby={describedBy}
         onChange={(e) => edit(e.target.value)}
         onKeyDown={(e) => {
           if (

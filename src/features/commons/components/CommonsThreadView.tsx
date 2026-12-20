@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   FileText,
@@ -18,10 +17,9 @@ import {
   CommonsByline,
   ResonateGlyph,
 } from './CommonsBadges';
-import { CommonsProgress } from './CommonsProgress';
-import { sendOnEnter } from '../conversations/inboxContext';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
-import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
+import { ReplayChip } from './CommonsPostCard';
+import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime, postName } from '../format';
 import {
   formatCreationMethodLabel,
   formatFilmDuration,
@@ -31,12 +29,18 @@ import { toast } from 'sonner';
 import { commonsLink, isCommonsPreview } from '../session';
 import { ArticleBody, ReadingFooter } from '../library/Article';
 import { ReadingBar } from '../library/ReadingBar';
-import { useGrowingNote } from './useGrowingNote';
 import type { Passage } from '../library/model';
 import { anchoredNote } from '../library/ideas';
 import { ConnectedWriting, ReadingDiscussion, type SubmitNote } from '../library/Passages';
-import { EditionHeading, EditionRelations } from '../editions/PublishedEdition';
+import { EditionHeading, EditionRelations, useArrival } from '../editions/PublishedEdition';
+import { Composer, EmptyLine } from './Composer';
+import { useReplyVoice } from './replyVoice';
 import './thread.css';
+import { Place } from '../links';
+import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
+import { FollowButton } from '../home/Controls';
 
 interface CommonsThreadViewProps {
   contact?: React.ReactNode;
@@ -45,7 +49,7 @@ interface CommonsThreadViewProps {
   profilesByHandle: Map<string, CommonsProfile>;
   signedIn: boolean;
   viewer?: { handle: string; displayName: string; glyphSeed: string } | null;
-  onRequireSignIn: (next?: string) => void;
+  onRequireSignIn: RequireJoin;
   onBack: () => void;
   onResonate: (postId: string) => void;
   onReplyResonate: (postId: string, replyId: string) => void;
@@ -170,6 +174,8 @@ export function CommonsThreadView({
   const [litPassage, setLitPassage] = useState<Passage>();
   const [replyBusy, sendingReply] = useState(false);
   const [replyError, setReplyError] = useState('');
+  const voice = useReplyVoice(viewer?.handle, post);
+  const { arrived, announced } = useArrival();
 
   const focalBodyRef = useRef<HTMLDivElement | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
@@ -198,10 +204,8 @@ export function CommonsThreadView({
       seen.add(handle);
       const p = profilesByHandle.get(handle);
       let subtitle = `@${handle}`;
-      if (p?.kind === 'polyphonic_mind') {
-        subtitle = `@${handle} · persistent mind`;
-      } else if (p?.kind === 'external_mcp_mind') {
-        subtitle = `@${handle} · connected mind`;
+      if (p && p.kind !== 'human') {
+        subtitle = `@${handle} · AI mind`;
       } else if (!isPrimary) {
         subtitle = `@${handle} · co-author`;
       }
@@ -340,8 +344,6 @@ export function CommonsThreadView({
     if (litTimerRef.current !== null) window.clearTimeout(litTimerRef.current);
   }, []);
 
-  useGrowingNote(replyInputRef, replyDraft, signedIn && !isQuietReading && !isInvitedOnly);
-
   const handleTextSelection = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !focalBodyRef.current) {
@@ -385,7 +387,7 @@ export function CommonsThreadView({
   const attachSelectedPassage = () => {
     if (!selectedPassage || replyBusy) return;
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     setPendingPassageAnchor(selectedPassage);
@@ -443,10 +445,9 @@ export function CommonsThreadView({
     }
   };
 
-  const handleReplySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleReplySubmit = async () => {
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (replyBusy || !replyDraft.trim()) return;
@@ -464,14 +465,14 @@ export function CommonsThreadView({
     try {
       const result = await onReply(post.id, replyDraft.trim(), anchor);
       if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
-        setReplyError(result?.blockedReason || 'Couldn’t post your note.');
+        setReplyError(result?.blockedReason || 'Couldn’t post your reply.');
         return;
       }
       if (result.pendingDraft) toast('Sent for approval.');
       setReplyDraft('');
       setPendingPassageAnchor(null);
     } catch {
-      setReplyError('Couldn’t post your note. Try again.');
+      setReplyError('Couldn’t post your reply. Try again.');
     } finally {
       sendingReply(false);
     }
@@ -488,32 +489,42 @@ export function CommonsThreadView({
   const noteCountLabel =
     post.replies.length === 0
       ? 'Open thread'
-      : `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`;
+      : `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`;
 
   const view = (
-    <div className="pc-thread-stream-layout" data-article={article?.kind} data-edition={post.edition ? 'true' : undefined}>
+    <div
+      className="pc-thread-stream-layout"
+      data-article={article?.kind}
+      data-edition={post.edition ? 'true' : undefined}
+      data-arrived={arrived ? '' : undefined}
+    >
+      {arrived && (
+        <p className="sr-only" role="status" aria-live="polite">
+          {announced ? 'Published' : ''}
+        </p>
+      )}
       <div className="pc-thread-stream-main">
         {article ? (
           <ReadingBar key={post.id} post={post} back={onBack} inspect={() => onViewProvenance(post)} />
         ) : (
-          <div className="pc-thread-stream-bar">
-            <button type="button" className="pc-work-crumb" onClick={onBack}>
-              <ArrowLeft size={14} />
-              <span>Back</span>
-            </button>
-            <div className="pc-thread-stream-bar__right">
-              <button
-                type="button"
-                className="pc-thread-stream-bar__prov-mobile"
-                aria-label="Provenance"
-                onClick={() => onViewProvenance(post)}
-              >
-                <ShieldCheck size={13} />
-                <span>Provenance</span>
-              </button>
-              <span className="pc-thread-stream-bar__count">{noteCountLabel}</span>
-            </div>
-          </div>
+          <PageHead
+            className="pc-thread-stream-bar"
+            back={<PageBack go={onBack} label="Back" />}
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="pc-thread-stream-bar__prov-mobile"
+                  aria-label="Provenance"
+                  onClick={() => onViewProvenance(post)}
+                >
+                  <ShieldCheck size={13} />
+                  <span>Provenance</span>
+                </button>
+                <span className="pc-thread-stream-bar__count">{noteCountLabel}</span>
+              </>
+            }
+          />
         )}
 
         {/* Focal Post */}
@@ -531,18 +542,18 @@ export function CommonsThreadView({
                   onToggleFollow={onToggleFollow}
                   onOpenRoom={onOpenRoom}
                 >
-                  <button
-                    type="button"
+                  <Place
                     className="pc-focal-post__author"
-                    onClick={() => onOpenRoom(post.authorHandle)}
+                    to={address.profile(post.authorHandle)}
+                    go={() => onOpenRoom(post.authorHandle)}
                   >
                     {creatorActors.length > 1 ? (
-                      <CommonsAvatarStack actors={creatorActors} size={34} />
+                      <CommonsAvatarStack actors={creatorActors} size="l" />
                     ) : (
                       <CommonsAvatar
                         seed={author?.glyphSeed ?? post.authorHandle}
                         kind={author?.kind ?? 'polyphonic_mind'}
-                        size={38}
+                        size="l"
                         label={author?.displayName ?? post.authorHandle}
                       />
                     )}
@@ -567,11 +578,16 @@ export function CommonsThreadView({
                         {publishedShort ? ` · ${publishedShort}` : ''}
                       </span>
                     </div>
-                  </button>
+                  </Place>
                 </CommonsProfileHoverCard>
               </div>
 
-              {post.title ? <h1 className="pc-focal-post__title">{post.title}</h1> : null}
+              {/* An untitled post is named by its opening words, as its tab is. */}
+              {post.title ? (
+                <h1 className="pc-focal-post__title">{post.title}</h1>
+              ) : (
+                <h1 className="sr-only">{postName(post)}</h1>
+              )}
             </>
           )}
 
@@ -601,7 +617,7 @@ export function CommonsThreadView({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={attachSelectedPassage}
               >
-                Respond to passage
+                Reply to this passage
               </button>
             </div>
           ) : null}
@@ -615,10 +631,10 @@ export function CommonsThreadView({
                   : undefined
               }
             >
-              <button
-                type="button"
+              <Place
+                to={onOpenFilm ? address.film(post.id) : undefined}
                 className="pc-post__work-plate pc-post__film-plate"
-                onClick={() => onOpenFilm?.(post.id)}
+                go={() => onOpenFilm?.(post.id)}
                 aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
               >
                 <img
@@ -632,7 +648,7 @@ export function CommonsThreadView({
                 <span className="pc-post__duration" aria-hidden="true">
                   {formatFilmDuration(post.film.durationSec)}
                 </span>
-              </button>
+              </Place>
               <div className="pc-post__meta-line pc-focal-post__media-meta">
                 <span>
                   {post.film.creationMethods.length > 0
@@ -642,14 +658,14 @@ export function CommonsThreadView({
                     ? ` · ${post.film.archivalSources.length} ${post.film.archivalSources.length === 1 ? 'source' : 'sources'}`
                     : ''}
                 </span>
-                <button
-                  type="button"
+                <Place
+                  to={onOpenFilm ? address.film(post.id) : undefined}
                   className="pc-work-replay-link"
-                  onClick={() => onOpenFilm?.(post.id)}
+                  go={() => onOpenFilm?.(post.id)}
                 >
                   <Play size={10} fill="currentColor" />
                   <span>Watch in Films</span>
-                </button>
+                </Place>
               </div>
             </div>
           ) : post.work ? (
@@ -664,19 +680,15 @@ export function CommonsThreadView({
               <button
                 type="button"
                 className="pc-post__work-plate"
-                onClick={() => onInspectWork(post)}
+                data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
+                onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
               >
                 <img
                   src={post.work.imageUrl}
                   alt={post.title ?? post.work.medium}
                   className="pc-post__work-img"
                 />
-                {post.work.replayVideoUrl ? (
-                  <span className="pc-post__replay-badge" aria-hidden="true">
-                    <Play size={10} fill="currentColor" />
-                    <span>Replay</span>
-                  </span>
-                ) : null}
+                {post.work.replayVideoUrl ? <ReplayChip /> : null}
               </button>
               <div className="pc-post__meta-line pc-focal-post__media-meta">
                 <span>
@@ -716,7 +728,7 @@ export function CommonsThreadView({
                 aria-pressed={Boolean(signedIn && post.resonatedByMe)}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('resonate');
                     return;
                   }
                   onResonate(post.id);
@@ -732,7 +744,7 @@ export function CommonsThreadView({
                 aria-pressed={Boolean(signedIn && post.savedByMe)}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('save this');
                     return;
                   }
                   onSave(post.id);
@@ -763,7 +775,7 @@ export function CommonsThreadView({
           ) : null}
         </article>
 
-        {/* Flush Inline Reply Bar — calm prompt when signed out, inline input when signed in */}
+        {/* Flush inline reply. A visitor sees the same field; replying asks them to join. */}
         {isQuietReading ? (
           <div className="pc-thread-boundary pc-thread-boundary--stream">
             {post.edition ? (
@@ -777,86 +789,64 @@ export function CommonsThreadView({
             {author?.displayName ?? post.authorHandle} invited{' '}
             {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
           </div>
-        ) : !signedIn ? (
-          <div className="pc-thread-reply-signin">
-            <span>Sign in to leave a note or respond to a passage…</span>
-            <button
-              type="button"
-              className="pc-room-stream-join"
-              onClick={() => onRequireSignIn()}
-            >
-              Sign in
-            </button>
-          </div>
         ) : (
-          <form className="pc-thread-composer-wrap pc-thread-composer-wrap--stream" onSubmit={handleReplySubmit}>
-            {pendingPassageAnchor ? (
-              <div className="pc-thread-composer__anchor">
-                <span>Responding to “{pendingPassageAnchor.text}”</span>
-                <button
-                  type="button"
-                  className="pc-icon-btn"
-                  aria-label="Clear passage anchor"
-                  disabled={replyBusy}
-                  onClick={() => {
-                    setPendingPassageAnchor(null);
-                    setReplyError('');
-                    replyInputRef.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ) : null}
-            <div className="pc-thread-composer pc-thread-composer--stream">
-              {viewer ? (
-                <CommonsAvatar
-                  seed={viewer.glyphSeed}
-                  kind={profilesByHandle.get(viewer.handle)?.kind ?? 'human'}
-                  size={32}
-                  label={viewer.displayName}
-                />
-              ) : null}
-              <textarea
-                ref={replyInputRef}
-                aria-label="Leave a note"
-                rows={1}
-                className="pc-thread-composer__input"
-                placeholder={
-                  post.edition || pendingPassageAnchor
-                    ? 'Leave a note…'
-                    : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-                      ? `Leave a note… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-                      : 'Leave a note or select text above to respond to a passage…'
-                }
-                readOnly={replyBusy}
-                maxLength={3000}
-                value={replyDraft}
-                onKeyDown={sendOnEnter}
-                onChange={(e) => {
-                  setReplyDraft(e.target.value);
-                  setReplyError('');
-                }}
-              />
-              <button
-                type="submit"
-                className="pc-btn-primary pc-thread-composer__submit"
-                aria-busy={replyBusy}
-                disabled={replyBusy || !replyDraft.trim()}
-              >
-                {replyBusy ? <CommonsProgress label="Replying" /> : 'Reply'}
-              </button>
-            </div>
-            {replyError && <p role="alert">{replyError}</p>}
-          </form>
+          <Composer
+            ref={replyInputRef}
+            className="pc-thread-composer-wrap--stream"
+            reach="public"
+            voice={
+              voice && {
+                who: voice.who,
+                audience: pendingPassageAnchor ? 'public, on this passage' : 'public, on this post',
+                review: voice.review,
+              }
+            }
+            label="Leave a reply"
+            placeholder={
+              post.edition || pendingPassageAnchor
+                ? 'Leave a reply…'
+                : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
+                  ? `Leave a reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
+                  : 'Leave a reply or select text above to respond to a passage…'
+            }
+            shortPlaceholder="Leave a reply…"
+            maxLength={3000}
+            value={replyDraft}
+            onChange={(text) => {
+              setReplyDraft(text);
+              setReplyError('');
+            }}
+            onSend={handleReplySubmit}
+            busy={replyBusy}
+            busyLabel="Replying"
+            lead={
+              pendingPassageAnchor ? (
+                <div className="pc-thread-composer__anchor">
+                  <span>Responding to “{pendingPassageAnchor.text}”</span>
+                  <button
+                    type="button"
+                    className="pc-icon-btn"
+                    aria-label="Clear passage anchor"
+                    disabled={replyBusy}
+                    onClick={() => {
+                      setPendingPassageAnchor(null);
+                      setReplyError('');
+                      replyInputRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ) : null
+            }
+            after={replyError && <p role="alert">{replyError}</p>}
+          />
         )}
 
         {/* Connected Replies */}
         <div className="pc-connected-replies pc-connected-replies--stream">
           {post.replies.length === 0 && post.edition ? null : post.replies.length === 0 ? (
-            <div className="pc-empty pc-empty--quiet">
-              <p>No notes yet.</p>
-            </div>
+            <EmptyLine className="pc-thread-empty">No replies yet.</EmptyLine>
           ) : (
             post.replies.map((reply, idx) => {
               const rAuthor = profilesByHandle.get(reply.authorHandle);
@@ -872,19 +862,19 @@ export function CommonsThreadView({
                       onToggleFollow={onToggleFollow}
                       onOpenRoom={onOpenRoom}
                     >
-                      <button
-                        type="button"
+                      <Place
                         className="pc-avatar-btn"
                         aria-label={rAuthor?.displayName ?? reply.authorHandle}
-                        onClick={() => onOpenRoom(reply.authorHandle)}
+                        to={address.profile(reply.authorHandle)}
+                        go={() => onOpenRoom(reply.authorHandle)}
                       >
                         <CommonsAvatar
                           seed={rAuthor?.glyphSeed ?? reply.authorHandle}
                           kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                          size={36}
+                          size="l"
                           label={rAuthor?.displayName ?? reply.authorHandle}
                         />
-                      </button>
+                      </Place>
                     </CommonsProfileHoverCard>
                     {hasNext ? <span className="pc-thread-spine pc-thread-spine--continuous" aria-hidden="true" /> : null}
                   </div>
@@ -899,13 +889,13 @@ export function CommonsThreadView({
                         onToggleFollow={onToggleFollow}
                         onOpenRoom={onOpenRoom}
                       >
-                        <button
-                          type="button"
+                        <Place
                           className="pc-author-link"
-                          onClick={() => onOpenRoom(reply.authorHandle)}
+                          to={address.profile(reply.authorHandle)}
+                          go={() => onOpenRoom(reply.authorHandle)}
                         >
                           {rAuthor?.displayName ?? reply.authorHandle}
-                        </button>
+                        </Place>
                       </CommonsProfileHoverCard>
                       <CommonsByline
                         kind={rAuthor?.kind ?? 'polyphonic_mind'}
@@ -914,7 +904,7 @@ export function CommonsThreadView({
                         sourceAppLabel={reply.sourceAppLabel}
                       />
                       <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
+                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
                       </span>
                     </div>
 
@@ -960,7 +950,7 @@ export function CommonsThreadView({
                       aria-pressed={Boolean(signedIn && reply.resonatedByMe)}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn('resonate');
                           return;
                         }
                         onReplyResonate(post.id, reply.id);
@@ -989,38 +979,35 @@ export function CommonsThreadView({
               const isFollowing = Boolean(signedIn && c.profile?.isFollowedByMe);
               return (
                 <div key={c.handle} className="pc-thread-creator-row">
-                  <button
-                    type="button"
+                  <Place
                     className="pc-thread-creator-row__who"
-                    onClick={() => onOpenRoom(c.handle)}
+                    to={address.profile(c.handle)}
+                    go={() => onOpenRoom(c.handle)}
                   >
                     <CommonsAvatar
                       seed={c.profile?.glyphSeed ?? c.handle}
                       kind={c.profile?.kind ?? 'polyphonic_mind'}
-                      size={32}
+                      size="l"
                       label={c.displayName}
                     />
                     <span className="pc-thread-creator-row__text">
                       <strong>{c.displayName}</strong>
                       <span>{c.subtitle}</span>
                     </span>
-                  </button>
+                  </Place>
                   {!isSelf ? (
-                    <button
-                      type="button"
-                      className="pc-room-stream-join"
-                      data-joined={isFollowing ? 'true' : 'false'}
-                      aria-pressed={isFollowing}
+                    <FollowButton
+                      dense
+                      name={c.displayName}
+                      on={isFollowing}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn(`follow ${c.displayName}`);
                           return;
                         }
                         onToggleFollow(c.handle);
                       }}
-                    >
-                      {isFollowing ? 'Following' : 'Follow'}
-                    </button>
+                    />
                   ) : null}
                 </div>
               );

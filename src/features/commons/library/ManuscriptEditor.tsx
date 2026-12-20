@@ -43,6 +43,7 @@ import {
   wordCount,
 } from './model';
 import './writing.css';
+import { Go } from '../links';
 
 type Dialog = 'discard' | 'equation' | 'figure' | 'compare' | { reference: number } | { remove: number };
 const abstractNames = { essay: 'Summary', hypothesis: 'Hypothesis', paper: 'Abstract' };
@@ -59,14 +60,13 @@ const writingHints = {
 const limit = 100000;
 
 function NotReady({ issue, retry }: { issue?: string; retry?: () => void }) {
-  const { open } = useMember();
   return (
     <div className="ch-empty" role={issue ? 'alert' : undefined}>
       {issue ? (
         <>
           <p>{issue}</p>
           {retry && <button onClick={retry}>Try again</button>}
-          <button onClick={() => open(libraryPath)}>Back to Library</button>
+          <Go to={libraryPath}>Back to Library</Go>
         </>
       ) : (
         <CommonsProgress>Opening your draft…</CommonsProgress>

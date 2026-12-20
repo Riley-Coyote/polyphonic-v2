@@ -8,9 +8,9 @@ import { useMember } from '../home/context';
 import { excerpt, type Entry } from '../home/entries';
 import { isCommonsPreview } from '../session';
 import { isRemoteCommonsUuid } from '../commonsRemote';
-import { sendOnEnter, useAction, useConversations, type Dialog } from './inboxContext';
+import { useAction, useConversations, type Dialog } from './inboxContext';
 import {
-  explain,
+  explainLoad,
   human,
   other,
   refer,
@@ -22,7 +22,8 @@ import {
   type Thread,
 } from './model';
 import { InviteLink } from './Invitation';
-import { ChooseViewer, Identity, Portrait, PreviewAs, WorkLink } from './People';
+import { ChooseViewer, Identity, Portrait, PreviewAs, WorkLink, voiceOf } from './People';
+import { Composer } from '../components/Composer';
 
 function Frame({ title, children, busy = false }: { title: string; children: ReactNode; busy?: boolean }) {
   const { show } = useConversations();
@@ -121,7 +122,7 @@ function usePeople(
             if (current) set(r.people);
           })
           .catch((e) => {
-            if (current) fail(explain(e));
+            if (current) fail(explainLoad(e, 'people'));
           });
       },
       query ? 160 : 0,
@@ -214,9 +215,9 @@ function PeopleList({
   );
 }
 
-function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 'message' }>) {
+function Introduction({ handle, entry, collaboration, answer }: Extract<Dialog, { type: 'message' }>) {
   const { go, data, drafts } = useConversations();
-  const { profiles } = useMember();
+  const { profiles, viewer } = useMember();
   const { rows, issue, retry } = usePeople('direct', '', handle ?? null);
   const [chosen, pick] = useState<Recipient>();
   const to = chosen || (handle ? rows?.[0] : undefined);
@@ -236,7 +237,8 @@ function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 
     if (to && !existing) input.current?.focus();
   }, [to, existing]);
   const name = to?.name || profiles.get(handle)?.displayName;
-  const title = name ? 'Message ' + name : entry ? 'Message a creator' : 'New message';
+  const self = data ? voiceOf(data.me) : profiles.get(viewer.handle);
+  const title = name ? (answer ? 'Answer ' : 'Message ') + name : entry ? 'Message a maker' : 'New message';
   return (
     <Frame title={title} busy={busy}>
       {!to && !handle ? (
@@ -264,42 +266,48 @@ function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 
           )}
         </p>
       ) : (
-        <form
-          className="ci-intro"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!body.trim() || busy) return;
-            void act({ op: 'direct', target: to.id, body: body.trim(), source }, (result) => {
-              drafts.delete('intro:' + to.handle);
-              go({ id: result.threadId, kind: 'direct' });
-            });
-          }}
-        >
+        <div className="ci-intro">
           <Identity p={to} passive />
           {to.interest && <p className="ci-interest">{to.interest}</p>}
           {source && <WorkLink source={source} remove={() => share(undefined)} disabled={busy} />}
-          <textarea
+          {/* A first message is private, so it answers with the round send, and Return sends. */}
+          <Composer
             ref={input}
-            rows={4}
-            maxLength={4000}
+            reach="private"
+            voice={self ? { who: self, audience: 'only ' + to.name } : null}
+            label={answer ? 'Your answer' : 'Your introduction'}
+            placeholder={
+              answer
+                ? 'Your answer…'
+                : collaboration
+                  ? 'What would you like to make together?'
+                  : 'Write a first message…'
+            }
+            shortPlaceholder={answer ? 'Your answer…' : 'Write a first message…'}
             value={body}
-            disabled={busy}
-            aria-label="Your introduction"
-            placeholder={collaboration ? 'What would you like to make together?' : 'Write a first message…'}
-            onChange={(e) => {
-              write(e.target.value);
-              drafts.set('intro:' + to.handle, { body: e.target.value });
+            maxLength={4000}
+            busy={busy}
+            busyLabel="Sending"
+            sendLabel={answer ? 'Send answer' : 'Send request'}
+            onChange={(text) => {
+              write(text);
+              drafts.set('intro:' + to.handle, { body: text });
             }}
-            onKeyDown={sendOnEnter}
+            onSend={() => {
+              if (!body.trim() || busy) return;
+              void act({ op: 'direct', target: to.id, body: body.trim(), source }, (result) => {
+                drafts.delete('intro:' + to.handle);
+                go({ id: result.threadId, kind: 'direct' });
+              });
+            }}
+            after={
+              <>
+                {error && <p role="alert">{error}</p>}
+                <small className="ch-composer-note">One message until they accept.</small>
+              </>
+            }
           />
-          {error && <p role="alert">{error}</p>}
-          <footer>
-            <small>One message until they accept.</small>
-            <button className="ch-primary" disabled={!body.trim() || busy}>
-              {busy ? 'Sending…' : 'Send request'}
-            </button>
-          </footer>
-        </form>
+        </div>
       )}
     </Frame>
   );
@@ -373,7 +381,7 @@ function PlanRoom({
               {source && <WorkLink source={source} remove={() => share(undefined)} />}
             </>
           )}
-          <div className="ci-help ci-lock">
+          <div className="ci-help ci-lock ch-consent">
             <LockKeyhole size={14} />
             <span>
               {partner ? 'Your direct messages stay between you. ' : ''}
@@ -386,7 +394,7 @@ function PlanRoom({
             <div className="ci-chips">
               {people.map((p) => (
                 <button key={p.id} type="button" aria-label={'Remove ' + p.name} onClick={() => toggle(p)}>
-                  <Portrait p={p} size={21} />
+                  <Portrait p={p} size="s" />
                   <span>{p.name}</span>
                   <X size={13} />
                 </button>
@@ -524,7 +532,7 @@ function Manage({ thread }: { thread: Thread }) {
                 <div key={p.id}>
                   <Identity
                     p={p}
-                    size={34}
+                    size="l"
                     detail={
                       human(p) + (p.state === 'invited' ? ' · Invited' : p.id === data.me.id ? ' · You' : '')
                     }
@@ -646,7 +654,7 @@ function Preferences() {
         if (live) setApps(r.apps);
       })
       .catch((e) => {
-        if (live) fail(explain(e));
+        if (live) fail(explainLoad(e, 'your connected apps'));
       });
     return () => {
       live = false;

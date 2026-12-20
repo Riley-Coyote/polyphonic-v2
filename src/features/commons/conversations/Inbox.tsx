@@ -3,12 +3,15 @@ import { ArrowUpRight, BellOff, ChevronRight, LockKeyhole, Plus, Settings2, Squa
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { formatCommonsTime } from '../format';
 import { CommonsProgress } from '../components/CommonsProgress';
+import { EmptyLine } from '../components/Composer';
 import { useMember } from '../home/context';
+import { Go } from '../links';
 import { SectionNav, Thumb } from '../home/Controls';
 import { useConversations } from './inboxContext';
-import { active, other, pathFor, sourcePath, summary, type Thread } from './model';
+import { active, explainLoad, other, pathFor, sourcePath, summary, type Thread } from './model';
 import { Faces, Portrait, PreviewPicker } from './People';
 import { Conversation } from './Thread';
+import { PageHead } from '../home/PageHead';
 
 function RoomPicture({ thread }: { thread: Thread }) {
   const { entries } = useMember();
@@ -29,14 +32,14 @@ function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
   const { review } = thread;
   return (
     <>
-      <button
-        type="button"
+      <Go
         className="ci-letter"
         aria-current={selected ? 'page' : undefined}
-        onClick={() => go(thread)}
+        to={pathFor(thread)}
+        go={() => go(thread)}
       >
         <span className="ci-envelope">
-          {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size={39} />}
+          {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size="l" />}
           {thread.unread && <i className="ci-indicator" aria-label="Unread" />}
         </span>
         <span className="ci-snippet">
@@ -50,7 +53,7 @@ function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
           </span>
           <small>{room && thread.state === 'invited' ? 'Room invitation' : summary(thread)}</small>
         </span>
-      </button>
+      </Go>
       {review && (
         <Link
           className="ce-inbox"
@@ -89,7 +92,8 @@ export function Offline({ issue }: { issue: string }) {
 }
 
 export function Inbox({ activity }: { activity: ReactNode }) {
-  const { data, show, issue } = useConversations();
+  const { data, show, failure } = useConversations();
+  const unloaded = failure ? explainLoad(failure, 'your inbox') : undefined;
   const { open } = useMember();
   const { conversationId: id } = useParams();
   const { search } = useLocation();
@@ -136,26 +140,31 @@ export function Inbox({ activity }: { activity: ReactNode }) {
       ref={mailbox}
       data-single={small || undefined}
     >
+      {/* The page is the Inbox. Its one h1 stays when a phone shows only the open conversation. */}
+      {small && id && <h1 className="sr-only">Inbox</h1>}
       {(!small || !id) && (
         <section className="ci-mailbox" aria-label="Inbox folders">
-          <header>
-            <div>
-              <h1>Inbox</h1>
-              <PreviewPicker />
-            </div>
-            <button
-              className="ch-icon"
-              aria-label="Inbox settings"
-              title="Inbox settings"
-              disabled={!data}
-              onClick={() => show({ type: 'settings' })}
-            >
-              <Settings2 />
-            </button>
-            <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
-              <SquarePen />
-            </button>
-          </header>
+          <PageHead
+            title="Inbox"
+            actions={
+              <>
+                <button
+                  className="ch-icon"
+                  aria-label="Inbox settings"
+                  title="Inbox settings"
+                  disabled={!data}
+                  onClick={() => show({ type: 'settings' })}
+                >
+                  <Settings2 />
+                </button>
+                <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
+                  <SquarePen />
+                </button>
+              </>
+            }
+          >
+            <PreviewPicker />
+          </PageHead>
           <SectionNav
             label="Inbox"
             current={pane}
@@ -166,11 +175,11 @@ export function Inbox({ activity }: { activity: ReactNode }) {
             ]}
             select={(key) => open('/commons/inbox' + (key === 'messages' ? '' : '?tab=' + key))}
           />
-          {issue && <Offline issue={issue} />}
+          {unloaded && <Offline issue={unloaded} />}
           {pane === 'activity' ? (
             activity
           ) : !data ? (
-            issue ? (
+            unloaded ? (
               activity
             ) : (
               <p className="ci-placeholder">
@@ -184,19 +193,19 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                   <Letter key={t.id} thread={t} selected={t.id === focused} />
                 ))}
                 {!letters.length && (
-                  <p className="ci-placeholder">
+                  <EmptyLine className="ci-empty">
                     {pane === 'requests' ? 'No pending requests.' : 'No conversations yet.'}
-                  </p>
+                  </EmptyLine>
                 )}
                 <More />
               </div>
               <div className="ci-mail-foot">
                 {pane === 'requests' ? (
-                  <small>Opening a request sends no read receipt.</small>
+                  <small className="ch-consent">Opening a request sends no read receipt.</small>
                 ) : (
-                  <button className="ci-text" onClick={() => open('/commons/rooms')}>
+                  <Go className="ci-text" to="/commons/rooms">
                     Private rooms <ArrowUpRight size={14} />
-                  </button>
+                  </Go>
                 )}
               </div>
             </>
@@ -229,8 +238,8 @@ export function Inbox({ activity }: { activity: ReactNode }) {
       {small &&
         id &&
         !data &&
-        (issue ? (
-          <Offline issue={issue} />
+        (unloaded ? (
+          <Offline issue={unloaded} />
         ) : (
           <p className="ci-placeholder">
             <CommonsProgress>Opening conversation…</CommonsProgress>
@@ -241,7 +250,7 @@ export function Inbox({ activity }: { activity: ReactNode }) {
 }
 
 export function PrivateRooms() {
-  const { data, issue, show, go } = useConversations();
+  const { data, failure, show, go } = useConversations();
   const rooms = data?.threads.filter((t) => t.kind === 'room') || [];
   const [expanded, expand] = useState(false);
   return (
@@ -256,8 +265,8 @@ export function PrivateRooms() {
           New room
         </button>
       </header>
-      {issue ? (
-        <Offline issue={issue} />
+      {failure ? (
+        <Offline issue={explainLoad(failure, 'your rooms')} />
       ) : !data ? (
         <p className="ci-help">
           <CommonsProgress>Opening rooms…</CommonsProgress>
@@ -272,7 +281,7 @@ export function PrivateRooms() {
           const invited = t.state === 'invited';
           const inviter = joined.find((p) => p.id === t.inviterId);
           return (
-            <button key={t.id} className="ci-room-row" type="button" onClick={() => go(t)}>
+            <Go key={t.id} className="ci-room-row" to={pathFor(t)} go={() => go(t)}>
               <span className="ci-envelope">
                 <RoomPicture thread={t} />
                 {t.unread && <i className="ci-indicator" aria-label="Unread" />}
@@ -289,7 +298,7 @@ export function PrivateRooms() {
                 <Faces people={joined} />
               )}
               <ChevronRight size={15} />
-            </button>
+            </Go>
           );
         })
       )}

@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-film-editor > header {
   flex: none;
@@ -43,8 +43,8 @@
   padding: clamp(16px, 4dvh, 36px) 10px;
   color: var(--ch-ink);
   background: var(--ch-hover);
-  border-radius: 12px;
-  font-size: 15px;
+  border-radius: var(--ch-radius-media);
+  font-size: var(--ch-size-text);
 }
 .cf-drop > * {
   pointer-events: none;
@@ -60,8 +60,8 @@
 .ch-film-editor :is(small, footer > div > span),
 .cf-policy-menu small {
   display: block;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint);
 }
 .cf-preview video {
@@ -70,7 +70,7 @@
   max-height: clamp(110px, 30dvh, 275px);
   background: #000;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
 }
 .cf-file,
 .cf-scrub,
@@ -84,7 +84,7 @@
 }
 .cf-file,
 .cf-scrub {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .cf-file span,
@@ -142,7 +142,7 @@
   justify-content: center;
   gap: 5px;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
 }
 .cf-import {
   align-self: flex-start;
@@ -164,17 +164,17 @@
   box-shadow: none;
   background: transparent;
   line-height: 1.45;
-  border-radius: 4px;
+  border-radius: var(--ch-radius-row);
   color: var(--ch-ink);
 }
 .cf-scroll .cf-title {
   margin-top: 16px;
-  font-size: 22px;
-  letter-spacing: -0.035em;
+  font-size: var(--ch-size-title);
+  letter-spacing: var(--ch-track-title);
   font-weight: 500;
 }
 .cf-scroll .cf-note {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   margin-block: 3px 13px;
   resize: vertical;
 }
@@ -193,15 +193,15 @@
   white-space: nowrap;
   list-style: none;
   cursor: pointer;
-  font-weight: 480;
+  font-weight: 500;
   touch-action: manipulation;
-  border-radius: 5px;
+  border-radius: var(--ch-radius-row);
 }
 .ch-film-editor summary::-webkit-details-marker {
   display: none;
 }
 .ch-film-editor summary span {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
   margin-left: auto;
   color: var(--ch-faint);
@@ -233,8 +233,8 @@
   padding: 4px 12px;
   background: var(--ch-hover);
   color: var(--ch-soft);
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--ch-radius-row);
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
 .cf-methods button[aria-pressed='true'] {
@@ -259,7 +259,7 @@
   min-width: 0;
   width: 100%;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   box-shadow: none;
   color: var(--ch-ink);
   background: var(--ch-hover);
@@ -291,15 +291,15 @@
   padding-top: 14px;
 }
 .ch-film-editor [role='alert'] {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-ink);
   overflow-wrap: anywhere;
   margin-bottom: 12px;
 }
 .cf-upload {
   width: min(60%, 290px);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .cf-upload progress {
@@ -343,7 +343,7 @@
 @media (max-width: 560px), (pointer: coarse) {
   .ch-film-editor .cf-section :is(input[type='text'], input[type='url'], select, textarea),
   .cf-scroll .cf-note {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .cf-methods button,
   .cf-checks label,

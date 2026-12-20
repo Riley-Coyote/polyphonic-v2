@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useStat
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
-  ArrowUp,
   ArrowUpRight,
   ChevronDown,
   Ellipsis,
@@ -15,15 +14,26 @@ import {
 import { toast } from 'sonner';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
-import { SectionNav } from '../home/Controls';
+import { Go } from '../links';
 import { profilePath } from '../home/entries';
-import { sendOnEnter, useAction, useConversations, useHistory } from './inboxContext';
-import { active, human, other, type Person, type Reference, type RoomEvent, type Thread } from './model';
-import { Faces, Identity, Portrait, PreviewAs, WorkLink } from './People';
+import { useAction, useConversations, useHistory } from './inboxContext';
+import {
+  active,
+  explainLoad,
+  human,
+  other,
+  type Person,
+  type Reference,
+  type RoomEvent,
+  type Thread,
+} from './model';
+import { Faces, Identity, Portrait, PreviewAs, WorkLink, voiceOf } from './People';
+import { Composer } from '../components/Composer';
 import { usePage } from './usePage';
 import { ReviewSheet } from '../editions/ReviewSheet';
 import { EditionEvent } from '../editions/PublicationAction';
 import { SharedDraft } from './SharedDraft';
+import { PageBack, PageHead } from '../home/PageHead';
 
 const RoomMindControls = lazy(() => import('../collaborations/RoomMindControls'));
 
@@ -55,23 +65,37 @@ function useReturnPath(room: boolean, requested = false) {
   return requested ? '/commons/inbox?tab=requests' : '/commons/inbox';
 }
 
+/** A writer's name leads to their profile when they have one here. */
+function Writer({ known, handle, children }: { known: boolean; handle: string; children: ReactNode }) {
+  if (!known) return <span className="ci-writer">{children}</span>;
+  return (
+    <Go className="ci-writer" to={profilePath(handle)}>
+      {children}
+    </Go>
+  );
+}
+
 function Back({ room, requested = false }: { room: boolean; requested?: boolean }) {
-  const { open } = useMember();
   const destination = useReturnPath(room, requested);
   return (
-    <button
+    <Go
       className="ch-icon ci-back"
       aria-label={destination === '/commons/rooms' ? 'Back to rooms' : 'Back to inbox'}
-      onClick={() => open(destination)}
+      to={destination}
     >
       <ArrowLeft />
-    </button>
+    </Go>
   );
+}
+
+/** A room's way back in its page head: to the rooms, or to the inbox it was opened from. */
+function RoomBack() {
+  const destination = useReturnPath(true);
+  return <PageBack to={destination} label={destination === '/commons/rooms' ? 'Rooms' : 'Inbox'} />;
 }
 
 function Unavailable({ room, issue, gone = false }: { room: boolean; issue?: string; gone?: boolean }) {
   const { refresh } = useConversations();
-  const { open } = useMember();
   return (
     <section className="ci-quiet" role={issue ? 'alert' : undefined}>
       {issue ? (
@@ -82,9 +106,9 @@ function Unavailable({ room, issue, gone = false }: { room: boolean; issue?: str
               Try again
             </button>
           )}
-          <button className="ch-secondary" onClick={() => open(room ? '/commons/rooms' : '/commons/inbox')}>
+          <Go className="ch-secondary" to={room ? '/commons/rooms' : '/commons/inbox'}>
             {room ? 'Back to rooms' : 'Back to inbox'}
-          </button>
+          </Go>
         </>
       ) : (
         <small>
@@ -141,7 +165,7 @@ function RequestChoice({ thread }: { thread: Thread }) {
         </>
       ) : (
         <>
-          <p>
+          <p className="ch-consent">
             {room
               ? 'When you join, you’ll see the current draft and new messages.'
               : 'Accept to reply. Declining sends no notification.'}
@@ -174,13 +198,12 @@ function Invitation({ thread }: { thread: Thread }) {
   const joined = active(thread);
   return (
     <div className="ci-invitation">
-      <Back room />
+      <PageHead back={<RoomBack />} title={thread.title} />
       <section>
         <p className="ci-help ci-lock">
           <LockKeyhole size={14} />
           Invitation to a private room
         </p>
-        <h1>{thread.title}</h1>
         {by && <Identity p={by} detail={human(by) + ' · Invited you'} />}
         {thread.note && <p className="ci-note">{thread.note}</p>}
         {thread.source && <WorkLink source={thread.source} large />}
@@ -202,16 +225,9 @@ function Invitation({ thread }: { thread: Thread }) {
   );
 }
 
-function fitMessage(el: HTMLTextAreaElement) {
-  if (!el.clientWidth) return;
-  const top = el.scrollTop;
-  el.style.height = 'auto';
-  el.style.height = el.scrollHeight + 'px';
-  el.scrollTop = top;
-}
-
-function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; afterSend: () => void }) {
-  const { drafts, show, dialog } = useConversations();
+function Write({ thread, peer, afterSend }: { thread: Thread; peer?: Person; afterSend: () => void }) {
+  const { drafts, show, dialog, data } = useConversations();
+  const alone = !peer && active(thread).length === 1;
   const { act, busy, error, clear } = useAction();
   const [body, write] = useState(() => drafts.get(thread.id)?.body || '');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -229,23 +245,6 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
     if (!dialog && previous.current?.type === 'work') el.focus();
     previous.current = dialog;
   }, [dialog]);
-  useLayoutEffect(() => {
-    if (input.current) fitMessage(input.current);
-  }, [body]);
-  // The same unsent message may wrap differently after switching layouts,
-  // reopening the conversation tab or rotating the phone.
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      fitMessage(el);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   function change(text: string, attachment?: Reference) {
     clear();
     if (text || attachment) drafts.set(thread.id, { body: text, source: attachment });
@@ -253,15 +252,31 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
     write(text);
     if (source !== attachment) redraw();
   }
-  const ready = (body.trim() || source) && !busy;
   const remaining = 4000 - body.length;
   return (
     <div className="ci-write">
-      {error && <p role="alert">{error}</p>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!ready) return;
+      <Composer
+        ref={input}
+        reach="private"
+        voice={{
+          who: voiceOf(data.me),
+          audience:
+            thread.kind === 'room'
+              ? alone
+                ? 'only you, until someone joins'
+                : 'only room members'
+              : 'only ' + (peer?.name || thread.title),
+        }}
+        label="Message"
+        placeholder={alone ? 'Note to yourself…' : 'Message ' + (peer?.name || thread.title) + '…'}
+        maxLength={4000}
+        value={body}
+        onChange={(text) => change(text, source)}
+        ready={Boolean(body.trim() || source)}
+        busy={busy}
+        busyLabel="Sending message"
+        sendLabel="Send message"
+        onSend={() => {
           const nonce = drafts.get(thread.id)?.nonce || crypto.randomUUID();
           drafts.set(thread.id, { body, source, nonce });
           void act({ op: 'message', threadId: thread.id, body: body.trim(), source, nonce }, () => {
@@ -270,52 +285,33 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
             input.current?.focus({ preventScroll: true });
           });
         }}
-      >
-        {source && <WorkLink source={source} remove={() => change(body)} disabled={busy} />}
-        <div className="ci-write-row">
+        lead={
+          <>
+            {error && <p role="alert">{error}</p>}
+            {source && <WorkLink source={source} remove={() => change(body)} disabled={busy} />}
+          </>
+        }
+        attach={
           <button
             type="button"
             aria-label="Attach public work"
             title="Attach public work"
-            className="ch-icon"
+            className="ch-composer-icon"
             disabled={busy}
             onClick={() => show({ type: 'work', threadId: thread.id })}
           >
             <Paperclip />
           </button>
-          <textarea
-            rows={1}
-            maxLength={4000}
-            aria-label="Message"
-            readOnly={busy}
-            placeholder={
-              !peer && active(thread).length === 1
-                ? 'Note to yourself…'
-                : 'Message ' + (peer?.name || thread.title) + '…'
-            }
-            value={body}
-            onChange={(e) => change(e.target.value, source)}
-            onKeyDown={sendOnEnter}
-            ref={input}
-          />
-          {remaining <= 200 && (
+        }
+        meta={
+          remaining <= 200 && (
             <span className="ci-remaining" data-limit={!remaining || undefined}>
               {remaining}
               <span className="sr-only"> characters left</span>
             </span>
-          )}
-          <button
-            type="submit"
-            className="ch-primary"
-            aria-label="Send message"
-            aria-busy={busy}
-            disabled={!ready}
-          >
-            <ArrowUp size={18} />
-            {busy && <CommonsProgress label="Sending message" />}
-          </button>
-        </div>
-      </form>
+          )
+        }
+      />
     </div>
   );
 }
@@ -335,7 +331,7 @@ function Line({
   append: (text: string) => void;
   read: () => void;
 }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const author = event.by?.name || 'Former member';
   const name = own ? 'You' : author;
   const at = (
@@ -366,15 +362,10 @@ function Line({
   return (
     <div className="ci-line" data-own={own} data-group={grouped}>
       {showName && event.by && (
-        <button
-          type="button"
-          className="ci-writer"
-          disabled={!profiles.has(event.by.handle)}
-          onClick={() => open(profilePath(event.by.handle))}
-        >
-          <Portrait p={event.by} size={26} />
+        <Writer known={profiles.has(event.by.handle)} handle={event.by.handle}>
+          <Portrait p={event.by} size="m" />
           {author}
-        </button>
+        </Writer>
       )}
       {event.source && <WorkLink source={event.source} large={!room} />}
       {event.body && <p>{event.body}</p>}
@@ -583,38 +574,45 @@ function RoomHeader({ thread }: { thread: Thread }) {
   const pending = thread.people.length - members.length;
   const details = () => show({ type: 'members', thread });
   return (
-    <header className="ci-room-bar">
-      <Back room />
-      <h1 className="sr-only">{thread.title}</h1>
-      <button className="ci-room-name" type="button" title="Room details" onClick={details}>
-        <strong>{thread.title}</strong>
-        <small>
-          <LockKeyhole size={12} aria-label="Private room" />
-          <span>
-            <span className="ci-private-label" aria-hidden="true">
-              Private ·{' '}
-            </span>
-            {members.length} {members.length === 1 ? 'member' : 'members'}
-            {pending ? ' · ' + pending + ' invited' : ''}
+    <PageHead
+      className="ci-room-head"
+      back={<RoomBack />}
+      title={
+        <button className="ci-room-name" type="button" title="Room details" onClick={details}>
+          {thread.title}
+        </button>
+      }
+      actions={
+        <>
+          <button type="button" className="ci-members" aria-label="Room members" onClick={details}>
+            <Faces people={members} size="m" />
+          </button>
+          <button
+            type="button"
+            className="ch-secondary"
+            aria-label="Invite"
+            onClick={() => show({ type: 'invite', thread })}
+          >
+            <UserPlus size={16} />
+            Invite
+          </button>
+          <button className="ch-icon" aria-label="Room settings" onClick={details}>
+            <Ellipsis />
+          </button>
+        </>
+      }
+    >
+      <p className="ci-room-meta">
+        <LockKeyhole size={12} aria-label="Private room" />
+        <span>
+          <span className="ci-private-label" aria-hidden="true">
+            Private ·{' '}
           </span>
-        </small>
-      </button>
-      <button type="button" className="ci-members" aria-label="Room members" onClick={details}>
-        <Faces people={members} size={30} />
-      </button>
-      <button
-        type="button"
-        className="ch-secondary"
-        aria-label="Invite"
-        onClick={() => show({ type: 'invite', thread })}
-      >
-        <UserPlus size={16} />
-        Invite
-      </button>
-      <button className="ch-icon" aria-label="Room settings" onClick={details}>
-        <Ellipsis />
-      </button>
-    </header>
+          {members.length} {members.length === 1 ? 'member' : 'members'}
+          {pending ? ' · ' + pending + ' invited' : ''}
+        </span>
+      </p>
+    </PageHead>
   );
 }
 
@@ -654,7 +652,10 @@ function Beginning({ thread }: { thread: Thread }) {
 
 export function Conversation({ id, room, explicit }: { id: string; room: boolean; explicit: boolean }) {
   const { data } = useConversations();
-  const { history, events, earlier, loading, more, issue, gone, retry } = useHistory(id);
+  const { history, events, earlier, loading, more, issue, gone, retry } = useHistory(
+    id,
+    room ? 'this room' : 'this conversation',
+  );
   const [sent, bump] = useState(0);
   const location = useLocation();
   const page = usePage(id, location.state?.selectDraft || !!location.state?.review);
@@ -710,6 +711,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
             }
             current={reviewing && publishing.proposal.id === event.source?.review}
             review={review}
+            thread={thread}
           />
         ) : (
           <Line
@@ -747,7 +749,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
         {lines}
       </Messages>
       {activeThread ? (
-        <Composer thread={thread} peer={peer} afterSend={() => bump((v) => v + 1)} />
+        <Write thread={thread} peer={peer} afterSend={() => bump((v) => v + 1)} />
       ) : (
         <RequestChoice thread={thread} />
       )}
@@ -756,32 +758,35 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   if (!room)
     return (
       <section className="ci-direct" aria-label={'Conversation with ' + peer.name}>
-        <h1 className="sr-only">Conversation with {peer.name}</h1>
+        <h2 className="sr-only">Conversation with {peer.name}</h2>
         <DirectHeader thread={thread} peer={peer} source={source} />
         {talk}
       </section>
     );
+  // Once there is a draft, the work is on the table: it takes the wide column and the talk sits beside it.
+  const paper = <SharedDraft page={page} thread={thread} latest={draft} publishing={publishing} review={review} />;
+  const panel = page.panel ?? (draft ? 'draft' : 'chat');
   return (
-    <section className="ci-room" data-panel={page.panel}>
+    <section className="ci-room" data-panel={panel} data-draft={draft ? '' : undefined}>
       <RoomHeader thread={thread} />
       {activeThread && (
         <Suspense fallback={null}>
           <RoomMindControls thread={thread} surface="room" latestDraft={draft} />
         </Suspense>
       )}
-      <SectionNav
-        label="Room"
-        className="ci-mobile-tabs"
-        current={page.panel}
-        items={[
-          ['chat', 'Conversation'],
-          ['draft', 'Shared draft'],
-        ]}
-        select={(key) => page.reveal(key === 'chat' ? 'chat' : 'draft')}
-      />
+      <RoomSwitch panel={panel} unread={thread.unread} reveal={page.reveal} />
       <div className="ci-room-content">
-        {talk}
-        <SharedDraft page={page} thread={thread} latest={draft} publishing={publishing} review={review} />
+        {draft ? (
+          <>
+            {paper}
+            {talk}
+          </>
+        ) : (
+          <>
+            {talk}
+            {paper}
+          </>
+        )}
       </div>
       {reviewKey && publishing && draft && (
         <ReviewSheet
@@ -796,7 +801,44 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   );
 }
 
+/** On a phone the room shows one side at a time: the draft, or the talk, which carries a dot while it has unread messages. */
+function RoomSwitch({
+  panel,
+  unread,
+  reveal,
+}: {
+  panel: 'chat' | 'draft';
+  unread: boolean;
+  reveal: (panel: 'chat' | 'draft') => void;
+}) {
+  return (
+    <nav aria-label="Room" className="ci-mobile-tabs">
+      {(
+        [
+          ['draft', 'Draft'],
+          ['chat', 'Talk'],
+        ] as const
+      ).map(([key, name]) => (
+        <button
+          key={key}
+          type="button"
+          aria-current={key === panel ? 'page' : undefined}
+          onClick={() => reveal(key)}
+        >
+          {name}
+          {key === 'chat' && unread && <i className="ci-indicator" aria-label="Unread messages" />}
+          {key === panel && <span className="ch-tab-mark" aria-hidden="true" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 export function PrivateRoom({ id }: { id: string }) {
-  const { issue, data } = useConversations();
-  return data ? <Conversation key={id} id={id} room explicit /> : <Unavailable room issue={issue} />;
+  const { failure, data } = useConversations();
+  return data ? (
+    <Conversation key={id} id={id} room explicit />
+  ) : (
+    <Unavailable room issue={failure ? explainLoad(failure, 'this room') : undefined} />
+  );
 }

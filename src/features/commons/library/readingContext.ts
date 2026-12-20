@@ -37,6 +37,8 @@ type Discussion = {
   trail: Trail;
   threads: Thread[];
   lit?: Passage;
+  /** The sentence a reply panel is about. It stays marked while the panel is open and after a reply. */
+  quoted?: Passage;
   respond: (passage?: QuotedPassage, choices?: QuotedPassage[]) => void;
   show: (passage: QuotedPassage, onObscured?: () => void) => void;
   peek?: (passage?: QuotedPassage) => void;
@@ -46,6 +48,10 @@ export const Reading = createContext<Discussion>(null);
 
 export function useReadingHighlight() {
   return useContext(Reading)?.lit;
+}
+
+export function useQuotedPassage() {
+  return useContext(Reading)?.quoted;
 }
 
 // Only the active, published edition can be paired with a conversation. The
@@ -120,4 +126,35 @@ export function usePaper(turn: CompactTurn, limit = 32000) {
       setChoice((current) => (current === choice && current?.full ? undefined : current));
     },
   };
+}
+
+// Reading together, the chat is part of the page: a column beside the paper on a wide screen, a sheet
+// under it on a phone. The sheet rests at 40% of the screen, rises to 85% and lowers to 25% to show
+// what a reply points at.
+export type SheetHeight = 'rest' | 'full' | 'low';
+export const sheetShare: Record<SheetHeight, number> = { low: 0.25, rest: 0.4, full: 0.85 };
+export const ReadingDock = createContext<{
+  mode?: 'column' | 'sheet';
+  sheet: SheetHeight;
+  setSheet: (height: SheetHeight) => void;
+} | null>(null);
+
+/** The reply panel on a passage takes the margin. A docked chat steps aside to its button while the
+ * panel is open, keeping its conversation, and comes back when it closes. Holds the post's id. */
+export const marginPanel = createStore<{ post: string | null }>(() => ({ post: null }));
+
+// A page that will be folded arrives folded. When a reader mounts or leaves, the fold it causes is
+// settled before the first paint instead of sliding the page that just arrived.
+export const arrival = { at: -Infinity };
+function foldPart(el: Element | null) {
+  return (
+    el instanceof Element &&
+    (el.matches('.ch-home, .ch-home > .ch-main, .poly-rail-slot, .ch-sidebar') || !!el.closest('.ch-nav'))
+  );
+}
+export function settleFold() {
+  for (const animation of document.getAnimations()) {
+    if (animation instanceof CSSTransition && foldPart((animation.effect as KeyframeEffect | null)?.target ?? null))
+      animation.finish();
+  }
 }

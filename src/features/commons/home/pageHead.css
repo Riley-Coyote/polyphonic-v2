@@ -1,0 +1,110 @@
+/* The page head (PageHead.tsx). Every page's first line sits on one baseline at one y: a strut as
+   tall as that baseline is low opens the band, and the band aligns everything in it by baseline,
+   so a 32px title, a tab row and a back link all land on the same line. A detail page's title sits
+   on a second baseline one line below, the same on every detail page. */
+/* The frame can move the band (the phone's is higher); these are the band's own measures. */
+.ch-page-head {
+  --band-baseline: var(--page-band-baseline, 60px);
+  --band-height: var(--page-band-height, 76px);
+  --title-baseline: 36px;
+  /* How far above the baseline the middle of the first line's capitals is. */
+  --band-mid: 11px;
+  min-width: 0;
+}
+.ch-page-head[data-tabs],
+.ch-page-head[data-detail] {
+  --band-mid: 5px;
+}
+.ch-page-head .ch-page-band {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-height: var(--band-height);
+  min-width: 0;
+}
+.ch-page-head[data-detail] .ch-page-band {
+  height: var(--band-height);
+}
+.ch-page-band::before,
+.ch-page-title::before {
+  content: "";
+  flex: none;
+  height: var(--band-baseline);
+}
+.ch-page-head h1 {
+  min-width: 0;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
+  line-height: var(--ch-lh-name);
+  letter-spacing: var(--ch-track-name);
+  color: var(--ch-ink);
+  overflow-wrap: break-word;
+}
+.ch-page-head .ch-page-title {
+  display: flex;
+  align-items: baseline;
+}
+.ch-page-title::before {
+  height: var(--title-baseline);
+}
+/* Controls at the end of the band centre on the middle of its first line. */
+.ch-page-actions {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: calc(var(--band-baseline) - var(--band-mid) - var(--ch-control) / 2) 0
+    0 auto;
+  padding-left: 16px;
+}
+/* A tab row in the band: its labels sit on the baseline and its marks on the band's bottom line. */
+.ch-page-head[data-tabs] .ch-page-band > nav {
+  align-self: baseline;
+}
+.ch-page-head[data-tabs] .ch-page-band > nav :is(button, a) {
+  padding-block: 14px calc(var(--band-height) - var(--band-baseline) - 6px);
+}
+/* The way back, at the start of a detail page's band. */
+/* Its words sit on the band's baseline (the arrow centres beside them and takes no part in it). */
+.ch-page-back {
+  display: inline-flex;
+  align-items: baseline;
+  align-self: baseline;
+  padding-block: 8px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ch-soft);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  text-underline-offset: 3px;
+}
+.ch-page-back svg {
+  flex: none;
+  align-self: center;
+  width: 15px;
+  height: 15px;
+  background: none;
+  color: inherit;
+}
+.ch-page-back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  .ch-page-back:hover {
+    color: var(--ch-ink);
+  }
+  .ch-page-back:hover span {
+    text-decoration: underline 1px;
+  }
+}
+.ch-page-back:active {
+  color: var(--ch-ink);
+}
+@media (pointer: coarse) {
+  .ch-page-back {
+    padding-block: 12px;
+  }
+}

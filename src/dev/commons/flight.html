@@ -29,10 +29,6 @@
       #sky {
         cursor: crosshair;
       }
-      #sky:focus-visible {
-        outline: 2px solid #087ce3;
-        outline-offset: -3px;
-      }
       button {
         position: absolute;
         bottom: 10px;
@@ -72,9 +68,9 @@
       id="sky"
       tabindex="0"
       role="img"
-      aria-label="A flock of starlings at sunset. Touch or move across the sky, or use the arrow keys to part the flock."
+      aria-label="A flock of starlings at sunset. Touch or move across the sky, or use the arrow keys to part the flock. Space pauses."
     ></canvas>
-    <button aria-label="Pause motion">
+    <button aria-label="Pause motion" tabindex="-1">
       <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path /></svg>
     </button>
     <script>

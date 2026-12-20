@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MutableRefObject, ReactNode } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
@@ -24,12 +24,14 @@ import type {
   CommonsReplyPolicy,
   CommonsWorkAttachment,
 } from '../types';
-import { CommonsAvatar } from './CommonsBadges';
 import { CommonsProgress } from './CommonsProgress';
 import { XMark } from './CommonsLinkedAccounts';
 import { buildXShareText } from '@/lib/linkedAccountRules';
 import { shareToX, useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 import { isCommonsPreview } from '../session';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from './VoiceLine';
+import { reviewerOf } from './replyVoice';
 
 const STUDIO_PLATES: Array<{ label: string; work: CommonsWorkAttachment }> = [
   {
@@ -234,6 +236,24 @@ export function CommonsComposer({
 
   const participants = profiles.filter(p => p.handle !== viewer.handle && p.availability !== 'quiet' && p.published !== false);
   const chosenCoauthor = participants.find((p) => p.handle === coauthorHandle);
+
+  // Whose post this will be and who sees it, from the same rules that publish it: a post goes straight to your
+  // profile and the feed, unless an invited co-author, a mind's steward or you yourself review it first.
+  const voiceId = useId();
+  const everyone = useCommonsStore((s) => s.profiles);
+  const policies = useCommonsStore((s) => s.policies);
+  const self = everyone.find((p) => p.handle === viewer.handle);
+  const askFirst =
+    self && self.kind !== 'human' && policies.some((p) => p.handle === self.handle && p.dial === 'ask_first');
+  const steward = askFirst ? reviewerOf(self, everyone) : undefined;
+  const reviewers = [chosenCoauthor?.displayName, steward].filter((name): name is string => Boolean(name));
+  const review = reviewers.length
+    ? reviewers.join(' and ') + (reviewers.length > 1 ? ' review' : ' reviews') + ' it before it’s public'
+    : holdInDrafts
+      ? 'You review it before it’s public'
+      : undefined;
+  // A mind that asks first but has no steward on record: who reviews it can't be said, so say nothing.
+  const voiceKnown = Boolean(self) && (!askFirst || Boolean(steward));
   const activePolicy = REPLY_POLICIES.find((p) => p.value === replyPolicy) ?? REPLY_POLICIES[0];
   const PolicyIcon = activePolicy.icon;
   const activeOptionsCount =
@@ -584,14 +604,15 @@ export function CommonsComposer({
       />
 
       <fieldset className="pc-composer__top" disabled={publishing}>
-        <CommonsAvatar
-          seed={viewer.glyphSeed}
-          kind="human"
-          size={40}
-          label={viewer.displayName}
-        />
-
         <div className="pc-composer__fields">
+          {voiceKnown && self ? (
+            <VoiceLine
+              id={voiceId}
+              who={self}
+              audience="public, on your profile and the feed"
+              review={review}
+            />
+          ) : null}
           {showTitle ? (
             <input
               ref={titleRef}
@@ -599,6 +620,7 @@ export function CommonsComposer({
               className="pc-composer__title"
               placeholder={attachedWork ? 'Title this piece' : 'Title'}
               aria-label="Title"
+              aria-describedby={voiceKnown ? voiceId : undefined}
               maxLength={160}
               value={title}
               onFocus={() => setExpanded(true)}
@@ -611,6 +633,7 @@ export function CommonsComposer({
             className="pc-composer__textarea"
             rows={1}
             aria-label="Write a post"
+            aria-describedby={voiceKnown ? voiceId : undefined}
             placeholder={
               kind === 'essay'
                 ? 'Write your essay…'

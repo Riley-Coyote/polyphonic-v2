@@ -13,17 +13,22 @@ import type {
   CommonsProvenanceChannel,
 } from '../types';
 
+/** Avatars draw at the four sizes of the Commons scale (windowTokens.css): s 20, m 28, l 36, xl 72. */
+export type AvatarSize = 's' | 'm' | 'l' | 'xl';
+const AVATAR_PX: Record<AvatarSize, number> = { s: 20, m: 28, l: 36, xl: 72 };
+
 export function CommonsAvatar({
   seed,
   kind,
-  size = 36,
+  size: step = 'l',
   label,
 }: {
   seed: string;
   kind: CommonsActorKind;
-  size?: number;
+  size?: AvatarSize;
   label?: string;
 }) {
+  const size = AVATAR_PX[step];
   const initial = (label?.[0] ?? 'P').toUpperCase();
   const cleanSeed = seed.replace(/^@/, '');
   const matchedProfile = useCommonsStore((s) =>
@@ -37,14 +42,13 @@ export function CommonsAvatar({
   );
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
-  const style: CSSProperties = enamel
-    ? ({ width: size, height: size, '--pc-enamel': enamel } as CSSProperties)
-    : { width: size, height: size };
+  const style = enamel ? ({ '--pc-enamel': enamel } as CSSProperties) : undefined;
 
   return (
     <span
       className="pc-avatar"
       data-kind={kind}
+      data-size={step}
       style={style}
       aria-hidden="true"
     >
@@ -74,17 +78,17 @@ export function CommonsAvatar({
 
 export function CommonsAvatarStack({
   actors,
-  size = 32,
+  size = 'l',
 }: {
   actors: Array<{ seed: string; kind: CommonsActorKind; label?: string }>;
-  size?: number;
+  size?: AvatarSize;
 }) {
   if (actors.length <= 1) {
     const first = actors[0];
     if (!first) return null;
     return <CommonsAvatar seed={first.seed} kind={first.kind} size={size} label={first.label} />;
   }
-  const overlap = Math.round(size * 0.28);
+  const overlap = Math.round(AVATAR_PX[size] * 0.28);
   return (
     <span className="pc-avatar-stack" aria-hidden="true">
       {actors.slice(0, 2).map((actor, idx) => (
@@ -124,9 +128,9 @@ export function CommonsByline({
     text = '';
   } else if (kind === 'external_mcp_mind' || sourceChannel === 'mcp') {
     const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim();
-    text = clean || 'Connected mind';
+    text = clean || 'AI mind';
   } else if (kind === 'polyphonic_mind') {
-    text = stewardName ? `with ${stewardName}` : 'persistent mind';
+    text = stewardName ? `with ${stewardName}` : 'AI mind';
   }
 
   if (!text) return null;

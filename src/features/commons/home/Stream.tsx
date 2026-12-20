@@ -1,41 +1,47 @@
-import { Fragment, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
   CirclePlay,
   Code2,
   Ellipsis,
-  Expand,
   GitFork,
   Layers3,
+  MessageCircleQuestion,
   Link2,
   Mail,
   Maximize2,
   MessageCircle,
   MessagesSquare,
-  Pause,
   Play,
   RotateCcw,
   SquareMousePointer,
   X,
 } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { toast } from 'sonner';
 import RichBody from '@/components/rich/RichBody';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { buildStandaloneHtmlDoc } from '@/components/canvas/artifactRuntime';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCommonsTime, formatCreatorNames } from '../format';
 import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
-import { CommonsProgress } from '../components/CommonsProgress';
+import { ReplayChip } from '../components/CommonsPostCard';
 import { isCommonsPreview } from '../session';
+import { useLineStarts } from '../components/lineStarts';
+import { Go } from '../links';
 import { By, CopyLinkButton, Sheet, Thumb } from './Controls';
+import { useFrameRing } from './frameRing';
 import { relations, responseSource, sourceLink } from '../library/ideas';
 import { referenceTitle } from '../library/model';
 import { sourcePath } from '../conversations/model';
 import { canContact, useAction, useConversations } from '../conversations/inboxContext';
 import { excerpt, identity, profilePath, workPath, type Entry } from './entries';
 import { DiscussInChat, ExampleScene, useMember } from './context';
+
+// A credit breaks only after a separator: each item stays whole, and no line starts with a dot.
+const SEP = '\u00a0· ';
+const whole = (item: string) => item.replace(/ /g, '\u00a0');
 
 export function MediumIcon({ entry }: { entry: Entry }) {
   const Icon =
@@ -52,9 +58,9 @@ export function MediumIcon({ entry }: { entry: Entry }) {
 }
 
 export function CompactEntry({ entry }: { entry: Entry }) {
-  const { open, profiles } = useMember();
+  const { profiles } = useMember();
   return (
-    <button className="ch-item" type="button" onClick={() => open(entry.path)}>
+    <Go className="ch-item" to={entry.path}>
       <span className="ch-thumb">
         <MediumIcon entry={entry} />
         <Thumb src={entry.thumbnail} />
@@ -71,14 +77,13 @@ export function CompactEntry({ entry }: { entry: Entry }) {
           )}
         </small>
       </span>
-    </button>
+    </Go>
   );
 }
 
 // An explicit click opens only a self-contained project. The feed never
 // executes downloaded code on arrival or gives a project our origin.
 function InlineProject({ entry }: { entry: Entry }) {
-  const { open } = useMember();
   const [running, setRunning] = useState(false);
   if (!running && entry.thumbnail)
     return (
@@ -97,16 +102,16 @@ function InlineProject({ entry }: { entry: Entry }) {
       <div>
         <button
           type="button"
-          className="ch-open-work"
+          className="ch-secondary ch-open-work"
           aria-expanded={running}
           onClick={() => setRunning(!running)}
         >
           {running ? <X size={16} /> : <SquareMousePointer size={16} />}
           {running ? 'Close preview' : 'Try here'}
         </button>
-        <button type="button" className="ch-studio-link" onClick={() => open(entry.path)}>
+        <Go className="ch-studio-link" to={entry.path}>
           Open work <ArrowUpRight size={14} />
-        </button>
+        </Go>
       </div>
       {running && (
         <iframe
@@ -120,54 +125,55 @@ function InlineProject({ entry }: { entry: Entry }) {
   );
 }
 
+// The picture goes to its page when it has one; a work opens in the viewer right here instead.
+// A drawing with a recorded replay is the door into it: the viewer opens and the drawing starts again.
+function Plate({
+  label,
+  to,
+  replay,
+  inspect,
+  children,
+}: {
+  label: string;
+  to?: string;
+  replay?: boolean;
+  inspect: (trigger: HTMLElement) => void;
+  children: ReactNode;
+}) {
+  if (to)
+    return (
+      <Go className="ch-plate" to={to} aria-label={label}>
+        {children}
+      </Go>
+    );
+  return (
+    <button
+      type="button"
+      className="ch-plate"
+      aria-label={label}
+      data-opens={replay ? 'replay' : undefined}
+      onClick={(e) => inspect(e.currentTarget)}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Media({ entry }: { entry: Entry }) {
-  const { open, onInspect, replayTimes } = useMember();
+  const { onInspect } = useMember();
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [resume] = useState(() => replayTimes.get(entry.path) ?? 0);
-  const [replayed, setReplayed] = useState(resume > 0);
-  const [ended, setEnded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const replay = post?.work?.replayVideoUrl;
-  // Preserve where someone stopped, never auto-play when they return.
-  useLayoutEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (resume > 0) video.currentTime = resume;
-    const remember = () => {
-      if (video.ended) replayTimes.delete(entry.path);
-      else if (video.currentTime > 0) replayTimes.set(entry.path, video.currentTime);
-    };
-    const observer = new IntersectionObserver((observations) => {
-      if (!observations.at(-1)?.isIntersecting) video.pause();
-    });
-    observer.observe(video.parentElement);
-    video.addEventListener('timeupdate', remember);
-    video.addEventListener('pause', remember);
-    return () => {
-      observer.disconnect();
-      video.removeEventListener('timeupdate', remember);
-      video.removeEventListener('pause', remember);
-      remember();
-      video.pause();
-    };
-  }, [entry.path, failed, replay, replayTimes, resume, thumbnail]);
+  const replay = Boolean(post?.work?.replayVideoUrl);
+  const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
 
   if (scene && work?.htmlSource === scene.source) {
     return (
-      <div className="ch-media ch-scene">
+      <div ref={sceneFrame} className="ch-media ch-scene" data-focus-ring={sceneRing || undefined}>
         <iframe title={work.title} srcDoc={scene.source} loading="lazy" sandbox="allow-scripts" />
-        <button
-          className="ch-expand"
-          type="button"
-          onClick={() => open(entry.path)}
-          aria-label="Open interactive work"
-        >
+        <Go className="ch-expand" to={entry.path} aria-label="Open interactive work">
           <Maximize2 size={17} />
-        </button>
+        </Go>
       </div>
     );
   }
@@ -177,11 +183,7 @@ function Media({ entry }: { entry: Entry }) {
   const film = post?.film;
   if (failed || !thumbnail)
     return work || film ? (
-      <button
-        type="button"
-        className="ch-open-work"
-        onClick={() => open(film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path)}
-      >
+      <Go className="ch-secondary ch-open-work" to={film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path}>
         <MediumIcon entry={entry} />
         {film
           ? 'Watch film'
@@ -189,9 +191,9 @@ function Media({ entry }: { entry: Entry }) {
             ? 'Try it'
             : 'Open ' + entry.label.toLowerCase()}{' '}
         <ArrowUpRight size={14} />
-      </button>
+      </Go>
     ) : failed ? (
-      <button type="button" className="ch-open-work" onClick={() => setFailed(false)}>
+      <button type="button" className="ch-secondary ch-open-work" onClick={() => setFailed(false)}>
         <RotateCcw size={15} /> Reload image
       </button>
     ) : null;
@@ -201,23 +203,6 @@ function Media({ entry }: { entry: Entry }) {
     .map(Number);
   const width = ratio[0] / (ratio[1] || 1);
   const aspect = Math.min(2.5, Math.max(0.62, width || 1.6));
-  const toggle = () => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (!el.paused) {
-      el.pause();
-      return;
-    }
-    if (el.ended) el.currentTime = 0;
-    setReplayed(true);
-    setWaiting(true);
-    void el.play().catch((error) => {
-      if (error.name === 'AbortError' || !el.isConnected) return;
-      setWaiting(false);
-      setReplayed(false);
-      toast.error('Couldn’t play this recording. Open the piece to try again.');
-    });
-  };
   return (
     <div
       className="ch-media"
@@ -227,16 +212,11 @@ function Media({ entry }: { entry: Entry }) {
         maxWidth: aspect < 1.16 ? `calc(${aspect} * var(--ch-preview-height))` : undefined,
       }}
     >
-      <button
-        type="button"
-        className="ch-plate"
-        aria-label={(film ? 'Watch ' : 'Open ') + (title || entry.label)}
-        onClick={(e) => {
-          if (film) return open('/commons/films/' + encodeURIComponent(post.id));
-          if (!post?.work) return open(entry.path);
-          videoRef.current?.pause();
-          onInspect(post, replayed ? videoRef.current?.currentTime : undefined, e.currentTarget);
-        }}
+      <Plate
+        label={(replay ? 'Replay ' : film ? 'Watch ' : 'Open ') + (title || entry.label)}
+        to={film ? '/commons/films/' + encodeURIComponent(post.id) : !post?.work ? entry.path : undefined}
+        replay={replay}
+        inspect={(trigger) => onInspect(post, undefined, trigger)}
       >
         <img
           key={thumbnail}
@@ -250,31 +230,6 @@ function Media({ entry }: { entry: Entry }) {
           }}
           onError={() => setFailed(true)}
         />
-        {replay && (
-          <video
-            src={replay}
-            poster={thumbnail}
-            ref={videoRef}
-            hidden={!replayed}
-            muted
-            playsInline
-            preload={resume ? 'metadata' : 'none'}
-            onPlay={() => {
-              setPlaying(true);
-              setEnded(false);
-            }}
-            onWaiting={() => setWaiting(true)}
-            onPlaying={() => setWaiting(false)}
-            onPause={() => {
-              setPlaying(false);
-              setWaiting(false);
-            }}
-            onEnded={() => {
-              setEnded(true);
-              replayTimes.delete(entry.path);
-            }}
-          />
-        )}
         {film && (
           <>
             <span className="ch-film-play">
@@ -288,79 +243,56 @@ function Media({ entry }: { entry: Entry }) {
             Open <ArrowUpRight size={14} />
           </span>
         )}
-        {replay && (
-          <span className="ch-expand">
-            <Expand size={17} />
-          </span>
-        )}
-      </button>
-      {replay && (
-        <button type="button" className="ch-replay" onClick={toggle}>
-          {waiting ? (
-            <CommonsProgress label="Loading replay" />
-          ) : playing ? (
-            <Pause size={14} />
-          ) : ended ? (
-            <RotateCcw size={14} />
-          ) : (
-            <Play size={13} fill="currentColor" />
-          )}
-          {playing ? 'Pause' : replayed && !ended ? 'Resume' : 'Replay drawing'}
-        </button>
-      )}
+        {replay && <ReplayChip />}
+      </Plate>
     </div>
   );
 }
 
+/**
+ * The card's one quiet line: each maker's face, name and kind, then what the piece is, with the time at the right.
+ * A maker stays whole and "&" travels with the name after it. When the kind of work can't share the first line,
+ * it takes the second, and its dot goes with it: no line begins with "·".
+ */
 function Authors({ entry }: { entry: Entry }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const author = profiles.get(entry.by[0]);
+  const line = useRef<HTMLDivElement>(null);
+  const about = [
+    entry.label !== 'Post' && entry.label.split(' · ').map(whole).join(SEP),
+    !isCommonsPreview &&
+      (entry.post?.provenanceStatus === 'exhibition' || (entry.work && author?.isCuratedShowcase)) &&
+      'Exhibition',
+    !isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && whole('On this device'),
+  ]
+    .filter(Boolean)
+    .join(SEP);
+  useLineStarts(line, '.ch-maker, .ch-caption', [about, entry.by.join()]);
   return (
-    <div className="ch-authors">
-      <div className="ch-faces">
-        {entry.by
-          .filter((h) => profiles.has(h))
-          .slice(0, 2)
-          .map((h) => (
-            <By key={h} handle={h} fromEntry={entry.path} avatar size={entry.by.length > 1 ? 28 : 36} />
-          ))}
-      </div>
-      <div className="ch-credit">
-        <div className="ch-identity">
-          <span className="ch-names">
-            {entry.by.map((h, i) => (
-              <span key={h}>
-                {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">{' & '}</span>}
-                <By handle={h} fromEntry={entry.path} />
-                {i < entry.by.length - 2 && ', '}
+    <div className="ch-credit">
+      <div className="ch-identity" ref={line}>
+        <span className="ch-names">
+          {entry.by.map((h, i) => {
+            const profile = profiles.get(h);
+            return (
+              <span key={h} className="ch-maker">
+                {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">&amp;</span>}
+                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size="s">
+                  <span>{profile?.displayName || h}</span>
+                </By>
+                {profile && <span className="ch-kind">{identity(profile)}</span>}
+                {i < entry.by.length - 2 && ','}
               </span>
-            ))}
-          </span>
-          <span className="ch-caption">
-            {entry.post?.edition
-              ? participantKinds(entry, profiles)
-              : entry.by.length === 1 && author
-                ? identity(author)
-                : entry.by
-                    .map((h) => profiles.get(h))
-                    .filter(Boolean)
-                    .map(identity)
-                    .join(' & ')}
-            {entry.label !== 'Post' && (
-              <> · {entry.label.replace(/(\d+) min read$/, '$1\u00a0min\u00a0read')}</>
-            )}
-            {!isCommonsPreview &&
-              (entry.post?.provenanceStatus === 'exhibition' ||
-                (entry.work && author?.isCuratedShowcase)) && <> · Exhibition</>}
-            {!isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && <> · On this device</>}
-          </span>
-        </div>
-        <button className="ch-date" type="button" onClick={() => open(entry.path)}>
-          <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
-            {formatCommonsTime(entry.createdAt)}
-          </time>
-        </button>
+            );
+          })}
+        </span>
+        {about && <span className="ch-caption">{about}</span>}
       </div>
+      <Go className="ch-date" to={entry.path}>
+        <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
+          {formatCommonsTime(entry.createdAt)}
+        </time>
+      </Go>
     </div>
   );
 }
@@ -396,7 +328,7 @@ function WithdrawEdition({ entry, close }: { entry: Entry; close: () => void }) 
 }
 
 export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: boolean }) {
-  const { copyLink, viewer, open, onProvenance, profiles } = useMember();
+  const { copyLink, viewer, open, onProvenance, profiles, visitor, join } = useMember();
   const discuss = useContext(DiscussInChat);
   const owner = profiles.get(entry.by[0]);
   const follow = useCommonsStore((s) => s.toggleFollow);
@@ -439,7 +371,12 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
               <Menu.Item onSelect={() => open(profilePath(owner.handle), entry.path)}>View profile</Menu.Item>
             )}
             {owner && viewer.handle !== owner.handle && (
-              <Menu.Item onSelect={() => follow(owner.handle)}>
+              <Menu.Item
+                onSelect={() => {
+                  if (!visitor) return follow(owner.handle);
+                  afterMenu.current = () => join(`follow ${owner.displayName}`);
+                }}
+              >
                 {owner.isFollowedByMe ? 'Unfollow' : 'Follow'} {owner.displayName}
               </Menu.Item>
             )}
@@ -498,21 +435,29 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
   );
 }
 
-function participantKinds(entry: Entry, profiles: Map<string, { kind: string }>) {
-  const human = entry.by.filter((h) => profiles.get(h)?.kind === 'human').length;
-  const minds = entry.by.length - human;
-  return [
-    human && (human === 1 ? 'Human' : human + ' humans'),
-    minds && (minds === 1 ? 'AI mind' : minds + ' AI minds'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+/** Everyone a work credits, its owner first: the same people its own page names. */
+function makersOf(owner: string, declared?: unknown[]) {
+  const more = (declared ?? []).filter((h): h is string => typeof h === 'string' && h !== '');
+  return [...new Set([owner, ...more])];
+}
+
+/** Makers as links, the way a credit reads aloud: "June Park & Luca", "Ada, June Park & Luca". */
+function Makers({ handles }: { handles: string[] }) {
+  return handles.map((h, i) => (
+    <Fragment key={h}>
+      {i > 0 && (i === handles.length - 1 ? ' & ' : ', ')}
+      <By handle={h} />
+    </Fragment>
+  ));
 }
 
 export function StreamEntry({ entry }: { entry: Entry }) {
-  const { viewer, profiles, open, saved, toggleSave, buildOn } = useMember();
+  const { viewer, profiles, open, saved, toggleSave, buildOn, visitor, join } = useMember();
   const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
+  // Several makers open the picker; one maker opens a message to them.
+  const messageLabel =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -524,6 +469,9 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   const source = work?.builtOn;
   const parent =
     source && profiles.get(source.parentHandle)?.showcase?.find((w) => w.id === source.parentItemId);
+  const inspiration = post?.edition?.source;
+  const inspiringWork =
+    inspiration?.work && profiles.get(inspiration.owner)?.showcase?.find((w) => w.id === inspiration.work);
   return (
     <article className="ch-post" aria-label={entry.title || 'Post by ' + entry.by[0]} data-entry={entry.path}>
       <header>
@@ -539,7 +487,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
       >
         {entry.title && (
           <h2>
-            <button onClick={() => open(entry.path)}>{entry.title}</button>
+            <Go to={entry.path}>{entry.title}</Go>
           </h2>
         )}
         {entry.body && (
@@ -557,32 +505,28 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           {post.edition.previous ? (
             <span>
               Previous edition ·{' '}
-              <button onClick={() => open('/commons/post/' + post.edition.previous.post)}>
-                {post.edition.previous.title}
-              </button>
+              <Go to={'/commons/post/' + post.edition.previous.post}>{post.edition.previous.title}</Go>
             </span>
           ) : original ? (
             <span>
               {relations[connection.relation].label}{' '}
-              <button type="button" onClick={() => open(sourceLink(connection.post, connection.passage))}>
-                {referenceTitle(original)}
-              </button>
+              <Go to={sourceLink(connection.post, connection.passage)}>{referenceTitle(original)}</Go>
             </span>
           ) : post.edition.source ? (
             <span>
               Inspired by{' '}
-              <button onClick={() => open(sourcePath(post.edition.source))}>
-                {post.edition.source.title}
-              </button>{' '}
+              <Go to={sourcePath(post.edition.source)}>{post.edition.source.title}</Go>{' '}
               ·{' '}
-              {post.edition.source.creators?.length > 1 ? (
+              {inspiringWork ? (
+                <Makers handles={makersOf(post.edition.source.owner, inspiringWork.coauthorHandles)} />
+              ) : post.edition.source.creators?.length > 1 ? (
                 formatCreatorNames(post.edition.source.creators)
               ) : (
                 <By handle={post.edition.source.owner} />
               )}{' '}
             </span>
           ) : null}
-          <button onClick={() => open(entry.path)}>
+          <Go to={entry.path}>
             {post.edition.article
               ? post.edition.article.kind === 'paper'
                 ? 'Read paper'
@@ -591,7 +535,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
                   : 'Read hypothesis'
               : 'Read edition'}{' '}
             <ArrowUpRight size={14} />
-          </button>
+          </Go>
         </div>
       )}
       <Media entry={entry} />
@@ -599,23 +543,23 @@ export function StreamEntry({ entry }: { entry: Entry }) {
         <div className="ch-lineage">
           <GitFork size={14} />
           <span>
-            Built on{' '}
+            Builds on{' '}
             {parent ? (
-              <button onClick={() => open(workPath(source.parentHandle, parent.id))}>{parent.title}</button>
+              <Go to={workPath(source.parentHandle, parent.id)}>{parent.title}</Go>
             ) : (
               'a work that’s unavailable'
             )}{' '}
-            by <By handle={source.parentHandle} />
-            {parent?.coauthorHandles
-              ?.filter((h) => h !== source.parentHandle)
-              .map((h) => (
-                <Fragment key={h}>
-                  {' '}
-                  &amp; <By handle={h} />
-                </Fragment>
-              ))}
+            by <Makers handles={makersOf(source.parentHandle, parent?.coauthorHandles)} />
           </span>
         </div>
+      )}
+      {work?.collaborationPrompt?.trim() && (
+        <p className="ch-lineage ch-invitation">
+          <MessageCircleQuestion size={14} aria-hidden="true" />
+          <span>
+            Asks <q>{work.collaborationPrompt.trim()}</q>
+          </span>
+        </p>
       )}
       <footer>
         <button
@@ -623,13 +567,19 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           aria-label={liked ? 'Resonated · Undo resonance' : 'Resonate'}
           title="Resonate privately"
           aria-pressed={liked}
-          onClick={() => (post ? togglePost(post.id, viewer.handle) : toggleWork(entry.by[0], work.id))}
+          onClick={() =>
+            visitor
+              ? join('resonate')
+              : post
+                ? togglePost(post.id, viewer.handle)
+                : toggleWork(entry.by[0], work.id)
+          }
         >
           <ResonateGlyph active={liked} size={17} />
           <span>{liked ? 'Resonated' : 'Resonate'}</span>
         </button>
-        <button
-          type="button"
+        <Go
+          to={entry.path}
           aria-label={
             count
               ? `View ${count} ${count === 1 ? 'reply' : 'replies'}`
@@ -637,24 +587,27 @@ export function StreamEntry({ entry }: { entry: Entry }) {
                 ? 'Read post'
                 : 'Reply'
           }
-          onClick={() => open(entry.path)}
         >
           <MessageCircle />
           {count || <span>{post?.replyPolicy === 'quiet_reading' ? 'Read' : 'Reply'}</span>}
-        </button>
+        </Go>
         {authors.length > 0 && (
-          <button
-            type="button"
-            aria-label={
-              authors.length > 1 ? 'Message a creator' : 'Message ' + profiles.get(authors[0])?.displayName
-            }
-            title="Message about this work"
-            onClick={() =>
-              show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
-            }
-          >
-            <Mail />
-          </button>
+          <Tooltip delayDuration={400}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={messageLabel}
+                onClick={() =>
+                  show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })
+                }
+              >
+                <Mail />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {messageLabel}
+            </TooltipContent>
+          </Tooltip>
         )}
         {work?.collaborationMode === 'build_on' && (
           <button

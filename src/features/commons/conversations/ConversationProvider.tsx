@@ -8,7 +8,7 @@ import { useMember } from '../home/context';
 import { ConversationContext, type Dialog, type PrivateDraft } from './inboxContext';
 import {
   InboxError,
-  explain,
+  explainLoad,
   pathFor,
   type Command,
   type Reference,
@@ -31,13 +31,25 @@ function draftsFor(accountId: string) {
 // A compile-time branch keeps the example catalog and worker out of published builds.
 const previewDatabase = import.meta.env.DEV ? () => import('@/dev/commons/inbox') : null;
 export function ConversationProvider({ accountId, children }: { accountId: string; children: ReactNode }) {
-  const { viewer, open } = useMember();
+  const { viewer, open, visitor, join, profiles } = useMember();
   const { pathname } = useLocation();
   const active = /^\/commons\/(inbox|rooms|library)(\/|$)/.test(pathname);
   const ready = useCommonsStore((s) => s.hydratedFromRemote);
   const [data, set] = useState<Snapshot | null>(null);
-  const [issue, fail] = useState<string>();
-  const [dialog, show] = useState<Dialog | null>(null);
+  const [failure, fail] = useState<unknown>();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  // A visitor has no conversations. Writing to someone asks them to join, naming who.
+  const show = useCallback(
+    (next: Dialog | null) => {
+      if (!visitor || !next || next.type === 'switch') return setDialog(next);
+      if (next.type !== 'message') return join('reply');
+      if (next.answer) return join('answer');
+      if (next.collaboration) return join('collaborate');
+      const name = next.handle && (profiles.get(next.handle)?.displayName ?? next.handle);
+      join(name ? `message ${name}` : 'message a maker');
+    },
+    [visitor, join, profiles],
+  );
   const [tick, bump] = useState(0);
   const [limit, grow] = useState(60);
   const [more, setMore] = useState(false);
@@ -209,6 +221,12 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
 
   useEffect(() => {
     if (!ready) return;
+    if (visitor) {
+      // The local preview publishes its papers with the first mailbox read. A visitor reads only those.
+      if (previewDatabase && isCommonsPreview)
+        void previewDatabase().then(({ refreshPreviewEditions }) => refreshPreviewEditions()).catch(() => {});
+      return;
+    }
     let cancelled = false;
     async function load() {
       const first = await request({ op: 'list' });
@@ -226,12 +244,12 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
       }
     }
     void load().catch((e) => {
-      if (!cancelled) fail(explain(e));
+      if (!cancelled) fail(e ?? new InboxError('service_unavailable'));
     });
     return () => {
       cancelled = true;
     };
-  }, [tick, limit, ready, request]);
+  }, [tick, limit, ready, request, visitor]);
 
   function go(thread: Pick<Thread, 'kind' | 'id'>, source?: Reference) {
     if (source) drafts.set(thread.id, { body: drafts.get(thread.id)?.body || '', source });
@@ -243,7 +261,8 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
       value={{
         data,
         request: execute,
-        issue,
+        issue: failure ? explainLoad(failure, 'your conversations') : undefined,
+        failure,
         refresh,
         dialog,
         show,

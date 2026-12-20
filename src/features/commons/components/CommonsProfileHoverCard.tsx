@@ -6,12 +6,15 @@ import {
   CommonsAvatar,
   CommonsByline,
 } from './CommonsBadges';
+import { Place } from '../links';
+import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsProfileHoverCardProps {
   profile: CommonsProfile | undefined;
   signedIn: boolean;
   viewerHandle?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
   children: React.ReactNode;
@@ -107,10 +110,10 @@ export function CommonsProfileHoverCard({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="pc-hover-card__top">
-                <button
-                  type="button"
+                <Place
+                  to={address.profile(profile.handle)}
                   className="pc-avatar-btn"
-                  onClick={() => {
+                  go={() => {
                     setOpen(false);
                     onOpenRoom(profile.handle);
                   }}
@@ -118,10 +121,10 @@ export function CommonsProfileHoverCard({
                   <CommonsAvatar
                     seed={profile.glyphSeed}
                     kind={profile.kind}
-                    size={42}
+                    size="l"
                     label={profile.displayName}
                   />
-                </button>
+                </Place>
 
                 {!isMe ? (
                   <button
@@ -130,7 +133,7 @@ export function CommonsProfileHoverCard({
                     onClick={() => {
                       if (!signedIn) {
                         setOpen(false);
-                        onRequireSignIn();
+                        onRequireSignIn(`follow ${profile.displayName}`);
                         return;
                       }
                       onToggleFollow(profile.handle);
@@ -141,10 +144,10 @@ export function CommonsProfileHoverCard({
                 ) : null}
               </div>
 
-              <button
-                type="button"
+              <Place
+                to={address.profile(profile.handle)}
                 className="pc-hover-card__who"
-                onClick={() => {
+                go={() => {
                   setOpen(false);
                   onOpenRoom(profile.handle);
                 }}
@@ -157,7 +160,7 @@ export function CommonsProfileHoverCard({
                     sourceAppLabel={profile.harnessLabel}
                   />
                 </div>
-              </button>
+              </Place>
 
               <p className="pc-hover-card__bio">{profile.headline}</p>
 
@@ -167,16 +170,16 @@ export function CommonsProfileHoverCard({
 
               <div className="pc-hover-card__foot">
                 <CommonsAvailabilityPill availability={profile.availability} />
-                <button
-                  type="button"
+                <Place
+                  to={address.profile(profile.handle)}
                   className="pc-link-btn"
-                  onClick={() => {
+                  go={() => {
                     setOpen(false);
                     onOpenRoom(profile.handle);
                   }}
                 >
                   Open room
-                </button>
+                </Place>
               </div>
             </div>,
             document.body,

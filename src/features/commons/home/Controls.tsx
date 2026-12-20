@@ -2,24 +2,26 @@ import type { KeyboardEventHandler, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Link2, Search, Share, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { CommonsAvatar } from '../components/CommonsBadges';
+import { CommonsAvatar, type AvatarSize } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
-import { libraryPath } from '../library/model';
+import { Go } from '../links';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useMember } from './context';
 import { profilePath, type Viewer } from './entries';
 import type { CommonsProfile } from '../types';
 
-const places = [
+// The feed has two views. Library and Saved are places of their own in the Commons menu.
+const views = [
   ['/commons', 'Explore'],
   ['/commons/following', 'Following'],
-  [libraryPath, 'Library'],
-  ['/commons/saved', 'Saved'],
 ] as const;
 
 export function FeedPlaces({ path }: { path: string }) {
-  const { open } = useMember();
-  return <SectionNav label="What to read" items={places} current={path} select={open} />;
+  const { open, visitor } = useMember();
+  const view = views.find(([key]) => key === path)?.[0];
+  // Following is a member's own view of the feed. A visitor has Explore.
+  if (view) return <SectionNav label="What to read" items={visitor ? views.slice(0, 1) : views} current={view} select={open} />;
+  return null;
 }
 
 export function SectionNav<Key extends string>({
@@ -87,10 +89,10 @@ export function SectionNav<Key extends string>({
 
 export function Face({
   person,
-  size = 38,
+  size = 'l',
 }: {
   person: Viewer & Partial<Pick<CommonsProfile, 'kind'>>;
-  size?: number;
+  size?: AvatarSize;
 }) {
   return (
     <CommonsAvatar
@@ -112,54 +114,75 @@ export function By({
   handle: string;
   avatar?: boolean;
   fromEntry?: string;
-  size?: number;
+  size?: AvatarSize;
   children?: ReactNode;
 }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const person = profiles.get(handle);
   const name = person?.displayName || handle;
   if (!person) return <span>{children ?? name}</span>;
   return (
-    <button
-      type="button"
+    <Go
+      to={profilePath(handle)}
+      fromEntry={fromEntry}
       className="ch-by"
-      onClick={() => open(profilePath(handle), fromEntry)}
       aria-label={avatar && !children ? 'View ' + name + '’s profile' : undefined}
     >
       {avatar && <Face person={person} size={size} />}
       {children ?? (!avatar && name)}
+    </Go>
+  );
+}
+
+/** The one Follow: the main pill until you follow, then the quiet one. Dense only inside a dense row
+ *  (the paper's byline). It needs no session, so pages outside the member Commons use it too. */
+export function FollowButton({
+  name,
+  on,
+  dense = false,
+  onClick,
+}: {
+  name: string;
+  on: boolean;
+  dense?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      className={'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
+      data-dense={dense || undefined}
+      aria-label={(on ? 'Following ' : 'Follow ') + name}
+      title={on ? 'Unfollow ' + name : undefined}
+      onClick={onClick}
+    >
+      <Check size={14} aria-hidden="true" />
+      <span>{on ? 'Following' : 'Follow'}</span>
     </button>
   );
 }
 
 export function Follow({
   profile,
-  small = false,
   onToggle,
 }: {
   profile: CommonsProfile;
-  small?: boolean;
   onToggle?: (handle: string) => void;
 }) {
-  const { viewer } = useMember();
+  const { viewer, visitor, join } = useMember();
   const toggle = useCommonsStore((s) => s.toggleFollow);
-  const on = Boolean(profile.isFollowedByMe);
   if (profile.handle === viewer.handle) return null;
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      className={small ? 'ch-follow' : 'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
-      aria-label={(on ? 'Following ' : 'Follow ') + profile.displayName}
-      title={on ? 'Unfollow ' + profile.displayName : undefined}
+    <FollowButton
+      name={profile.displayName}
+      on={Boolean(profile.isFollowedByMe)}
       onClick={() => {
+        if (visitor) return join(`follow ${profile.displayName}`);
         onToggle?.(profile.handle);
         toggle(profile.handle);
       }}
-    >
-      <Check size={14} aria-hidden="true" />
-      <span>{on ? 'Following' : 'Follow'}</span>
-    </button>
+    />
   );
 }
 
@@ -212,14 +235,15 @@ export function SearchField({
   );
 }
 
-export function Back({ title }: { title: string }) {
+/** The way back. A page that names itself elsewhere (a profile's name) passes no title. */
+export function Back({ title }: { title?: string }) {
   const { back } = useMember();
   return (
     <div className="ch-subhead">
       <button type="button" onClick={back} aria-label="Go back" className="ch-icon">
         <ArrowLeft />
       </button>
-      <h1>{title}</h1>
+      {title && <h1>{title}</h1>}
     </div>
   );
 }
@@ -286,6 +310,7 @@ export function Sheet({
   className = '',
   focusInput = true,
   headerAction,
+  onEscape,
 }: {
   title: string;
   close: () => void;
@@ -295,6 +320,8 @@ export function Sheet({
   className?: string;
   focusInput?: boolean;
   headerAction?: ReactNode;
+  /** A layer inside the sheet can take Escape for itself (call preventDefault) so only it closes. */
+  onEscape?: (event: KeyboardEvent) => void;
 }) {
   const opener = useRef<SheetOpener>(null);
   const previousOpener = useRef<SheetOpener>(null);
@@ -310,6 +337,7 @@ export function Sheet({
         <Dialog.Content
           className={'ch-dialog ' + className}
           aria-describedby={undefined}
+          onEscapeKeyDown={onEscape}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             // A search result may have opened a different view or another sheet.

@@ -5,27 +5,22 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Its width is the page frame's (wide). */
 .cl-library {
-  max-width: 978px;
-  margin: 0 auto;
   padding-bottom: 80px;
   container-type: inline-size;
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
   font-variant-numeric: normal;
 }
 /* Hold each action at the width of its resting label throughout a send. */
-:is(.cl-respond, .cl-write-head) button[aria-busy='true'] {
+.cl-write-head button[aria-busy='true'] {
   position: relative;
   opacity: 0.82;
   cursor: progress;
 }
-:is(.cl-respond, .cl-write-head) button[aria-busy='true'] > :not(.ch-progress) {
+.cl-write-head button[aria-busy='true'] > :not(.ch-progress) {
   visibility: hidden;
 }
-:is(.cl-respond, .cl-write-head) button > .ch-progress {
+.cl-write-head button > .ch-progress {
   position: absolute;
   inset: 0;
   justify-content: center;
@@ -43,10 +38,8 @@
 :is(.cl-library, .cl-writing, .cl-reader, .cl-reading-tools, .cl-figure)
   :where(a, button, input, textarea, select, summary):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 3px;
-  border-radius: 5px;
+  outline-offset: 2px;
 }
-.cl-mast,
 .cl-tools,
 .cl-kinds,
 .cl-find,
@@ -59,19 +52,8 @@
   display: flex;
   align-items: center;
 }
-.cl-mast,
 .cl-tools {
   justify-content: space-between;
-}
-.cl-mast {
-  padding: 30px 0 18px;
-}
-.cl-mast h1 {
-  font-size: 32px;
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-  font-weight: 465;
-  color: var(--ch-ink);
 }
 .cl-mast button {
   gap: 8px;
@@ -83,9 +65,9 @@
 }
 .cl-kinds {
   gap: 25px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-kinds button {
   min-height: 34px;
@@ -98,11 +80,11 @@
 /* Reserve the selected weight, keeping other filters still on narrow screens. */
 .cl-kinds button > [aria-hidden] {
   visibility: hidden;
-  font-weight: 580;
+  font-weight: 500;
 }
 .cl-kinds button[aria-pressed='true'] {
   color: var(--ch-ink);
-  font-weight: 580;
+  font-weight: 500;
 }
 .cl-tools .cl-find {
   width: 234px;
@@ -117,8 +99,8 @@
   gap: 8px;
   color: var(--ch-link);
   background: var(--ch-hover);
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: var(--ch-radius-row);
+  font-size: var(--ch-size-label);
 }
 .cl-record {
   display: grid;
@@ -134,9 +116,9 @@
 .cl-meta {
   gap: 0;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
 }
 .cl-meta > * + *::before {
   content: '·';
@@ -144,13 +126,13 @@
 }
 .cl-meta > :first-child {
   color: var(--ch-soft);
-  font-weight: 510;
+  font-weight: 500;
 }
 .cl-record h2 {
-  font-size: 23px;
-  letter-spacing: -0.028em;
-  line-height: 1.22;
-  font-weight: 475;
+  font-size: var(--ch-size-title);
+  letter-spacing: var(--ch-track-title);
+  line-height: var(--ch-lh-title);
+  font-weight: 500;
   margin: 9px 0 8px;
   text-wrap: balance;
   color: var(--ch-ink);
@@ -162,7 +144,9 @@
   .cl-record h2 a:hover,
   .cl-credits a:hover,
   .cl-subjects button:hover {
-    color: var(--ch-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .cl-credits a:hover .pc-avatar__creature,
   .cl-contributor:has(button:hover) .pc-avatar__creature {
@@ -171,8 +155,8 @@
 }
 .cl-record-copy > p {
   color: var(--ch-soft);
-  font-size: var(--ch-body, 15px);
-  line-height: 1.5;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -182,11 +166,11 @@
 .cl-credits {
   margin-top: 14px;
   gap: 5px;
-  font-size: 13.5px;
-  line-height: 1.4;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   flex-wrap: wrap;
   color: var(--ch-ink);
-  font-weight: 480;
+  font-weight: 500;
 }
 .cl-credits :is(span:not(.pc-avatar), a) {
   gap: 7px;
@@ -196,7 +180,7 @@
   padding-inline-start: 9px;
   min-height: 32px;
   margin-block: -4px;
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-credits em {
   font-style: normal;
@@ -204,7 +188,7 @@
   font-weight: 400;
 }
 .cl-subjects {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   flex-direction: column;
   gap: 5px;
@@ -230,18 +214,18 @@
   width: 100%;
 }
 .cl-record-plot:is(:hover, :focus-visible) .cl-plot polyline:not(.cl-emphasis) {
-  opacity: 0.84;
+  stroke: var(--ch-soft);
 }
 .cl-record[data-lead='true'] h2 {
-  font-size: clamp(29px, 3.8cqi, 36px);
-  font-weight: 410;
-  line-height: 1.12;
-  letter-spacing: -0.034em;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
+  line-height: var(--ch-lh-name);
+  letter-spacing: var(--ch-track-name);
   margin: 12px 0 13px;
   max-width: 790px;
 }
 .cl-record[data-lead='true'] .cl-record-copy > p {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.01em;
   line-height: 1.58;
   -webkit-line-clamp: 5;
@@ -260,7 +244,7 @@
 .cl-end {
   margin: 22px auto;
   text-align: center;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .cl-end button {
@@ -325,27 +309,28 @@
   user-select: none;
 }
 .cl-plot text {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   letter-spacing: normal;
   font-variant-numeric: tabular-nums;
   fill: currentColor;
 }
 .cl-chart[data-compact='true'] text,
 .cl-library .cl-plot text {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
+/* Blue means you can act. The voice a figure follows is drawn in ink at 2px over the others in the
+   faint shade at 1px, at those widths whatever the chart's scale. */
 .cl-plot polyline {
-  stroke: var(--ch-soft);
-  stroke-width: 1.25;
-  opacity: 0.6;
+  stroke: var(--ch-faint);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .cl-plot .cl-emphasis {
-  stroke: var(--ch-link);
+  stroke: var(--ch-ink);
   stroke-width: 2;
-  opacity: 1;
 }
 .cl-axis {
   stroke: var(--ch-faint);
@@ -358,7 +343,7 @@
 .cl-plot .cl-dot {
   stroke: var(--ch-bg);
   stroke-width: 2;
-  fill: var(--ch-link);
+  fill: var(--ch-ink);
 }
 .cl-figure {
   margin: 32px 0 38px;
@@ -384,18 +369,16 @@
 }
 .cl-chart:has(input:focus-visible) .cl-plot {
   outline: 2px solid var(--ch-link);
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline-offset: 2px;
 }
 .cl-figure figcaption {
   margin: 20px 0 4px;
-  font-size: 14px;
-  letter-spacing: -0.004em;
-  line-height: 1.58;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-soft);
 }
 .cl-figure b {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--ch-ink);
 }
 .cl-trace,
@@ -411,8 +394,8 @@
   justify-content: space-between;
   min-height: 40px;
   color: var(--ch-faint);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   letter-spacing: 0;
 }
 .cl-trace > div {
@@ -424,7 +407,7 @@
   content: '';
   width: 18px;
   height: 2px;
-  background-color: var(--ch-link);
+  background-color: var(--ch-ink);
   flex: none;
 }
 .cl-series > span,
@@ -487,7 +470,7 @@
   gap: 21px;
 }
 .cl-data-tools button {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   gap: 6px;
   min-height: 32px;
@@ -497,7 +480,7 @@
 }
 .cl-data-tools button:is(:hover, :focus-visible),
 .cl-pick:has(select:is(:hover, :focus-visible)) {
-  color: color-mix(in srgb, var(--ch-link) 68%, var(--ch-ink));
+  color: var(--ch-ink);
 }
 .cl-table {
   --row-height: 37px;
@@ -513,7 +496,7 @@
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   white-space: nowrap;
   text-align: right;
 }
@@ -543,15 +526,15 @@
 }
 @media (hover: hover) {
   .cl-table td:hover {
-    background: var(--ch-hover);
-    color: var(--ch-link);
+    color: var(--ch-ink);
+    background-color: var(--ch-hover);
   }
 }
 .cl-table th {
   position: sticky;
   left: 0;
   z-index: 1;
-  font-weight: 550;
+  font-weight: 500;
   background: var(--ch-bg);
 }
 .cl-table thead th {
@@ -590,19 +573,13 @@
     margin-inline: -12px;
   }
   .cl-find input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .cl-record .cl-subjects {
     row-gap: 0;
   }
 }
 @container (max-width:680px) {
-  .cl-mast {
-    padding: 20px 0 14px;
-  }
-  .cl-mast h1 {
-    font-size: 28px;
-  }
   .cl-tools {
     flex-direction: column-reverse;
     align-items: stretch;
@@ -613,7 +590,7 @@
     gap: 0;
     justify-content: space-between;
     max-width: 380px;
-    font-size: 13.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-tools .cl-find {
     width: 100%;
@@ -625,16 +602,12 @@
     display: flex;
     flex-direction: column;
   }
-  .cl-record h2 {
-    font-size: 21px;
-  }
   .cl-record[data-lead='true'] h2 {
-    font-size: 28px;
     margin: 12px 0;
   }
   .cl-record .cl-record-copy > p,
   .cl-record[data-lead='true'] .cl-record-copy > p {
-    font-size: 15px;
+    font-size: var(--ch-size-text);
   }
   .cl-record .cl-subjects {
     flex-direction: row;
@@ -649,12 +622,12 @@
   }
   .cl-record .cl-credits {
     margin-top: 14px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
 }
 @media (max-width: 480px) {
   .cl-trace {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
     gap: 6px;
   }
   .cl-trace > div {
@@ -668,7 +641,7 @@
     padding: 6px 0 8px;
   }
   .cl-figure figcaption {
-    font-size: 13.5px;
+    font-size: var(--ch-size-label);
     margin-top: 13px;
   }
   .cl-data-tools button,
@@ -684,9 +657,9 @@
     gap: 2px;
   }
   .ch-feed-head nav button {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-kinds {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
 }

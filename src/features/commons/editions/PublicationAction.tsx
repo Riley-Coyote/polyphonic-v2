@@ -1,21 +1,25 @@
 import { ArrowUpRight, BookOpen, CircleCheck, FileCheck2, LockKeyhole } from 'lucide-react';
-import type { Publication, RoomEvent } from '../conversations/model';
+import { useNavigate } from 'react-router-dom';
+import type { Publication, RoomEvent, Thread } from '../conversations/model';
 import { useConversations } from '../conversations/inboxContext';
-import { useMember } from '../home/context';
 import { usePublicSelection } from './usePublicSelection';
+import { arrivalFrom } from './PublishedEdition';
+import { Go } from '../links';
 
 export function EditionEvent({
   event,
   current,
   review,
   withdrawn,
+  thread,
 }: {
   event: RoomEvent;
   current: boolean;
   review: () => void;
   withdrawn: boolean;
+  thread: Thread;
 }) {
-  const { open } = useMember();
+  const navigate = useNavigate();
   const { data } = useConversations();
   const who = event.by?.id === data.me.id ? 'You' : event.by?.name || 'A member';
   const published = event.source?.post;
@@ -32,7 +36,11 @@ export function EditionEvent({
     <button
       type="button"
       className="ci-revision ce-event"
-      onClick={published ? () => open('/commons/post/' + published) : review}
+      onClick={
+        published
+          ? () => navigate('/commons/post/' + published, { state: arrivalFrom(thread) })
+          : review
+      }
     >
       {published ? <BookOpen size={17} /> : <FileCheck2 size={17} />}
       <span>
@@ -49,12 +57,14 @@ export function EditionEvent({
 export function PublicationAction({
   publishing,
   openReview,
+  thread,
 }: {
   publishing: Publication;
   openReview: () => void;
+  thread: Thread;
 }) {
+  const navigate = useNavigate();
   const { proposal: p, previous } = publishing;
-  const { open } = useMember();
   const { data } = useConversations();
   const published = p?.stage === 'published';
   const review = p?.stage === 'review';
@@ -71,9 +81,13 @@ export function PublicationAction({
               <CircleCheck size={15} />
               Edition {p.number} published
             </p>
-            <button className="ch-secondary" onClick={() => open('/commons/post/' + p.id)}>
+            <Go
+              className="ch-secondary"
+              to={'/commons/post/' + p.id}
+              go={() => navigate('/commons/post/' + p.id, { state: arrivalFrom(thread) })}
+            >
               View published work <ArrowUpRight size={15} />
-            </button>
+            </Go>
           </>
         ) : (
           <p>Edition {p.number} is no longer public.</p>
@@ -95,13 +109,13 @@ export function PublicationAction({
       ) : (
         <>
           {publishing.absent ? (
-            <p>
+            <p className="ch-consent">
               <LockKeyhole size={13} />
               This draft stays private. An editor is no longer available to approve it.
             </p>
           ) : (
             <>
-              <p>
+              <p className="ch-consent">
                 <LockKeyhole size={13} />
                 {p?.stage === 'changes'
                   ? 'Changes requested. Revise the draft or the credits.'
@@ -121,10 +135,10 @@ export function PublicationAction({
         </>
       )}
       {previous && (
-        <button className="ci-text ce-previous" onClick={() => open('/commons/post/' + previous.post)}>
+        <Go className="ci-text ce-previous" to={'/commons/post/' + previous.post}>
           Read edition {previous.number}
           <ArrowUpRight size={14} />
-        </button>
+        </Go>
       )}
     </div>
   );

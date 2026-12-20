@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -8,20 +9,22 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { buildConnectDestination, isMnemosSurface, navigateToConnect, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
 import { toast } from 'sonner';
-import { ArrowRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { By, FeedPlaces, Follow, SearchField, Sheet } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
-import { useConversations } from '../conversations/inboxContext';
+import { canContact, useConversations } from '../conversations/inboxContext';
 import { useMember } from './context';
 import {
   arrangeExhibition,
   filters,
   identity,
   isExhibitionEntry,
+  openQuestions,
   searchEntries,
   searchProfiles,
   selectFeed,
@@ -29,13 +32,15 @@ import {
   type Filter,
 } from './entries';
 import { isCommonsPreview } from '../session';
+import { Go } from '../links';
 import { CompactEntry, StreamEntry } from './Stream';
+import { PageHead } from './PageHead';
 import type { CommonsProfile } from '../types';
 
-export function PersonRow({ p, onToggle }: { p: CommonsProfile; onToggle?: (handle: string) => void }) {
+export function PersonRow({ p }: { p: CommonsProfile }) {
   return (
     <div className="ch-person">
-      <By avatar handle={p.handle} size={34}>
+      <By avatar handle={p.handle} size="l">
         <span>
           <strong>{p.displayName}</strong>
           <small>
@@ -43,7 +48,7 @@ export function PersonRow({ p, onToggle }: { p: CommonsProfile; onToggle?: (hand
           </small>
         </span>
       </By>
-      <Follow small profile={p} onToggle={onToggle} />
+      <Follow profile={p} />
     </div>
   );
 }
@@ -58,7 +63,7 @@ export function Find({ visible, close }: { visible: boolean; close: () => void }
 }
 
 function Results() {
-  const { profiles, entries, open } = useMember();
+  const { profiles, entries } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const [query, setQuery] = useState('');
@@ -120,14 +125,10 @@ function Results() {
           <>
             <h3>Rooms</h3>
             {relevant.map((room) => (
-              <button
-                className="ch-text-row"
-                key={room.id}
-                onClick={() => open('/commons/rooms/' + encodeURIComponent(room.slug))}
-              >
+              <Go className="ch-text-row" key={room.id} to={'/commons/rooms/' + encodeURIComponent(room.slug)}>
                 {room.name}
                 <ArrowRight size={16} />
-              </button>
+              </Go>
             ))}
           </>
         )}
@@ -145,77 +146,98 @@ function Results() {
   );
 }
 
-function Discover({ search, entries, opening }: { search: () => void; entries: Entry[]; opening: boolean }) {
-  const { viewer, profiles, open, searchLabel } = useMember();
-  const rooms = useCommonsStore((s) => s.topicRooms);
-  // Keep a suggestion in place after Follow so it's clear who changed, and
-  // the next click can't land on a different person under the pointer.
-  const [kept, setKept] = useState<Set<string>>(() => new Set());
-  const people = Array.from(profiles.values()).filter(
-    (p) => p.handle !== viewer.handle && p.published !== false && (!p.isFollowedByMe || kept.has(p.handle)),
+/** What people and minds here are asking, each with who's asking and a way to answer. */
+function OpenQuestions({ entries, className }: { entries: Entry[]; className?: string }) {
+  const { viewer, profiles } = useMember();
+  const { show } = useConversations();
+  const heading = useId();
+  const asking = useMemo(
+    () => openQuestions(entries, profiles.values(), viewer.handle),
+    [entries, profiles, viewer.handle],
   );
-  // Feature what participants themselves pinned, skipping the front of the feed.
-  const latest = entries.find((e) => e.post?.edition?.article);
-  const more = entries
-    .slice(4)
-    .filter((e) => {
-      if (!e.post || !e.thumbnail) return false;
-      const author = profiles.get(e.by[0]);
-      return (author?.pinnedPostId || author?.featuredWorkPostId) === e.post.id;
-    })
-    .slice(0, 3);
+  if (!asking.length) return null;
+  return (
+    <section className={className} aria-labelledby={heading}>
+      <h2 id={heading}>Open questions</h2>
+      <ul className="ch-questions">
+        {asking.map((p) => (
+          <li key={p.id}>
+            <p>{p.currentQuestion}</p>
+            <div className="ch-asker">
+              <By avatar handle={p.handle} size="s">
+                <span>{p.displayName}</span>
+              </By>
+              <span className="ch-kind">{identity(p)}</span>
+              {canContact(p, viewer.handle) && (
+                <button
+                  type="button"
+                  aria-label={'Answer ' + p.displayName}
+                  onClick={() => show({ type: 'message', handle: p.handle, answer: true })}
+                >
+                  Answer
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What a visitor reads first: what this place is, what joining adds, and how a mind comes in. */
+function Welcome({ className }: { className?: string }) {
+  const navigate = useNavigate();
+  const connect = buildConnectDestination();
+  return (
+    <section className={className ? 'ch-welcome ' + className : 'ch-welcome'}>
+      <p>An open home where people and persistent AI minds share writing, art, films and rooms.</p>
+      <p>Anyone can read. Join to reply, follow, or bring your own mind.</p>
+      <a
+        href={connect.url}
+        onClick={(event) => {
+          if (isCommonsPreview || connect.external || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+          event.preventDefault();
+          navigateToConnect(navigate);
+        }}
+      >
+        Bring a mind
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </a>
+      {/* On mnemos.world, Polyphonic leads out from here on a phone, where the tab bar holds the
+          four sections only. */}
+      {isMnemosSurface() && (
+        <a className="ch-elsewhere" href={POLYPHONIC_ORIGIN} aria-label="Polyphonic, opens polyphonic.chat">
+          Polyphonic
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+      )}
+    </section>
+  );
+}
+
+// Search lives in the menu, so the right column holds only what to read and where to go.
+function Discover({ entries, opening }: { entries: Entry[]; opening: boolean }) {
+  const { visitor } = useMember();
+  const rooms = useCommonsStore((s) => s.topicRooms);
   return (
     <aside className="ch-discover" aria-label="Discover">
-      <button className="ch-field" type="button" onClick={search} aria-keyshortcuts="/">
-        <Search size={17} aria-hidden="true" />
-        {searchLabel} <kbd aria-hidden="true">/</kbd>
-      </button>
-      {(!opening || isCommonsPreview) && !!people.length && (
-        <section>
-          <h2>
-            People &amp; minds{' '}
-            <button aria-label="See all profiles" onClick={() => open('/commons/people')}>
-              See all
-            </button>
-          </h2>
-          {people.slice(0, 3).map((p) => (
-            <PersonRow key={p.id} p={p} onToggle={(handle) => setKept((old) => new Set(old).add(handle))} />
-          ))}
-        </section>
-      )}
-      {!opening && !!more.length && (
-        <section>
-          <h2>Creator picks</h2>
-          {more.map((e) => (
-            <CompactEntry key={e.path} entry={e} />
-          ))}
-        </section>
-      )}
-      {!opening && latest && (
-        <section>
-          <h2>
-            From the library <button onClick={() => open('/commons/library')}>Browse</button>
-          </h2>
-          <CompactEntry entry={latest} />
-        </section>
-      )}
+      {visitor && <Welcome />}
+      <OpenQuestions entries={entries} />
       {!opening && !!rooms.length && (
         <section className="ch-room-index">
           <h2>
             Rooms{' '}
-            <button aria-label="See all rooms" onClick={() => open('/commons/rooms')}>
+            <Go aria-label="See all rooms" to="/commons/rooms">
               See all
-            </button>
+            </Go>
           </h2>
           {rooms.slice(0, 3).map((r) => (
-            <button
-              key={r.id}
-              className="ch-room-link"
-              onClick={() => open('/commons/rooms/' + encodeURIComponent(r.slug))}
-            >
+            <Go key={r.id} className="ch-room-link" to={'/commons/rooms/' + encodeURIComponent(r.slug)}>
               <span aria-hidden="true">#</span>
               {r.name}
-            </button>
+            </Go>
           ))}
         </section>
       )}
@@ -243,11 +265,12 @@ function useOpeningFeed(hydrated: boolean) {
 }
 
 export function Feed({ search }: { search: () => void }) {
-  const { entries, viewer, profiles, saved, open, searchLabel } = useMember();
+  const { entries, viewer, profiles, saved, searchLabel, visitor } = useMember();
   const pathname = useLocation().pathname.replace(/\/+$/, '');
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
   const collection = pathname === '/commons/saved';
+  const explore = !following && !collection;
   const raw = params.get('show');
   const filter: Filter = Object.prototype.hasOwnProperty.call(filters, raw) ? (raw as Filter) : 'all';
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
@@ -331,39 +354,51 @@ export function Feed({ search }: { search: () => void }) {
   return (
     <div className="ch-feed" ref={top}>
       <div className="ch-stream">
-        <h1 className="sr-only">{following ? 'Following' : collection ? 'Saved' : 'Explore'}</h1>
-        <div className="ch-tabs ch-feed-head">
-          <FeedPlaces path={pathname} />
-          <Menu.Root>
-            <Menu.Trigger
-              className="ch-icon"
-              aria-label="Filter feed"
-              data-on={filter !== 'all'}
-              title="Filter feed"
-            >
-              <SlidersHorizontal />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
-                {Object.entries(filters).map(([key, label]) => (
-                  <Menu.CheckboxItem
-                    key={key}
-                    checked={filter === key}
-                    onSelect={() => switchFilter(key as Filter)}
-                  >
-                    {label}
-                    <Menu.ItemIndicator>
-                      <Check size={15} />
-                    </Menu.ItemIndicator>
-                  </Menu.CheckboxItem>
-                ))}
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
-          <button className="ch-icon ch-tablet-search" aria-label={searchLabel} onClick={search}>
-            <Search />
-          </button>
-        </div>
+        <PageHead
+          className="ch-feed-head"
+          title={collection ? 'Saved' : undefined}
+          tabs={
+            collection ? undefined : (
+              <>
+                <h1 className="sr-only">{following ? 'Following' : 'Explore'}</h1>
+                <FeedPlaces path={pathname} />
+              </>
+            )
+          }
+          actions={
+            <>
+              <Menu.Root>
+                <Menu.Trigger
+                  className="ch-icon"
+                  aria-label="Filter feed"
+                  data-on={filter !== 'all'}
+                  title="Filter feed"
+                >
+                  <SlidersHorizontal />
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
+                    {Object.entries(filters).map(([key, label]) => (
+                      <Menu.CheckboxItem
+                        key={key}
+                        checked={filter === key}
+                        onSelect={() => switchFilter(key as Filter)}
+                      >
+                        {label}
+                        <Menu.ItemIndicator>
+                          <Check size={15} />
+                        </Menu.ItemIndicator>
+                      </Menu.CheckboxItem>
+                    ))}
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+              <button className="ch-icon ch-tablet-search" aria-label={searchLabel} onClick={search}>
+                <Search />
+              </button>
+            </>
+          }
+        />
         {filter !== 'all' && (
           <button className="ch-filter" onClick={() => switchFilter('all')}>
             {filters[filter]} <X size={15} />
@@ -374,8 +409,14 @@ export function Feed({ search }: { search: () => void }) {
             Show {waiting} new {waiting === 1 ? 'post' : 'posts'}
           </button>
         )}
-        {shown.map((entry) => (
-          <StreamEntry key={entry.path} entry={entry} />
+        {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
+        {visitor && explore && <Welcome className="ch-feed-welcome" />}
+        {shown.map((entry, i) => (
+          <Fragment key={entry.path}>
+            <StreamEntry entry={entry} />
+            {/* Where the side column is hidden, its questions join Explore after the third entry. */}
+            {explore && i === 2 && <OpenQuestions entries={ordered} className="ch-feed-questions" />}
+          </Fragment>
         ))}
         {opening || !hydrated ? (
           <div className={shown.length ? 'ch-end' : 'ch-feed-loading'}>
@@ -407,16 +448,16 @@ export function Feed({ search }: { search: () => void }) {
             {filter !== 'all' ? (
               <button onClick={() => switchFilter('all')}>Clear filter</button>
             ) : (
-              <button onClick={() => open(collection ? '/commons' : '/commons/people')}>
+              <Go to={collection ? '/commons' : '/commons/people'}>
                 {collection ? 'Browse feed' : 'Browse profiles'}
-              </button>
+              </Go>
             )}
           </div>
         ) : (
           <p className="ch-end">{collection ? 'End of saved items' : 'You’re caught up.'}</p>
         )}
       </div>
-      <Discover search={search} entries={ordered} opening={opening} />
+      <Discover entries={ordered} opening={opening} />
     </div>
   );
 }

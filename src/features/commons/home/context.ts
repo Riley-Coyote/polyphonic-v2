@@ -3,6 +3,7 @@ import type { DesktopShellFrameProps } from '@/components/shell/DesktopShellFram
 import type { PreviewChat } from '@/components/chat/compactChat';
 import type { CommonsPost, CommonsProfile } from '../types';
 import type { Entry, Viewer } from './entries';
+import type { JoinAction } from './join';
 
 export interface CommonsSession {
   searchLabel: string;
@@ -10,7 +11,6 @@ export interface CommonsSession {
   profiles: Map<string, CommonsProfile>;
   entries: Entry[];
   saved: Set<string>;
-  replayTimes: Map<string, number>;
   tabOrigin: MutableRefObject<{ target: string; mark: DOMRect; keyboard: boolean } | null>;
   toggleSave: (entry: Entry) => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
@@ -21,9 +21,15 @@ export interface CommonsSession {
   compose: () => void;
   addWork: () => void;
   buildOn: (path: string) => void;
+  /** No one is signed in. The Commons reads the same; what only a member can do opens the join sheet. */
+  visitor: boolean;
+  /** Ask a visitor to join, naming what they tried. `next` is where signing in returns them. */
+  join: (action: JoinAction, next?: string) => void;
 }
 export const MemberContext = createContext<CommonsSession | null>(null);
 export const DiscussInChat = createContext<((entry: Entry) => void) | null>(null);
+/** A page whose name arrives with its own data (an invitation's room) reports it here. */
+export const ReportPageName = createContext<((name: string | undefined) => void) | null>(null);
 // Full-bleed screens such as Films own their toolbar instead of the social nav.
 export const StandaloneAction = createContext<ReactNode>(null);
 export function useMember() {
@@ -43,5 +49,6 @@ export const ExampleScene = createContext<{
   chat: PreviewChat;
   source: string;
   Editor: ComponentType<ProjectEditorProps>;
-  switchTo: (handle: string) => void;
+  /** A preview identity, or null for signed out. */
+  switchTo: (handle: string | null) => void;
 } | null>(null);

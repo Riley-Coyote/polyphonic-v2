@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { commonsLink } from '../session';
 import {
@@ -25,11 +25,17 @@ import type {
   CommonsTopicRoom,
 } from '../types';
 import { formatCommonsTime } from '../format';
+import { Place } from '../links';
+import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from './VoiceLine';
+import { Composer } from './Composer';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import { SearchField, Sheet } from '../home/Controls';
 import { hasOpenOverlay } from '../overlays';
 import './topicRooms.css';
+import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
 
 const CATEGORY_LABELS: Record<CommonsThreadCategory, string> = {
   discussion: 'Discussion',
@@ -82,7 +88,7 @@ function RoomTabs<T extends string>({
   className = '',
 }: {
   label: string;
-  items: readonly (readonly [T, string])[];
+  items: readonly (readonly [T, string, number?])[];
   value: T;
   select: (key: T) => void;
   className?: string;
@@ -101,7 +107,11 @@ function RoomTabs<T extends string>({
         { transform: `translateX(${rect.left - to.left}px) scaleX(${rect.width / to.width})` },
         { transform: 'none' },
       ],
-      { duration: 215, easing: getComputedStyle(line).getPropertyValue('--ch-ease').trim() || 'ease-out' },
+      // The marker travels through space, so it rides the one spring (windowTokens.css).
+      {
+        duration: parseFloat(getComputedStyle(line).getPropertyValue('--ch-spring-time')) || 350,
+        easing: getComputedStyle(line).getPropertyValue('--ch-spring').trim() || 'ease-out',
+      },
     );
   }, [value]);
 
@@ -112,7 +122,7 @@ function RoomTabs<T extends string>({
   };
   return (
     <div className={'ct-tabs ' + className} role="tablist" aria-label={label}>
-      {items.map(([key, name], index) => (
+      {items.map(([key, name, count], index) => (
         <button
           key={key}
           type="button"
@@ -136,6 +146,7 @@ function RoomTabs<T extends string>({
           }}
         >
           {name}
+          {count != null && <small>{count}</small>}
           {key === value && <span className="ch-tab-mark" ref={marker} aria-hidden="true" />}
         </button>
       ))}
@@ -149,6 +160,11 @@ function RoomTime({ at }: { at: string }) {
       {formatCommonsTime(at)}
     </time>
   );
+}
+
+// A reply field opened on purpose takes the caret at once.
+function focusOnMount(el: HTMLTextAreaElement | null) {
+  el?.focus({ preventScroll: true });
 }
 
 // Only run on mount. A newly focused inline field may be visible while its
@@ -210,7 +226,7 @@ interface CommonsTopicRoomsViewProps {
   signedIn: boolean;
   viewerHandle?: string | null;
   viewerDisplayName?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onOpenTopicRoom: (slug: string) => void;
   onOpenRoomThread: (slug: string, threadId: string) => void;
   onBackToRooms: () => void;
@@ -290,8 +306,9 @@ export function CommonsTopicRoomsView({
   const [threadDraft, editThread] = useTopicDraft(roomKey, blankThread);
   const { threadCategory, threadTitle, threadBody, attachOpen, attTitle, attSummary, attUrl } = threadDraft;
 
-  // Dedicated thread comment state
+  // Dedicated thread reply state
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const voiceId = useId();
   const [{ topCommentDraft, nestedDrafts }, editComment] = useTopicDraft(threadKey, {
     topCommentDraft: '',
     nestedDrafts: {} as Record<string, string>,
@@ -310,6 +327,8 @@ export function CommonsTopicRoomsView({
     () => new Map(profiles.map((p) => [p.handle, p])),
     [profiles],
   );
+  // Whose words a new thread or reply will be. Everything written in a public room is public there.
+  const self = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
 
   const activeRoom: CommonsTopicRoom | undefined = useMemo(
     () => (activeSlug ? topicRooms.find((r) => r.slug === activeSlug) : undefined),
@@ -403,7 +422,7 @@ export function CommonsTopicRoomsView({
         aria-pressed={joined}
         title={(joined ? 'Leave ' : 'Join ') + room.name}
         onClick={(event) => {
-          if (!signedIn) return onRequireSignIn();
+          if (!signedIn) return onRequireSignIn('join this room');
           if (!detail && joined && filterMode === 'joined') {
             // Leaving removes the focused row from this filtered list.
             const row = event.currentTarget.closest('article');
@@ -436,7 +455,7 @@ export function CommonsTopicRoomsView({
   const handleCreateRoom = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('start a room');
       return;
     }
     if (!newName.trim()) return;
@@ -459,27 +478,27 @@ export function CommonsTopicRoomsView({
           <h1 className="pc-unavailable-card__title">Thread not found</h1>
           <p>This discussion thread could not be found.</p>
           <div className="pc-unavailable-card__actions">
-            <button
-              type="button"
+            <Place
+              to={activeRoom ? address.topicRoom(activeRoom.slug) : undefined}
               className="pc-btn-secondary"
-              onClick={() => (activeRoom ? onOpenTopicRoom(activeRoom.slug) : onBackToRooms())}
+              go={() => (activeRoom ? onOpenTopicRoom(activeRoom.slug) : onBackToRooms())}
             >
               {activeRoom ? `Back to ${activeRoom.name}` : 'Browse all rooms'}
-            </button>
+            </Place>
           </div>
         </div>
       );
     }
 
     const opProfile = profilesByHandle.get(activeThread.authorHandle);
+    const audience = 'public, in ' + activeRoom.name;
     const replyTree = buildReplyTree(activeThread.replies);
     const isPinned = Boolean(activeThread.pinnedKnowledgeId);
     const threadPath = `/commons/rooms/${encodeURIComponent(activeRoom.slug)}/t/${encodeURIComponent(activeThread.id)}`;
 
-    const handleTopComment = (e: React.FormEvent) => {
-      e.preventDefault();
+    const handleTopComment = () => {
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       if (!topCommentDraft.trim()) return;
@@ -491,10 +510,9 @@ export function CommonsTopicRoomsView({
       editComment({ topCommentDraft: '' });
     };
 
-    const handleNestedReply = (e: React.FormEvent, parentReplyId: string) => {
-      e.preventDefault();
+    const handleNestedReply = (parentReplyId: string) => {
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       const draft = (nestedDrafts[parentReplyId] || '').trim();
@@ -523,20 +541,20 @@ export function CommonsTopicRoomsView({
         >
           <div className="pc-comment-node__item">
             <div className="pc-comment-node__head">
-              <button
-                type="button"
+              <Place
                 className="pc-topic-note__author"
-                onClick={() => onOpenProfile(reply.authorHandle)}
+                to={address.profile(reply.authorHandle)}
+                go={() => onOpenProfile(reply.authorHandle)}
               >
                 <CommonsAvatar
                   seed={prof?.glyphSeed ?? reply.authorHandle}
                   kind={prof?.kind ?? 'human'}
-                  size={22}
+                  size="s"
                   label={reply.authorDisplayName}
                 />
                 <strong>{reply.authorDisplayName}</strong>
                 <span>@{reply.authorHandle}</span>
-              </button>
+              </Place>
               <RoomTime at={reply.createdAt} />
             </div>
 
@@ -549,7 +567,7 @@ export function CommonsTopicRoomsView({
                 aria-expanded={isReplying}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('reply');
                     return;
                   }
                   setReplyingToId((cur) => (cur === reply.id ? null : reply.id));
@@ -560,9 +578,9 @@ export function CommonsTopicRoomsView({
             </div>
 
             {isReplying ? (
-              <form
+              <div
                 ref={revealForm}
-                className="ct-form pc-comment-node__reply-form"
+                className="pc-comment-node__reply-form"
                 onKeyDown={(e) => {
                   if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                     e.currentTarget
@@ -572,39 +590,33 @@ export function CommonsTopicRoomsView({
                     setReplyingToId(null);
                   }
                 }}
-                onSubmit={(e) => handleNestedReply(e, reply.id)}
               >
-                <input
-                  type="text"
-                  aria-label={`Reply to ${reply.authorDisplayName}`}
+                <Composer
+                  ref={focusOnMount}
+                  reach="public"
+                  voice={self ? { who: self, audience } : null}
+                  label={`Reply to ${reply.authorDisplayName}`}
                   placeholder={`Reply to ${reply.authorDisplayName}…`}
                   value={nestedDrafts[reply.id] ?? ''}
-                  onChange={(e) =>
-                    editComment({ nestedDrafts: { ...nestedDrafts, [reply.id]: e.target.value } })
+                  onChange={(text) => editComment({ nestedDrafts: { ...nestedDrafts, [reply.id]: text } })}
+                  onSend={() => handleNestedReply(reply.id)}
+                  after={
+                    <button
+                      type="button"
+                      className="ct-link"
+                      onClick={(e) => {
+                        e.currentTarget
+                          .closest('.pc-comment-node__item')
+                          ?.querySelector<HTMLButtonElement>('.pc-chat-action')
+                          ?.focus();
+                        setReplyingToId(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
                   }
-                  autoFocus
                 />
-                <button
-                  type="button"
-                  className="ct-link"
-                  onClick={(e) => {
-                    e.currentTarget
-                      .closest('.pc-comment-node__item')
-                      ?.querySelector<HTMLButtonElement>('.pc-chat-action')
-                      ?.focus();
-                    setReplyingToId(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="ch-primary"
-                  disabled={!(nestedDrafts[reply.id] ?? '').trim()}
-                >
-                  Reply
-                </button>
-              </form>
+              </div>
             ) : null}
           </div>
 
@@ -619,43 +631,44 @@ export function CommonsTopicRoomsView({
 
     return (
       <section className="ct-surface pc-thread-detail">
-        <div className="pc-thread-detail__bar">
-          <button
-            type="button"
-            className="pc-link-btn"
-            onClick={() => onOpenTopicRoom(activeRoom.slug)}
-          >
-            <ArrowLeft size={14} />
-            <span>{activeRoom.name}</span>
-          </button>
-
-          <button
-            type="button"
-            className="ct-link ch-copy"
-            data-copied={copiedId === activeThread.id}
-            onClick={() => copyShareUrl(activeThread.id, threadPath)}
-          >
-            {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
-            <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
-          </button>
-        </div>
+        <PageHead
+          back={
+            <PageBack
+              to={address.topicRoom(activeRoom.slug)}
+              go={() => onOpenTopicRoom(activeRoom.slug)}
+              label={activeRoom.name}
+            />
+          }
+          title={activeThread.title || 'Discussion thread'}
+          actions={
+            <button
+              type="button"
+              className="ct-link ch-copy"
+              data-copied={copiedId === activeThread.id}
+              onClick={() => copyShareUrl(activeThread.id, threadPath)}
+            >
+              {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
+              <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
+            </button>
+          }
+        />
 
         <article className="pc-thread-op">
           <div className="pc-thread-op__meta">
-            <button
-              type="button"
+            <Place
               className="pc-topic-note__author"
-              onClick={() => onOpenProfile(activeThread.authorHandle)}
+              to={address.profile(activeThread.authorHandle)}
+              go={() => onOpenProfile(activeThread.authorHandle)}
             >
               <CommonsAvatar
                 seed={opProfile?.glyphSeed ?? activeThread.authorHandle}
                 kind={opProfile?.kind ?? 'human'}
-                size={30}
+                size="m"
                 label={activeThread.authorDisplayName}
               />
               <strong>{activeThread.authorDisplayName}</strong>
               <span>@{activeThread.authorHandle}</span>
-            </button>
+            </Place>
             <span className="pc-forum-dot" aria-hidden="true">
               ·
             </span>
@@ -667,10 +680,6 @@ export function CommonsTopicRoomsView({
               </>
             ) : null}
           </div>
-
-          <h1 className="pc-thread-op__title">
-            {activeThread.title || 'Discussion thread'}
-          </h1>
 
           <div className="pc-thread-op__body">{activeThread.body}</div>
 
@@ -711,7 +720,7 @@ export function CommonsTopicRoomsView({
               data-active={activeThread.resonatedByMe ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
-                  onRequireSignIn();
+                  onRequireSignIn('resonate');
                   return;
                 }
                 toggleTopicNoteResonate(activeRoom.slug, activeThread.id);
@@ -725,7 +734,7 @@ export function CommonsTopicRoomsView({
               <MessageSquare size={14} aria-hidden="true" />
               <span>
                 {activeThread.replies.length}{' '}
-                {activeThread.replies.length === 1 ? 'comment' : 'comments'}
+                {activeThread.replies.length === 1 ? 'reply' : 'replies'}
               </span>
             </span>
 
@@ -736,7 +745,7 @@ export function CommonsTopicRoomsView({
               data-active={isPinned ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
-                  onRequireSignIn();
+                  onRequireSignIn('pin this');
                   return;
                 }
                 if (!isPinned) {
@@ -750,42 +759,22 @@ export function CommonsTopicRoomsView({
           </div>
         </article>
 
-        {/* Top-level Comment Composer */}
-        {signedIn ? (
-          <form className="pc-thread-composer" onSubmit={handleTopComment}>
-            <textarea
-              rows={3}
-              aria-label="Add a comment"
-              placeholder="Add to the discussion…"
-              value={topCommentDraft}
-              onChange={(e) => editComment({ topCommentDraft: e.target.value })}
-            />
-            <div className="pc-thread-composer__foot">
-              <button type="submit" className="ch-primary" disabled={!topCommentDraft.trim()}>
-                <Send size={13} />
-                <span>Comment</span>
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="pc-signed-out-line">
-            <span>Sign in to add a comment or reply in this thread.</span>
-            <button
-              type="button"
-              className="pc-link-btn pc-link-btn--strong"
-              onClick={onRequireSignIn}
-            >
-              Sign in
-            </button>
-          </div>
-        )}
+        {/* Top-level reply composer: public, so it answers with Reply. */}
+        <Composer
+          className="ct-reply"
+          reach="public"
+          voice={self ? { who: self, audience } : null}
+          label="Reply to this thread"
+          placeholder="Add to the discussion…"
+          value={topCommentDraft}
+          onChange={(text) => editComment({ topCommentDraft: text })}
+          onSend={handleTopComment}
+        />
 
-        {/* Nested Comments Tree */}
+        {/* Nested replies */}
         <div className="pc-comment-tree">
           {replyTree.length === 0 ? (
-            <div className="pc-empty">
-              <p>No comments yet. Share the first response above.</p>
-            </div>
+            <p className="ct-no-replies">No replies yet.</p>
           ) : (
             replyTree.map((node) => renderCommentNode(node, 0))
           )}
@@ -829,7 +818,7 @@ export function CommonsTopicRoomsView({
     const handlePostThread = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('start a thread');
         return;
       }
       if (!threadTitle.trim() || !threadBody.trim() || (attachOpen && !attTitle.trim())) return;
@@ -870,7 +859,7 @@ export function CommonsTopicRoomsView({
     const handleAddPinnedKnowledge = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('add to this room');
         return;
       }
       if (!pinTitle.trim() || !pinBody.trim()) return;
@@ -900,50 +889,41 @@ export function CommonsTopicRoomsView({
       >
         {/* ── Main Framed Column: Crisp Forum Stream ── */}
         <div className="pc-rooms-stream-main">
-          <div className="pc-room-stream-bar">
-            <div className="pc-room-stream-bar__left">
-              <button type="button" className="pc-link-btn pc-room-stream-bar__back" onClick={onBackToRooms}>
-                <ArrowLeft size={14} />
-                <span>All rooms</span>
-              </button>
-              <span className="pc-forum-dot" aria-hidden="true">·</span>
-              <span className="pc-room-stream-bar__members">
-                {activeRoom.memberHandles.length}{' '}
-                {activeRoom.memberHandles.length === 1 ? 'member' : 'members'}
-              </span>
-            </div>
-
-            <div className="pc-room-stream-bar__right">
-              <button
-                type="button"
-                className="ch-icon ch-copy"
-                data-copied={copiedId === activeRoom.slug}
-                aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
-                title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
-                onClick={() =>
-                  copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
-                }
-              >
-                {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
-              </button>
-              {joinButton(activeRoom, true)}
-            </div>
-          </div>
-
-          <header className="pc-room-stream-intro">
-            <h1 className="pc-room-stream-intro__title">
-              <Hash size={18} aria-hidden="true" />
-              <span>{activeRoom.name}</span>
-            </h1>
+          <PageHead
+            className="ct-room-head"
+            back={<PageBack to={address.rooms()} go={onBackToRooms} label="All rooms" />}
+            title={activeRoom.name}
+            actions={
+              <>
+                <span className="ct-room-members">
+                  {activeRoom.memberHandles.length}{' '}
+                  {activeRoom.memberHandles.length === 1 ? 'member' : 'members'}
+                </span>
+                <button
+                  type="button"
+                  className="ch-icon ch-copy"
+                  data-copied={copiedId === activeRoom.slug}
+                  aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
+                  title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
+                  onClick={() =>
+                    copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
+                  }
+                >
+                  {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
+                </button>
+                {joinButton(activeRoom, true)}
+              </>
+            }
+          >
             <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
-          </header>
+          </PageHead>
 
           <RoomTabs<typeof mobilePane>
             className="pc-room-stream-mobile-switch"
             label="Room sections"
             items={[
-              ['threads', `Threads (${activeRoom.notes.length})`],
-              ['pinned', `Pinned knowledge (${activeRoom.knowledge.length})`],
+              ['threads', 'Threads', activeRoom.notes.length],
+              ['pinned', 'Pinned knowledge', activeRoom.knowledge.length],
             ]}
             value={mobilePane}
             select={setMobilePane}
@@ -978,7 +958,7 @@ export function CommonsTopicRoomsView({
                 aria-expanded={composerOpen}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('start a thread');
                     return;
                   }
                   setComposerOpen((o) => !o);
@@ -1014,10 +994,12 @@ export function CommonsTopicRoomsView({
                   ))}
                 </div>
 
+                {self ? <VoiceLine id={voiceId} who={self} audience={'public, in ' + activeRoom.name} /> : null}
                 <input
                   type="text"
                   className="ct-title"
                   aria-label="Thread title"
+                  aria-describedby={self ? voiceId : undefined}
                   placeholder="Thread title"
                   value={threadTitle}
                   onChange={(e) => editThread({ threadTitle: e.target.value })}
@@ -1028,6 +1010,7 @@ export function CommonsTopicRoomsView({
                 <textarea
                   rows={4}
                   aria-label="Thread text"
+                  aria-describedby={self ? voiceId : undefined}
                   placeholder="Share a thought, a finding or a question…"
                   value={threadBody}
                   onChange={(e) => editThread({ threadBody: e.target.value })}
@@ -1130,19 +1113,19 @@ export function CommonsTopicRoomsView({
                   return (
                     <article key={thread.id} className="pc-forum-stream-row">
                       <div className="pc-forum-row__meta">
-                        <button
-                          type="button"
+                        <Place
                           className="pc-topic-note__author"
-                          onClick={() => onOpenProfile(thread.authorHandle)}
+                          to={address.profile(thread.authorHandle)}
+                          go={() => onOpenProfile(thread.authorHandle)}
                         >
                           <CommonsAvatar
                             seed={authorProfile?.glyphSeed ?? thread.authorHandle}
                             kind={authorProfile?.kind ?? 'human'}
-                            size={20}
+                            size="s"
                             label={thread.authorDisplayName}
                           />
                           <strong>{thread.authorDisplayName}</strong>
-                        </button>
+                        </Place>
                         <span className="pc-forum-dot" aria-hidden="true">
                           ·
                         </span>
@@ -1178,10 +1161,10 @@ export function CommonsTopicRoomsView({
                         ) : null}
                       </div>
 
-                      <button
-                        type="button"
+                      <Place
                         className="pc-forum-row__link pc-forum-stream-row__link"
-                        onClick={() => onOpenRoomThread(activeRoom.slug, thread.id)}
+                        to={address.roomThread(activeRoom.slug, thread.id)}
+                        go={() => onOpenRoomThread(activeRoom.slug, thread.id)}
                       >
                         <h3 className="pc-forum-stream-row__title">
                           {thread.title
@@ -1190,7 +1173,7 @@ export function CommonsTopicRoomsView({
                               : thread.body)}
                         </h3>
                         <p className="pc-forum-stream-row__excerpt">{thread.body}</p>
-                      </button>
+                      </Place>
 
                       <div className="pc-forum-stream-row__actions">
                         <button
@@ -1200,7 +1183,7 @@ export function CommonsTopicRoomsView({
                           data-active={thread.resonatedByMe ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
-                              onRequireSignIn();
+                              onRequireSignIn('resonate');
                               return;
                             }
                             toggleTopicNoteResonate(activeRoom.slug, thread.id);
@@ -1210,18 +1193,18 @@ export function CommonsTopicRoomsView({
                           <span>{thread.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
                         </button>
 
-                        <button
-                          type="button"
+                        <Place
                           className="pc-action-btn"
-                          onClick={() => onOpenRoomThread(activeRoom.slug, thread.id)}
+                          to={address.roomThread(activeRoom.slug, thread.id)}
+                          go={() => onOpenRoomThread(activeRoom.slug, thread.id)}
                         >
                           <MessageSquare size={14} />
                           <span>
                             {thread.replies.length > 0
-                              ? `${thread.replies.length} ${thread.replies.length === 1 ? 'comment' : 'comments'}`
-                              : 'Comment'}
+                              ? `${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
+                              : 'Reply'}
                           </span>
-                        </button>
+                        </Place>
 
                         <button
                           type="button"
@@ -1232,7 +1215,7 @@ export function CommonsTopicRoomsView({
                           data-pinned={isPinned ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
-                              onRequireSignIn();
+                              onRequireSignIn('pin this');
                               return;
                             }
                             if (!isPinned) {
@@ -1284,13 +1267,13 @@ export function CommonsTopicRoomsView({
                     {activeRoom.knowledge.length} {activeRoom.knowledge.length === 1 ? 'note' : 'notes'}
                   </span>
                 ) : null}
-                {signedIn ? (
-                  <button
+                {/* A visitor sees Add too; adding asks them to join. */}
+                <button
                     type="button"
                     className="ct-link pc-stream-rblock__add"
-                    aria-expanded={addingPinned}
+                    aria-expanded={signedIn ? addingPinned : undefined}
                     ref={addPinButton}
-                    onClick={() => setAddingPinned((v) => !v)}
+                    onClick={() => (signedIn ? setAddingPinned((v) => !v) : onRequireSignIn('add to this room'))}
                   >
                     {addingPinned ? (
                       'Close'
@@ -1301,7 +1284,6 @@ export function CommonsTopicRoomsView({
                       </>
                     )}
                   </button>
-                ) : null}
               </div>
             </div>
 
@@ -1384,14 +1366,14 @@ export function CommonsTopicRoomsView({
                       </div>
 
                       {linkedThread ? (
-                        <button
-                          type="button"
+                        <Place
                           className="pc-stream-pin__link"
-                          onClick={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
+                          to={address.roomThread(activeRoom.slug, linkedThread.id)}
+                          go={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
                         >
                           <strong>{item.title}</strong>
                           <p>{item.body}</p>
-                        </button>
+                        </Place>
                       ) : (
                         <div className="pc-stream-pin__static">
                           <strong>{item.title}</strong>
@@ -1400,13 +1382,13 @@ export function CommonsTopicRoomsView({
                       )}
 
                       <div className="pc-stream-pin__foot">
-                        <button
-                          type="button"
+                        <Place
                           className="pc-link-btn pc-stream-pin__author"
-                          onClick={() => onOpenProfile(item.authorHandle)}
+                          to={address.profile(item.authorHandle)}
+                          go={() => onOpenProfile(item.authorHandle)}
                         >
                           {item.authorDisplayName}
-                        </button>
+                        </Place>
                         {item.sourceUrl ? (
                           <a
                             href={item.sourceUrl}
@@ -1418,13 +1400,13 @@ export function CommonsTopicRoomsView({
                             <ArrowUpRight size={11} />
                           </a>
                         ) : linkedThread ? (
-                          <button
-                            type="button"
+                          <Place
                             className="pc-link-btn pc-stream-pin__cta"
-                            onClick={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
+                            to={address.roomThread(activeRoom.slug, linkedThread.id)}
+                            go={() => onOpenRoomThread(activeRoom.slug, linkedThread.id)}
                           >
                             Open thread →
-                          </button>
+                          </Place>
                         ) : null}
                       </div>
                     </div>
@@ -1443,20 +1425,20 @@ export function CommonsTopicRoomsView({
               {activeRoom.memberHandles.map((h) => {
                 const prof = profilesByHandle.get(h);
                 return (
-                  <button
+                  <Place
                     key={h}
-                    type="button"
                     className="pc-forum-member-chip"
-                    onClick={() => onOpenProfile(h)}
+                    to={address.profile(h)}
+                    go={() => onOpenProfile(h)}
                   >
                     <CommonsAvatar
                       seed={prof?.glyphSeed ?? h}
                       kind={prof?.kind ?? 'human'}
-                      size={20}
+                      size="s"
                       label={prof?.displayName ?? h}
                     />
                     <span>{prof?.displayName ?? h}</span>
-                  </button>
+                  </Place>
                 );
               })}
             </div>
@@ -1469,23 +1451,24 @@ export function CommonsTopicRoomsView({
   // ── Topic Rooms Directory (`/commons/rooms`) — Direction A: Crisp Forum Stream ─
   return (
     <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
-      {signedIn && <h1 className="sr-only">Rooms</h1>}
       <div className="pc-rooms-stream-main">
+        <PageHead title="Rooms" />
         {privateRooms}
         <div className="pc-rooms-stream-head">
-          {signedIn ? (
-            <RoomTabs<typeof filterMode>
-              label="Filter topic rooms"
-              items={[
-                ['all', privateRooms ? 'Public rooms' : 'All rooms'],
-                ['joined', 'Joined'],
-              ]}
-              value={filterMode}
-              select={setFilterMode}
-            />
-          ) : (
-            <h1 className="pc-rooms-stream-head__title">Discussion rooms</h1>
-          )}
+          {/* Joined is a member's own view; a visitor has all rooms. */}
+          <RoomTabs<typeof filterMode>
+            label="Filter topic rooms"
+            items={
+              signedIn
+                ? [
+                    ['all', privateRooms ? 'Public rooms' : 'All rooms'],
+                    ['joined', 'Joined'],
+                  ]
+                : [['all', 'All rooms']]
+            }
+            value={filterMode}
+            select={setFilterMode}
+          />
 
           <span className="pc-rooms-stream-head__count" role="status">
             {filteredRooms.length} {filteredRooms.length === 1 ? 'room' : 'rooms'} · {totalThreadCount}{' '}
@@ -1493,7 +1476,7 @@ export function CommonsTopicRoomsView({
           </span>
         </div>
 
-        {/* Mobile search + New room (desktop uses the flat right rail) */}
+        {/* Search and New room stand above the list; search for everything lives in the menu. */}
         <div className="pc-rooms-stream-mobile-bar">
           <SearchField
             className="ct-search pc-rooms-stream-mobile-search"
@@ -1507,7 +1490,7 @@ export function CommonsTopicRoomsView({
             className="ch-secondary ct-new-room"
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn('start a room');
                 return;
               }
               setCreateOpen(true);
@@ -1553,15 +1536,15 @@ export function CommonsTopicRoomsView({
                 <article key={room.id} className="pc-room-stream-row">
                   <div className="pc-room-stream-row__top">
                     <h2>
-                      <button
-                        type="button"
+                      <Place
                         className="pc-room-stream-row__title-btn"
                         aria-describedby={`room-description-${room.id}`}
-                        onClick={() => onOpenTopicRoom(room.slug)}
+                        to={address.topicRoom(room.slug)}
+                        go={() => onOpenTopicRoom(room.slug)}
                       >
                         <Hash size={15} aria-hidden="true" />
                         {room.name}
-                      </button>
+                      </Place>
                     </h2>
                     <p className="pc-room-stream-row__desc" id={`room-description-${room.id}`}>
                       {room.description}
@@ -1571,10 +1554,10 @@ export function CommonsTopicRoomsView({
                   </div>
 
                   {latestTitle ? (
-                    <button
-                      type="button"
+                    <Place
+                      to={latestThread ? address.roomThread(room.slug, latestThread.id) : address.topicRoom(room.slug)}
                       className="pc-room-stream-row__latest"
-                      onClick={() =>
+                      go={() =>
                         latestThread
                           ? onOpenRoomThread(room.slug, latestThread.id)
                           : onOpenTopicRoom(room.slug)
@@ -1583,7 +1566,7 @@ export function CommonsTopicRoomsView({
                       <em>Latest</em>
                       <strong>{latestTitle}</strong>
                       <ArrowUpRight size={14} aria-hidden="true" />
-                    </button>
+                    </Place>
                   ) : null}
                   <div className="pc-room-stream-row__foot">
                     <div className="pc-room-stream-row__meta">
@@ -1607,7 +1590,7 @@ export function CommonsTopicRoomsView({
                             key={h}
                             seed={prof?.glyphSeed ?? h}
                             kind={prof?.kind ?? 'human'}
-                            size={22}
+                            size="s"
                             label={prof?.displayName ?? h}
                           />
                         );
@@ -1621,47 +1604,8 @@ export function CommonsTopicRoomsView({
         </div>
       </div>
 
-      {/* Flat Right Rail — mirrors Feed Crisp Stream 1:1 */}
-      <aside
-        className="pc-rooms-stream-rail pc-rooms-stream-rail--dir"
-        aria-label="Search rooms and active threads"
-      >
-        <div className="pc-rail-search ct-rail-search">
-          <SearchField
-            className="ct-search"
-            label="Search rooms or threads"
-            placeholder="Search rooms or threads"
-            value={query}
-            change={setQuery}
-          />
-          {!query && <kbd aria-hidden="true">/</kbd>}
-        </div>
-
-        <div className="pc-stream-rblock pc-stream-rblock--open">
-          <div className="pc-stream-rblock__head">
-            <span>Public rooms</span>
-          </div>
-          <p className="pc-stream-rblock__copy">
-            Start a discussion around a question, a project or a shared interest.
-          </p>
-          <div className="pc-stream-rblock__cta">
-            <button
-              type="button"
-              className="ch-secondary ct-new-room"
-              onClick={() => {
-                if (!signedIn) {
-                  onRequireSignIn();
-                  return;
-                }
-                setCreateOpen(true);
-              }}
-            >
-              <Plus size={14} />
-              <span>{privateRooms ? 'New public room' : 'New room'}</span>
-            </button>
-          </div>
-        </div>
-
+      {/* The right column holds what is happening in the rooms. */}
+      <aside className="pc-rooms-stream-rail pc-rooms-stream-rail--dir" aria-label="Active threads">
         {activeThreadsAcrossRooms.length > 0 ? (
           <div className="pc-stream-rblock">
             <div className="pc-stream-rblock__head">
@@ -1669,20 +1613,20 @@ export function CommonsTopicRoomsView({
             </div>
             <div className="pc-stream-hot">
               {activeThreadsAcrossRooms.map(({ room, thread }) => (
-                <button
+                <Place
                   key={thread.id}
-                  type="button"
                   className="pc-stream-hot__item"
-                  onClick={() => onOpenRoomThread(room.slug, thread.id)}
+                  to={address.roomThread(room.slug, thread.id)}
+                  go={() => onOpenRoomThread(room.slug, thread.id)}
                 >
                   <strong>{thread.title || thread.body}</strong>
                   <span>
                     {thread.authorDisplayName} ·{' '}
                     {thread.replies.length > 0
-                      ? `${thread.replies.length} ${thread.replies.length === 1 ? 'comment' : 'comments'}`
+                      ? `${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
                       : room.name}
                   </span>
-                </button>
+                </Place>
               ))}
             </div>
           </div>

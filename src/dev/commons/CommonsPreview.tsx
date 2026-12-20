@@ -265,37 +265,58 @@ function restore(handle: string) {
     })),
   }));
 }
+// Signed out is a real choice beside the people. `?visitor` in the address chooses it for scripts.
+const signedOutKey = previewKey + ':signed-out';
+function initiallySignedOut() {
+  if (new URLSearchParams(window.location.search).has('visitor')) return true;
+  try {
+    return sessionStorage.getItem(signedOutKey) === '1';
+  } catch {
+    return false;
+  }
+}
 const first = initialActor();
-restore(first);
+const firstSignedOut = initiallySignedOut();
+// `?visitor=guest`: signed in to the app without a Commons membership, so the app's frame stays.
+const previewGuest = new URLSearchParams(window.location.search).get('visitor') === 'guest';
+// A visitor has no follows, saves or resonance of their own.
+restore(firstSignedOut ? '' : first);
 const firstWorkspace = openWorkspace(first);
 
 export default function CommonsPreview() {
   const [workspace, setWorkspace] = useState(firstWorkspace);
+  const [signedOut, setSignedOut] = useState(firstSignedOut);
   const actor = workspace.actor;
   const switching = useRef(false);
   useEffect(
     () =>
       useCommonsStore.subscribe(() => {
-        if (!switching.current) remember(actor);
+        if (!switching.current && !signedOut) remember(actor);
       }),
-    [actor],
+    [actor, signedOut],
   );
-  function switchTo(handle: string) {
-    if (handle === actor || !scene.profiles.some((p) => p.handle === handle)) return;
+  function switchTo(handle: string | null) {
+    if (handle === null ? signedOut : handle === actor && !signedOut) return;
+    if (handle !== null && !scene.profiles.some((p) => p.handle === handle)) return;
     // restore() notifies store subscribers synchronously.
-    remember(actor);
+    if (!signedOut) remember(actor);
     switching.current = true;
     try {
-      restore(handle);
+      restore(handle ?? '');
     } finally {
       switching.current = false;
     }
     try {
-      sessionStorage.setItem(previewKey, handle);
+      if (handle === null) sessionStorage.setItem(signedOutKey, '1');
+      else {
+        sessionStorage.removeItem(signedOutKey);
+        sessionStorage.setItem(previewKey, handle);
+      }
     } catch {
       /* memory only */
     }
-    setWorkspace(openWorkspace(handle));
+    setSignedOut(handle === null);
+    if (handle !== null && handle !== actor) setWorkspace(openWorkspace(handle));
   }
   return (
     <ExampleScene.Provider value={{ source: flight, Editor: FlightEditor, switchTo, Frame: PreviewFrame, chat: workspace }}>
@@ -344,7 +365,7 @@ export default function CommonsPreview() {
               path={'/commons' + suffix}
               element={
                 <AppShell commons overlays={null}>
-                  <CommonsView member previewHandle={actor} />
+                  <CommonsView member={!signedOut} guest={signedOut && previewGuest} previewHandle={actor} />
                 </AppShell>
               }
             />

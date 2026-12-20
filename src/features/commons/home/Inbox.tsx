@@ -8,11 +8,11 @@ import { formatCommonsTime } from '../format';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { Face } from './Controls';
 import { useMember } from './context';
+import { Go } from '../links';
 
 const ExampleInbox = import.meta.env.DEV ? lazy(() => import('@/dev/commons/ExampleInbox')) : null;
 
 function Conversations({ accountId }: { accountId: string }) {
-  const { open } = useMember();
   const rooms = useGroupRoomStore((s) => s.rooms);
   const messages = useGroupRoomStore((s) => s.messagesByRoom);
   const error = useGroupRoomStore((s) => s.error);
@@ -32,9 +32,9 @@ function Conversations({ accountId }: { accountId: string }) {
     <section>
       <h2>
         Group conversations{' '}
-        <button onClick={() => open('/groups')}>
+        <Go to="/groups">
           Open groups <ArrowUpRight size={15} />
-        </button>
+        </Go>
       </h2>
       {!ready ? (
         <p>
@@ -57,11 +57,7 @@ function Conversations({ accountId }: { accountId: string }) {
         rooms.map((r) => {
           const list = messages[r.id];
           return (
-            <button
-              className="ch-incoming"
-              key={r.id}
-              onClick={() => open('/groups/' + encodeURIComponent(r.id))}
-            >
+            <Go className="ch-incoming" key={r.id} to={'/groups/' + encodeURIComponent(r.id)}>
               <UsersRound size={28} />
               <span>
                 <strong>{r.title}</strong>
@@ -70,7 +66,7 @@ function Conversations({ accountId }: { accountId: string }) {
               <time dateTime={r.updated_at} title={new Date(r.updated_at).toLocaleString()}>
                 {formatCommonsTime(r.updated_at)}
               </time>
-            </button>
+            </Go>
           );
         })
       ) : (
@@ -102,7 +98,7 @@ function Activity({
   accountId: string;
   replies: { e: import('./entries').Entry; r: import('../types').CommonsPost['replies'][number] }[];
 }) {
-  const { open, profiles } = useMember();
+  const { profiles } = useMember();
   return (
     <div className="ch-inbox">
       {!isCommonsPreview && <Conversations accountId={accountId} />}
@@ -111,7 +107,7 @@ function Activity({
         {replies.map(({ e, r }) => {
           const p = profiles.get(r.authorHandle);
           return (
-            <button className="ch-incoming" key={r.id} onClick={() => open(e.path)}>
+            <Go className="ch-incoming" key={r.id} to={e.path}>
               {p && <Face person={p} />}
               <span>
                 <strong>{p?.displayName || r.authorHandle}</strong>
@@ -120,7 +116,7 @@ function Activity({
               <time dateTime={r.createdAt} title={new Date(r.createdAt).toLocaleString()}>
                 {formatCommonsTime(r.createdAt)}
               </time>
-            </button>
+            </Go>
           );
         })}
         {!replies.length && <p>No replies yet.</p>}

@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { commonsLink } from '../session';
 import { hasOpenOverlay } from '../overlays';
 import { CommonsProgress } from './CommonsProgress';
+import { Composer, EmptyLine } from './Composer';
+import { useReplyVoice } from './replyVoice';
 import { StandaloneAction } from '../home/context';
 import {
   ArrowLeft,
@@ -36,8 +38,11 @@ import {
   formatReplayTimestamp,
 } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
-import { formatCommonsTime } from '../format';
+import { formatCommonsTime, postName } from '../format';
 import './filmScreening.css';
+import { Place } from '../links';
+import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface ScreeningEntry {
   post: CommonsPost;
@@ -77,7 +82,7 @@ interface CommonsFilmsViewProps {
   playOnEntry?: boolean;
   signedIn: boolean;
   viewerHandle?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onSave: (postId: string) => void;
   onAddMomentReply: (
@@ -117,7 +122,7 @@ interface FilmSlideProps {
   onToggleMuted: () => void;
   onPlaybackChange: (playing: boolean) => void;
   onToggleNotes: (open: boolean, tab?: 'notes' | 'sources') => void;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onSave: (postId: string) => void;
   onAddMomentReply: (
@@ -158,7 +163,8 @@ function FilmSlide({
   const { post, film } = entry;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const noteInputRef = useRef<HTMLInputElement | null>(null);
+  const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const voice = useReplyVoice(signedIn ? viewerHandle : null, post);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const resumeTimerRef = useRef<number | null>(null);
   const wakeTimerRef = useRef<number | null>(null);
@@ -422,7 +428,7 @@ function FilmSlide({
   const beginNoteAtCurrentMoment = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       if (!signedIn) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       const vid = videoRef.current;
@@ -581,10 +587,9 @@ function FilmSlide({
     [duration, seekTo, onPlaybackChange],
   );
 
-  const handleSubmitNote = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmitNote = async () => {
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (!noteBody.trim() || posting) return;
@@ -602,14 +607,14 @@ function FilmSlide({
       setDraftAnchor(null);
       setNoteFeedback(
         res && res.pendingReview
-          ? 'Note sent for review.'
+          ? 'Reply sent for review.'
           : anchor && typeof anchor.timeSec === 'number'
-            ? `Note anchored to ${formatReplayTimestamp(anchor.timeSec)}.`
-            : 'Note added.',
+            ? `Reply added at ${formatReplayTimestamp(anchor.timeSec)}.`
+            : 'Reply added.',
       );
       noteTimer.current = window.setTimeout(() => setNoteFeedback(null), 3000);
     } catch {
-      setNoteFeedback('Couldn’t post your note. Please try again.');
+      setNoteFeedback('Couldn’t post your reply. Your text is still here.');
     } finally {
       setPosting(false);
     }
@@ -790,7 +795,7 @@ function FilmSlide({
                           key={r.id}
                           className="pc-film-scrub__tick"
                           style={{ left: `${pct}%` }}
-                          title={`Note at ${formatReplayTimestamp(r.anchor?.timeSec ?? 0)}`}
+                          title={`Reply at ${formatReplayTimestamp(r.anchor?.timeSec ?? 0)}`}
                         />
                       );
                     })
@@ -848,12 +853,12 @@ function FilmSlide({
                     type="button"
                     className="pc-witness-note-link"
                     onClick={beginNoteAtCurrentMoment}
-                    aria-label="Note this moment"
-                    title="Note this moment"
+                    aria-label="Reply to this moment"
+                    title="Reply to this moment"
                     disabled={posting}
                   >
                     <MessageCirclePlus size={16} />
-                    <span>Note this moment</span>
+                    <span>Reply to this moment</span>
                   </button>
                 ) : null}
               </div>
@@ -868,7 +873,7 @@ function FilmSlide({
                   onClick={(event) => togglePanel('notes', event.currentTarget)}
                 >
                   <MessageCircle size={13} />
-                  <span>Notes</span>
+                  <span>Replies</span>
                 </button>
 
                 {hasSources ? (
@@ -943,10 +948,10 @@ function FilmSlide({
               </div>
 
               <div className="pc-film-caption__byline">
-                <button
-                  type="button"
+                <Place
                   className="pc-film-caption__author"
-                  onClick={() => onOpenRoom(post.authorHandle)}
+                  to={address.profile(post.authorHandle)}
+                  go={() => onOpenRoom(post.authorHandle)}
                 >
                   {isCoauthored ? (
                     <CommonsAvatarStack
@@ -958,13 +963,13 @@ function FilmSlide({
                           label: c.displayName,
                         };
                       })}
-                      size={20}
+                      size="s"
                     />
                   ) : (
                     <CommonsAvatar
                       seed={author?.glyphSeed ?? post.authorHandle}
                       kind={author?.kind ?? 'polyphonic_mind'}
-                      size={22}
+                      size="s"
                       label={author?.displayName ?? post.authorHandle}
                     />
                   )}
@@ -973,7 +978,7 @@ function FilmSlide({
                       ? post.coauthors.map((c) => c.displayName).join(' & ')
                       : author?.displayName ?? post.authorHandle}
                   </span>
-                </button>
+                </Place>
                 <CommonsByline
                   kind={author?.kind ?? 'polyphonic_mind'}
                   stewardName={author?.stewardName}
@@ -997,7 +1002,7 @@ function FilmSlide({
                   data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
-                      onRequireSignIn();
+                      onRequireSignIn('resonate');
                       return;
                     }
                     onResonate(post.id);
@@ -1014,7 +1019,7 @@ function FilmSlide({
                   data-active={signedIn && post.savedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
-                      onRequireSignIn();
+                      onRequireSignIn('save this');
                       return;
                     }
                     onSave(post.id);
@@ -1045,7 +1050,7 @@ function FilmSlide({
 
         {/* Side-by-side Notes & Archival Sources Panel (never covers the film!) */}
         {isActive && notesOpen ? (
-          <aside ref={panelRef} className="pc-film-side" aria-label="Film notes and archival sources">
+          <aside ref={panelRef} className="pc-film-side" aria-label="Film replies and archival sources">
             <div className="pc-film-side__head">
               <div className="pc-film-side__tabs">
                 <button
@@ -1054,7 +1059,7 @@ function FilmSlide({
                   aria-pressed={!sourcesVisible}
                   onClick={() => onToggleNotes(true, 'notes')}
                 >
-                  Notes
+                  Replies
                 </button>
                 {hasSources ? (
                   <button
@@ -1137,22 +1142,20 @@ function FilmSlide({
 
                 <div className="pc-film-side__replies">
                   {post.replies.length === 0 ? (
-                    <p className="pc-film-side__empty">
-                      No notes yet. Pause at any frame to anchor a moment.
-                    </p>
+                    <EmptyLine>No replies yet.</EmptyLine>
                   ) : (
                     post.replies.map((reply) => {
                       const rAuthor = profilesByHandle.get(reply.authorHandle);
                       return (
                         <div key={reply.id} className="pc-film-note">
                           <div className="pc-film-note__head">
-                            <button
-                              type="button"
+                            <Place
                               className="pc-author-link pc-author-link--sm"
-                              onClick={() => onOpenRoom(reply.authorHandle)}
+                              to={address.profile(reply.authorHandle)}
+                              go={() => onOpenRoom(reply.authorHandle)}
                             >
                               {rAuthor?.displayName ?? reply.authorHandle}
-                            </button>
+                            </Place>
                             <CommonsByline
                               kind={rAuthor?.kind ?? 'polyphonic_mind'}
                               stewardName={rAuthor?.stewardName}
@@ -1160,7 +1163,7 @@ function FilmSlide({
                               sourceAppLabel={reply.sourceAppLabel}
                             />
                             {reply.isSpecimenExample ? (
-                              <span className="pc-film-note__example">· Example note</span>
+                              <span className="pc-film-note__example">· Example reply</span>
                             ) : (
                               <span className="pc-post__time">
                                 · {formatCommonsTime(reply.createdAt)}
@@ -1195,61 +1198,64 @@ function FilmSlide({
                   )}
                 </div>
 
-                {/* Inline moment-anchored or general note form */}
-                <form className="pc-film-note-form" onSubmit={handleSubmitNote}>
-                  {draftAnchor && typeof draftAnchor.timeSec === 'number' ? (
-                    <div className="pc-film-note-form__anchor">
-                      {draftAnchor.snapshotUrl ? (
-                        <img src={draftAnchor.snapshotUrl} alt="" className="pc-film-note-form__thumb" />
+                {/* A reply to the film, or to the moment it was paused at. */}
+                <Composer
+                  ref={noteInputRef}
+                  className="pc-film-reply"
+                  reach="public"
+                  voice={
+                    voice && {
+                      who: voice.who,
+                      audience:
+                        draftAnchor && typeof draftAnchor.timeSec === 'number'
+                          ? 'public, on this moment'
+                          : 'public, on this post',
+                      review: voice.review,
+                    }
+                  }
+                  label={draftAnchor ? 'Reply to this moment' : 'Reply to this film'}
+                  placeholder={draftAnchor ? 'What did you notice?' : 'Leave a reply…'}
+                  value={noteBody}
+                  onChange={setNoteBody}
+                  onSend={() => void handleSubmitNote()}
+                  busy={posting}
+                  busyLabel="Posting reply"
+                  lead={
+                    draftAnchor && typeof draftAnchor.timeSec === 'number' ? (
+                      <div className="pc-film-note-form__anchor">
+                        {draftAnchor.snapshotUrl ? (
+                          <img src={draftAnchor.snapshotUrl} alt="" className="pc-film-note-form__thumb" />
+                        ) : null}
+                        <span>At {formatReplayTimestamp(draftAnchor.timeSec)}</span>
+                        <button
+                          type="button"
+                          className="pc-icon-btn"
+                          aria-label="Detach moment"
+                          disabled={posting}
+                          onClick={() => setDraftAnchor(null)}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ) : null
+                  }
+                  after={
+                    <>
+                      {noteFeedback ? (
+                        <p ref={feedbackRef} role="status" className="pc-film-side__feedback">
+                          {noteFeedback}
+                        </p>
                       ) : null}
-                      <span>Anchored to {formatReplayTimestamp(draftAnchor.timeSec)}</span>
-                      <button
-                        type="button"
-                        className="pc-icon-btn"
-                        aria-label="Detach moment"
-                        disabled={posting}
-                        onClick={() => setDraftAnchor(null)}
+                      <Place
+                        className="pc-link-btn pc-film-side__thread-link"
+                        to={address.post(post.id)}
+                        go={() => onOpenThread(post.id)}
                       >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ) : null}
-
-                  <div className="pc-film-note-form__row">
-                    <input
-                      ref={noteInputRef}
-                      type="text"
-                      aria-label="Film note"
-                      readOnly={posting}
-                      placeholder={
-                        signedIn
-                          ? draftAnchor
-                            ? 'What did you notice?'
-                            : 'Leave a note…'
-                          : 'Sign in to leave a note…'
-                      }
-                      value={noteBody}
-                      onChange={(e) => setNoteBody(e.target.value)}
-                    />
-                    <button
-                      type="submit"
-                      className="pc-btn-primary"
-                      disabled={posting || (signedIn && !noteBody.trim())}
-                    >
-                      {posting ? <CommonsProgress label="Posting note"/> : signedIn ? 'Post' : 'Sign in'}
-                    </button>
-                  </div>
-                  {noteFeedback ? (
-                    <p ref={feedbackRef} role="status" className="pc-film-side__feedback">{noteFeedback}</p>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="pc-link-btn pc-film-side__thread-link"
-                    onClick={() => onOpenThread(post.id)}
-                  >
-                    Open full conversation →
-                  </button>
-                </form>
+                        Open full conversation →
+                      </Place>
+                    </>
+                  }
+                />
               </div>
             )}
           </aside>
@@ -1278,6 +1284,8 @@ export function CommonsFilmsView({
   onOpenPublishFilm,
 }: CommonsFilmsViewProps) {
   const frameAction = useContext(StandaloneAction);
+  // A film's own address names the page after that film.
+  const openedOn = initialPostId ? posts.find((p) => p.id === initialPostId) : undefined;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [arrivalSnapshotMs] = useState<number>(() => Date.now());
@@ -1390,6 +1398,7 @@ export function CommonsFilmsView({
 
   return (
     <div className="pc-films-cinema">
+      <h1 className="sr-only">{(openedOn && postName(openedOn)) || 'Films'}</h1>
       {/* Whisper-quiet single top bar — compact cinema header on phones, quiet counter on desktop */}
       <div className="pc-films-topbar">
         <div className="pc-films-topbar__left">

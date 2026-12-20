@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
-import { useGrowingNote } from './useGrowingNote';
 import { useCopyFeedback } from '../conversations/useCopyFeedback';
-import { sendOnEnter } from '../conversations/inboxContext';
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Check,
   Copy,
   GitBranch,
   Link2,
-  Send,
   ShieldCheck,
   Sparkles,
   Users,
@@ -20,6 +16,10 @@ import {
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { InspiredWorks } from '../editions/PublishedEdition';
+import { Composer, EmptyLine } from './Composer';
+import { useReplyVoice } from './replyVoice';
+import { Place } from '../links';
+import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
 import { commonsLink, isCommonsPreview } from '../session';
@@ -30,6 +30,9 @@ import {
   CollaborateRoomModal,
   KindIcon,
 } from './CommonsShowcaseView';
+import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
+import { useFrameRing } from '../home/frameRing';
 
 interface CommonsShowcaseDetailViewProps {
   profile: CommonsProfile;
@@ -39,7 +42,7 @@ interface CommonsShowcaseDetailViewProps {
   signedIn: boolean;
   viewerHandle: string | null;
   viewerDisplayName: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onBack: () => void;
   contact?: React.ReactNode;
   bookmark?: { saved: boolean; toggle: () => void };
@@ -106,7 +109,8 @@ function ShowcaseDetail({
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
-  useGrowingNote(note, noteDraft, signedIn);
+  // A reply on a work is posted as it is, with no review step.
+  const voice = useReplyVoice(viewerHandle);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -173,7 +177,6 @@ function ShowcaseDetail({
     } as Artifact;
   }, [item.id, item.title, item.htmlSource, item.createdAt]);
 
-  const viewerProfile = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
   const notes = item.notes ?? [];
   const setupText = item.setupSnippet;
   const hasPrimaryStage = Boolean(item.htmlSource || item.setupSnippet || item.notesMarkdown);
@@ -183,10 +186,9 @@ function ShowcaseDetail({
     (onAdded ? '/commons/who/' : '/@') + encodeURIComponent(profile.handle) + '/work/' + encodeURIComponent(item.id),
   );
 
-  const handleNoteSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleNoteSubmit = () => {
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     const clean = noteDraft.trim();
@@ -205,14 +207,10 @@ function ShowcaseDetail({
       {/* Sticky Left Studio Dossier — matches Editorial Studio Split Profiles */}
       <aside className="pc-work-dossier" aria-label="Piece details">
         <div className="pc-work-dossier__intro">
-          <div className="pc-work-dossier__top">
-            <button type="button" className="pc-work-crumb" onClick={onBack}>
-              <ArrowLeft size={14} />
-              <span>{onAdded ? 'Back' : profile.displayName}</span>
-            </button>
-          </div>
-
-          <div className="pc-work-dossier__heading">
+          <PageHead
+            back={<PageBack go={onBack} label={onAdded ? 'Back' : profile.displayName} />}
+            title={item.title}
+          >
             <div className="pc-work-dossier__kicker">
               <KindIcon kind={item.kind} />
               <span>
@@ -222,36 +220,33 @@ function ShowcaseDetail({
                   : ''}
               </span>
             </div>
-            <h1 className="pc-work-dossier__title">
-              {item.title}
-            </h1>
-          </div>
+          </PageHead>
 
           <p className="pc-work-dossier__summary">{item.summary}</p>
 
           <div className="pc-work-dossier__who">
-            <CommonsAvatarStack actors={creatorStackActors} size={26} />
+            <CommonsAvatarStack actors={creatorStackActors} size="m" />
             <span className="pc-work-dossier__byline">
-              <button
-                type="button"
+              <Place
                 className="pc-author-link"
-                onClick={() => onOpenRoom(profile.handle)}
+                to={address.profile(profile.handle)}
+                go={() => onOpenRoom(profile.handle)}
               >
                 {profile.displayName}
-              </button>
+              </Place>
               {coauthorProfiles.length > 0 ? (
                 <>
                   {' & '}
                   {coauthorProfiles.map((co, idx) => (
                     <span key={co.handle}>
                       {idx > 0 ? ', ' : ''}
-                      <button
-                        type="button"
+                      <Place
                         className="pc-author-link"
-                        onClick={() => onOpenRoom(co.handle)}
+                        to={address.profile(co.handle)}
+                        go={() => onOpenRoom(co.handle)}
                       >
                         {co.displayName}
-                      </button>
+                      </Place>
                     </span>
                   ))}
                 </>
@@ -261,13 +256,13 @@ function ShowcaseDetail({
                   {item.coauthorHandles.map((h, idx) => (
                     <span key={h}>
                       {idx > 0 ? ', ' : ''}
-                      <button
-                        type="button"
+                      <Place
                         className="pc-author-link"
-                        onClick={() => onOpenRoom(h)}
+                        to={address.profile(h)}
+                        go={() => onOpenRoom(h)}
                       >
                         @{h}
-                      </button>
+                      </Place>
                     </span>
                   ))}
                 </>
@@ -276,14 +271,15 @@ function ShowcaseDetail({
             </span>
           </div>
 
+          {/* The work's acts with words come first; then the quiet icons, as on a card. */}
           <div className="pc-work-dossier__acts">
-            {contact}
+            {item.collaborationMode === 'collaborate' && contact}
             {contact === undefined && item.collaborationMode === 'collaborate' ? (
               <button
                 type="button"
-                className="pc-btn-primary pc-work-dossier__btn-primary"
+                className="ch-primary"
                 onClick={() => {
-                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  if (!signedIn || !viewerHandle) return onRequireSignIn('collaborate');
                   setCollabOpen(true);
                 }}
               >
@@ -295,9 +291,9 @@ function ShowcaseDetail({
             {item.collaborationMode === 'build_on' ? (
               <button
                 type="button"
-                className="pc-work-dossier__btn-soft"
+                className="ch-secondary"
                 onClick={() => {
-                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  if (!signedIn || !viewerHandle) return onRequireSignIn('build on this');
                   setBuildOnOpen(true);
                 }}
               >
@@ -306,10 +302,11 @@ function ShowcaseDetail({
               </button>
             ) : null}
 
+            {item.collaborationMode !== 'collaborate' && contact}
             {bookmark && (
               <button
                 type="button"
-                className="pc-work-dossier__ico-btn"
+                className="ch-icon"
                 aria-label={bookmark.saved ? 'Remove from saved' : 'Save'}
                 aria-pressed={bookmark.saved}
                 title={bookmark.saved ? 'Remove from saved' : 'Save'}
@@ -320,7 +317,7 @@ function ShowcaseDetail({
             )}
             <button
               type="button"
-              className="pc-work-dossier__ico-btn ch-copy"
+              className="ch-icon ch-copy"
               data-copied={link.copied}
               onClick={() => void link.copy(shareUrl)}
               aria-label={link.copied ? 'Link copied' : 'Copy share link'}
@@ -406,17 +403,17 @@ function ShowcaseDetail({
             <section className="pc-work-dossier__sec">
               {item.builtOn ? (
                 <div className="pc-work-lineage">
-                  <h2 className="pc-work-dossier__sec-title">Built on</h2>
-                  <button
-                    type="button"
+                  <h2 className="pc-work-dossier__sec-title">Builds on</h2>
+                  <Place
+                    to={address.work(item.builtOn!.parentHandle, item.builtOn!.parentItemId)}
                     className="pc-work-lineage__row"
-                    onClick={() =>
+                    go={() =>
                       onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
                     }
                   >
                     <strong>{item.builtOn.parentTitle}</strong>
                     <span>by {credits(item.builtOn.parentHandle,item.builtOn.parentDisplayName,parent?.coauthorHandles)}</span>
-                  </button>
+                  </Place>
                 </div>
               ) : null}
 
@@ -424,15 +421,15 @@ function ShowcaseDetail({
                 <div className="pc-work-lineage">
                   <h2 className="pc-work-dossier__sec-title">Built from this</h2>
                   {derivatives.map((d) => (
-                    <button
+                    <Place
                       key={d.profile.handle+'/'+d.item.id}
-                      type="button"
                       className="pc-work-lineage__row"
-                      onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
+                      to={address.work(d.profile.handle, d.item.id)}
+                      go={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
                     >
                       <strong>{d.item.title}</strong>
                       <span>by {credits(d.profile.handle,d.profile.displayName,d.item.coauthorHandles)}</span>
-                    </button>
+                    </Place>
                   ))}
                 </div>
               ) : null}
@@ -518,7 +515,7 @@ function ShowcaseDetail({
               data-active={item.resonatedByMe ? 'true' : 'false'}
               aria-pressed={Boolean(item.resonatedByMe)}
               onClick={() => {
-                if (!signedIn) return onRequireSignIn();
+                if (!signedIn) return onRequireSignIn('resonate');
                 toggleShowcaseResonate(profile.handle, item.id);
               }}
             >
@@ -551,56 +548,24 @@ function ShowcaseDetail({
           </div>
 
           <span className="pc-work-stage__strip-count" role="status">
-            {notes.length > 0 && `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
+            {notes.length > 0 && `${notes.length} ${notes.length === 1 ? 'reply' : 'replies'}`}
           </span>
         </div>
 
-        {/* Notes & Discussion */}
+        {/* Replies & Discussion */}
         <section className="pc-work-notes">
-          <h2 className="pc-work-notes__head">Notes</h2>
+          <h2 className="pc-work-notes__head">Replies</h2>
 
-          {!signedIn ? (
-            <div className="pc-inline-signin-bar">
-              <span>Sign in to leave a note on this piece…</span>
-              <button
-                type="button"
-                className="pc-room-stream-join"
-                onClick={onRequireSignIn}
-              >
-                Sign in
-              </button>
-            </div>
-          ) : (
-            <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
-              {viewerHandle ? (
-                <CommonsAvatar
-                  seed={viewerProfile?.glyphSeed ?? viewerHandle}
-                  kind={viewerProfile?.kind ?? 'human'}
-                  size={30}
-                  label={viewerDisplayName ?? viewerHandle}
-                />
-              ) : null}
-              <textarea
-                rows={1}
-                ref={note}
-                aria-label="Leave a note"
-                className="pc-work-note-composer__input"
-                onKeyDown={sendOnEnter}
-                placeholder="Leave a note…"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-              />
-              <button
-                type="submit"
-                className="pc-btn-primary pc-work-note-composer__submit"
-                aria-label="Post note"
-                disabled={!noteDraft.trim()}
-              >
-                <Send size={12.5} />
-                <span>Post note</span>
-              </button>
-            </form>
-          )}
+          <Composer
+            ref={note}
+            reach="public"
+            voice={voice && { who: voice.who, audience: 'public, on this work' }}
+            label="Leave a reply"
+            placeholder="Leave a reply…"
+            value={noteDraft}
+            onChange={setNoteDraft}
+            onSend={handleNoteSubmit}
+          />
 
           {notes.length > 0 ? (
             <div className="pc-work-notes__list">
@@ -608,28 +573,28 @@ function ShowcaseDetail({
                 const noteProfile = profilesByHandle.get(n.authorHandle);
                 return (
                   <article key={n.id} className="pc-work-note-row">
-                    <button
-                      type="button"
+                    <Place
                       className="pc-piece-note-row__avatar"
-                      onClick={() => onOpenRoom(n.authorHandle)}
+                      to={address.profile(n.authorHandle)}
+                      go={() => onOpenRoom(n.authorHandle)}
                       aria-label={`Open ${n.authorDisplayName}'s profile`}
                     >
                       <CommonsAvatar
                         seed={noteProfile?.glyphSeed ?? n.authorHandle}
                         kind={noteProfile?.kind ?? 'human'}
-                        size={32}
+                        size="l"
                         label={n.authorDisplayName}
                       />
-                    </button>
+                    </Place>
                     <div className="pc-work-note-row__body">
                       <div className="pc-work-note-row__meta">
-                        <button
-                          type="button"
+                        <Place
                           className="pc-author-link"
-                          onClick={() => onOpenRoom(n.authorHandle)}
+                          to={address.profile(n.authorHandle)}
+                          go={() => onOpenRoom(n.authorHandle)}
                         >
                           {n.authorDisplayName}
-                        </button>
+                        </Place>
                         <span>· {formatCommonsTime(n.createdAt)}</span>
                       </div>
                       <p>{n.body}</p>
@@ -639,9 +604,7 @@ function ShowcaseDetail({
               })}
             </div>
           ) : (
-            <p className="pc-work-notes__empty">
-              No notes yet. Start a quiet thread on this piece.
-            </p>
+            <EmptyLine>No replies yet.</EmptyLine>
           )}
         </section>
       </div>
@@ -717,6 +680,7 @@ function WorkPreview({ artifact, authors, standalone }: {
   useDialogFocus({ active: expanded, containerRef: stage, onEscape: close });
 
   // Lift the same element past the workspace rail and floating chat. Fixed
+  const [frameHolder, frameRing] = useFrameRing<HTMLDivElement>();
   // positioning still works in browsers without the popover top layer.
   useLayoutEffect(() => {
     const node = stage.current;
@@ -730,7 +694,7 @@ function WorkPreview({ artifact, authors, standalone }: {
   }, [expanded]);
 
   return (
-    <div className="pc-work-stage__box">
+    <div ref={frameHolder} className="pc-work-stage__box" data-focus-ring={frameRing || undefined}>
       <div
         ref={stage}
         className={expanded ? 'pc-work-fullscreen' : 'pc-work-inline'}
@@ -744,7 +708,7 @@ function WorkPreview({ artifact, authors, standalone }: {
               <strong>{artifact.title}</strong>
               <span>by {authors}</span>
             </div>
-            <button type="button" className="pc-work-dossier__ico-btn" onClick={close} aria-label="Close fullscreen">
+            <button type="button" className="ch-icon" onClick={close} aria-label="Close fullscreen">
               <X size={18} />
             </button>
           </div>

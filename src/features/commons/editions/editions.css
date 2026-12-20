@@ -13,19 +13,19 @@
   gap: 7px;
   align-items: baseline;
   color: var(--ch-faint);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .ce-release p svg {
   flex: none;
   align-self: flex-start;
   margin-top: 2px;
 }
-.ce-release button {
-  font-size: 14px;
+.ce-release :is(button, a) {
+  font-size: var(--ch-size-text);
 }
 .ce-release .ce-previous {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   align-items: center;
 }
@@ -61,8 +61,8 @@
   flex: none;
 }
 .ch-dialog.ce-dialog > header h2 {
-  font-size: 16px;
-  letter-spacing: -0.02em;
+  font-size: var(--ch-size-title);
+  letter-spacing: var(--ch-track-title);
 }
 .ce-proof-page:focus-visible,
 .ce-proof:focus-visible {
@@ -107,22 +107,22 @@
   padding-inline: clamp(24px, 2.4vw, 32px);
 }
 .ce-title {
-  font-size: clamp(29px, 3.2vw, 38px);
-  font-weight: 420;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.038em;
   text-wrap: balance;
 }
 .ce-by {
   margin-top: 13px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
-  line-height: 1.6;
+  line-height: var(--ch-lh-prose);
 }
 .ce-writing {
-  font-size: 17px;
-  line-height: 1.7;
-  letter-spacing: -0.01em;
+  font-size: var(--ch-size-reading);
+  line-height: var(--ch-lh-reading);
+  letter-spacing: var(--ch-track-reading);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -156,14 +156,14 @@
   width: 76px;
   aspect-ratio: 1.16;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
 }
 .ce-citations a > span {
   display: grid;
   gap: 2px;
   min-width: 0;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
 }
 .ce-section {
   display: flex;
@@ -173,9 +173,8 @@
   min-height: 27px;
 }
 .ce-section h3 {
-  font-size: 15px;
-  font-weight: 530;
-  letter-spacing: -0.016em;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ce-section button {
   min-height: unset;
@@ -203,14 +202,14 @@ label.ce-name:has(input),
 .ce-name > span:nth-child(2) {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .ce-name strong,
 .ce-name small {
   display: block;
 }
 .ce-person .ce-name small {
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
 }
 .ce-required {
   color: var(--ch-faint);
@@ -224,7 +223,7 @@ label.ce-name:has(input),
   cursor: pointer;
 }
 .ce-dialog .ce-role {
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   width: calc(100% - 41px);
   display: block;
   min-height: 33px;
@@ -243,10 +242,9 @@ label.ce-name:has(input),
   outline: none;
   box-shadow: none;
   border-radius: 0;
-  border-color: var(--ch-link);
+  border-color: var(--ch-soft);
 }
-.ce-role::placeholder,
-.ce-notice textarea::placeholder {
+.ce-role::placeholder {
   color: var(--ch-faint);
   opacity: 1;
 }
@@ -266,7 +264,7 @@ label.ce-name:has(input),
   display: grid;
   gap: 12px;
   border-top: 1px solid var(--ch-line);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ce-terms > div,
@@ -311,6 +309,22 @@ label.ce-name:has(input),
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* The agreement is read in the credits on a wide screen. On a phone the credits scroll under the fixed footer, so
+   the agreement moves into the footer, directly above the decision. */
+.ce-decision > .ce-agreement {
+  display: none;
+}
+@media (max-width: 770px) {
+  .ce-terms > .ce-agreement {
+    display: none;
+  }
+  .ce-decision > .ce-agreement {
+    display: block;
+    flex-basis: 100%;
+    font-size: var(--ch-size-label);
+    line-height: var(--ch-lh-label);
+  }
+}
 .ce-response {
   min-width: min(260px, 100%);
   flex: 1;
@@ -320,8 +334,8 @@ label.ce-name:has(input),
 .ce-notice p,
 .ce-decision [role='alert'],
 .ce-ended {
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   color: var(--ch-soft);
 }
 .ce-response p {
@@ -330,7 +344,7 @@ label.ce-name:has(input),
 .ce-response small {
   display: block;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ce-actions {
   display: flex;
@@ -345,22 +359,15 @@ label.ce-name:has(input),
 }
 .ce-actions .ch-primary,
 .ce-actions .ch-secondary {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   min-height: 38px;
 }
 .ce-notice,
 .ce-decision [role='alert'] {
   width: 100%;
 }
-.ce-notice textarea {
-  width: 100%;
-  background: var(--ch-hover);
-  padding: 10px 13px;
-  border-radius: 8px;
-  margin: 12px 0 0;
-  resize: vertical;
-  font-size: 15px;
-  caret-color: var(--ch-link);
+.ce-notice .ch-composer {
+  margin-top: 12px;
 }
 .ce-notice .ce-actions {
   margin-top: 10px;
@@ -397,7 +404,6 @@ label.ce-name:has(input),
   }
   .ce-proof-page .ce-writing {
     margin-top: 23px;
-    font-size: 16px;
   }
   .ce-citations {
     margin-top: 23px;
@@ -418,23 +424,22 @@ label.ce-name:has(input),
   }
   .ce-response p,
   .ce-notice p {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
-  .ce-role,
-  .ce-notice textarea {
-    font-size: 16px !important;
+  .ce-role {
+    font-size: var(--ch-size-field) !important;
   }
   .ce-name:has(input),
   .ce-terms label,
   .ce-section button,
   .ce-actions button,
-  .ce-release button {
+  .ce-release :is(button, a) {
     min-height: 44px !important;
   }
 }
 @media (max-width: 520px) {
   .ch-dialog.ce-dialog {
-    border-radius: 14px 14px 0 0;
+    border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
     top: auto;
     bottom: 0;
     transform: translateX(-50%);
@@ -469,7 +474,7 @@ label.ce-name:has(input),
   margin-top: 6px;
   row-gap: 2px;
 }
-.ch-lineage.ce-lineage > button {
+.ch-lineage.ce-lineage > :is(button, a) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -480,7 +485,7 @@ label.ce-name:has(input),
     margin-top: 2px;
     align-items: center;
   }
-  .ch-lineage.ce-lineage > button {
+  .ch-lineage.ce-lineage > :is(button, a) {
     min-height: 44px;
   }
 }
@@ -505,7 +510,7 @@ label.ce-name:has(input),
   padding: 20px;
   background: var(--pc-fill-quiet);
   gap: 12px;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   overflow-wrap: anywhere;
 }
 .ce-public-thumbnail:only-child {
@@ -517,12 +522,12 @@ label.ce-name:has(input),
   }
 }
 .ce-public-thumbnail strong {
-  font-size: 19px;
-  letter-spacing: -0.025em;
+  font-size: var(--ch-size-reading);
+  letter-spacing: var(--ch-track-heading);
   font-weight: 500;
 }
 .ce-public-thumbnail small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: hsl(var(--mn-ink-muted));
 }
 .ce-public-thumbnail small:first-child {
@@ -546,25 +551,101 @@ label.ce-name:has(input),
 .ce-trail small,
 .ce-record small,
 .ce-record p {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint, hsl(var(--mn-ink-muted)));
 }
 .ce-heading .ce-title {
   margin: 12px 0 0;
   line-height: 1.14;
 }
-.ce-heading .ce-by {
-  font-size: 15px;
-  margin-top: 10px;
-  color: var(--ch-soft, hsl(var(--mn-ink)));
+.ce-makers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
 }
-.ce-by button {
+.ce-heading .ce-by {
+  font-size: var(--ch-size-text);
+  color: var(--ch-ink, hsl(var(--mn-ink)));
+  font-weight: 500;
+}
+.ce-by :is(button, a) {
   min-height: 32px;
 }
-.ce-by button:hover,
-.ce-trail button:hover strong,
-.ce-record button:hover {
+/* Each name carries its own kind, in the soft shade, as feed credits do. */
+.ce-kind {
+  margin-left: 0.32em;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-soft);
+  white-space: nowrap;
+}
+/* Where the edition now lives, and the way back to the room it was made in. */
+.ce-arrival {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: 14px;
+}
+.ce-lives {
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+}
+.ce-lives a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ch-line);
+  text-underline-offset: 3px;
+}
+.ce-lives a:hover {
+  color: var(--ch-ink);
+  text-decoration-color: currentColor;
+}
+.ce-lives a:focus-visible,
+.ce-return:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+}
+.ce-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ch-size-label);
+  color: var(--ch-link);
+}
+.ce-return:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ce-return:active {
+  opacity: 0.7;
+}
+@media (pointer: coarse) {
+  .ce-return {
+    min-height: 44px;
+  }
+  /* Inline padding reaches 44px of touch without moving the line. */
+  .ce-lives a {
+    padding-block: 13px;
+  }
+}
+/* Right after Publish the page settles in once. */
+@media (prefers-reduced-motion: no-preference) {
+  .pc-thread-stream-layout[data-arrived] {
+    animation: ce-settle 240ms var(--ch-ease);
+  }
+}
+@keyframes ce-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.ce-by :is(button, a):hover,
+.ce-trail :is(button, a):hover strong,
+.ce-record :is(button, a):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -586,28 +667,10 @@ label.ce-name:has(input),
 .pc-thread-stream-layout[data-edition] .pc-thread-creator-row__text span {
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-rail {
   padding-top: 30px;
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-composer--stream {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: transparent;
-  min-width: 0;
-  border: 0;
-  border-radius: 0;
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-composer__input {
-  min-width: 0;
-  flex: 1;
-  outline-offset: 2px;
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-composer__submit {
-  width: auto;
-  flex: none;
 }
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-bar__count {
   display: none;
@@ -619,7 +682,7 @@ label.ce-name:has(input),
   padding-top: 20px;
   border-top: 1px solid var(--ch-line, var(--pc-rule));
 }
-.ce-trail > button {
+.ce-trail > :is(button, a) {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -628,7 +691,7 @@ label.ce-name:has(input),
   min-height: 44px;
   overflow-wrap: anywhere;
 }
-.ce-trail > button > span {
+.ce-trail > :is(button, a) > span {
   display: grid;
   gap: 2px;
   flex: 1;
@@ -638,11 +701,11 @@ label.ce-name:has(input),
   width: 80px;
   aspect-ratio: 1.18;
   object-fit: cover;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
 }
 .ce-trail strong {
-  font-size: 15px;
-  font-weight: 510;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ce-trail svg {
   color: var(--ch-faint, hsl(var(--mn-ink-muted)));
@@ -654,7 +717,7 @@ label.ce-name:has(input),
 }
 .ce-record details {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ce-record summary {
   cursor: pointer;
@@ -665,19 +728,18 @@ label.ce-name:has(input),
 }
 .ce-record summary:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 3px;
-  border-radius: 4px;
+  outline-offset: 2px;
 }
 .ce-record .pc-mono {
   display: block;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
   white-space: normal;
 }
 .ce-record p {
   margin-top: 12px;
 }
-.ce-record button {
+.ce-record :is(button, a) {
   text-align: inherit;
 }
 .pc-work-lineage.ce-inspired {
@@ -692,25 +754,17 @@ label.ce-name:has(input),
   }
 }
 @media (max-width: 620px) {
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer--stream {
-    gap: 8px;
-  }
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer__input {
-    font-size: 16px;
-  }
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer__submit,
-  .ce-by button {
+  .ce-by :is(button, a) {
     min-height: 44px;
   }
   .ce-writing {
-    font-size: 16px;
     line-height: 1.65;
   }
   .ce-heading {
     margin-bottom: 20px;
   }
-  .ce-heading .ce-by {
-    margin-top: 3px;
+  .ce-makers {
+    margin-top: 6px;
   }
 }
 
@@ -731,7 +785,7 @@ label.ce-name:has(input),
   margin: 0;
 }
 .ch-dialog.ce-record > header h2 {
-  font-size: 16px;
+  font-size: var(--ch-size-title);
 }
 .ce-record-body {
   padding: 24px 25px 26px;
@@ -740,21 +794,21 @@ label.ce-name:has(input),
   margin-bottom: 20px;
 }
 .ce-work-title h3 {
-  font-size: 26px;
-  font-weight: 440;
-  letter-spacing: -0.035em;
-  line-height: 1.16;
+  font-size: var(--ch-size-title);
+  font-weight: 400;
+  letter-spacing: var(--ch-track-title);
+  line-height: var(--ch-lh-title);
   margin-top: 6px;
 }
 .ce-record-body .ce-name {
   min-height: 56px;
 }
-.ce-record-body .ce-name > span:has(button) {
+.ce-record-body .ce-name > span:has(:is(button, a)) {
   overflow-wrap: anywhere;
 }
-.ce-record-body .ce-name span:nth-child(2) > button {
-  font-size: 15px;
-  font-weight: 510;
+.ce-record-body .ce-name span:nth-child(2) > :is(button, a) {
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   min-height: 24px;
 }
 .ce-record-body .ce-name small {
@@ -767,7 +821,7 @@ label.ce-name:has(input),
   padding-top: 18px;
   margin-top: 20px;
 }
-.ce-record-body .ce-origins > button {
+.ce-record-body .ce-origins > :is(button, a) {
   display: flex;
   text-align: left;
   align-items: center;
@@ -776,10 +830,10 @@ label.ce-name:has(input),
   min-height: 48px;
   gap: 16px;
 }
-.ce-origins > button span {
+.ce-origins > :is(button, a) span {
   display: grid;
   gap: 3px;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .ce-record-body p {
   border-top: 1px solid var(--ch-line);
@@ -795,7 +849,7 @@ label.ce-name:has(input),
 }
 .ce-record-body summary {
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 32px;
 }
 .ce-record-body details small {
@@ -803,13 +857,13 @@ label.ce-name:has(input),
 }
 .ce-record-body dt {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   margin: 16px 0 4px;
 }
 .ce-record-body dd {
   font-family: ui-monospace, monospace;
   user-select: all;
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
 .ce-record-body .ci-text {
@@ -848,7 +902,7 @@ label.ce-name:has(input),
   width: fit-content;
   max-width: calc(100% - 71px);
   color: var(--ch-link);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ce-inbox span {
   overflow: hidden;
@@ -876,7 +930,7 @@ label.ce-name:has(input),
     gap: 6px;
   }
   .ce-dialog .ce-actions button {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ce-actions .ch-primary,
   .ce-actions .ch-secondary {
@@ -897,18 +951,17 @@ label.ce-name:has(input),
 }
 
 @media (pointer: coarse) {
-  .ce-dialog .ce-role,
-  .ce-notice textarea {
-    font-size: 16px;
+  .ce-dialog .ce-role {
+    font-size: var(--ch-size-field);
   }
   .ce-dialog .ce-role,
   .ce-terms > label,
   .ce-name:has(input),
-  .ce-record-body .ce-name span:nth-child(2) > button,
+  .ce-record-body .ce-name span:nth-child(2) > :is(button, a),
   .ce-record-body summary,
   .ce-section button,
   .ce-actions button,
-  .ce-release button,
+  .ce-release :is(button, a),
   .ce-inbox {
     min-height: 44px;
   }
@@ -927,18 +980,18 @@ label.ce-name:has(input),
     stroke-dasharray: 24;
     animation: ce-approve 245ms var(--ch-ease);
   }
-  .ce-trail > button > svg:last-child,
+  .ce-trail > :is(button, a) > svg:last-child,
   .ce-citations > a > svg:last-child,
-  .ce-origins button > svg,
+  .ce-origins :is(button, a) > svg,
   .ce-inbox svg {
     transition:
       transform var(--ch-enter) var(--ch-ease),
       color var(--ch-fast);
   }
   @media (hover: hover) {
-    .ce-trail > button:hover > svg:last-child,
+    .ce-trail > :is(button, a):hover > svg:last-child,
     .ce-citations > a:hover > svg:last-child,
-    .ce-origins button:hover > svg,
+    .ce-origins :is(button, a):hover > svg,
     .ce-inbox:hover svg {
       color: var(--ch-ink);
       transform: translate(1px, -1px);
@@ -972,6 +1025,6 @@ label.ce-name:has(input),
     min-width: 62px;
     margin-left: auto;
     padding-inline: 6px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
 }

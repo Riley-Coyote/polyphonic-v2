@@ -1,0 +1,242 @@
+/* The one composer. A field on the hover grey, a pill while it holds one line, whose corners ease to the media radius
+   as it grows; an attach control at its left where attaching is allowed; the action at its right. Its row is a dense
+   control, 28 tall, inside 8 of padding, so the action's own pill is concentric with the field's (14 + 8 = 22) and the
+   field stays 44. */
+.ch-composer {
+  --ch-composer-pad: 8px;
+  --ch-composer-row: var(--ch-control-dense);
+  display: block;
+  min-width: 0;
+  margin: 0;
+}
+.ch-composer-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--ch-composer-pad);
+  border-radius: calc(var(--ch-composer-row) / 2 + var(--ch-composer-pad));
+  background: var(--ch-field);
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: text;
+}
+.ch-composer-field[data-grown] {
+  border-radius: var(--ch-radius-media);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ch-composer-field:hover {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 10%, transparent);
+  }
+}
+.ch-composer-field:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
+}
+
+/* The field itself draws nothing: the grey around it is the field. It grows with its words up to eight lines, then
+   scrolls. Where `field-sizing` isn't supported, useGrowingNote sets the height. */
+.ch-composer-field textarea {
+  flex: 1 1 0;
+  align-self: stretch;
+  min-width: 0;
+  min-height: var(--ch-composer-row);
+  max-height: calc(7lh + var(--ch-composer-row));
+  margin: 0;
+  padding: max(0px, calc((var(--ch-composer-row) - 1lh) / 2)) 10px;
+  field-sizing: content;
+  resize: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: var(--ch-ink);
+  caret-color: var(--ch-link);
+  font: inherit;
+  font-size: var(--ch-size-field);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose);
+  letter-spacing: normal;
+}
+.ch-composer-attach:not(:empty) + textarea {
+  padding-left: 6px;
+}
+/* The shell above carries focus, so the field's own ring would be a second one. */
+.ch-composer-field textarea:focus-visible {
+  outline: none;
+}
+.ch-composer-field textarea::placeholder {
+  color: hsl(var(--mn-ink-ghost));
+  opacity: 1;
+}
+/* An empty field is one line, whatever its placeholder says. */
+.ch-composer-field textarea:placeholder-shown {
+  max-height: var(--ch-composer-row);
+  overflow: hidden;
+}
+
+.ch-composer-attach {
+  display: flex;
+  flex: none;
+}
+.ch-composer-attach:empty {
+  display: none;
+}
+
+/* The actions and the attach control share one row height and one set of states. */
+.ch-composer-reply,
+.ch-composer-send,
+.ch-composer-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  height: var(--ch-composer-row);
+  margin: 0;
+  border: 0;
+  border-radius: var(--ch-radius-control);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--ch-fade-time) var(--ch-fade),
+    color var(--ch-fade-time) var(--ch-fade),
+    opacity var(--ch-fade-time) var(--ch-fade);
+}
+.ch-composer-reply {
+  padding: 0 12px;
+  background: var(--ch-ink);
+  color: var(--ch-bg);
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  line-height: var(--ch-lh-label);
+}
+.ch-composer-reply > * {
+  grid-area: 1 / 1;
+}
+.ch-composer-send {
+  width: var(--ch-composer-row);
+  padding: 0;
+  background: var(--ch-ink);
+  color: var(--ch-bg);
+}
+.ch-composer-send > * {
+  grid-area: 1 / 1;
+}
+.ch-composer-send svg {
+  width: 16px;
+  height: 16px;
+}
+.ch-composer-send svg:nth-child(2) {
+  width: 11px;
+  height: 11px;
+}
+.ch-composer-send[data-stop] svg:first-child,
+.ch-composer-send:not([data-stop]) svg:nth-child(2),
+.ch-composer-send[aria-busy] svg,
+.ch-composer-reply[aria-busy] > span[aria-hidden] {
+  opacity: 0;
+}
+.ch-composer-icon {
+  width: var(--ch-composer-row);
+  padding: 0;
+  background: none;
+  color: var(--ch-faint);
+}
+.ch-composer-icon svg {
+  width: 17px;
+  height: 17px;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.ch-composer-reply, .ch-composer-send):hover:enabled {
+    background: color-mix(in srgb, var(--ch-ink) 86%, var(--ch-bg));
+  }
+  .ch-composer-icon:hover:enabled {
+    color: var(--ch-ink);
+    background: var(--ch-bg);
+  }
+}
+.ch-composer-icon:is([aria-expanded='true'], [data-state='open']) {
+  color: var(--ch-ink);
+  background: var(--ch-bg);
+}
+:is(.ch-composer-reply, .ch-composer-send, .ch-composer-icon):focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+}
+:is(.ch-composer-reply, .ch-composer-send, .ch-composer-icon):disabled {
+  opacity: var(--ch-disabled);
+  cursor: default;
+}
+/* A busy action is waiting, not refusing: it keeps its full colour. */
+:is(.ch-composer-reply, .ch-composer-send)[aria-busy]:disabled {
+  opacity: 1;
+}
+/* On a touch screen every control answers a 44px finger, though it draws at 28. */
+@media (pointer: coarse) {
+  :is(.ch-composer-reply, .ch-composer-send, .ch-composer-icon)::after {
+    content: '';
+    position: absolute;
+    inset: calc((var(--ch-composer-row) - 44px) / 2);
+  }
+}
+
+/* What sits around the field. The voice line keeps its own spacing above; status and errors sit below, in the
+   label size. */
+.ch-composer > .ch-voice {
+  margin-bottom: 8px;
+}
+.ch-composer > :is([role='alert'], [role='status'], .ch-composer-note) {
+  margin: 8px 0 0;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-soft);
+}
+
+/* A place with nothing in it yet: one faint line, no panel. */
+.ch-empty-line {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: var(--ch-size-text);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-faint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ch-composer-field {
+    transition:
+      border-radius var(--ch-spring-time) var(--ch-spring),
+      box-shadow var(--ch-fade-time) var(--ch-fade);
+  }
+  .ch-composer-send svg,
+  .ch-composer-reply > span[aria-hidden] {
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade),
+      transform var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-composer-send[data-stop] svg:first-child,
+  .ch-composer-send:not([data-stop]) svg:nth-child(2) {
+    transform: scale(0.7);
+  }
+  :is(.ch-composer-reply, .ch-composer-send, .ch-composer-icon):active:enabled {
+    scale: 0.94;
+    transition-duration: 65ms;
+  }
+  .ch-composer-icon[aria-expanded='true'] svg {
+    transform: rotate(45deg);
+  }
+  .ch-composer-icon svg {
+    transition: transform var(--ch-spring-time) var(--ch-spring);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ch-composer-field {
+    transition: box-shadow var(--ch-fade-time) var(--ch-fade);
+  }
+}

@@ -1,0 +1,59 @@
+/* Who is writing and who will see it: the face and name in ink, the audience in the soft shade, at the label size.
+   It sits directly above the field, left-aligned with it, wherever someone writes. */
+.ch-voice {
+  --ch-sep-space: 0.42em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* The dot is drawn in the gap between parts, with the same space on each side. */
+  column-gap: calc(var(--ch-sep-space) * 2 + 0.3em);
+  row-gap: 2px;
+  min-width: 0;
+  margin: 0 0 8px;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  line-height: var(--ch-lh-label);
+  color: var(--ch-soft);
+}
+.ch-voice-self {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 500;
+  color: var(--ch-ink);
+}
+.ch-voice-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-voice-part {
+  position: relative;
+  min-width: 0;
+}
+/* The separator is drawn, not spoken: a screen reader hears "Riley, only room members". A part that begins a line
+   has no dot before it. */
+.ch-voice-part::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: calc(var(--ch-sep-space) * 2 + 0.3em);
+  text-align: center;
+}
+.ch-voice-part[data-line-start]::before {
+  content: none;
+}
+button.ch-voice-self {
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border-radius: var(--ch-radius-control);
+}
+button.ch-voice-self:hover {
+  background: var(--ch-hover);
+}
+button.ch-voice-self:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+}

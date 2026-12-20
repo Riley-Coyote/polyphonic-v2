@@ -53,8 +53,8 @@
 .ci-inbox time,
 .ci-subdued {
   color: var(--ch-faint);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .ci-help,
 .ci-placeholder,
@@ -74,7 +74,7 @@
 .ci-preview {
   text-align: left;
   color: var(--ch-link);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 500;
   min-height: 30px;
   overflow-wrap: anywhere;
@@ -85,7 +85,7 @@
   font-weight: 400;
 }
 @media (hover: hover) {
-  .ci-text:enabled:hover,
+  .ci-text:is(:enabled, [href]):hover,
   .ci-preview:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -105,13 +105,11 @@
   justify-content: space-between;
 }
 .ci-preview > span,
-.ci-mailbox header h1,
 .ci-snippet strong,
 .ci-person strong,
 .ci-person small,
 .ci-link strong,
 .ci-link small,
-.ci-room-name strong,
 .ci-chips button span,
 .ci-revision strong {
   display: block;
@@ -145,12 +143,10 @@
 .ci-person strong,
 .ci-snippet strong,
 .ci-link strong,
-.ci-room-name strong,
 .ci-revision strong {
-  font-size: 15px;
-  letter-spacing: -0.019em;
-  font-weight: 535;
-  line-height: 1.46;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  line-height: var(--ch-lh-prose);
 }
 .ci-person small,
 .ci-link small,
@@ -158,12 +154,12 @@
 .ci-snippet small {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  line-height: 1.42;
+  line-height: var(--ch-lh-label);
 }
-button.ci-person:hover strong,
-.ci-writer:hover {
+:is(button, a).ci-person:hover strong,
+a.ci-writer:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -187,7 +183,7 @@ button.ci-person:hover strong,
   display: flex;
   align-items: center;
   max-width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
   overflow: hidden;
 }
@@ -197,25 +193,24 @@ button.ci-person:hover strong,
   padding: 9px 12px;
   gap: 11px;
 }
-.ci-link > button:first-child:hover {
+.ci-link > :is(button, a):first-child:hover {
   background: color-mix(in srgb, var(--ch-ink) 6%, transparent);
 }
 .ci-revision:hover {
   background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-bg));
 }
-.ci-link button:first-child:focus-visible {
-  border-radius: inherit;
+.ci-link :is(button, a):first-child:focus-visible {
   outline-offset: -2px;
 }
-.ci-link > button.ch-icon {
+.ci-link > :is(button, a).ch-icon {
   margin-right: 6px;
 }
-.ci-link > button svg,
+.ci-link > :is(button, a) svg,
 .ci-revision > svg,
 .ci-sheet .ci-work-pick > svg {
   color: var(--ch-faint);
 }
-.ci-link > button:is(:hover, :focus-visible) > svg,
+.ci-link > :is(button, a):is(:hover, :focus-visible) > svg,
 .ci-revision:is(:hover, :focus-visible) > svg:last-child,
 .ci-sheet .ci-work-pick:is(:hover, :focus-visible) > svg,
 .ci-room-row:is(:hover, :focus-visible) > svg {
@@ -223,11 +218,11 @@ button.ci-person:hover strong,
 }
 .ci-link strong,
 .ci-revision strong {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ci-link small,
 .ci-revision small {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ci-link img,
 .ci-work-pick img {
@@ -235,9 +230,9 @@ button.ci-person:hover strong,
   width: 61px;
   height: 45px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
 }
-.ci-link[data-large='true']:has(img) > button {
+.ci-link[data-large='true']:has(img) > :is(button, a) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0 0 12px;
@@ -262,7 +257,7 @@ button.ci-person:hover strong,
 .ci-paper [role='alert'],
 .ci-talk [role='alert'] {
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   margin: 8px 0;
   overflow-wrap: anywhere;
 }
@@ -295,13 +290,11 @@ button.ci-person:hover strong,
 .ci-mailbox {
   display: flex;
   flex-direction: column;
-  padding: 0 clamp(14px, 1.7vw, 25px) 24px 10px;
+  padding: 0 clamp(14px, 1.7vw, 25px) 24px 0;
   border-right: 1px solid var(--ch-line);
 }
-.ci-mailbox > header,
 .ci-shelf > header,
 .ci-direct-bar,
-.ci-room-bar,
 .ci-paper > header,
 .ci-mobile-tabs {
   display: flex;
@@ -309,29 +302,28 @@ button.ci-person:hover strong,
   gap: 5px;
   flex: none;
 }
-.ci-mailbox > header,
 .ci-shelf > header,
-.ci-direct-bar,
-.ci-room-bar {
+.ci-direct-bar {
   min-height: 78px;
   padding: 13px 0 11px;
 }
-.ci-mailbox > header > div,
 .ci-shelf > header > div {
   flex: 1;
   min-width: 0;
 }
-.ci-mailbox > header h1,
 .ci-shelf > header h2,
 .ci-quiet h2 {
-  font-weight: 430;
-  letter-spacing: -0.036em;
-  font-size: var(--ch-heading, 26px);
-  line-height: 1.2;
+  font-weight: 400;
+  letter-spacing: var(--ch-track-title);
+  font-size: var(--ch-size-title);
+  line-height: var(--ch-lh-title);
   margin: 0;
   color: var(--ch-ink);
 }
-.ci-mailbox > header .ch-icon:last-child {
+.ci-mailbox .ch-page-head {
+  flex: none;
+}
+.ci-mailbox .ch-page-actions .ch-icon:last-child {
   margin-right: -7px;
   color: var(--ch-ink);
 }
@@ -344,11 +336,11 @@ button.ci-person:hover strong,
 }
 .ci-mailbox > nav button,
 .ci-mobile-tabs button {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   height: 41px;
   white-space: nowrap;
-  font-weight: 480;
+  font-weight: 500;
   letter-spacing: -0.012em;
   position: relative;
 }
@@ -358,13 +350,16 @@ button.ci-person:hover strong,
 .ci-mobile-tabs button[aria-current] {
   color: var(--ch-ink);
 }
-.ci-mailbox > nav button > small,
 .ci-invited {
   color: var(--ch-link);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
+/* A count reads one way everywhere: after its word, in the label size and the faint shade, at rest weight. */
 .ci-mailbox > nav button > small {
   margin-left: 5px;
+  color: var(--ch-faint);
+  font-size: var(--ch-size-label);
+  font-weight: 400;
 }
 .ci-letters {
   padding: 10px 4px;
@@ -377,7 +372,7 @@ button.ci-person:hover strong,
 .ci-letter {
   padding: 11px 10px;
   align-items: flex-start;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-row);
   width: 100%;
   margin-bottom: 3px;
 }
@@ -393,7 +388,6 @@ button.ci-person:hover strong,
 }
 .ci-letter:focus-visible {
   outline-offset: -2px;
-  border-radius: 10px;
 }
 .ci-letter[aria-current] .ci-indicator,
 .ci-letter:hover .ci-indicator {
@@ -410,7 +404,7 @@ button.ci-person:hover strong,
 .ci-snippet time {
   margin-left: auto;
   padding-left: 5px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ci-snippet time,
 .ci-mailbox .ch-incoming time {
@@ -423,7 +417,7 @@ button.ci-person:hover strong,
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  line-height: 1.48;
+  line-height: var(--ch-lh-label);
 }
 .ci-letter:has(.ci-indicator) small {
   color: var(--ch-soft);
@@ -437,6 +431,12 @@ button.ci-person:hover strong,
 .ci-placeholder,
 .ci-offline {
   padding: 16px 0;
+}
+.ci-empty {
+  padding: 16px 0;
+}
+.ci-write .ci-link {
+  margin-bottom: 10px;
 }
 .ci-load {
   display: flex;
@@ -453,12 +453,9 @@ button.ci-person:hover strong,
   text-align: center;
   gap: 13px;
 }
-.ci-quiet h2 {
-  font-size: 23px;
-}
 .ci-quiet p {
   color: var(--ch-faint);
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   max-width: 36ch;
 }
 .ci-inbox:has(.ch-inbox) {
@@ -470,7 +467,7 @@ button.ci-person:hover strong,
   max-width: 668px;
   padding-right: 0;
 }
-.ci-inbox:has(.ch-inbox) .ci-mailbox > header .ch-icon:last-child {
+.ci-inbox:has(.ch-inbox) .ci-mailbox .ch-page-actions .ch-icon:last-child {
   margin-right: 0;
 }
 .ci-mailbox .ch-incoming:focus-visible {
@@ -494,14 +491,12 @@ button.ci-person:hover strong,
   flex-direction: column;
   height: 100%;
 }
-.ci-direct-bar,
-.ci-room-bar {
+.ci-direct-bar {
   border-bottom: 1px solid var(--ch-line);
   gap: 10px;
   min-height: 84px;
 }
-.ci-direct-bar > .ci-person,
-.ci-room-name {
+.ci-direct-bar > .ci-person {
   flex: 1;
   margin-right: auto;
 }
@@ -523,14 +518,13 @@ button.ci-person:hover strong,
 .ci-inbox[data-single] .ci-direct-bar > .ci-back {
   display: inline-flex;
 }
-.ci-direct-bar > .ch-icon:last-child,
-.ci-room-bar > .ch-icon:last-child {
+.ci-direct-bar > .ch-icon:last-child {
   margin-right: 0;
 }
 .ci-direct-bar .ch-secondary,
-.ci-room-bar .ch-secondary,
+.ci-room-head .ch-secondary,
 .ci-shelf .ch-secondary {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   padding: 0 13px;
 }
 .ci-talk {
@@ -556,9 +550,8 @@ button.ci-person:hover strong,
   margin: 0;
 }
 .ci-scroll:focus-visible {
-  outline: 1px solid var(--ch-link);
+  outline: 2px solid var(--ch-link);
   outline-offset: -2px;
-  border-radius: 5px;
 }
 .ci-end {
   height: 1px;
@@ -571,11 +564,11 @@ button.ci-person:hover strong,
   box-shadow: var(--ch-shadow);
   border: 1px solid var(--ch-line);
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ci-day,
 .ci-milestone {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   text-align: center;
   padding: 5px 0 18px;
 }
@@ -609,10 +602,9 @@ button.ci-person:hover strong,
   width: 100%;
 }
 .ci-line > p {
-  font-size: 15.5px;
-  line-height: 1.53;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
-  letter-spacing: -0.009em;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   max-width: 100%;
@@ -620,10 +612,10 @@ button.ci-person:hover strong,
 .ci-line[data-own='true'] > p {
   padding: 10px 15px;
   background: var(--ch-hover);
-  border-radius: 17px 17px 5px 17px;
+  border-radius: var(--ch-radius-media);
 }
 .ci-stamp {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   min-height: 18px;
   margin-top: 5px;
   gap: 10px;
@@ -632,16 +624,16 @@ button.ci-person:hover strong,
 }
 .ci-stamp time {
   color: var(--ch-faint);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ci-add {
   order: -1;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   min-height: 24px;
   margin-block: -3px;
 }
 .ci-add:hover {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 @media (hover: hover) and (pointer: fine) {
   .ci-line:not(:hover):not(:focus-within) .ci-add {
@@ -653,30 +645,6 @@ button.ci-person:hover strong,
   flex: none;
   padding: 14px 0 24px;
 }
-.ci-write form {
-  border-radius: 19px;
-  padding: 6px;
-  background: var(--ch-hover);
-}
-.ci-write form:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 24%, transparent);
-}
-.ci-write form:has(textarea:focus-visible) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 74%, var(--ch-line));
-}
-.dark .ci-write form:has(textarea:focus-visible) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 59%, var(--ch-line));
-}
-.ci-write .ci-link {
-  margin: 4px 5px 8px;
-  background: var(--ch-bg);
-}
-.ci-write-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
-}
-.ci-write-row textarea,
 .ci-paper input,
 .ci-paper textarea,
 .ci-sheet input,
@@ -689,52 +657,27 @@ button.ci-person:hover strong,
   border: 0;
   background: none;
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   resize: none;
   border-radius: 0;
   padding: 0;
-  line-height: 1.5;
-  letter-spacing: -0.008em;
+  line-height: var(--ch-lh-prose);
 }
-.ci-write-row textarea {
-  flex: 1;
-  max-height: min(21dvh, 180px);
-  margin: 6px 0;
-  overflow: auto;
-}
-.ci-write .ci-write-row textarea:focus-visible,
 .ci-sheet .ci-search input:focus-visible {
   outline: none;
 }
-.ci-write-row .ch-primary {
-  position: relative;
-  padding: 0;
-  width: 36px;
-  min-height: 36px;
-  border-radius: 50%;
-}
-.ci-write-row .ch-progress {
-  position: absolute;
-}
-.ci-write-row [aria-busy='true'] > svg {
-  opacity: 0;
-}
 .ci-remaining {
-  align-self: flex-end;
-  margin: 0 6px 9px;
+  align-self: center;
+  margin: 0 8px;
   color: var(--ch-faint);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .ci-remaining[data-limit],
 .ci-help.ci-draft-limit[data-limit] {
   color: var(--ch-ink);
   font-weight: 500;
 }
-.ci-write-row .ch-icon:hover {
-  color: var(--ch-ink);
-}
-.ci-write textarea::placeholder,
 .ci-paper :is(input, textarea)::placeholder,
 .ci-sheet :is(input, textarea)::placeholder {
   color: var(--ch-faint);
@@ -751,7 +694,7 @@ button.ci-person:hover strong,
 }
 .ci-decision p {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   flex: 1;
   min-width: min(190px, 100%);
   overflow-wrap: anywhere;
@@ -763,35 +706,39 @@ button.ci-person:hover strong,
   align-items: center;
 }
 
-/* The room and the page everyone can work on. */
-.ci-room-bar .ci-back,
-.ci-invitation .ci-back {
-  margin-left: 0;
+/* The room and the page everyone can work on. Its name is the page's title, and opens the room's
+   details. */
+.ci-room-head {
+  flex: none;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ch-line);
 }
 .ci-room-name {
+  font: inherit;
+  letter-spacing: inherit;
   text-align: left;
   min-width: 0;
+  text-underline-offset: 3px;
 }
-.ci-room-name strong {
-  font-size: 19px;
-  letter-spacing: -0.034em;
+@media (hover: hover) {
+  .ci-room-name:hover {
+    text-decoration: underline 1px;
+  }
 }
-.ci-room-name small {
+.ci-room-meta {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  margin-top: 4px;
+  color: var(--ch-faint);
+  font-size: var(--ch-size-label);
 }
-.ci-room-name small > span {
+.ci-room-meta > span {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
 }
-.ci-room-name:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.ci-room-bar .ci-members {
+.ci-room-head .ci-members {
   margin-right: 8px;
   display: inline-flex;
 }
@@ -804,15 +751,15 @@ button.ci-person:hover strong,
 .ci-started {
   color: var(--ch-soft);
   margin: 7px auto 17px;
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
 }
 .ci-conversation-origin {
   display: none;
 }
 .ci-started > p:first-of-type:not(.ci-help) {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   color: var(--ch-ink);
   margin-bottom: 6px;
   white-space: pre-wrap;
@@ -828,8 +775,8 @@ button.ci-person:hover strong,
   color: var(--ch-soft);
 }
 .ci-writer {
-  font-weight: 530;
-  font-size: 13px;
+  font-weight: 500;
+  font-size: var(--ch-size-label);
   margin-bottom: 7px;
   gap: 7px;
   overflow-wrap: anywhere;
@@ -839,7 +786,7 @@ button.ci-person:hover strong,
   padding: 13px 15px;
   margin: 15px 0 19px;
   width: min(100%, 360px);
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
 }
 .ci-revision > svg:first-child {
@@ -862,23 +809,23 @@ button.ci-person:hover strong,
 .ci-paper > header h2,
 .ci-origin > h3,
 .ci-sheet h3 {
-  font-weight: 525;
-  font-size: 15px;
+  font-weight: 500;
+  font-size: var(--ch-size-text);
   letter-spacing: -0.015em;
 }
 .ci-paper article h3,
 .ci-blank-page h3,
 .ci-paper form > input {
-  font-weight: 440;
+  font-weight: 400;
   line-height: 1.23;
-  font-size: 25px;
+  font-size: var(--ch-size-title);
   letter-spacing: -0.04em;
   margin-bottom: 7px;
 }
 .ci-paper article > p,
 .ci-blank-page p,
 .ci-paper textarea {
-  font-size: 15.5px;
+  font-size: var(--ch-size-text);
   line-height: 1.64;
   letter-spacing: -0.008em;
   margin-top: 17px;
@@ -896,11 +843,11 @@ button.ci-person:hover strong,
   margin: 10px 0 20px;
 }
 .ci-blank-page button {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ci-paper > .ci-help {
   padding-top: 24px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ci-paper form > input,
 .ci-paper textarea {
@@ -916,11 +863,11 @@ button.ci-person:hover strong,
 .ci-paper form > input:focus-visible,
 .ci-paper textarea:focus-visible {
   outline: none;
-  box-shadow: 0 1px var(--ch-link);
+  box-shadow: 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
   border-radius: 0;
 }
 .ci-paper .ci-draft-limit {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   text-align: right;
 }
 .ci-paper form {
@@ -937,7 +884,7 @@ button.ci-person:hover strong,
 .ci-paper footer button.ch-primary,
 .ci-paper footer button.ch-secondary,
 .ci-sheet footer button.ch-primary {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ci-compare > article {
   margin: 14px 0;
@@ -949,32 +896,27 @@ button.ci-person:hover strong,
 }
 .ci-origin h3 {
   margin-bottom: 12px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .ci-origin .ci-link[data-large='false'] img {
   width: 49px;
   height: 45px;
 }
+/* An invitation reads at the reading width, wherever the room's address puts it. */
 .ci-invitation {
+  max-width: var(--reading, 672px);
   height: 100%;
   overflow-y: auto;
   scrollbar-width: thin;
-  padding: 26px 10px;
 }
 .ci-invitation section {
-  max-width: 450px;
-  margin: 4vh auto 20px;
+  margin: 14px 0 20px;
 }
-.ci-invitation h1 {
-  font-size: 32px;
-  font-weight: 420;
-  line-height: 1.15;
-  letter-spacing: -0.045em;
-  margin: 12px 0 24px;
-  overflow-wrap: anywhere;
+.ci-invitation .ci-lock {
+  margin-bottom: 16px;
 }
 .ci-invitation .ci-note {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   margin: 20px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -997,7 +939,7 @@ button.ci-person:hover strong,
   margin-top: 20px;
 }
 .ci-shelf {
-  padding: 0 24px 18px;
+  padding: 0 0 18px;
   border-bottom: 1px solid var(--ch-line);
   margin-bottom: 6px;
   letter-spacing: normal;
@@ -1013,7 +955,7 @@ button.ci-person:hover strong,
 .ci-room-picture {
   width: 46px;
   height: 44px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1029,15 +971,18 @@ button.ci-person:hover strong,
   height: 100%;
   object-fit: cover;
 }
-.ci-room-row:hover .ci-snippet strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Only a pointer that hovers underlines a room's name, so a tapped row never stays marked. */
+@media (hover: hover) {
+  .ci-room-row:hover .ci-snippet strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .ci-room-row > svg {
   color: var(--ch-faint);
 }
 .ci-room-row .ci-snippet strong {
-  font-size: var(--ch-body, 15px);
+  font-size: var(--ch-size-text);
 }
 .ci-room-row .ci-snippet small {
   -webkit-line-clamp: 1;
@@ -1049,8 +994,8 @@ button.ci-person:hover strong,
 /* Invitation and boundary sheets. */
 .ci-sheet.ch-dialog {
   width: min(485px, calc(100% - 28px));
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
   scrollbar-width: thin;
   overscroll-behavior: contain;
@@ -1065,23 +1010,23 @@ button.ci-person:hover strong,
   max-width: 100%;
 }
 .ci-sheet .ci-person strong {
-  font-weight: 530;
+  font-weight: 500;
 }
 .ci-sheet .ci-person small {
   margin-top: 1px;
 }
 .ci-sheet .ci-person strong small {
   display: inline;
-  font-size: 12px;
-  font-weight: 410;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
   margin-left: 6px;
   letter-spacing: 0;
 }
-.ci-sheet form > .ci-person {
+.ci-sheet :is(form, .ci-intro) > .ci-person {
   margin: 0 0 12px;
 }
 .ci-intro > .ci-interest {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-soft);
   margin: 0 0 17px;
   overflow-wrap: anywhere;
@@ -1094,7 +1039,6 @@ button.ci-person:hover strong,
 .ci-sheet .ci-link {
   margin: 0 0 12px;
 }
-.ci-sheet .ci-intro textarea,
 .ci-sheet .ci-create textarea,
 .ci-sheet .ci-title {
   width: 100%;
@@ -1103,23 +1047,18 @@ button.ci-person:hover strong,
   padding: 8px 0;
 }
 .ci-sheet .ci-title {
-  font-size: 21px;
-  letter-spacing: -0.032em;
+  font-size: var(--ch-size-title);
+  letter-spacing: var(--ch-track-title);
   padding: 4px 0;
 }
-.ci-sheet .ci-intro textarea {
-  resize: vertical;
-  min-height: 96px;
-}
-.ci-sheet .ci-intro textarea:focus-visible,
 .ci-sheet .ci-create textarea:focus-visible,
 .ci-sheet .ci-title:focus-visible {
   outline: none;
-  box-shadow: 0 1px var(--ch-link);
+  box-shadow: 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
   border-radius: 0;
 }
 .ci-sheet textarea::placeholder {
-  font-size: 15px;
+  font-size: var(--ch-size-field);
 }
 .ci-sheet footer {
   padding-top: 10px;
@@ -1150,9 +1089,9 @@ button.ci-person:hover strong,
 .ci-list .ci-person {
   width: 100%;
   padding: 9px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
 }
-.ci-list button:enabled:hover,
+.ci-list :is(button:enabled, a[href]):hover,
 .ci-sheet .ci-option:enabled:hover {
   background: color-mix(in srgb, var(--ch-ink) 5%, transparent);
 }
@@ -1176,7 +1115,7 @@ button.ci-person:hover strong,
 }
 .ci-list > p {
   padding: 10px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .ci-search + .ci-list > p {
@@ -1197,9 +1136,9 @@ button.ci-person:hover strong,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 100px;
+  border-radius: var(--ch-radius-control);
   padding: 5px 9px 5px 5px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   max-width: 100%;
 }
 .ci-chips button > svg {
@@ -1219,7 +1158,7 @@ button.ci-person:hover strong,
   gap: 12px;
 }
 .ci-sheet .ci-option {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -1228,7 +1167,7 @@ button.ci-person:hover strong,
   text-align: left;
   margin: 0 -8px;
   padding: 3px 8px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   overflow-wrap: anywhere;
 }
 .ci-roster {
@@ -1250,14 +1189,13 @@ button.ci-person:hover strong,
   max-width: 43%;
 }
 .ci-roster > div > div:last-child button {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   text-align: right;
 }
 .ci-manage fieldset legend {
-  font-size: 15px;
-  letter-spacing: -0.017em;
+  font-size: var(--ch-size-text);
   margin-bottom: 8px;
-  font-weight: 520;
+  font-weight: 500;
 }
 .ci-manage fieldset .ci-option {
   width: calc(100% + 16px);
@@ -1281,6 +1219,42 @@ button.ci-person:hover strong,
   min-width: 115px;
 }
 
+/* Once a room has a draft, the work is on the table: the draft takes the wide column at its reading measure, and
+   the talk sits beside it in its own full-height column, composer at the bottom. */
+@media (min-width: 980px) {
+  .ci-room[data-draft] .ci-room-content {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 360px);
+    gap: 0;
+  }
+  .ci-room[data-draft] .ci-paper {
+    border-left: 0;
+    padding: 30px max(24px, calc((100% - 620px) / 2)) 56px;
+  }
+  .ci-room[data-draft] .ci-talk {
+    border-left: 1px solid var(--ch-line);
+    padding-left: clamp(18px, 1.7vw, 24px);
+  }
+  .ci-room[data-draft] .ci-paper article h3,
+  .ci-room[data-draft] .ci-paper form > input {
+    font-size: var(--ch-size-name);
+    line-height: 1.14;
+    letter-spacing: -0.038em;
+  }
+  .ci-room[data-draft] .ci-paper article > p,
+  .ci-room[data-draft] .ci-paper form > textarea {
+    font-size: var(--ch-size-reading);
+    line-height: 1.7;
+    letter-spacing: -0.01em;
+  }
+  .ci-room[data-draft] .ci-paper article > p {
+    color: var(--ch-ink);
+  }
+}
+.ci-mobile-tabs .ci-indicator {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+
 @media (max-width: 1120px) {
   .ci-inbox {
     grid-template-columns: 255px minmax(0, 1fr);
@@ -1300,7 +1274,7 @@ button.ci-person:hover strong,
   }
   .ci-preview,
   .ci-snippet small {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .ci-room-content {
     grid-template-columns: minmax(0, 1fr) 282px;
@@ -1308,12 +1282,6 @@ button.ci-person:hover strong,
   }
   .ci-paper {
     padding-left: 19px;
-  }
-  .ci-paper > header h2 {
-    font-size: 14px;
-  }
-  .ci-paper article h3 {
-    font-size: 23px;
   }
 }
 @media (max-width: 979px) {
@@ -1330,19 +1298,13 @@ button.ci-person:hover strong,
     gap: 9px;
   }
   .ci-mailbox > nav button {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .ci-letter {
     padding-right: 6px;
   }
-  .ci-mailbox > header {
-    gap: 1px;
-  }
   .ci-room-content {
     display: flex;
-  }
-  .ci-room-bar {
-    min-height: 74px;
   }
   .ci-room[data-panel='chat'] .ci-paper,
   .ci-room[data-panel='draft'] .ci-talk {
@@ -1356,20 +1318,18 @@ button.ci-person:hover strong,
   .ci-paper > header:not(:has(button)) {
     display: none;
   }
+  /* Draft · Talk reads from the page's left edge, like every other row of tabs. */
   .ci-mobile-tabs {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 30px;
   }
   .ci-mobile-tabs button {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
     min-height: 44px;
   }
-  .ci-room-bar {
+  .ci-room-head {
     border-bottom: none;
-  }
-  .ci-shelf {
-    padding-inline: 16px;
   }
 }
 @media (max-width: 900px) {
@@ -1390,17 +1350,14 @@ button.ci-person:hover strong,
     border: 0;
     padding-inline: 0;
   }
-  .ci-mailbox > header {
-    gap: 5px;
-  }
-  .ci-mailbox > header .ch-icon:last-child {
+  .ci-mailbox .ch-page-actions .ch-icon:last-child {
     margin-right: 0;
   }
   .ci-mailbox > nav {
     gap: 21px;
   }
   .ci-mailbox > nav button {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
   }
   .ci-letters {
     padding: 8px 0;
@@ -1414,11 +1371,11 @@ button.ci-person:hover strong,
     background: none;
   }
   .ci-snippet small {
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: var(--ch-size-label);
+    line-height: var(--ch-lh-label);
   }
   .ci-preview {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ci-direct-bar > .ci-back {
     display: inline-flex;
@@ -1459,16 +1416,10 @@ button.ci-person:hover strong,
     top: 8px;
     right: calc(50% - 18px);
   }
-  .ci-mailbox > header,
   .ci-shelf > header {
     padding: 13px 0 6px;
     min-height: 67px;
   }
-  .ci-mailbox > header h1,
-  .ci-shelf > header h2 {
-    font-size: 24px;
-  }
-  .ci-room-bar,
   .ci-direct-bar {
     min-height: 62px;
     padding: 6px 0;
@@ -1478,7 +1429,7 @@ button.ci-person:hover strong,
     gap: 9px;
   }
   .ci-direct-bar .ci-person small {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .ci-direct-bar .ci-start span {
     display: none;
@@ -1492,31 +1443,14 @@ button.ci-person:hover strong,
     width: 18px;
     height: 18px;
   }
-  .ci-direct-bar .ci-back,
-  .ci-room-bar .ci-back {
+  .ci-direct-bar .ci-back {
     margin-left: -8px;
   }
-  .ci-direct-bar > .ch-icon:last-child,
-  .ci-room-bar > .ch-icon:last-child {
+  .ci-direct-bar > .ch-icon:last-child {
     margin-right: 0;
   }
   .ci-write {
     padding: 9px 0 11px;
-  }
-  .ci-write form {
-    padding: 3px;
-    border-radius: 20px;
-  }
-  .ci-write-row {
-    gap: 0;
-  }
-  .ci-write-row textarea {
-    margin: 10px 3px;
-  }
-  .ci-write-row .ch-primary {
-    width: 36px;
-    min-height: 36px;
-    margin: 4px;
   }
   .ci-decision {
     gap: 12px;
@@ -1524,16 +1458,13 @@ button.ci-person:hover strong,
     padding-top: 12px;
   }
   .ci-decision p {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ci-decision > div {
     gap: 13px;
   }
   .ci-decision > div button {
     min-height: 42px;
-  }
-  .ci-paper article > p {
-    font-size: 16px;
   }
   .ci-stamp .ci-add {
     min-height: 30px;
@@ -1542,44 +1473,22 @@ button.ci-person:hover strong,
     max-width: 88%;
     margin-bottom: 15px;
   }
-  .ci-line > p {
-    font-size: 16px;
-  }
-  .ci-room-bar .ci-members {
+  .ci-room-head .ci-members {
     display: none;
   }
-  .ci-room-bar .ch-secondary {
-    font-size: 13px;
+  .ci-room-head .ch-secondary {
+    font-size: var(--ch-size-label);
     min-height: 39px;
-  }
-  .ci-room-bar .ci-room-name strong {
-    font-size: 17px;
-  }
-  .ci-room-name small {
-    font-size: 12px;
-  }
-  .ci-invitation {
-    padding: 5px 3px;
-  }
-  .ci-invitation section {
-    margin: 4px auto 16px;
-  }
-  .ci-invitation h1 {
-    font-size: 27px;
-    margin: 10px 0 16px;
   }
   .ci-invitation .ci-link[data-large='true'] img {
     aspect-ratio: 2.6;
-  }
-  .ci-shelf {
-    padding-inline: var(--edge);
   }
   .ci-shelf .ci-room-row {
     gap: 11px;
     padding: 13px 0;
   }
   .ci-room-row .ci-snippet small {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ci-shelf .ci-invited,
   .ci-room-row .ci-faces {
@@ -1595,13 +1504,13 @@ button.ci-person:hover strong,
   .ci-sheet.ch-dialog {
     top: auto;
     bottom: 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
     width: 100%;
     max-height: 92dvh;
     padding: 16px 19px max(24px, env(safe-area-inset-bottom));
   }
   .ci-sheet .ci-search input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ci-sheet .ci-create .ci-list {
     max-height: 23dvh;
@@ -1615,7 +1524,7 @@ button.ci-person:hover strong,
   }
 }
 @media (max-width: 440px) {
-  .ci-room-name .ci-private-label {
+  .ci-room-meta .ci-private-label {
     display: none;
   }
   .ci-started {
@@ -1633,16 +1542,13 @@ button.ci-person:hover strong,
   .ci-mailbox > nav {
     gap: 15px;
   }
-  .ci-shelf h2 {
-    font-size: 21px;
-  }
-  .ci-room-bar .ch-secondary {
+  .ci-room-head .ch-secondary {
     font-size: 0;
     gap: 0;
     width: 38px;
   }
   .ci-preview {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
 }
 
@@ -1654,15 +1560,16 @@ button.ci-person:hover strong,
   align-items: center;
   gap: 5px;
 }
-.ci-in-common button {
-  font-weight: 470;
+.ci-in-common :is(button, a) {
+  font-weight: 500;
   color: var(--ch-soft);
   overflow-wrap: anywhere;
   text-align: left;
 }
-.ci-in-common button:hover {
-  color: var(--ch-link);
-  text-decoration: underline;
+.ci-in-common :is(button, a):hover {
+  text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
 
 .ci-link-settings {
@@ -1673,9 +1580,9 @@ button.ci-person:hover strong,
 .ci-link-settings input {
   width: 100%;
   padding: 9px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   background: var(--ch-hover);
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
   margin-top: 7px;
 }
 .ci-link-settings footer {
@@ -1694,7 +1601,7 @@ button.ci-person:hover strong,
   background: white;
   color: #17171a;
   line-height: 1.55;
-  font-family: var(--font-reading, sans-serif);
+  font-family: var(--ch-face-interface);
 }
 .dark .ci-guest {
   background: black;
@@ -1705,13 +1612,13 @@ button.ci-person:hover strong,
 }
 .ci-guest h1 {
   margin: 26px 0 9px;
-  font-size: 30px;
-  letter-spacing: -0.043em;
-  line-height: 1.16;
-  font-weight: 440;
+  font-size: var(--ch-size-name);
+  letter-spacing: var(--ch-track-name);
+  line-height: var(--ch-lh-name);
+  font-weight: 400;
 }
 .ci-guest p {
-  font-size: 16px;
+  font-size: var(--ch-size-text);
   color: #414246;
   margin-bottom: 26px;
 }
@@ -1719,7 +1626,7 @@ button.ci-person:hover strong,
   color: #d2d2d6;
 }
 .ci-guest a {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -1729,7 +1636,7 @@ button.ci-person:hover strong,
   background: #17171a;
   color: white;
   padding: 0 19px;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-control);
   margin-right: 20px;
 }
 .dark .ci-guest a:first-child {
@@ -1750,8 +1657,7 @@ button.ci-person:hover strong,
   .ci-paper .cl-open-room-article,
   .ci-mailbox > nav button,
   .ci-direct-bar > button,
-  .ci-room-bar > button,
-  .ci-room-bar button.ch-secondary,
+  .ci-room-head .ch-page-actions > button,
   .ci-shelf > header button.ch-secondary,
   .ci-decision > div button,
   .ci-stamp .ci-add,
@@ -1774,29 +1680,18 @@ button.ci-person:hover strong,
     width: 15px;
     height: 15px;
   }
-  .ci-write-row .ch-primary {
-    width: 44px;
-    min-height: 44px;
-    margin: 0;
-    padding: 4px;
-    background-clip: content-box;
-  }
-  .ci-remaining {
-    margin-bottom: 13px;
-  }
   .ci-paper textarea,
   .ci-sheet .ci-search input,
   .ci-link-settings input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ci-direct-bar .ci-start,
-  .ci-room-bar button.ch-secondary {
+  .ci-room-head button.ch-secondary {
     min-width: 44px;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ci-write form,
   .ci-sheet :is(input, textarea),
   .ci-paper :is(input, textarea) {
     transition: box-shadow var(--ch-fast) var(--ch-ease);
@@ -1814,17 +1709,6 @@ button.ci-person:hover strong,
   .ci-jump {
     animation: ci-arrive var(--ch-enter) var(--ch-ease);
   }
-  .ci-write-row .ch-primary > svg {
-    transition:
-      transform var(--ch-fast) var(--ch-ease),
-      opacity var(--ch-fast);
-  }
-  .ci-write-row .ch-primary:disabled:not([aria-busy='true']) > svg {
-    transform: scale(0.92);
-  }
-  .ci-write-row [aria-busy='true'] > svg {
-    transition-delay: 140ms;
-  }
   .ci-chips button,
   .ci-copy > svg,
   .ci-list button[aria-pressed='true'] > svg,
@@ -1837,7 +1721,7 @@ button.ci-person:hover strong,
       color var(--ch-fast);
   }
   .ci-revision > svg:last-child,
-  .ci-link > button > svg:last-child,
+  .ci-link > :is(button, a) > svg:last-child,
   .ci-room-row > svg {
     transition:
       transform var(--ch-enter) var(--ch-ease),
@@ -1845,7 +1729,7 @@ button.ci-person:hover strong,
   }
   @media (hover: hover) {
     .ci-revision:hover > svg:last-child,
-    .ci-link > button:first-child:hover > svg:last-child {
+    .ci-link > :is(button, a):first-child:hover > svg:last-child {
       transform: translate(1px, -1px);
     }
     .ci-room-row:hover > svg {

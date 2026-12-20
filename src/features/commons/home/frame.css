@@ -36,9 +36,9 @@
   gap: 7px;
   height: 28px;
   padding-inline: 9px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-control);
   color: var(--luca-frame-muted, var(--ch-faint));
-  font: 450 12px var(--font-ui);
+  font: 400 var(--ch-size-label) var(--font-ui);
   cursor: pointer;
 }
 :is(.ch-chat-trigger, .ch-sign-in, .luca-lip-actions .ch-frame-switch):is(
@@ -86,7 +86,7 @@
     .ch-workspace-account
   ):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: var(--ch-focus-offset, 0px);
+  outline-offset: var(--ch-focus-offset, 2px);
 }
 @media (min-width: 768px) {
   /* A compact window fits between the icon rail and the reading column. */
@@ -131,9 +131,9 @@
   justify-content: center;
   gap: 8px;
   color: var(--ch-faint);
-  font-weight: 450;
-  font-size: 13px;
-  border-radius: 7px;
+  font-weight: 400;
+  font-size: var(--ch-size-label);
+  border-radius: var(--ch-radius-row);
   cursor: pointer;
 }
 .ch-frame-switch:active,
@@ -145,12 +145,16 @@
   height: 28px;
   padding: 0 9px;
   color: var(--luca-frame-muted);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   font-family: var(--font-ui);
   gap: 7px;
 }
 .luca-lip-actions .ch-frame-switch svg {
   width: 14px;
+}
+/* The workspace switch reads as on while the workspace shows. */
+.luca-lip-actions .ch-frame-switch[aria-pressed='true'] {
+  color: var(--luca-frame-ink, var(--ch-ink));
 }
 .ch-nav .ch-frame-switch {
   order: 2;
@@ -171,14 +175,14 @@
     overscroll-behavior: contain;
   }
   .ch-nav .ch-brand,
-  .ch-nav .ch-new.ch-primary,
+  .ch-nav .ch-new.ch-secondary,
   .ch-home .ch-nav nav {
     margin-bottom: var(--ch-rail-space);
   }
   .ch-home .ch-nav nav {
     gap: 0;
   }
-  .ch-home .ch-nav :is(nav button, .ch-nav-search, .ch-frame-switch) {
+  .ch-home .ch-nav :is(nav :is(button, a), .ch-nav-search, .ch-frame-switch) {
     min-height: clamp(36px, 8.2dvh, 44px);
   }
   .ch-home .ch-nav .ch-frame-switch {
@@ -204,20 +208,30 @@
   }
 }
 
+/* The Commons' menu inside the app rests like its standalone one: places in the faint shade. */
+.ch-sidebar {
+  --mn-ink-muted: var(--mn-ink-faint);
+}
 :root[data-luca-shell] .ch-sidebar {
   padding: 14px 10px 26px;
   scrollbar-width: none;
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-row {
   height: 37px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   gap: 2px;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-bottom: 4px;
+}
+.ch-sidebar-search kbd {
+  margin: 0 6px 0 auto;
+  font: inherit;
+  font-size: var(--ch-size-label);
+  color: hsl(var(--mn-ink-ghost));
 }
 .ch-sidebar .ci-indicator {
   margin-left: auto;
@@ -228,8 +242,8 @@
   display: grid;
   gap: 16px;
 }
-.ch-sidebar-tools .ch-primary {
-  font-size: 14px;
+.ch-sidebar-tools :is(.ch-secondary, .ch-primary) {
+  font-size: var(--ch-size-label);
   min-height: 38px;
   margin-inline: 6px;
 }
@@ -249,7 +263,7 @@
 }
 @media (pointer: coarse) {
   :root[data-luca-shell] .ch-sidebar .luca-rail-row,
-  .ch-sidebar-tools .ch-primary {
+  .ch-sidebar-tools :is(.ch-secondary, .ch-primary) {
     min-height: 44px;
   }
 }
@@ -335,11 +349,6 @@
 .ch-home .pc-rooms-stream-mobile-search input {
   width: 0;
 }
-@media (max-width: 980px) {
-  .ch-home .ci-shelf {
-    padding-inline: 0;
-  }
-}
 
 .ch-home[data-layout='app'] {
   container: commons-stage / inline-size;
@@ -355,22 +364,17 @@
   padding-inline: max(clamp(20px, 3vw, 48px), (100% - 980px) / 2);
   margin: 0;
 }
-.ch-home[data-layout='app'] .ch-feed {
-  --gap: clamp(32px, 5cqi, 68px);
-  --aside: clamp(215px, 24cqi, 264px);
-  grid-template-columns: minmax(0, var(--stream)) var(--aside);
-  justify-content: center;
+/* In the app the page is centred between the Commons menu and the window's edge, both margins
+   equal. The stage stops one frame edge short of the window, so the left padding is that much more. */
+@media (min-width: 768px) {
+  .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll[data-width] {
+    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--page) - var(--luca-frame-edge, 0px)) / 2);
+    padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px)) var(--inset);
+  }
 }
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
   padding-top: 10px;
-}
-.ch-home[data-layout='app'] .ch-feed-head {
-  min-height: 54px;
-  padding-top: 2px;
-}
-.ch-home[data-layout='app'] :is(.ch-profile, .ch-directory, .ch-conversation) {
-  margin-inline: auto;
 }
 @container commons-stage (max-width: 852px) {
   .ch-home[data-layout='app'] .ch-feed {
@@ -419,20 +423,6 @@
     position: static;
     padding-top: 16px;
   }
-  .ch-home[data-layout='app'] .pc-rooms-stream-mobile-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--ch-line);
-  }
-  .ch-home[data-layout='app'] .pc-rooms-stream-mobile-search {
-    flex: 1;
-    height: 36px;
-  }
-  .ch-home[data-layout='app'] .pc-rooms-stream-rail--dir :is(.pc-rail-search, .pc-stream-rblock--open) {
-    display: none;
-  }
   .ch-home[data-layout='app'] .pc-thread-stream-layout[data-article]:not(:has(.cl-reading-bar[data-focus])) {
     --gutter: 0px;
   }
@@ -473,12 +463,12 @@
   }
   .ch-home .ci-room .ci-mobile-tabs {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 30px;
   }
   .ch-home .ci-room .ci-mobile-tabs button {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--ch-size-text);
   }
   .ch-home .ci-direct-bar .ci-start {
     width: 38px;
@@ -504,13 +494,137 @@
     display: none;
   }
 }
-@media (min-width: 681px) {
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch {
-    width: 42px;
-    padding: 0;
+/* Reading folds the standalone menu into a rail of its own icons. Every mark keeps its left edge
+   and settles on the rail's centre line (48px wide), so the fold is one motion: the column
+   narrows on the spring and the labels fade as it starts. Leaving reverses it. */
+@media screen and (min-width: 681px) {
+  .ch-home:has(.cl-reading-bar, .cl-writing) {
+    --nav: 48px;
+    --gap: clamp(24px, 4.6vw, 68px);
+    --edge: clamp(16px, 2.5vw, 44px);
   }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch span {
-    display: none;
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav nav :is(button, a),
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-nav-search {
+    padding-inline: 14.5px 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-brand {
+    margin-left: 10.5px;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new {
+    width: 42px;
+    min-height: 42px;
+    margin-left: 3px;
+    padding: 0;
+    gap: 0;
+    border-radius: var(--ch-radius-control);
+  }
+  /* Folded to icons, Join shows its mark as New post does, never an empty circle. */
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new.ch-primary svg {
+    display: block;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-frame-switch {
+    padding-inline: 16px;
+    gap: 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-account {
+    padding-inline: 6px 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing)
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      .ch-nav-search kbd,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    max-width: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+/* Labels keep their place in the row and fold to no width, so nothing shifts or scrolls. */
+.ch-nav
+  :is(
+    .ch-brand span,
+    .ch-new span,
+    .ch-account-info,
+    .ch-account > svg,
+    .ch-nav-search span,
+    .ch-nav-search kbd,
+    nav span,
+    .ch-frame-switch span
+  ) {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The places' new-activity dots belong to their own row. */
+.ch-nav nav :is(button, a) {
+  position: relative;
+}
+/* The fold is the Commons' one fold (reading.css): space on the spring, labels on the fade. A page
+   that is folded arrives folded and one that isn't arrives open (ReadingBar.tsx settles it before the
+   first paint), so the motion is only ever seen when the fold changes in place. */
+@media screen and (min-width: 681px) and (prefers-reduced-motion: no-preference) {
+  .ch-home[data-layout='standalone'] {
+    transition:
+      grid-template-columns var(--ch-spring-time) var(--ch-spring),
+      padding-left var(--ch-spring-time) var(--ch-spring),
+      column-gap var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-home[data-layout='standalone'] > .ch-main {
+    transition: padding-right var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-home[data-layout='standalone']
+    .ch-nav
+    :is(nav :is(button, a), .ch-nav-search, .ch-brand, .ch-new, .ch-frame-switch, .ch-account) {
+    transition:
+      padding var(--ch-spring-time) var(--ch-spring),
+      margin-left var(--ch-spring-time) var(--ch-spring),
+      width var(--ch-spring-time) var(--ch-spring),
+      gap var(--ch-spring-time) var(--ch-spring),
+      border-radius var(--ch-spring-time) var(--ch-spring),
+      background-color var(--ch-fade-time) var(--ch-fade),
+      color var(--ch-fade-time) var(--ch-fade);
+  }
+  /* Labels return once there is room for them. */
+  .ch-home[data-layout='standalone']
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      .ch-nav-search kbd,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade) calc(var(--ch-spring-time) - var(--ch-fade-time)),
+      max-width var(--ch-spring-time) var(--ch-spring),
+      visibility 0s;
+  }
+  .ch-home[data-layout='standalone']:has(.cl-reading-bar, .cl-writing)
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      .ch-nav-search kbd,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade),
+      max-width var(--ch-spring-time) var(--ch-spring),
+      visibility 0s linear var(--ch-spring-time);
   }
 }
 @media (max-width: 767px) {
@@ -520,7 +634,6 @@
     padding: env(safe-area-inset-top) 10px 0 14px;
     display: flex;
     align-items: center;
-    background: var(--ch-bg);
   }
   .ch-phone-places {
     min-width: 0;
@@ -528,13 +641,13 @@
     margin-right: auto;
     margin-left: -6px;
     padding-inline: 6px;
-    border-radius: 8px;
+    border-radius: var(--ch-radius-row);
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 17px;
-    letter-spacing: -0.02em;
-    font-weight: 530;
+    font-size: var(--ch-size-reading);
+    letter-spacing: var(--ch-track-heading);
+    font-weight: 500;
   }
   .ch-phone-places span {
     overflow: hidden;
@@ -553,10 +666,6 @@
   .ch-phone-head .ch-frame-switch span,
   .ch-home[data-layout='app'] .ch-tablet-search {
     display: none;
-  }
-  .ch-home[data-layout='app'] .ch-feed-head {
-    min-height: 47px;
-    padding-top: 0;
   }
   .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
     padding-inline: var(--edge);
@@ -580,7 +689,6 @@
   .ch-phone-places {
     position: relative;
     gap: 5px;
-    font-size: 16px;
   }
   .ch-phone-places .ci-indicator {
     position: absolute;
@@ -642,7 +750,8 @@
   color: var(--ch-ink);
   white-space: nowrap;
 }
-.ch-home .cl-reading-bar .cl-reading-tools .cl-together:is(:hover, [aria-pressed='true']) {
+/* While paired, the word says it can stop: an action, so blue. */
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together[aria-pressed='true'] {
   color: var(--ch-link);
 }
 /* The window can cover links in the margin. Keep the outline accessible
@@ -752,4 +861,217 @@
   .ch-home[data-layout='app'] .pc-container:has(.cl-reading-bar) {
     padding-inline: 0;
   }
+}
+
+/* Chat is the app's own chat. The arrow says it leads out of the Commons. */
+.ch-nav nav .ch-out {
+  display: inline;
+  width: 13px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -1px;
+  fill: none;
+}
+
+/* The lit place says where you are: ink, with a bar at the row's edge, never blue. */
+@media (min-width: 681px) {
+  .ch-nav nav [aria-current]::before,
+  .ch-sidebar .luca-rail-row[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: calc(50% - 8px);
+    width: 2px;
+    height: 16px;
+    border-radius: 1px;
+    background: var(--ch-ink);
+  }
+}
+
+/* Our web glass for the phone's bars (the liquid-glass skill's DOM route). Bars sit over text, so
+   both are the regular material, never Clear: Clear is only for rich media under bold controls, and
+   over a page of words its 2px blur leaves the words beneath readable behind the bar's own.
+   Dark is Smoked at the skill's Sep 29 calibration (the look Riley approved): the page blurred
+   10px (a large piece) × 0.30 + 20/255. Light is the same 10px blur with a little saturation, so
+   what passes beneath arrives as soft coloured light and never as letters, under a 0.72 white veil.
+   Each is one backdrop-filter and one layer of white. Its rim is a hairline lit from above (the
+   engine's rim alphas: Smoked 0.11 + 0.07 along the top, light 0.17 + 0.10). */
+:where(.ch-home, .ch-phone-head, .poly-mobile-tabbar) {
+  --glass-filter: blur(10px) saturate(1.6);
+  --glass-white: rgb(255 255 255 / 0.72);
+  --glass-rim: rgb(255 255 255 / 0.17);
+  --glass-light: rgb(255 255 255 / 0.27);
+  --glass-line: rgb(0 0 0 / 0.08);
+}
+.dark :where(.ch-home, .ch-phone-head, .poly-mobile-tabbar) {
+  --glass-filter: blur(10px) brightness(0.3255);
+  --glass-white: rgb(255 255 255 / 0.0784);
+  --glass-rim: rgb(255 255 255 / 0.11);
+  --glass-light: rgb(255 255 255 / 0.18);
+  --glass-line: rgb(255 255 255 / 0.11);
+}
+/* The page scrolls beneath both bars, seen through the glass. Their hairlines
+   come only once something is under them: the top bar's once the page has scrolled, the tab bar's
+   until the page reaches its end. The tab bar's top edge always catches the light. */
+@media (max-width: 680px) {
+  .ch-home[data-layout='standalone'] {
+    timeline-scope: --ch-page;
+  }
+  .ch-home:not([data-cinema='true']) .ch-main {
+    scroll-timeline: --ch-page block;
+  }
+  .ch-nav::before,
+  .ch-nav nav {
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    background: var(--glass-white);
+  }
+  .ch-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  .ch-nav::after,
+  .ch-nav nav::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    height: 1px;
+    pointer-events: none;
+    background: var(--glass-line);
+  }
+  .ch-nav::after {
+    bottom: -1px;
+    opacity: 0;
+    animation: ch-glass-under linear both;
+    animation-timeline: --ch-page;
+    animation-range: 0px 8px;
+  }
+  .ch-nav nav {
+    box-shadow: inset 0 1px 0 var(--glass-light);
+  }
+  .ch-nav nav::before {
+    top: -1px;
+    animation: ch-glass-over linear both;
+    animation-timeline: --ch-page;
+    animation-range: calc(100% - 8px) 100%;
+  }
+  /* Focus mode has no bars. */
+  .ch-home:has(.cl-reading-bar[data-focus]) {
+    --top-bar: 0px;
+    --bar: 0px;
+  }
+}
+/* In the app, the Commons' top bar and the app's tab bar float over the page the same way. */
+@media (max-width: 767px) {
+  .poly-shell:has(> .ch-phone-head) {
+    timeline-scope: --ch-page;
+  }
+  .ch-home[data-layout='app'] {
+    --top-bar: calc(55px + env(safe-area-inset-top));
+    --bar: calc(66px + max(10px, env(safe-area-inset-bottom)));
+  }
+  .poly-shell > .ch-phone-head {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 30;
+  }
+  .ch-phone-head::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    background: var(--glass-white);
+  }
+  .ch-phone-head::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 1px;
+    pointer-events: none;
+    background: var(--glass-line);
+    opacity: 0;
+    animation: ch-glass-under linear both;
+    animation-timeline: --ch-page;
+    animation-range: 0px 8px;
+  }
+  :root[data-luca-shell] .poly-shell:has(> .ch-phone-head) > .poly-mobile-tabbar {
+    position: absolute;
+    inset: auto 0 0;
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    background: var(--glass-white);
+    box-shadow:
+      inset 0 0 0 1px var(--glass-rim),
+      inset 0 1px 0 var(--glass-light),
+      0 8px 24px -8px rgb(0 0 0 / 0.4);
+  }
+  /* A sheet is a layer above the page: while the reading chat is up as a sheet, the tab bar steps down
+     out of view beneath it, as a tab bar goes under an iOS sheet, and comes back as the sheet leaves.
+     The sheet then owns the bottom edge. */
+  :root[data-luca-shell]
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    > .poly-mobile-tabbar {
+    translate: 0 calc(100% + 32px);
+    visibility: hidden;
+  }
+  .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
+    padding-block: var(--top-bar) var(--bar);
+    scroll-padding-block: var(--top-bar) var(--bar);
+    scroll-timeline: --ch-page block;
+  }
+}
+@keyframes ch-glass-under {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ch-glass-over {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] .poly-shell:has(> .ch-phone-head) > .poly-mobile-tabbar {
+    transition:
+      translate var(--ch-spring-time) var(--ch-spring),
+      visibility 0s;
+  }
+  :root[data-luca-shell]
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    > .poly-mobile-tabbar {
+    transition:
+      translate var(--ch-spring-time) var(--ch-spring),
+      visibility 0s linear var(--ch-spring-time);
+  }
+}
+/* Where transparency is turned down, the bars are the page's own ground. */
+@media (prefers-reduced-transparency: reduce) {
+  .ch-nav::before,
+  .ch-nav nav,
+  .ch-phone-head::before,
+  :root[data-luca-shell] .poly-shell:has(> .ch-phone-head) > .poly-mobile-tabbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--ch-bg);
+  }
+}
+
+/* Where the page passes under a header that sticks inside it, it fades over 24px instead of being cut. */
+.ch-feed-head::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 24px;
+  pointer-events: none;
+  background: linear-gradient(var(--ch-bg), transparent);
 }

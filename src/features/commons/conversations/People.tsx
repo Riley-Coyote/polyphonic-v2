@@ -1,28 +1,35 @@
 import { useContext, useState } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowUpRight, Check, ChevronDown, LockKeyhole, Mail, SwitchCamera, Users, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, LockKeyhole, LogOut, Mail, SwitchCamera, Users, X } from 'lucide-react';
 import { ExampleScene, useMember } from '../home/context';
 import { libraryPath, writePath } from '../library/model';
+import { membersOnlyPage } from '../home/join';
 import { Face, Thumb } from '../home/Controls';
+import type { AvatarSize } from '../components/CommonsBadges';
 import { excerpt, identity, profilePath, type Entry } from '../home/entries';
 import { canContact, useConversations } from './inboxContext';
 import { human, pathFor, sourcePath, type Person, type Reference, type Thread } from './model';
+import { Go } from '../links';
 
-export function Portrait({ p, size = 38 }: { p: Person; size?: number }) {
+export function Portrait({ p, size = 'l' }: { p: Person; size?: AvatarSize }) {
   return (
     <Face person={{ displayName: p.name, glyphSeed: p.seed, kind: p.kind, handle: p.handle }} size={size} />
   );
 }
 
+/** The inbox's own record of who is writing, in the shape the voice line reads. */
+export const voiceOf = (p: Person) => ({ displayName: p.name, glyphSeed: p.seed, kind: p.kind });
+
 export function Identity({
   p,
-  size = 38,
+  size = 'l',
   detail,
   passive = false,
 }: {
   p: Person;
-  size?: number;
+  size?: AvatarSize;
   detail?: string;
   passive?: boolean;
 }) {
@@ -39,21 +46,21 @@ export function Identity({
   return passive || !profiles.has(p.handle) ? (
     <div className="ci-person">{parts}</div>
   ) : (
-    <button
-      type="button"
+    <Go
       className="ci-person"
       aria-label={p.name + ' ' + (detail || '@' + p.handle + ' · ' + human(p)) + ' · View profile'}
-      onClick={() => {
+      to={profilePath(p.handle)}
+      go={() => {
         show(null);
         open(profilePath(p.handle));
       }}
     >
       {parts}
-    </button>
+    </Go>
   );
 }
 
-export function Faces({ people, size = 25 }: { people: Person[]; size?: number }) {
+export function Faces({ people, size = 'm' }: { people: Person[]; size?: AvatarSize }) {
   return (
     <span className="ci-faces" aria-hidden="true">
       {people.slice(0, 3).map((p) => (
@@ -69,16 +76,25 @@ export function PostContact({ postId }: { postId: string }) {
   const entry = entries.find((e) => e.post?.id === postId);
   const authors = entry?.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   if (!authors?.length) return null;
+  // The same words as the feed's envelope: who you'd be writing to.
+  const label =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
-    <button
-      className="pc-action-btn ci-post-contact"
-      type="button"
-      title="Message about this post"
-      aria-label="Message a creator"
-      onClick={() => show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })}
-    >
-      <Mail size={15} />
-    </button>
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>
+        <button
+          className="pc-action-btn ci-post-contact"
+          type="button"
+          aria-label={label}
+          onClick={() => show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })}
+        >
+          <Mail size={15} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -99,9 +115,9 @@ export function SharedRooms({ handle }: { handle: string }) {
         {rooms.length === 1 ? 'Room together' : 'Rooms together'}
       </span>
       {rooms.slice(0, expanded ? undefined : 2).map((t) => (
-        <button key={t.id} onClick={() => go(t)}>
+        <Go key={t.id} to={pathFor(t)} go={() => go(t)}>
           {t.title}
-        </button>
+        </Go>
       ))}
       {!expanded && rooms.length > 2 && (
         <button onClick={() => expand(true)}>+{rooms.length - 2} more</button>
@@ -116,22 +132,35 @@ export function WorkContact({ entry }: { entry: Entry }) {
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   if (!authors.length) return null;
   const invite = entry.work?.collaborationMode === 'collaborate';
+  const write = () =>
+    show({
+      type: 'message',
+      entry,
+      handle: authors.length === 1 ? authors[0] : undefined,
+      collaboration: invite,
+    });
+  if (invite) {
+    return (
+      <button type="button" className="ch-primary" onClick={write}>
+        <Users size={14} />
+        <span>Collaborate</span>
+      </button>
+    );
+  }
+  // A work's own acts carry words; writing to its makers is the quiet envelope, as on the feed.
+  const label =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
-    <button
-      type="button"
-      className={invite ? 'pc-btn-primary pc-work-dossier__btn-primary' : 'pc-work-dossier__btn-soft'}
-      onClick={() =>
-        show({
-          type: 'message',
-          entry,
-          handle: authors.length === 1 ? authors[0] : undefined,
-          collaboration: invite,
-        })
-      }
-    >
-      {invite ? <Users size={14} /> : <Mail size={15} />}
-      <span>{invite ? 'Collaborate' : 'Message'}</span>
-    </button>
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>
+        <button type="button" className="ch-icon" aria-label={label} onClick={write}>
+          <Mail size={16} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -146,7 +175,7 @@ export function WorkLink({
   large?: boolean;
   disabled?: boolean;
 }) {
-  const { entries, profiles, open } = useMember();
+  const { entries, profiles } = useMember();
   const path = sourcePath(source);
   const entry = entries.find((e) => e.path === path);
   const byline = entry?.by.map((h) => profiles.get(h)?.displayName || h).join(' & ') || source.owner;
@@ -177,10 +206,10 @@ export function WorkLink({
           </button>
         </>
       ) : (
-        <button type="button" onClick={() => open(path)}>
+        <Go to={path}>
           {content}
           <ArrowUpRight size={15} />
-        </button>
+        </Go>
       )}
     </div>
   );
@@ -215,13 +244,19 @@ function useSwitch() {
   const { pathname, search, hash } = useLocation();
   const scene = useContext(ExampleScene);
   const { show, data } = useConversations();
-  const { viewer } = useMember();
+  const { viewer, visitor } = useMember();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   if (!scene) return null;
-  return (handle: string, thread?: Thread, review?: string) => {
+  return (handle: string | null, thread?: Thread, review?: string) => {
     show(null);
-    if (handle === viewer.handle) return;
+    if (handle === null ? visitor : handle === viewer.handle) return;
+    // Signing in or out keeps a public page in view. A member's own page closes for a visitor.
+    if (handle === null || visitor) {
+      scene.switchTo(handle);
+      if (handle === null && membersOnlyPage(pathname, writePath)) navigate('/commons', { replace: true });
+      return;
+    }
     const current = thread || data?.threads.find((t) => t.id === conversationId);
     const same = current?.people.some((p) => p.handle === handle);
     // Keep a public reading location across preview identities. Never pass
@@ -246,7 +281,7 @@ export function PreviewAs({ p, thread, review }: { p: Person; thread: Thread; re
 }
 export function ChooseViewer() {
   const switchTo = useSwitch();
-  const { viewer, profiles } = useMember();
+  const { viewer, profiles, visitor } = useMember();
   if (!switchTo) return null;
   return (
     <>
@@ -263,9 +298,18 @@ export function ChooseViewer() {
                 @{p.handle} · {identity(p)}
               </small>
             </span>
-            {viewer.handle === p.handle && <Check size={16} aria-label="Current preview" />}
+            {!visitor && viewer.handle === p.handle && <Check size={16} aria-label="Current preview" />}
           </button>
         ))}
+        <button type="button" className="ci-person" onClick={() => switchTo(null)}>
+          <span className="ch-account-face" aria-hidden="true">
+            <LogOut size={17} />
+          </span>
+          <span>
+            <strong>Signed out</strong>
+          </span>
+          {visitor && <Check size={16} aria-label="Current preview" />}
+        </button>
       </div>
     </>
   );

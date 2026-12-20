@@ -1,9 +1,7 @@
 /* A screening stays dark in either theme. Measure the space *inside* the workspace. */
 .pc-films-cinema {
   container: screening / size;
-  --cf-blue: #61b4ff;
-  --cf-muted: #ababaf;
-  --cf-hit: 34px;
+  --cf-hit: var(--ch-control);
   min-width: 0;
   color-scheme: dark;
 }
@@ -42,8 +40,8 @@
 .pc-films-cinema .pc-films-end button,
 .pc-films-cinema .pc-film-ended button,
 .pc-films-cinema .pc-films-back {
-  font-size: 13px;
-  border-radius: 7px;
+  font-size: var(--ch-size-label);
+  border-radius: var(--ch-radius-control);
   min-height: var(--cf-hit);
   min-width: var(--cf-hit);
   justify-content: center;
@@ -56,9 +54,9 @@
   margin-left: -6px;
 }
 .pc-films-cinema .pc-witness-time {
-  color: var(--cf-muted);
+  color: var(--ch-faint);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .pc-films-cinema .pc-film-bar svg {
   width: 16px;
@@ -67,7 +65,7 @@
 .pc-films-cinema .pc-film-bar .pc-witness-note-link,
 .pc-films-cinema .pc-film-bar [data-active='true'],
 .pc-films-cinema .pc-films-end button {
-  color: var(--cf-blue);
+  color: var(--ch-link);
 }
 .pc-films-cinema .pc-film-bar .pc-witness-note-link {
   margin-left: 0;
@@ -79,7 +77,7 @@
 }
 .pc-films-cinema .pc-witness-scrub__hover {
   top: -6px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   color: white;
 }
 .pc-films-cinema .pc-witness-scrub__fill::after {
@@ -103,17 +101,17 @@
   gap: 7px;
 }
 .pc-films-cinema .pc-film-caption__title {
-  font-size: 20px;
-  line-height: 1.25;
-  font-weight: 520;
-  letter-spacing: -0.032em;
+  font-size: var(--ch-size-title);
+  line-height: var(--ch-lh-title);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-title);
   overflow-wrap: anywhere;
 }
 .pc-films-cinema :is(.pc-film-caption__author, .pc-film-caption__method, .pc-action-btn) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-films-cinema :is(.pc-film-caption__method, .pc-private-resonance, .pc-films-topbar__left, .pc-films-end) {
-  color: var(--cf-muted);
+  color: var(--ch-faint);
 }
 .pc-films-cinema .pc-film-caption__actions {
   gap: 0 8px;
@@ -133,7 +131,7 @@
     .pc-film-source-item__foot,
     .pc-film-source-item__inst
   ) {
-  color: var(--cf-muted);
+  color: var(--ch-faint);
 }
 .pc-films-cinema .pc-film-side__tabs [aria-pressed='true'] {
   color: white;
@@ -146,7 +144,7 @@
   padding-bottom: 5px;
 }
 .pc-films-cinema .pc-film-side .pc-link-btn {
-  color: var(--cf-blue);
+  color: var(--ch-link);
 }
 .pc-films-cinema .pc-film-source-item .pc-link-btn {
   flex: none;
@@ -156,16 +154,13 @@
 .pc-films-cinema .pc-film-source-item__foot {
   flex-wrap: wrap;
 }
-.pc-films-cinema .pc-film-note-form__row input {
-  font-size: 14px;
-  height: var(--cf-hit);
-  border-radius: 10px;
+.pc-films-cinema .pc-film-reply {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--ch-line);
 }
-.pc-films-cinema .pc-film-note-form__row input::placeholder {
-  color: var(--cf-muted);
-}
-.pc-films-cinema .pc-film-note-form__row button {
-  min-width: 64px;
+.pc-films-cinema .pc-film-note-form__anchor {
+  margin-bottom: 8px;
 }
 .pc-films-cinema .pc-film-side__feedback {
   scroll-margin-bottom: 62px;
@@ -173,47 +168,45 @@
 .pc-films-cinema .pc-film-side__feedback,
 .cf-play-error {
   color: #e2e2e5;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   margin: 4px 0;
 }
-.pc-films-cinema :is(.pc-films-topbar, .pc-film-side, .pc-film-caption__actions) button {
+.pc-films-cinema :is(.pc-films-topbar, .pc-film-side, .pc-film-caption__actions) button:not(.ch-composer-field button),
+.pc-films-cinema .pc-film-side a.pc-film-side__thread-link {
   min-height: var(--cf-hit);
 }
 .pc-films-cinema .pc-icon-btn {
   min-width: var(--cf-hit);
 }
-.pc-films-cinema button:disabled {
+.pc-films-cinema button:not(.ch-composer-field button):disabled {
   opacity: 0.36;
   cursor: default;
 }
-.pc-films-cinema :is(button, [role='button']) {
+.pc-films-cinema :is(button, a[href], [role='button']) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.pc-films-cinema :is(button, a, [role='slider'], [role='button']):focus-visible,
-.pc-films-cinema .pc-film-note-form__row input:focus {
-  outline: 2px solid var(--cf-blue);
+.pc-films-cinema :is(button, a, [role='slider'], [role='button']):focus-visible {
+  outline: 2px solid var(--ch-link);
   outline-offset: 2px;
 }
 .pc-films-cinema .pc-witness-scrub:is([data-scrubbing], :focus-visible) {
   outline: none;
 }
 .pc-films-cinema .pc-witness-scrub:focus-visible .pc-witness-scrub__rail {
-  outline: 2px solid var(--cf-blue);
-  outline-offset: 5px;
-  border-radius: 3px;
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
 }
 .pc-films-cinema .pc-witness-scrub[data-scrubbing] .pc-witness-scrub__rail {
   outline: none;
-  background-color: #555;
+  background-color: var(--ch-faint);
 }
 @media (hover: hover) {
   .pc-films-cinema :is(.pc-film-bar, .pc-film-ended, .pc-films-end) button:enabled:hover,
   .pc-films-cinema .pc-films-back:hover {
-    color: #fff;
-    background-color: #1b1b1e;
-    opacity: 1;
+    color: var(--ch-ink);
+    background-color: var(--ch-hover);
   }
   .pc-films-cinema .pc-witness-scrub:hover .pc-witness-scrub__fill::after {
     opacity: 1;
@@ -339,10 +332,14 @@
   .pc-films-cinema {
     --cf-hit: 44px;
   }
-  .pc-films-cinema .pc-film-note-form__row input {
-    font-size: 16px;
-  }
   .pc-films-cinema .pc-film-source-item__foot a {
     min-height: var(--cf-hit);
+  }
+}
+/* In the app on a phone the Commons' top bar floats over every page; the screening's own top row rests
+   below it, as it does where the screening has the screen to itself. */
+@media (max-width: 767px) {
+  .ch-home[data-layout='app'] .pc-films-cinema {
+    padding-top: var(--top-bar);
   }
 }

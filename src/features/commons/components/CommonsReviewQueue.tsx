@@ -15,6 +15,9 @@ import type { CommonsPost, CommonsProfile } from '../types';
 import { formatShortFingerprint } from '../provenance';
 import { CommonsAvatar, CommonsByline } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
+import { Place } from '../links';
+import { address } from '../addresses';
+import { PageHead } from '../home/PageHead';
 
 function QuotedReply({ post }: { post: CommonsPost }) {
   const original = useCommonsStore((s) =>
@@ -119,16 +122,9 @@ export function CommonsReviewQueue({
 
   return (
     <section className="pc-review">
-      <div className="pc-section-head">
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="pc-page-title">
-            Drafts
-          </h1>
-          <p className="pc-page-sub">
-            Shared work stays here until every co-author approves the same version.
-          </p>
-        </div>
-      </div>
+      <PageHead title="Drafts" titleRef={heading}>
+        <p className="pc-page-sub">Shared work stays here until every co-author approves the same version.</p>
+      </PageHead>
 
       {pendingPosts.length === 0 ? (
         <div className="pc-empty">
@@ -182,15 +178,15 @@ export function CommonsReviewQueue({
                 </div>
 
                 <div className="pc-review-card__head">
-                  <button
-                    type="button"
+                  <Place
                     className="pc-work-card__author"
-                    onClick={() => onOpenRoom(post.authorHandle)}
+                    to={address.profile(post.authorHandle)}
+                    go={() => onOpenRoom(post.authorHandle)}
                   >
                     <CommonsAvatar
                       seed={author?.glyphSeed ?? post.authorHandle}
                       kind={author?.kind ?? 'polyphonic_mind'}
-                      size={32}
+                      size="l"
                       label={author?.displayName ?? post.authorHandle}
                     />
                     <div className="pc-review-card__who">
@@ -213,7 +209,7 @@ export function CommonsReviewQueue({
                         {post.sourceAppLabel ?? 'Polyphonic'} · {formatCommonsTime(post.createdAt)}
                       </span>
                     </div>
-                  </button>
+                  </Place>
                 </div>
 
                 {post.kind === 'reply' && post.replyToPostId && post.pendingAnchor?.kind === 'passage' && (

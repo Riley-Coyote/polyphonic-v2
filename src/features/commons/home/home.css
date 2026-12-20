@@ -7,10 +7,10 @@ body:has(.ch-home) [data-sonner-toaster] [data-sonner-toast] {
   color: var(--ch-ink);
   background: var(--ch-panel);
   border: 1px solid var(--ch-line);
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   box-shadow: var(--ch-shadow);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
 }
 /* Keep transient actions out of the companion's composer. Pin to the
    opposite side on desktop and above the window on narrow displays. */
@@ -42,7 +42,7 @@ body:has(.ch-home) [data-sonner-toaster] [data-button] {
   min-height: 32px;
   background: var(--ch-ink);
   color: var(--ch-bg);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-control);
 }
 body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button] {
   background: transparent;
@@ -67,13 +67,15 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   --nav: 180px;
   --stream: 600px;
   --aside: 264px;
-  --gap: clamp(36px, 4.3vw, 68px);
+  /* One page frame. The gutter after the menu is the same at every width, and every page declares
+     one of three widths measured from that edge (frame.css): reading, standard (the stream and its
+     right column) and wide. */
+  --gap: 62px;
+  --reading: 672px;
+  --standard: calc(var(--stream) + var(--gap) + var(--aside));
+  --wide: 1030px;
   --ch-preview-height: clamp(364px, 56svh, 492px);
-  --ch-body: 15px;
-  --ch-label: 14px;
-  --ch-note: 12.5px;
-  --ch-heading: 26px;
-  --measure: calc(var(--nav) + var(--gap) * 2 + var(--stream) + var(--aside));
+  --measure: calc(var(--nav) + var(--gap) + var(--standard));
   --edge: max(32px, (100% - var(--measure))/2);
   display: grid;
   grid-template-columns: var(--nav) minmax(0, 1fr);
@@ -81,8 +83,8 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   gap: var(--gap);
   height: 100%;
   min-height: 0;
-  font-size: var(--ch-body);
-  line-height: 1.5;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
 }
 .ch-main.pc-scroll {
   height: 100%;
@@ -90,6 +92,22 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   outline: none;
   scrollbar-width: thin;
   overscroll-behavior-y: contain;
+}
+/* A page's width is the main column's own: the page starts at the frame's left edge and ends where
+   its width does, so nothing inside it has to centre itself. */
+.ch-main[data-width='reading'] {
+  --page: var(--reading);
+}
+.ch-main[data-width='standard'] {
+  --page: var(--standard);
+}
+.ch-main[data-width='wide'] {
+  --page: var(--wide);
+}
+@media (min-width: 681px) {
+  .ch-main.pc-scroll[data-width] {
+    padding-right: max(32px, 100% - var(--page));
+  }
 }
 .ch-home[data-feed='true'] .ch-main {
   scroll-padding-top: 66px;
@@ -111,6 +129,10 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   padding-inline: 0;
   max-width: none;
 }
+/* Every page opens with its head at the top of the frame (PageHead.tsx). */
+.ch-main .pc-container {
+  padding-top: 0;
+}
 .ch-main .pc-scroll {
   overflow: visible;
 }
@@ -118,11 +140,10 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-menu svg,
 .ch-dialog svg {
   flex: none;
-  stroke-width: 1.7;
 }
-.ch-home :where(button),
-.ch-dialog :where(button),
-.ch-sidebar :where(button) {
+.ch-home :where(button, a[href]),
+.ch-dialog :where(button, a[href]),
+.ch-sidebar :where(button, a[href]) {
   transition:
     color var(--ch-fast) ease-out,
     background-color var(--ch-fast) ease-out,
@@ -137,12 +158,9 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 }
 /* Compress small controls only. Text, full-width listings and artwork stay still. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay, .ch-open-work):active:enabled {
-    scale: 0.968;
+  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay):active:is(:enabled, [href]) {
+    scale: 0.94;
     transition-duration: 65ms;
-  }
-  .ch-icon:active:enabled {
-    scale: 0.92;
   }
 }
 :where(.ch-home, .ch-dialog) :where(button, a, input, textarea, select, summary):focus-visible {
@@ -150,25 +168,28 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   outline-offset: 2px;
   scroll-margin-block: 8px;
 }
-:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-gallery, .ch-catalog)
+/* Text fields are the one exception to the ring: their caret and their own edge say where you are. */
+:where(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar)
+  :where(textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])):focus-visible {
+  outline: none;
+}
+:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-catalog)
   :is(button, a):focus-visible {
   outline-offset: -2px;
 }
 .ch-tabs nav button:focus-visible,
-.ch-gallery button:focus-visible,
 .ch-directory-link:focus-visible {
   outline-offset: 2px;
-  border-radius: 5px;
 }
 .ch-home :where(strong),
 .ch-dialog :where(strong) {
-  font-weight: 520;
+  font-weight: 500;
 }
 .ch-home :where(small),
 .ch-caption {
   color: var(--ch-faint);
-  font-size: 13px;
-  line-height: 1.42;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
 }
 .ch-icon,
@@ -180,29 +201,42 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   justify-content: center;
   flex: none;
   gap: 7px;
-  line-height: 1.3;
-  font-size: 14px;
+  line-height: var(--ch-lh-ui);
+  font-size: var(--ch-size-text);
   font-weight: 500;
 }
+/* The few kinds of control: the main pill, the quiet pill, the round icon, and the action word. Each is
+   36 tall, or 28 inside a dense row (data-dense). */
 .ch-icon {
-  width: 36px;
-  height: 36px;
+  width: var(--ch-control);
+  height: var(--ch-control);
   color: var(--ch-faint);
   border-radius: 50%;
+}
+.ch-icon[data-dense] {
+  width: var(--ch-control-dense);
+  height: var(--ch-control-dense);
 }
 .ch-icon > svg {
   width: 19px;
   height: 19px;
 }
-.ch-icon:is([data-state='open'], :active):enabled {
+.ch-icon:is([data-state='open'], :active):is(:enabled, [href]) {
   color: var(--ch-ink);
   background: var(--ch-hover);
 }
 .ch-primary,
 .ch-secondary {
   padding: 0 17px;
-  min-height: 36px;
-  border-radius: 9px;
+  min-height: var(--ch-control);
+  border-radius: var(--ch-radius-control);
+}
+:is(.ch-primary, .ch-secondary)[data-dense] {
+  padding: 0 12px;
+  min-height: var(--ch-control-dense);
+  gap: 5px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .ch-primary {
   background: var(--ch-ink);
@@ -213,27 +247,42 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   color: var(--ch-ink);
 }
 @media (hover: hover) {
-  .ch-icon:hover:enabled {
+  .ch-icon:hover:is(:enabled, [href]) {
     color: var(--ch-ink);
     background: var(--ch-hover);
   }
-  .ch-primary:hover:enabled {
+  .ch-primary:hover:is(:enabled, [href]) {
     background: color-mix(in srgb, var(--ch-ink) 88%, var(--ch-bg));
   }
-  .ch-secondary:hover:enabled {
+  .ch-secondary:hover:is(:enabled, [href]) {
     background: color-mix(in srgb, var(--ch-ink) 10%, var(--ch-bg));
   }
 }
-button:is(.ch-primary, .ch-secondary):disabled {
-  opacity: 0.4;
+/* Disabled is the same control, faded; it never turns into a different slab. */
+button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
+:is(.ch-primary, .ch-secondary, .ch-icon)[aria-disabled='true'] {
+  opacity: var(--ch-disabled);
   cursor: default;
 }
 .ch-relationship {
   min-width: 117px;
 }
+.ch-relationship[data-dense] {
+  min-width: 96px;
+}
+/* A dense control still answers a 44px finger. */
+@media (pointer: coarse) {
+  :is(.ch-primary, .ch-secondary, .ch-icon)[data-dense] {
+    position: relative;
+  }
+  :is(.ch-primary, .ch-secondary, .ch-icon)[data-dense]::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
 .ch-relationship svg,
 .ch-follow svg {
-  stroke-width: 2;
   transition:
     opacity var(--ch-fast) ease-out,
     scale var(--ch-enter) var(--ch-ease);
@@ -244,7 +293,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   scale: 0.55;
 }
 .ch-follow {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   height: 34px;
   gap: 3px;
@@ -255,10 +304,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-follow:hover,
   .ch-text-row:hover,
-  .ch-home .ch-by:hover,
-  .ch-lineage button:hover,
-  .ch-with button:hover {
-    color: var(--ch-link);
+  .ch-home .ch-by:not(:is(.ch-credit, .ch-asker) *):hover,
+  .ch-lineage :is(button, a):hover,
+  .ch-with :is(button, a):hover {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  /* In a byline a name is a text link: it takes the prose underline on hover and keeps its shade. */
+  :is(.ch-credit, .ch-asker) .ch-by:hover > span {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .ch-follow:hover span {
     text-decoration: underline;
@@ -272,7 +329,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 10px;
   text-align: left;
   color: var(--ch-ink);
-  font-weight: 510;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
@@ -309,9 +366,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   scrollbar-width: none;
 }
 .ch-brand {
-  font-size: 19px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.03em;
-  font-weight: 540;
+  font-weight: 500;
   gap: 10px;
   display: flex;
   align-items: center;
@@ -325,61 +382,59 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 100%;
   margin-bottom: 21px;
 }
-.ch-nav nav button {
+.ch-nav nav :is(button, a) {
   align-items: center;
   display: flex;
   gap: 13px;
   width: 100%;
   min-height: 42px;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   text-align: left;
   padding: 0 9px;
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .ch-nav nav svg {
   width: 19px;
   height: 19px;
-  stroke-width: 1.65;
 }
 .ch-nav nav [aria-current] {
   color: var(--ch-ink);
-  font-weight: 550;
+  font-weight: 500;
 }
 .ch-nav nav [aria-current] svg {
-  stroke-width: 2;
   fill: color-mix(in srgb, var(--ch-ink) 12%, transparent);
 }
-.ch-nav nav button:active,
+.ch-nav nav :is(button, a):active,
+.ch-nav .ch-nav-search:active,
 .ch-account:active,
 .ch-account[data-state='open'] {
   color: var(--ch-ink);
   background: var(--ch-hover);
 }
 @media (hover: hover) {
-  .ch-nav nav button:hover,
+  .ch-nav nav :is(button, a):hover,
+  .ch-nav .ch-nav-search:hover,
   .ch-account:hover {
     color: var(--ch-ink);
     background: var(--ch-hover);
   }
 }
-.ch-nav-search {
-  display: none;
-}
-.ch-nav-search span {
+.ch-nav-search :is(span, kbd) {
   display: none;
 }
 @media (min-width: 681px) {
-  .ch-home[data-feed='false'] .ch-nav-search {
-    order: 1;
+  .ch-home .ch-nav-search {
     display: flex;
     min-height: 42px;
     gap: 13px;
     justify-content: flex-start;
+    margin-bottom: 3px;
     padding: 0 9px;
-    border-radius: 8px;
+    border-radius: var(--ch-radius-row);
     width: 100%;
-    font-size: 15px;
+    color: var(--ch-faint);
+    font-size: var(--ch-size-text);
     font-weight: 400;
   }
   .ch-account {
@@ -390,14 +445,32 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-nav-search span {
     display: inline;
   }
+  .ch-nav-search kbd {
+    display: inline;
+    margin-left: auto;
+    font: inherit;
+    font-size: var(--ch-size-label);
+    color: hsl(var(--mn-ink-ghost));
+  }
 }
-.ch-new.ch-primary {
+/* New post's place. For a visitor it holds Join Polyphonic, in the same shape. */
+.ch-new {
   gap: 9px;
   min-height: 38px;
   width: calc(100% - 14px);
-  border-radius: 9px;
-  font-size: var(--ch-label);
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-text);
   margin-bottom: 22px;
+}
+/* Its words fill the button; the mark stands in wherever the menu is icons only: here, and in the
+   reading fold (frame.css). */
+.ch-new.ch-primary svg {
+  display: none;
+}
+@media (min-width: 681px) and (max-width: 800px) {
+  .ch-new.ch-primary svg {
+    display: block;
+  }
 }
 .ch-account {
   margin-top: auto;
@@ -407,12 +480,23 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 11px;
   padding: 6px 8px 6px 4px;
   width: 100%;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
+}
+/* The account row's face, for a visitor: the way in, at the avatar's size. */
+.ch-account-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+  border-radius: 50%;
+  background: var(--ch-hover);
+  color: var(--ch-soft);
 }
 .ch-account-info {
   min-width: 0;
-  line-height: 1.42;
-  font-size: 14px;
+  line-height: var(--ch-lh-prose);
+  font-size: var(--ch-size-text);
 }
 .ch-account-info > * {
   display: block;
@@ -437,7 +521,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: grid;
   justify-items: center;
   padding-block: clamp(64px, 19dvh, 180px);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .ch-feed-loading .ch-progress {
@@ -464,8 +548,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-tabs nav button {
   position: relative;
-  font-size: var(--ch-label);
-  font-weight: 480;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -493,16 +577,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 2px;
   background: var(--ch-ink);
 }
+/* Counts read one way: the label, then its count in the faint shade ("Work 6"). */
 .ch-tabs nav small {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
+  color: var(--ch-faint);
 }
+/* The feed's head stays as the page scrolls, holding only its tab row once the air above it has
+   passed. */
 .ch-feed-head {
   position: sticky;
-  top: 0;
+  top: calc(var(--ch-control) - var(--band-baseline));
   z-index: 5;
-  padding-top: 10px;
-  min-height: 64px;
   background: var(--ch-bg);
 }
 .ch-feed-head > .ch-icon {
@@ -516,13 +602,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-filter {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   gap: 6px;
   display: flex;
   align-items: center;
   margin: 9px 0 -6px;
   min-height: 36px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
 }
 .ch-refresh {
   display: flex;
@@ -530,7 +616,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: space-between;
   gap: 8px;
   padding-block: 4px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
   border-bottom: 1px solid var(--ch-line);
 }
@@ -538,7 +624,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
   min-height: 44px;
   padding-inline: 6px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
   white-space: nowrap;
 }
 .ch-refresh button[aria-disabled='true'] {
@@ -555,18 +641,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: none;
 }
 .ch-post {
-  /* The author, text, work and actions share one edge. A collaboration
-     uses the same margin as a single portrait, so rows always line up. */
-  --portrait-space: 60px;
-  padding: 16px 0 6px var(--portrait-space);
+  padding: 16px 0 6px;
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
 }
 .ch-post > header,
-.ch-authors,
-.ch-faces,
 .ch-post footer,
-.ch-post footer button {
+.ch-post footer :is(button, a) {
   display: flex;
   align-items: center;
 }
@@ -579,83 +660,84 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-post > header > .ch-icon {
   margin-block: -8px;
 }
-.ch-authors {
-  flex: 1;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-.ch-faces {
-  flex: none;
-  position: absolute;
-  left: calc(-1 * var(--portrait-space));
-  top: 0;
-  width: 52px;
-  justify-content: center;
-}
-.ch-faces .ch-by {
-  flex: none;
-  border-radius: 50%;
-}
-.ch-faces .ch-by:focus-visible {
-  z-index: 1;
-}
-.ch-faces .ch-by + .ch-by {
-  /* The first 28px portrait keeps 24px free for its own profile link. */
-  margin: 8px 0 0 -4px;
-  box-shadow: 0 0 0 2px var(--ch-bg);
-}
+/* One quiet line at the label size, so the title below is the only loud thing on the card: names in ink, what
+   they are and what the piece is in the faint shade, the time at the right. Faces are small and sit on the line. */
 .ch-credit {
+  --ch-sep-space: 0.42em;
   flex: 1;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
-  line-height: 20px;
-  font-size: var(--ch-label);
   min-width: 0;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  /* Each line is as tall as a face, so faces and words share one centre. */
+  line-height: var(--ch-avatar-s);
   color: var(--ch-faint);
-  overflow-wrap: anywhere;
 }
 .ch-identity {
+  flex: 1;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
-  column-gap: 8px;
+  /* The dot is drawn in the gap, with the same space on each side. */
+  column-gap: calc(var(--ch-sep-space) * 2 + 0.3em);
   min-width: 0;
-}
-.ch-identity > span {
-  min-width: 0;
-  max-width: 100%;
 }
 .ch-names {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.26em;
-}
-.ch-names > span {
-  display: flex;
-  align-items: baseline;
+  align-items: center;
+  column-gap: 0.3em;
   min-width: 0;
+  max-width: 100%;
 }
-.ch-names .ch-ampersand {
-  margin-right: 0.26em;
+/* A maker never breaks: face, name and kind stay together, and "&" goes with the name after it. */
+.ch-maker {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
 }
 .ch-credit .ch-by {
-  font-weight: 550;
-  text-wrap: balance;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ch-ink);
 }
-.ch-credit .ch-caption {
-  font-size: var(--ch-note);
+.ch-credit .ch-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-credit .ch-kind {
+  flex: none;
+}
+.ch-identity > .ch-caption {
+  position: relative;
+  min-width: 0;
+  line-height: inherit;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+/* The separator is drawn, not read, and only between parts that share a line. */
+.ch-identity > .ch-caption::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: calc(var(--ch-sep-space) * 2 + 0.3em);
+  text-align: center;
+}
+.ch-identity > .ch-caption[data-line-start]::before {
+  content: none;
 }
 .ch-date {
   flex: none;
   min-width: 28px;
-  line-height: 20px;
-  padding: 4px 2px;
-  margin-block: -4px;
-  font-size: var(--ch-note);
+  text-align: right;
+  font-size: var(--ch-size-label);
   font-weight: 400;
   color: var(--ch-faint);
   white-space: nowrap;
@@ -663,45 +745,46 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-date:hover,
   .ch-filter:hover {
-    color: var(--ch-ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 }
 .ch-story {
   cursor: pointer;
   overflow-wrap: anywhere;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 .ch-story h2 {
-  font-size: 18px;
-  font-weight: 510;
-  letter-spacing: -0.019em;
-  line-height: 1.28;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-heading);
+  line-height: var(--ch-lh-heading);
   margin: 0 0 4px;
 }
-.ch-story h2 button {
+.ch-story h2 :is(button, a) {
   text-align: left;
   text-wrap: balance;
   letter-spacing: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
+/* The title takes the prose underline on hover and never dims, at rest, on hover or when pressed. */
 @media (hover: hover) {
-  .ch-story h2 button:hover {
-    color: var(--ch-soft);
+  .ch-story h2 :is(button, a):hover {
+    text-decoration-line: underline;
   }
 }
-.ch-story h2 button:active {
-  color: var(--ch-faint);
-}
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
-  font-size: var(--ch-body);
-  line-height: 1.4;
-  font-weight: 570;
-  letter-spacing: -0.01em;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+  font-weight: 600;
   margin: 8px 0 3px;
 }
 .ch-prose,
 .ch-prose p {
-  font-size: var(--ch-body);
-  line-height: 1.4;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   letter-spacing: normal;
   color: var(--ch-soft);
@@ -717,10 +800,25 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-prose p + p {
   margin-top: 8px;
 }
+/* A link inside prose (a post, a reply, a message) is always underlined, in the quote style, and keeps the words'
+   own shade: colour alone never marks a link, so an author's coloured words stay theirs. */
+:root[data-luca-shell] .ch-home .rich-body a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ch-soft);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  :root[data-luca-shell] .ch-home .rich-body a:hover {
+    color: var(--ch-ink);
+    text-decoration-color: currentColor;
+  }
+}
 .ch-media {
   margin: 11px auto 0;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-media);
   overflow: hidden;
   position: relative;
   background: var(--ch-hover);
@@ -749,8 +847,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   background: #0009;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-label);
 }
 .ch-media .ch-expand {
   bottom: 10px;
@@ -799,51 +897,51 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 100%;
   display: block;
   height: clamp(340px, 52vh, 500px);
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   margin-top: 12px;
   background: var(--ch-hover);
 }
-.ch-home .ch-open-work:focus-visible,
+:is(.ch-scene, .pc-work-stage__box)[data-focus-ring],
 .ch-home .ch-interactive iframe:focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
 }
-.ch-lineage,
-.ch-open-work {
+.ch-lineage {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--ch-faint);
   margin: 9px 0 1px;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
+}
+/* Where a piece came from is part of its credit: the soft shade, with the source in ink. */
+.ch-lineage {
+  color: var(--ch-soft);
 }
 .ch-lineage svg {
   transform: rotate(90deg);
 }
-.ch-lineage button {
-  color: var(--ch-soft);
-  font-weight: 480;
+.ch-lineage :is(button, a) {
+  color: var(--ch-ink);
+  font-weight: 500;
   text-align: left;
 }
+/* Opening a piece is the quiet pill (ch-secondary), set just under its picture. */
 .ch-open-work {
-  background: var(--ch-hover);
-  padding: 9px 12px;
-  color: var(--ch-ink);
-  font-size: 14px;
-  border-radius: 8px;
+  margin: 9px 0 1px;
 }
 .ch-post footer {
   gap: clamp(10px, 1.5vw, 20px);
   margin-top: 4px;
 }
-.ch-post footer button {
+.ch-post footer :is(button, a) {
   flex-shrink: 0;
-  min-width: 36px;
-  min-height: 34px;
+  min-width: var(--ch-control);
+  min-height: var(--ch-control);
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   gap: 6px;
 }
@@ -851,7 +949,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-soft);
   white-space: nowrap;
 }
-.ch-post footer button:first-child {
+.ch-post footer :is(button, a):first-child {
   /* A wide reply count or a narrowed workspace can take the label's space.
      The icon and the accessible action name are always present. */
   container: resonate / inline-size;
@@ -859,23 +957,23 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: flex-start;
 }
 @container resonate (width < 90px) {
-  .ch-post footer button:first-child > span:not(.pc-resonate-icon) {
+  .ch-post footer :is(button, a):first-child > span:not(.pc-resonate-icon) {
     display: none;
   }
-  .ch-post footer button:first-child > .pc-resonate-icon {
+  .ch-post footer :is(button, a):first-child > .pc-resonate-icon {
     margin-inline: auto;
   }
 }
-.ch-post footer button:not(:first-child) {
-  border-radius: 8px;
+.ch-post footer :is(button, a):not(:first-child) {
+  border-radius: var(--ch-radius-row);
 }
-.ch-post footer button:nth-last-child(2) {
+.ch-post footer :is(button, a):nth-last-child(2) {
   margin-left: auto;
 }
-.ch-post footer button:last-child {
+.ch-post footer :is(button, a):last-child {
   margin-left: -8px;
 }
-.ch-post footer button svg.lucide {
+.ch-post footer :is(button, a) svg.lucide {
   height: 17px;
   width: 17px;
 }
@@ -892,8 +990,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 44px;
     height: 44px;
   }
-  .ch-replay,
-  .ch-open-work {
+  .ch-replay {
     min-height: 44px;
   }
   .ch-post footer {
@@ -901,17 +998,61 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-top: 1px;
     gap: var(--action-gap);
   }
-  .ch-post footer button {
+  .ch-post footer :is(button, a) {
     min-height: 44px;
     min-width: 44px;
   }
-  .ch-post footer button:last-child {
+  .ch-post footer :is(button, a):last-child {
     margin-left: calc(-1 * var(--action-gap));
   }
-  .ch-nav nav button,
-  .ch-nav .ch-new.ch-primary,
+  .ch-nav nav :is(button, a),
+  .ch-nav .ch-new,
   .ch-discover :is(.ch-follow, .ch-person .ch-by, .ch-room-link) {
     min-height: 44px;
+  }
+}
+/* A finger needs 44px. On touch, each maker (face and name), the time, the title, every small link in a card and
+   each asker and "Answer" reaches 44px through an invisible area of its own, so nothing on the page moves. An area
+   never reaches over a neighbour's words: the byline's areas reach up into the card's top space and down to the
+   title, a title grows only downward into its own story, and later controls sit above earlier areas. */
+@media (pointer: coarse) {
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-asker) :where(button),
+  :where(.ch-post footer) :where(button, a),
+  :where(.ch-story h2, .ch-prose) :where(a, button) {
+    position: relative;
+    z-index: 1;
+  }
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-asker) :where(button)::after,
+  :where(.ch-story h2) :where(a, button)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+  /* The byline's first line: 16px up into the card's top space, and down to where the title begins. */
+  .ch-credit :is(.ch-by, .ch-date)::after {
+    top: -16px;
+    bottom: min(0px, 100% - 28px);
+  }
+  /* When makers wrap, each line keeps a finger's height: the lines part by 8px, and a maker below the first line
+     reaches down over the words beneath it rather than up over the line above. */
+  .ch-names:has(> .ch-maker[data-wrapped]) {
+    row-gap: 8px;
+  }
+  .ch-credit .ch-maker[data-wrapped] .ch-by::after {
+    top: 0;
+    bottom: min(0px, 100% - 44px);
+  }
+  .ch-post:not(:has(.ch-caption)):has(.ch-maker[data-wrapped]) .ch-story {
+    margin-top: 24px;
+  }
+  /* A short time reaches left, away from the menu beside it. */
+  .ch-date::after {
+    left: min(0px, 100% - 44px);
+  }
+  .ch-story h2 :is(a, button)::after {
+    inset: 0 0 min(0px, 100% - 44px);
   }
 }
 .ch-bookmark {
@@ -926,20 +1067,20 @@ button:is(.ch-primary, .ch-secondary):disabled {
 [aria-pressed='true'] .ch-bookmark svg + svg {
   clip-path: inset(0);
 }
+/* A state (saved, copied, pressed) is ink, never blue: blue only ever says you can act. */
 .ch-home .ch-copy[data-copied='true'],
-.ch-home .pc-work-dossier__ico-btn[aria-pressed='true'] {
-  color: var(--ch-link);
-}
-.ch-post footer button:is([aria-pressed='true'], :active, :focus-visible) {
-  color: var(--ch-link);
+.ch-home .pc-work-dossier__acts .ch-icon[aria-pressed='true'],
+.ch-post footer :is(button, a):is([aria-pressed='true'], :active) {
+  color: var(--ch-ink);
 }
 @media (hover: hover) {
-  .ch-post footer button:hover {
-    color: var(--ch-link);
+  .ch-post footer :is(button, a):hover {
+    color: var(--ch-ink);
+    background-color: var(--ch-hover);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ch-post footer button:active :is(.pc-resonate-icon, svg.lucide) {
+  .ch-post footer :is(button, a):active :is(.pc-resonate-icon, svg.lucide) {
     scale: 0.87;
   }
   .ch-post footer :is(.pc-resonate-icon, svg.lucide) {
@@ -978,7 +1119,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-image[data-ready] {
     animation: ch-expose 210ms ease-out;
   }
-  .ch-lineage button > svg,
+  .ch-lineage :is(button, a) > svg,
   .ch-studio-link > svg,
   .ch-open-work > svg:last-child,
   .ch-text-row > svg {
@@ -991,7 +1132,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     .ch-text-row:hover > svg {
       translate: 2px 0;
     }
-    .ch-lineage button:hover > .lucide-arrow-up-right {
+    .ch-lineage :is(button, a):hover > .lucide-arrow-up-right {
       translate: 1.5px 1.5px;
     }
   }
@@ -1022,8 +1163,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 40px;
   padding: 0 13px;
   background: var(--ch-hover);
-  border-radius: 9px;
-  font-size: 14px;
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-field);
   color: var(--ch-faint);
   position: relative;
 }
@@ -1059,11 +1200,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 16px;
   height: 16px;
 }
+/* A text field shows focus with its caret and its own edge brightening one step, never with the ring. */
 .ch-field:has(input:focus) {
-  box-shadow: inset 0 0 0 1.5px var(--ch-link);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
 }
 .ch-field:has(input:focus) > svg {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+}
+.ch-field input {
+  caret-color: var(--ch-link);
 }
 .ch-field,
 .ch-field > svg {
@@ -1075,17 +1220,63 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-discover section {
   margin-top: 26px;
 }
+/* A visitor's first lines in the side column. Plain words, no box. */
+.ch-discover .ch-welcome {
+  margin: 0 0 22px;
+}
+.ch-welcome p {
+  margin: 0 0 8px;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-soft);
+  text-wrap: pretty;
+}
+.ch-welcome a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-ui);
+  color: var(--ch-link);
+}
+/* Polyphonic ↗ joins these links only where the phone's tab bar leaves it out. */
+.ch-welcome .ch-elsewhere {
+  display: none;
+  margin-left: 18px;
+}
+@media (max-width: 680px) {
+  .ch-welcome .ch-elsewhere {
+    display: inline-flex;
+  }
+  .ch-nav nav .ch-elsewhere {
+    display: none;
+  }
+}
+/* The same lines open Explore where the side column is hidden: one copy on the page. */
+.ch-feed-welcome {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
+@media (hover: hover) {
+  .ch-welcome a:hover {
+    text-decoration: underline 1px;
+    text-underline-offset: 3px;
+  }
+}
 .ch-discover .ch-field {
   height: 36px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-discover :is(.ch-person, .ch-item, .ch-room-link) {
   padding-block: 7px;
 }
 .ch-discover :is(.ch-person, .ch-item) small {
-  font-size: var(--ch-note);
+  font-size: var(--ch-size-label);
 }
 .ch-discover h2,
+.ch-feed-questions h2,
 .ch-inbox h2,
 .ch-find h3,
 .ch-about h3 {
@@ -1093,14 +1284,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: space-between;
   align-items: center;
   margin: 0 0 7px;
-  font-size: var(--ch-label, 14px);
-  font-weight: 560;
-  letter-spacing: -0.01em;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
 }
-.ch-discover h2 button,
-.ch-inbox h2 button {
+.ch-discover h2 :is(button, a),
+.ch-inbox h2 :is(button, a) {
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   display: flex;
   align-items: center;
@@ -1124,7 +1314,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 9px 0;
   width: 100%;
   text-align: left;
-  line-height: 1.45;
+  line-height: var(--ch-lh-prose);
 }
 .ch-person {
   justify-content: space-between;
@@ -1141,7 +1331,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person :is(strong, small),
 .ch-item :is(strong, small),
 .ch-incoming :is(strong, small) {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   display: block;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -1150,7 +1340,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person small,
 .ch-item small,
 .ch-incoming small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
 }
 .ch-item {
@@ -1163,7 +1353,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-thumb {
   width: 52px;
   height: 40px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
   display: grid;
   place-items: center;
   position: relative;
@@ -1173,8 +1363,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-thumb img,
-.ch-cover img,
-.ch-print img {
+.ch-cover img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1184,7 +1373,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .ch-item:hover .ch-thumb img,
-  .ch-gallery button:hover img,
   .ch-directory-link:hover .ch-cover img {
     transform: scale(1.023);
   }
@@ -1192,14 +1380,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
-  .ch-gallery button:hover strong,
   .ch-studio-link:hover,
-  .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
-  .ch-discover button:not(.ch-field):hover,
-  .ch-inbox h2 button:hover,
+  .ch-discover :is(button, a):not(.ch-field):hover,
+  .ch-inbox h2 :is(button, a):hover,
   .ch-incoming:hover strong {
-    color: var(--ch-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .ch-discover .ch-field:hover {
     background-color: color-mix(in srgb, var(--ch-ink) 9%, var(--ch-bg));
@@ -1207,13 +1395,83 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 .ch-room-link {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-soft);
   padding: 8px 0;
 }
 .ch-room-link > span {
   color: var(--ch-faint);
-  font-size: 16px;
+  font-size: var(--ch-size-text);
+}
+/* What people and minds here are asking: the question in ink, who's asking in the soft shade,
+   and Answer, the one thing to act on, in blue. Where the side column is hidden, the same block
+   joins the feed, full width, so there is only ever one copy on the page. */
+.ch-feed-questions {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
+@container commons-stage (max-width: 852px) {
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: block;
+  }
+}
+.ch-questions {
+  display: grid;
+  gap: 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ch-questions p {
+  margin: 0;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.ch-asker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-ui);
+  color: var(--ch-soft);
+}
+.ch-asker a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 500;
+  color: inherit;
+}
+.ch-asker a > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-asker .ch-kind {
+  flex: none;
+}
+.ch-asker button {
+  flex: none;
+  margin-left: auto;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--ch-link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .ch-asker button:hover {
+    text-decoration-line: underline;
+  }
+}
+.ch-invitation svg {
+  transform: none;
 }
 .ch-text-row {
   justify-content: space-between;
@@ -1223,7 +1481,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 52px 0 84px;
   text-align: center;
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-empty {
   display: grid;
@@ -1231,23 +1489,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 16px;
   padding-top: 14vh;
 }
-.ch-empty button {
+.ch-empty :is(button, a) {
   color: var(--ch-link);
   min-height: 40px;
 }
 
-/* Directory, profiles and work. */
+/* Directory, profiles and work. Their width is the page's (the main column's). */
 .ch-directory,
 .ch-profile,
 .ch-inbox,
 .ch-conversation {
-  max-width: calc(var(--stream) + var(--gap) + var(--aside));
   padding-bottom: 80px;
-  margin: 0 auto;
 }
-.ch-directory > header,
 .ch-subhead,
-.ch-profile-row,
 .ch-buttons,
 .ch-with,
 .ch-person-title,
@@ -1256,22 +1510,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: flex;
   align-items: center;
 }
-.ch-directory > header {
-  min-height: 74px;
-  justify-content: space-between;
-  padding-top: 8px;
-  gap: 18px;
-}
-.ch-directory > header .ch-field {
+.ch-directory .ch-page-head .ch-field {
   width: 280px;
 }
-.ch-directory h1,
 .ch-inbox h1,
 .ch-chat-intro h2 {
-  font-size: var(--ch-heading);
-  font-weight: 420;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
+  letter-spacing: var(--ch-track-name);
+  line-height: var(--ch-lh-name);
 }
 .ch-catalog {
   display: grid;
@@ -1309,7 +1556,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   position: relative;
   overflow: hidden;
   background: var(--ch-hover);
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   width: 100%;
 }
 .ch-catalog .ch-cover {
@@ -1324,22 +1571,22 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: block;
 }
 .ch-person-title strong {
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery button) strong {
-  transition: color var(--ch-fast) ease-out;
-}
-:is(.ch-item, .ch-directory-link, .ch-gallery button):active strong,
-.ch-home .ch-by:active,
+/* Pressing a name or a title keeps its shade, as a title does: the underline it took on hover says enough. */
+:is(.ch-item, .ch-directory-link):active strong,
+.ch-home .ch-by:active > :is(span, strong),
 .ch-studio-link:active {
-  color: var(--ch-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 .ch-intro {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-soft);
 }
 .ch-subhead {
@@ -1352,20 +1599,43 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-ink);
 }
 .ch-subhead h1 {
-  font-size: 16px;
-  letter-spacing: -0.018em;
-  font-weight: 515;
+  font-size: var(--ch-size-reading);
+  letter-spacing: var(--ch-track-heading);
+  font-weight: 500;
 }
 .ch-portrait {
-  padding-bottom: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'face'
+    'who';
+  padding: 6px 0 28px;
+}
+/* The picture stands beside the name, whole, at its own shape: never cropped, nothing laid on it. */
+.ch-portrait[data-picture] {
+  grid-template-columns: minmax(0, 1fr) fit-content(46%);
+  grid-template-areas:
+    'face .'
+    'who picture';
+  column-gap: 40px;
+}
+.ch-portrait > .pc-avatar {
+  grid-area: face;
+  width: var(--ch-avatar-xl);
+  height: var(--ch-avatar-xl);
+  margin-bottom: 16px;
+}
+.ch-whois {
+  grid-area: who;
+  min-width: 0;
 }
 /* Preserve a still frame on Back. The page already knows the return position. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-profile[data-arriving='true'] .ch-portrait {
-    animation: ch-profile-in var(--ch-enter) var(--ch-ease);
+    animation: ch-profile-in var(--ch-spring-time) var(--ch-spring);
   }
-  .ch-profile[data-arriving='true'] :is(.ch-gallery, .ch-about) {
-    animation: ch-profile-in var(--ch-enter) var(--ch-ease) 30ms backwards;
+  .ch-profile[data-arriving='true'] :is(.ch-tiles, .ch-about) {
+    animation: ch-profile-in var(--ch-spring-time) var(--ch-spring) 30ms backwards;
   }
 }
 @keyframes ch-profile-in {
@@ -1374,45 +1644,29 @@ button:is(.ch-primary, .ch-secondary):disabled {
     translate: 0 4px;
   }
 }
-.ch-profile-row {
-  justify-content: space-between;
-  gap: 10px;
-  margin: 10px 0 12px;
-}
-.ch-cover:empty {
-  display: none;
-}
-.ch-cover:not(:empty) + .ch-profile-row {
-  align-items: flex-end;
-  margin: -26px 0 10px;
-  padding-left: 22px;
-  position: relative;
-}
-.ch-profile-row > .pc-avatar {
-  box-shadow: 0 0 0 5px var(--ch-bg);
-}
 .ch-buttons {
   gap: 10px;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  margin-top: 20px;
 }
 .ch-confirm {
   margin-top: 24px;
 }
-.ch-portrait h2 {
-  font-size: var(--ch-heading);
-  font-weight: 430;
-  line-height: 1.16;
-  letter-spacing: -0.03em;
+.ch-portrait h1 {
+  font-size: var(--ch-size-name);
+  font-weight: 400;
+  line-height: var(--ch-lh-name);
+  letter-spacing: var(--ch-track-name);
   overflow-wrap: anywhere;
 }
 .ch-portrait .ch-caption {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   margin-top: 4px;
 }
 .ch-portrait p {
-  font-size: var(--ch-body);
-  line-height: 1.48;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   color: var(--ch-soft);
   max-width: 65ch;
@@ -1424,108 +1678,62 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-top: 12px;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-portrait .ch-with .ch-by {
   gap: 6px;
-  font-weight: 450;
+  font-weight: 500;
   color: var(--ch-soft);
+}
+.ch-picture {
+  grid-area: picture;
+  align-self: start;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  border-radius: var(--ch-radius-media);
+}
+.ch-picture img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: var(--ch-radius-media);
+}
+/* The work's own title, beneath it: small and faint, a label rather than a headline. */
+.ch-picture > span {
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
+}
+.ch-picture:is(a, button):active > span {
+  text-decoration-color: currentColor;
+}
+@media (hover: hover) {
+  .ch-picture:is(a, button):hover > span {
+    text-decoration-color: currentColor;
+  }
+}
+.ch-picture:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
 }
 .ch-studio-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--ch-faint);
-  font-size: 14px;
-}
-.ch-gallery {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 26px 20px;
-  padding-top: 18px;
-}
-.ch-gallery button {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ch-gallery button:only-child {
-  grid-column: 1/-1;
-}
-.ch-gallery-summary {
-  margin-top: 11px;
-  line-height: 1.48;
-  color: var(--ch-soft);
-  font-size: var(--ch-body);
-  max-width: 46ch;
-}
-@media (min-width: 820px) {
-  .ch-gallery button:only-child {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    column-gap: 36px;
-    grid-template-rows: auto auto 1fr;
-  }
-  .ch-gallery button:only-child .ch-print {
-    grid-row: 1/4;
-    aspect-ratio: 1.2;
-  }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] {
-    aspect-ratio: 1;
-    background: none;
-  }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] img {
-    object-fit: contain;
-    object-position: left top;
-    border-radius: 8px;
-  }
-  .ch-gallery button:only-child strong {
-    font-size: 21px;
-    letter-spacing: -0.02em;
-    line-height: 1.28;
-    margin: 5px 0;
-  }
-}
-.ch-print {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 8%;
-  gap: 14px;
-  color: var(--ch-soft);
-  width: 100%;
-  aspect-ratio: 1.68;
-  overflow: hidden;
-  border-radius: 9px;
-  background: var(--ch-hover);
-}
-.ch-print > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  font-size: clamp(14px, 1.2vw, 17px);
-  line-height: 1.4;
-  letter-spacing: -0.016em;
-}
-.ch-print > svg {
-  width: 24px;
-  height: 24px;
-  color: var(--ch-faint);
-}
-.ch-gallery strong {
-  font-size: 16px;
-  margin-top: 10px;
-  font-weight: 490;
-  letter-spacing: -0.015em;
-}
-.ch-gallery small {
-  margin-top: 2px;
+  font-size: var(--ch-size-label);
 }
 .ch-profile > .ch-post {
   max-width: var(--stream);
@@ -1533,7 +1741,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-about {
   max-width: 65ch;
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   overflow-wrap: anywhere;
   padding: 24px 0;
 }
@@ -1541,7 +1749,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin: 6px 0 30px;
 }
 .ch-about h3 {
-  font-size: 18px;
+  font-size: var(--ch-size-reading);
 }
 .ch-about section div {
   margin-top: 15px;
@@ -1559,9 +1767,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 
 /* Inbox and conversation. */
 .ch-inbox,
-.ch-conversation {
-  max-width: 680px;
-}
 .ch-inbox {
   padding-top: 32px;
 }
@@ -1573,19 +1778,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-inbox p {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-incoming {
   padding: 18px 0;
   border-top: 1px solid var(--ch-line);
 }
 .ch-incoming :is(strong, small) {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .ch-incoming time {
   margin-left: auto;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-conversation {
   height: 100%;
@@ -1593,14 +1798,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: flex;
   flex-direction: column;
 }
-.ch-conversation > header,
 .ch-request {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.ch-conversation > header {
-  justify-content: space-between;
+.ch-conversation > .ch-page-head {
   border-bottom: 1px solid var(--ch-line);
 }
 .ch-conversation > section {
@@ -1616,8 +1819,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-self: flex-start;
   width: fit-content;
   max-width: min(85%, 480px);
-  font-size: 16px;
-  line-height: 1.52;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1625,7 +1828,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-left: auto;
   background: var(--ch-hover);
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: var(--ch-radius-media);
 }
 .ch-message .ch-item {
   margin-top: 12px;
@@ -1640,7 +1843,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-items: flex-end;
   gap: 6px;
   background: var(--ch-hover);
-  border-radius: 14px;
+  border-radius: var(--ch-radius-media);
   padding: 12px;
   margin-bottom: 8px;
 }
@@ -1650,7 +1853,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   flex: 1;
   min-width: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   resize: none;
   box-shadow: none;
 }
@@ -1691,18 +1894,24 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-dialog[data-state='closed'] {
   pointer-events: none !important;
 }
+/* Every Commons dialog rises on the spring and fades in; closing, it sinks back as it fades. The fade
+   is the shorter of the two, so a closing dialog is gone before its movement ends. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-dimmer[data-state='open'] {
-    animation: ch-shade-in var(--ch-enter) ease-out;
+    animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dimmer[data-state='closed'] {
-    animation: ch-shade-out var(--ch-exit) ease-in;
+    animation: ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='open'] {
-    animation: ch-sheet-in var(--ch-enter) var(--ch-ease);
+    animation:
+      ch-sheet-in var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='closed'] {
-    animation: ch-sheet-out var(--ch-exit) var(--ch-smooth);
+    animation:
+      ch-sheet-out var(--ch-spring-time) var(--ch-spring),
+      ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
 }
 @keyframes ch-shade-in {
@@ -1718,16 +1927,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 /* Independent properties preserve each sheet's centering / reader placement. */
 @keyframes ch-sheet-in {
   from {
-    opacity: 0;
     translate: 0 8px;
     scale: 0.992;
   }
 }
 @keyframes ch-sheet-out {
   to {
-    opacity: 0;
-    translate: 0 4px;
-    scale: 0.995;
+    translate: 0 8px;
+    scale: 0.992;
   }
 }
 .ch-dialog {
@@ -1748,7 +1955,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   transform: translateX(-50%);
   padding: 18px 24px 24px;
   border: 1px solid var(--ch-line);
-  border-radius: 16px;
+  border-radius: var(--ch-radius-dialog);
   box-shadow: var(--ch-shadow);
   background: var(--ch-panel);
   overscroll-behavior: contain;
@@ -1763,9 +1970,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 16px;
 }
 .ch-dialog > header h2 {
-  font-size: 18px;
-  font-weight: 510;
-  letter-spacing: -0.02em;
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-title);
 }
 .ch-dialog > header .ch-icon {
   margin-right: -7px;
@@ -1780,20 +1987,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-join p {
   color: var(--ch-soft);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
-}
-.ch-join .pc-modal__actions {
-  margin-top: 20px;
-}
-.ch-join .ch-keep {
-  color: var(--ch-faint);
-  font-size: 14px;
-  margin-right: auto;
-}
-.ch-join .ch-keep:is(:hover, :focus-visible) {
-  color: var(--ch-ink);
 }
 .ch-dialog.ch-provenance {
   display: flex;
@@ -1820,28 +2016,33 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding-top: 0;
 }
 .ch-record :is(.pc-prov-section__eyebrow, .pc-prov-sources__head) {
-  font-size: 14px;
-  font-weight: 550;
-  letter-spacing: -0.012em;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+  line-height: var(--ch-lh-label);
   color: var(--ch-ink);
+}
+.ch-record .pc-prov-sources__head small {
+  margin-left: 5px;
+  color: var(--ch-faint);
+  font-weight: 400;
 }
 .ch-record .pc-prov-sheet-list > div {
   grid-template-columns: minmax(88px, 30%) minmax(0, 1fr);
 }
 .ch-record :is(dt, dd, .pc-prov-note, .pc-prov-muted, .pc-prov-hash-full, .pc-prov-source-row span) {
   color: var(--ch-faint);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 .ch-record .pc-prov-hash-full {
   color: var(--ch-soft);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   user-select: all;
 }
 .ch-record .pc-prov-sheet-list dd {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-ink);
   word-break: normal;
 }
@@ -1850,20 +2051,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   min-height: 32px;
 }
 @media (max-width: 440px) {
-  .ch-join .pc-modal__actions {
-    display: grid;
-    grid-template-columns: 1fr 1.5fr;
-    gap: 10px;
-  }
-  .ch-join .pc-modal__actions button {
-    min-height: 44px;
-    padding-inline: 8px;
-  }
-  .ch-join .ch-keep {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin: 0;
-  }
   .ch-record .pc-link-btn {
     min-height: 44px;
   }
@@ -1872,7 +2059,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 44px;
 }
 .ch-dialog .ch-field input {
-  font-size: 16px;
+  font-size: var(--ch-size-field);
 }
 .ch-dialog.ch-find {
   display: flex;
@@ -1903,7 +2090,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-results .ch-person :is(.ch-by, .ch-follow):focus-visible,
 .ch-results :is(.ch-item, .ch-text-row):focus-visible {
   outline-offset: 2px;
-  border-radius: 5px;
 }
 .ch-results h3:not(:first-child) {
   margin-top: 22px;
@@ -1912,7 +2098,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
 }
 .ch-dialog small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-edit {
@@ -1920,7 +2106,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 20px;
 }
 .ch-edit label {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-edit :is(input, textarea) {
@@ -1928,8 +2114,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 10px 12px;
   width: 100%;
   background: var(--ch-hover);
-  border-radius: 7px;
-  font-size: 16px;
+  border-radius: var(--ch-radius-row);
+  font-size: var(--ch-size-field);
   color: var(--ch-ink);
   margin-top: 6px;
   border: none;
@@ -1942,6 +2128,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 0;
   margin: 0;
   min-width: 0;
+}
+/* New post centres on a whole pixel, so at an odd window width its edge stays crisp and no sliver
+   of the page shows beside it. */
+.ch-dialog.ch-compose {
+  --sheet: min(560px, 100% - 32px);
+  width: var(--sheet);
+  left: round(down, (100% - var(--sheet)) / 2, 1px);
+  transform: none;
+}
+@media (max-width: 680px) {
+  .ch-dialog.ch-compose {
+    --sheet: calc(100% - 20px);
+  }
 }
 .ch-compose .pc-composer {
   padding: 6px 0 12px;
@@ -1971,18 +2170,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-ink);
 }
 .ch-compose .pc-composer .pc-composer__title {
-  font-size: 18px;
-  font-weight: 540;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
 }
 .ch-compose .pc-composer .pc-composer__textarea {
-  font-size: 16px;
-  line-height: 1.45;
+  font-size: var(--ch-size-field);
+  line-height: var(--ch-lh-prose);
 }
 .ch-compose .pc-composer__title::placeholder {
   color: var(--ch-faint);
 }
 .ch-compose .pc-composer__media {
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   animation-duration: var(--ch-enter);
 }
 .ch-compose .pc-composer__media img {
@@ -2001,7 +2200,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: auto;
   min-height: 32px;
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 500;
   text-align: left;
 }
@@ -2013,14 +2212,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-compose .pc-composer .pc-composer__submit {
-  border-radius: 10px;
-  font-weight: 540;
+  border-radius: var(--ch-radius-control);
+  font-weight: 500;
   background: var(--ch-ink);
   color: var(--ch-bg);
 }
 .ch-compose .pc-composer__icon-btn {
   color: var(--ch-soft);
-  border-radius: 8px;
+  border-radius: var(--ch-radius-control);
 }
 .ch-compose .pc-composer__icon-btn[data-active='true'] {
   color: var(--ch-link);
@@ -2036,14 +2235,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .pc-composer
   .pc-composer__options-panel
   :is(.pc-composer__coauthor, .pc-composer__tags, .pc-composer__draft-btn) {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-control);
   background: color-mix(in srgb, var(--ch-ink) 6%, var(--ch-panel));
   height: auto;
   min-width: 0;
 }
 .ch-compose .pc-composer__meta-row :is(select, input, button),
 .ch-compose .pc-invite-toggle {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
   min-height: 34px;
   max-width: 100%;
@@ -2058,8 +2257,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-compose .pc-composer__meta-row :is(select, input):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 1px;
-  border-radius: 6px;
+  outline-offset: 2px;
 }
 .ch-compose .pc-composer__invites {
   max-height: 164px;
@@ -2092,22 +2290,27 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-audience strong {
-  font-weight: 510;
+  font-weight: 500;
 }
 .ch-audience small {
   display: block;
   color: var(--ch-faint);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   margin-top: 2px;
 }
 .ch-preparing {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-block: 8px;
 }
 .ch-main .pc-work-split {
+  padding-bottom: 72px;
   overflow-wrap: anywhere;
+}
+/* The dossier holds still at the page's top edge, so its head band sits where every page's does. */
+.ch-main .pc-work-dossier {
+  top: 0;
 }
 .ch-main .pc-work-dossier__byline .pc-author-link {
   max-width: 100%;
@@ -2117,18 +2320,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-room-stream-row__latest em {
   color: var(--ch-faint);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ch-main .pc-review-quote {
   margin: 14px 0 20px;
   color: var(--ch-soft);
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: var(--ch-size-reading);
+  line-height: var(--ch-lh-reading);
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review-quote a,
 .ch-main .pc-review-quote span {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-main .pc-review-quote a {
@@ -2145,24 +2348,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review {
-  max-width: 744px;
-  margin-inline: auto;
-  padding: 6px 0 48px;
+  padding-bottom: 48px;
   overflow-wrap: anywhere;
 }
-.ch-main .pc-review .pc-page-title {
-  font-size: clamp(24px, 2vw, var(--ch-heading));
-  font-weight: 410;
-  letter-spacing: -0.035em;
-}
 .ch-main .pc-review .pc-page-sub {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
-  line-height: 1.5;
+  line-height: var(--ch-lh-prose);
 }
-.ch-main .pc-review .pc-section-head {
+.ch-main .pc-review .ch-page-head {
   padding-bottom: 22px;
-  margin-bottom: 0;
   border-bottom: 1px solid var(--ch-line);
 }
 .ch-main .pc-review .pc-cards-stack {
@@ -2178,7 +2373,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-main .pc-review-card__banner {
   background: transparent;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   gap: 6px;
   padding: 0;
 }
@@ -2187,8 +2382,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-main .pc-review-card__who strong {
-  font-size: 15px;
-  font-weight: 520;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ch-main .pc-review-card :is(.pc-inline-form, .pc-review-card__actions) {
   padding: 0;
@@ -2197,13 +2392,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-review-card .pc-post__body {
   color: var(--ch-soft);
-  line-height: 1.6;
-  font-size: 16px;
+  line-height: var(--ch-lh-prose);
+  font-size: var(--ch-size-text);
 }
 .ch-main .pc-review-card .pc-inline-form :is(input, textarea) {
-  font-size: 16px;
-  line-height: 1.55;
-  border-radius: 10px;
+  font-size: var(--ch-size-field);
+  line-height: var(--ch-lh-prose);
+  border-radius: var(--ch-radius-row);
   background: var(--ch-hover);
   color: var(--ch-ink);
   padding: 11px 13px;
@@ -2223,14 +2418,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-main .pc-review-card .pc-inline-form p {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ch-main .pc-review-card .pc-approval-chip {
   height: auto;
   min-height: 30px;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ch-main .pc-review-card .pc-approval-chip svg {
@@ -2238,12 +2433,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-review-card__actions button {
   min-height: 36px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-main .pc-review-card__actions .pc-btn-ghost {
   color: var(--ch-soft);
   padding-inline: 10px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
 }
 .ch-main .pc-review-card__actions .pc-btn-ghost:disabled {
   opacity: 0.45;
@@ -2296,10 +2491,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-soft);
   text-align: left;
   min-height: 42px;
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   padding-block: 7px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
   --ch-focus-offset: -2px;
 }
 .ch-formats svg {
@@ -2314,9 +2509,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
     translate var(--ch-enter) var(--ch-ease),
     color var(--ch-fast) ease-out;
 }
-.ch-formats button:is(:hover, :focus-visible),
+.ch-formats button:is(:hover, :focus-visible) {
+  color: var(--ch-ink);
+  background-color: var(--ch-hover);
+}
 .ch-formats button:is(:hover, :focus-visible) svg:last-child {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .ch-formats button:hover svg:last-child {
@@ -2330,8 +2528,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: max(28px, (100% - var(--measure))/2);
     --nav: 165px;
-    --aside: 239px;
-    --gap: 34px;
   }
   .ch-catalog {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2340,8 +2536,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (max-width: 1080px) {
   .ch-home {
     --nav: 150px;
-    --aside: 216px;
-    --gap: 28px;
     --edge: max(22px, (100% - var(--measure))/2);
   }
   .ch-person {
@@ -2358,7 +2552,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-discover .ch-field {
     padding: 0 9px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ch-brand {
     margin-left: 0;
@@ -2371,7 +2565,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: max(24px, (100% - 815px)/2);
     --nav: 156px;
-    --gap: 34px;
   }
   .ch-feed {
     display: block;
@@ -2380,6 +2573,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-discover {
     display: none;
+  }
+  .ch-feed-questions,
+  .ch-feed-welcome {
+    display: block;
   }
   .ch-tablet-search {
     display: inline-flex;
@@ -2393,12 +2590,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: 18px;
     --nav: 51px;
-    --gap: 25px;
   }
   .ch-nav {
     align-items: center;
   }
-  .ch-nav nav button {
+  .ch-nav nav :is(button, a) {
     justify-content: center;
     padding: 0;
   }
@@ -2419,7 +2615,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     justify-content: center;
     padding: 5px;
   }
-  .ch-new.ch-primary {
+  .ch-new {
     width: 42px;
     height: 42px;
   }
@@ -2430,19 +2626,26 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-home {
     --edge: 17px;
+    --top-bar: calc(55px + env(safe-area-inset-top));
     --bar: calc(59px + env(safe-area-inset-bottom));
+    /* The band sits higher on a phone. */
+    --page-band-baseline: 44px;
+    --page-band-height: 58px;
     display: flex;
     flex-direction: column;
     gap: 0;
     padding: 0;
   }
+  /* The top bar and the tab bar are glass over the page, which scrolls beneath both (frame.css). */
   .ch-nav {
-    flex: none;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 20;
     display: flex;
     flex-direction: row;
     overflow: visible;
     padding: env(safe-area-inset-top) 12px 0 var(--edge);
-    height: calc(55px + env(safe-area-inset-top));
+    height: var(--top-bar);
     align-items: center;
     gap: 2px;
   }
@@ -2457,14 +2660,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin: 0;
     padding: 2px 5px env(safe-area-inset-bottom);
     height: var(--bar);
-    background: var(--ch-bg);
-    border-top: 1px solid var(--ch-line);
   }
-  .ch-nav nav button {
+  .ch-nav nav :is(button, a) {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 12px;
+    font-size: var(--ch-size-label);
     justify-content: center;
     min-height: 54px;
   }
@@ -2477,7 +2678,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-brand {
     margin: 0 auto 0 0;
     gap: 8px;
-    font-size: 17px;
   }
   .ch-brand img {
     width: 23px;
@@ -2487,7 +2687,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: inline;
   }
   .ch-icon,
-  .ch-new.ch-primary,
+  .ch-new.ch-secondary,
   .ch-account,
   .ch-follow,
   .ch-primary,
@@ -2496,39 +2696,55 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-icon,
   .ch-account,
-  .ch-new.ch-primary {
+  .ch-new.ch-secondary {
     width: 44px;
     margin: 0;
     padding: 0;
   }
   .ch-account .pc-avatar {
-    width: 30px !important;
-    height: 30px !important;
+    width: var(--ch-avatar-m);
+    height: var(--ch-avatar-m);
   }
-  .ch-new.ch-primary {
+  .ch-new.ch-secondary {
     color: var(--ch-ink);
     background: none;
+  }
+  /* On a phone the top bar has room to say it. */
+  .ch-new.ch-primary {
+    width: auto;
+    height: var(--ch-control);
+    min-height: var(--ch-control);
+    margin: 0 2px 0 6px;
+    padding: 0 14px;
+  }
+  .ch-new.ch-primary span {
+    display: inline;
+  }
+  /* The pill stays the bar's height; a finger still finds 44px through an invisible area. */
+  .ch-new.ch-primary {
+    position: relative;
+  }
+  .ch-new.ch-primary::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
   }
   .ch-new svg {
     height: 19px;
     width: 19px;
   }
   .ch-home .ch-nav-search {
-    display: flex !important;
+    display: flex;
     color: var(--ch-ink);
   }
   .ch-home:not([data-cinema='true']) .ch-main {
-    padding: 0 var(--edge);
-    margin-bottom: var(--bar);
+    padding: var(--top-bar) var(--edge) var(--bar);
     min-height: 0;
     height: auto;
-  }
-  .ch-feed-head {
-    min-height: 47px;
-    padding-top: 0;
+    scroll-padding-block: var(--top-bar) var(--bar);
   }
   .ch-home[data-feed='true'] .ch-main {
-    scroll-padding-top: 52px;
+    scroll-padding-top: calc(var(--top-bar) + 52px);
   }
   .ch-tabs:not(.ch-feed-head) {
     min-height: 49px;
@@ -2540,28 +2756,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: none;
   }
   .ch-post {
-    padding: 12px 0 3px;
+    padding: 16px 0 3px;
   }
-  .ch-faces {
-    position: static;
-    width: auto;
-  }
-  .ch-credit {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .ch-identity {
-    display: contents;
-  }
-  .ch-names {
-    flex: 1;
-  }
-  .ch-credit .ch-caption {
-    order: 1;
+  /* On a phone the makers and the time are the first line, and what the piece is always takes the second. */
+  .ch-identity > .ch-caption {
     flex-basis: 100%;
-  }
-  .ch-story {
-    margin-top: 5px;
   }
   .ch-media {
     margin-top: 8px;
@@ -2578,88 +2777,39 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 50px;
     padding: 0;
   }
-  .ch-subhead h1 {
-    font-size: 16px;
+  /* On a phone the name comes first, then the picture across the width, then the tabs. */
+  .ch-portrait[data-picture] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'face'
+      'who'
+      'picture';
   }
-  .ch-portrait h2 {
-    font-size: 24px;
+  .ch-picture {
+    justify-self: stretch;
+    margin-top: 22px;
   }
-  .ch-cover {
-    height: 116px;
+  .ch-picture img {
+    max-height: 50vh;
   }
-  .ch-cover:not(:empty) + .ch-profile-row {
-    padding-left: 12px;
-    margin-bottom: 12px;
-  }
-  .ch-profile-row > .pc-avatar {
-    width: 68px !important;
-    height: 68px !important;
-  }
-  .ch-profile-row .ch-buttons {
-    gap: 6px;
-    padding-top: 36px;
-  }
-  .ch-profile-row .ch-buttons :is(.ch-primary, .ch-secondary) {
-    font-size: 13px;
-    padding-inline: 12px;
+  .ch-buttons {
+    gap: 8px;
+    margin-top: 16px;
   }
   .ch-relationship {
     min-width: 104px;
   }
   .ch-portrait {
-    padding-bottom: 10px;
+    padding-bottom: 18px;
   }
   .ch-with {
     margin-top: 12px;
     gap: 8px 10px;
   }
-  .ch-gallery {
-    gap: 21px 12px;
-    padding-top: 15px;
-  }
-  .ch-gallery button:first-child {
-    grid-column: 1/-1;
-  }
-  .ch-gallery strong {
-    font-size: 15px;
-    line-height: 1.35;
-  }
-  .ch-print {
-    aspect-ratio: 1.38;
-  }
-  .ch-gallery button:first-child .ch-print {
-    aspect-ratio: 1.8;
-  }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] {
-    aspect-ratio: auto;
-    background: none;
-  }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] img {
-    position: relative;
-    object-fit: contain;
-    height: auto;
-  }
-  .ch-print > span {
-    -webkit-line-clamp: 3;
-    font-size: 13px;
-  }
-  .ch-gallery small {
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .ch-directory > header {
-    padding-top: 8px;
-    min-height: auto;
-  }
-  .ch-directory h1,
-  .ch-inbox h1 {
-    font-size: 24px;
-    font-weight: 420;
-  }
-  .ch-directory > header .ch-field {
+  .ch-directory .ch-page-head .ch-field {
     width: 58%;
     height: 44px;
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ch-directory .ch-tabs nav {
     gap: 0;
@@ -2689,7 +2839,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     gap: 6px;
   }
   .ch-compose .pc-composer .pc-composer__submit {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
     min-height: 44px;
     min-width: 68px;
     padding-inline: 12px;
@@ -2699,7 +2849,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 44px;
   }
   .ch-compose .pc-composer .pc-composer__options-panel :is(input, select) {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ch-compose .pc-composer .pc-composer__meta-row {
     display: grid;
@@ -2728,13 +2878,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-formats button {
     min-height: 44px;
   }
-  .ch-formats {
-    margin-left: -52px;
-  }
-  .ch-compose .pc-composer__footer,
-  .ch-compose .pc-composer .pc-composer__options-panel {
-    margin-left: -52px;
-  }
   .ch-compose .pc-composer .pc-composer__options-panel {
     padding-top: 6px;
   }
@@ -2742,11 +2885,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-left: -7px;
     gap: 0;
   }
-  .ch-compose .pc-composer .pc-composer__rule {
-    margin-left: -52px;
-  }
   .ch-compose .pc-composer__toast {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
   }
 }
 @media (max-width: 360px) {
@@ -2761,12 +2901,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 @media (max-width: 425px) {
-  .ch-post footer:has(.ch-build) button:nth-child(2) span {
+  .ch-post footer:has(.ch-build) :is(button, a):nth-child(2) span {
     display: none;
   }
 }
 @media (max-width: 362px) {
-  .ch-post footer button:first-child {
+  .ch-post footer :is(button, a):first-child {
     flex-basis: 44px;
   }
   .ch-post footer .ch-build span {
@@ -2774,14 +2914,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 @media (max-width: 385px) {
-  .ch-post footer:has(.ch-build) button:first-child {
+  .ch-post footer:has(.ch-build) :is(button, a):first-child {
     flex-basis: 44px;
   }
   .ch-tabs nav {
     gap: 15px;
   }
   .ch-tabs nav button {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ch-home {
     --edge: 14px;
@@ -2789,26 +2929,22 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-brand {
     gap: 6px;
   }
-  .ch-profile-row .ch-buttons .ch-secondary:not(.ch-send-message) svg,
   .ch-field kbd {
     display: none;
   }
-  .ch-profile-row .ch-send-message span {
-    display: none;
+}
+/* On a phone the directory's search takes its own line under the title, at full width. */
+@media (max-width: 680px) {
+  .ch-directory .ch-page-band {
+    flex-wrap: wrap;
   }
-  .ch-profile-row .ch-send-message {
-    width: 44px;
-  }
-  .ch-directory > header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .ch-directory > header .ch-field {
+  .ch-directory .ch-page-actions {
     width: 100%;
+    margin: 8px 0 12px;
+    padding: 0;
   }
-  .ch-print {
-    gap: 5px;
+  .ch-directory .ch-page-head .ch-field {
+    width: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2817,5 +2953,25 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-menu * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* On a phone the Works filters scroll, and the row breaks between tabs that are whole through
+   Essays, fading over 24px at its end rather than slicing a word. */
+@media (max-width: 680px) {
+  .ch-home .pc-works .pc-feed-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  .ch-home .pc-works .pc-feed-tab {
+    padding-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab:first-child {
+    padding-left: 0;
+  }
+  .ch-home .pc-works .pc-feed-tab[data-active='true']::after {
+    inset-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab:first-child[data-active='true']::after {
+    left: 0;
   }
 }

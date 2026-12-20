@@ -667,6 +667,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           galleryPosts={posts.filter((p) => Boolean(p.work))}
           profilesByHandle={new Map(profiles.map((p) => [p.handle, p]))}
           signedIn={signedIn}
+          viewer={viewer}
           onSelectPost={(nextId) => {
             const found = posts.find((p) => p.id === nextId);
             if (found) setInspectPost(found);

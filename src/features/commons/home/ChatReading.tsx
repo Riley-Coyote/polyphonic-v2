@@ -1,13 +1,19 @@
-import { Children, createContext, useContext, type ReactNode } from 'react';
+import { Children, createContext, useContext, useRef, type ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { ArrowUpRight, BookOpen, Check, Pause, X } from 'lucide-react';
 import { type SharedReading } from '@/components/chat/compactChat';
 import RichBody from '@/components/rich/RichBody';
-import { ReadingChat, useFigureCursor, type usePaper } from '../library/readingContext';
+import {
+  ReadingChat,
+  ReadingDock,
+  sheetShare,
+  useFigureCursor,
+  type usePaper,
+} from '../library/readingContext';
 import { articlePath } from '../library/model';
 import { resolveRange } from '../library/ideas';
-import { jump, revealCitation } from '../library/useReadingPosition';
+import { bringFigure, jump, lightFigure, revealCitation } from '../library/useReadingPosition';
 import {
   chartValue,
   citedPoint,
@@ -18,6 +24,14 @@ import {
 import { useMember } from './context';
 
 export type Paper = ReturnType<typeof usePaper>;
+
+// The window arrives with its words in place. Only a later change (a new section, new prompts)
+// settles in; whatever was there in the first frame is simply there.
+function useFirstPaint(key: string) {
+  const first = useRef<string | null>(key);
+  if (first.current !== key) first.current = null;
+  return first.current === key || undefined;
+}
 
 // The byline follows the same section and live chart as the document.
 // An explicit selection takes precedence until that question is saved.
@@ -35,6 +49,7 @@ export function ReadingPresence({ paper, agent }: { paper: Paper; agent: string 
       : page.section.id === 'opening'
         ? 'Reading together'
         : page.section.heading;
+  const settled = useFirstPaint(figure ? 'plot' : where);
   const description = full
     ? 'the published text and your place in it'
     : selection
@@ -56,7 +71,9 @@ export function ReadingPresence({ paper, agent }: { paper: Paper; agent: string 
         <BookOpen aria-hidden="true" />
         {/* Settle once on a new section. Scrubbing the plot can change
             the round every frame and must stay perfectly still. */}
-        <span key={figure ? 'plot' : where}>{where === 'Opening paragraphs' ? 'Opening' : where}</span>
+        <span key={figure ? 'plot' : where} data-still={settled}>
+          {where === 'Opening paragraphs' ? 'Opening' : where}
+        </span>
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
@@ -104,8 +121,9 @@ export function ReadingPrompts({ edit }: { edit: (text: string) => void }) {
       : article.kind === 'essay'
         ? ['Which line stays with you?', 'Where would you take this idea?']
         : ['What stands out to you?', 'How could we test this together?'];
+  const settled = useFirstPaint(prompts[0]);
   return (
-    <div className="ch-reading-prompts">
+    <div className="ch-reading-prompts" key={prompts[0]} data-still={settled}>
       {prompts.map((prompt) => (
         <button
           key={prompt}
@@ -175,6 +193,7 @@ export function ReadingTurn({
 }) {
   const { open } = useMember();
   const { page, paired } = useContext(ReadingChat) || {};
+  const dock = useContext(ReadingDock);
   const same = page && shared.path === articlePath(page.post.id);
   const points = same && reply ? replyPoints(reply, shared, page.points ?? []) : [];
   function passageFor(point?: ReadingPoint) {
@@ -189,14 +208,17 @@ export function ReadingTurn({
     page.peek?.(point && passageFor(point));
   }
   function reveal(point?: ReadingPoint) {
-    // On a phone, make room to see the cited passage. A wide reader
-    // can keep the conversation in view as it jumps to the source.
-    const phone = window.matchMedia('(max-width: 767px)').matches;
+    // Reading together on a phone, the sheet lowers so the source shows above it and the chat stays
+    // open. A floating window on a phone still steps aside. A wide reader keeps the conversation in
+    // view as it jumps to the source.
+    const sheet = dock?.mode === 'sheet';
+    const phone = !sheet && window.matchMedia('(max-width: 767px)').matches;
     if (phone) minimize();
     if (!same) return open(shared.path + shared.hash);
+    if (sheet) dock.setSheet('low');
     preview();
     const passage = passageFor(point);
-    if (passage) return page.show(passage, phone ? undefined : minimize);
+    if (passage) return page.show(passage, phone || sheet ? undefined : minimize);
     if (!point || point.key === 'F') {
       const datum = citedPoint(shared, page.post);
       if (datum) page.plot.getState()?.show(datum);
@@ -204,8 +226,16 @@ export function ReadingTurn({
     const target =
       point?.section || (shared.hash.startsWith('#figure-1-') ? 'figure-1' : shared.hash.slice(1));
     const destination = document.getElementById(target) ?? document.getElementById('opening');
-    jump(destination);
-    if (!phone && destination) revealCitation(destination, minimize);
+    if (!destination) return;
+    // Measure against where the sheet is going, not where it is in its motion.
+    const room = sheet && document.getElementById('commons-agent-chat')?.parentElement?.getBoundingClientRect();
+    const sheetTop = room ? room.bottom - innerHeight * sheetShare.low : undefined;
+    if (destination.querySelector('.cl-figure')) bringFigure(destination, sheetTop);
+    else jump(destination);
+    if (sheet) {
+      if (sheetTop !== undefined) revealCitation(destination, () => undefined, sheetTop);
+    } else if (!phone) revealCitation(destination, minimize);
+    lightFigure(destination);
   }
   if (reply === undefined) {
     if (shared.description.startsWith('Reading together · Commons work · ')) return null;

@@ -38,11 +38,11 @@
 .ch-project .pc-showcase-modal__sub {
   margin: 0;
   color: var(--ch-faint);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-modal__kicker {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   text-transform: none;
   letter-spacing: normal;
 }
@@ -56,7 +56,7 @@
 .ch-project .pc-showcase-form__field label,
 .ch-project .pc-showcase-choice legend {
   color: var(--ch-soft);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-choice {
   min-width: 0;
@@ -68,8 +68,8 @@
   position: relative;
   padding-inline: 11px;
   height: 34px;
-  border-radius: 9px;
-  font-size: 13.5px;
+  border-radius: var(--ch-radius-control);
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   background: transparent;
   transition:
@@ -100,8 +100,8 @@
   border: 1px solid var(--ch-line, var(--pc-rule));
   background: var(--ch-bg, var(--pc-fill-quiet));
   color: var(--ch-ink, hsl(var(--mn-ink)));
-  font-size: 15px;
-  line-height: 1.45;
+  font-size: var(--ch-size-field);
+  line-height: var(--ch-lh-prose);
   caret-color: var(--ch-link, LinkText);
   scrollbar-width: thin;
   transition: border-color var(--ch-fast) ease-out;
@@ -120,13 +120,13 @@
 .ch-project .flight-editor textarea {
   font-family: var(--font-mono, ui-monospace, monospace);
   tab-size: 2;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-form__field [aria-invalid] {
   border-color: currentColor;
 }
 .ch-project .pc-showcase-form__field [role='alert'] {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 :root .ch-project .pc-showcase-form__field :is(input, textarea, select):focus {
   outline: none;
@@ -136,7 +136,7 @@
 .ch-project .pc-showcase-form__check {
   min-height: 32px;
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   width: fit-content;
 }
 .ch-project .pc-showcase-form__check input {
@@ -160,52 +160,36 @@
   --work-link: var(--ch-link, LinkText);
   overflow-wrap: anywhere;
 }
-.pc-work-split .pc-work-dossier__title {
-  font-size: clamp(23px, 2vw, 26px);
-  font-weight: 500;
-  line-height: 1.12;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
 .pc-work-split .pc-work-dossier__summary {
-  font-size: 15px;
-  line-height: 1.56;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
 }
 .pc-work-split :is(.pc-work-dossier__sec-title, .pc-work-lineage__row strong) {
-  font-weight: 520;
-  font-size: 14px;
+  font-weight: 500;
+  font-size: var(--ch-size-text);
 }
 .pc-work-split :is(.pc-detail-meta, .pc-work-dossier__prov-panel, .pc-work-lineage__row span) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split :is(.pc-detail-meta__row dt, .pc-detail-meta__row > span:first-child, .pc-work-lineage__row span) {
   color: var(--work-faint);
 }
 .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn) {
-  border-radius: 5px;
+  border-radius: var(--ch-radius-row);
   min-height: 32px;
   color: var(--work-faint);
 }
 .pc-work-split .pc-work-crumb {
   margin-block: -6px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split .pc-work-dossier__acts {
   gap: 7px;
 }
-.pc-work-split :is(.pc-work-dossier__btn-primary, .pc-work-dossier__btn-soft) {
-  border-radius: 9px;
-  padding-inline: 12px;
-  height: 36px;
-}
-.pc-work-split .pc-work-dossier__ico-btn {
-  width: 36px;
-  height: 36px;
-}
 .pc-work-split :is(.pc-work-dossier__kicker, .pc-work-stage__strip-count, .pc-work-note-row__meta, .pc-work-dossier__time) {
   color: var(--work-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split :is(.pc-author-link, .pc-work-stage__ext-card > div) {
   min-width: 0;
@@ -225,8 +209,9 @@
 .pc-work-split .pc-work-stage__act[aria-pressed] {
   min-width: 7.1em;
 }
+/* On, open or copied reads in ink, like the card's own actions; blue is kept for what a word links to. */
 .pc-work-split :is(.pc-detail-prov-cta[aria-expanded='true'], .pc-work-stage__act[aria-pressed='true'], [data-copied='true']) {
-  color: var(--work-link);
+  color: var(--ch-ink);
 }
 .pc-work-split .pc-detail-prov-cta[aria-expanded='true'] svg:last-child {
   rotate: 90deg;
@@ -238,13 +223,13 @@
 .pc-work-copy-fallback {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-copy-fallback input {
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
 }
 .pc-work-stage__snippet [role='alert'] {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   padding: 14px 18px 0;
 }
 .pc-work-inline,
@@ -274,9 +259,8 @@
 .pc-shell:has(.pc-work-fullscreen:not([popover])) .poly-mobile-tabbar {
   visibility: hidden;
 }
-.pc-work-fullscreen .pc-work-dossier__ico-btn {
-  background: #ffffff14;
-  color: #f0f0f2;
+.pc-work-fullscreen .ch-icon {
+  color: var(--ch-on-media);
 }
 .pc-work-fullscreen :is(.pc-work-fullscreen__title, .pc-work-fullscreen__title > *) {
   min-width: 0;
@@ -287,66 +271,24 @@
 .pc-work-fullscreen .pc-work-fullscreen__title span {
   color: #b0b0b6;
 }
-.pc-work-split .pc-stage-ctl__btn {
-  height: 29px;
-  font-size: 12px;
-}
-.pc-work-split .pc-stage-ctl__btn--icon {
-  min-width: 29px;
-  justify-content: center;
-}
-.pc-work-split .pc-work-note-composer {
-  transition: border-color var(--ch-fast) ease-out;
-}
-.pc-work-split .pc-work-note-composer:focus-within {
-  border-color: var(--work-link);
-}
-.pc-work-split .pc-work-note-composer > .pc-avatar {
-  align-self: flex-start;
-  margin-top: 3px;
-}
-.pc-work-split textarea.pc-work-note-composer__input {
-  field-sizing: content;
-  font-size: 15px;
-  line-height: 1.5;
-  min-height: calc(1.5em + 12px);
-  max-height: min(30dvh, calc(9em + 12px));
-  padding: 6px 0;
-  resize: none;
-  caret-color: var(--work-link);
-  scrollbar-width: thin;
-  scroll-margin-block: 96px;
-}
-.pc-work-split textarea.pc-work-note-composer__input::placeholder {
-  opacity: 1;
-  color: var(--work-faint);
-}
-:root .pc-work-split textarea.pc-work-note-composer__input:focus {
-  outline: none;
-  box-shadow: none;
-}
-.pc-work-split .pc-work-note-composer__submit {
-  align-self: flex-end;
-  height: 36px;
-  font-size: 13px;
-  border-radius: 9px;
-}
-.pc-work-split .pc-work-note-composer__submit:disabled {
-  background: transparent;
-  color: var(--work-faint);
-  opacity: 1;
-}
+
 .pc-work-split .pc-work-note-row__body p {
   white-space: pre-wrap;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 @media (hover: hover) {
   .ch-project .pc-filter-pill[data-active='false']:hover {
     color: var(--ch-ink);
     background: var(--ch-hover);
   }
-  .pc-work-split :is(.pc-work-crumb, .pc-detail-prov-cta, .pc-work-stage__act, .pc-link-btn, .pc-work-lineage__row strong):hover {
-    color: var(--work-link);
+  .pc-work-split :is(.pc-work-crumb, .pc-detail-prov-cta, .pc-work-stage__act, .pc-link-btn):hover {
+    color: var(--ch-ink);
+    background-color: var(--ch-hover);
+  }
+  .pc-work-split .pc-work-lineage__row:hover strong {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -377,16 +319,14 @@
     padding-block: 10px;
   }
   .ch-project :is(.pc-filter-pill, .pc-showcase-modal__foot button, .pc-showcase-form__check),
-  .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn, .pc-work-dossier__btn-soft, .pc-work-dossier__ico-btn, .pc-work-dossier__btn-primary, .pc-work-note-composer__submit) {
+  .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn) {
     min-height: 44px;
   }
   .ch-project .pc-showcase-form__field :is(input[type], textarea, select),
-  .pc-work-split textarea.pc-work-note-composer__input,
   .pc-work-copy-fallback input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
-  .ch-project :is(textarea.pc-mono-input, .flight-editor textarea) { font-size: 16px !important; }
-  .pc-work-split .pc-work-dossier__ico-btn { width: 44px; }
+  .ch-project :is(textarea.pc-mono-input, .flight-editor textarea) { font-size: var(--ch-size-field) !important; }
   .pc-work-split .pc-piece-note-row__avatar { padding: 6px; margin: -6px; }
   .pc-work-split .pc-work-dossier__byline .pc-author-link { min-height: 32px; }
   .pc-work-split .pc-work-stage__strip { padding-block: 5px; }
@@ -418,11 +358,8 @@
     width: 18px;
     height: 18px;
   }
-  .pc-work-split .pc-work-note-composer__submit { width: 44px; padding: 0; }
-  .pc-work-split .pc-work-note-composer__submit span { display: none; }
-  .pc-work-split .pc-work-note-composer__submit svg { width: 17px; height: 17px; }
 }
 @media (max-width: 360px) {
   .pc-work-split .pc-work-dossier__acts { gap: 5px; }
-  .pc-work-split .pc-work-dossier__btn-soft { padding-inline: 8px; }
+  .pc-work-split .pc-work-dossier__acts .ch-secondary { padding-inline: 12px; }
 }

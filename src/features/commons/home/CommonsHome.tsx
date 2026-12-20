@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import type { CommonsLayout } from './layout';
+import { pageWidth, type CommonsLayout } from './layout';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { CommonsComposer, type UnsentPost } from '../components/CommonsComposer';
 import { CommonsProgress } from '../components/CommonsProgress';
@@ -10,7 +10,10 @@ import { AddShowcaseModal } from '../components/CommonsShowcaseView';
 import { commonsAccount, commonsLink, isCommonsPreview } from '../session';
 import type { CommonsPost } from '../types';
 import { buildStream, profilePath, workPath, type Entry, type Viewer } from './entries';
-import { MemberContext, type CommonsSession } from './context';
+import { MemberContext, ReportPageName, type CommonsSession } from './context';
+import { JoinSheet, type JoinRequest } from './JoinSheet';
+import { membersOnlyPage, type JoinAction } from './join';
+import { postName } from '../format';
 import { Sheet } from './Controls';
 import { Directory, MemberProfile } from './Profiles';
 import { ManuscriptEditor } from '../library/ManuscriptEditor';
@@ -19,13 +22,16 @@ import { libraryPath, writePath } from '../library/model';
 import { Feed, Find } from './Feed';
 import { MemberInbox } from './Inbox';
 import { ConversationProvider } from '../conversations/ConversationProvider';
+import { useConversations } from '../conversations/inboxContext';
 import { ConversationDialogs } from '../conversations/Dialogs';
 import { WorkContact } from '../conversations/People';
 import { RoomInvitation } from '../conversations/Invitation';
 import { PrivateRoom } from '../conversations/Thread';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
+import { isMnemosSurface } from '@/lib/domainMode';
 import './home.css';
+import './type.css';
 
 // Public reading links never need to fetch the chat shell.
 const CommonsFrame = lazy(() => import('./CommonsFrame'));
@@ -36,8 +42,9 @@ const SampleReader = import.meta.env.DEV ? lazy(() => import('@/dev/commons/Samp
 type ReturnPoint = { entry: string; button: number; offset: number; keyboard: boolean };
 const positions = new Map<string, { top: number; origin?: ReturnPoint }>();
 const rowSelector = '[data-entry], [data-return-point]';
+const control = 'button, a[href]';
 function controls(row: HTMLElement) {
-  return row.matches('button') ? [row] : Array.from(row.querySelectorAll('button'));
+  return row.matches(control) ? [row] : Array.from(row.querySelectorAll<HTMLElement>(control));
 }
 // A closed New post sheet can be reopened after consulting a chat. Keep
 // only the composer's private in-memory ref, separate from published work.
@@ -50,12 +57,42 @@ commonsAccount.subscribe(() => {
 interface HomeProps {
   layout: CommonsLayout;
   setLayout: (layout: CommonsLayout) => void;
-  viewer: Viewer;
+  /** Who is signed in, or null for a visitor. */
+  viewer: Viewer | null;
+  /** A visitor signed in to the app, who keeps the app's frame around the Commons. */
+  guest?: boolean;
   accountId: string;
+  join: (action: JoinAction, next?: string) => void;
+  joining: JoinRequest | null;
+  closeJoin: () => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
   onProvenance: (post: CommonsPost) => void;
   onPublishFilm: () => void;
   children: ReactNode;
+}
+
+/** Private rooms are named by the conversation itself, and an invitation by the room it opens.
+ * The page's name becomes the tab's title. */
+function PageName({
+  title,
+  room,
+  children,
+}: {
+  title: string;
+  room?: string;
+  children: (name: string) => ReactNode;
+}) {
+  const { data } = useConversations();
+  const [reported, report] = useState<string>();
+  const name = reported || (room && data?.threads.find((t) => t.id === room)?.title) || title;
+  useEffect(() => {
+    const old = document.title;
+    document.title = name + (isMnemosSurface() ? ' · Mnemos' : ' · Polyphonic');
+    return () => {
+      document.title = old;
+    };
+  }, [name]);
+  return <ReportPageName.Provider value={report}>{children(name)}</ReportPageName.Provider>;
 }
 
 function readBookmarks(key: string) {
@@ -67,18 +104,30 @@ function readBookmarks(key: string) {
   }
 }
 
+// A visitor is no one in particular: no handle matches theirs, so nothing reads as their own.
+const nobody: Viewer = { handle: '', displayName: '', glyphSeed: '' };
+
 export function CommonsHome({
-  layout,
+  layout: chosenLayout,
   setLayout,
-  viewer,
+  viewer: member,
+  guest = false,
   accountId,
+  join,
+  joining,
+  closeJoin,
   onInspect,
   onProvenance,
   onPublishFilm,
   children,
 }: HomeProps) {
+  const visitor = !member;
+  const viewer = member ?? nobody;
+  // The workspace is the app around the Commons: a member's, or a guest's who is already in the app.
+  const layout = visitor && !guest ? 'standalone' : chosenLayout;
   const allProfiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
+  const topicRooms = useCommonsStore((s) => s.topicRooms);
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const publish = useCommonsStore((s) => s.publishPost);
   const addWork = useCommonsStore((s) => s.addShowcaseItem);
@@ -98,7 +147,9 @@ export function CommonsHome({
   const location = useLocation();
   const navigate = useNavigate();
   const path = location.pathname.replace(/\/+$/, '');
-  const { handle, itemId, conversationId, postId } = useParams();
+  // The Mnemos doorway and the old reading addresses open the feed.
+  const home = !path || /^\/(?:read|field)(?:\/|$)/.test(path);
+  const { handle, itemId, conversationId, postId, roomSlug, roomThreadId } = useParams();
   const [params, setParams] = useSearchParams();
   const [find, setFind] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -163,7 +214,6 @@ export function CommonsHome({
   const scroll = useRef<HTMLElement>(null);
   const focusDestination = useRef(false);
   const tabOrigin = useRef<CommonsSession['tabOrigin']['current']>(null);
-  const replayTimes = useRef(new Map<string, number>());
   const bookmarkKey = 'polyphonic:commons:work-bookmarks:' + accountId;
   const [bookmarks, setBookmarks] = useState(() => readBookmarks(bookmarkKey));
   const saved = useMemo(
@@ -171,6 +221,7 @@ export function CommonsHome({
     [entries, bookmarks],
   );
   const toggleSave = (entry: Entry) => {
+    if (visitor) return join('save this');
     if (entry.post) {
       save(entry.post.id);
       return;
@@ -189,7 +240,14 @@ export function CommonsHome({
   const profile = handle && profiles.get(handle.replace(/^@/, '').toLowerCase());
   const work = itemId && profile?.showcase?.find((w) => w.id === itemId);
   const project = work && entries.find((e) => e.work === work && e.by[0] === profile.handle);
-  const feed = ['/commons', '/commons/following', '/commons/saved', libraryPath].includes(path);
+  const feed = home || ['/commons', '/commons/following', '/commons/saved', libraryPath].includes(path);
+  // A visitor who opens a page only a member has reads the feed instead, with the join sheet open.
+  const membersOnly = visitor ? membersOnlyPage(path, writePath) : null;
+  useEffect(() => {
+    if (!membersOnly) return;
+    navigate('/commons', { replace: true });
+    join(membersOnly, path);
+  }, [membersOnly, navigate, join, path]);
   const privateRoom = path.startsWith('/commons/rooms/private/') || path === '/commons/invitation';
   const conversation = path.startsWith('/commons/inbox') || privateRoom || path === '/commons/chat';
   const cinema = path.startsWith('/commons/films');
@@ -199,23 +257,31 @@ export function CommonsHome({
       ['canvas', 'skills', 'services', 'provenance', 'stream', 'art'].includes(params.get('tab')));
   const directory = path === '/commons/people';
   const detail = !feed && !directory && !conversation && (!profile || studio || Boolean(work));
+  // Every page is named after what it shows: a room, a thread, a post, a work, a person.
+  const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
+  // A film's own address names that film; the screening without one is Films.
+  const shown = postId && posts.find((p) => p.id === postId);
   const title =
     (path === '/commons/following' && 'Following') ||
     (path === '/commons/saved' && 'Saved') ||
     work?.title ||
-    (postId && posts.find((p) => p.id === postId && p.edition?.article)?.title) ||
+    (shown && postName(shown)) ||
     profile?.displayName ||
+    (room && ((roomThreadId && room.notes.find((n) => n.id === roomThreadId)?.title) || room.name)) ||
+    (path === '/commons/works' && 'Works') ||
     (path === libraryPath
       ? 'Library'
       : path === writePath
-        ? 'Write'
+        ? 'Write for the Library'
         : directory
           ? 'Profiles'
           : path === '/commons/chat'
             ? 'Chat'
             : conversation
               ? privateRoom
-                ? 'Private room'
+                ? path === '/commons/invitation'
+                  ? 'Invitation'
+                  : 'Private room'
                 : 'Inbox'
               : cinema
                 ? 'Films'
@@ -239,14 +305,14 @@ export function CommonsHome({
       path.startsWith('/commons/inbox') && to.startsWith('/commons/rooms/private/')
         ? path + location.search
         : undefined;
-    const control = actionOrigin();
-    const row = control?.closest<HTMLElement>(rowSelector);
+    const origin = actionOrigin();
+    const row = origin?.closest<HTMLElement>(rowSelector);
     const page = scroll.current;
-    if (page && row && page.contains(row) && control instanceof HTMLButtonElement) {
-      const keyboard = control.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
+    if (page && row && page.contains(row) && origin?.matches(control)) {
+      const keyboard = origin.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
       rememberPosition(page, {
         entry: row.dataset.entry ?? row.dataset.returnPoint,
-        button: controls(row).indexOf(control),
+        button: controls(row).indexOf(origin),
         offset: row.getBoundingClientRect().top - page.getBoundingClientRect().top,
         keyboard,
       });
@@ -288,20 +354,13 @@ export function CommonsHome({
         if (origin.keyboard) controls(row)[origin.button]?.focus({ preventScroll: true });
       }
     } else if (focusDestination.current && document.activeElement === document.body) {
-      (el.querySelector<HTMLElement>('.ch-subhead button, .pc-work-crumb') ?? el).focus({
+      (el.querySelector<HTMLElement>('.ch-page-back, .ch-subhead button, .pc-work-crumb') ?? el).focus({
         preventScroll: true,
       });
     }
     focusDestination.current = false;
   }, [accountId, location.key, location.state]);
 
-  useEffect(() => {
-    const old = document.title;
-    document.title = title + ' · Polyphonic';
-    return () => {
-      document.title = old;
-    };
-  }, [title]);
   useEffect(() => {
     if (params.get('search') !== '1') return;
     const next = new URLSearchParams(params);
@@ -333,6 +392,7 @@ export function CommonsHome({
   }, []);
 
   function page() {
+    if (membersOnly) return null;
     const sample = params.get('sample');
     if (SampleReader && !isCommonsPreview && path === libraryPath && /^[1-9]$/.test(sample || ''))
       return <SampleReader key={sample} number={Number(sample)} />;
@@ -358,26 +418,24 @@ export function CommonsHome({
       );
     if (work)
       return (
-        <div className="pc-container" data-wide="true">
-          <CommonsShowcaseDetailView
-            key={itemId}
-            profile={profile}
-            contact={project ? <WorkContact entry={project} /> : null}
-            item={work}
-            allProfiles={Array.from(profiles.values())}
-            onAdded={(created) => open(workPath(viewer.handle, created.id))}
-            bookmark={
-              project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
-            }
-            signedIn
-            viewerHandle={viewer.handle}
-            viewerDisplayName={viewer.displayName}
-            onRequireSignIn={() => open('/auth/login')}
-            onBack={back}
-            onOpenRoom={(h) => open(profilePath(h), project?.path)}
-            onOpenShowcaseItem={(h, id) => open(workPath(h, id))}
-          />
-        </div>
+        <CommonsShowcaseDetailView
+          key={itemId}
+          profile={profile}
+          contact={project ? <WorkContact entry={project} /> : null}
+          item={work}
+          allProfiles={Array.from(profiles.values())}
+          onAdded={(created) => open(workPath(viewer.handle, created.id))}
+          bookmark={
+            project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
+          }
+          signedIn={!visitor}
+          viewerHandle={member?.handle ?? null}
+          viewerDisplayName={member?.displayName ?? null}
+          onRequireSignIn={join}
+          onBack={back}
+          onOpenRoom={(h) => open(profilePath(h), project?.path)}
+          onOpenShowcaseItem={(h, id) => open(workPath(h, id))}
+        />
       );
     if (profile && !studio) return <MemberProfile key={profile.id} profile={profile} />;
     return children;
@@ -392,7 +450,6 @@ export function CommonsHome({
         entries,
         saved,
         tabOrigin,
-        replayTimes: replayTimes.current,
         toggleSave,
         onInspect,
         onProvenance,
@@ -401,35 +458,43 @@ export function CommonsHome({
         copyLink,
         compose,
         addWork: () => setSharing('new'),
-        buildOn: setSharing,
+        buildOn: (path) => (visitor ? join('build on this') : setSharing(path)),
+        visitor,
+        join,
       }}
     >
       <ConversationProvider accountId={accountId}>
         <ConversationDialogs />
-        <CommonsFrame
-          layout={layout}
-          setLayout={setLayout}
-          scroll={scroll}
-          title={title}
-          search={() => setFind(true)}
-          cinema={cinema}
-          conversation={conversation}
-          feed={feed}
-          detail={detail}
-        >
-          <main
-            aria-label={title}
-            ref={scroll}
-            onScroll={(event) => rememberPosition(event.currentTarget)}
-            className="ch-main pc-scroll"
-            id="main-content"
-            tabIndex={-1}
-          >
-            {page()}
-          </main>
-        </CommonsFrame>
+        <PageName title={title} room={path.startsWith('/commons/rooms/private/') ? conversationId : undefined}>
+          {(name) => (
+            <CommonsFrame
+              layout={layout}
+              setLayout={setLayout}
+              scroll={scroll}
+              title={name}
+              search={() => setFind(true)}
+              cinema={cinema}
+              conversation={conversation}
+              feed={feed}
+              detail={detail}
+            >
+              <main
+                aria-label={name}
+                ref={scroll}
+                onScroll={(event) => rememberPosition(event.currentTarget)}
+                className="ch-main pc-scroll"
+                data-width={pageWidth(path || '/commons', Boolean(shown && shown.edition?.article))}
+                id="main-content"
+                tabIndex={-1}
+              >
+                {page()}
+              </main>
+            </CommonsFrame>
+          )}
+        </PageName>
         <Find visible={find} close={() => setFind(false)} />
-        {(sharing === 'new' || source) && (
+        <JoinSheet request={joining} close={closeJoin} />
+        {!visitor && (sharing === 'new' || source) && (
           <AddShowcaseModal
             targetHandle={viewer.handle}
             parentProfile={source ? profiles.get(source.by[0]) : null}
@@ -443,7 +508,7 @@ export function CommonsHome({
             }}
           />
         )}
-        <Sheet open={writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
+        <Sheet open={!visitor && writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
           <CommonsComposer
             viewer={viewer}
             profiles={Array.from(profiles.values()).filter((p) => isCommonsPreview || !p.isCuratedShowcase)}

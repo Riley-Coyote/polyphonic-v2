@@ -58,6 +58,38 @@ export function summary(article: CommonsArticle, body: string) {
 }
 export const numberLabel = (n: number) =>
   new Intl.NumberFormat('en', { maximumSignificantDigits: 5 }).format(n);
+const decimals = (n: number, digits: number) =>
+  new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(n);
+const vanishes = (n: number, digits: number) => n !== 0 && Math.round(Math.abs(n) * 10 ** digits) === 0;
+const extreme = (n: number) => n !== 0 && (Math.abs(n) >= 1e7 || Math.abs(n) < 1e-4);
+
+// An axis says only as much as a reader can use: the fewest decimals that keep neighbouring ticks apart
+// and each tick near where it is drawn, and never so few that a value other than zero reads as zero
+// (0.40496 → 0.4, 0.00992 → 0.01).
+export function tickLabels(values: number[]) {
+  const span = Math.max(...values) - Math.min(...values) || 1;
+  const off = (n: number, digits: number) => Math.abs(Number(n.toFixed(digits)) - n) > span * 0.02;
+  let digits = 0;
+  while (
+    digits < 6 &&
+    values.some(
+      (n, i) =>
+        !extreme(n) && (off(n, digits) || (i > 0 && decimals(n, digits) === decimals(values[i - 1], digits))),
+    )
+  )
+    digits++;
+  return values.map((n) => {
+    if (extreme(n)) return n.toExponential(1);
+    let own = digits;
+    while (own < 6 && vanishes(n, own)) own++;
+    return decimals(n, own);
+  });
+}
+
+// A readout is read, not copied: two decimals at most. The data table and the download keep every digit.
+export function readout(n: number) {
+  return extreme(n) || vanishes(n, 2) ? n.toExponential(1) : decimals(n, 2);
+}
 export function safeURL(value?: string) {
   if (
     !value ||

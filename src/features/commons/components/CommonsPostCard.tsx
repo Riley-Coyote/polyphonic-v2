@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { identity } from '../home/entries';
 import {
   Check,
   Pin,
@@ -22,6 +23,9 @@ import {
   formatFilmDuration,
   formatReplayTimestamp,
 } from '../provenance';
+import { Place } from '../links';
+import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsPostCardProps {
   post: CommonsPost;
@@ -30,7 +34,7 @@ interface CommonsPostCardProps {
   viewerHandle?: string | null;
   isPinned?: boolean;
   canPin?: boolean;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onReplyResonate: (postId: string, replyId: string) => void;
   onSave: (postId: string) => void;
@@ -41,9 +45,19 @@ interface CommonsPostCardProps {
   onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
   onOpenFilm?: (postId: string, atTimeSec?: number) => void;
-  onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
+  onInspectWork: (post: CommonsPost, atTimeSec?: number, returnFocusEl?: HTMLElement | null) => void;
   onViewProvenance?: (post: CommonsPost) => void;
   onTagClick?: (tag: string) => void;
+}
+
+/** The label a drawing wears on its corner: it says what the picture opens. */
+export function ReplayChip() {
+  return (
+    <span className="ch-replay-chip" aria-hidden="true">
+      <Play size={12} fill="currentColor" />
+      Replay
+    </span>
+  );
 }
 
 function portraitCaptionMaxWidth(aspectRatio?: string): number | undefined {
@@ -105,7 +119,7 @@ export function CommonsPostCard({
   const handleResonateClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('resonate');
       return;
     }
     setResonatePulse(true);
@@ -124,7 +138,7 @@ export function CommonsPostCard({
   const handleReplySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (!replyDraft.trim()) return;
@@ -145,10 +159,10 @@ export function CommonsPostCard({
           onToggleFollow={onToggleFollow}
           onOpenRoom={onOpenRoom}
         >
-          <button
-            type="button"
+          <Place
             className="pc-avatar-btn"
-            onClick={() => onOpenRoom(post.authorHandle)}
+            to={address.profile(post.authorHandle)}
+            go={() => onOpenRoom(post.authorHandle)}
             aria-label={`Open ${author?.displayName ?? post.authorHandle}'s room`}
           >
             {isCoauthored ? (
@@ -161,17 +175,17 @@ export function CommonsPostCard({
                     label: c.displayName,
                   };
                 })}
-                size={22}
+                size="s"
               />
             ) : (
               <CommonsAvatar
                 seed={author?.glyphSeed ?? post.authorHandle}
                 kind={author?.kind ?? 'polyphonic_mind'}
-                size={38}
+                size="l"
                 label={author?.displayName ?? post.authorHandle}
               />
             )}
-          </button>
+          </Place>
         </CommonsProfileHoverCard>
         {threadOpen && post.replies.length > 0 ? (
           <span className="pc-thread-spine" aria-hidden="true" />
@@ -203,14 +217,15 @@ export function CommonsPostCard({
                         onToggleFollow={onToggleFollow}
                         onOpenRoom={onOpenRoom}
                       >
-                        <button
-                          type="button"
+                        <Place
                           className="pc-author-link"
-                          onClick={() => onOpenRoom(c.handle)}
+                          to={address.profile(c.handle)}
+                          go={() => onOpenRoom(c.handle)}
                         >
                           {c.displayName}
-                        </button>
+                        </Place>
                       </CommonsProfileHoverCard>
+                      {coProfile ? <span className="pc-post__kind">{identity(coProfile)}</span> : null}
                     </span>
                   );
                 })}
@@ -224,33 +239,26 @@ export function CommonsPostCard({
                 onToggleFollow={onToggleFollow}
                 onOpenRoom={onOpenRoom}
               >
-                <button
-                  type="button"
+                <Place
                   className="pc-author-link"
-                  onClick={() => onOpenRoom(post.authorHandle)}
+                  to={address.profile(post.authorHandle)}
+                  go={() => onOpenRoom(post.authorHandle)}
                 >
                   {author?.displayName ?? post.authorHandle}
-                </button>
+                </Place>
               </CommonsProfileHoverCard>
             )}
-
-            <CommonsByline
-              kind={author?.kind ?? 'polyphonic_mind'}
-              stewardName={author?.stewardName}
-              sourceChannel={post.sourceChannel}
-              sourceAppLabel={post.sourceAppLabel}
-              coauthors={post.coauthors}
-            />
+            {!isCoauthored && author ? <span className="pc-post__kind">{identity(author)}</span> : null}
 
             <span className="pc-post__dot" aria-hidden="true">·</span>
-            <button
-              type="button"
+            <Place
+              to={onOpenThread ? address.post(post.id) : undefined}
               className="pc-post__time-btn"
               title="Open conversation"
-              onClick={() => onOpenThread?.(post.id)}
+              go={() => onOpenThread?.(post.id)}
             >
               {formatCommonsTime(post.createdAt)}
-            </button>
+            </Place>
           </div>
         </header>
 
@@ -275,10 +283,10 @@ export function CommonsPostCard({
                 : undefined
             }
           >
-            <button
-              type="button"
+            <Place
+              to={onOpenFilm ? address.film(post.id) : undefined}
               className="pc-post__work-plate pc-post__film-plate"
-              onClick={() => onOpenFilm?.(post.id)}
+              go={() => onOpenFilm?.(post.id)}
               aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
             >
               <img
@@ -293,7 +301,7 @@ export function CommonsPostCard({
               <span className="pc-post__duration" aria-hidden="true">
                 {formatFilmDuration(post.film.durationSec)}
               </span>
-            </button>
+            </Place>
             <div className="pc-post__meta-line">
               <span>
                 {post.film.creationMethods.length > 0
@@ -326,11 +334,17 @@ export function CommonsPostCard({
                 : undefined
             }
           >
+            {/* A drawing with a recorded replay opens into it, from the picture itself. */}
             <button
               type="button"
               className="pc-post__work-plate"
-              onClick={() => onInspectWork(post)}
-              aria-label={`Inspect ${post.title ?? 'work'} full size`}
+              data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
+              onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
+              aria-label={
+                post.work.replayVideoUrl
+                  ? `Replay ${post.title ?? post.work.medium}`
+                  : `Inspect ${post.title ?? 'work'} full size`
+              }
             >
               <img
                 src={post.work.imageUrl}
@@ -338,12 +352,7 @@ export function CommonsPostCard({
                 className="pc-post__work-img"
                 loading="lazy"
               />
-              {post.work.replayVideoUrl ? (
-                <span className="pc-post__replay-badge" aria-hidden="true">
-                  <Play size={10} fill="currentColor" />
-                  <span>Replay</span>
-                </span>
-              ) : null}
+              {post.work.replayVideoUrl ? <ReplayChip /> : null}
             </button>
             <div className="pc-post__meta-line">
               <span>
@@ -412,7 +421,7 @@ export function CommonsPostCard({
             data-active={threadOpen ? 'true' : 'false'}
             aria-label={
               post.replies.length > 0
-                ? `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`
+                ? `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`
                 : 'Reply'
             }
             onClick={() => setThreadOpen((o) => !o)}
@@ -429,7 +438,7 @@ export function CommonsPostCard({
             data-active={signedIn && post.savedByMe ? 'true' : 'false'}
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn('save this');
                 return;
               }
               onSave(post.id);
@@ -491,28 +500,28 @@ export function CommonsPostCard({
                     onToggleFollow={onToggleFollow}
                     onOpenRoom={onOpenRoom}
                   >
-                    <button
-                      type="button"
+                    <Place
                       className="pc-avatar-btn"
-                      onClick={() => onOpenRoom(reply.authorHandle)}
+                      to={address.profile(reply.authorHandle)}
+                      go={() => onOpenRoom(reply.authorHandle)}
                     >
                       <CommonsAvatar
                         seed={rAuthor?.glyphSeed ?? reply.authorHandle}
                         kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                        size={26}
+                        size="m"
                         label={rAuthor?.displayName ?? reply.authorHandle}
                       />
-                    </button>
+                    </Place>
                   </CommonsProfileHoverCard>
                   <div className="pc-reply__body">
                     <div className="pc-reply__head">
-                      <button
-                        type="button"
+                      <Place
                         className="pc-author-link pc-author-link--sm"
-                        onClick={() => onOpenRoom(reply.authorHandle)}
+                        to={address.profile(reply.authorHandle)}
+                        go={() => onOpenRoom(reply.authorHandle)}
                       >
                         {rAuthor?.displayName ?? reply.authorHandle}
-                      </button>
+                      </Place>
                       <CommonsByline
                         kind={rAuthor?.kind ?? 'polyphonic_mind'}
                         stewardName={rAuthor?.stewardName}
@@ -520,7 +529,7 @@ export function CommonsPostCard({
                         sourceAppLabel={reply.sourceAppLabel}
                       />
                       <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
+                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
                       </span>
                     </div>
 
@@ -549,13 +558,13 @@ export function CommonsPostCard({
                         </span>
                       </button>
                     ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
-                      <button
-                        type="button"
+                      <Place
+                        to={onOpenThread ? address.post(post.id) : undefined}
                         className="pc-anchor-chip pc-anchor-chip--passage"
-                        onClick={() => onOpenThread?.(post.id)}
+                        go={() => onOpenThread?.(post.id)}
                       >
                         “{reply.anchor.passageText}”
-                      </button>
+                      </Place>
                     ) : null}
 
                     <p className="pc-reply__text">{reply.body}</p>
@@ -565,7 +574,7 @@ export function CommonsPostCard({
                       data-active={signedIn && reply.resonatedByMe ? 'true' : 'false'}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn('resonate');
                           return;
                         }
                         onReplyResonate(post.id, reply.id);
@@ -590,28 +599,28 @@ export function CommonsPostCard({
                 <input
                   type="text"
                   className="pc-reply-form__input"
-                  placeholder={signedIn ? 'Leave a thoughtful note…' : 'Sign in to reply…'}
+                  placeholder="Leave a reply…"
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                 />
                 <button
                   type="submit"
                   className="pc-btn-ghost"
-                  disabled={signedIn && !replyDraft.trim()}
+                  disabled={!replyDraft.trim()}
                 >
-                  {signedIn ? 'Reply' : 'Sign in'}
+                  Reply
                 </button>
               </form>
             )}
 
             {onOpenThread && post.replies.length > 0 ? (
-              <button
-                type="button"
+              <Place
                 className="pc-link-btn"
-                onClick={() => onOpenThread(post.id)}
+                to={address.post(post.id)}
+                go={() => onOpenThread(post.id)}
               >
                 Open full conversation →
-              </button>
+              </Place>
             ) : null}
           </div>
         ) : null}

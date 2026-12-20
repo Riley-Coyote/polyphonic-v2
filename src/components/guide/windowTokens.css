@@ -1,13 +1,85 @@
 /* Shared by standalone Commons, the web workspace and their portalled controls. */
+
+/* One type scale for every Commons screen: six sizes and three weights (400, 500, 600),
+   with a published paper's light title as the one exception. A new screen picks a role
+   from here instead of setting a size of its own. */
+:root {
+  --ch-size-label: 13px; /* labels, times, kinds, captions, small actions */
+  --ch-size-text: 15px; /* posts, messages, names, buttons, tabs */
+  --ch-size-reading: 18px; /* long reading, and the titles of works in a list */
+  --ch-size-title: 24px; /* section headings, dialog titles, a deck */
+  --ch-size-name: 32px; /* people's names and page titles */
+  --ch-size-display: clamp(44px, 4.15vw, 58px); /* the title of a paper or essay */
+  --ch-size-field: var(--ch-size-text);
+  /* The interface speaks in one face. A published edition keeps its own, the same for every reader. */
+  --ch-face-interface: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  --ch-face-edition: 'Inter', -apple-system, sans-serif;
+}
+@media (max-width: 680px) {
+  :root {
+    --ch-size-display: clamp(33px, 9.5vw, 45px);
+  }
+}
+/* Each size plays one role, and the role carries its own leading and tracking, so no component
+   sets spacing of its own. Values are the ones most Commons screens already use. Weight stays
+   with the component: 400 to read, 500 to name or act. */
+:root {
+  --ch-lh-label: 1.5; /* 13 over 19.5 */
+  --ch-lh-ui: 1.3334; /* 15 over 20: one line, in controls, tabs, names and menus */
+  --ch-lh-prose: 1.5; /* 15 over 22.5: posts, messages, excerpts, anything that wraps */
+  --ch-lh-heading: 1.28; /* 18 over 23: the title of a work in a list */
+  --ch-lh-reading: 1.74; /* 18 over 31: a paper or essay's paragraphs */
+  --ch-lh-title: 1.24; /* 24 over 30 */
+  --ch-lh-lede: 1.4167; /* 24 over 34: running text at title size, a paper's deck and a section's pull quote */
+  --ch-lh-name: 1.2; /* 32 over 38 */
+  --ch-lh-display: 1.09;
+  --ch-track-heading: -0.019em;
+  --ch-track-reading: -0.008em;
+  --ch-track-title: -0.022em;
+  --ch-track-name: -0.03em;
+  --ch-track-display: -0.034em;
+
+  /* Parts. Buttons and fields are pills; corners are concentric (a panel's 14 less its 6 of
+     padding gives its rows 8). */
+  --ch-control: 36px;
+  --ch-control-dense: 28px; /* only inside dense rows */
+  --ch-radius-control: 999px;
+  --ch-radius-row: 8px;
+  --ch-radius-media: 14px; /* pictures, panels, menus */
+  --ch-radius-dialog: 20px; /* dialogs and sheets */
+  --ch-avatar-s: 20px;
+  --ch-avatar-m: 28px;
+  --ch-avatar-l: 36px;
+  --ch-avatar-xl: 72px;
+  --ch-icon-stroke: 1.75;
+  --ch-disabled: 0.4;
+
+  /* One motion family. Anything that moves through space rides the spring: critically damped,
+     half way at 79ms, nine tenths at 183ms, settled by 350. Colour and opacity alone take the
+     short fade. Gestures hand their release speed to a JavaScript spring with the same feel. */
+  --ch-spring: linear(0, 0.0391, 0.1283, 0.2381, 0.3512, 0.4581, 0.5541, 0.6373, 0.7079, 0.7666, 0.8147,
+      0.8538, 0.8852, 0.9102, 0.9301, 0.9457, 0.958, 0.9676, 0.975, 0.9808, 0.9853, 0.9887, 0.9914, 0.9934, 1);
+  --ch-spring-time: 350ms;
+  --ch-fade-time: 120ms;
+  --ch-fade: ease-out;
+}
+/* iOS zooms into any field set smaller than 16px. */
+@media (pointer: coarse) {
+  :root {
+    --ch-size-field: 16px;
+  }
+}
+
 :where(.pc-shell, .ch-menu, .ch-dialog, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
   --ch-fast: 120ms;
   --ch-enter: 190ms;
   --ch-exit: 130ms;
+  --ch-fold: 260ms;
   --ch-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
   --ch-smooth: cubic-bezier(0.45, 0, 0.2, 1);
 }
 :where(
-  .pc-shell[data-member],
+  .pc-shell,
   .cl-library,
   .cl-reader,
   .pc-thread-stream-layout[data-article],
@@ -24,19 +96,50 @@
   --ch-line: #e8e8ea;
   --ch-hover: #f4f4f5;
   --ch-panel: #fff;
+  /* Where you write. On the page it is the hover grey; on a raised surface (below) it steps up from the panel by
+     the same contrast the hover grey has on the page. */
+  --ch-field: var(--ch-hover);
   --ch-link: #0066c3;
+  /* Labels that sit on a picture: the same smoked glass and white in light and dark, lit along
+     their top edge as if from above. */
+  --ch-on-media: #fff;
+  --ch-media-glass: rgb(12 12 14 / 0.42);
+  --ch-media-glass-deep: rgb(12 12 14 / 0.62);
+  --ch-media-edge: rgb(255 255 255 / 0.26);
+  /* The app's own greys, set to these shades, so older Commons rules that still ask for the app's
+     ink get the Commons' instead. Ghost is the dimmest grey that still reads (4.6:1), kept for
+     placeholders, separators and counts. */
+  --mn-ink: 240 6.1% 9.6%;
+  --mn-ink-muted: 228 3.7% 26.5%;
+  --mn-ink-faint: 231 3.2% 42.5%;
+  --mn-ink-ghost: 232 3.3% 47.1%;
   /* The global shell also supplies a focus shadow. Use one ring in Commons. */
   --focus-ring: none;
   --ch-shadow: 0 12px 48px #13182512, 0 2px 9px #1416220c;
   color: var(--ch-ink);
-  font-family: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  font-family: var(--ch-face-interface);
   font-variant-numeric: tabular-nums;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
+/* Names and titles read in proportional figures. Browsers reset buttons to them, so a link that
+   was once a button, or that sits beside one, keeps them too; tabular figures stay for times,
+   counts and anything else that has to line up. */
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-art) a[href] {
+  font-variant-numeric: normal;
+}
+/* Consent and audience lines say what will happen and who will see it. They read in the soft
+   shade, never faint, however small they are set. */
+:is(.pc-shell, .cl-library, .cl-reader, .cl-selection, .ch-menu, .ch-dialog, .luca-guide-panel) .ch-consent {
+  color: var(--ch-soft);
+}
+/* Small text is a label, not 80% of whatever happens to hold it. */
+:where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-art) small {
+  font-size: var(--ch-size-label);
+}
 .dark
   :where(
-    .pc-shell[data-member],
+    .pc-shell,
     .cl-library,
     .cl-reader,
     .pc-thread-stream-layout[data-article],
@@ -45,7 +148,10 @@
     .luca-guide-panel,
     .ch-dialog,
     body:has(.ch-home) [data-sonner-toaster]
-  ) {
+  ),
+/* Surfaces that stay dark in either theme take the one dark palette: the whole Films viewer and the
+   work viewer. */
+:where(.pc-films-cinema, .pc-lightbox.ch-art) {
   --ch-bg: #000;
   --ch-ink: #f0f0f2;
   --ch-soft: #d2d2d6;
@@ -54,24 +160,72 @@
   --ch-hover: #121214;
   --ch-panel: #101012;
   --ch-link: #56a7ff;
+  --mn-ink: 240 7.1% 94.5%;
+  --mn-ink-muted: 240 4.7% 83.1%;
+  --mn-ink-faint: 231 3.6% 61.8%;
+  --mn-ink-ghost: 227 3.8% 46.9%;
   --ch-shadow: 0 20px 60px #0008;
 }
+/* The films' replies sit on the cinema's black, like the page: their field is the dark hover grey. */
+:where(.pc-films-cinema .pc-film-side) {
+  --ch-field: var(--ch-hover);
+}
+/* Inside the Commons, Polyphonic's own top bar and icon rail speak in the Commons greys: names in ink, their
+   icon actions and crumbs faint until touched, the separators quieter still, one hover fill and one hairline. */
+:where(.pc-shell) {
+  --luca-frame-ink: var(--ch-ink);
+  --luca-frame-muted: var(--ch-faint);
+  --luca-frame-faint: hsl(var(--mn-ink-ghost));
+  --luca-frame-plate: var(--ch-hover);
+  --luca-pane-divider: var(--ch-line);
+}
+/* Raised surfaces: dialogs, sheets and the work viewer. */
+:where(.ch-dialog, .pc-lightbox.ch-art) {
+  --ch-field: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
+}
+/* One focus ring: 2px of blue, 2px outside the control and in its shape; inset only where a parent clips
+   (--ch-focus-offset). Text fields are the exception (home.css): caret and edge. */
 :root[data-luca-shell]
-  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar, .ch-phone-head)
-  :where(button, a, [role='tab']):focus-visible {
+  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .cl-selection, .ch-sidebar, .ch-phone-head, .ch-art, .pc-films-cinema)
+  :where(button, a, summary, iframe, [role='tab'], [role='button'], [role='slider'], [tabindex='0']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: var(--ch-focus-offset, 2px);
 }
 :where(.ch-nav, .ch-discover, .ch-sidebar, .ch-media, .ch-phone-head, .ch-feed-head) {
   --ch-focus-offset: -2px;
 }
+/* One icon stroke. Every Lucide icon on a Commons surface draws at the same weight, whatever its
+   size or state; a current place says so with its bar, not a heavier line. */
+:is(.ch-home, .ch-sidebar, .ch-phone-head, .ch-menu, .ch-dialog, .ch-art, .cl-reader, .cl-library, .cl-selection, .pc-films-cinema,
+  .ch-chat-trigger, .ch-frame-switch, .ch-sign-in)
+  svg.lucide {
+  stroke-width: var(--ch-icon-stroke);
+}
+/* Avatars come in the four sizes and no others (CommonsAvatar's size). A place that needs a smaller
+   face says so with one of the four. */
+.pc-avatar:where([data-size='s']) {
+  width: var(--ch-avatar-s);
+  height: var(--ch-avatar-s);
+}
+.pc-avatar:where([data-size='m']) {
+  width: var(--ch-avatar-m);
+  height: var(--ch-avatar-m);
+}
+.pc-avatar:where([data-size='l']) {
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+}
+.pc-avatar:where([data-size='xl']) {
+  width: var(--ch-avatar-xl);
+  height: var(--ch-avatar-xl);
+}
 /* Portalled controls use the same palette when opened from anywhere. */
 .ch-menu {
   background: var(--ch-panel);
   border: 1px solid var(--ch-line);
-  border-radius: 11px;
+  border-radius: var(--ch-radius-media);
   box-shadow: var(--ch-shadow);
-  padding: 5px;
+  padding: 6px;
   min-width: 204px;
   max-width: min(300px, 92vw);
   z-index: 100;
@@ -79,7 +233,7 @@
   max-height: var(--radix-dropdown-menu-content-available-height);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
   overscroll-behavior: contain;
-  scroll-padding-block: 5px;
+  scroll-padding-block: 6px;
   scrollbar-width: thin;
 }
 .ch-menu [role^='menuitem'] {
@@ -87,11 +241,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 11px;
-  border-radius: 6px;
-  min-height: 36px;
-  font-size: 14px;
-  line-height: 1.35;
+  padding: 8px 10px;
+  border-radius: var(--ch-radius-row);
+  min-height: var(--ch-control);
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-ui);
   overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
@@ -100,7 +254,8 @@
   background: var(--ch-hover);
 }
 .ch-menu [role^='menuitem'][aria-current='page'] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+  font-weight: 500;
 }
 .ch-menu [role^='menuitem'][data-disabled] {
   color: var(--ch-faint);
@@ -128,8 +283,9 @@
 }
 .ch-menu [role='presentation'],
 .ch-menu > div:not([role]) {
-  padding: 8px 11px;
-  font-size: 12px;
+  padding: 8px 10px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint);
   overflow-wrap: anywhere;
 }

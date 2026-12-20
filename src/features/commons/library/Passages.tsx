@@ -8,12 +8,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Link2, MessageCircle, PenLine, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { CommonsProgress } from '../components/CommonsProgress';
-import { Sheet } from '../home/Controls';
+import { Composer } from '../components/Composer';
+import { markText } from './marks';
 import { commonsLink, isCommonsPreview } from '../session';
 import type {
   CommonsPost,
@@ -37,11 +38,12 @@ import {
   type TrailWork,
 } from './ideas';
 import { useTrail } from './useTrail';
-import { Reading, ReadingChat, type Thread, createPlot } from './readingContext';
+import { Reading, ReadingChat, type Thread, createPlot, marginPanel } from './readingContext';
 import { Fork, IdeaTrail } from './IdeaTrail';
 import { Quotation } from './ResponseOrigin';
-import { hasReadingPosition, jump, revealCitation, useReadingEntry } from './useReadingPosition';
+import { hasReadingPosition, jump, revealCitation, scrollView, useReadingEntry } from './useReadingPosition';
 import './ideas.css';
+import type { RequireJoin } from '../home/join';
 
 export type SubmitNote = (
   postId: string,
@@ -89,7 +91,7 @@ const actions: Record<IdeaRelation, [string, string]> = {
 
 type Access = {
   member: boolean;
-  login: (next?: string) => void;
+  login: RequireJoin;
   submit: SubmitNote;
   profiles: Map<string, CommonsProfile>;
   viewer?: Pick<CommonsProfile, 'displayName' | 'handle'>;
@@ -105,12 +107,14 @@ function Respond({
   choices,
   drafts,
   change,
+  posted,
 }: Access & {
   close: () => void;
   passage?: QuotedPassage;
   choices?: QuotedPassage[];
   change: (passage: QuotedPassage) => void;
   drafts: Map<string, string>;
+  posted: () => void;
 }) {
   const { post, threads } = useContext(Reading);
   const navigate = useNavigate();
@@ -124,19 +128,30 @@ function Respond({
   const [sent, confirm] = useState('');
   const open = post.replyPolicy === 'open';
   const pending = useRef(false);
+  // Whose reply this is and who will see it, from the profile and the mind's own review setting.
+  const me = viewer && profiles.get(viewer.handle);
+  const steward = me?.stewardHandle ? profiles.get(me.stewardHandle)?.displayName : undefined;
+  const reviewer = steward ?? me?.stewardName;
+  const voice =
+    me && (!review || reviewer)
+      ? {
+          who: me,
+          audience: passage ? 'public, on this passage' : 'public, on this work',
+          review: review ? reviewer + ' reviews it before it’s public' : undefined,
+        }
+      : null;
   function write(kind: IdeaRelation) {
     const to = writingLink(post.id, kind, passage);
     if (!member) {
       close();
-      login(to);
+      login('respond in writing', to);
       return;
     }
     navigate(to, { state: { fromCommons: true } });
   }
   async function send() {
     if (!member) {
-      close();
-      login();
+      login('reply', articlePath(post.id) + '#note-' + key);
       return;
     }
     if (!note.trim() || pending.current || !open) return;
@@ -164,20 +179,21 @@ function Respond({
           : undefined,
       );
       if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
-        fail(result?.blockedReason || 'Couldn’t save your note. Please try again.');
+        fail(result?.blockedReason || 'Couldn’t save your reply. Please try again.');
         return;
       }
       if (drafts.get(key) === note) drafts.delete(key);
       type('');
+      posted();
       confirm(
         result.pendingDraft
           ? 'review'
           : passage
-            ? 'Note added to this passage.'
-            : 'Note added to the discussion.',
+            ? 'Reply added to this passage.'
+            : 'Reply added to the discussion.',
       );
     } catch {
-      fail('Couldn’t save your note. Please try again.');
+      fail('Couldn’t save your reply. Please try again.');
     } finally {
       pending.current = false;
       wait(false);
@@ -187,11 +203,10 @@ function Respond({
     post.edition.article.kind === 'hypothesis' &&
     (!passage || (passage.field === 'abstract' && passage.text === post.edition.article.abstract));
   return (
-    <Sheet
-      className="cl-respond"
+    <PassagePanel
       title={claim ? 'Respond to the hypothesis' : passage ? 'On this passage' : 'Respond to this work'}
       close={close}
-      focusInput={false}
+      busy={busy}
     >
       <div className="cl-reply-context">
         {choices?.length > 1 && (
@@ -242,68 +257,47 @@ function Respond({
           ))}
         </div>
       )}
-      {open &&
-        (member ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <textarea
-              rows={2}
-              aria-label={review ? 'Note for review' : 'Public note'}
-              placeholder={passage ? 'Leave a note on this passage…' : 'Leave a note…'}
-              value={note}
-              maxLength={3000}
-              readOnly={busy}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value) drafts.set(key, value);
-                else drafts.delete(key);
-                type(value);
-                fail('');
-                confirm('');
-              }}
-            />
-            <div>
-              <span>
-                {sent ? (
-                  <span role="status">
-                    {sent === 'review' ? (
-                      <>
-                        In{' '}
-                        <Link to="/commons/review" state={{ fromCommons: true }}>
-                          Drafts
-                        </Link>{' '}
-                        for approval
-                      </>
-                    ) : (
-                      sent
-                    )}
-                  </span>
-                ) : (
-                  (review ? 'Private · ' : 'Public · ') + (viewer?.displayName || 'Your profile')
-                )}
-              </span>
-              <button className="ch-primary" type="submit" aria-busy={busy} disabled={!note.trim() || busy}>
-                <span aria-hidden={busy}>{review ? 'Send for review' : 'Post note'}</span>
-                {busy && <CommonsProgress label="Saving…" />}
-              </button>
-            </div>
-            {error && <p role="alert">{error}</p>}
-          </form>
-        ) : (
-          <button
-            className="cl-login"
-            onClick={() => {
-              close();
-              login(articlePath(post.id) + '#note-' + key);
-            }}
-          >
-            Sign in to leave a note
-          </button>
-        ))}
+      {/* A visitor sees the same field; replying asks them to join. */}
+      {open && (
+        <Composer
+          reach="public"
+          voice={voice}
+          label={review ? 'Reply for review' : 'Public reply'}
+          placeholder={passage ? 'Reply to this passage…' : 'Leave a reply…'}
+          value={note}
+          maxLength={3000}
+          busy={busy}
+          busyLabel="Saving…"
+          onChange={(value) => {
+            if (value) drafts.set(key, value);
+            else drafts.delete(key);
+            type(value);
+            fail('');
+            confirm('');
+          }}
+          onSend={() => void send()}
+          after={
+            <>
+              {sent && (
+                <p className="ch-consent" role="status">
+                  {sent === 'review' ? (
+                    <>
+                      In{' '}
+                      <Link to="/commons/review" state={{ fromCommons: true }}>
+                        Drafts
+                      </Link>{' '}
+                      for approval
+                    </>
+                  ) : (
+                    sent
+                  )}
+                </p>
+              )}
+              {error && <p role="alert">{error}</p>}
+            </>
+          }
+        />
+      )}
       {open ? (
         <div className="cl-write-reply">
           <h3>Start a private draft</h3>
@@ -320,8 +314,125 @@ function Respond({
       ) : (
         <p>Replies are closed on this edition.</p>
       )}
-    </Sheet>
+    </PassagePanel>
   );
+}
+
+// A reply panel opens beside what it quotes: in the margin, level with the paragraph, on a wide page;
+// along the bottom, with the paragraph kept in view above it, where the margin is too narrow. It never
+// covers its paragraph, and closing it returns focus to the quoted sentence.
+function PassagePanel({
+  title,
+  close,
+  busy,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const opener = useRef<HTMLElement | null>(null);
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!next && !busy) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Content
+          className="ch-dialog cl-respond"
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const sentence = document.querySelector<HTMLElement>('[data-quoted="first"]');
+            const back = sentence ?? (opener.current?.isConnected ? opener.current : null);
+            back?.focus({ preventScroll: true });
+          }}
+        >
+          <PanelPlacement />
+          <header>
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="ch-icon" disabled={busy}>
+              <X />
+            </Dialog.Close>
+          </header>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+const panelEdge = 16;
+const panelGap = 32;
+const marginWidth = { least: 320, most: 420 };
+
+function PanelPlacement() {
+  const probe = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const panel = probe.current?.closest<HTMLElement>('.cl-respond');
+    if (!panel) return;
+    const style = panel.style;
+    function set(values: Record<string, number>) {
+      for (const [name, value] of Object.entries(values)) style.setProperty('--cl-panel-' + name, value + 'px');
+    }
+    function place() {
+      const sentence = document.querySelector<HTMLElement>('[data-quoted="first"]');
+      const paragraph = sentence?.closest<HTMLElement>('[data-passage], .cl-formula') ?? sentence;
+      const view = paragraph && scrollView(paragraph);
+      if (!paragraph || !view) {
+        delete panel.dataset.place;
+        return;
+      }
+      const frame = view.getBoundingClientRect();
+      const ceiling = (view.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top) + 12;
+      const words = paragraph.getBoundingClientRect();
+      const room = Math.min(frame.right, innerWidth) - panelEdge - (words.right + panelGap);
+      if (innerWidth >= 768 && room >= marginWidth.least) {
+        // Level with the paragraph's top, held on screen.
+        const top = Math.max(ceiling, Math.min(words.top, innerHeight - panelEdge - 420));
+        panel.dataset.place = 'margin';
+        set({
+          left: words.right + panelGap,
+          top,
+          width: Math.min(marginWidth.most, room),
+          height: innerHeight - panelEdge - top,
+        });
+        return;
+      }
+      // Along the bottom: across the screen on a phone, under the reading column otherwise.
+      const phone = innerWidth < 768;
+      const height = Math.max(innerHeight * 0.4, Math.min(innerHeight * 0.6, innerHeight - (words.height + ceiling + 24)));
+      panel.dataset.place = 'sheet';
+      set({
+        left: phone ? 0 : words.left,
+        top: 0,
+        width: phone ? innerWidth : words.width,
+        height,
+      });
+      const sheetTop = innerHeight - panel.getBoundingClientRect().height;
+      const lift = words.bottom - (sheetTop - 12);
+      const reach = words.top - ceiling;
+      if (lift > 0) view.scrollTop += Math.min(lift, Math.max(0, reach));
+      else if (reach < 0) view.scrollTop += reach;
+    }
+    place();
+    const observer = new ResizeObserver(() => {
+      if (panel.dataset.place === 'sheet') place();
+    });
+    observer.observe(panel);
+    window.addEventListener('resize', place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, []);
+  return <span ref={probe} hidden />;
 }
 
 function shortQuote(t: string, limit = 70) {
@@ -394,17 +505,16 @@ export function PassageMarker({
 
 export function AbstractText({ text, deck = false }: { text: string; deck?: boolean }) {
   const reading = useContext(Reading);
-  const lit = reading?.lit;
+  const lit = reading?.lit?.field === 'abstract' ? reading.lit : undefined;
+  const quoted = reading?.quoted?.field === 'abstract' ? reading.quoted : undefined;
   return (
     <p className={deck ? 'cl-deck' : undefined} data-passage={reading ? 0 : undefined} data-field="abstract">
-      {lit?.field === 'abstract' ? (
-        <>
-          {text.slice(0, lit.start)}
-          <mark>{lit.text}</mark>
-          {text.slice(lit.end)}
-        </>
-      ) : (
-        text
+      {markText(
+        text,
+        0,
+        lit && { start: lit.start, end: lit.start + lit.text.length },
+        quoted,
+        { first: true },
       )}
       <PassageMarker start={0} end={text.length} field="abstract" />
     </p>
@@ -441,46 +551,79 @@ export function ConnectedWriting() {
   return <IdeaTrail post={post} trail={trail} reveal={show} respond={() => respond()} />;
 }
 
-// The default toolbar sits beside the lower-right chat. When a reader moves
-// that window, use the clear side of the page without moving their selection.
-function useSelectionBar(open: boolean) {
+// A visitor's join sheet hands focus back to the paragraph they quoted, not to a bar that has gone.
+function joinFromPassage(join: () => void) {
+  const node = window.getSelection()?.rangeCount ? window.getSelection()?.getRangeAt(0).startContainer : null;
+  const block = (node instanceof HTMLElement ? node : node?.parentElement)?.closest<HTMLElement>('[data-passage]');
+  if (block) {
+    if (!block.hasAttribute('tabindex')) block.tabIndex = -1;
+    block.focus({ preventScroll: true });
+  }
+  join();
+}
+
+// A selection's actions float just above the selected words, centred on them, and turn below when the
+// reading bar leaves no room. On a touch screen they sit below, clear of the system's own callout and
+// the selection handles. They follow the words as the page scrolls.
+const selectionGap = 8;
+const touchGap = 28;
+let lastPointer = '';
+function useSelectionBar(open: boolean, words: unknown) {
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const note = (event: PointerEvent) => {
+      lastPointer = event.pointerType;
+    };
+    document.addEventListener('pointerdown', note, true);
+    return () => document.removeEventListener('pointerdown', note, true);
+  }, []);
   useLayoutEffect(() => {
     const bar = ref.current;
-    const stage = bar?.closest<HTMLElement>('.ch-workspace');
-    const panel = stage?.querySelector<HTMLElement>('#commons-agent-chat');
-    if (!open || !panel) return;
+    if (!open || !bar) return;
+    const view = scrollView(bar);
+    const touch = lastPointer === 'touch' || window.matchMedia('(pointer: coarse)').matches;
+    const style = bar.style;
     const place = () => {
-      bar.style.removeProperty('translate');
-      delete bar.dataset.needsSpace;
-      if (panel.hidden || !panel.hasAttribute('data-placed') || stage.clientWidth < 732) return;
-      const a = bar.getBoundingClientRect();
-      const b = panel.getBoundingClientRect();
-      const page = stage.getBoundingClientRect();
-      const gap = 10;
-      if (a.right + gap <= b.left || a.left >= b.right + gap || a.top >= b.bottom + gap) return;
-      if (b.right + a.width + gap * 2 <= page.right) {
-        bar.style.translate = b.right + gap - a.left + 'px';
-      } else if (b.left - a.width - gap * 2 >= page.left) {
-        bar.style.translate = b.left - gap - a.right + 'px';
-      } else if (b.top - a.height - gap * 2 > page.top) {
-        const selection = window.getSelection();
-        const quote = selection?.rangeCount && selection.getRangeAt(0).getBoundingClientRect();
-        let bottom = b.top - gap;
-        if (quote && quote.bottom > bottom - a.height && quote.top < bottom) bottom = quote.top - gap;
-        if (bottom - a.height > page.top) bar.style.translate = '0 ' + (bottom - a.bottom) + 'px';
-        else bar.dataset.needsSpace = '';
-      } else bar.dataset.needsSpace = '';
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+      const box = range && !range.collapsed ? range.getBoundingClientRect() : null;
+      if (!box || (!box.width && !box.height)) {
+        for (const side of ['left', 'top', 'right', 'bottom', 'transform']) style.removeProperty(side);
+        delete bar.dataset.side;
+        return;
+      }
+      const frame = view?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+      const ceiling = view?.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top;
+      const { width, height } = bar.getBoundingClientRect();
+      const above = box.top - selectionGap - height;
+      const below = !touch && above >= ceiling + selectionGap ? undefined : box.bottom + (touch ? touchGap : selectionGap);
+      const left = Math.max(
+        frame.left + selectionGap,
+        Math.min(box.left + box.width / 2 - width / 2, Math.min(frame.right, innerWidth) - selectionGap - width),
+      );
+      const top = below ?? above;
+      bar.dataset.side = below === undefined ? 'above' : 'below';
+      style.right = 'auto';
+      style.bottom = 'auto';
+      style.transform = 'none';
+      style.left = left + 'px';
+      style.top = top + 'px';
+      // The bar is fixed; a containing block between it and the screen shifts it by a constant.
+      const placed = bar.getBoundingClientRect();
+      if (Math.abs(placed.left - left) > 0.5) style.left = 2 * left - placed.left + 'px';
+      if (Math.abs(placed.top - top) > 0.5) style.top = 2 * top - placed.top + 'px';
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(bar);
-    panel.addEventListener('guidewindowchange', place);
+    view?.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
     return () => {
       observer.disconnect();
-      panel.removeEventListener('guidewindowchange', place);
+      view?.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
     };
-  }, [open]);
+  }, [open, words]);
   return ref;
 }
 
@@ -506,7 +649,9 @@ export function ReadingDiscussion({
   const [sheet, setSheet] = useState<{ passage?: QuotedPassage; choices?: QuotedPassage[] }>();
   const [selection, select] = useState<QuotedPassage>();
   const [issue, warn] = useState('');
-  const selectionBar = useSelectionBar(Boolean(selection || issue));
+  const selectionBar = useSelectionBar(Boolean(selection || issue), selection ?? issue);
+  // The sentence a reply panel quotes: marked while the panel is open, and kept after a reply is posted.
+  const [quoted, setQuoted] = useState<{ at: Passage; posted: boolean }>();
   const [light, highlight] = useState<Passage & { onObscured?: () => void }>();
   // A reply can point at a sentence without moving the document, focus or
   // current selection. Only following the link scrolls the page.
@@ -532,8 +677,30 @@ export function ReadingDiscussion({
       kind === 'hypothesis' && text
         ? quote(post, { field: 'abstract', text, start: 0, end: text.length })
         : undefined;
-    setSheet({ passage: passage || claim, choices });
+    const target = passage || claim;
+    const at = target && placement(post, target);
+    setQuoted(at ? { at, posted: false } : undefined);
+    setSheet({ passage: target, choices });
   }
+  // The panel takes the margin; a docked chat steps aside while it is open (AgentChat.tsx).
+  const panelOpen = Boolean(sheet);
+  useLayoutEffect(() => {
+    if (!panelOpen) return;
+    marginPanel.setState({ post: post.id });
+    return () => marginPanel.setState({ post: null });
+  }, [panelOpen, post.id]);
+  // Without a reply, the mark lasts only until the reader moves on from it.
+  useEffect(() => {
+    if (sheet || !quoted || quoted.posted) return;
+    const sentence = document.querySelector<HTMLElement>('[data-quoted="first"]');
+    const release = () => setQuoted((current) => (current === quoted ? undefined : current));
+    sentence?.addEventListener('blur', release);
+    document.addEventListener('pointerdown', release);
+    return () => {
+      sentence?.removeEventListener('blur', release);
+      document.removeEventListener('pointerdown', release);
+    };
+  }, [sheet, quoted]);
   const show = useCallback(
     (passage: QuotedPassage, onObscured?: () => void) => {
       const saved = placement(post, passage);
@@ -548,6 +715,7 @@ export function ReadingDiscussion({
     followed.current = key;
     setHint(undefined);
     setSheet(undefined);
+    setQuoted(undefined);
     highlight(undefined);
     close();
     if (hasReadingPosition(key, post.id) && !key.startsWith('default#passage-')) return;
@@ -565,7 +733,10 @@ export function ReadingDiscussion({
       return;
     }
     highlight(position);
-    if (note) setSheet({ passage: saved });
+    if (note) {
+      setQuoted({ at: position, posted: false });
+      setSheet({ passage: saved });
+    }
   }, [key, hash, post, access.member, linked]);
   useEffect(() => {
     if (lit) highlight(lit);
@@ -630,7 +801,7 @@ export function ReadingDiscussion({
       if (
         selection &&
         chat?.paired &&
-        target.closest('#commons-agent-chat :is(textarea, .ch-chat-send, .ch-reading-prompts button)')
+        target.closest('#commons-agent-chat :is(textarea, .ch-composer-send, .ch-reading-prompts button)')
       ) {
         chat.start(selection);
         highlight(undefined);
@@ -680,6 +851,7 @@ export function ReadingDiscussion({
         trail,
         threads,
         lit: hint ?? light ?? (chat?.selection && placement(post, chat.selection)),
+        quoted: quoted?.at,
         peek,
         respond,
         show,
@@ -715,7 +887,10 @@ export function ReadingDiscussion({
                 </button>
               )}
               {post.replyPolicy === 'open' && (
-                <button type="button" onClick={() => respond(selection)}>
+                <button
+                  type="button"
+                  onClick={() => (access.member ? respond(selection) : joinFromPassage(() => access.login('reply')))}
+                >
                   Respond to passage
                 </button>
               )}
@@ -749,7 +924,12 @@ export function ReadingDiscussion({
           {...access}
           {...sheet}
           drafts={draftNotes.current}
-          change={(passage) => setSheet({ ...sheet, passage })}
+          change={(passage) => {
+            const at = placement(post, passage);
+            setQuoted(at && { at, posted: false });
+            setSheet({ ...sheet, passage });
+          }}
+          posted={() => setQuoted((current) => current && { ...current, posted: true })}
           close={() => setSheet(undefined)}
         />
       )}

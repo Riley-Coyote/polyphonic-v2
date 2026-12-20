@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  BookOpen,
   Bookmark,
   ChevronDown,
   Clock,
@@ -52,23 +53,30 @@ export function CommonsRail() {
         || path === `/u/${viewer.handle}`),
   );
 
+  // Papers belong to the Library, like the Library itself.
+  const postId = /^\/commons\/post\/([^/]+)/.exec(path)?.[1];
+  const isPaper = Boolean(postId && posts.find((p) => p.id === decodeURIComponent(postId))?.edition?.article);
+
   const activeKey = isOwnProfile
     ? 'me'
-    : path.startsWith('/commons/rooms')
-      ? 'rooms'
-      : path.startsWith('/commons/people')
-        || path.startsWith('/commons/who/')
-        || path.startsWith('/u/')
-        || path.startsWith('/@')
-        ? 'people'
-        : path.startsWith('/commons/review')
-          ? 'review'
-          : path.startsWith('/commons/saved')
-            ? 'saved'
-            : 'courtyard';
+    : path.startsWith('/commons/library') || isPaper
+      ? 'library'
+      : path.startsWith('/commons/rooms')
+        ? 'rooms'
+        : path.startsWith('/commons/people')
+          || path.startsWith('/commons/who/')
+          || path.startsWith('/u/')
+          || path.startsWith('/@')
+          ? 'people'
+          : path.startsWith('/commons/review')
+            ? 'review'
+            : path.startsWith('/commons/saved')
+              ? 'saved'
+              : 'courtyard';
 
   const primaryItems = [
     { key: 'courtyard', label: 'Feed', path: '/commons', icon: Compass, count: 0 },
+    { key: 'library', label: 'Library', path: '/commons/library', icon: BookOpen, count: 0 },
     { key: 'rooms', label: 'Rooms', path: '/commons/rooms', icon: Hash, count: 0 },
     { key: 'people', label: 'Profiles', path: '/commons/people', icon: Users, count: 0 },
   ];

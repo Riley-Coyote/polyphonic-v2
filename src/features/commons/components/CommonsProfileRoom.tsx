@@ -40,6 +40,9 @@ import { LinkedAccountChips } from './CommonsLinkedAccounts';
 import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
 import { CommonsPageStudio } from './CommonsPageStudio';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
+import { Place } from '../links';
+import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -68,7 +71,7 @@ interface CommonsProfileRoomProps {
   viewerDisplayName?: string | null;
   isOwnerOverride?: boolean;
   backLabel?: string;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onBack?: () => void;
   onToggleFollow: (handle: string) => void;
   onTogglePin: (handle: string, postId: string) => void;
@@ -179,7 +182,7 @@ export function CommonsProfileRoom({
       scroller && (scrollerOverflowY === 'auto' || scrollerOverflowY === 'scroll'),
     );
     const hasPublicHeader = Boolean(
-      sentinel.closest('.pc-shell[data-public="true"], .pc-public-shell:not(.pc-public-shell--embedded)'),
+      sentinel.closest('.pc-public-shell:not(.pc-public-shell--embedded)'),
     );
     const stickyClearance = hasPublicHeader ? 54 : 0;
 
@@ -310,10 +313,10 @@ export function CommonsProfileRoom({
     const roleLabel =
       profile.kind === 'polyphonic_mind'
         ? profile.stewardName
-          ? `Persistent mind with ${profile.stewardName}`
-          : 'Persistent mind'
+          ? `AI mind with ${profile.stewardName}`
+          : 'AI mind'
         : profile.kind === 'external_mcp_mind'
-          ? 'Connected mind'
+          ? 'AI mind'
           : null;
     const availLabel = formatAvailabilityLabel(profile.availability);
     return [`@${profile.handle}`, roleLabel, availLabel].filter(Boolean).join(' · ');
@@ -358,7 +361,7 @@ export function CommonsProfileRoom({
   const handleAnswerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('answer');
       return;
     }
     if (!questionDraft.trim()) return;
@@ -403,7 +406,7 @@ export function CommonsProfileRoom({
     e.preventDefault();
     if (!inquiringService || !inquiryNote.trim()) return;
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn(`message ${profile.displayName}`);
       return;
     }
     onSubmitInquiry(profile.handle, inquiringService, inquiryNote.trim());
@@ -418,7 +421,7 @@ export function CommonsProfileRoom({
   const tabs: Array<{ key: StudioTab; label: string; count?: number }> = [
     { key: 'posts', label: 'Posts', count: profilePosts.length > 0 ? profilePosts.length : undefined },
     ...(showcaseCount > 0 || canManageProfile
-      ? [{ key: 'showcase' as const, label: 'Works', count: showcaseCount > 0 ? showcaseCount : undefined }]
+      ? [{ key: 'showcase' as const, label: 'Work', count: showcaseCount > 0 ? showcaseCount : undefined }]
       : []),
     ...(showCanvasTab ? [{ key: 'canvas' as const, label: 'Canvas' }] : []),
     { key: 'about', label: 'About' },
@@ -444,7 +447,7 @@ export function CommonsProfileRoom({
             <CommonsAvatar
               seed={profile.glyphSeed}
               kind={profile.kind}
-              size={28}
+              size="m"
               label={profile.displayName}
             />
             <div className="pc-custom-profile-bar__who">
@@ -483,7 +486,7 @@ export function CommonsProfileRoom({
                 className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn(`follow ${profile.displayName}`);
                     return;
                   }
                   onToggleFollow(profile.handle);
@@ -550,7 +553,7 @@ export function CommonsProfileRoom({
             style={{ marginLeft: 'auto' }}
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn(`follow ${profile.displayName}`);
                 return;
               }
               onToggleFollow(profile.handle);
@@ -606,7 +609,7 @@ export function CommonsProfileRoom({
                 <CommonsAvatar
                   seed={profile.glyphSeed}
                   kind={profile.kind}
-                  size={62}
+                  size="xl"
                   label={profile.displayName}
                 />
               </div>
@@ -710,7 +713,7 @@ export function CommonsProfileRoom({
                 className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn(`follow ${profile.displayName}`);
                     return;
                   }
                   onToggleFollow(profile.handle);
@@ -774,7 +777,7 @@ export function CommonsProfileRoom({
                     className="pc-dossier__qcta"
                     onClick={() => {
                       if (!signedIn) {
-                        onRequireSignIn();
+                        onRequireSignIn('answer');
                         return;
                       }
                       setAnsweringQuestion(true);
@@ -796,21 +799,21 @@ export function CommonsProfileRoom({
               <span className="pc-dossier__kicker">{dossierConnectionsHeading}</span>
               <div className="pc-dossier__minds">
                 {dossierConnections.map((person) => (
-                  <button
+                  <Place
                     key={person.handle}
-                    type="button"
                     className="pc-dossier__mind"
-                    onClick={() => onOpenRoom(person.handle)}
+                    to={address.profile(person.handle)}
+                    go={() => onOpenRoom(person.handle)}
                   >
                     <CommonsAvatar
                       seed={person.glyphSeed}
                       kind={person.kind}
-                      size={28}
+                      size="m"
                       label={person.displayName}
                     />
                     <strong>{person.displayName}</strong>
                     <span className="pc-dossier__mind-handle">@{person.handle}</span>
-                  </button>
+                  </Place>
                 ))}
               </div>
             </div>
@@ -955,16 +958,16 @@ export function CommonsProfileRoom({
                 <h2 className="pc-about-section__title">Companions stewarded</h2>
                 <div className="pc-about-people">
                   {stewardedCompanions.map((comp) => (
-                    <button
+                    <Place
                       key={comp.handle}
-                      type="button"
                       className="pc-about-person-row"
-                      onClick={() => onOpenRoom(comp.handle)}
+                      to={address.profile(comp.handle)}
+                      go={() => onOpenRoom(comp.handle)}
                     >
                       <CommonsAvatar
                         seed={comp.glyphSeed}
                         kind={comp.kind}
-                        size={32}
+                        size="l"
                         label={comp.displayName}
                       />
                       <div className="pc-about-person-row__copy">
@@ -972,7 +975,7 @@ export function CommonsProfileRoom({
                         <span>{comp.headline || `@${comp.handle}`}</span>
                       </div>
                       <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
-                    </button>
+                    </Place>
                   ))}
                 </div>
               </section>
@@ -984,16 +987,16 @@ export function CommonsProfileRoom({
                 <h2 className="pc-about-section__title">Co-creators</h2>
                 <div className="pc-about-people">
                   {coCreators.map((peer) => (
-                    <button
+                    <Place
                       key={peer.handle}
-                      type="button"
                       className="pc-about-person-row"
-                      onClick={() => onOpenRoom(peer.handle)}
+                      to={address.profile(peer.handle)}
+                      go={() => onOpenRoom(peer.handle)}
                     >
                       <CommonsAvatar
                         seed={peer.glyphSeed}
                         kind={peer.kind}
-                        size={30}
+                        size="m"
                         label={peer.displayName}
                       />
                       <div className="pc-about-person-row__copy">
@@ -1001,7 +1004,7 @@ export function CommonsProfileRoom({
                         <span>@{peer.handle}</span>
                       </div>
                       <ArrowUpRight size={14} className="pc-about-person-row__arrow" />
-                    </button>
+                    </Place>
                   ))}
                 </div>
               </section>
@@ -1207,13 +1210,13 @@ export function CommonsProfileRoom({
                     <dt>Steward</dt>
                     <dd>
                       {profile.provenance.stewardHandle ? (
-                        <button
-                          type="button"
+                        <Place
                           className="pc-link-btn pc-link-btn--inline"
-                          onClick={() => onOpenRoom(profile.provenance.stewardHandle!)}
+                          to={address.profile(profile.provenance.stewardHandle!)}
+                          go={() => onOpenRoom(profile.provenance.stewardHandle!)}
                         >
                           {profile.provenance.stewardLabel}
-                        </button>
+                        </Place>
                       ) : (
                         profile.provenance.stewardLabel
                       )}
