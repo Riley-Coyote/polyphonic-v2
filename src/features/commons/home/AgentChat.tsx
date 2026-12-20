@@ -75,7 +75,7 @@ import {
 } from '@/components/guide/GuideWindow';
 import { guidePath, routeInfo } from '@/lib/lucaGuide';
 import { Go } from '../links';
-import { reducedMotion, spring, springEasing, springTime } from '@/components/guide/spring';
+import { reducedMotion, spring, springEasing, springReach, springTime } from '@/components/guide/spring';
 
 interface WindowProps extends WindowControls {
   guide: boolean;
@@ -747,7 +747,7 @@ function useReadingDock({ visible }: WindowProps) {
 }
 
 // Docking never re-wraps the paragraph being read. First the menu folds ("fold"): the page widens and
-// the paper keeps its width. Once the fold has settled, the paper moves aside and the chat rises into
+// the paper keeps its width. Near the end of the fold, the paper moves aside and the chat rises into
 // the space it leaves ("true"). Closing runs it backwards: the chat sinks as the paper returns, then
 // the menu unfolds. A page arriving with the chat already open arrives docked, without motion.
 let dockTurn = 0;
@@ -773,6 +773,7 @@ function glide(change: () => void) {
     }),
   ];
 }
+const riseAt = 0.9;
 function useDockedPage(on: boolean) {
   useLayoutEffect(() => {
     if (!on) return;
@@ -783,10 +784,18 @@ function useDockedPage(on: boolean) {
       root.dataset.readingTogether = 'true';
       settleFold();
     } else {
+      // The chat follows the fold rather than waiting for it: it starts to rise once the menu has
+      // covered nine tenths of its travel, which is already room enough for the paper to keep its lines.
       const fold = transitionsOf(document.querySelector('.poly-rail-slot:has(.ch-sidebar)'), 'width');
-      afterAll(fold, () => {
-        if (dockTurn === turn) glide(() => (root.dataset.readingTogether = 'true'));
-      });
+      let risen = false;
+      const rise = () => {
+        if (risen || dockTurn !== turn) return;
+        risen = true;
+        glide(() => (root.dataset.readingTogether = 'true'));
+      };
+      afterAll(fold, rise);
+      const reach = springReach(riseAt);
+      for (const transition of fold) window.setTimeout(rise, reach - Number(transition.currentTime ?? 0));
     }
     return () => {
       const leaving = ++dockTurn;

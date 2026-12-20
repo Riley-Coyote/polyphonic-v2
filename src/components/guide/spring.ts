@@ -7,6 +7,18 @@ export const fadeTime = 120;
 /** Natural frequency of the spring, rad/s: half way at 79ms, settled by 350ms. */
 const omega = 21;
 
+/** How long, in ms, the spring takes from rest to cover `share` of its travel (0.9 → ~185ms). */
+export function springReach(share: number) {
+  let low = 0;
+  let high = springTime / 1000;
+  for (let i = 0; i < 24; i++) {
+    const t = (low + high) / 2;
+    if (1 - (1 + omega * t) * Math.exp(-omega * t) < share) low = t;
+    else high = t;
+  }
+  return high * 1000;
+}
+
 export function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
