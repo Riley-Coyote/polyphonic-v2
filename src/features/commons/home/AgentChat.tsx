@@ -73,7 +73,7 @@ import {
 } from '@/components/guide/GuideWindow';
 import { guidePath, routeInfo } from '@/lib/lucaGuide';
 import { Go } from '../links';
-import { reducedMotion, spring, springEasing, springReach, springTime } from '@/components/guide/spring';
+import { fadeTime, reducedMotion, spring, springEasing, springReach, springTime } from '@/components/guide/spring';
 
 interface WindowProps extends WindowControls {
   guide: boolean;
@@ -744,10 +744,14 @@ function useReadingDock({ visible }: WindowProps) {
   return useMemo(() => ({ mode, sheet, setSheet }), [mode, sheet]);
 }
 
-// Docking never re-wraps the paragraph being read. First the menu folds ("fold"): the page widens and
-// the paper keeps its width. Near the end of the fold, the paper moves aside and the chat rises into
-// the space it leaves ("true"). Closing runs it backwards: the chat sinks as the paper returns, then
-// the menu unfolds. A page arriving with the chat already open arrives docked, without motion.
+// Docking is one move that never re-wraps the paragraph being read. The menu folds ("fold") and, with it,
+// "In this paper" fades out in the fade's time; the paper keeps its width as the page widens. 60ms in, the
+// chat fades in and rises on the spring, once the page has room for it (on a narrow workspace, nine tenths
+// into the fold). With the list gone, the paper moves aside if it must and the reading bar narrows to the
+// paper's measure, both on the paper's spring ("true"). Closing runs it backwards: the chat sinks as the
+// bar widens and the paper returns, then the list fades back and the menu unfolds. A page arriving with
+// the chat already open arrives docked, without motion; with reduced motion nothing travels and each
+// state arrives at once.
 let dockTurn = 0;
 const transitionsOf = (el: Element | null, property: string) =>
   (el?.getAnimations() ?? []).filter(
@@ -755,51 +759,89 @@ const transitionsOf = (el: Element | null, property: string) =>
   );
 const afterAll = (animations: Animation[], then: () => void) =>
   animations.length ? void Promise.allSettled(animations.map((a) => a.finished)).then(then) : then();
-// Change the page's layout, then carry the paper from where it was to where it lands on the spring,
-// by transform alone, so its lines keep their breaks in every frame.
+// The reading bar reaches into the margin's gutter: its tools and rules stop at the paper's measure, by
+// padding and inset, and the rest of its width holds "In this paper".
+function barBox(bar: HTMLElement) {
+  return {
+    width: bar.getBoundingClientRect().width,
+    padding: parseFloat(getComputedStyle(bar).paddingRight) || 0,
+    rule: parseFloat(getComputedStyle(bar, '::before').right) || 0,
+  };
+}
+// Change the page's layout, then carry the paper from where it was to where it lands on the spring, by
+// transform alone, so its lines keep their breaks in every frame. The reading bar's width follows on the
+// same spring, its padding and rules with it, so its tools and rule hold still at the paper's measure.
 function glide(change: () => void) {
   const paper = document.querySelector<HTMLElement>('.ch-home[data-layout="app"] .pc-thread-stream-layout[data-article]');
+  const bar = paper?.querySelector<HTMLElement>('.cl-reading-bar');
   const before = paper?.getBoundingClientRect().left;
+  const from = bar && barBox(bar);
   change();
   if (!paper || before === undefined || reducedMotion()) return [];
+  const timing = { duration: springTime, easing: springEasing() };
+  const moves: Animation[] = [];
   const dx = before - paper.getBoundingClientRect().left;
-  if (Math.abs(dx) < 0.5) return [];
-  return [
-    paper.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
-      duration: springTime,
-      easing: springEasing(),
-    }),
-  ];
+  if (Math.abs(dx) >= 0.5) moves.push(paper.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], timing));
+  const to = bar && barBox(bar);
+  if (bar && from && to && Math.abs(from.width - to.width) >= 0.5) {
+    moves.push(
+      bar.animate(
+        [
+          { width: from.width + 'px', paddingRight: from.padding + 'px' },
+          { width: to.width + 'px', paddingRight: to.padding + 'px' },
+        ],
+        timing,
+      ),
+    );
+    for (const pseudoElement of ['::before', '::after'])
+      moves.push(bar.animate([{ right: from.rule + 'px' }, { right: to.rule + 'px' }], { ...timing, pseudoElement }));
+  }
+  return moves;
 }
 const riseAt = 0.9;
+/** The chat starts this long after the list begins to fade. */
+const chatAfter = 60;
+const dockPanel = () => document.getElementById('commons-agent-chat');
 function useDockedPage(on: boolean) {
   useLayoutEffect(() => {
     if (!on) return;
     const root = document.documentElement;
     const turn = ++dockTurn;
+    const timers: number[] = [];
     root.dataset.readingTogether = 'fold';
-    if (performance.now() - arrival.at < 50) {
+    const rise = () => {
+      const panel = dockPanel();
+      if (dockTurn === turn && panel) panel.dataset.risen = '';
+    };
+    if (performance.now() - arrival.at < 50 || reducedMotion()) {
       root.dataset.readingTogether = 'true';
+      rise();
       settleFold();
     } else {
-      // The chat follows the fold rather than waiting for it: it starts to rise once the menu has
-      // covered nine tenths of its travel, which is already room enough for the paper to keep its lines.
+      // The page has room for the chat at once on a wide workspace, and nine tenths into the menu's fold
+      // on a narrow one, which is already room enough for the paper to keep its lines.
       const fold = transitionsOf(document.querySelector('.poly-rail-slot:has(.ch-sidebar)'), 'width');
-      let risen = false;
-      const rise = () => {
-        if (risen || dockTurn !== turn) return;
-        risen = true;
+      const reach = springReach(riseAt);
+      const room = Math.max(0, ...fold.map((t) => reach - Number(t.currentTime ?? 0)));
+      let settled = false;
+      const settle = () => {
+        if (settled || dockTurn !== turn) return;
+        settled = true;
         glide(() => (root.dataset.readingTogether = 'true'));
       };
-      afterAll(fold, rise);
-      const reach = springReach(riseAt);
-      for (const transition of fold) window.setTimeout(rise, reach - Number(transition.currentTime ?? 0));
+      timers.push(window.setTimeout(rise, Math.max(chatAfter, room)));
+      // The list is out of sight before the bar narrows beneath it.
+      timers.push(window.setTimeout(settle, Math.max(fadeTime, room)));
+      if (fold.length) afterAll(fold, () => timers.push(window.setTimeout(settle, fadeTime)));
     }
     return () => {
       const leaving = ++dockTurn;
+      timers.forEach(clearTimeout);
       // After the commit, once the window is marked as leaving, so it sinks rather than vanishes.
       queueMicrotask(() => {
         if (dockTurn !== leaving) return;
+        const panel = dockPanel();
+        if (panel) delete panel.dataset.risen;
         // Leaving the paper altogether: the next page arrives unfolded.
         if (!document.querySelector('.cl-reading-bar')) {
           delete root.dataset.readingTogether;
@@ -807,7 +849,7 @@ function useDockedPage(on: boolean) {
           return;
         }
         const paper = glide(() => (root.dataset.readingTogether = 'fold'));
-        const chat = document.getElementById('commons-agent-chat')?.getAnimations() ?? [];
+        const chat = panel?.getAnimations() ?? [];
         afterAll([...paper, ...chat], () => {
           if (dockTurn === leaving) delete root.dataset.readingTogether;
         });

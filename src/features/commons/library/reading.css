@@ -1027,12 +1027,17 @@
   :root[data-reading-together='true'] .ch-home .pc-thread-stream-layout[data-article] {
     --gutter: 0px;
   }
-  /* The column rises where the outline stood; when the chat closes, the outline fades back in. */
+  /* The column rises where the outline stood. The outline fades out as the menu folds, before the chat
+     arrives and before the bar narrows beneath it; when the chat closes, it fades back in. */
+  :root[data-reading-together='fold'] .ch-home .cl-reading-bar .cl-margin {
+    opacity: 0;
+    visibility: hidden;
+  }
   :root[data-reading-together='true'] .ch-home .cl-reading-bar .cl-margin {
     display: none;
   }
-  /* Until the page has made room, the docked chat waits out of sight. */
-  :root:not([data-reading-together='true']) .ch-agent-chat[data-docked='column']:not([data-exiting]) {
+  /* Until the page has made room (AgentChat.tsx marks it risen), the docked chat waits out of sight. */
+  .ch-agent-chat[data-docked='column']:not([data-risen], [data-exiting]) {
     opacity: 0;
     pointer-events: none;
     transition: none;
@@ -1195,9 +1200,8 @@
   .ch-agent-chat[data-workspace]:not([hidden], [data-exiting], [data-docked]):has(.ch-chat-person) {
     animation: cl-chat-rise var(--ch-spring-time) var(--ch-spring);
   }
-  /* Docked, it waited out of sight while the menu folded, so it fades in as it rises. */
-  :root[data-reading-together='true']
-    .ch-agent-chat[data-workspace][data-docked='column']:not([hidden], [data-exiting]):has(.ch-chat-person) {
+  /* Docked, it waited out of sight while the list faded, so it fades in as it rises. */
+  .ch-agent-chat[data-workspace][data-docked='column'][data-risen]:not([hidden], [data-exiting]):has(.ch-chat-person) {
     animation:
       cl-chat-rise var(--ch-spring-time) var(--ch-spring),
       ch-shade-in var(--ch-fade-time) var(--ch-fade);
