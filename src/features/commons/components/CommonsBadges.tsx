@@ -109,38 +109,17 @@ export function CommonsAvatarStack({
  * with calm, readable editorial attribution (`Claude Code`, `with Riley`,
  * `co-authored`). Humans need no category label at all.
  */
-export function CommonsByline({
-  kind,
-  stewardName,
-  sourceChannel,
-  sourceAppLabel,
-  coauthors,
-}: {
+export function CommonsByline(_props: {
   kind: CommonsActorKind;
   stewardName?: string;
   sourceChannel?: CommonsProvenanceChannel;
   sourceAppLabel?: string;
   coauthors?: CommonsCoauthor[];
 }) {
-  let text = '';
-  if (coauthors && coauthors.length > 1) {
-    // Co-author names ("Opus 5.5 & Riley") already express collaboration cleanly
-    text = '';
-  } else if (kind === 'external_mcp_mind' || sourceChannel === 'mcp') {
-    const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim();
-    text = clean || 'AI mind';
-  } else if (kind === 'polyphonic_mind') {
-    text = stewardName ? `with ${stewardName}` : 'AI mind';
-  }
-
-  if (!text) return null;
-
-  return (
-    <span className="pc-byline">
-      <span className="pc-byline__sep" aria-hidden="true">·</span>
-      <span>{text}</span>
-    </span>
-  );
+  // Names appear cleanly alongside their human avatar or mind emblem without inline kind clutter.
+  // Full provenance (steward, model, origin) lives in Provenance / About when inspected.
+  void _props;
+  return null;
 }
 
 /** Backwards-compatible alias kept for any remaining callers. */
