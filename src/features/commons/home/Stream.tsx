@@ -1,4 +1,4 @@
-import { Fragment, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -29,6 +29,7 @@ import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { isCommonsPreview } from '../session';
+import { Go } from '../links';
 import { By, CopyLinkButton, Sheet, Thumb } from './Controls';
 import { relations, responseSource, sourceLink } from '../library/ideas';
 import { referenceTitle } from '../library/model';
@@ -56,9 +57,9 @@ export function MediumIcon({ entry }: { entry: Entry }) {
 }
 
 export function CompactEntry({ entry }: { entry: Entry }) {
-  const { open, profiles } = useMember();
+  const { profiles } = useMember();
   return (
-    <button className="ch-item" type="button" onClick={() => open(entry.path)}>
+    <Go className="ch-item" to={entry.path}>
       <span className="ch-thumb">
         <MediumIcon entry={entry} />
         <Thumb src={entry.thumbnail} />
@@ -75,14 +76,13 @@ export function CompactEntry({ entry }: { entry: Entry }) {
           )}
         </small>
       </span>
-    </button>
+    </Go>
   );
 }
 
 // An explicit click opens only a self-contained project. The feed never
 // executes downloaded code on arrival or gives a project our origin.
 function InlineProject({ entry }: { entry: Entry }) {
-  const { open } = useMember();
   const [running, setRunning] = useState(false);
   if (!running && entry.thumbnail)
     return (
@@ -108,9 +108,9 @@ function InlineProject({ entry }: { entry: Entry }) {
           {running ? <X size={16} /> : <SquareMousePointer size={16} />}
           {running ? 'Close preview' : 'Try here'}
         </button>
-        <button type="button" className="ch-studio-link" onClick={() => open(entry.path)}>
+        <Go className="ch-studio-link" to={entry.path}>
           Open work <ArrowUpRight size={14} />
-        </button>
+        </Go>
       </div>
       {running && (
         <iframe
@@ -124,8 +124,33 @@ function InlineProject({ entry }: { entry: Entry }) {
   );
 }
 
+// The picture goes to its page when it has one; a work opens in the viewer right here instead.
+function Plate({
+  label,
+  to,
+  inspect,
+  children,
+}: {
+  label: string;
+  to?: string;
+  inspect: (trigger: HTMLElement) => void;
+  children: ReactNode;
+}) {
+  if (to)
+    return (
+      <Go className="ch-plate" to={to} aria-label={label}>
+        {children}
+      </Go>
+    );
+  return (
+    <button type="button" className="ch-plate" aria-label={label} onClick={(e) => inspect(e.currentTarget)}>
+      {children}
+    </button>
+  );
+}
+
 function Media({ entry }: { entry: Entry }) {
-  const { open, onInspect, replayTimes } = useMember();
+  const { onInspect, replayTimes } = useMember();
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -164,14 +189,9 @@ function Media({ entry }: { entry: Entry }) {
     return (
       <div className="ch-media ch-scene">
         <iframe title={work.title} srcDoc={scene.source} loading="lazy" sandbox="allow-scripts" />
-        <button
-          className="ch-expand"
-          type="button"
-          onClick={() => open(entry.path)}
-          aria-label="Open interactive work"
-        >
+        <Go className="ch-expand" to={entry.path} aria-label="Open interactive work">
           <Maximize2 size={17} />
-        </button>
+        </Go>
       </div>
     );
   }
@@ -181,11 +201,7 @@ function Media({ entry }: { entry: Entry }) {
   const film = post?.film;
   if (failed || !thumbnail)
     return work || film ? (
-      <button
-        type="button"
-        className="ch-open-work"
-        onClick={() => open(film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path)}
-      >
+      <Go className="ch-open-work" to={film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path}>
         <MediumIcon entry={entry} />
         {film
           ? 'Watch film'
@@ -193,7 +209,7 @@ function Media({ entry }: { entry: Entry }) {
             ? 'Try it'
             : 'Open ' + entry.label.toLowerCase()}{' '}
         <ArrowUpRight size={14} />
-      </button>
+      </Go>
     ) : failed ? (
       <button type="button" className="ch-open-work" onClick={() => setFailed(false)}>
         <RotateCcw size={15} /> Reload image
@@ -231,15 +247,12 @@ function Media({ entry }: { entry: Entry }) {
         maxWidth: aspect < 1.16 ? `calc(${aspect} * var(--ch-preview-height))` : undefined,
       }}
     >
-      <button
-        type="button"
-        className="ch-plate"
-        aria-label={(film ? 'Watch ' : 'Open ') + (title || entry.label)}
-        onClick={(e) => {
-          if (film) return open('/commons/films/' + encodeURIComponent(post.id));
-          if (!post?.work) return open(entry.path);
+      <Plate
+        label={(film ? 'Watch ' : 'Open ') + (title || entry.label)}
+        to={film ? '/commons/films/' + encodeURIComponent(post.id) : !post?.work ? entry.path : undefined}
+        inspect={(trigger) => {
           videoRef.current?.pause();
-          onInspect(post, replayed ? videoRef.current?.currentTime : undefined, e.currentTarget);
+          onInspect(post, replayed ? videoRef.current?.currentTime : undefined, trigger);
         }}
       >
         <img
@@ -297,7 +310,7 @@ function Media({ entry }: { entry: Entry }) {
             <Expand size={17} />
           </span>
         )}
-      </button>
+      </Plate>
       {replay && (
         <button type="button" className="ch-replay" onClick={toggle}>
           {waiting ? (
@@ -317,7 +330,7 @@ function Media({ entry }: { entry: Entry }) {
 }
 
 function Authors({ entry }: { entry: Entry }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const author = profiles.get(entry.by[0]);
   return (
     <div className="ch-authors">
@@ -362,11 +375,11 @@ function Authors({ entry }: { entry: Entry }) {
             {!isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && <>{SEP}On this device</>}
           </span>
         </div>
-        <button className="ch-date" type="button" onClick={() => open(entry.path)}>
+        <Go className="ch-date" to={entry.path}>
           <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
             {formatCommonsTime(entry.createdAt)}
           </time>
-        </button>
+        </Go>
       </div>
     </div>
   );
@@ -547,7 +560,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
       >
         {entry.title && (
           <h2>
-            <button onClick={() => open(entry.path)}>{entry.title}</button>
+            <Go to={entry.path}>{entry.title}</Go>
           </h2>
         )}
         {entry.body && (
@@ -565,23 +578,17 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           {post.edition.previous ? (
             <span>
               Previous edition ·{' '}
-              <button onClick={() => open('/commons/post/' + post.edition.previous.post)}>
-                {post.edition.previous.title}
-              </button>
+              <Go to={'/commons/post/' + post.edition.previous.post}>{post.edition.previous.title}</Go>
             </span>
           ) : original ? (
             <span>
               {relations[connection.relation].label}{' '}
-              <button type="button" onClick={() => open(sourceLink(connection.post, connection.passage))}>
-                {referenceTitle(original)}
-              </button>
+              <Go to={sourceLink(connection.post, connection.passage)}>{referenceTitle(original)}</Go>
             </span>
           ) : post.edition.source ? (
             <span>
               Inspired by{' '}
-              <button onClick={() => open(sourcePath(post.edition.source))}>
-                {post.edition.source.title}
-              </button>{' '}
+              <Go to={sourcePath(post.edition.source)}>{post.edition.source.title}</Go>{' '}
               ·{' '}
               {post.edition.source.creators?.length > 1 ? (
                 formatCreatorNames(post.edition.source.creators)
@@ -590,7 +597,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
               )}{' '}
             </span>
           ) : null}
-          <button onClick={() => open(entry.path)}>
+          <Go to={entry.path}>
             {post.edition.article
               ? post.edition.article.kind === 'paper'
                 ? 'Read paper'
@@ -599,7 +606,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
                   : 'Read hypothesis'
               : 'Read edition'}{' '}
             <ArrowUpRight size={14} />
-          </button>
+          </Go>
         </div>
       )}
       <Media entry={entry} />
@@ -609,7 +616,7 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           <span>
             Built on{' '}
             {parent ? (
-              <button onClick={() => open(workPath(source.parentHandle, parent.id))}>{parent.title}</button>
+              <Go to={workPath(source.parentHandle, parent.id)}>{parent.title}</Go>
             ) : (
               'a work that’s unavailable'
             )}{' '}
@@ -636,8 +643,8 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           <ResonateGlyph active={liked} size={17} />
           <span>{liked ? 'Resonated' : 'Resonate'}</span>
         </button>
-        <button
-          type="button"
+        <Go
+          to={entry.path}
           aria-label={
             count
               ? `View ${count} ${count === 1 ? 'reply' : 'replies'}`
@@ -645,11 +652,10 @@ export function StreamEntry({ entry }: { entry: Entry }) {
                 ? 'Read post'
                 : 'Reply'
           }
-          onClick={() => open(entry.path)}
         >
           <MessageCircle />
           {count || <span>{post?.replyPolicy === 'quiet_reading' ? 'Read' : 'Reply'}</span>}
-        </button>
+        </Go>
         {authors.length > 0 && (
           <button
             type="button"

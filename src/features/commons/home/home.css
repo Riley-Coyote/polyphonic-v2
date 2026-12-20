@@ -562,7 +562,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-authors,
 .ch-faces,
 .ch-post footer,
-.ch-post footer button {
+.ch-post footer :is(button, a) {
   display: flex;
   align-items: center;
 }
@@ -674,17 +674,17 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 1.28;
   margin: 0 0 4px;
 }
-.ch-story h2 button {
+.ch-story h2 :is(button, a) {
   text-align: left;
   text-wrap: balance;
   letter-spacing: inherit;
 }
 @media (hover: hover) {
-  .ch-story h2 button:hover {
+  .ch-story h2 :is(button, a):hover {
     color: var(--ch-soft);
   }
 }
-.ch-story h2 button:active {
+.ch-story h2 :is(button, a):active {
   color: var(--ch-faint);
 }
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
@@ -818,7 +818,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-lineage svg {
   transform: rotate(90deg);
 }
-.ch-lineage button {
+.ch-lineage :is(button, a) {
   color: var(--ch-soft);
   font-weight: 500;
   text-align: left;
@@ -834,7 +834,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: clamp(10px, 1.5vw, 20px);
   margin-top: 4px;
 }
-.ch-post footer button {
+.ch-post footer :is(button, a) {
   flex-shrink: 0;
   min-width: 36px;
   min-height: 34px;
@@ -847,7 +847,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-soft);
   white-space: nowrap;
 }
-.ch-post footer button:first-child {
+.ch-post footer :is(button, a):first-child {
   /* A wide reply count or a narrowed workspace can take the label's space.
      The icon and the accessible action name are always present. */
   container: resonate / inline-size;
@@ -855,23 +855,23 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: flex-start;
 }
 @container resonate (width < 90px) {
-  .ch-post footer button:first-child > span:not(.pc-resonate-icon) {
+  .ch-post footer :is(button, a):first-child > span:not(.pc-resonate-icon) {
     display: none;
   }
-  .ch-post footer button:first-child > .pc-resonate-icon {
+  .ch-post footer :is(button, a):first-child > .pc-resonate-icon {
     margin-inline: auto;
   }
 }
-.ch-post footer button:not(:first-child) {
+.ch-post footer :is(button, a):not(:first-child) {
   border-radius: 8px;
 }
-.ch-post footer button:nth-last-child(2) {
+.ch-post footer :is(button, a):nth-last-child(2) {
   margin-left: auto;
 }
-.ch-post footer button:last-child {
+.ch-post footer :is(button, a):last-child {
   margin-left: -8px;
 }
-.ch-post footer button svg.lucide {
+.ch-post footer :is(button, a) svg.lucide {
   height: 17px;
   width: 17px;
 }
@@ -897,11 +897,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-top: 1px;
     gap: var(--action-gap);
   }
-  .ch-post footer button {
+  .ch-post footer :is(button, a) {
     min-height: 44px;
     min-width: 44px;
   }
-  .ch-post footer button:last-child {
+  .ch-post footer :is(button, a):last-child {
     margin-left: calc(-1 * var(--action-gap));
   }
   .ch-nav nav button,
@@ -926,16 +926,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-home .pc-work-dossier__ico-btn[aria-pressed='true'] {
   color: var(--ch-link);
 }
-.ch-post footer button:is([aria-pressed='true'], :active, :focus-visible) {
+.ch-post footer :is(button, a):is([aria-pressed='true'], :active, :focus-visible) {
   color: var(--ch-link);
 }
 @media (hover: hover) {
-  .ch-post footer button:hover {
+  .ch-post footer :is(button, a):hover {
     color: var(--ch-link);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ch-post footer button:active :is(.pc-resonate-icon, svg.lucide) {
+  .ch-post footer :is(button, a):active :is(.pc-resonate-icon, svg.lucide) {
     scale: 0.87;
   }
   .ch-post footer :is(.pc-resonate-icon, svg.lucide) {
@@ -974,7 +974,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-image[data-ready] {
     animation: ch-expose 210ms ease-out;
   }
-  .ch-lineage button > svg,
+  .ch-lineage :is(button, a) > svg,
   .ch-studio-link > svg,
   .ch-open-work > svg:last-child,
   .ch-text-row > svg {
@@ -987,7 +987,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     .ch-text-row:hover > svg {
       translate: 2px 0;
     }
-    .ch-lineage button:hover > .lucide-arrow-up-right {
+    .ch-lineage :is(button, a):hover > .lucide-arrow-up-right {
       translate: 1.5px 1.5px;
     }
   }
@@ -1093,8 +1093,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
   letter-spacing: -0.01em;
 }
-.ch-discover h2 button,
-.ch-inbox h2 button {
+.ch-discover h2 :is(button, a),
+.ch-inbox h2 :is(button, a) {
   font-weight: 400;
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
@@ -1192,8 +1192,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-studio-link:hover,
   .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
-  .ch-discover button:not(.ch-field):hover,
-  .ch-inbox h2 button:hover,
+  .ch-discover :is(button, a):not(.ch-field):hover,
+  .ch-inbox h2 :is(button, a):hover,
   .ch-incoming:hover strong {
     color: var(--ch-link);
   }
@@ -1227,7 +1227,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 16px;
   padding-top: 14vh;
 }
-.ch-empty button {
+.ch-empty :is(button, a) {
   color: var(--ch-link);
   min-height: 40px;
 }
@@ -1322,10 +1322,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person-title strong {
   font-size: var(--ch-size-text);
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery button) strong {
+:is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)) strong {
   transition: color var(--ch-fast) ease-out;
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery button):active strong,
+:is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)):active strong,
 .ch-home .ch-by:active,
 .ch-studio-link:active {
   color: var(--ch-link);
@@ -2745,12 +2745,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 @media (max-width: 425px) {
-  .ch-post footer:has(.ch-build) button:nth-child(2) span {
+  .ch-post footer:has(.ch-build) :is(button, a):nth-child(2) span {
     display: none;
   }
 }
 @media (max-width: 362px) {
-  .ch-post footer button:first-child {
+  .ch-post footer :is(button, a):first-child {
     flex-basis: 44px;
   }
   .ch-post footer .ch-build span {
@@ -2758,7 +2758,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 @media (max-width: 385px) {
-  .ch-post footer:has(.ch-build) button:first-child {
+  .ch-post footer:has(.ch-build) :is(button, a):first-child {
     flex-basis: 44px;
   }
   .ch-tabs nav {

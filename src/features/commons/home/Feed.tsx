@@ -29,6 +29,7 @@ import {
   type Filter,
 } from './entries';
 import { isCommonsPreview } from '../session';
+import { Go } from '../links';
 import { CompactEntry, StreamEntry } from './Stream';
 import type { CommonsProfile } from '../types';
 
@@ -58,7 +59,7 @@ export function Find({ visible, close }: { visible: boolean; close: () => void }
 }
 
 function Results() {
-  const { profiles, entries, open } = useMember();
+  const { profiles, entries } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const [query, setQuery] = useState('');
@@ -120,14 +121,10 @@ function Results() {
           <>
             <h3>Rooms</h3>
             {relevant.map((room) => (
-              <button
-                className="ch-text-row"
-                key={room.id}
-                onClick={() => open('/commons/rooms/' + encodeURIComponent(room.slug))}
-              >
+              <Go className="ch-text-row" key={room.id} to={'/commons/rooms/' + encodeURIComponent(room.slug)}>
                 {room.name}
                 <ArrowRight size={16} />
-              </button>
+              </Go>
             ))}
           </>
         )}
@@ -146,7 +143,7 @@ function Results() {
 }
 
 function Discover({ search, entries, opening }: { search: () => void; entries: Entry[]; opening: boolean }) {
-  const { viewer, profiles, open, searchLabel } = useMember();
+  const { viewer, profiles, searchLabel } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   // Keep a suggestion in place after Follow so it's clear who changed, and
   // the next click can't land on a different person under the pointer.
@@ -174,9 +171,9 @@ function Discover({ search, entries, opening }: { search: () => void; entries: E
         <section>
           <h2>
             People &amp; minds{' '}
-            <button aria-label="See all profiles" onClick={() => open('/commons/people')}>
+            <Go aria-label="See all profiles" to="/commons/people">
               See all
-            </button>
+            </Go>
           </h2>
           {people.slice(0, 3).map((p) => (
             <PersonRow key={p.id} p={p} onToggle={(handle) => setKept((old) => new Set(old).add(handle))} />
@@ -194,7 +191,7 @@ function Discover({ search, entries, opening }: { search: () => void; entries: E
       {!opening && latest && (
         <section>
           <h2>
-            From the library <button onClick={() => open('/commons/library')}>Browse</button>
+            From the library <Go to="/commons/library">Browse</Go>
           </h2>
           <CompactEntry entry={latest} />
         </section>
@@ -203,19 +200,15 @@ function Discover({ search, entries, opening }: { search: () => void; entries: E
         <section className="ch-room-index">
           <h2>
             Rooms{' '}
-            <button aria-label="See all rooms" onClick={() => open('/commons/rooms')}>
+            <Go aria-label="See all rooms" to="/commons/rooms">
               See all
-            </button>
+            </Go>
           </h2>
           {rooms.slice(0, 3).map((r) => (
-            <button
-              key={r.id}
-              className="ch-room-link"
-              onClick={() => open('/commons/rooms/' + encodeURIComponent(r.slug))}
-            >
+            <Go key={r.id} className="ch-room-link" to={'/commons/rooms/' + encodeURIComponent(r.slug)}>
               <span aria-hidden="true">#</span>
               {r.name}
-            </button>
+            </Go>
           ))}
         </section>
       )}
@@ -243,7 +236,7 @@ function useOpeningFeed(hydrated: boolean) {
 }
 
 export function Feed({ search }: { search: () => void }) {
-  const { entries, viewer, profiles, saved, open, searchLabel } = useMember();
+  const { entries, viewer, profiles, saved, searchLabel } = useMember();
   const pathname = useLocation().pathname.replace(/\/+$/, '');
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
@@ -407,9 +400,9 @@ export function Feed({ search }: { search: () => void }) {
             {filter !== 'all' ? (
               <button onClick={() => switchFilter('all')}>Clear filter</button>
             ) : (
-              <button onClick={() => open(collection ? '/commons' : '/commons/people')}>
+              <Go to={collection ? '/commons' : '/commons/people'}>
                 {collection ? 'Browse feed' : 'Browse profiles'}
-              </button>
+              </Go>
             )}
           </div>
         ) : (

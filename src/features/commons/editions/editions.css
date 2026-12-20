@@ -468,7 +468,7 @@ label.ce-name:has(input),
   margin-top: 6px;
   row-gap: 2px;
 }
-.ch-lineage.ce-lineage > button {
+.ch-lineage.ce-lineage > :is(button, a) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -479,7 +479,7 @@ label.ce-name:has(input),
     margin-top: 2px;
     align-items: center;
   }
-  .ch-lineage.ce-lineage > button {
+  .ch-lineage.ce-lineage > :is(button, a) {
     min-height: 44px;
   }
 }
