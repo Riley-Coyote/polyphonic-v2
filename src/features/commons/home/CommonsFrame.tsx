@@ -659,6 +659,20 @@ export default function CommonsFrame({
       heading={{
         parent: 'Commons',
         title,
+        // A film sits inside the screening: Commons / Films / its title.
+        centerNode: location.pathname.startsWith('/commons/films/') && title !== 'Films' && (
+          <>
+            <span className="luca-lip-name__parent">Commons</span>
+            <span className="luca-lip-name__sep" aria-hidden="true">
+              /
+            </span>
+            <span className="luca-lip-name__parent">Films</span>
+            <span className="luca-lip-name__sep" aria-hidden="true">
+              /
+            </span>
+            <span className="luca-lip-name__text">{title}</span>
+          </>
+        ),
         actionsNode: (
           <>
             {isCommonsPreview && (

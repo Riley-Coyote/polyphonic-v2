@@ -23,6 +23,8 @@ export interface CommonsSession {
 }
 export const MemberContext = createContext<CommonsSession | null>(null);
 export const DiscussInChat = createContext<((entry: Entry) => void) | null>(null);
+/** A page whose name arrives with its own data (an invitation's room) reports it here. */
+export const ReportPageName = createContext<((name: string | undefined) => void) | null>(null);
 // Full-bleed screens such as Films own their toolbar instead of the social nav.
 export const StandaloneAction = createContext<ReactNode>(null);
 export function useMember() {

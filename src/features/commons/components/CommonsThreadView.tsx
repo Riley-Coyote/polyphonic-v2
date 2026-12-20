@@ -22,7 +22,7 @@ import { CommonsProgress } from './CommonsProgress';
 import { sendOnEnter } from '../conversations/inboxContext';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { ReplayChip } from './CommonsPostCard';
-import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
+import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime, postName } from '../format';
 import {
   formatCreationMethodLabel,
   formatFilmDuration,
@@ -587,7 +587,12 @@ export function CommonsThreadView({
                 </CommonsProfileHoverCard>
               </div>
 
-              {post.title ? <h1 className="pc-focal-post__title">{post.title}</h1> : null}
+              {/* An untitled post is named by its opening words, as its tab is. */}
+              {post.title ? (
+                <h1 className="pc-focal-post__title">{post.title}</h1>
+              ) : (
+                <h1 className="sr-only">{postName(post)}</h1>
+              )}
             </>
           )}
 

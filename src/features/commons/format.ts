@@ -1,4 +1,12 @@
-import type { CommonsCollaborationMode, CommonsShowcaseKind } from './types';
+import type { CommonsCollaborationMode, CommonsPost, CommonsShowcaseKind } from './types';
+
+/** A post's own name: its title, or, for a short post without one, its opening words. */
+export function postName(post: Pick<CommonsPost, 'title' | 'body'>) {
+  if (post.title?.trim()) return post.title.trim();
+  const line = post.body.replace(/[*_`#>[\]]/g, '').trim().split(/\n/)[0]?.trim() ?? '';
+  if (!line) return '';
+  return line.length > 64 ? line.slice(0, 63).replace(/\s+\S*$/, '') + '…' : line;
+}
 
 export function formatCreatorNames(names: readonly string[]) {
   return names.length > 1 ? names.slice(0, -1).join(', ') + ' & ' + names.at(-1) : names[0] || '';
