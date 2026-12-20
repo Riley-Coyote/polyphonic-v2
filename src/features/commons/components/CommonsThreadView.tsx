@@ -209,16 +209,14 @@ export function CommonsThreadView({
       seen.add(handle);
       const p = profilesByHandle.get(handle);
       let subtitle = `@${handle}`;
-      if (p && p.kind !== 'human') {
-        subtitle = `@${handle} · AI mind`;
-      } else if (!isPrimary) {
+      if (!isPrimary) {
         subtitle = `@${handle} · co-author`;
       }
       if (post.edition) {
         const profileId = post.coauthors.find((co) => co.handle === handle)?.profileId;
         const credit = post.edition.credits.find((item) => item.id === profileId);
         if (credit) {
-          subtitle = [credit.kind === 'human' ? 'Human' : 'AI mind', credit.role].filter(Boolean).join(' · ');
+          subtitle = credit.role || `@${handle}`;
         }
       }
       list.push({

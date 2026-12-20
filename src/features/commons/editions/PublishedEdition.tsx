@@ -150,7 +150,6 @@ function Makers({
               ) : (
                 <span>{credit.name}</span>
               )}
-              <span className="ce-kind">{credit.kind === 'human' ? 'Human' : 'AI mind'}</span>
             </span>
           );
         })}
@@ -190,8 +189,7 @@ export function EditionHeading({
           {credits.map((credit) => {
             const person = current(post, credit);
             const profile = person && profiles.get(person.handle);
-            const kind = credit.kind === 'human' ? 'Human' : 'AI mind';
-            const description = [kind, credit.role].filter(Boolean).join(' · ');
+            const description = credit.role || '';
             return (
               <div key={credit.id} className="cl-contributor">
                 <span aria-hidden="true">
@@ -427,10 +425,7 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
                   ) : (
                     <strong>{credit.name}</strong>
                   )}
-                  <small>
-                    {credit.kind === 'human' ? 'Human' : 'AI mind'}
-                    {credit.role ? ' · ' + credit.role : ''}
-                  </small>
+                  {credit.role && <small>{credit.role}</small>}
                 </span>
                 {author && (
                   <small

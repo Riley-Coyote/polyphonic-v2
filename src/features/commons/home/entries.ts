@@ -179,12 +179,12 @@ export function openingLines(e: Entry) {
     .filter(Boolean);
 }
 
-/** Each maker with their kind: "June Park Human & Luca AI mind". */
+/** Each maker's name: "June Park & Luca" (their emblem indicates human vs agent). */
 export function credit(handles: string[], profiles: Map<string, CommonsProfile>) {
   return formatCreatorNames(
     handles.map((h) => {
       const p = profiles.get(h);
-      return p ? p.displayName + ' ' + identity(p) : h;
+      return p ? p.displayName : h;
     }),
   );
 }

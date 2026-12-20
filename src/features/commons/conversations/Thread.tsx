@@ -20,7 +20,6 @@ import { useAction, useConversations, useHistory } from './inboxContext';
 import {
   active,
   explainLoad,
-  human,
   other,
   type Person,
   type Reference,
@@ -204,7 +203,7 @@ function Invitation({ thread }: { thread: Thread }) {
           <LockKeyhole size={14} />
           Invitation to a private room
         </p>
-        {by && <Identity p={by} detail={human(by) + ' · Invited you'} />}
+        {by && <Identity p={by} detail="Invited you" />}
         {thread.note && <p className="ci-note">{thread.note}</p>}
         {thread.source && <WorkLink source={thread.source} large />}
         {joined.length > 1 && (

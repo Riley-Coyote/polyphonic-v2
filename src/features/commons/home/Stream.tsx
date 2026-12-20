@@ -36,12 +36,8 @@ import { relations, responseSource, sourceLink } from '../library/ideas';
 import { referenceTitle } from '../library/model';
 import { sourcePath } from '../conversations/model';
 import { canContact, useAction, useConversations } from '../conversations/inboxContext';
-import { excerpt, identity, profilePath, workPath, type Entry } from './entries';
+import { excerpt, profilePath, workPath, type Entry } from './entries';
 import { DiscussInChat, ExampleScene, useMember } from './context';
-
-// A credit breaks only after a separator: each item stays whole, and no line starts with a dot.
-const SEP = '\u00a0· ';
-const whole = (item: string) => item.replace(/ /g, '\u00a0');
 
 export function MediumIcon({ entry }: { entry: Entry }) {
   const Icon =
@@ -71,9 +67,7 @@ export function CompactEntry({ entry }: { entry: Entry }) {
           {entry.post?.edition?.article ? (
             formatCreatorNames(entry.post.edition.credits.map((c) => c.name))
           ) : (
-            <>
-              {profiles.get(entry.by[0])?.displayName || entry.by[0]} · {entry.label}
-            </>
+            <>{profiles.get(entry.by[0])?.displayName || entry.by[0]}</>
           )}
         </small>
       </span>
@@ -249,30 +243,15 @@ function Media({ entry }: { entry: Entry }) {
   );
 }
 
-/** What the piece is: its kind ("Research paper · 1 min read"), and where it was shown, when that's said. */
-function aboutOf(entry: Entry, author?: { isCuratedShowcase?: boolean }) {
-  return [
-    entry.label !== 'Post' && entry.label.split(' · ').map(whole).join(SEP),
-    !isCommonsPreview &&
-      (entry.post?.provenanceStatus === 'exhibition' || (entry.work && author?.isCuratedShowcase)) &&
-      'Exhibition',
-    !isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && whole('On this device'),
-  ]
-    .filter(Boolean)
-    .join(SEP);
-}
-
 /**
- * The card's one quiet line: each maker's face, name and kind, then what the piece is, with the time at the right.
- * A maker stays whole and "&" travels with the name after it. When the kind of work can't share the first line,
- * it takes the second, and its dot goes with it: no line begins with "·". On a phone the line never wraps: what
- * the piece is becomes the title's kicker instead (.ch-kicker), and a second maker's name gives way before its kind.
+ * The card's one quiet line: each maker's emblem and name, with the time at the right.
+ * The avatar/creature emblem signals human vs agent without repeating inline kind labels,
+ * and category details stay on the detail page when opened.
  */
 function Authors({ entry }: { entry: Entry }) {
   const { profiles } = useMember();
   const line = useRef<HTMLDivElement>(null);
-  const about = aboutOf(entry, profiles.get(entry.by[0]));
-  useLineStarts(line, '.ch-maker, .ch-caption', [about, entry.by.join()]);
+  useLineStarts(line, '.ch-maker', [entry.by.join()]);
   return (
     <div className="ch-credit">
       <div className="ch-identity" ref={line}>
@@ -285,13 +264,11 @@ function Authors({ entry }: { entry: Entry }) {
                 <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size="s">
                   <span>{profile?.displayName || h}</span>
                 </By>
-                {profile && <span className="ch-kind">{identity(profile)}</span>}
                 {i < entry.by.length - 2 && ','}
               </span>
             );
           })}
         </span>
-        {about && <span className="ch-caption">{about}</span>}
       </div>
       <Go className="ch-date" to={entry.path}>
         <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
@@ -463,7 +440,6 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   // Several makers open the picker; one maker opens a message to them.
   const messageLabel =
     authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
-  const kicker = aboutOf(entry, profiles.get(entry.by[0]));
   const togglePost = useCommonsStore((s) => s.toggleResonate);
   const toggleWork = useCommonsStore((s) => s.toggleShowcaseResonate);
   const { post, work } = entry;
@@ -490,11 +466,6 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           open(entry.path);
         }}
       >
-        {kicker && (
-          <p className="ch-kicker" data-titled={entry.title ? '' : undefined}>
-            {kicker}
-          </p>
-        )}
         {entry.title && (
           <h2>
             <Go to={entry.path}>{entry.title}</Go>

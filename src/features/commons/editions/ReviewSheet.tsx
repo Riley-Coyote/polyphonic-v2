@@ -12,7 +12,6 @@ import { arrivalFrom } from './PublishedEdition';
 import { useAction, useConversations } from '../conversations/inboxContext';
 import {
   active,
-  human,
   sourcePath,
   refer,
   type Reference,
@@ -331,10 +330,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                               {p.name}
                               {p.id === me.id ? ' (you)' : ''}
                             </strong>
-                            <small>
-                              {human(p)}
-                              {publishing.editors.includes(p.id) ? ' · Draft editor' : ''}
-                            </small>
+                            {publishing.editors.includes(p.id) && <small>Draft editor</small>}
                           </span>
                           {required ? (
                             <span className="ce-required" role="img" aria-label="Included">
@@ -385,10 +381,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                               {c.name}
                               {c.id === me.id ? ' (you)' : ''}
                             </strong>
-                            <small>
-                              {human(c)}
-                              {c.role ? ' · ' + c.role : ''}
-                            </small>
+                            {c.role && <small>{c.role}</small>}
                           </span>
                           {approved ? (
                             <small className="ce-signed">

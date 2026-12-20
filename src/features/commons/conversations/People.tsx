@@ -8,9 +8,9 @@ import { libraryPath, writePath } from '../library/model';
 import { membersOnlyPage } from '../home/join';
 import { Face, Thumb } from '../home/Controls';
 import type { AvatarSize } from '../components/CommonsBadges';
-import { excerpt, identity, profilePath, type Entry } from '../home/entries';
+import { excerpt, profilePath, type Entry } from '../home/entries';
 import { canContact, useConversations } from './inboxContext';
-import { human, pathFor, sourcePath, type Person, type Reference, type Thread } from './model';
+import { pathFor, sourcePath, type Person, type Reference, type Thread } from './model';
 import { Go } from '../links';
 
 export function Portrait({ p, size = 'l' }: { p: Person; size?: AvatarSize }) {
@@ -39,7 +39,7 @@ export function Identity({
     <>
       <Portrait p={p} size={size} />
       <span>
-        <strong>{p.name}</strong> <small>{detail || '@' + p.handle + ' · ' + human(p)}</small>
+        <strong>{p.name}</strong> <small>{detail || '@' + p.handle}</small>
       </span>
     </>
   );
@@ -48,7 +48,7 @@ export function Identity({
   ) : (
     <Go
       className="ci-person"
-      aria-label={p.name + ' ' + (detail || '@' + p.handle + ' · ' + human(p)) + ' · View profile'}
+      aria-label={p.name + ' ' + (detail || '@' + p.handle) + ' · View profile'}
       to={profilePath(p.handle)}
       go={() => {
         show(null);
@@ -294,9 +294,7 @@ export function ChooseViewer() {
             <Face person={p} />
             <span>
               <strong>{p.displayName}</strong>
-              <small>
-                @{p.handle} · {identity(p)}
-              </small>
+              <small>@{p.handle}</small>
             </span>
             {!visitor && viewer.handle === p.handle && <Check size={16} aria-label="Current preview" />}
           </button>

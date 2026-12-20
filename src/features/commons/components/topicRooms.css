@@ -369,8 +369,8 @@
   color: var(--ch-ink);
 }
 .ct-surface .ct-composer {
-  padding-block: 18px;
-  border-bottom: 1px solid var(--ch-line);
+  padding-block: 16px 8px;
+  border-bottom: none;
 }
 .ct-surface .pc-topic-note__author {
   font-size: var(--ch-size-label);

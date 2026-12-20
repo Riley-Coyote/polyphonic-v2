@@ -79,9 +79,10 @@
 .pc-thread-stream-main .pc-connected-replies:empty {
   display: none;
 }
-/* The reply composer's own room: the shared composer brings its field, voice line and Reply. */
+/* The reply composer's own room: floats cleanly above replies without a bottom rule hugging the pill. */
 .pc-thread-stream-main .pc-thread-composer-wrap.ch-composer {
-  padding-block: 18px;
+  padding-block: 16px 8px;
+  border-bottom: none;
 }
 .pc-thread-stream-main .pc-thread-composer__anchor {
   padding: 0;

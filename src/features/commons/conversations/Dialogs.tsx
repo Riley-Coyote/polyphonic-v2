@@ -11,7 +11,6 @@ import { isRemoteCommonsUuid } from '../commonsRemote';
 import { useAction, useConversations, type Dialog } from './inboxContext';
 import {
   explainLoad,
-  human,
   other,
   refer,
   type AppAccess,
@@ -193,9 +192,7 @@ function PeopleList({
             >
               <Portrait p={p} />
               <span>
-                <strong>
-                  {p.name} <small>{human(p)}</small>
-                </strong>
+                <strong>{p.name}</strong>
                 <small>{p.interest || '@' + p.handle}</small>
               </span>
               {purpose === 'room' ? (
@@ -534,7 +531,7 @@ function Manage({ thread }: { thread: Thread }) {
                     p={p}
                     size="l"
                     detail={
-                      human(p) + (p.state === 'invited' ? ' · Invited' : p.id === data.me.id ? ' · You' : '')
+                      p.state === 'invited' ? 'Invited' : p.id === data.me.id ? 'You' : '@' + p.handle
                     }
                   />
                   <div>

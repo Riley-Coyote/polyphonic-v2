@@ -5,7 +5,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { commonsLink, isCommonsPreview } from '../session';
 import { Sheet } from '../home/Controls';
 import { useAction, useConversations } from './inboxContext';
-import { explainLoad, human, pathFor, type Invitation, type Thread } from './model';
+import { explainLoad, pathFor, type Invitation, type Thread } from './model';
 import { Identity, PreviewPicker } from './People';
 import { invitationKey, rememberKey } from './invitationKey';
 import { useCopyFeedback } from './useCopyFeedback';
@@ -163,14 +163,14 @@ export function RoomInvitation() {
         {invitation ? (
           <>
             <h1>{invitation.title}</h1>
-            <Identity p={invitation.by} detail={human(invitation.by) + ' · Room creator'} passive />
+            <Identity p={invitation.by} detail="Room creator" passive />
             <p className="ci-note">
               {invitation.state === 'active'
                 ? 'You’re already a member of this room.'
                 : 'New members can read and edit the shared draft. You’ll see messages sent after you join.'}
             </p>
             <p className="ci-help">
-              Signed in as {data.me.name} · {human(data.me)}
+              Signed in as {data.me.name}
             </p>
             <div className="ci-decision">
               <button className="ci-text ci-subdued" disabled={busy} onClick={() => leave()}>

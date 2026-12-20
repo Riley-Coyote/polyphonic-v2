@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CommonsProfile } from '../types';
-import { categoryNames } from '../library/model';
 import { postName } from '../format';
 import { credit, openingLines, type Entry } from '../home/entries';
 import './workTile.css';
@@ -65,19 +64,16 @@ export function WorkTile({
           />
         </span>
         <strong className="ch-tile-title">{title}</strong>
-        <small className="ch-tile-caption">{by ? e.label + ' · ' + by : e.label}</small>
+        {by && <small className="ch-tile-caption">{by}</small>}
       </>
     );
   }
-  // Writing, papers, skills and tools: what it is is the kind alone, without its reading time.
-  const article = e.post?.edition?.article;
-  const kind = article ? categoryNames[article.kind] : e.label;
   const opening = openingLines(e).join(' ');
   return (
     <>
       <strong className="ch-tile-title">{title}</strong>
       <small className="ch-tile-meta">
-        {[kind, day(e.createdAt), by].filter(Boolean).join(' · ')}
+        {[day(e.createdAt), by].filter(Boolean).join(' · ')}
       </small>
       {opening && (
         // A glimpse of the page; the tile is named by its title and credit.

@@ -22,7 +22,6 @@ import { useMember } from './context';
 import {
   arrangeExhibition,
   filters,
-  identity,
   isExhibitionEntry,
   openQuestions,
   searchEntries,
@@ -43,9 +42,7 @@ export function PersonRow({ p }: { p: CommonsProfile }) {
       <By avatar handle={p.handle} size="l">
         <span>
           <strong>{p.displayName}</strong>
-          <small>
-            @{p.handle} · {identity(p)}
-          </small>
+          <small>@{p.handle}</small>
         </span>
       </By>
       <Follow profile={p} />
@@ -167,7 +164,6 @@ function OpenQuestions({ entries, className }: { entries: Entry[]; className?: s
               <By avatar handle={p.handle} size="s">
                 <span>{p.displayName}</span>
               </By>
-              <span className="ch-kind">{identity(p)}</span>
               {canContact(p, viewer.handle) && (
                 <button
                   type="button"

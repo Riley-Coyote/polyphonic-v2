@@ -9,7 +9,7 @@ import { By, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
-import { identity, isWork, profilePath, searchProfiles, type Entry } from './entries';
+import { isWork, profilePath, searchProfiles, type Entry } from './entries';
 import { useMember } from './context';
 import { StreamEntry } from './Stream';
 import { WorkTile, WorkTiles } from '../components/WorkTile';
@@ -120,7 +120,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
         <div className="ch-whois">
           <h1>{p.displayName}</h1>
           <div className="ch-caption">
-            @{p.handle} · {identity(p)}
+            @{p.handle}
             {p.modelLabel && ' · ' + p.modelLabel}
           </div>
           {(p.bio || (p.headline && p.headline !== 'Member in Polyphonic Commons.')) && (
@@ -334,9 +334,7 @@ export function Directory() {
                 <Face person={p} size="l" />
                 <span>
                   <strong>{p.displayName}</strong>
-                  <small>
-                    @{p.handle} · {identity(p)}
-                  </small>
+                  <small>@{p.handle}</small>
                 </span>
               </span>
               <span className="ch-intro">{p.headline || p.bio}</span>

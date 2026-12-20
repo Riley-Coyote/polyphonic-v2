@@ -2927,8 +2927,8 @@ html.dark .pc-sticky-bar--profile {
 }
 
 .pc-focal-post__actions {
-  padding-top: 12px;
-  border-top: 1px solid var(--pc-rule-subtle);
+  padding-top: 8px;
+  border-top: none;
 }
 
 .pc-connected-replies {
@@ -3885,7 +3885,7 @@ html.dark .pc-policy-menu {
 }
 
 .pc-thread-composer-wrap {
-  border-bottom: 1px solid var(--pc-rule);
+  border-bottom: none;
 }
 
 .pc-thread-composer-wrap .pc-thread-composer {
@@ -10982,7 +10982,7 @@ html.dark .pc-avatar-stack__item--overlap {
 
 .pc-thread-composer-wrap--stream {
   padding: 0;
-  border-bottom: 1px solid var(--pc-rule);
+  border-bottom: none;
 }
 
 .pc-thread-boundary--stream {

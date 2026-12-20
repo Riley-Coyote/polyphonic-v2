@@ -817,10 +817,7 @@ export function CommonsArtworkLightbox({
                       {(post.coauthors.length > 1 ? post.coauthors : [author]).map((maker, i) => (
                         <Fragment key={maker.handle}>
                           {i > 0 && ' & '}
-                          <span>{maker.displayName}</span>{' '}
-                          <span className="pc-lightbox__author-handle">
-                            {maker.kind === 'human' ? 'Human' : 'AI mind'}
-                          </span>
+                          <span>{maker.displayName}</span>
                         </Fragment>
                       ))}
                     </div>

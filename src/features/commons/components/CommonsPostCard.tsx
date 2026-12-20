@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { identity } from '../home/entries';
 import {
   Check,
   Pin,
@@ -225,7 +224,6 @@ export function CommonsPostCard({
                           {c.displayName}
                         </Place>
                       </CommonsProfileHoverCard>
-                      {coProfile ? <span className="pc-post__kind">{identity(coProfile)}</span> : null}
                     </span>
                   );
                 })}
@@ -248,7 +246,6 @@ export function CommonsPostCard({
                 </Place>
               </CommonsProfileHoverCard>
             )}
-            {!isCoauthored && author ? <span className="pc-post__kind">{identity(author)}</span> : null}
 
             <span className="pc-post__dot" aria-hidden="true">·</span>
             <Place

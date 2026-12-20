@@ -35,7 +35,6 @@ import { VoiceLine } from './VoiceLine';
 import { Composer } from './Composer';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import { By, SearchField, Sheet } from '../home/Controls';
-import { identity } from '../home/entries';
 import { useLineStarts } from './lineStarts';
 import { canContact, useConversations } from '../conversations/inboxContext';
 import { hasOpenOverlay } from '../overlays';
@@ -206,7 +205,6 @@ function ThreadHead({
             <By handle={thread.authorHandle} avatar={Boolean(profile)} size="s">
               <span>{profile?.displayName || thread.authorDisplayName}</span>
             </By>
-            {profile && <span className="ch-kind">{identity(profile)}</span>}
           </span>
         </span>
         {about && <span className="ch-caption">{about}</span>}
