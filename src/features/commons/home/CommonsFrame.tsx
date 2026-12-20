@@ -45,7 +45,6 @@ import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { DesktopShellFrame } from '@/components/shell/DesktopShellFrame';
 import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
-import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { MobileBottomBar } from '@/components/mobile/MobileBottomBar';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useConversations } from '../conversations/inboxContext';
@@ -126,9 +125,14 @@ function Account({ compact = false }: { compact?: boolean }) {
   const accountLabel = isCommonsPreview ? 'Local preview' : '@' + viewer.handle;
   const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
+  // Your profile, Saved and Drafts live in this menu when the frame has no You section: the account
+  // row carries the lit place's bar, and the menu marks which of them is open.
+  const { personal } = usePlaces();
+  const here = (url: string) => (personal.find((p) => p.url === url)?.active ? ('page' as const) : undefined);
   return (
     <Menu.Root>
       <Menu.Trigger
+        data-current={(!compact && personal.some((p) => p.active)) || undefined}
         className={compact ? 'ch-workspace-account' : 'ch-account'}
         aria-label={`Account menu, ${viewer.displayName} ${accountLabel}`}
       >
@@ -158,15 +162,15 @@ function Account({ compact = false }: { compact?: boolean }) {
           {/* In the workspace these places live in the sidebar's You section. */}
           {!compact && (
             <>
-              <Menu.Item onSelect={() => open(profilePath(viewer.handle))}>
+              <Menu.Item onSelect={() => open(profilePath(viewer.handle))} aria-current={here(profilePath(viewer.handle))}>
                 <CircleUserRound />
                 Your profile
               </Menu.Item>
-              <Menu.Item onSelect={() => open('/commons/saved')}>
+              <Menu.Item onSelect={() => open('/commons/saved')} aria-current={here('/commons/saved')}>
                 <Bookmark />
                 Saved
               </Menu.Item>
-              <Menu.Item onSelect={() => open('/commons/review')}>
+              <Menu.Item onSelect={() => open('/commons/review')} aria-current={here('/commons/review')}>
                 <FilePenLine />
                 Drafts{pending ? ' · ' + pending : ''}
               </Menu.Item>
@@ -466,7 +470,6 @@ function StandaloneNav({ search, toggle }: NavProps) {
 function CommonsSidebar({ search }: { search: () => void }) {
   const { compose, visitor } = useMember();
   const door = useAuthDoor();
-  const { pathname } = useLocation();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
   const section = (heading: string, links: typeof workspace) => (
@@ -511,12 +514,7 @@ function CommonsSidebar({ search }: { search: () => void }) {
   );
   return (
     <nav className="poly-rail-scroll ch-sidebar" aria-label="Commons">
-      <ShellMarksLayer
-        selector=".luca-rail-row[data-active='true']"
-        pieceClassName="luca-mark luca-mark--rail"
-        material="plate"
-        watchKey={pathname}
-      />
+      {/* The lit row is ink with its bar (frame.css); the app's sliding plate would be a fill. */}
       {section('The Commons', workspace)}
       {personal.length > 0 && section('You', personal)}
       <div className="ch-sidebar-tools">

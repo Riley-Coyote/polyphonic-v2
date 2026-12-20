@@ -887,9 +887,14 @@
   fill: none;
 }
 
-/* The lit place says where you are: ink, with a bar at the row's edge, never blue. */
+/* The lit place says where you are: ink, with a bar at the row's edge, never blue and never a fill.
+   A place kept in the account menu lights the account row. */
+.ch-nav .ch-account[data-current] {
+  position: relative;
+}
 @media (min-width: 681px) {
   .ch-nav nav [aria-current]::before,
+  .ch-nav .ch-account[data-current]::before,
   .ch-sidebar .luca-rail-row[aria-current='page']::before {
     content: '';
     position: absolute;
@@ -899,6 +904,10 @@
     height: 16px;
     border-radius: 1px;
     background: var(--ch-ink);
+  }
+  /* The face reaches the row's edge, so its bar stands in the menu's 4px of room, clear of the face. */
+  .ch-nav .ch-account[data-current]::before {
+    left: -4px;
   }
 }
 
