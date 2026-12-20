@@ -88,14 +88,26 @@ describe('which apps may connect', () => {
     }
 
     for (const badUri of [
+      'cursor://anysphere.cursor-mcp',
       'cursor://evil.com/oauth/callback',
       'cursor://anysphere.cursor-mcp/evil',
+      'cursor://user:pass@anysphere.cursor-mcp',
+      'cursor://user@anysphere.cursor-mcp/oauth/callback',
+      'cursor://anysphere.cursor-mcp:8080/oauth/callback',
+      'raycast://mcp',
       'raycast://evil/callback',
       'raycast://oauth/evil',
+      'raycast://user@oauth',
+      'raycast://oauth:9000',
       'vscode://mcp/callback',
+      'http://claude.ai/api/mcp/auth_callback',
+      'http://raycast.com/redirect?packageName=Extension',
+      'http://user@localhost:3118/callback',
+      'https://user:pass@raycast.com/redirect',
       'https://evil.example/cb',
       'https://raycast.com:8443/redirect',
     ]) {
+      expect(isKnownApp(badUri), badUri).toBe(false);
       expect(isKnownAppHost(describeRedirect(badUri).host), badUri).toBe(false);
     }
   });

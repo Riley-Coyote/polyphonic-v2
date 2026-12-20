@@ -1005,9 +1005,10 @@ export const KNOWN_APP_HOSTS: readonly string[] = [
   "chatgpt.com",
   "chat.openai.com",
   "raycast.com",
-  "cursor://anysphere.cursor-mcp",
+  "cursor://anysphere.cursor-mcp/oauth/callback",
   "raycast://oauth",
-  "raycast://mcp",
+  "raycast://oauth/callback",
+  "raycast://mcp/oauth/callback",
   "this computer",
 ];
 

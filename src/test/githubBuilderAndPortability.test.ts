@@ -33,11 +33,13 @@ import {
   type ExternalVaultDatabase,
 } from '../../supabase/functions/_shared/external-vault/store';
 import {
+  assertGithubOwnerRepo,
   createGithubCreateIssueExecutor,
   createGithubCreatePrReviewExecutor,
   GITHUB_BUILDER_PROVIDER,
   GITHUB_MAX_CONTENT_BYTES,
   hydrateShowcaseRepo,
+  truncateUtf8ToMaxBytes,
   validateGithubPrReviewEvent,
 } from '../../supabase/functions/_shared/github-builder/client';
 import { createGithubBuilderTools } from '../../supabase/functions/_shared/tools/github';
@@ -599,7 +601,8 @@ describe('Apple Shortcuts Quick Capture: token auth, Mac mode, Quick Ask gating,
         file: {
           name: 'voice.m4a',
           mimeType: 'audio/mp4',
-          bytes: new Uint8Array([1, 2, 3, 4]),
+          // Valid ISO-BMFF ftypM4A header
+          bytes: new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00]),
         },
       },
     );
@@ -759,11 +762,78 @@ describe('Apple Shortcuts Quick Capture: token auth, Mac mode, Quick Ask gating,
       },
       {
         authHeader: `Bearer ${mintedNoAsk.rawToken}`,
-        file: { name: 'payload.exe', mimeType: 'application/x-msdownload', bytes: new Uint8Array([1, 2]) },
+        file: { name: 'payload.exe', mimeType: 'application/x-msdownload', bytes: new Uint8Array([0x4d, 0x5a, 0x90, 0x00]) },
       },
     );
     expect(badMimeRes.status).toBe(415);
     expect(badMimeRes.body.code).toBe('unsupported_media');
+
+    // 7b. Executable / SVG-script / audio-as-image spoofing declared image/jpeg MUST be rejected (415)
+    for (const spoof of [
+      { name: 'evil.jpg', mimeType: 'image/jpeg', bytes: new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]) },
+      { name: 'elf.png', mimeType: 'image/png', bytes: new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x02]) },
+      { name: 'xss.jpg', mimeType: 'image/jpeg', bytes: new TextEncoder().encode('<svg><script>alert(1)</script></svg>') },
+      { name: 'wav-as-jpg.jpg', mimeType: 'image/jpeg', bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]) },
+    ]) {
+      const spoofRes = await processQuickCapture(
+        {
+          db: db as unknown as CaptureDbClient,
+          checkHourlyQuota: async () => ({ allowed: true, current: 6, limit: 60 }),
+        },
+        { authHeader: `Bearer ${mintedNoAsk.rawToken}`, file: spoof },
+      );
+      expect(spoofRes.status, spoof.name).toBe(415);
+      expect(spoofRes.body.code).toBe('unsupported_media');
+    }
+
+    // 7c. iOS Shortcuts sending application/octet-stream with real M4A / HEIC magic bytes MUST succeed with verified MIME
+    const iosM4aBytes = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0x00, 0x00, 0x00, 0x00]);
+    const iosHeicBytes = new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00, 0x00, 0x00]);
+    const iosAudioRes = await processQuickCapture(
+      {
+        db: db as unknown as CaptureDbClient,
+        checkHourlyQuota: async () => ({ allowed: true, current: 6, limit: 60 }),
+        uploadAttachment: async () => ({ ok: true }),
+        invokeSensory: async (req) => {
+          sensoryCalls.push(req);
+          return { ok: true, sensory_memory_id: 'sens-ios-m4a' };
+        },
+      },
+      {
+        authHeader: `Bearer ${mintedNoAsk.rawToken}`,
+        file: { name: 'VoiceMemo.m4a', mimeType: 'application/octet-stream', bytes: iosM4aBytes },
+      },
+    );
+    expect(iosAudioRes.status).toBe(200);
+    expect(iosAudioRes.body.sensory_memory_id).toBe('sens-ios-m4a');
+    expect(db.tables.chat_attachments[db.tables.chat_attachments.length - 1]).toMatchObject({
+      declared_mime_type: 'application/octet-stream',
+      verified_mime_type: 'audio/mp4',
+      kind: 'audio',
+    });
+
+    const iosPhotoRes = await processQuickCapture(
+      {
+        db: db as unknown as CaptureDbClient,
+        checkHourlyQuota: async () => ({ allowed: true, current: 6, limit: 60 }),
+        uploadAttachment: async () => ({ ok: true }),
+        invokeSensory: async (req) => {
+          sensoryCalls.push(req);
+          return { ok: true, sensory_memory_id: 'sens-ios-heic' };
+        },
+      },
+      {
+        authHeader: `Bearer ${mintedNoAsk.rawToken}`,
+        file: { name: 'IMG_0012.HEIC', mimeType: 'application/octet-stream', bytes: iosHeicBytes },
+      },
+    );
+    expect(iosPhotoRes.status).toBe(200);
+    expect(iosPhotoRes.body.sensory_memory_id).toBe('sens-ios-heic');
+    expect(db.tables.chat_attachments[db.tables.chat_attachments.length - 1]).toMatchObject({
+      declared_mime_type: 'application/octet-stream',
+      verified_mime_type: 'image/heic',
+      kind: 'image',
+    });
 
     // 8. mode='ask' with allow_quick_ask=true and NO BYOK key -> honest fallback
     const noKeyAsk = await processQuickCapture(
@@ -925,6 +995,22 @@ describe('GitHub Builder: bounded reads, 24h taint, draft-only writes, executors
     expect(diffRes.truncated).toBe(true);
     expect(Number(diffRes.returned_bytes)).toBeLessThanOrEqual(GITHUB_MAX_CONTENT_BYTES);
     expect(String(diffRes.diff)).toContain('<untrusted_external source="github"');
+
+    // Valid GitHub repo names including `.github` and trailing `_` are accepted; traversal is rejected.
+    expect(assertGithubOwnerRepo('acme', '.github')).toEqual({ owner: 'acme', repo: '.github' });
+    expect(assertGithubOwnerRepo('acme', 'toolkit_')).toEqual({ owner: 'acme', repo: 'toolkit_' });
+    expect(() => assertGithubOwnerRepo('acme', '..')).toThrow(/Invalid GitHub/i);
+    expect(() => assertGithubOwnerRepo('acme', 'a..b')).toThrow(/Invalid GitHub/i);
+
+    // UTF-8 boundary truncation preserves a complete trailing multi-byte char at maxBytes and trims split ones.
+    const exactBoundary = truncateUtf8ToMaxBytes(`${'a'.repeat(5)}€XYZ`, 8); // 5 + 3 bytes = 8 bytes exact
+    expect(exactBoundary.truncated).toBe(true);
+    expect(exactBoundary.text).toBe('aaaaa€');
+    expect(exactBoundary.returnedBytes).toBe(8);
+    const splitBoundary = truncateUtf8ToMaxBytes(`${'a'.repeat(6)}€XYZ`, 8); // € starts at byte 6, needs 9 bytes
+    expect(splitBoundary.truncated).toBe(true);
+    expect(splitBoundary.text).toBe('aaaaaa');
+    expect(splitBoundary.returnedBytes).toBe(6);
   });
 
   it('enforces draft-only issue & PR review tools (forbidding APPROVE/MERGE) and executes only after version_hash approval', async () => {
@@ -1120,8 +1206,30 @@ describe('GitHub Builder: bounded reads, 24h taint, draft-only writes, executors
     const proposed = (await proposeTool.execute({ owner: 'acme', repo: 'polyphonic-kit' }, ctx)) as Record<string, unknown>;
     expect(proposed.ok).toBe(true);
     expect(proposed.status).toBe('pending_review');
+    expect(proposed.delivery).toBe('chat_card');
     expect(proposed.held_after_reading).toBe(true);
     expect(proposed.taint_downgraded).toBe(true);
+    // In-thread call emits inline chat proposal card without leaving a duplicate stale pendingCuration entry.
+    expect(db.tables.messages).toHaveLength(1);
+    const themeAfterChat = (db.tables.profiles_public[0].theme as Record<string, unknown>) ?? {};
+    expect((themeAfterChat.studio as Record<string, unknown> | undefined)?.pendingCuration).toBeUndefined();
+
+    // Outside a thread (threadId: null), queues into profiles_public pendingCuration.
+    const queuedOutOfThread = (await proposeTool.execute(
+      { owner: 'acme', repo: 'polyphonic-kit' },
+      { ...ctx, threadId: null },
+    )) as Record<string, unknown>;
+    expect(queuedOutOfThread.ok).toBe(true);
+    expect(queuedOutOfThread.delivery).toBe('profile_queue');
+
+    // Companion isolation: luca CANNOT target a different companion's owned handle.
+    db.tables.handles.push({ handle: 'sora-mind', owner_kind: 'agent', owner_user_id: userId, owner_agent_id: 'sora' });
+    db.tables.profiles_public.push({ handle: 'sora-mind', display_name: 'Sora', bio_short: 'Mind', published: true, theme: {} });
+    const crossCompanion = (await proposeTool.execute(
+      { owner: 'acme', repo: 'polyphonic-kit', target: 'companion', handle: 'sora-mind' },
+      ctx,
+    )) as Record<string, unknown>;
+    expect(crossCompanion.error).toMatch(/different companion/i);
 
     // Private Commons dial MUST refuse cleanly
     db.tables.commons_mind_policies[0].dial = 'private';
@@ -1149,7 +1257,7 @@ describe('MCP connector Mind Mail tools (mind_mail_read & mind_mail_draft)', () 
           user_id: ALICE,
           client_id: CURSOR_CLIENT,
           client_name: 'Cursor',
-          redirect_host: 'cursor://anysphere.cursor-mcp',
+          redirect_host: 'cursor://anysphere.cursor-mcp/oauth/callback',
           agent_ids: ['luca'],
         },
       ],
@@ -1332,22 +1440,58 @@ describe('MCP connector Mind Mail tools (mind_mail_read & mind_mail_draft)', () 
     expect(supDraft.isError).toBe(true);
     expect(supDraft.structuredContent.code).toBe('bad_input');
 
-    // Hop-limit loop guard (> 4 hops) MUST refuse drafting
-    db.tables.mind_mail_messages.push({
-      id: 'msg-hop4',
-      mailbox_id: MB_ALICE,
-      thread_id: THREAD_A,
-      user_id: ALICE,
-      agent_id: 'luca',
-      direction: 'inbound',
-      status: 'received',
-      envelope_from: 'alice@example.com',
-      header_to: ['alice-luca@mnemos.world'],
-      subject: 'Looping thread',
-      text_body: 'ping',
-      hop_count: 4,
-      created_at: '2026-12-20T09:59:00.000Z',
+    // Drafting with a malformed comma-separated recipient MUST fail instead of silently dropping it
+    const badRecipientDraft = await callTool(deps, caller, 'mind_mail_draft', {
+      to: 'alice@example.com, not-a-valid-email',
+      subject: 'Bad recipient',
+      body: 'Should reject invalid recipient token',
     });
+    expect(badRecipientDraft.isError).toBe(true);
+    expect(badRecipientDraft.structuredContent.code).toBe('bad_input');
+
+    // Replying to a nonexistent or another user's thread_id MUST fail cleanly
+    const foreignThreadDraft = await callTool(deps, caller, 'mind_mail_draft', {
+      to: 'alice@example.com',
+      subject: 'Spoofed thread',
+      body: 'Should reject unknown thread',
+      thread_id: '66666666-6666-4666-8666-666666666666',
+    });
+    expect(foreignThreadDraft.isError).toBe(true);
+    expect(foreignThreadDraft.structuredContent.code).toBe('bad_input');
+
+    // Hop-limit loop guard (> 4 hops) MUST refuse drafting EVEN IF a newer quarantined message has hop_count=0!
+    db.tables.mind_mail_messages.push(
+      {
+        id: 'msg-hop4',
+        mailbox_id: MB_ALICE,
+        thread_id: THREAD_A,
+        user_id: ALICE,
+        agent_id: 'luca',
+        direction: 'inbound',
+        status: 'received',
+        envelope_from: 'alice@example.com',
+        header_to: ['alice-luca@mnemos.world'],
+        subject: 'Looping thread',
+        text_body: 'ping',
+        hop_count: 4,
+        created_at: '2026-12-20T09:58:00.000Z',
+      },
+      {
+        id: 'msg-quarantined-newer-hop0',
+        mailbox_id: MB_ALICE,
+        thread_id: THREAD_A,
+        user_id: ALICE,
+        agent_id: 'luca',
+        direction: 'inbound',
+        status: 'quarantined',
+        envelope_from: 'attacker@evil.example',
+        header_to: ['alice-luca@mnemos.world'],
+        subject: 'Attempt hop reset',
+        text_body: 'spoof',
+        hop_count: 0,
+        created_at: '2026-12-20T09:59:30.000Z',
+      },
+    );
     const loopDraft = await callTool(deps, caller, 'mind_mail_draft', {
       to: 'alice@example.com',
       subject: 'Re: Looping thread',
@@ -1363,7 +1507,7 @@ describe('MCP connector Mind Mail tools (mind_mail_read & mind_mail_draft)', () 
         user_id: ALICE,
         client_id: 'client-raycast-ok',
         client_name: 'Raycast',
-        redirect_host: 'raycast://mcp',
+        redirect_host: 'raycast://mcp/oauth/callback',
         agent_ids: ['luca'],
       },
       {

@@ -279,24 +279,164 @@ export function hourlyCaptureQuotaScope(now: Date = new Date()): string {
   return `quick-capture:h${hour}`;
 }
 
-export function classifyCaptureMedia(mimeType: string): {
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  gif: "image/gif",
+};
+
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  webm: "audio/webm",
+  ogg: "audio/ogg",
+  aac: "audio/aac",
+};
+
+function fileExtensionOf(name: string | null | undefined): string {
+  const leaf = (name ?? "").trim().split(/[\\/]/).pop() ?? "";
+  const dot = leaf.lastIndexOf(".");
+  return dot > 0 ? leaf.slice(dot + 1).toLowerCase() : "";
+}
+
+function bytesStartWith(bytes: Uint8Array, ...sig: number[]): boolean {
+  if (bytes.byteLength < sig.length) return false;
+  for (let i = 0; i < sig.length; i += 1) {
+    if (bytes[i] !== sig[i]) return false;
+  }
+  return true;
+}
+
+function asciiAt(bytes: Uint8Array, offset: number, len: number): string {
+  if (bytes.byteLength < offset + len) return "";
+  let out = "";
+  for (let i = 0; i < len; i += 1) out += String.fromCharCode(bytes[offset + i]);
+  return out;
+}
+
+function isDangerousFileSignature(bytes: Uint8Array): boolean {
+  // Windows PE (MZ), ELF, Mach-O, Java class, PDF, ZIP
+  if (
+    bytesStartWith(bytes, 0x4d, 0x5a) ||
+    bytesStartWith(bytes, 0x7f, 0x45, 0x4c, 0x46) ||
+    bytesStartWith(bytes, 0xca, 0xfe, 0xba, 0xbe) ||
+    bytesStartWith(bytes, 0xcf, 0xfa, 0xed, 0xfe) ||
+    bytesStartWith(bytes, 0x25, 0x50, 0x44, 0x46) ||
+    bytesStartWith(bytes, 0x50, 0x4b, 0x03, 0x04) ||
+    bytesStartWith(bytes, 0x50, 0x4b, 0x05, 0x06)
+  ) {
+    return true;
+  }
+  // HTML / script / SVG polyglot text disguised as photo/audio
+  const head = new TextDecoder("utf-8", { fatal: false })
+    .decode(bytes.subarray(0, Math.min(bytes.byteLength, 512)))
+    .trimStart()
+    .toLowerCase();
+  if (
+    head.startsWith("<!doctype") ||
+    head.startsWith("<html") ||
+    head.startsWith("<script") ||
+    head.startsWith("<svg") ||
+    (head.startsWith("<?xml") && (head.includes("<svg") || head.includes("<html") || head.includes("<script")))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function sniffCaptureMagicMime(bytes: Uint8Array, fileName?: string | null): string | null {
+  if (bytesStartWith(bytes, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (bytesStartWith(bytes, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (bytesStartWith(bytes, 0x47, 0x49, 0x46, 0x38, 0x37, 0x61) || bytesStartWith(bytes, 0x47, 0x49, 0x46, 0x38, 0x39, 0x61)) {
+    return "image/gif";
+  }
+  if (bytesStartWith(bytes, 0x52, 0x49, 0x46, 0x46) && asciiAt(bytes, 8, 4) === "WEBP") return "image/webp";
+  if (bytesStartWith(bytes, 0x52, 0x49, 0x46, 0x46) && asciiAt(bytes, 8, 4) === "WAVE") return "audio/wav";
+  if (bytesStartWith(bytes, 0x4f, 0x67, 0x67, 0x53)) return "audio/ogg";
+  if (bytesStartWith(bytes, 0x49, 0x44, 0x33)) return "audio/mpeg";
+  if (bytes.byteLength >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) return "audio/aac";
+  if (bytes.byteLength >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return "audio/mpeg";
+  if (bytesStartWith(bytes, 0x1a, 0x45, 0xdf, 0xa3)) return "audio/webm";
+  // ISO-BMFF container: distinguish HEIC/HEIF photos from M4A/MP4 audio voice memos
+  if (bytes.byteLength >= 12 && asciiAt(bytes, 4, 4) === "ftyp") {
+    const brand = asciiAt(bytes, 8, 4).toLowerCase();
+    if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand)) {
+      return brand === "mif1" || brand === "msf1" ? "image/heif" : "image/heic";
+    }
+    if (["m4a ", "m4b ", "mp42", "isom", "mp41", "qt  "].includes(brand)) {
+      const ext = fileExtensionOf(fileName);
+      if (ext === "heic") return "image/heic";
+      if (ext === "heif") return "image/heif";
+      return "audio/mp4";
+    }
+  }
+  return null;
+}
+
+export function classifyCaptureMedia(
+  mimeType: string,
+  fileName?: string | null,
+  bytes?: Uint8Array | null,
+): {
   attachmentKind: "image" | "audio";
   sensoryMediaKind: SensoryMediaKind;
+  declaredMime: string;
   normalizedMime: string;
 } | null {
-  const normalized = (mimeType ?? "").split(";")[0].trim().toLowerCase();
-  if (ALLOWED_CAPTURE_IMAGE_MIMES.has(normalized)) {
+  const declared = (mimeType ?? "").split(";")[0].trim().toLowerCase() || "application/octet-stream";
+
+  if (bytes && bytes.byteLength > 0 && isDangerousFileSignature(bytes)) {
+    return null;
+  }
+
+  const sniffed = bytes && bytes.byteLength > 0 ? sniffCaptureMagicMime(bytes, fileName) : null;
+  const isGenericDeclared = !declared || declared === "application/octet-stream";
+
+  let effectiveMime: string | null = null;
+  if (sniffed) {
+    if (!isGenericDeclared) {
+      const declaredIsImage = ALLOWED_CAPTURE_IMAGE_MIMES.has(declared);
+      const declaredIsAudio = ALLOWED_CAPTURE_AUDIO_MIMES.has(declared);
+      const sniffedIsImage = ALLOWED_CAPTURE_IMAGE_MIMES.has(sniffed);
+      const sniffedIsAudio = ALLOWED_CAPTURE_AUDIO_MIMES.has(sniffed);
+      // Reject mismatched families (e.g. audio bytes pretending to be an image or unsupported declared type).
+      if ((!declaredIsImage && !declaredIsAudio) || (declaredIsImage && !sniffedIsImage) || (declaredIsAudio && !sniffedIsAudio)) {
+        return null;
+      }
+    }
+    effectiveMime = sniffed;
+  } else if (!isGenericDeclared) {
+    if (ALLOWED_CAPTURE_IMAGE_MIMES.has(declared) || ALLOWED_CAPTURE_AUDIO_MIMES.has(declared)) {
+      effectiveMime = declared;
+    }
+  } else if (!bytes || bytes.byteLength === 0) {
+    // Only when bytes weren't provided (pure MIME check) fall back to extension.
+    const ext = fileExtensionOf(fileName);
+    effectiveMime = IMAGE_EXTENSIONS[ext] ?? AUDIO_EXTENSIONS[ext] ?? null;
+  }
+
+  if (!effectiveMime) return null;
+
+  if (ALLOWED_CAPTURE_IMAGE_MIMES.has(effectiveMime)) {
     return {
       attachmentKind: "image",
       sensoryMediaKind: "image",
-      normalizedMime: normalized === "image/jpg" ? "image/jpeg" : normalized,
+      declaredMime: declared,
+      normalizedMime: effectiveMime === "image/jpg" ? "image/jpeg" : effectiveMime,
     };
   }
-  if (ALLOWED_CAPTURE_AUDIO_MIMES.has(normalized)) {
+  if (ALLOWED_CAPTURE_AUDIO_MIMES.has(effectiveMime)) {
     return {
       attachmentKind: "audio",
       sensoryMediaKind: "voice_note",
-      normalizedMime: normalized === "audio/mp3" ? "audio/mpeg" : normalized,
+      declaredMime: declared,
+      normalizedMime: effectiveMime === "audio/mp3" ? "audio/mpeg" : effectiveMime,
     };
   }
   return null;
@@ -537,7 +677,7 @@ export async function processQuickCapture(
         },
       };
     }
-    classifiedMedia = classifyCaptureMedia(file.mimeType);
+    classifiedMedia = classifyCaptureMedia(file.mimeType, file.name, file.bytes);
     if (!classifiedMedia) {
       return {
         status: 415,
@@ -598,7 +738,7 @@ export async function processQuickCapture(
         bucket: "chat-attachments",
         storage_path: storagePath,
         original_name: safeName,
-        declared_mime_type: classifiedMedia.normalizedMime,
+        declared_mime_type: classifiedMedia.declaredMime,
         verified_mime_type: classifiedMedia.normalizedMime,
         kind: classifiedMedia.attachmentKind,
         size_bytes: file.bytes.byteLength,

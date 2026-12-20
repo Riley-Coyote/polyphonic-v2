@@ -13,6 +13,7 @@
  */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { NON_SUBSTRATE_AGENT_IDS } from "../_shared/agent-scope.ts";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { assertUuid, ExternalVaultError, safeLabel } from "../_shared/external-vault/cipher.ts";
 import {
@@ -119,6 +120,10 @@ Deno.serve(async (req) => {
       const rawAgentId = typeof body?.agent_id === "string" && body.agent_id.trim()
         ? body.agent_id.trim().slice(0, 120)
         : "luca";
+
+      if (NON_SUBSTRATE_AGENT_IDS.has(rawAgentId.toLowerCase())) {
+        return json(req, { ok: false, error: "Sidecar agents cannot be targeted by capture keys." }, 400);
+      }
 
       if (rawAgentId !== "luca") {
         const { data: agentRow } = await admin

@@ -207,19 +207,19 @@
 .port-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin: 0 0 16px;
 }
 
 .port-tab {
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 10.5px;
   border-radius: 999px;
   border: 0.5px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.14));
   background: transparent;
   color: var(--text-secondary, hsl(var(--mn-ink-muted)));
   font-family: var(--font-ui, inherit);
-  font-size: 0.8125rem;
+  font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
@@ -299,8 +299,8 @@
   margin: 0 0 14px;
   padding: 12px 14px;
   border-radius: var(--r-control, 8px);
-  background: var(--surface-1, hsl(var(--mn-surface)));
-  border: 0.5px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.12));
+  background: var(--pp-field-bg, var(--surface-2, hsl(var(--mn-surface))));
+  border: 0.5px solid var(--pp-rule, var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.12)));
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
   font-size: 0.76rem;
   line-height: 1.55;
@@ -346,11 +346,22 @@
   margin-top: 14px;
   padding: 14px;
   border-radius: var(--r-control, 10px);
-  background: var(--surface-1, hsl(var(--mn-surface)));
-  border: 0.5px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.14));
+  background: var(--pp-field-bg, var(--surface-2, hsl(var(--mn-surface))));
+  border: 0.5px solid var(--pp-rule, var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.14)));
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.poly-connect-page .connect-app-where code,
+.poly-connect-page .connect-note code {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 0.75rem;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  padding: 1.5px 5.5px;
+  border: 0.5px solid var(--pp-rule, var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.14)));
+  border-radius: var(--r-chip, 6px);
+  background: var(--pp-field-bg, var(--surface-2, hsl(var(--mn-surface))));
 }
 
 @media (prefers-reduced-motion: reduce) {

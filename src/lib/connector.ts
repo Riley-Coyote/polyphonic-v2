@@ -136,9 +136,10 @@ export const KNOWN_APP_SITES = [
 ] as const;
 
 export const KNOWN_APP_CUSTOM_HOSTS = [
-  'cursor://anysphere.cursor-mcp',
+  'cursor://anysphere.cursor-mcp/oauth/callback',
   'raycast://oauth',
-  'raycast://mcp',
+  'raycast://oauth/callback',
+  'raycast://mcp/oauth/callback',
 ] as const;
 
 function verifiedCustomAppHost(url: URL): { host: (typeof KNOWN_APP_CUSTOM_HOSTS)[number]; label: string } | null {
@@ -147,16 +148,19 @@ function verifiedCustomAppHost(url: URL): { host: (typeof KNOWN_APP_CUSTOM_HOSTS
   const path = url.pathname;
   if (url.protocol === 'cursor:') {
     if (host === 'anysphere.cursor-mcp' && path === '/oauth/callback') {
-      return { host: 'cursor://anysphere.cursor-mcp', label: 'Cursor on this device' };
+      return { host: 'cursor://anysphere.cursor-mcp/oauth/callback', label: 'Cursor on this device' };
     }
     return null;
   }
   if (url.protocol === 'raycast:') {
-    if (host === 'oauth' && (path === '' || path === '/' || path === '/callback')) {
+    if (host === 'oauth' && (path === '' || path === '/')) {
       return { host: 'raycast://oauth', label: 'Raycast on this device' };
     }
+    if (host === 'oauth' && path === '/callback') {
+      return { host: 'raycast://oauth/callback', label: 'Raycast on this device' };
+    }
     if (host === 'mcp' && path === '/oauth/callback') {
-      return { host: 'raycast://mcp', label: 'Raycast on this device' };
+      return { host: 'raycast://mcp/oauth/callback', label: 'Raycast on this device' };
     }
     return null;
   }
@@ -185,15 +189,27 @@ export function describeRedirect(uri: string | null | undefined): { host: string
   try {
     const url = new URL(uri);
     if (url.protocol === 'http:' || url.protocol === 'https:') {
-      if (LOOPBACK.has(url.hostname)) return { host: 'this computer', label: 'an app on this computer' };
       const host = url.hostname.toLowerCase();
-      return { host: url.port ? `${host}:${url.port}` : host, label: host };
+      const hasAuth = Boolean(url.username || url.password);
+      if (!hasAuth && LOOPBACK.has(url.hostname)) {
+        return { host: 'this computer', label: 'an app on this computer' };
+      }
+      const authority = `${hasAuth ? `${url.username}@` : ''}${host}${url.port ? `:${url.port}` : ''}`;
+      if (url.protocol === 'http:' || hasAuth) {
+        return { host: `${url.protocol}//${authority}`, label: host };
+      }
+      return { host: authority, label: host };
     }
     const verified = verifiedCustomAppHost(url);
     if (verified) return verified;
     const scheme = url.protocol.replace(/:$/, '');
-    const suffix = `${url.hostname.toLowerCase()}${url.pathname}`;
-    return { host: `${scheme}://${suffix}`, label: `the ${scheme} app on this device` };
+    const hasAuth = Boolean(url.username || url.password);
+    const authority = `${hasAuth ? `${url.username}@` : ''}${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ''}`;
+    const rawHost = `${scheme}://${authority}${url.pathname}`;
+    const safeHost = (KNOWN_APP_CUSTOM_HOSTS as readonly string[]).includes(rawHost)
+      ? `unverified:${rawHost}`
+      : rawHost;
+    return { host: safeHost, label: `the ${scheme} app on this device` };
   } catch {
     return { host: null, label: 'an unknown address' };
   }

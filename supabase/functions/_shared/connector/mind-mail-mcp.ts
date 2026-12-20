@@ -209,14 +209,20 @@ export async function executeMindMailDraftMcp(
     throw new MindMailMcpError("bad_input");
   }
 
-  const recipients = Array.from(
-    new Set(
-      args.to
-        .split(",")
-        .map((part) => normalizeEmailAddress(part))
-        .filter((email): email is string => Boolean(email)),
-    ),
-  );
+  const rawRecipientParts = args.to
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (rawRecipientParts.length === 0 || rawRecipientParts.length > 5) {
+    throw new MindMailMcpError("bad_input");
+  }
+  const normalizedList: string[] = [];
+  for (const part of rawRecipientParts) {
+    const clean = normalizeEmailAddress(part);
+    if (!clean) throw new MindMailMcpError("bad_input");
+    normalizedList.push(clean);
+  }
+  const recipients = Array.from(new Set(normalizedList));
   if (recipients.length === 0 || recipients.length > 5) {
     throw new MindMailMcpError("bad_input");
   }
@@ -254,46 +260,74 @@ export async function executeMindMailDraftMcp(
   let isAutoSubmittedInbound = false;
 
   if (args.threadId) {
+    const { data: ownedThread, error: ownedErr } = await admin
+      .from("mind_mail_threads")
+      .select("id")
+      .eq("id", args.threadId)
+      .eq("mailbox_id", mailbox.id)
+      .eq("user_id", caller.userId)
+      .maybeSingle();
+    if (ownedErr) throw new MindMailMcpError("unavailable");
+    if (!ownedThread) throw new MindMailMcpError("bad_input");
+
     const { data: threadRows, error: threadErr } = await admin
       .from("mind_mail_messages")
-      .select("rfc_message_id, references_ids, hop_count, auto_submitted, direction")
+      .select("rfc_message_id, references_ids, hop_count, auto_submitted, direction, status")
       .eq("thread_id", args.threadId)
       .eq("mailbox_id", mailbox.id)
       .eq("user_id", caller.userId)
+      .in("status", ["received", "draft", "sent"])
       .order("created_at", { ascending: false })
-      .limit(1);
+      .limit(25);
 
     if (threadErr) throw new MindMailMcpError("unavailable");
-    const prev = Array.isArray(threadRows)
-      ? (threadRows[0] as {
-          rfc_message_id?: string | null;
-          references_ids?: string[];
-          hop_count?: number;
-          auto_submitted?: string | null;
-          direction?: string;
-        } | undefined)
-      : undefined;
-    if (prev) {
-      hopCount = (prev.hop_count ?? 0) + 1;
+    const validMsgs = (
+      Array.isArray(threadRows) ? threadRows : []
+    ).filter((row) => {
+      const st = (row as { status?: unknown }).status;
+      return st === "received" || st === "draft" || st === "sent";
+    }) as Array<{
+      rfc_message_id?: string | null;
+      references_ids?: string[];
+      hop_count?: number;
+      auto_submitted?: string | null;
+      direction?: string;
+      status?: string;
+    }>;
+
+    if (validMsgs.length > 0) {
+      const maxExistingHop = validMsgs.reduce(
+        (max, m) => Math.max(max, typeof m.hop_count === "number" && Number.isInteger(m.hop_count) ? m.hop_count : 0),
+        0,
+      );
+      hopCount = maxExistingHop + 1;
       if (hopCount > MAX_MIND_MAIL_HOPS) {
         throw new MindMailMcpError("bad_input");
       }
-      inReplyTo = prev.rfc_message_id ?? null;
+      const latestInbound = validMsgs.find((m) => m.direction === "inbound" && m.status === "received");
+      const anchor = latestInbound ?? validMsgs[0];
+      inReplyTo = anchor.rfc_message_id ?? null;
       referencesIds = Array.from(
-        new Set([...(prev.references_ids ?? []), ...(inReplyTo ? [inReplyTo] : [])]),
+        new Set([...(anchor.references_ids ?? []), ...(inReplyTo ? [inReplyTo] : [])]),
       );
-      if (prev.direction === "inbound" && typeof prev.auto_submitted === "string" && prev.auto_submitted && prev.auto_submitted !== "no") {
+      if (
+        latestInbound &&
+        typeof latestInbound.auto_submitted === "string" &&
+        latestInbound.auto_submitted.trim() &&
+        latestInbound.auto_submitted.trim().toLowerCase() !== "no"
+      ) {
         isAutoSubmittedInbound = true;
       }
     }
   }
 
   // Evaluate mailbox outbound policy against recipient trust + taint hold.
-  const { data: allowlistRows } = await admin
+  const { data: allowlistRows, error: allowErr } = await admin
     .from("mind_mail_allowlist")
     .select("*")
     .eq("mailbox_id", mailbox.id)
     .eq("user_id", caller.userId);
+  if (allowErr) throw new MindMailMcpError("unavailable");
   const rules = (Array.isArray(allowlistRows) ? allowlistRows : []) as MindMailAllowlistRule[];
   const trusts = recipients.map((r) => matchRecipientTrust(r, rules));
   // Weakest trust level across all recipients governs the outbound policy check.

@@ -122,7 +122,7 @@ export default function CaptureTokensSettingsSection() {
 
   return (
     <Section
-      number="05"
+      number="06"
       name={`Apple Shortcuts · ${activeTokens.length} active`}
       title="Lock-Screen Quick Capture keys"
       desc={

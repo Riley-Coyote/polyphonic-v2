@@ -794,6 +794,7 @@ export function createGithubBuilderTools(deps: GithubToolsDeps = {}): ToolPlugin
             return { error: "error" in validated ? validated.error : "Invalid Works shelf payload." };
           }
 
+          const activeAgentId = ctx.agentId || "luca";
           const resolvedTarget = await resolveOwnedProfileTarget(admin, ctx.userId, {
             target: validated.payload.target,
             targetHandle: validated.payload.target_handle,
@@ -805,21 +806,25 @@ export function createGithubBuilderTools(deps: GithubToolsDeps = {}): ToolPlugin
                 "No public profile handle found. Claim a handle in Public Profile settings first.",
             };
           }
+          if (resolvedTarget.targetKind === "agent" && resolvedTarget.agentId !== activeAgentId) {
+            return {
+              error: "This companion cannot propose Works updates for a different companion's profile.",
+            };
+          }
           validated.payload.target_handle = resolvedTarget.handle;
-
-          const queued = await queuePendingMcpCuration(admin, ctx.userId, validated.payload, {
-            sourceApp: "GitHub Builder",
-            sourceModel: ctx.callerModel,
-            companionId: ctx.agentId || "luca",
-            companionName: ctx.agentId || "luca",
-          });
-          if (!queued.ok) {
-            return { error: "error" in queued ? queued.error : "Could not queue Works shelf proposal." };
+          if (resolvedTarget.agentId) {
+            validated.payload.target_agent_id = resolvedTarget.agentId;
           }
 
-          // When invoked inside an active chat thread, also mirror the inline
-          // one-click `propose_commons_profile_update` curation card into `messages`.
+          // When invoked inside an active chat thread, emit ONLY the inline one-click
+          // `propose_commons_profile_update` approval card in `messages` (matching
+          // `commons-api` `propose_profile_curation`) so approving it never leaves a
+          // duplicate stale entry in `profiles_public.theme.studio.pendingCuration`.
+          // Outside a thread (or if message insertion is unavailable), queue into
+          // `pendingCuration` via `queuePendingMcpCuration`.
+          let proposalId: string | null = null;
           let proposalMessageId: string | null = null;
+          let delivery: "chat_card" | "profile_queue" = "profile_queue";
           if (ctx.threadId) {
             const summaryNote = buildHumanSummaryNote(validated.payload);
             const { data: msg } = await admin
@@ -830,7 +835,7 @@ export function createGithubBuilderTools(deps: GithubToolsDeps = {}): ToolPlugin
                 role: "assistant",
                 content: `Drafted Works shelf update for @${resolvedTarget.handle}: ${summaryNote}`,
                 model: "commons_curation",
-                agent: ctx.agentId || "luca",
+                agent: activeAgentId,
                 metadata: {
                   commons_curation_kind: "profile_curation_proposal",
                   curation_status: "pending",
@@ -840,23 +845,40 @@ export function createGithubBuilderTools(deps: GithubToolsDeps = {}): ToolPlugin
                   summary_note: summaryNote,
                   changes: validated.payload,
                   held_after_reading: taintCheck.mustRequireApproval,
-                  agent: ctx.agentId || "luca",
+                  agent: activeAgentId,
                 },
               })
               .select("id")
               .maybeSingle();
             if (msg && typeof (msg as Record<string, unknown>).id === "string") {
               proposalMessageId = String((msg as Record<string, unknown>).id);
+              proposalId = proposalMessageId;
+              delivery = "chat_card";
             }
+          }
+
+          if (!proposalId) {
+            const queued = await queuePendingMcpCuration(admin, ctx.userId, validated.payload, {
+              sourceApp: "GitHub Builder",
+              sourceModel: ctx.callerModel,
+              companionId: activeAgentId,
+              companionName: activeAgentId,
+            });
+            if (!queued.ok) {
+              return { error: "error" in queued ? queued.error : "Could not queue Works shelf proposal." };
+            }
+            proposalId = queued.proposal.id;
+            delivery = "profile_queue";
           }
 
           return {
             ok: true,
             status: "pending_review",
+            delivery,
             held_after_reading: true,
             taint_downgraded: taintCheck.mustRequireApproval,
-            handle: queued.handle,
-            proposal_id: queued.proposal.id,
+            handle: resolvedTarget.handle,
+            proposal_id: proposalId,
             proposal_message_id: proposalMessageId,
             hydrated: wrapUntrustedExternal("github", JSON.stringify(hydrated, null, 2), {
               kind: "showcase_repo",

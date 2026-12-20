@@ -41,7 +41,7 @@ const MANY_COMPANIONS = 4;
 const MANY_NAMED = 3;
 
 /** Names of the apps Polyphonic connects with; a request using one from elsewhere is told so plainly. */
-const KNOWN_APP_NAME = /\b(claude|chatgpt|codex)\b/i;
+const KNOWN_APP_NAME = /\b(claude|chatgpt|codex|cursor|raycast)\b/i;
 
 /** An app Polyphonic doesn't connect with. authorizationId is set when the request can still be declined. */
 export interface ConsentUnsupported {
@@ -322,7 +322,7 @@ export function ConsentView({
                   <>
                     <AuthCardTitle>{state.details.appName} can't connect to Polyphonic yet.</AuthCardTitle>
                     <AuthCardSubtitle>
-                      Polyphonic connects with Claude, ChatGPT, Claude Code and Codex. This request came from{' '}
+                      Polyphonic connects with Claude, ChatGPT, Claude Code, Codex, Cursor and Raycast. This request came from{' '}
                       {state.details.redirect.label}, so nothing was shared.
                     </AuthCardSubtitle>
                   </>

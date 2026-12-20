@@ -385,7 +385,7 @@ export default function ConnectPage() {
                   <span className="connect-app-where" style={{ margin: 0 }}>
                     Sign in to generate a scoped <code>pc_cap_…</code> Action Button capture key.
                   </span>
-                  <Link to="/auth" className="port-btn-secondary">
+                  <Link to="/auth/login?next=%2Fconnect" className="port-btn-secondary">
                     Sign in
                   </Link>
                 </div>

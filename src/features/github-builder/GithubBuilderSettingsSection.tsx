@@ -43,6 +43,23 @@ export default function GithubBuilderSettingsSection() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const extConnected = params.get('ext_connected');
+    const extError = params.get('ext_error');
+    if (extConnected === 'github_builder') {
+      toast({
+        title: 'GitHub Builder connected',
+        description: 'Encrypted OAuth token stored. Issues and PR reviews stay draft-only.',
+      });
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } else if (extError && !extConnected) {
+      setError(`GitHub Builder OAuth could not complete (${extError.replace(/_/g, ' ')}).`);
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+  }, []);
+
   const handleOAuthConnect = async () => {
     setBusy('oauth');
     setError(null);
@@ -108,7 +125,7 @@ export default function GithubBuilderSettingsSection() {
 
   return (
     <Section
-      number="04"
+      number="05"
       name="GitHub Builder"
       title="Deeper GitHub presence"
       desc="Let companions inspect repositories, file trees, pull requests, diffs (64 KiB cap), and releases — and prepare draft issues or PR review comments for your approval. Separate from your public profile GitHub identity badge."
@@ -135,6 +152,20 @@ export default function GithubBuilderSettingsSection() {
                 </div>
               </div>
               <div className="ghb-actions">
+                {oauthConfigured ? (
+                  <button
+                    type="button"
+                    className="set-btn compact"
+                    onClick={() => void handleOAuthConnect()}
+                    disabled={busy !== null}
+                  >
+                    {busy === 'oauth'
+                      ? 'Redirecting…'
+                      : scopeTier !== activeTier
+                        ? `Switch to ${scopeTier}`
+                        : 'Reconnect OAuth'}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="set-btn compact"
@@ -153,6 +184,32 @@ export default function GithubBuilderSettingsSection() {
                 </button>
               </div>
             </div>
+            {(oauthConfigured || showPatForm) ? (
+              <div className="ghb-tier-group" role="group" aria-label="GitHub Builder scope tier">
+                <button
+                  type="button"
+                  className="ghb-tier-option"
+                  aria-pressed={scopeTier === 'public_repo'}
+                  onClick={() => setScopeTier('public_repo')}
+                >
+                  <span className="ghb-tier-title">Public repositories</span>
+                  <span className="ghb-tier-desc">
+                    Default (`public_repo`). Read public code, PRs, releases, and draft issues or review comments.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ghb-tier-option"
+                  aria-pressed={scopeTier === 'repo'}
+                  onClick={() => setScopeTier('repo')}
+                >
+                  <span className="ghb-tier-title">Include private repositories</span>
+                  <span className="ghb-tier-desc">
+                    Opt-in (`repo`). Adds private repo reading and PR diff review. Public Works hydration stays public-only.
+                  </span>
+                </button>
+              </div>
+            ) : null}
             <p className="ghb-note">
               Companions can never auto-post issues, approve PRs, or merge code. Every write creates a
               version-locked approval card first, and every GitHub read wraps untrusted repo content with a 24h taint hold.

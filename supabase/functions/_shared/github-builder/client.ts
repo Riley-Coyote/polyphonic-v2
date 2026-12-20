@@ -93,7 +93,8 @@ export interface GithubShowcaseHydration {
   suggestedNotesMarkdown: string;
 }
 
-const SEGMENT_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
+const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
+const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const REF_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 
 export function normalizeGithubScopeTier(value: unknown): GithubScopeTier {
@@ -115,10 +116,12 @@ export function assertGithubOwnerRepo(owner: unknown, repo: unknown): { owner: s
   if (
     !cleanOwner ||
     !cleanRepo ||
+    cleanRepo === "." ||
+    cleanRepo === ".." ||
     cleanOwner.includes("..") ||
     cleanRepo.includes("..") ||
-    !SEGMENT_RE.test(cleanOwner) ||
-    !SEGMENT_RE.test(cleanRepo)
+    !OWNER_RE.test(cleanOwner) ||
+    !REPO_RE.test(cleanRepo)
   ) {
     throw new Error("Invalid GitHub repository owner or name.");
   }
@@ -216,9 +219,35 @@ export function validateGithubPrReviewEvent(raw: unknown): GithubReviewEvent {
 }
 
 /**
- * Truncates UTF-8 text strictly at `maxBytes` (default 64 KiB) without
- * splitting multi-byte characters cleanly when decoded incrementally.
+ * Trims ONLY an incomplete trailing multi-byte UTF-8 sequence at the end of a
+ * byte-capped buffer while preserving any complete multi-byte character whose
+ * final byte lands cleanly on the boundary.
  */
+function trimIncompleteTrailingUtf8(bytes: Uint8Array): Uint8Array {
+  const len = bytes.byteLength;
+  if (len === 0) return bytes;
+  let i = len - 1;
+  // Walk back over up to 3 trailing continuation bytes (10xxxxxx).
+  let contCount = 0;
+  while (i >= 0 && contCount < 3 && (bytes[i] & 0b1100_0000) === 0b1000_0000) {
+    i -= 1;
+    contCount += 1;
+  }
+  if (i < 0) return bytes.subarray(0, 0);
+  const lead = bytes[i];
+  if ((lead & 0b1000_0000) === 0) {
+    // ASCII byte: only trim stray orphaned continuation bytes if any.
+    return contCount === 0 ? bytes : bytes.subarray(0, i + 1);
+  }
+  let expectedLen = 1;
+  if ((lead & 0b1110_0000) === 0b1100_0000) expectedLen = 2;
+  else if ((lead & 0b1111_0000) === 0b1110_0000) expectedLen = 3;
+  else if ((lead & 0b1111_1000) === 0b1111_0000) expectedLen = 4;
+  else return bytes.subarray(0, i);
+
+  const actualLen = len - i;
+  return actualLen === expectedLen ? bytes : bytes.subarray(0, i);
+}
 export function truncateUtf8ToMaxBytes(
   input: string,
   maxBytes = GITHUB_MAX_CONTENT_BYTES,
@@ -233,12 +262,7 @@ export function truncateUtf8ToMaxBytes(
       totalBytes: raw.byteLength,
     };
   }
-  // Back off from any incomplete trailing UTF-8 continuation sequence.
-  let end = maxBytes;
-  while (end > 0 && (raw[end] & 0b1100_0000) === 0b1000_0000) {
-    end -= 1;
-  }
-  const sliced = raw.subarray(0, end);
+  const sliced = trimIncompleteTrailingUtf8(raw.subarray(0, maxBytes));
   const text = new TextDecoder("utf-8", { fatal: false }).decode(sliced);
   return {
     text,
@@ -291,17 +315,7 @@ export async function readBoundedResponseText(
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  let validEnd = merged.byteLength;
-  if (truncated) {
-    // Avoid ending mid multi-byte UTF-8 sequence when sliced on byte boundary.
-    while (validEnd > 0 && (merged[validEnd - 1] & 0b1100_0000) === 0b1000_0000) {
-      validEnd -= 1;
-    }
-    if (validEnd > 0 && (merged[validEnd - 1] & 0b1100_0000) === 0b1100_0000) {
-      validEnd -= 1;
-    }
-  }
-  const finalBytes = merged.subarray(0, validEnd);
+  const finalBytes = truncated ? trimIncompleteTrailingUtf8(merged) : merged;
   const text = new TextDecoder("utf-8", { fatal: false }).decode(finalBytes);
   return {
     text,
@@ -327,16 +341,7 @@ function decodeGithubBase64Utf8(rawBase64: string, maxBytes = GITHUB_MAX_CONTENT
     throw new Error("Binary file cannot be read as text.");
   }
   const truncated = totalBytes > maxBytes;
-  let validEnd = bytes.byteLength;
-  if (truncated) {
-    while (validEnd > 0 && (bytes[validEnd - 1] & 0b1100_0000) === 0b1000_0000) {
-      validEnd -= 1;
-    }
-    if (validEnd > 0 && (bytes[validEnd - 1] & 0b1100_0000) === 0b1100_0000) {
-      validEnd -= 1;
-    }
-  }
-  const slice = bytes.subarray(0, validEnd);
+  const slice = truncated ? trimIncompleteTrailingUtf8(bytes) : bytes;
   return {
     text: new TextDecoder("utf-8", { fatal: false }).decode(slice),
     truncated,

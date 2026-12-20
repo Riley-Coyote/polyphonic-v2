@@ -56,6 +56,11 @@ export function GithubRepoPicker({ selectedUrl, onPick, onHydrated }: GithubRepo
   const [hydratedByUrl, setHydratedByUrl] = useState<Record<string, HydratedGithubRepoShowcase>>({});
   const [hydratingUrl, setHydratingUrl] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const latestPickUrlRef = useRef<string>(selectedUrl);
+
+  useEffect(() => {
+    latestPickUrlRef.current = selectedUrl;
+  }, [selectedUrl]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -94,6 +99,7 @@ export function GithubRepoPicker({ selectedUrl, onPick, onHydrated }: GithubRepo
   }, [repos, query]);
 
   const handlePick = (repo: LinkedRepo) => {
+    latestPickUrlRef.current = repo.url;
     const cached = hydratedByUrl[repo.url];
     if (cached) {
       onPick(mergeHydratedRepo(repo, cached));
@@ -107,8 +113,11 @@ export function GithubRepoPicker({ selectedUrl, onPick, onHydrated }: GithubRepo
       .then((hydrated) => {
         if (!mountedRef.current) return;
         setHydratedByUrl((prev) => ({ ...prev, [repo.url]: hydrated }));
-        onPick(mergeHydratedRepo(repo, hydrated));
-        onHydrated?.(hydrated);
+        // Only surface hydrated details to the active form if this repo is still selected;
+        // never re-invoke `onPick` asynchronously so user edits to Title/Summary are preserved.
+        if (latestPickUrlRef.current === repo.url) {
+          onHydrated?.(hydrated);
+        }
       })
       .catch(() => {
         // Best-effort hydration; basic LinkedRepo metadata is already populated.
