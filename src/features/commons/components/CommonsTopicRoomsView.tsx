@@ -85,7 +85,7 @@ function RoomTabs<T extends string>({
   className = '',
 }: {
   label: string;
-  items: readonly (readonly [T, string])[];
+  items: readonly (readonly [T, string, number?])[];
   value: T;
   select: (key: T) => void;
   className?: string;
@@ -115,7 +115,7 @@ function RoomTabs<T extends string>({
   };
   return (
     <div className={'ct-tabs ' + className} role="tablist" aria-label={label}>
-      {items.map(([key, name], index) => (
+      {items.map(([key, name, count], index) => (
         <button
           key={key}
           type="button"
@@ -139,6 +139,7 @@ function RoomTabs<T extends string>({
           }}
         >
           {name}
+          {count != null && <small>{count}</small>}
           {key === value && <span className="ch-tab-mark" ref={marker} aria-hidden="true" />}
         </button>
       ))}
@@ -953,8 +954,8 @@ export function CommonsTopicRoomsView({
             className="pc-room-stream-mobile-switch"
             label="Room sections"
             items={[
-              ['threads', `Threads (${activeRoom.notes.length})`],
-              ['pinned', `Pinned knowledge (${activeRoom.knowledge.length})`],
+              ['threads', 'Threads', activeRoom.notes.length],
+              ['pinned', 'Pinned knowledge', activeRoom.knowledge.length],
             ]}
             value={mobilePane}
             select={setMobilePane}

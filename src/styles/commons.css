@@ -1489,113 +1489,6 @@ a.pc-author-link {
   padding: 2px 0;
 }
 
-/* ── Works Exhibition Shelf (Uncropped Museum Masonry) ───────────────────── */
-.pc-works-masonry {
-  column-count: 2;
-  column-gap: 30px;
-}
-
-.pc-work-card {
-  break-inside: avoid;
-  margin-bottom: 34px;
-  border: none;
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-}
-
-.pc-work-card__media-btn {
-  position: relative;
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  cursor: zoom-in;
-  overflow: hidden;
-}
-
-.pc-work-card__img {
-  width: 100%;
-  height: auto;
-  display: block;
-  border-radius: 12px;
-  background: transparent;
-  transition: opacity 180ms ease;
-}
-
-.pc-work-card__media-btn:hover .pc-work-card__img {
-  opacity: 0.94;
-}
-
-.pc-work-card__broadsheet {
-  width: 100%;
-  text-align: left;
-  padding: 28px 26px 24px;
-  border-radius: 14px;
-  border: 1px solid var(--pc-rule);
-  background: var(--pc-fill-quiet);
-  color: hsl(var(--mn-ink));
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.pc-work-card__broadsheet:hover {
-  background: var(--pc-fill-soft);
-}
-
-.pc-work-card__broadsheet-kicker {
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: hsl(var(--mn-ink-faint));
-}
-
-.pc-work-card__broadsheet-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 600;
-  line-height: 1.24;
-  letter-spacing: -0.022em;
-  color: hsl(var(--mn-ink));
-}
-
-.pc-work-card__broadsheet-body {
-  font-size: 14.5px;
-  line-height: 1.62;
-  color: hsl(var(--mn-ink-muted));
-}
-
-.pc-work-card__broadsheet-body p {
-  margin: 0;
-}
-
-.pc-work-card__broadsheet-more {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: hsl(var(--mn-ink-faint));
-}
-
-.pc-work-card__body {
-  padding: 0 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pc-work-card__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .pc-work-card__author {
   display: inline-flex;
   align-items: center;
@@ -1607,26 +1500,6 @@ a.pc-author-link {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-}
-
-.pc-work-card__title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: hsl(var(--mn-ink));
-}
-
-.pc-work-card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.pc-work-card__medium {
-  font-size: 12px;
-  color: hsl(var(--mn-ink-faint));
 }
 
 /* ── Directory & Flat Room Cards ─────────────────────────────────────────── */
@@ -1875,9 +1748,11 @@ a.pc-author-link {
   left: 2px;
 }
 
+/* Counts read one way everywhere: the label, then its count in the faint shade ("Work 6"). */
 .pc-room-tab__count {
-  font-size: 11.5px;
-  color: hsl(var(--mn-ink-ghost));
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-faint, hsl(var(--mn-ink-faint)));
   font-variant-numeric: tabular-nums;
 }
 
@@ -2865,10 +2740,6 @@ html.dark .pc-lightbox {
     max-width: none;
   }
 
-  .pc-works-masonry {
-    column-count: 1;
-  }
-
   .pc-rooms-grid,
   .pc-room-art-grid,
   .pc-prov-list,
@@ -2926,7 +2797,6 @@ html.dark .pc-lightbox {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pc-work-card__img,
   .pc-action-btn[data-pulse='true'] .pc-resonate-icon,
   .pc-rail__minds-toggle,
   .pc-rail__minds-chevron,
@@ -3502,24 +3372,6 @@ html.dark .pc-hover-card {
   gap: 8px;
 }
 
-.pc-work-card__title-btn {
-  display: inline-block;
-  background: none;
-  border: none;
-  padding: 0;
-  text-align: left;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  color: hsl(var(--mn-ink));
-  cursor: pointer;
-}
-
-.pc-work-card__title-btn:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* ── Live Search & "Now in The Commons" Right Sidebar ────────────────────── */
 .pc-live-search {
   display: flex;
@@ -3696,12 +3548,6 @@ html.dark .pc-hover-card {
 
 .pc-work-replay-link:hover {
   color: hsl(var(--mn-ink));
-}
-
-.pc-work-card__foot-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 /* ── Feed Header Bar, Inline Search & Whisper-Quiet Signed-Out Line ──────── */
@@ -4730,8 +4576,7 @@ html.dark .pc-policy-menu {
 
 @media (prefers-reduced-motion: reduce) {
   .pc-illuminated-body__dim,
-  .pc-witness-scrub__rail,
-  .pc-work-card__img {
+  .pc-witness-scrub__rail {
     transition: none;
   }
 }

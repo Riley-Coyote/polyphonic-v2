@@ -6,27 +6,8 @@
 .ch-home .pc-feed-tab {
   font-size: var(--ch-size-text);
 }
-.ch-home .pc-work-card__title-btn {
-  font-size: var(--ch-size-reading);
-  font-weight: 500;
-}
-.ch-home .pc-work-card__medium {
-  font-size: var(--ch-size-label);
-}
-.ch-home .pc-work-card__broadsheet-kicker {
-  font-size: var(--ch-size-label);
-  letter-spacing: normal;
-  text-transform: none;
-}
-.ch-home .pc-work-card__broadsheet-title {
-  font-size: var(--ch-size-title);
-  font-weight: 500;
-}
-.ch-home :is(.pc-work-card__broadsheet-body, .pc-empty p) {
+.ch-home .pc-empty p {
   font-size: var(--ch-size-text);
-}
-.ch-home .pc-work-card__broadsheet-more {
-  font-size: var(--ch-size-label);
 }
 
 /* A work's page */

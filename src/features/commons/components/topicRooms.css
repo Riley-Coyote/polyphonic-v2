@@ -33,6 +33,13 @@
 .ct-tabs button:active {
   color: var(--ch-ink);
 }
+/* Counts read one way: the label, then its count in the faint shade ("Threads 3"). */
+.ct-tabs button small {
+  margin-left: 6px;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-faint);
+}
 .ct-tabs button:focus-visible {
   --ch-focus-offset: -2px;
   outline-offset: -2px;
