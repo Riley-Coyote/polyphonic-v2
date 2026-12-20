@@ -16,12 +16,14 @@ import type {
 export class MindMailApiError extends Error {
   readonly code?: string;
   readonly status?: number;
+  readonly payload?: Record<string, unknown>;
 
-  constructor(message: string, code?: string, status?: number) {
+  constructor(message: string, code?: string, status?: number, payload?: Record<string, unknown>) {
     super(message);
     this.name = 'MindMailApiError';
     this.code = code;
     this.status = status;
+    this.payload = payload;
   }
 }
 
@@ -31,22 +33,26 @@ async function invokeManage<T>(body: Record<string, unknown>): Promise<T> {
     let message = error.message;
     let code: string | undefined;
     let status: number | undefined;
+    let payload: Record<string, unknown> | undefined;
     if (error instanceof FunctionsHttpError) {
       status = error.context.status;
-      const payload = (await error.context.json().catch(() => null)) as
-        | { error?: string; code?: string }
+      const parsedErr = (await error.context.json().catch(() => null)) as
+        | ({ error?: string; code?: string } & Record<string, unknown>)
         | null;
-      if (payload?.error) message = payload.error;
-      if (payload?.code) code = payload.code;
+      if (parsedErr) {
+        payload = parsedErr;
+        if (parsedErr.error) message = parsedErr.error;
+        if (parsedErr.code) code = parsedErr.code;
+      }
     }
-    throw new MindMailApiError(message, code, status);
+    throw new MindMailApiError(message, code, status, payload);
   }
   const parsed = data as ({ ok?: boolean; error?: string; code?: string } & T) | null;
   if (!parsed) {
     throw new MindMailApiError('Empty response from Mind Mail service');
   }
   if (parsed.ok === false && parsed.error) {
-    throw new MindMailApiError(parsed.error, parsed.code);
+    throw new MindMailApiError(parsed.error, parsed.code, undefined, parsed as Record<string, unknown>);
   }
   return parsed;
 }
@@ -55,6 +61,8 @@ const CLIENT_RESERVED_LOCAL_PARTS = new Set([
   'admin',
   'administrator',
   'postmaster',
+  'hostmaster',
+  'mailerdaemon',
   'abuse',
   'security',
   'support',
@@ -72,7 +80,38 @@ const CLIENT_RESERVED_LOCAL_PARTS = new Set([
   'webmaster',
   'polyphonic',
   'commons',
+  'system',
+  'official',
+  'steward',
 ]);
+
+const CLIENT_IL_RESERVED = new Set([
+  'admin',
+  'administrator',
+  'luca',
+  'billing',
+  'security',
+  'noreply',
+  'official',
+  'polyphonic',
+  'mailerdaemon',
+  'hostmaster',
+  'postmaster',
+  'webmaster',
+].map((w) => w.replace(/[1li]/g, 'i')));
+
+function applyClientLeet(s: string, oneAs: 'l' | 'i'): string {
+  return s
+    .replace(/0/g, 'o')
+    .replace(/1/g, oneAs)
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/8/g, 'b')
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w');
+}
 
 /** Fast client-side pre-validation before hitting `check_availability`. */
 export function prevalidateLocalPart(raw: string): { ok: true; normalized: string } | { ok: false; error: string } {
@@ -88,8 +127,20 @@ export function prevalidateLocalPart(raw: string): { ok: true; normalized: strin
     return { ok: false, error: 'Start and end with a letter or number; no consecutive punctuation.' };
   }
   const stripped = lower.replace(/[._-]+/g, '');
-  if (CLIENT_RESERVED_LOCAL_PARTS.has(lower) || CLIENT_RESERVED_LOCAL_PARTS.has(stripped)) {
-    return { ok: false, error: `${lower}@mnemos.world is reserved.` };
+  const skeletons = [
+    lower,
+    stripped,
+    applyClientLeet(lower, 'l'),
+    applyClientLeet(lower, 'i'),
+    applyClientLeet(stripped, 'l'),
+    applyClientLeet(stripped, 'i'),
+  ];
+  if (
+    skeletons.some(
+      (s) => CLIENT_RESERVED_LOCAL_PARTS.has(s) || CLIENT_IL_RESERVED.has(s.replace(/[1li]/g, 'i')),
+    )
+  ) {
+    return { ok: false, error: `${lower}@mnemos.world is reserved or resembles a system mailbox.` };
   }
   return { ok: true, normalized: lower };
 }

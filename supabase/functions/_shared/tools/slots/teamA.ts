@@ -17,12 +17,33 @@ import { normalizeEmailAddress } from "../../mind-mail/address.ts";
 import {
   createMindMailDraft,
   dispatchMindMailSend,
+  editMindMailDraft,
   type MindMailboxRow,
   type MindMailDbClient,
   type MindMailMessageRow,
 } from "../../mind-mail/pipeline.ts";
 import { MAX_MIND_MAIL_HOPS } from "../../mind-mail/security.ts";
 import type { ToolPluginSlot } from "../types.ts";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeRecipientList(raw: unknown): string[] {
+  const arr = Array.isArray(raw)
+    ? raw.filter((e): e is string => typeof e === "string")
+    : typeof raw === "string"
+      ? raw.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+  return arr
+    .map((e) => normalizeEmailAddress(e))
+    .filter((e): e is string => Boolean(e));
+}
+
+function recipientListsEqual(a: readonly string[], b: readonly string[]): boolean {
+  const left = [...a].map((e) => e.trim().toLowerCase()).sort();
+  const right = [...b].map((e) => e.trim().toLowerCase()).sort();
+  if (left.length !== right.length) return false;
+  return left.every((val, idx) => val === right[idx]);
+}
 
 async function loadActiveMailbox(
   db: MindMailDbClient,
@@ -92,6 +113,9 @@ export const teamASlot: ToolPluginSlot = {
         const threadId = typeof args.thread_id === "string" && args.thread_id.trim()
           ? args.thread_id.trim()
           : null;
+        if (threadId && !UUID_RE.test(threadId)) {
+          return { error: "thread_id must be a valid UUID." };
+        }
 
         let query = db
           .from("mind_mail_messages")
@@ -214,6 +238,11 @@ export const teamASlot: ToolPluginSlot = {
           return { error: "Valid recipient email(s), subject, and body are required." };
         }
 
+        const mailboxEmail = `${mailbox.local_part}@${mailbox.domain}`;
+        if (recipients.includes(mailboxEmail)) {
+          return { error: "A mailbox cannot send email to itself." };
+        }
+
         const { data: suppressed } = await db
           .from("suppressed_emails")
           .select("email")
@@ -237,6 +266,9 @@ export const teamASlot: ToolPluginSlot = {
         const replyThreadId = typeof args.thread_id === "string" && args.thread_id.trim()
           ? args.thread_id.trim()
           : null;
+        if (replyThreadId && !UUID_RE.test(replyThreadId)) {
+          return { error: "thread_id must be a valid UUID." };
+        }
 
         if (replyThreadId) {
           const { data: latestInThread } = await db
@@ -262,22 +294,27 @@ export const teamASlot: ToolPluginSlot = {
           }
         }
 
-        const { thread, draft } = await createMindMailDraft(db, {
-          userId: ctx.userId,
-          mailbox,
-          to: recipients,
-          subject,
-          textBody,
-          threadId: replyThreadId,
-          inReplyTo,
-          referencesIds,
-          hopCount,
-          untrustedOrigin: taintCheck.mustRequireApproval,
-        });
+        let createdDraftResult;
+        try {
+          createdDraftResult = await createMindMailDraft(db, {
+            userId: ctx.userId,
+            mailbox,
+            to: recipients,
+            subject,
+            textBody,
+            threadId: replyThreadId,
+            inReplyTo,
+            referencesIds,
+            hopCount,
+            untrustedOrigin: taintCheck.mustRequireApproval,
+          });
+        } catch (err) {
+          return { error: err instanceof Error ? err.message : "Could not save Mind Mail draft." };
+        }
+        const { thread, draft } = createdDraftResult;
 
         // Also register in Wave 0's Universal Draft-First Outbox so the inline
         // ExternalDraftCard can approve & dispatch it right inside chat.
-        const mailboxEmail = `${mailbox.local_part}@${mailbox.domain}`;
         const externalDraft = await createExternalDraft(
           db as unknown as DraftDbClient & TaintDbClient,
           {
@@ -335,11 +372,9 @@ export const teamASlot: ToolPluginSlot = {
       }
 
       const mailDb = db as unknown as MindMailDbClient;
-      // Ensure external_drafts payload fields were not edited out of sync with the
-      // version-locked mind_mail_messages row before dispatching.
       const { data: storedMsg } = await mailDb
         .from("mind_mail_messages")
-        .select("subject, text_body, header_to")
+        .select("subject, text_body, header_to, approved_version_hash, status")
         .eq("id", messageId)
         .eq("user_id", userId)
         .maybeSingle();
@@ -350,16 +385,55 @@ export const teamASlot: ToolPluginSlot = {
         subject?: string;
         text_body?: string;
         header_to?: string[];
+        approved_version_hash?: string | null;
+        status?: string;
       };
-      if (
-        (typeof payload.subject === "string" && payload.subject !== msgSnapshot.subject) ||
-        (typeof payload.text_body === "string" && payload.text_body !== msgSnapshot.text_body)
-      ) {
+
+      // Fail closed if the underlying Mind Mail draft was concurrently modified
+      // (e.g. in the Mail tab) after this external_drafts card was created.
+      if (msgSnapshot.approved_version_hash !== approvedVersionHash) {
         return {
           ok: false,
           error:
-            "Draft content diverged from Mind Mail version_hash. Review and send from the Mail tab.",
+            "Draft changed in Mind Mail since this card was created (version_hash mismatch). Review and send from the Mail tab.",
         };
+      }
+
+      const payloadTo = payload.to !== undefined ? normalizeRecipientList(payload.to) : (msgSnapshot.header_to ?? []);
+      if (payload.to !== undefined && payloadTo.length === 0) {
+        return { ok: false, error: "Draft recipient list is invalid." };
+      }
+      const payloadSubject = typeof payload.subject === "string" ? payload.subject : (msgSnapshot.subject ?? "");
+      const payloadBody = typeof payload.text_body === "string" ? payload.text_body : (msgSnapshot.text_body ?? "");
+
+      const contentEditedInCard =
+        !recipientListsEqual(payloadTo, msgSnapshot.header_to ?? []) ||
+        payloadSubject !== (msgSnapshot.subject ?? "") ||
+        payloadBody !== (msgSnapshot.text_body ?? "");
+
+      let hashToDispatch = approvedVersionHash;
+      if (contentEditedInCard) {
+        // Because `ext-draft-action` ALREADY verified the steward's explicit
+        // approval over `draft.version_hash` right before calling this executor
+        // AND `storedMsg.approved_version_hash === approvedVersionHash` proved
+        // no concurrent Mail-tab edit occurred, sync the approved edit atomically.
+        const synced = await editMindMailDraft(mailDb, {
+          userId,
+          messageId,
+          to: payloadTo,
+          subject: payloadSubject,
+          textBody: payloadBody,
+          expectedVersionHash: approvedVersionHash,
+        });
+        if (!synced.ok || !synced.draft.approved_version_hash) {
+          return {
+            ok: false,
+            error: synced.ok
+              ? "Could not compute version hash for edited draft."
+              : synced.error,
+          };
+        }
+        hashToDispatch = synced.draft.approved_version_hash;
       }
 
       const denoEnv = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
@@ -372,7 +446,7 @@ export const teamASlot: ToolPluginSlot = {
         {
           userId,
           messageId,
-          expectedVersionHash: approvedVersionHash,
+          expectedVersionHash: hashToDispatch,
         },
       );
 

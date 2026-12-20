@@ -142,6 +142,19 @@ export function MindMailAllowlistSheet({
     }
   };
 
+  const handleRelease = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onReleaseMailbox();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not release mailbox address.');
+      setConfirmRelease(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <section className="mind-mail-sheet" aria-label="Privacy dial and approved senders" data-testid="mind-mail-settings-sheet">
       <div className="mind-mail-sheet__head">
@@ -208,8 +221,8 @@ export function MindMailAllowlistSheet({
         <span className="mind-mail__label">Capture & limits</span>
         <div className="mind-mail-sheet__row">
           <div>
-            <div style={{ fontSize: 13, fontWeight: 540 }}>Auto-capture forwarded mail</div>
-            <div style={{ fontSize: 12, color: 'hsl(var(--mn-ink-faint))' }}>
+            <div className="mind-mail-sheet__row-title">Auto-capture forwarded mail</div>
+            <div className="mind-mail-sheet__row-sub">
               Save Fwd: and +save newsletters, receipts, and itineraries into Mnemos (or Mac pickup queue).
             </div>
           </div>
@@ -225,8 +238,8 @@ export function MindMailAllowlistSheet({
 
         <div className="mind-mail-sheet__row">
           <div>
-            <div style={{ fontSize: 13, fontWeight: 540 }}>Daily outbound cap</div>
-            <div style={{ fontSize: 12, color: 'hsl(var(--mn-ink-faint))' }}>
+            <div className="mind-mail-sheet__row-title">Daily outbound cap</div>
+            <div className="mind-mail-sheet__row-sub">
               Maximum approved messages this mailbox can send in 24 hours.
             </div>
           </div>
@@ -256,10 +269,10 @@ export function MindMailAllowlistSheet({
             allowlist.map((entry) => (
               <div key={entry.id} className="mind-mail-sheet__row">
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontFamily: 'var(--font-mono-shell, monospace)' }}>
+                  <div className="mind-mail-sheet__row-mono">
                     {entry.pattern}
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'hsl(var(--mn-ink-faint))' }}>
+                  <div className="mind-mail-sheet__row-sub">
                     {entry.label ? `${entry.label} · ` : ''}
                     {entry.trust_level.replace('_', ' ')}
                     {entry.require_dmarc_pass ? ' · DMARC required' : ''}
@@ -329,7 +342,7 @@ export function MindMailAllowlistSheet({
           </button>
         </form>
 
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'hsl(var(--mn-ink-muted))' }}>
+        <label className="mind-mail-sheet__checkbox">
           <input
             type="checkbox"
             checked={requireDmarc}
@@ -342,7 +355,7 @@ export function MindMailAllowlistSheet({
       <div className="mind-mail-sheet__section">
         <span className="mind-mail__label">Mailbox status</span>
         <div className="mind-mail-sheet__row">
-          <div style={{ fontSize: 12.5, color: 'hsl(var(--mn-ink-muted))' }}>
+          <div className="mind-mail-sheet__row-status">
             {mailbox.status === 'active'
               ? 'Mailbox is active and receiving verified mail.'
               : 'Mailbox is paused; inbound messages are deferred.'}
@@ -364,9 +377,10 @@ export function MindMailAllowlistSheet({
                   type="button"
                   className="mind-mail__btn mind-mail__btn--danger mind-mail__btn--sm"
                   disabled={saving}
-                  onClick={() => void onReleaseMailbox()}
+                  onClick={() => void handleRelease()}
                 >
-                  Confirm release
+                  {saving ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}
+                  <span>Confirm release</span>
                 </button>
                 <button
                   type="button"

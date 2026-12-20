@@ -43,6 +43,8 @@ export interface EmailAuthResults {
   spf: SpfStatus;
   dkim: DkimStatus;
   dmarc: DmarcStatus;
+  /** Domains from `header.d=` on passing DKIM clauses in the topmost header. */
+  dkimHeaderDomains?: string[];
 }
 
 function toHex(buf: ArrayBuffer | Uint8Array): string {
@@ -148,41 +150,130 @@ function normalizeAuthStatus<T extends string>(raw: unknown, allowed: ReadonlySe
   return (allowed.has(clean as T) ? clean : "none") as T;
 }
 
+function unfoldTopmostAuthHeader(rawHeader: string): string {
+  // RFC 5322 §2.2.3: unfold continuation lines (`\r?\n[ \t]+` -> single space)
+  // BEFORE splitting distinct headers, then keep strictly the first (topmost,
+  // edge-MTA-prepended) header.
+  const unfolded = rawHeader.replace(/\r?\n[ \t]+/g, " ").trim();
+  const firstLine = unfolded.split(/\r?\n/)[0] ?? "";
+  return firstLine.split(/,\s*(?=[a-z0-9._-]+\s*;)/i)[0].trim();
+}
+
+function stripRfc8601CommentsAndQuotes(headerValue: string): string {
+  let out = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < headerValue.length; i += 1) {
+    const ch = headerValue[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (inQuotes) {
+      if (ch === "\\") {
+        escaped = true;
+      } else if (ch === "\"") {
+        inQuotes = false;
+        out += " ";
+      }
+      continue;
+    }
+    if (parenDepth > 0) {
+      if (ch === "\\") {
+        escaped = true;
+      } else if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) out += " ";
+      }
+      continue;
+    }
+    if (ch === "\"") {
+      inQuotes = true;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth = 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 /**
  * Parses SPF/DKIM/DMARC verdicts from ONLY the topmost/authoritative RFC 8601
- * `Authentication-Results` header (preventing forged lower headers from
- * upgrading `none` to `pass`), failing closed if any explicit `fail` appears.
+ * `Authentication-Results` header (unfolding RFC 5322 continuation lines,
+ * stripping comments/quoted strings, and inspecting only leading `method=result`
+ * tokens of each `;`-delimited clause), failing closed on explicit `fail`.
  */
 export function parseAuthenticationResults(
   rawHeader: string | null | undefined,
   explicit?: { spf?: unknown; dkim?: unknown; dmarc?: unknown },
 ): EmailAuthResults {
-  // If multiple Authentication-Results headers were concatenated (by comma or
-  // newline), inspect strictly the first (topmost, edge-MTA-prepended) header.
-  const firstHopHeader = typeof rawHeader === "string"
-    ? rawHeader
-        .split(/\r?\n|,\s*(?=[a-z0-9._-]+\s*;)/i)[0]
-        .trim()
+  const firstHopHeader = typeof rawHeader === "string" && rawHeader.trim()
+    ? unfoldTopmostAuthHeader(rawHeader)
     : "";
 
-  const extract = <T extends string>(mech: "spf" | "dkim" | "dmarc", allowed: ReadonlySet<T>): T => {
-    const re = new RegExp(`\\b${mech}\\s*=\\s*([a-z]+)`, "gi");
-    const found = [...firstHopHeader.matchAll(re)].map((m) => m[1].toLowerCase());
-    if (found.length > 0) {
-      if (found.includes("fail")) return "fail" as T;
-      if (mech === "spf" && found.includes("softfail")) return "softfail" as T;
-      if (found.includes("pass")) return "pass" as T;
-      if (mech === "dmarc" && found.includes("bestguesspass")) return "bestguesspass" as T;
-      const first = found.find((v) => allowed.has(v as T));
-      if (first) return first as T;
+  if (!firstHopHeader) {
+    return {
+      spf: normalizeAuthStatus(explicit?.spf, VALID_SPF),
+      dkim: normalizeAuthStatus(explicit?.dkim, VALID_DKIM),
+      dmarc: normalizeAuthStatus(explicit?.dmarc, VALID_DMARC),
+    };
+  }
+
+  const sanitized = stripRfc8601CommentsAndQuotes(firstHopHeader);
+  // RFC 8601: segment 0 is `authserv-id`; each subsequent `;` segment is a
+  // `resinfo` starting with `method = result` followed by optional `propspec`s.
+  const clauses = sanitized.split(";").slice(1);
+
+  const byMech: Record<"spf" | "dkim" | "dmarc", string[]> = {
+    spf: [],
+    dkim: [],
+    dmarc: [],
+  };
+  const dkimHeaderDomains: string[] = [];
+
+  for (const rawClause of clauses) {
+    const clause = rawClause.trim();
+    if (!clause) continue;
+    const lead = clause.match(/^([a-z0-9-]+)\s*=\s*([a-z]+)/i);
+    if (!lead) continue;
+    const mech = lead[1].toLowerCase();
+    const verdict = lead[2].toLowerCase();
+    if (mech === "spf" || mech === "dkim" || mech === "dmarc") {
+      byMech[mech].push(verdict);
+      if (mech === "dkim" && verdict === "pass") {
+        const domainMatch = clause.match(/\bheader\.d\s*=\s*@?([a-z0-9.-]+\.[a-z]{2,})/i);
+        if (domainMatch?.[1]) {
+          dkimHeaderDomains.push(domainMatch[1].toLowerCase());
+        }
+      }
     }
-    return normalizeAuthStatus(explicit?.[mech], allowed);
+  }
+
+  const pickVerdict = <T extends string>(
+    mech: "spf" | "dkim" | "dmarc",
+    allowed: ReadonlySet<T>,
+  ): T => {
+    const found = byMech[mech];
+    if (found.length === 0) return "none" as T;
+    if (found.includes("fail")) return "fail" as T;
+    if (mech === "spf" && found.includes("softfail")) return "softfail" as T;
+    if (found.includes("pass")) return "pass" as T;
+    if (mech === "dmarc" && found.includes("bestguesspass")) return "bestguesspass" as T;
+    const first = found.find((v) => allowed.has(v as T));
+    return (first ?? "none") as T;
   };
 
   return {
-    spf: extract("spf", VALID_SPF),
-    dkim: extract("dkim", VALID_DKIM),
-    dmarc: extract("dmarc", VALID_DMARC),
+    spf: pickVerdict("spf", VALID_SPF),
+    dkim: pickVerdict("dkim", VALID_DKIM),
+    dmarc: pickVerdict("dmarc", VALID_DMARC),
+    ...(dkimHeaderDomains.length > 0 ? { dkimHeaderDomains } : {}),
   };
 }
 
@@ -202,6 +293,8 @@ export function areDomainsAligned(domainA: string | null, domainB: string | null
 export interface InboundTrustInput {
   envelopeFrom: string;
   headerFrom: string | null;
+  /** True when the raw MIME contained multiple From headers or multiple From addresses. */
+  multipleHeaderFrom?: boolean;
   inboundPolicy: InboundPolicy;
   allowlist: readonly MindMailAllowlistRule[];
   auth: EmailAuthResults;
@@ -220,16 +313,27 @@ function hasSufficientEmailAuth(
   auth: EmailAuthResults,
   requireDmarcPass: boolean,
   domainsAligned: boolean,
+  envelopeDomain: string | null,
 ): { ok: boolean; reason?: string } {
   if (auth.dmarc === "fail") {
     return { ok: false, reason: "dmarc_fail" };
   }
   const dmarcPassed = auth.dmarc === "pass";
   const spfAndDkimPassed = auth.spf === "pass" && auth.dkim === "pass";
+  // When relying on SPF+DKIM fallback (without explicit DMARC pass), verify that
+  // any reported DKIM signing domain (`header.d=`) aligns with the sender domain
+  // so an attacker cannot satisfy DKIM with a third-party domain signature.
+  const dkimDomains = auth.dkimHeaderDomains ?? [];
+  const dkimAligned =
+    dkimDomains.length === 0 ||
+    dkimDomains.some((d) => areDomainsAligned(d, envelopeDomain));
 
   if (requireDmarcPass) {
     if (dmarcPassed && domainsAligned) return { ok: true };
-    if (spfAndDkimPassed && domainsAligned) return { ok: true };
+    if (spfAndDkimPassed && domainsAligned) {
+      if (!dkimAligned) return { ok: false, reason: "dkim_alignment_failed" };
+      return { ok: true };
+    }
     if (!domainsAligned) return { ok: false, reason: "dmarc_alignment_failed" };
     return { ok: false, reason: "auth_verification_failed" };
   }
@@ -239,7 +343,7 @@ function hasSufficientEmailAuth(
   if (auth.spf === "fail" || auth.dkim === "fail") {
     return { ok: false, reason: "auth_explicit_fail" };
   }
-  if (dmarcPassed || auth.spf === "pass" || auth.dkim === "pass") {
+  if (dmarcPassed || auth.spf === "pass" || (auth.dkim === "pass" && dkimAligned)) {
     return { ok: true };
   }
   return { ok: false, reason: "auth_missing" };
@@ -261,6 +365,15 @@ export function evaluateInboundTrust(input: InboundTrustInput): InboundTrustDeci
       trustLevel: null,
       matchedRuleId: null,
       quarantineReason: "invalid_envelope_sender",
+    };
+  }
+
+  if (input.multipleHeaderFrom === true) {
+    return {
+      trusted: false,
+      trustLevel: null,
+      matchedRuleId: null,
+      quarantineReason: "envelope_header_mismatch",
     };
   }
 
@@ -329,6 +442,7 @@ export function evaluateInboundTrust(input: InboundTrustInput): InboundTrustDeci
       input.auth,
       matchedRule.require_dmarc_pass !== false,
       domainsAligned,
+      envelopeDomain,
     );
     if (!authCheck.ok) {
       return {
@@ -362,7 +476,7 @@ export function evaluateInboundTrust(input: InboundTrustInput): InboundTrustDeci
         quarantineReason: "envelope_header_mismatch",
       };
     }
-    const authCheck = hasSufficientEmailAuth(input.auth, true, domainsAligned);
+    const authCheck = hasSufficientEmailAuth(input.auth, true, domainsAligned, envelopeDomain);
     if (!authCheck.ok) {
       return {
         trusted: false,
@@ -481,23 +595,33 @@ export function evaluateLoopGuard(input: LoopGuardInput): LoopGuardResult {
     };
   }
 
-  const autoSub = (input.autoSubmitted ?? "").trim().toLowerCase();
-  if (autoSub && autoSub !== "no") {
+  const autoSubTokens = (input.autoSubmitted ?? "")
+    .toLowerCase()
+    .split(/[,;\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const blockingAutoSub = autoSubTokens.find((t) => t !== "no");
+  if (blockingAutoSub) {
     return {
       canReply: false,
       canAutoSend: false,
       nextHopCount: nextHop,
-      reason: `auto_submitted:${autoSub}`,
+      reason: `auto_submitted:${blockingAutoSub}`,
     };
   }
 
-  const prec = (input.precedence ?? "").trim().toLowerCase();
-  if (prec && ["bulk", "junk", "list", "auto_reply"].includes(prec)) {
+  const precTokens = (input.precedence ?? "")
+    .toLowerCase()
+    .split(/[,;\s]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const blockingPrec = precTokens.find((t) => ["bulk", "junk", "list", "auto_reply"].includes(t));
+  if (blockingPrec) {
     return {
       canReply: false,
       canAutoSend: false,
       nextHopCount: nextHop,
-      reason: `precedence:${prec}`,
+      reason: `precedence:${blockingPrec}`,
     };
   }
 

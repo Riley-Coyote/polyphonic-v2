@@ -82,6 +82,8 @@ export interface MindMailThreadRow {
   participant_emails: string[];
   last_message_at: string;
   message_count: number;
+  has_received?: boolean;
+  has_sent?: boolean;
   has_pending_draft: boolean;
   has_quarantined: boolean;
   is_archived: boolean;
@@ -140,6 +142,7 @@ export interface InboundWebhookPayload {
   envelope_to: string;
   header_from?: string | null;
   header_from_name?: string | null;
+  multiple_header_from?: boolean;
   header_to?: string[];
   reply_to?: string | null;
   subject?: string;
@@ -348,6 +351,8 @@ async function resolveOrCreateThread(
       participant_emails: participants,
       last_message_at: opts.nowIso,
       message_count: 0,
+      has_received: false,
+      has_sent: false,
       has_pending_draft: false,
       has_quarantined: false,
       is_archived: false,
@@ -371,14 +376,18 @@ async function refreshThreadFlags(
 ): Promise<void> {
   const { data: msgs } = await db
     .from("mind_mail_messages")
-    .select("status, envelope_from, header_to")
+    .select("direction, status, envelope_from, header_to")
     .eq("thread_id", threadId)
     .eq("user_id", userId);
 
   const list = Array.isArray(msgs)
-    ? (msgs as Array<{ status?: string; envelope_from?: string | null; header_to?: string[] }>)
+    ? (msgs as Array<{ direction?: string; status?: string; envelope_from?: string | null; header_to?: string[] }>)
     : [];
-  const hasPendingDraft = list.some((m) => m.status === "draft");
+  const hasReceived = list.some((m) => m.direction === "inbound" && m.status === "received");
+  const hasSent = list.some((m) => m.direction === "outbound" && m.status === "sent");
+  const hasPendingDraft = list.some(
+    (m) => m.direction === "outbound" && (m.status === "draft" || m.status === "approved"),
+  );
   const hasQuarantined = list.some((m) => m.status === "quarantined");
   const participantSet = new Set<string>(extraParticipants.filter(Boolean));
   for (const m of list) {
@@ -392,6 +401,8 @@ async function refreshThreadFlags(
     .from("mind_mail_threads")
     .update({
       message_count: list.length,
+      has_received: hasReceived,
+      has_sent: hasSent,
       has_pending_draft: hasPendingDraft,
       has_quarantined: hasQuarantined,
       participant_emails: Array.from(participantSet).slice(0, 25),
@@ -413,16 +424,20 @@ async function enqueueBestEffortMacMailSyncJob(
   },
 ): Promise<void> {
   try {
-    const { data: devices } = await db
+    const { data: devices, error: devErr } = await db
       .from("openclaw_devices")
       .select("id")
       .eq("user_id", input.userId)
       .eq("status", "active")
       .limit(1);
+    if (devErr) {
+      console.warn("[mind-mail] openclaw_devices lookup skipped:", devErr);
+      return;
+    }
     const device = Array.isArray(devices) ? (devices[0] as { id?: string } | undefined) : undefined;
     if (!device?.id) return;
 
-    await db.from("openclaw_jobs").insert({
+    const { error: insertErr } = await db.from("openclaw_jobs").insert({
       user_id: input.userId,
       device_id: device.id,
       kind: "mind_mail_sync",
@@ -434,9 +449,20 @@ async function enqueueBestEffortMacMailSyncJob(
         agent_id: input.agentId,
       },
     });
+    if (insertErr) {
+      console.warn("[mind-mail] openclaw mind_mail_sync insert failed:", insertErr);
+    }
   } catch (err) {
     console.warn("[mind-mail] optional openclaw mind_mail_sync enqueue skipped:", err);
   }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return Boolean(
+    err &&
+    typeof err === "object" &&
+    (err as { code?: unknown }).code === "23505",
+  );
 }
 
 /**
@@ -544,6 +570,7 @@ export async function processInboundMindEmail(
   const trust = evaluateInboundTrust({
     envelopeFrom,
     headerFrom: payload.header_from ?? null,
+    multipleHeaderFrom: payload.multiple_header_from === true,
     inboundPolicy: mailbox.inbound_policy,
     allowlist,
     auth,
@@ -623,6 +650,27 @@ export async function processInboundMindEmail(
       .single();
 
     if (qErr || !qMsg) {
+      if (rfcMessageId && isUniqueViolation(qErr)) {
+        const { data: raceDup } = await deps.db
+          .from("mind_mail_messages")
+          .select("id, thread_id, status")
+          .eq("mailbox_id", mailbox.id)
+          .eq("direction", "inbound")
+          .eq("rfc_message_id", rfcMessageId)
+          .maybeSingle();
+        if (raceDup) {
+          const dup = raceDup as { id: string; thread_id: string; status: "received" | "quarantined" };
+          return {
+            ok: true,
+            accepted: true,
+            duplicate: true,
+            mailbox_id: mailbox.id,
+            thread_id: dup.thread_id,
+            message_id: dup.id,
+            status: dup.status,
+          };
+        }
+      }
       throw new Error("Could not store quarantined Mind Mail message");
     }
 
@@ -693,6 +741,27 @@ export async function processInboundMindEmail(
     .single();
 
   if (insertErr || !savedRow) {
+    if (rfcMessageId && isUniqueViolation(insertErr)) {
+      const { data: raceDup } = await deps.db
+        .from("mind_mail_messages")
+        .select("id, thread_id, status")
+        .eq("mailbox_id", mailbox.id)
+        .eq("direction", "inbound")
+        .eq("rfc_message_id", rfcMessageId)
+        .maybeSingle();
+      if (raceDup) {
+        const dup = raceDup as { id: string; thread_id: string; status: "received" | "quarantined" };
+        return {
+          ok: true,
+          accepted: true,
+          duplicate: true,
+          mailbox_id: mailbox.id,
+          thread_id: dup.thread_id,
+          message_id: dup.id,
+          status: dup.status,
+        };
+      }
+    }
     throw new Error("Could not store inbound Mind Mail message");
   }
   const inboundMessage = savedRow as MindMailMessageRow;
@@ -1016,6 +1085,8 @@ export async function createMindMailDraft(
         participant_emails: Array.from(new Set([mailboxEmail, ...recipients])),
         last_message_at: nowIso,
         message_count: 0,
+        has_received: false,
+        has_sent: false,
         has_pending_draft: true,
         has_quarantined: false,
         updated_at: nowIso,
@@ -1115,7 +1186,7 @@ export async function editMindMailDraft(
   if (!existing) return { ok: false, status: 404, code: "not_found", error: "Draft not found" };
 
   const draft = existing as MindMailMessageRow;
-  if (draft.direction !== "outbound" || draft.status !== "draft") {
+  if (draft.direction !== "outbound" || (draft.status !== "draft" && draft.status !== "approved")) {
     return { ok: false, status: 409, code: "not_editable", error: "Only pending drafts can be edited" };
   }
 
@@ -1134,8 +1205,22 @@ export async function editMindMailDraft(
   const nextTo = opts.to !== undefined
     ? opts.to.map((e) => normalizeEmailAddress(e)).filter((e): e is string => Boolean(e))
     : draft.header_to;
-  if (nextTo.length === 0) {
-    return { ok: false, status: 400, code: "invalid_recipients", error: "At least one valid recipient is required" };
+  if (nextTo.length === 0 || nextTo.length > 10) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_recipients",
+      error: "Provide between 1 and 10 valid recipient addresses",
+    };
+  }
+  const ownSender = draft.envelope_from ? draft.envelope_from.trim().toLowerCase() : null;
+  if (ownSender && nextTo.includes(ownSender)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "self_loop_blocked",
+      error: "A mailbox cannot send email to itself",
+    };
   }
 
   const nextSubject = opts.subject !== undefined
@@ -1163,9 +1248,11 @@ export async function editMindMailDraft(
   });
 
   const nowIso = (opts.now ?? new Date()).toISOString();
-  const { data: updated, error: updateErr } = await db
+  let updateQuery = db
     .from("mind_mail_messages")
     .update({
+      status: "draft",
+      approved_at: null,
       header_to: nextTo,
       envelope_to: nextTo[0],
       subject: nextSubject,
@@ -1176,7 +1263,14 @@ export async function editMindMailDraft(
     })
     .eq("id", draft.id)
     .eq("user_id", opts.userId)
-    .eq("status", "draft")
+    .eq("status", draft.status);
+
+  // Optimistic concurrency lock against concurrent edits/approvals.
+  if (draft.approved_version_hash) {
+    updateQuery = updateQuery.eq("approved_version_hash", draft.approved_version_hash);
+  }
+
+  const { data: updated, error: updateErr } = await updateQuery
     .select("*")
     .maybeSingle();
 
@@ -1184,6 +1278,7 @@ export async function editMindMailDraft(
     return { ok: false, status: 409, code: "concurrent_edit", error: "Draft changed concurrently; please reload" };
   }
 
+  await refreshThreadFlags(db, draft.thread_id, opts.userId, nowIso, nextTo);
   return { ok: true, draft: updated as MindMailMessageRow };
 }
 
@@ -1328,6 +1423,7 @@ export async function dispatchMindMailSend(
       .select("*")
       .maybeSingle();
 
+    await refreshThreadFlags(deps.db, msg.thread_id, opts.userId, nowIso);
     return {
       ok: false,
       status: 503,
@@ -1548,7 +1644,8 @@ export async function promoteQuarantinedMessage(
 
   let allowlistAdded = false;
   const sender = msg.envelope_from ? normalizeEmailAddress(msg.envelope_from) : null;
-  if (opts.trustSender && sender) {
+  const recipientOwn = msg.envelope_to ? normalizeEmailAddress(msg.envelope_to) : null;
+  if (opts.trustSender && sender && sender !== recipientOwn) {
     const isMind = sender.endsWith(`@${MIND_MAIL_DOMAIN}`);
     const { error: allowErr } = await db.from("mind_mail_allowlist").insert({
       mailbox_id: msg.mailbox_id,

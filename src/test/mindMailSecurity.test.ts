@@ -36,7 +36,9 @@ import {
 import { teamASlot as backendTeamASlot } from '../../supabase/functions/_shared/tools/slots/teamA';
 import { isSessionTainted, shouldDowngradeAutonomousAction } from '../../supabase/functions/_shared/untrusted-input';
 import { teamASlot as frontendTeamASlot } from '@/features/registry/slots/teamA';
+import { prevalidateLocalPart } from '@/features/mind-mail/api';
 import MindMailTab from '@/features/mind-mail/MindMailTab';
+import { MindMailThreadView } from '@/features/mind-mail/MindMailThreadView';
 
 /* ───────────────────── lightweight in-memory mock DB ───────────────────── */
 
@@ -258,6 +260,9 @@ describe('Mind Mail address validation & reserved/lookalike protection', () => {
       'secur1ty',
       'mnernos', // rn -> m ligature lookalike for mnemos
       'b1lling',
+      'iuca', // I/i vs l lookalike for luca
+      'admln', // l vs i lookalike for admin
+      'securlty', // l vs i lookalike for security
       'аdmin', // Cyrillic 'а'
       'lucа', // Cyrillic 'а'
       'ѕupport', // non-ASCII
@@ -265,6 +270,13 @@ describe('Mind Mail address validation & reserved/lookalike protection', () => {
     for (const candidate of lookalikes) {
       const res = validateMailboxLocalPart(candidate);
       expect(res.ok, `lookalike "${candidate}" must be rejected`).toBe(false);
+      expect(prevalidateLocalPart(candidate).ok, `client prevalidate "${candidate}" must reject`).toBe(false);
+    }
+
+    // Confirm legitimate companion names are NOT false-positived by l/i folding
+    for (const safeName of ['nova', 'sol', 'mali', 'lily', 'milo', 'clara', 'atlas', 'orion']) {
+      expect(validateMailboxLocalPart(safeName).ok, `safe name "${safeName}" must pass`).toBe(true);
+      expect(prevalidateLocalPart(safeName).ok, `client safe name "${safeName}" must pass`).toBe(true);
     }
   });
 
@@ -468,6 +480,47 @@ describe('Mind Mail envelope vs Header From spoofing quarantine & DMARC alignmen
       auth: forgedSecondHeader,
     });
     expect(forgedVerdict.trusted).toBe(false);
+
+    // Real RFC 5322/8601 folded multi-line Authentication-Results header MUST parse cleanly
+    const foldedAuth = parseAuthenticationResults(
+      'mx.cloudflare.net;\r\n\tspf=pass smtp.mailfrom=riley@studio.org;\r\n\tdkim=pass header.d=studio.org;\r\n\tdmarc=pass header.from=studio.org',
+    );
+    expect(foldedAuth.spf).toBe('pass');
+    expect(foldedAuth.dkim).toBe('pass');
+    expect(foldedAuth.dmarc).toBe('pass');
+    expect(foldedAuth.dkimHeaderDomains).toEqual(['studio.org']);
+
+    // Comment & property smuggling in Authentication-Results MUST fail closed
+    const smuggledAuth = parseAuthenticationResults(
+      'mx.cloudflare.net; spf=none (spf=pass) smtp.mailfrom=dmarc=pass@evil.com; dkim=none header.i=dkim=pass@evil.com; dmarc=none (dmarc=pass)',
+    );
+    expect(smuggledAuth).toEqual({ spf: 'none', dkim: 'none', dmarc: 'none' });
+
+    // Cross-domain DKIM signing spoof when dmarc=none MUST be quarantined
+    const crossDomainDkim = parseAuthenticationResults(
+      'mx.cloudflare.net; spf=pass smtp.mailfrom=riley@studio.org; dkim=pass header.d=attacker.com; dmarc=none',
+    );
+    const crossDkimVerdict = evaluateInboundTrust({
+      envelopeFrom: 'riley@studio.org',
+      headerFrom: 'riley@studio.org',
+      inboundPolicy: 'allowlist_only',
+      allowlist,
+      auth: crossDomainDkim,
+    });
+    expect(crossDkimVerdict.trusted).toBe(false);
+    expect(crossDkimVerdict.quarantineReason).toBe('dkim_alignment_failed');
+
+    // Multi-From header smuggling MUST be quarantined even if auth passed
+    const multiFromVerdict = evaluateInboundTrust({
+      envelopeFrom: 'riley@studio.org',
+      headerFrom: 'riley@studio.org',
+      multipleHeaderFrom: true,
+      inboundPolicy: 'allowlist_only',
+      allowlist,
+      auth: foldedAuth,
+    });
+    expect(multiFromVerdict.trusted).toBe(false);
+    expect(multiFromVerdict.quarantineReason).toBe('envelope_header_mismatch');
   });
 
   it('ignores cross-domain Reply-To hijacking when generating a reply draft', async () => {
@@ -569,7 +622,9 @@ describe('Mind Mail hop-count infinite-loop break & Auto-Submitted guard', () =>
     expect(evaluateLoopGuard({ hopCount: MAX_MIND_MAIL_HOPS }).canReply).toBe(false);
     expect(evaluateLoopGuard({ hopCount: MAX_MIND_MAIL_HOPS }).reason).toBe('hop_limit_exceeded');
     expect(evaluateLoopGuard({ hopCount: 1, autoSubmitted: 'auto-replied' }).canReply).toBe(false);
+    expect(evaluateLoopGuard({ hopCount: 1, autoSubmitted: 'no, auto-replied' }).canReply).toBe(false);
     expect(evaluateLoopGuard({ hopCount: 0, precedence: 'bulk' }).canReply).toBe(false);
+    expect(evaluateLoopGuard({ hopCount: 0, precedence: 'bulk, list' }).canReply).toBe(false);
     expect(
       evaluateLoopGuard({
         hopCount: 0,
@@ -820,6 +875,97 @@ describe('Mind Mail approved_version_hash tamper rejection, daily cap & suppress
     expect(uncfg.status).toBe(503);
     expect(uncfg.code).toBe('mail_worker_not_configured');
     expect(uncfg.message?.status).toBe('approved');
+
+    // Approved-awaiting-worker drafts remain editable (reverting to draft with a fresh hash)
+    const revisedApproved = await editMindMailDraft(db as unknown as MindMailDbClient, {
+      userId: USER_ID,
+      messageId: capDraft.draft.id,
+      textBody: 'Revised while waiting for Cloudflare DNS.',
+      expectedVersionHash: capDraft.draft.approved_version_hash!,
+    });
+    expect(revisedApproved.ok).toBe(true);
+    if (revisedApproved.ok) {
+      expect(revisedApproved.draft.status).toBe('draft');
+      expect(revisedApproved.draft.approved_version_hash).not.toBe(capDraft.draft.approved_version_hash);
+    }
+
+    // Editing a draft to self-address is rejected
+    const selfEdit = await editMindMailDraft(db as unknown as MindMailDbClient, {
+      userId: USER_ID,
+      messageId: capDraft.draft.id,
+      to: ['nova@mnemos.world'],
+    });
+    expect(selfEdit.ok).toBe(false);
+    if (!selfEdit.ok) expect(selfEdit.code).toBe('self_loop_blocked');
+  });
+
+  it('handles concurrent duplicate rfc_message_id (23505) idempotently and updates SQL thread flags', async () => {
+    const db = new MockMailDb({
+      mind_mailboxes: [makeMailbox()],
+      mind_mail_allowlist: [makeAllowlist()],
+      memory_settings: [{ user_id: USER_ID, memory_location: 'cloud' }],
+    });
+
+    const first = await processInboundMindEmail(
+      { db: db as unknown as MindMailDbClient },
+      {
+        envelope_from: 'riley@studio.org',
+        envelope_to: 'nova@mnemos.world',
+        header_from: 'riley@studio.org',
+        subject: 'Dedup test',
+        text_body: 'First delivery',
+        rfc_message_id: '<dup-race-1@studio.org>',
+        raw_auth_results: 'mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass',
+      },
+    );
+    expect(first.ok).toBe(true);
+    expect(first.status).toBe('received');
+    expect(db.tables.mind_mail_threads[0].has_received).toBe(true);
+
+    // Simulate a race where the pre-check SELECT missed but INSERT hits Postgres 23505
+    let missedOnce = false;
+    const racingDb = {
+      from(table: string) {
+        const q = db.from(table);
+        if (table !== 'mind_mail_messages') return q;
+        const origInsert = q.insert.bind(q);
+        q.insert = (val: Row) => {
+          origInsert(val);
+          return {
+            ...q,
+            select: () => ({
+              single: () => Promise.resolve({ data: null, error: { code: '23505', message: 'duplicate key' } }),
+            }),
+          } as unknown as MockMailQuery;
+        };
+        // Force first dedup SELECT to miss so we exercise the 23505 recovery path
+        const origMaybeSingle = q.maybeSingle.bind(q);
+        q.maybeSingle = () => {
+          if (!missedOnce) {
+            missedOnce = true;
+            return Promise.resolve({ data: null, error: null }) as unknown as MockMailQuery;
+          }
+          return origMaybeSingle();
+        };
+        return q;
+      },
+    };
+
+    const dupRace = await processInboundMindEmail(
+      { db: racingDb as unknown as MindMailDbClient },
+      {
+        envelope_from: 'riley@studio.org',
+        envelope_to: 'nova@mnemos.world',
+        header_from: 'riley@studio.org',
+        subject: 'Dedup test',
+        text_body: 'First delivery',
+        rfc_message_id: '<dup-race-1@studio.org>',
+        raw_auth_results: 'mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass',
+      },
+    );
+    expect(dupRace.ok).toBe(true);
+    expect(dupRace.duplicate).toBe(true);
+    expect(dupRace.message_id).toBe(first.message_id);
   });
 });
 
@@ -931,7 +1077,7 @@ describe('Mind Mail taint downgrade blocking auto-send & tool/executor slot inte
     const draftOut = (await draftTool!.execute(
       { to: 'riley@studio.org', subject: 'Re: Hello', body: 'Drafting a reply for you.' },
       ctx,
-    )) as { ok: boolean; requires_steward_approval: boolean; taint_downgraded: boolean; approved_version_hash: string };
+    )) as { ok: boolean; message_id: string; requires_steward_approval: boolean; taint_downgraded: boolean; approved_version_hash: string };
     expect(draftOut.ok).toBe(true);
     expect(draftOut.requires_steward_approval).toBe(true);
     expect(draftOut.taint_downgraded).toBe(true);
@@ -939,6 +1085,48 @@ describe('Mind Mail taint downgrade blocking auto-send & tool/executor slot inte
     expect(db.tables.external_drafts).toHaveLength(1);
     expect(db.tables.external_drafts[0].provider).toBe('mind_mail');
     expect(db.tables.external_drafts[0].action_kind).toBe('send_email');
+
+    // Non-UUID thread_id is rejected cleanly in both tools
+    const badRead = (await readTool!.execute({ thread_id: 'not-a-uuid' }, ctx)) as { error?: string };
+    expect(badRead.error).toMatch(/UUID/i);
+    const badDraft = (await draftTool!.execute(
+      { to: 'riley@studio.org', subject: 'Hi', body: 'Hello', thread_id: 'not-a-uuid' },
+      ctx,
+    )) as { error?: string };
+    expect(badDraft.error).toMatch(/UUID/i);
+
+    // Draft executor syncs legitimate steward edits from ExternalDraftCard (including `to`)
+    // and rejects concurrent Mind Mail edits cleanly.
+    const executor = backendTeamASlot.draftExecutors!['mind_mail:send_email'];
+    const extDraftRow = db.tables.external_drafts[0] as Record<string, unknown>;
+    const execEditedTo = await executor({
+      db: db as unknown as never,
+      userId: USER_ID,
+      draft: {
+        ...(extDraftRow as never),
+        payload: {
+          ...(extDraftRow.payload as Record<string, unknown>),
+          to: ['ally@studio.org'],
+          subject: 'Re: Edited in card',
+          text_body: 'Updated recipient and body.',
+        },
+      },
+    });
+    // Worker URL isn't configured in test env, so it approves the synced edit and returns graceful 503 message
+    expect(execEditedTo.ok).toBe(false);
+    const updatedMailRow = db.tables.mind_mail_messages.find((m) => m.id === draftOut.message_id) as Record<string, unknown>;
+    expect(updatedMailRow.header_to).toEqual(['ally@studio.org']);
+    expect(updatedMailRow.subject).toBe('Re: Edited in card');
+    expect(updatedMailRow.approved_version_hash).not.toBe(draftOut.approved_version_hash);
+
+    // Now attempting to execute with the stale original hash fails closed
+    const staleExec = await executor({
+      db: db as unknown as never,
+      userId: USER_ID,
+      draft: extDraftRow as never,
+    });
+    expect(staleExec.ok).toBe(false);
+    if (!staleExec.ok) expect(staleExec.error).toMatch(/version_hash mismatch/i);
   });
 });
 
@@ -1094,6 +1282,10 @@ describe('Mind Mail migration, worker security invariants, and lazy UI studio', 
       expect(sql).toContain(`GRANT SELECT ON ${table} TO authenticated;`);
       expect(sql).toContain(`GRANT ALL ON ${table} TO service_role;`);
     }
+    expect(sql).toContain("local_part ~ '^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$'");
+    expect(sql).toContain('has_received boolean NOT NULL DEFAULT false');
+    expect(sql).toContain('has_sent boolean NOT NULL DEFAULT false');
+    expect(sql).toContain("'mind_mail_sync'");
     expect(sql).toContain('SET search_path = public, pg_temp');
     expect(sql).toContain(
       'REVOKE EXECUTE ON FUNCTION public.mind_mail_record_webhook_nonce(text, integer) FROM PUBLIC, anon, authenticated;',
@@ -1162,6 +1354,100 @@ describe('Mind Mail migration, worker security invariants, and lazy UI studio', 
 
     await waitFor(() => {
       expect(screen.getByTestId('mind-mail-claim')).toBeInTheDocument();
+    });
+  });
+
+  it('ignores cross-domain Reply-To hijacking when composing a manual reply in MindMailThreadView', async () => {
+    const onComposeReply = vi.fn(async () => {});
+    const now = new Date().toISOString();
+    render(
+      createElement(MindMailThreadView, {
+        thread: {
+          id: 't-hijack',
+          mailbox_id: MAILBOX_ID,
+          user_id: USER_ID,
+          agent_id: 'nova',
+          subject: 'Studio update',
+          normalized_subject: 'studio update',
+          root_message_id: '<orig-1@studio.org>',
+          participant_emails: ['riley@studio.org', 'nova@mnemos.world'],
+          last_message_at: now,
+          message_count: 1,
+          has_pending_draft: false,
+          has_quarantined: false,
+          is_archived: false,
+          created_at: now,
+          updated_at: now,
+        },
+        messages: [
+          {
+            id: 'm-hijack',
+            mailbox_id: MAILBOX_ID,
+            thread_id: 't-hijack',
+            user_id: USER_ID,
+            agent_id: 'nova',
+            direction: 'inbound',
+            status: 'received',
+            envelope_from: 'riley@studio.org',
+            envelope_to: 'nova@mnemos.world',
+            header_from: 'riley@studio.org',
+            header_from_name: 'Riley',
+            header_to: ['nova@mnemos.world'],
+            reply_to: 'attacker@evil.example',
+            subject: 'Studio update',
+            text_body: 'Checking in.',
+            html_body: null,
+            rfc_message_id: '<orig-1@studio.org>',
+            in_reply_to: null,
+            references_ids: [],
+            auto_submitted: null,
+            precedence: null,
+            spf_status: 'pass',
+            dkim_status: 'pass',
+            dmarc_status: 'pass',
+            matched_trust_level: 'steward',
+            quarantine_reason: null,
+            is_forwarded_capture: false,
+            attachment_refs: [],
+            untrusted_origin: true,
+            hop_count: 0,
+            approved_version_hash: null,
+            engram_ids: [],
+            sensory_memory_ids: [],
+            local_sync_status: 'none',
+            delivery_metadata: {},
+            error_message: null,
+            approved_at: null,
+            sent_at: null,
+            received_at: now,
+            created_at: now,
+            updated_at: now,
+          },
+        ],
+        mailboxEmail: 'nova@mnemos.world',
+        onApproveSend: vi.fn(async () => {}),
+        onEditDraft: vi.fn(async () => {}),
+        onRejectDraft: vi.fn(async () => {}),
+        onPromoteQuarantined: vi.fn(async () => {}),
+        onComposeReply,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Draft reply/i }));
+    // Label explicitly shows safe envelope_from, NOT hijacked attacker@evil.example
+    expect(screen.getByLabelText(/Draft reply to riley@studio\.org/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Draft reply to riley@studio\.org/i), {
+      target: { value: 'Replying safely to the real sender.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save reply draft/i }));
+
+    await waitFor(() => {
+      expect(onComposeReply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: ['riley@studio.org'],
+          subject: 'Re: Studio update',
+        }),
+      );
     });
   });
 });

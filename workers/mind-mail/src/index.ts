@@ -81,6 +81,7 @@ interface SendEmailPayload {
 }
 
 interface SendEmailResponse {
+  messageId?: string;
   delivered?: string[];
   permanent_bounces?: string[];
   queued?: string[];
@@ -246,8 +247,10 @@ function sanitizePrivateAttachmentKey(rawKey: string): string | null {
     return null;
   }
   if (!decoded.startsWith("attachments/")) return null;
-  if (decoded.includes("..") || /[\r\n\0]/.test(decoded)) return null;
+  if (decoded.includes("..") || /[\r\n\0\\]/.test(decoded)) return null;
   if (!/^[a-zA-Z0-9/._-]+$/.test(decoded)) return null;
+  const segments = decoded.split("/");
+  if (segments.some((seg) => !seg || seg === "." || seg === "..")) return null;
   return decoded;
 }
 
@@ -255,6 +258,61 @@ function toUint8Array(content: ArrayBuffer | Uint8Array | string): Uint8Array {
   if (content instanceof Uint8Array) return content;
   if (content instanceof ArrayBuffer) return new Uint8Array(content);
   return new TextEncoder().encode(content);
+}
+
+function unfoldTopmostAuthHeader(raw: string): string {
+  // RFC 5322 §2.2.3: unfold continuation lines (CRLF/LF + WSP) into single spaces,
+  // then keep strictly the first (topmost, edge-MTA-prepended) header.
+  const unfolded = raw.replace(/\r?\n[ \t]+/g, " ").trim();
+  const firstLine = unfolded.split(/\r?\n/)[0] ?? "";
+  return firstLine.split(/,\s*(?=[a-z0-9._-]+\s*;)/i)[0].trim();
+}
+
+function stripRfc8601CommentsAndQuotes(headerValue: string): string {
+  // Remove quoted strings and nested parenthesized RFC 8601 comments so
+  // attacker-controlled comment/property text like `(dmarc=pass)` can never
+  // spoof a real authentication verdict.
+  let out = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+  let escaped = false;
+  for (let i = 0; i < headerValue.length; i += 1) {
+    const ch = headerValue[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (inQuotes) {
+      if (ch === "\\") {
+        escaped = true;
+      } else if (ch === "\"") {
+        inQuotes = false;
+        out += " ";
+      }
+      continue;
+    }
+    if (parenDepth > 0) {
+      if (ch === "\\") {
+        escaped = true;
+      } else if (ch === "(") {
+        parenDepth += 1;
+      } else if (ch === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) out += " ";
+      }
+      continue;
+    }
+    if (ch === "\"") {
+      inQuotes = true;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth = 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 function getTopmostAuthResults(
@@ -272,14 +330,73 @@ function getTopmostAuthResults(
         typeof h.value === "string" &&
         h.value.trim()
       ) {
-        return h.value.trim();
+        return unfoldTopmostAuthHeader(h.value);
       }
     }
   }
   const direct = messageHeaders.get("authentication-results");
   if (!direct) return "";
-  // Fetch Headers joins duplicate headers with ", "; keep only the first (topmost).
-  return direct.split(/,\s*(?=[a-z0-9._-]+\s*;)/i)[0].trim();
+  return unfoldTopmostAuthHeader(direct);
+}
+
+function collectHeaderValues(
+  name: string,
+  messageHeaders: Headers,
+  parsedHeaders: ParsedHeader[] | undefined,
+): string[] {
+  const lower = name.toLowerCase();
+  const out: string[] = [];
+  if (Array.isArray(parsedHeaders)) {
+    for (const h of parsedHeaders) {
+      if (typeof h?.key === "string" && h.key.toLowerCase() === lower && typeof h.value === "string") {
+        const clean = stripCrLf(h.value);
+        if (clean) out.push(clean);
+      }
+    }
+  }
+  const direct = messageHeaders.get(lower);
+  if (direct) {
+    const clean = stripCrLf(direct);
+    if (clean && !out.includes(clean)) out.push(clean);
+  }
+  return out;
+}
+
+function extractMaxHopCount(
+  messageHeaders: Headers,
+  parsedHeaders: ParsedHeader[] | undefined,
+): number {
+  // Fail closed across duplicate X-Polyphonic-Hop headers by taking the MAXIMUM
+  // integer value so an attacker cannot append `X-Polyphonic-Hop: 0` to reset
+  // an in-flight loop counter.
+  const values = collectHeaderValues("x-polyphonic-hop", messageHeaders, parsedHeaders);
+  let maxHop = 0;
+  for (const val of values) {
+    for (const token of val.split(/[,;\s]+/)) {
+      if (/^\d+$/.test(token)) {
+        const parsed = Number.parseInt(token, 10);
+        if (Number.isFinite(parsed) && parsed > maxHop) {
+          maxHop = parsed;
+        }
+      }
+    }
+  }
+  return Math.max(0, Math.min(99, maxHop));
+}
+
+function hasMultipleFromHeadersOrAddresses(parsedHeaders: ParsedHeader[] | undefined): boolean {
+  if (!Array.isArray(parsedHeaders)) return false;
+  const fromHeaders = parsedHeaders.filter(
+    (h) => typeof h?.key === "string" && h.key.toLowerCase() === "from" && typeof h.value === "string" && h.value.trim(),
+  );
+  if (fromHeaders.length > 1) return true;
+  if (fromHeaders.length === 1) {
+    const cleaned = stripRfc8601CommentsAndQuotes(fromHeaders[0].value);
+    const addrMatches = cleaned.match(/[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}/g) ?? [];
+    const distinct = new Set(addrMatches.map((a) => a.toLowerCase()));
+    if (distinct.size > 1) return true;
+  }
+  return false;
 }
 
 function stripHtmlToPlain(html: string): string {
@@ -331,14 +448,24 @@ function parseReferencesHeader(raw: string | null | undefined): string[] {
 
 function extractAuthVerdict(rawResults: string, mechanism: "spf" | "dkim" | "dmarc"): string {
   if (!rawResults) return "none";
-  const regex = new RegExp(`\\b${mechanism}\\s*=\\s*([a-z]+)`, "gi");
-  const matches = [...rawResults.matchAll(regex)].map((m) => m[1].toLowerCase());
+  const top = unfoldTopmostAuthHeader(rawResults);
+  const sanitized = stripRfc8601CommentsAndQuotes(top);
+  // RFC 8601: segment 0 is authserv-id; subsequent `;`-separated clauses begin
+  // with `method = result`, followed by optional propspecs (`smtp.mailfrom=...`).
+  const clauses = sanitized.split(";").slice(1);
+  const matches: string[] = [];
+  for (const clause of clauses) {
+    const m = clause.trim().match(/^([a-z0-9-]+)\s*=\s*([a-z]+)/i);
+    if (m && m[1].toLowerCase() === mechanism) {
+      matches.push(m[2].toLowerCase());
+    }
+  }
   if (matches.length === 0) return "none";
   // Fail closed if any explicit failure is reported on the authentication chain.
   if (matches.includes("fail")) return "fail";
-  if (matches.includes("softfail")) return "softfail";
+  if (mechanism === "spf" && matches.includes("softfail")) return "softfail";
   if (matches.includes("pass")) return "pass";
-  if (matches.includes("bestguesspass")) return "bestguesspass";
+  if (mechanism === "dmarc" && matches.includes("bestguesspass")) return "bestguesspass";
   return matches[0];
 }
 
@@ -367,7 +494,7 @@ function isAllowedFromEmail(email: string): boolean {
   const local = normalized.slice(0, at);
   const domain = normalized.slice(at + 1);
   if (domain !== ALLOWED_FROM_DOMAIN) return false;
-  return /^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])?$/.test(local);
+  return /^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$/.test(local) && !/[._-]{2}/.test(local);
 }
 
 function isPlausibleEmail(email: string): boolean {
@@ -523,11 +650,13 @@ async function handleSendRequest(request: Request, env: Env): Promise<Response> 
       : [];
     const queued = Array.isArray(rawResult?.queued) ? rawResult.queued : [];
     const messageId =
-      typeof rawResult?.message_id === "string"
-        ? rawResult.message_id
-        : typeof rawResult?.id === "string"
-          ? rawResult.id
-          : null;
+      typeof rawResult?.messageId === "string"
+        ? rawResult.messageId
+        : typeof rawResult?.message_id === "string"
+          ? rawResult.message_id
+          : typeof rawResult?.id === "string"
+            ? rawResult.id
+            : null;
 
     const deliveryStatus = permanentBounces.length > 0 && delivered.length === 0 && queued.length === 0
       ? "permanent_bounce"
@@ -544,9 +673,23 @@ async function handleSendRequest(request: Request, env: Env): Promise<Response> 
       message_id: messageId,
     });
   } catch (err) {
+    const errObj = err as { code?: unknown; message?: unknown } | null;
+    const errorCode = typeof errObj?.code === "string" ? errObj.code : null;
     const message = err instanceof Error ? err.message : "Email send failed";
-    console.error(JSON.stringify({ event: "mind_mail_send_error", error: message, from: fromEmail }));
-    return jsonResponse({ ok: false, error: message }, 502);
+    const isSuppressed =
+      errorCode === "E_RECIPIENT_SUPPRESSED" || /E_RECIPIENT_SUPPRESSED/i.test(message);
+    console.error(JSON.stringify({ event: "mind_mail_send_error", code: errorCode, error: message, from: fromEmail }));
+    return jsonResponse(
+      {
+        ok: false,
+        error: message,
+        error_code: errorCode,
+        delivered: [],
+        permanent_bounces: isSuppressed && toList.length === 1 ? toList : [],
+        queued: [],
+      },
+      isSuppressed ? 409 : 502,
+    );
   }
 }
 
@@ -614,14 +757,16 @@ export default {
     const referencesIds = parseReferencesHeader(
       message.headers.get("references") ?? parsed.references ?? "",
     );
-    const autoSubmitted =
-      stripCrLf(message.headers.get("auto-submitted") ?? "").toLowerCase().slice(0, 64) || null;
-    const precedence =
-      stripCrLf(message.headers.get("precedence") ?? "").toLowerCase().slice(0, 64) || null;
+    const autoSubmittedValues = collectHeaderValues("auto-submitted", message.headers, parsed.headers)
+      .map((v) => v.toLowerCase());
+    const autoSubmitted = autoSubmittedValues.join(", ").slice(0, 128) || null;
+    const precedenceValues = collectHeaderValues("precedence", message.headers, parsed.headers)
+      .map((v) => v.toLowerCase());
+    const precedence = precedenceValues.join(", ").slice(0, 128) || null;
     const listUnsubscribe =
       stripCrLf(message.headers.get("list-unsubscribe") ?? "").slice(0, 400) || null;
-    const rawHopHeader = stripCrLf(message.headers.get("x-polyphonic-hop") ?? "");
-    const parsedHop = /^\d+$/.test(rawHopHeader) ? Number.parseInt(rawHopHeader, 10) : 0;
+    const parsedHop = extractMaxHopCount(message.headers, parsed.headers);
+    const multipleHeaderFrom = hasMultipleFromHeadersOrAddresses(parsed.headers);
 
     // Store attachments in private MIND_MAIL_R2 capped at 20 MiB total.
     const attachmentRefs: StoredAttachmentRef[] = [];
@@ -630,9 +775,17 @@ export default {
     const recipientSlug = sanitizeRecipientSlug(envelopeTo);
     let totalStoredBytes = 0;
 
-    const rawAttachments = Array.isArray(parsed.attachments)
-      ? parsed.attachments.slice(0, MAX_ATTACHMENTS_PER_EMAIL)
-      : [];
+    const allAttachments = Array.isArray(parsed.attachments) ? parsed.attachments : [];
+    const rawAttachments = allAttachments.slice(0, MAX_ATTACHMENTS_PER_EMAIL);
+    for (let i = MAX_ATTACHMENTS_PER_EMAIL; i < allAttachments.length; i += 1) {
+      const extra = allAttachments[i];
+      const bytes = toUint8Array(extra.content);
+      skippedAttachments.push({
+        filename: sanitizeFilename(extra.filename, i),
+        reason: "attachment_count_exceeded",
+        byte_size: bytes.byteLength,
+      });
+    }
 
     for (let i = 0; i < rawAttachments.length; i += 1) {
       const att = rawAttachments[i];
@@ -689,6 +842,7 @@ export default {
       envelope_to: envelopeTo,
       header_from: parsed.from?.address?.trim().toLowerCase() || null,
       header_from_name: parsed.from?.name ? stripCrLf(parsed.from.name).slice(0, 120) : null,
+      multiple_header_from: multipleHeaderFrom,
       header_to: Array.isArray(parsed.to)
         ? parsed.to
           .map((addr) => addr.address?.trim().toLowerCase())

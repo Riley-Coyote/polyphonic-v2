@@ -259,16 +259,20 @@ Deno.serve(async (req) => {
       const { data: pendingMsgs } = list.length > 0
         ? await admin
             .from("mind_mail_messages")
-            .select("mailbox_id, status")
+            .select("mailbox_id, direction, status")
             .eq("user_id", userId)
-            .in("status", ["draft", "quarantined"])
+            .in("status", ["draft", "approved", "quarantined"])
         : { data: [] };
 
       const draftMap = new Map<string, number>();
       const quarantineMap = new Map<string, number>();
-      for (const row of (pendingMsgs ?? []) as Array<{ mailbox_id: string; status: string }>) {
-        if (row.status === "draft") draftMap.set(row.mailbox_id, (draftMap.get(row.mailbox_id) ?? 0) + 1);
-        if (row.status === "quarantined") quarantineMap.set(row.mailbox_id, (quarantineMap.get(row.mailbox_id) ?? 0) + 1);
+      for (const row of (pendingMsgs ?? []) as Array<{ mailbox_id: string; direction?: string; status: string }>) {
+        if ((row.status === "draft" || row.status === "approved") && row.direction !== "inbound") {
+          draftMap.set(row.mailbox_id, (draftMap.get(row.mailbox_id) ?? 0) + 1);
+        }
+        if (row.status === "quarantined") {
+          quarantineMap.set(row.mailbox_id, (quarantineMap.get(row.mailbox_id) ?? 0) + 1);
+        }
       }
 
       return json(req, {
@@ -516,10 +520,12 @@ Deno.serve(async (req) => {
       return json(req, { ok: true, removed: true, entry_id: entryId });
     }
 
-    // 9. List threads
+    // 9. List threads (SQL-filtered per view BEFORE limit so spam can never blank Inbox)
     if (action === "list_threads") {
       const mailboxId = assertUuid(body?.mailbox_id);
-      const view = typeof body?.view === "string" ? body.view.trim() : "inbox";
+      const rawView = typeof body?.view === "string" ? body.view.trim().toLowerCase() : "inbox";
+      const validViews = new Set(["inbox", "drafts", "quarantined", "sent", "all"]);
+      const view = validViews.has(rawView) ? rawView : "inbox";
       const rawLimit = typeof body?.limit === "number" && Number.isFinite(body.limit) ? body.limit : 40;
       const limit = Math.max(1, Math.min(100, Math.round(rawLimit)));
 
@@ -528,24 +534,27 @@ Deno.serve(async (req) => {
         .select("*")
         .eq("mailbox_id", mailboxId)
         .eq("user_id", userId)
-        .eq("is_archived", false)
-        .order("last_message_at", { ascending: false })
-        .limit(limit);
+        .eq("is_archived", false);
 
-      if (view === "drafts") {
+      if (view === "inbox") {
+        query = query.eq("has_received", true);
+      } else if (view === "drafts") {
         query = query.eq("has_pending_draft", true);
       } else if (view === "quarantined") {
         query = query.eq("has_quarantined", true);
+      } else if (view === "sent") {
+        query = query.eq("has_sent", true);
       }
 
-      const { data: threadsData, error: thErr } = await query;
+      const { data: threadsData, error: thErr } = await query
+        .order("last_message_at", { ascending: false })
+        .limit(limit);
       if (thErr) return json(req, { error: "Could not load threads" }, 503);
 
       const threads = (threadsData ?? []) as MindMailThreadRow[];
       const threadIds = threads.map((t) => t.id);
 
       const latestByThread = new Map<string, MindMailMessageRow>();
-      const statusesByThread = new Map<string, Set<string>>();
 
       if (threadIds.length > 0) {
         const { data: msgRows } = await admin
@@ -560,31 +569,20 @@ Deno.serve(async (req) => {
           if (!latestByThread.has(msg.thread_id)) {
             latestByThread.set(msg.thread_id, msg);
           }
-          const set = statusesByThread.get(msg.thread_id) ?? new Set<string>();
-          set.add(`${msg.direction}:${msg.status}`);
-          statusesByThread.set(msg.thread_id, set);
         }
       }
 
-      const filtered = threads
-        .filter((thread) => {
-          const flags = statusesByThread.get(thread.id);
-          if (!flags) return view === "all";
-          if (view === "inbox") return flags.has("inbound:received");
-          if (view === "sent") return flags.has("outbound:sent");
-          return true;
-        })
-        .map((thread) => {
-          const latest = latestByThread.get(thread.id);
-          return {
-            ...thread,
-            preview: latest?.text_body ? latest.text_body.slice(0, 160).replace(/\s+/g, " ").trim() : "",
-            latest_sender: latest?.header_from_name || latest?.envelope_from || thread.participant_emails[0] || "",
-            latest_status: latest?.status ?? null,
-          };
-        });
+      const hydrated = threads.map((thread) => {
+        const latest = latestByThread.get(thread.id);
+        return {
+          ...thread,
+          preview: latest?.text_body ? latest.text_body.slice(0, 160).replace(/\s+/g, " ").trim() : "",
+          latest_sender: latest?.header_from_name || latest?.envelope_from || thread.participant_emails[0] || "",
+          latest_status: latest?.status ?? null,
+        };
+      });
 
-      return json(req, { ok: true, threads: filtered });
+      return json(req, { ok: true, threads: hydrated });
     }
 
     // 10. Get single thread with full ordered messages
@@ -657,20 +655,25 @@ Deno.serve(async (req) => {
         ? body.references_ids.filter((r): r is string => typeof r === "string")
         : [];
 
-      const created = await createMindMailDraft(db, {
-        userId,
-        mailbox: mbRow as MindMailboxRow,
-        to: rawTo,
-        subject,
-        textBody,
-        htmlBody,
-        threadId,
-        inReplyTo,
-        referencesIds,
-        untrustedOrigin: false,
-      });
+      try {
+        const created = await createMindMailDraft(db, {
+          userId,
+          mailbox: mbRow as MindMailboxRow,
+          to: rawTo,
+          subject,
+          textBody,
+          htmlBody,
+          threadId,
+          inReplyTo,
+          referencesIds,
+          untrustedOrigin: false,
+        });
 
-      return json(req, { ok: true, thread: created.thread, draft: created.draft }, 201);
+        return json(req, { ok: true, thread: created.thread, draft: created.draft }, 201);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Could not save draft";
+        return json(req, { error: message }, 400);
+      }
     }
 
     // 13. Edit pending draft (recomputes approved_version_hash)

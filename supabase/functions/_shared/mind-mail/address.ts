@@ -183,6 +183,34 @@ export function canonicalizeLocalPart(localPart: string): string {
     .replace(/[._-]+/g, "");
 }
 
+const IL_CONFUSABLE_RESERVED_TARGETS = [
+  "admin",
+  "administrator",
+  "luca",
+  "billing",
+  "security",
+  "noreply",
+  "official",
+  "legal",
+  "privacy",
+  "login",
+  "signin",
+  "signup",
+  "polyphonic",
+  "mailerdaemon",
+  "hostmaster",
+  "postmaster",
+  "webmaster",
+];
+
+function foldIL(value: string): string {
+  return value.replace(/[1li]/g, "i");
+}
+
+const RESERVED_IL_SKELETONS: ReadonlySet<string> = new Set(
+  IL_CONFUSABLE_RESERVED_TARGETS.map((word) => foldIL(word)),
+);
+
 const RESERVED_SKELETONS: ReadonlySet<string> = (() => {
   const set = new Set<string>();
   for (const word of RESERVED_LOCAL_PARTS) {
@@ -233,7 +261,9 @@ export function validateMailboxLocalPart(raw: string): LocalPartValidationResult
   // Reject non-ASCII homoglyphs explicitly BEFORE lowering/stripping.
   if (/[^\x20-\x7e]/.test(trimmed)) {
     const skeletons = computeConfusableSkeletons(trimmed);
-    const matchesReserved = skeletons.some((s) => RESERVED_SKELETONS.has(s));
+    const matchesReserved = skeletons.some(
+      (s) => RESERVED_SKELETONS.has(s) || RESERVED_IL_SKELETONS.has(foldIL(s)),
+    );
     return {
       ok: false,
       code: matchesReserved ? "lookalike_reserved" : "non_ascii",
@@ -275,7 +305,7 @@ export function validateMailboxLocalPart(raw: string): LocalPartValidationResult
   }
 
   const skeletons = computeConfusableSkeletons(lower);
-  if (skeletons.some((s) => RESERVED_SKELETONS.has(s))) {
+  if (skeletons.some((s) => RESERVED_SKELETONS.has(s) || RESERVED_IL_SKELETONS.has(foldIL(s)))) {
     return {
       ok: false,
       code: "lookalike_reserved",

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -38,6 +38,36 @@ export interface MindMailThreadViewProps {
   }) => Promise<void>;
 }
 
+function extractDomain(email: string | null | undefined): string | null {
+  if (!email) return null;
+  const trimmed = email.trim().toLowerCase();
+  const at = trimmed.lastIndexOf('@');
+  return at > 0 ? trimmed.slice(at + 1) : null;
+}
+
+function areReplyDomainsAligned(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  return a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+function resolveSafeReplyTarget(
+  latestInbound: MindMailMessage | null,
+  participants: string[],
+  mailboxEmail: string,
+): string | null {
+  const envelopeFrom = latestInbound?.envelope_from?.trim().toLowerCase() || null;
+  const replyTo = latestInbound?.reply_to?.trim().toLowerCase() || null;
+  if (
+    replyTo &&
+    envelopeFrom &&
+    areReplyDomainsAligned(extractDomain(replyTo), extractDomain(envelopeFrom))
+  ) {
+    return replyTo;
+  }
+  return envelopeFrom || participants.find((p) => p.toLowerCase() !== mailboxEmail.toLowerCase()) || null;
+}
+
 function formatQuarantineReason(reason: string | null): string {
   switch (reason) {
     case 'envelope_header_mismatch':
@@ -45,6 +75,8 @@ function formatQuarantineReason(reason: string | null): string {
     case 'dmarc_fail':
     case 'dmarc_alignment_failed':
       return 'DMARC authentication or alignment failed.';
+    case 'dkim_alignment_failed':
+      return 'DKIM signing domain did not align with the sender domain.';
     case 'auth_verification_failed':
     case 'auth_explicit_fail':
     case 'auth_missing':
@@ -78,7 +110,16 @@ export function MindMailThreadView({
   const [replyBody, setReplyBody] = useState('');
   const [replyBusy, setReplyBusy] = useState(false);
 
+  // Reset inline editor / reply state whenever the selected thread changes.
+  useEffect(() => {
+    setEditingId(null);
+    setReplyOpen(false);
+    setReplyBody('');
+    setActionError(null);
+  }, [thread.id]);
+
   const latestInbound = [...messages].reverse().find((m) => m.direction === 'inbound') ?? null;
+  const replyTarget = resolveSafeReplyTarget(latestInbound, thread.participant_emails, mailboxEmail);
 
   const beginEdit = (msg: MindMailMessage) => {
     setEditingId(msg.id);
@@ -156,8 +197,7 @@ export function MindMailThreadView({
 
   const handleCreateReplyDraft = async (e: React.FormEvent) => {
     e.preventDefault();
-    const target = latestInbound?.reply_to || latestInbound?.envelope_from || thread.participant_emails.find((p) => p !== mailboxEmail);
-    if (!target || !replyBody.trim()) return;
+    if (!replyTarget || !replyBody.trim()) return;
     setReplyBusy(true);
     setActionError(null);
     try {
@@ -169,7 +209,7 @@ export function MindMailThreadView({
         ]),
       );
       await onComposeReply({
-        to: [target],
+        to: [replyTarget],
         subject,
         textBody: replyBody.trim(),
         inReplyTo: latestInbound?.rfc_message_id ?? null,
@@ -263,7 +303,15 @@ export function MindMailThreadView({
                 <div className="mind-mail__quarantine-bar" role="status">
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <AlertTriangle size={14} strokeWidth={1.75} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-                    <span>{formatQuarantineReason(msg.quarantine_reason)}</span>
+                    <span>
+                      {formatQuarantineReason(msg.quarantine_reason)}
+                      {msg.quarantine_reason === 'envelope_header_mismatch' &&
+                      msg.envelope_from &&
+                      msg.header_from &&
+                      msg.envelope_from !== msg.header_from
+                        ? ` (SMTP envelope: ${msg.envelope_from} · Claimed From: ${msg.header_from})`
+                        : ''}
+                    </span>
                   </div>
                   <div className="mind-mail__actions">
                     <button
@@ -413,12 +461,12 @@ export function MindMailThreadView({
         })}
       </div>
 
-      {latestInbound && latestInbound.status !== 'quarantined' ? (
+      {latestInbound && latestInbound.status !== 'quarantined' && replyTarget ? (
         replyOpen ? (
           <form className="mind-mail__form" onSubmit={handleCreateReplyDraft}>
             <div className="mind-mail__field">
               <label className="mind-mail__label" htmlFor="mind-mail-reply-draft">
-                Draft reply
+                Draft reply to {replyTarget}
               </label>
               <textarea
                 id="mind-mail-reply-draft"

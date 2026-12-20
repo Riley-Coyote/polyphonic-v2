@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS public.mind_mailboxes (
   agent_id text NOT NULL DEFAULT 'luca' CHECK (length(agent_id) BETWEEN 1 AND 120),
   local_part text NOT NULL UNIQUE
     CHECK (
-      local_part ~ '^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])?$'
+      local_part ~ '^[a-z0-9](?:[a-z0-9._-]{1,30}[a-z0-9])$'
       AND local_part !~ '[._-]{2}'
     ),
   canonical_local_part text NOT NULL UNIQUE
@@ -107,6 +107,8 @@ CREATE TABLE IF NOT EXISTS public.mind_mail_threads (
   participant_emails text[] NOT NULL DEFAULT '{}',
   last_message_at timestamptz NOT NULL DEFAULT now(),
   message_count integer NOT NULL DEFAULT 0 CHECK (message_count >= 0),
+  has_received boolean NOT NULL DEFAULT false,
+  has_sent boolean NOT NULL DEFAULT false,
   has_pending_draft boolean NOT NULL DEFAULT false,
   has_quarantined boolean NOT NULL DEFAULT false,
   is_archived boolean NOT NULL DEFAULT false,
@@ -120,6 +122,10 @@ CREATE TABLE IF NOT EXISTS public.mind_mail_threads (
 
 CREATE INDEX IF NOT EXISTS mind_mail_threads_mailbox_recent_idx
   ON public.mind_mail_threads (mailbox_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS mind_mail_threads_mailbox_received_idx
+  ON public.mind_mail_threads (mailbox_id, has_received, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS mind_mail_threads_mailbox_sent_idx
+  ON public.mind_mail_threads (mailbox_id, has_sent, last_message_at DESC);
 CREATE INDEX IF NOT EXISTS mind_mail_threads_mailbox_drafts_idx
   ON public.mind_mail_threads (mailbox_id, has_pending_draft, last_message_at DESC);
 CREATE INDEX IF NOT EXISTS mind_mail_threads_mailbox_quarantine_idx
@@ -268,3 +274,39 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.mind_mail_record_webhook_nonce(text, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mind_mail_record_webhook_nonce(text, integer) TO service_role;
+
+-- 6. Allow Mac companion `mind_mail_sync` jobs on `public.openclaw_jobs`
+--    (preserves all existing job kinds without altering any table columns).
+DO $$
+DECLARE
+  v_con record;
+BEGIN
+  IF to_regclass('public.openclaw_jobs') IS NOT NULL THEN
+    FOR v_con IN
+      SELECT conname
+      FROM pg_constraint
+      WHERE conrelid = 'public.openclaw_jobs'::regclass
+        AND contype = 'c'
+        AND pg_get_constraintdef(oid) ~* '\ykind\y'
+    LOOP
+      EXECUTE format('ALTER TABLE public.openclaw_jobs DROP CONSTRAINT %I', v_con.conname);
+    END LOOP;
+
+    ALTER TABLE public.openclaw_jobs
+      ADD CONSTRAINT openclaw_jobs_kind_check
+      CHECK (
+        kind IN (
+          'completion',
+          'deploy_spec',
+          'health_ping',
+          'mcp_test',
+          'mind_mail_sync',
+          'vault_sync',
+          'apple_notes_sync',
+          'apple_calendar_sync',
+          'apple_reminders_sync'
+        )
+      );
+  END IF;
+END
+$$;

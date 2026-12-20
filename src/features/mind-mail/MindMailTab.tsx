@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -9,7 +9,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import type { AgentRoomTabComponentProps } from '@/features/registry/types';
-import { mindMailApi } from './api';
+import { MindMailApiError, mindMailApi } from './api';
 import { MindMailAllowlistSheet } from './MindMailAllowlistSheet';
 import { MindMailClaimCard } from './MindMailClaimCard';
 import { MindMailThreadView } from './MindMailThreadView';
@@ -80,11 +80,18 @@ export default function MindMailTab({
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [bannerNote, setBannerNote] = useState<string | null>(null);
 
+  // Sequence tokens to discard stale async responses on rapid tab/thread switches
+  const mailboxSeqRef = useRef(0);
+  const threadsSeqRef = useRef(0);
+  const detailSeqRef = useRef(0);
+
   const loadLiveMailbox = useCallback(async () => {
+    const seq = ++mailboxSeqRef.current;
     setLoading(true);
     setLoadError(null);
     try {
       const res = await mindMailApi.getMailbox(agentId, agentName);
+      if (seq !== mailboxSeqRef.current) return;
       setMailbox(res.mailbox);
       setAllowlist(res.allowlist);
       setCounts(res.counts);
@@ -92,38 +99,45 @@ export default function MindMailTab({
       setWorkerConfigured(res.worker_configured);
       if (res.suggested_local_part) setSuggestedLocal(res.suggested_local_part);
     } catch (err) {
+      if (seq !== mailboxSeqRef.current) return;
       setLoadError(err instanceof Error ? err.message : 'Could not load Mind Mail right now.');
     } finally {
-      setLoading(false);
+      if (seq === mailboxSeqRef.current) setLoading(false);
     }
   }, [agentId, agentName]);
 
   const loadLiveThreads = useCallback(async (mailboxId: string, activeView: MindMailView) => {
+    const seq = ++threadsSeqRef.current;
     setThreadsLoading(true);
     try {
       const res = await mindMailApi.listThreads(mailboxId, activeView);
+      if (seq !== threadsSeqRef.current) return;
       setThreads(res.threads);
       setSelectedThreadId((prev) => {
         if (prev && res.threads.some((t) => t.id === prev)) return prev;
         return res.threads[0]?.id ?? null;
       });
     } catch (err) {
+      if (seq !== threadsSeqRef.current) return;
       setLoadError(err instanceof Error ? err.message : 'Could not load mail threads.');
     } finally {
-      setThreadsLoading(false);
+      if (seq === threadsSeqRef.current) setThreadsLoading(false);
     }
   }, []);
 
   const loadLiveThreadDetail = useCallback(async (threadId: string) => {
+    const seq = ++detailSeqRef.current;
     setThreadLoading(true);
     try {
       const res = await mindMailApi.getThread(threadId);
+      if (seq !== detailSeqRef.current) return;
       setSelectedThread(res.thread);
       setMessages(res.messages);
     } catch (err) {
+      if (seq !== detailSeqRef.current) return;
       setLoadError(err instanceof Error ? err.message : 'Could not open thread.');
     } finally {
-      setThreadLoading(false);
+      if (seq === detailSeqRef.current) setThreadLoading(false);
     }
   }, []);
 
@@ -149,9 +163,11 @@ export default function MindMailTab({
     void loadLiveMailbox();
   }, [agentId, agentName, isPreview, loadLiveMailbox]);
 
-  // Filter preview threads or fetch live threads when mailbox/view changes
+  const mailboxId = mailbox?.id ?? null;
+
+  // Filter preview threads or fetch live threads when mailboxId/view changes
   useEffect(() => {
-    if (!mailbox) {
+    if (!mailboxId) {
       setThreads([]);
       setSelectedThreadId(null);
       setSelectedThread(null);
@@ -174,8 +190,8 @@ export default function MindMailTab({
       return;
     }
 
-    void loadLiveThreads(mailbox.id, view);
-  }, [mailbox, view, isPreview, previewThreadsAll, previewMessagesMap, loadLiveThreads]);
+    void loadLiveThreads(mailboxId, view);
+  }, [mailboxId, view, isPreview, previewThreadsAll, previewMessagesMap, loadLiveThreads]);
 
   // Load selected thread detail
   useEffect(() => {
@@ -221,7 +237,11 @@ export default function MindMailTab({
     setAllowlist(res.allowlist);
     setWorkerConfigured(res.worker_configured);
     setCounts(EMPTY_COUNTS);
-    setBannerNote(`Claimed ${res.mailbox.local_part}@${res.mailbox.domain}. Your email was added to the allowlist.`);
+    setBannerNote(
+      res.allowlist.length > 0
+        ? `Claimed ${res.mailbox.local_part}@${res.mailbox.domain}. Your verified email was added to the allowlist.`
+        : `Claimed ${res.mailbox.local_part}@${res.mailbox.domain}. Add your email under Privacy & senders to start receiving mail.`,
+    );
   };
 
   const handleUpdateSettings = async (patch: {
@@ -294,30 +314,63 @@ export default function MindMailTab({
     setSettingsOpen(false);
   };
 
+  const syncPreviewThreadFlags = (threadId: string, nextMsgs: MindMailMessage[]) => {
+    const hasDraft = nextMsgs.some(
+      (m) => m.direction === 'outbound' && (m.status === 'draft' || m.status === 'approved'),
+    );
+    const hasQuarantined = nextMsgs.some((m) => m.status === 'quarantined');
+    const latest = nextMsgs[nextMsgs.length - 1];
+    setPreviewThreadsAll((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              message_count: nextMsgs.length,
+              has_pending_draft: hasDraft,
+              has_quarantined: hasQuarantined,
+              latest_status: latest?.status ?? null,
+            }
+          : t,
+      ),
+    );
+  };
+
   const handleApproveSend = async (messageId: string, approvedVersionHash: string) => {
     if (isPreview && selectedThreadId) {
-      setPreviewMessagesMap((prev) => ({
-        ...prev,
-        [selectedThreadId]: (prev[selectedThreadId] ?? []).map((m) =>
-          m.id === messageId
-            ? { ...m, status: 'sent', sent_at: new Date().toISOString() }
-            : m,
-        ),
-      }));
+      const nextMsgs = (previewMessagesMap[selectedThreadId] ?? []).map((m) =>
+        m.id === messageId
+          ? { ...m, status: 'sent' as const, sent_at: new Date().toISOString() }
+          : m,
+      );
+      setPreviewMessagesMap((prev) => ({ ...prev, [selectedThreadId]: nextMsgs }));
+      syncPreviewThreadFlags(selectedThreadId, nextMsgs);
       setCounts((c) => ({ ...c, drafts: Math.max(0, c.drafts - 1), sent: c.sent + 1 }));
       setBannerNote('Preview draft marked sent (hash verified).');
       return;
     }
-    const res = await mindMailApi.approveAndSendDraft(messageId, approvedVersionHash);
-    if (res.message) {
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? res.message! : m)));
-    }
-    if (res.ok) {
-      setBannerNote('Email approved and dispatched.');
-      await loadLiveMailbox();
-      if (mailbox) await loadLiveThreads(mailbox.id, view);
-    } else if (res.error) {
-      throw new Error(res.error);
+    try {
+      const res = await mindMailApi.approveAndSendDraft(messageId, approvedVersionHash);
+      if (res.message) {
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? res.message! : m)));
+      }
+      if (res.ok) {
+        setBannerNote('Email approved and dispatched.');
+        await loadLiveMailbox();
+        if (mailbox) await loadLiveThreads(mailbox.id, view);
+      } else if (res.error) {
+        throw new Error(res.error);
+      }
+    } catch (err) {
+      if (err instanceof MindMailApiError && err.code === 'mail_worker_not_configured') {
+        const approvedMsg = err.payload?.message as MindMailMessage | undefined;
+        if (approvedMsg && typeof approvedMsg.id === 'string') {
+          setMessages((prev) => prev.map((m) => (m.id === messageId ? approvedMsg : m)));
+        }
+        setWorkerConfigured(false);
+        setBannerNote(err.message);
+        return;
+      }
+      throw err;
     }
   };
 
@@ -326,14 +379,13 @@ export default function MindMailTab({
     patch: { to: string[]; subject: string; textBody: string; approvedVersionHash?: string },
   ) => {
     if (isPreview && selectedThreadId) {
-      setPreviewMessagesMap((prev) => ({
-        ...prev,
-        [selectedThreadId]: (prev[selectedThreadId] ?? []).map((m) =>
-          m.id === messageId
-            ? { ...m, header_to: patch.to, subject: patch.subject, text_body: patch.textBody }
-            : m,
-        ),
-      }));
+      const nextMsgs = (previewMessagesMap[selectedThreadId] ?? []).map((m) =>
+        m.id === messageId
+          ? { ...m, header_to: patch.to, subject: patch.subject, text_body: patch.textBody }
+          : m,
+      );
+      setPreviewMessagesMap((prev) => ({ ...prev, [selectedThreadId]: nextMsgs }));
+      syncPreviewThreadFlags(selectedThreadId, nextMsgs);
       return;
     }
     const res = await mindMailApi.editDraft({ messageId, ...patch });
@@ -342,10 +394,9 @@ export default function MindMailTab({
 
   const handleRejectDraft = async (messageId: string) => {
     if (isPreview && selectedThreadId) {
-      setPreviewMessagesMap((prev) => ({
-        ...prev,
-        [selectedThreadId]: (prev[selectedThreadId] ?? []).filter((m) => m.id !== messageId),
-      }));
+      const nextMsgs = (previewMessagesMap[selectedThreadId] ?? []).filter((m) => m.id !== messageId);
+      setPreviewMessagesMap((prev) => ({ ...prev, [selectedThreadId]: nextMsgs }));
+      syncPreviewThreadFlags(selectedThreadId, nextMsgs);
       setCounts((c) => ({ ...c, drafts: Math.max(0, c.drafts - 1) }));
       return;
     }
@@ -357,14 +408,13 @@ export default function MindMailTab({
 
   const handlePromoteQuarantined = async (messageId: string, trustSender: boolean) => {
     if (isPreview && selectedThreadId) {
-      setPreviewMessagesMap((prev) => ({
-        ...prev,
-        [selectedThreadId]: (prev[selectedThreadId] ?? []).map((m) =>
-          m.id === messageId
-            ? { ...m, status: 'received', quarantine_reason: null }
-            : m,
-        ),
-      }));
+      const nextMsgs = (previewMessagesMap[selectedThreadId] ?? []).map((m) =>
+        m.id === messageId
+          ? { ...m, status: 'received' as const, quarantine_reason: null }
+          : m,
+      );
+      setPreviewMessagesMap((prev) => ({ ...prev, [selectedThreadId]: nextMsgs }));
+      syncPreviewThreadFlags(selectedThreadId, nextMsgs);
       setCounts((c) => ({
         ...c,
         quarantined: Math.max(0, c.quarantined - 1),
@@ -844,10 +894,12 @@ export default function MindMailTab({
                       created_at: nowIso,
                       updated_at: nowIso,
                     };
+                    const nextMsgs = [...(previewMessagesMap[selectedThread.id] ?? []), newDraft];
                     setPreviewMessagesMap((prev) => ({
                       ...prev,
-                      [selectedThread.id]: [...(prev[selectedThread.id] ?? []), newDraft],
+                      [selectedThread.id]: nextMsgs,
                     }));
+                    syncPreviewThreadFlags(selectedThread.id, nextMsgs);
                     setCounts((c) => ({ ...c, drafts: c.drafts + 1 }));
                     return;
                   }
