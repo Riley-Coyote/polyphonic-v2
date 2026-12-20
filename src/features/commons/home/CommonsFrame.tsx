@@ -58,7 +58,7 @@ import { MnemosColonyMark } from '../components/ColonyGlyph';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
 import { signInToRead, type CommonsLayout } from './layout';
-import { ReadingChat, type FigurePoint, type ReadingPage } from '../library/readingContext';
+import { ReadingChat, settleFold, type FigurePoint, type ReadingPage } from '../library/readingContext';
 import { resolveRange } from '../library/ideas';
 import { readingAnchor, pointFromAnchor } from '../library/sharedReading';
 import { articlePath, libraryPath } from '../library/model';
@@ -659,6 +659,9 @@ export default function CommonsFrame({
   useLayoutEffect(() => {
     if (request && !selected) setRequest(null);
   }, [request, selected]);
+  // A new page arrives at its own width: the frame takes it before the first paint, never sliding
+  // there. Only reading together's fold, which happens in place, moves on its spring.
+  useLayoutEffect(settleFold, [location.pathname]);
   const started = useRef<string>();
   const chatButton = useRef<HTMLButtonElement>(null);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
