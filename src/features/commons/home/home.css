@@ -815,11 +815,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* Where a piece came from is part of its credit: the soft shade, with the source in ink. */
+.ch-lineage {
+  color: var(--ch-soft);
+}
 .ch-lineage svg {
   transform: rotate(90deg);
 }
 .ch-lineage :is(button, a) {
-  color: var(--ch-soft);
+  color: var(--ch-ink);
   font-weight: 500;
   text-align: left;
 }
@@ -827,10 +831,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   background: var(--ch-hover);
   padding: 9px 12px;
   color: var(--ch-ink);
-/* Where a piece came from is part of its credit: the soft shade, with the source in ink. */
-.ch-lineage {
-  color: var(--ch-soft);
-}
   font-size: var(--ch-size-label);
   border-radius: 8px;
 }
@@ -848,7 +848,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 6px;
 }
 .ch-post footer .ch-build {
-  color: var(--ch-ink);
+  color: var(--ch-soft);
   white-space: nowrap;
 }
 .ch-post footer :is(button, a):first-child {
