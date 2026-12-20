@@ -1,0 +1,2 @@
+[functions.messaging-bridge-manage]
+verify_jwt = false

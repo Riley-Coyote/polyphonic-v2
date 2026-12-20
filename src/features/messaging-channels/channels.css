@@ -1,0 +1,651 @@
+/* ==========================================================================
+ * Everyday Messaging Channels Hub (`/channels`) — Lazy-Loaded Scoped Styles
+ *
+ * Design discipline (per riley-design-language RULES.md):
+ * - Pure neutral monochrome tonal steps (`--mn-surface`, `--mn-raised`, `--mn-ink`)
+ *   with explicit Classic-shell dark & light fallback tokens.
+ * - Zero resting hairline box borders on cards; separation through narrow tonal
+ *   depth, spacing, and crisp typographic hierarchy.
+ * - Zero decorative green, sage, emerald, or amber chrome; `--destructive` strictly
+ *   reserved for disconnect/revoke actions and errors.
+ * - Responsive down to 390px mobile with zero horizontal overflow.
+ * ========================================================================== */
+
+.poly-ch,
+.poly-ch-dialog-backdrop,
+.poly-ch-connected {
+  --ch-ink: var(--ink, #f2f2f2);
+  --ch-ink-muted: var(--text-secondary, rgba(242, 242, 242, 0.68));
+  --ch-ink-faint: var(--text-tertiary, rgba(242, 242, 242, 0.48));
+  --ch-surface: var(--canvas, #000000);
+  --ch-plate: var(--surface-2, #141414);
+  --ch-plate-raised: var(--surface-3, #1f1f1f);
+  --ch-plate-hover: var(--surface-4, #282828);
+  --ch-switch-off: rgba(242, 242, 242, 0.18);
+  --ch-input-bg: var(--input-bg, #0d0d0d);
+  --ch-focus: rgba(242, 242, 242, 0.42);
+  --ch-danger: #e05a5a;
+  --ch-danger-bg: rgba(224, 90, 90, 0.12);
+  --ch-radius-card: 14px;
+  --ch-radius-inner: 10px;
+  --ch-radius-pill: 999px;
+  --ch-font-ui: var(--font-ui, var(--font-sans, system-ui, sans-serif));
+  --ch-font-mono: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+}
+
+:root[data-luca-shell] .poly-ch,
+:root[data-luca-shell] .poly-ch-dialog-backdrop,
+:root[data-luca-shell] .poly-ch-connected {
+  --ch-ink: hsl(var(--mn-ink));
+  --ch-ink-muted: hsl(var(--mn-ink-muted));
+  --ch-ink-faint: hsl(var(--mn-ink-faint));
+  --ch-surface: hsl(var(--mn-surface));
+  --ch-plate: hsl(var(--mn-raised));
+  --ch-plate-raised: hsl(var(--mn-ink) / 0.055);
+  --ch-plate-hover: hsl(var(--mn-hover));
+  --ch-switch-off: hsl(var(--mn-ink) / 0.16);
+  --ch-input-bg: hsl(var(--mn-surface));
+  --ch-focus: hsl(var(--mn-ink) / 0.45);
+  --ch-danger: hsl(var(--destructive));
+  --ch-danger-bg: hsl(var(--destructive) / 0.11);
+}
+
+:root:not(.dark):not([data-luca-shell]) .poly-ch,
+:root:not(.dark):not([data-luca-shell]) .poly-ch-dialog-backdrop,
+:root:not(.dark):not([data-luca-shell]) .poly-ch-connected {
+  --ch-ink: #141414;
+  --ch-ink-muted: rgba(20, 20, 20, 0.66);
+  --ch-ink-faint: rgba(20, 20, 20, 0.48);
+  --ch-surface: #f2f2f2;
+  --ch-plate: #ffffff;
+  --ch-plate-raised: #f0f0f2;
+  --ch-plate-hover: #e8e8eb;
+  --ch-switch-off: rgba(20, 20, 20, 0.16);
+  --ch-input-bg: #f6f6f7;
+  --ch-focus: rgba(20, 20, 20, 0.36);
+  --ch-danger: #c63636;
+  --ch-danger-bg: rgba(198, 54, 54, 0.1);
+}
+
+.poly-ch {
+  color: var(--ch-ink);
+  font-family: var(--ch-font-ui);
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.poly-ch :focus-visible,
+.poly-ch-dialog-backdrop :focus-visible,
+.poly-ch-connected :focus-visible {
+  outline: 1.5px solid var(--ch-focus);
+  outline-offset: 2px;
+}
+
+/* ── Grid & Cards (zero hairline box borders; pure tonal stepping) ─────── */
+.poly-ch__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.poly-ch__card {
+  background: var(--ch-plate);
+  border: none;
+  border-radius: var(--ch-radius-card);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.poly-ch__card--imessage {
+  background: var(--ch-plate);
+}
+
+.poly-ch__card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.poly-ch__card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.poly-ch__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.poly-ch__platform-name {
+  margin: 0;
+  font-size: 0.96875rem;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  color: var(--ch-ink);
+}
+
+.poly-ch__tagline {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--ch-radius-pill);
+  background: var(--ch-plate-raised);
+  color: var(--ch-ink-muted);
+  font-family: var(--ch-font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.poly-ch__badge[data-state="active"] {
+  color: var(--ch-ink);
+}
+
+.poly-ch__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ch-ink-faint);
+  flex-shrink: 0;
+}
+
+.poly-ch__badge[data-state="active"] .poly-ch__dot {
+  background: var(--ch-ink);
+}
+
+.poly-ch__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+.poly-ch__btn {
+  appearance: none;
+  border: none;
+  border-radius: var(--ch-radius-pill);
+  padding: 7px 14px;
+  font-family: var(--ch-font-ui);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  background: var(--ch-plate-raised);
+  color: var(--ch-ink);
+  text-decoration: none;
+  transition: background-color 140ms ease, opacity 140ms ease;
+  white-space: nowrap;
+}
+
+.poly-ch__btn:hover:not(:disabled) {
+  background: var(--ch-plate-hover);
+}
+
+.poly-ch__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.poly-ch__btn--primary {
+  background: var(--ch-ink);
+  color: var(--ch-surface);
+}
+
+.poly-ch__btn--primary:hover:not(:disabled) {
+  background: var(--ch-ink);
+  opacity: 0.88;
+}
+
+.poly-ch__btn--ghost {
+  background: transparent;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch__btn--ghost:hover:not(:disabled) {
+  background: var(--ch-plate-raised);
+  color: var(--ch-ink);
+}
+
+.poly-ch__btn--danger {
+  background: var(--ch-danger-bg);
+  color: var(--ch-danger);
+}
+
+.poly-ch__btn--danger:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+/* ── Empty & Setup Guidance ────────────────────────────────────────────── */
+.poly-ch__empty {
+  background: var(--ch-plate-raised);
+  border-radius: var(--ch-radius-inner);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poly-ch__empty-title {
+  font-size: 0.8125rem;
+  font-weight: 520;
+  color: var(--ch-ink);
+}
+
+.poly-ch__steps {
+  margin: 0;
+  padding-left: 18px;
+  list-style: decimal;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78125rem;
+  line-height: 1.48;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch__note {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ch-ink-faint);
+  margin: 0;
+}
+
+/* ── Linked Channel Row & Controls ─────────────────────────────────────── */
+.poly-ch__links {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.poly-ch__link {
+  background: var(--ch-plate-raised);
+  border-radius: var(--ch-radius-inner);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.poly-ch__link-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.poly-ch__link-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.poly-ch__link-handle {
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--ch-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.poly-ch__link-meta {
+  font-family: var(--ch-font-mono);
+  font-size: 0.71875rem;
+  color: var(--ch-ink-faint);
+}
+
+.poly-ch__link-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.poly-ch__mind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--ch-input-bg);
+}
+
+.poly-ch__mind-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ch-ink);
+}
+
+.poly-ch__select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 170px;
+}
+
+.poly-ch__select {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: var(--ch-plate);
+  color: var(--ch-ink);
+  font-family: var(--ch-font-ui);
+  font-size: 0.8125rem;
+  padding: 7px 30px 7px 11px;
+  width: 100%;
+  min-width: 170px;
+  cursor: pointer;
+}
+
+.poly-ch__select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.poly-ch__select-chevron {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+  color: var(--ch-ink-faint);
+}
+
+.poly-ch__pending-note {
+  font-family: var(--ch-font-mono);
+  font-size: 0.6875rem;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch__switch {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border: none;
+  border-radius: var(--ch-radius-pill);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  background: var(--ch-switch-off);
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.poly-ch__switch[data-checked="true"] {
+  background: var(--ch-ink);
+}
+
+.poly-ch__switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.poly-ch__switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ch-ink-faint);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.poly-ch__switch[data-checked="true"] .poly-ch__switch-knob {
+  transform: translateX(16px);
+  background: var(--ch-surface);
+}
+
+.poly-ch__toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.poly-ch__toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.poly-ch__toggle-row[data-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.poly-ch__toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.poly-ch__toggle-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ch-ink);
+}
+
+.poly-ch__toggle-desc {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ch-ink-faint);
+}
+
+/* ── Pair Code Dialog ──────────────────────────────────────────────────── */
+.poly-ch-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 120;
+}
+
+.poly-ch-dialog {
+  width: 100%;
+  max-width: 460px;
+  background: var(--ch-plate);
+  color: var(--ch-ink);
+  border: none;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.poly-ch-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.poly-ch-dialog__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 580;
+  letter-spacing: -0.015em;
+  color: var(--ch-ink);
+}
+
+.poly-ch-dialog__sub {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.48;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch-dialog__close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ch-ink-faint);
+  padding: 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.poly-ch-dialog__close:hover {
+  background: var(--ch-plate-raised);
+  color: var(--ch-ink);
+}
+
+.poly-ch-dialog__code-box {
+  background: var(--ch-plate-raised);
+  border-radius: 12px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.poly-ch-dialog__code {
+  font-family: var(--ch-font-mono);
+  font-size: 1.625rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ch-ink);
+  user-select: all;
+}
+
+.poly-ch-dialog__code[data-expired="true"] {
+  opacity: 0.38;
+  text-decoration: line-through;
+}
+
+.poly-ch-dialog__code[data-loading="true"] {
+  opacity: 0.45;
+}
+
+.poly-ch-dialog__command {
+  font-family: var(--ch-font-mono);
+  font-size: 0.78125rem;
+  color: var(--ch-ink-muted);
+  background: var(--ch-input-bg);
+  padding: 6px 10px;
+  border-radius: 8px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.poly-ch-dialog__timer {
+  font-family: var(--ch-font-mono);
+  font-size: 0.75rem;
+  color: var(--ch-ink-faint);
+}
+
+.poly-ch-dialog__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.poly-ch__error {
+  background: var(--ch-danger-bg);
+  color: var(--ch-danger);
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* ── Connected Apps Summary Card ───────────────────────────────────────── */
+.poly-ch-connected__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poly-ch-connected__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--ch-plate);
+}
+
+.poly-ch-connected__name {
+  font-size: 0.84375rem;
+  font-weight: 540;
+  color: var(--ch-ink);
+}
+
+.poly-ch-connected__meta {
+  font-size: 0.75rem;
+  color: var(--ch-ink-faint);
+  margin-top: 2px;
+}
+
+@media (max-width: 520px) {
+  .poly-ch__card {
+    padding: 16px;
+  }
+  .poly-ch__link {
+    padding: 14px;
+  }
+  .poly-ch__select-wrap,
+  .poly-ch__select {
+    width: 100%;
+    min-width: 0;
+  }
+  .poly-ch-dialog {
+    padding: 20px;
+  }
+  .poly-ch-dialog__code {
+    font-size: 1.375rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poly-ch__btn,
+  .poly-ch__switch,
+  .poly-ch__switch-knob {
+    transition: none;
+  }
+}
