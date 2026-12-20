@@ -129,7 +129,7 @@ export function ChannelPairDialog({
             <h2 id="poly-ch-pair-title" className="poly-ch-dialog__title">
               Pair {platform.name}
             </h2>
-            <p className="poly-ch-dialog__sub">
+            <p className="poly-ch-dialog__sub ch-consent">
               Single-use 15-minute code. Only a cryptographic hash is stored on the server — once
               claimed, this code cannot be reused.
             </p>
@@ -196,7 +196,7 @@ export function ChannelPairDialog({
                     ? 'Code expired — generate a fresh code to continue.'
                     : `Expires in ${formatCountdown(remainingMs)}`}
               </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <div className="poly-ch-dialog__actions">
                 <button
                   type="button"
                   className="poly-ch__btn poly-ch__btn--primary"
@@ -227,7 +227,7 @@ export function ChannelPairDialog({
         </ol>
 
         {readiness && !readiness.configured ? (
-          <p className="poly-ch__note">
+          <p className="poly-ch__note ch-consent">
             Note: Server webhook credentials for {platform.name} are not active in this environment
             yet. Your pairing code is valid once the webhook endpoint is connected.
           </p>

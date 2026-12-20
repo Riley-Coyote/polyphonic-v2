@@ -155,7 +155,7 @@ export default function GithubBuilderSettingsSection() {
                 {oauthConfigured ? (
                   <button
                     type="button"
-                    className="set-btn compact"
+                    className="ghb-btn ghb-btn--dense"
                     onClick={() => void handleOAuthConnect()}
                     disabled={busy !== null}
                   >
@@ -168,7 +168,7 @@ export default function GithubBuilderSettingsSection() {
                 ) : null}
                 <button
                   type="button"
-                  className="set-btn compact"
+                  className="ghb-btn ghb-btn--dense"
                   onClick={() => setShowPatForm((v) => !v)}
                   disabled={busy !== null}
                 >
@@ -176,7 +176,7 @@ export default function GithubBuilderSettingsSection() {
                 </button>
                 <button
                   type="button"
-                  className="set-btn compact danger"
+                  className="ghb-btn ghb-btn--dense ghb-btn--danger"
                   onClick={() => setConfirmDisconnect(true)}
                   disabled={busy !== null}
                 >
@@ -193,8 +193,8 @@ export default function GithubBuilderSettingsSection() {
                   onClick={() => setScopeTier('public_repo')}
                 >
                   <span className="ghb-tier-title">Public repositories</span>
-                  <span className="ghb-tier-desc">
-                    Default (`public_repo`). Read public code, PRs, releases, and draft issues or review comments.
+                  <span className="ghb-tier-desc ch-consent">
+                    Default (<code className="ghb-inline-code">public_repo</code>). Read public code, PRs, releases, and draft issues or review comments.
                   </span>
                 </button>
                 <button
@@ -204,13 +204,13 @@ export default function GithubBuilderSettingsSection() {
                   onClick={() => setScopeTier('repo')}
                 >
                   <span className="ghb-tier-title">Include private repositories</span>
-                  <span className="ghb-tier-desc">
-                    Opt-in (`repo`). Adds private repo reading and PR diff review. Public Works hydration stays public-only.
+                  <span className="ghb-tier-desc ch-consent">
+                    Opt-in (<code className="ghb-inline-code">repo</code>). Adds private repo reading and PR diff review. Public Works hydration stays public-only.
                   </span>
                 </button>
               </div>
             ) : null}
-            <p className="ghb-note">
+            <p className="ghb-note ch-consent">
               Companions can never auto-post issues, approve PRs, or merge code. Every write creates a
               version-locked approval card first, and every GitHub read wraps untrusted repo content with a 24h taint hold.
             </p>
@@ -225,8 +225,8 @@ export default function GithubBuilderSettingsSection() {
                 onClick={() => setScopeTier('public_repo')}
               >
                 <span className="ghb-tier-title">Public repositories</span>
-                <span className="ghb-tier-desc">
-                  Default (`public_repo`). Read public code, PRs, releases, and draft issues or review comments.
+                <span className="ghb-tier-desc ch-consent">
+                  Default (<code className="ghb-inline-code">public_repo</code>). Read public code, PRs, releases, and draft issues or review comments.
                 </span>
               </button>
               <button
@@ -236,8 +236,8 @@ export default function GithubBuilderSettingsSection() {
                 onClick={() => setScopeTier('repo')}
               >
                 <span className="ghb-tier-title">Include private repositories</span>
-                <span className="ghb-tier-desc">
-                  Opt-in (`repo`). Adds private repo reading and PR diff review. Public Works hydration still stays public-only.
+                <span className="ghb-tier-desc ch-consent">
+                  Opt-in (<code className="ghb-inline-code">repo</code>). Adds private repo reading and PR diff review. Public Works hydration still stays public-only.
                 </span>
               </button>
             </div>
@@ -246,7 +246,7 @@ export default function GithubBuilderSettingsSection() {
               {oauthConfigured ? (
                 <button
                   type="button"
-                  className="set-btn compact"
+                  className="ghb-btn ghb-btn--primary"
                   onClick={() => void handleOAuthConnect()}
                   disabled={busy !== null}
                 >
@@ -255,7 +255,7 @@ export default function GithubBuilderSettingsSection() {
               ) : null}
               <button
                 type="button"
-                className="set-btn compact"
+                className="ghb-btn"
                 onClick={() => setShowPatForm((v) => !v)}
                 disabled={busy !== null}
               >
@@ -266,8 +266,8 @@ export default function GithubBuilderSettingsSection() {
                     : 'Connect with GitHub token'}
               </button>
             </div>
-            <p className="ghb-note">
-              Stored in Polyphonic’s encrypted external vault (`github_builder`). Does not modify your
+            <p className="ghb-note ch-consent">
+              Stored in Polyphonic’s encrypted external vault (<code className="ghb-inline-code">github_builder</code>). Does not modify your
               public profile GitHub badge.
             </p>
           </>
@@ -292,7 +292,7 @@ export default function GithubBuilderSettingsSection() {
               />
               <button
                 type="submit"
-                className="set-btn compact"
+                className="ghb-btn ghb-btn--primary"
                 disabled={busy !== null || patValue.trim().length < 16}
               >
                 {busy === 'pat' ? 'Verifying…' : 'Verify & save'}

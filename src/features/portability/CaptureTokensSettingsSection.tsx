@@ -204,7 +204,7 @@ export default function CaptureTokensSettingsSection() {
           </div>
 
           <div className="cap-toggle-row" style={{ gridColumn: '1 / -1' }}>
-            <label className="cap-checkbox-label">
+            <label className="cap-checkbox-label ch-consent">
               <input
                 type="checkbox"
                 checked={allowQuickAsk}
@@ -213,7 +213,7 @@ export default function CaptureTokensSettingsSection() {
               />
               <span>Allow spoken Quick Ask replies (uses your OpenRouter key, ≤ 3 sentences)</span>
             </label>
-            <button type="submit" className="set-btn compact" disabled={creating}>
+            <button type="submit" className="cap-btn cap-btn--primary" disabled={creating}>
               {creating ? 'Creating…' : 'Create capture key'}
             </button>
           </div>
@@ -223,13 +223,13 @@ export default function CaptureTokensSettingsSection() {
           <div className="cap-reveal" role="status" aria-live="polite">
             <div className="cap-reveal-head">
               <span>One-time key for “{revealedToken.label}” — copy now</span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="set-btn compact" onClick={() => void copyRevealed()}>
+              <div className="cap-reveal-actions">
+                <button type="button" className="cap-btn cap-btn--primary cap-btn--dense" onClick={() => void copyRevealed()}>
                   {copiedReveal ? 'Copied' : 'Copy key'}
                 </button>
                 <button
                   type="button"
-                  className="set-btn compact"
+                  className="cap-btn cap-btn--dense"
                   onClick={() => setRevealedToken(null)}
                 >
                   Dismiss
@@ -237,7 +237,7 @@ export default function CaptureTokensSettingsSection() {
               </div>
             </div>
             <div className="cap-reveal-token">{revealedToken.raw}</div>
-            <div className="cap-row-meta">
+            <div className="cap-row-meta ch-consent">
               Paste into your Apple Shortcut’s <code>Authorization</code> header as{' '}
               <code>Bearer {revealedToken.raw.slice(0, 14)}…</code>. This value is not stored and will not be shown again.
             </div>
@@ -277,7 +277,7 @@ export default function CaptureTokensSettingsSection() {
                   </div>
                   <button
                     type="button"
-                    className="set-btn compact danger"
+                    className="cap-btn cap-btn--dense cap-btn--danger"
                     onClick={() => void handleRevoke(tok.id, tok.label)}
                     disabled={revokingId === tok.id}
                   >
@@ -301,7 +301,7 @@ export default function CaptureTokensSettingsSection() {
               <span className="cap-label">Recent lock-screen captures ({recentCaptures.length})</span>
               <button
                 type="button"
-                className="set-btn compact"
+                className="cap-btn cap-btn--dense"
                 onClick={() => setShowRecent((v) => !v)}
               >
                 {showRecent ? 'Hide' : 'Show'}

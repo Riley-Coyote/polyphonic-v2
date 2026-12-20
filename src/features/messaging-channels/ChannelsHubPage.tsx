@@ -426,10 +426,10 @@ export default function ChannelsHubPage() {
                           ))}
                         </ol>
                         {platform.policyNote ? (
-                          <p className="poly-ch__note">{platform.policyNote}</p>
+                          <p className="poly-ch__note ch-consent">{platform.policyNote}</p>
                         ) : null}
                         {platformReady && !platformReady.configured ? (
-                          <p className="poly-ch__note">
+                          <p className="poly-ch__note ch-consent">
                             Webhook bridge awaits deployment secrets in this environment.
                           </p>
                         ) : null}
@@ -459,29 +459,29 @@ export default function ChannelsHubPage() {
                                 <div className="poly-ch__link-actions">
                                   <button
                                     type="button"
-                                    className="poly-ch__btn"
+                                    className="poly-ch__btn poly-ch__btn--dense"
                                     disabled={busy}
                                     onClick={() => void handleTogglePause(link)}
                                   >
                                     {link.status === 'paused' ? (
                                       <>
-                                        <Play size={12.5} aria-hidden="true" />
+                                        <Play size={13} aria-hidden="true" />
                                         <span>Resume</span>
                                       </>
                                     ) : (
                                       <>
-                                        <Pause size={12.5} aria-hidden="true" />
+                                        <Pause size={13} aria-hidden="true" />
                                         <span>Pause</span>
                                       </>
                                     )}
                                   </button>
                                   <button
                                     type="button"
-                                    className="poly-ch__btn poly-ch__btn--danger"
+                                    className="poly-ch__btn poly-ch__btn--dense poly-ch__btn--danger"
                                     disabled={busy}
                                     onClick={() => setConfirmRevoke(link)}
                                   >
-                                    <Trash2 size={12.5} aria-hidden="true" />
+                                    <Trash2 size={13} aria-hidden="true" />
                                     <span>Disconnect</span>
                                   </button>
                                 </div>
@@ -532,7 +532,7 @@ export default function ChannelsHubPage() {
                                     <span className="poly-ch__toggle-label">
                                       Direct messages only
                                     </span>
-                                    <span className="poly-ch__toggle-desc">
+                                    <span className="poly-ch__toggle-desc ch-consent">
                                       Ignore group chats and only reply in private 1:1 threads.
                                     </span>
                                   </div>
@@ -559,7 +559,7 @@ export default function ChannelsHubPage() {
                                       <span className="poly-ch__toggle-label">
                                         Allow group mentions
                                       </span>
-                                      <span className="poly-ch__toggle-desc">
+                                      <span className="poly-ch__toggle-desc ch-consent">
                                         Reply when explicitly @mentioned in a group. External write
                                         tools stay hard-blocked in groups.
                                       </span>
@@ -586,7 +586,7 @@ export default function ChannelsHubPage() {
                                     <span className="poly-ch__toggle-label">
                                       Respect quiet hours
                                     </span>
-                                    <span className="poly-ch__toggle-desc">
+                                    <span className="poly-ch__toggle-desc ch-consent">
                                       Hold proactive bridge nudges during your configured quiet
                                       window.
                                     </span>
@@ -612,7 +612,7 @@ export default function ChannelsHubPage() {
                                     <span className="poly-ch__toggle-label">
                                       Proactive delivery
                                     </span>
-                                    <span className="poly-ch__toggle-desc">
+                                    <span className="poly-ch__toggle-desc ch-consent">
                                       Allow scheduled check-ins or milestone notes to reach this
                                       channel.
                                     </span>
@@ -633,7 +633,7 @@ export default function ChannelsHubPage() {
                               </div>
 
                               {platform.policyNote ? (
-                                <p className="poly-ch__note">{platform.policyNote}</p>
+                                <p className="poly-ch__note ch-consent">{platform.policyNote}</p>
                               ) : null}
                             </div>
                           );

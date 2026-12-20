@@ -14,6 +14,7 @@ import {
 import type { ProfileViewSlotProps } from '@/features/registry/types';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/hooks/use-toast';
+import { useVoiceLineStarts } from '@/features/publishing/useVoiceLineStarts';
 import { tasteApi } from './api';
 import type { TasteDigest, TasteItem, TasteProvider, TasteSource } from './types';
 import './taste.css';
@@ -47,10 +48,10 @@ function isSafeDisplayUrl(url: string | null): url is string {
 }
 
 function ProviderIcon({ provider }: { provider: TasteProvider }) {
-  if (provider === 'spotify') return <Disc3 size={16} strokeWidth={1.6} aria-hidden="true" />;
-  if (provider === 'youtube') return <Youtube size={16} strokeWidth={1.6} aria-hidden="true" />;
-  if (provider === 'podcast_rss') return <Podcast size={16} strokeWidth={1.6} aria-hidden="true" />;
-  return <Music size={16} strokeWidth={1.6} aria-hidden="true" />;
+  if (provider === 'spotify') return <Disc3 size={16} aria-hidden="true" />;
+  if (provider === 'youtube') return <Youtube size={16} aria-hidden="true" />;
+  if (provider === 'podcast_rss') return <Podcast size={16} aria-hidden="true" />;
+  return <Music size={16} aria-hidden="true" />;
 }
 
 /**
@@ -76,7 +77,9 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const noteVoiceRef = useRef<HTMLParagraphElement>(null);
   const reqSeqRef = useRef(0);
+  useVoiceLineStarts(noteVoiceRef, [editingNoteId]);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -202,7 +205,7 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
         <div>
           <div className="taste-panel__eyebrow">Cultural atmosphere · {sources.length} sources</div>
           <h2 className="taste-panel__title">Taste &amp; Culture</h2>
-          <p className="taste-panel__sub">
+          <p className="taste-panel__sub ch-consent">
             Music, YouTube, and podcasts held quietly as context — never flooding Mnemos with individual plays.
           </p>
         </div>
@@ -283,12 +286,12 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
           </button>
           <button
             type="button"
-            className="taste-btn taste-btn--ghost"
+            className="taste-btn taste-btn--ghost taste-btn--dense taste-btn--icon"
             onClick={() => void loadData()}
             disabled={loading}
             aria-label="Refresh taste timeline"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
+            <RefreshCw size={14} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
           </button>
         </form>
 
@@ -371,7 +374,7 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
 
                   <button
                     type="button"
-                    className="taste-btn taste-btn--ghost"
+                    className="taste-btn taste-btn--ghost taste-btn--dense"
                     onClick={() => {
                       setEditingNoteId(isEditing ? null : item.id);
                       setNoteDraft(item.user_note ?? '');
@@ -384,18 +387,24 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
 
                 {isEditing ? (
                   <div className="taste-item__note-editor">
+                    <p ref={noteVoiceRef} id={`taste-note-voice-${item.id}`} className="ch-voice ch-consent">
+                      <span className="ch-voice-self">Private to your mind</span>{' '}
+                      <span className="ch-voice-part">stays in your taste journal</span>
+                    </p>
                     <textarea
                       rows={2}
                       className="taste-item__textarea"
                       maxLength={1000}
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
+                      aria-label={`Personal note for ${item.title}`}
+                      aria-describedby={`taste-note-voice-${item.id}`}
                       placeholder="What stayed with you about this track, talk, or episode?"
                     />
                     <div className="taste-panel__actions">
                       <button
                         type="button"
-                        className="taste-btn taste-btn--primary"
+                        className="taste-btn taste-btn--primary taste-btn--dense"
                         onClick={() => void handleSaveNote(item.id)}
                         disabled={savingNote}
                       >
@@ -403,7 +412,7 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
                       </button>
                       <button
                         type="button"
-                        className="taste-btn taste-btn--ghost"
+                        className="taste-btn taste-btn--ghost taste-btn--dense"
                         onClick={() => setEditingNoteId(null)}
                         disabled={savingNote}
                       >
