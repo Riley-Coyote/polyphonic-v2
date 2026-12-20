@@ -51,6 +51,7 @@ function MindExpansionPortalGate() {
 import AgentCreationShimmer from "./components/agents/AgentCreationShimmer";
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from "./components/shell/LoadingLanguage";
 import { useIsMobile } from "./hooks/use-mobile";
+import { FEATURE_ROUTES } from "./features/registry";
 
 const MobileNavDrawer = lazy(() => import("./components/mobile/MobileNavDrawer"));
 const CommandPalette = lazy(() => import("./components/palette/CommandPalette"));
@@ -982,6 +983,21 @@ const App = () => (
                 {/* /notebook is the simplified vocabulary for /journal —
                     same view, same data, label adapts to the route. */}
                 <Route path="/notebook" element={<ProtectedRoute><AppShell><JournalView /></AppShell></ProtectedRoute>} />
+                {/* Lazy-loaded feature routes registered via src/features/registry/slots/team*.ts */}
+                {FEATURE_ROUTES.map((route) => {
+                  const RouteComponent = route.component;
+                  let node: React.ReactNode = <RouteComponent />;
+                  if (route.splitPrimaryLabel) {
+                    node = <ShellSplitWrapper primaryLabel={route.splitPrimaryLabel}>{node}</ShellSplitWrapper>;
+                  }
+                  if (route.shell !== false) {
+                    node = <AppShell>{node}</AppShell>;
+                  }
+                  if (route.protected !== false) {
+                    node = <ProtectedRoute skipTokenGate={route.skipTokenGate}>{node}</ProtectedRoute>;
+                  }
+                  return <Route key={route.id} path={route.path} element={node} />;
+                })}
                 {/* Pretty /@handle, /@handle/work/:itemId, and /@handle/edit public studio routes */}
                 <Route path="/:handle/work/:itemId" element={<AtHandlePublicRoute mode="view" />} />
                 <Route path="/:handle/edit" element={<AtHandlePublicRoute mode="edit" />} />

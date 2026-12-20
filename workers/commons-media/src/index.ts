@@ -112,6 +112,7 @@ function isAllowedOrigin(origin: string | null): boolean {
     if (host === "localhost" || host === "127.0.0.1") return true;
     if (host === "polyphonic.chat" || host.endsWith(".polyphonic.chat")) return true;
     if (host === "mnemos.chat" || host.endsWith(".mnemos.chat")) return true;
+    if (host === "mnemos.world" || host.endsWith(".mnemos.world")) return true;
     if (host.endsWith(".lovable.app") || host.endsWith(".lovableproject.com")) return true;
     return false;
   } catch {

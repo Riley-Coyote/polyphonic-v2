@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { FEATURE_CONNECTED_APPS_SECTIONS } from '@/features/registry';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/hooks/use-toast';
 import { Section } from '@/components/settings/Section';
@@ -269,6 +270,15 @@ export function ConnectedAppsView({
             </div>
           )}
         </Section>
+
+        {FEATURE_CONNECTED_APPS_SECTIONS.length > 0 ? (
+          <Suspense fallback={null}>
+            {FEATURE_CONNECTED_APPS_SECTIONS.map((slot) => {
+              const SlotComponent = slot.component;
+              return <SlotComponent key={slot.id} />;
+            })}
+          </Suspense>
+        ) : null}
       </div>
       </div>
 

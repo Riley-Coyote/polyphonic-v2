@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Check, Loader2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { Artifact } from '@/stores/artifactStore';
 import type { CommonsCollaborationMode, CommonsShowcaseKind } from '@/features/commons/types';
+import { FEATURE_PUBLISH_MODAL_DESTINATIONS } from '@/features/registry';
 import { buildReactRuntimeDoc } from '@/components/canvas/artifactRuntime';
 import { applyCommonsProfileCuration } from '@/lib/commonsCuration';
 import { toast } from '@/hooks/use-toast';
@@ -33,6 +34,8 @@ export default function PublishArtifactToWorksModal({ artifact, onClose }: Props
   const [publishedTarget, setPublishedTarget] = useState<{ handle: string; workId?: string } | null>(
     null,
   );
+  const [destinationId, setDestinationId] = useState<string>('works');
+  const activeDestination = FEATURE_PUBLISH_MODAL_DESTINATIONS.find((d) => d.id === destinationId) ?? null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +117,39 @@ export default function PublishArtifactToWorksModal({ artifact, onClose }: Props
           </button>
         </div>
 
-        {publishedTarget ? (
+        {FEATURE_PUBLISH_MODAL_DESTINATIONS.length > 0 && !publishedTarget ? (
+          <div className="cc-publish-pills" role="tablist" aria-label="Publish destinations" style={{ marginBottom: 12 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={destinationId === 'works'}
+              className="cc-publish-pill"
+              data-active={destinationId === 'works' ? 'true' : 'false'}
+              onClick={() => setDestinationId('works')}
+            >
+              Polyphonic Works
+            </button>
+            {FEATURE_PUBLISH_MODAL_DESTINATIONS.map((dest) => (
+              <button
+                key={dest.id}
+                type="button"
+                role="tab"
+                aria-selected={destinationId === dest.id}
+                className="cc-publish-pill"
+                data-active={destinationId === dest.id ? 'true' : 'false'}
+                onClick={() => setDestinationId(dest.id)}
+              >
+                {dest.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {activeDestination ? (
+          <Suspense fallback={<div className="cc-publish-dialog__sub">Loading…</div>}>
+            <activeDestination.component artifact={artifact} onClose={onClose} />
+          </Suspense>
+        ) : publishedTarget ? (
           <div className="cc-publish-foot">
             <button type="button" className="cc-card__btn cc-card__btn--ghost" onClick={onClose}>
               Done

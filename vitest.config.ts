@@ -9,6 +9,12 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    env: {
+      VITE_SUPABASE_URL:
+        process.env.VITE_SUPABASE_URL || "https://test-placeholder.supabase.co",
+      VITE_SUPABASE_PUBLISHABLE_KEY:
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "test-publishable-key-placeholder",
+    },
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

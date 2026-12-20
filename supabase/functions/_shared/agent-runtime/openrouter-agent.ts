@@ -939,7 +939,7 @@ function buildRuntimeTools(options: OpenRouterAgentRuntimeOptions, send: SendEve
     }),
   ];
 
-  if (Boolean((Deno.env.get("E2B_API_KEY") || "").trim())) {
+  if ((Deno.env.get("E2B_API_KEY") || "").trim()) {
     extendedTools.push(
       tool({
         name: "run_code",

@@ -1,3 +1,7 @@
+import { filterCloudMemoryUserIds, isMacMemoryMode } from "./memory-location.ts";
+
+export { isMacMemoryMode };
+
 export interface AgentScope {
   userId: string;
   agentId: string;
@@ -71,7 +75,15 @@ export async function loadActiveAgentScopes(
   // anima-heartbeat — in one place. (Keyed population mirrors mnemos_cohort().)
   const keyedScopes = await filterKeyedScopes(supabase, candidateScopes);
 
-  return filterValidAgentScopes(supabase, keyedScopes);
+  // Mac Memory Mode gate: users who keep Mnemos on their own Mac skip cloud
+  // memory/autonomy dispatchers so cloud storage is never touched.
+  const cloudUserIds = await filterCloudMemoryUserIds(
+    supabase,
+    keyedScopes.map((s) => s.userId),
+  );
+  const cloudScopes = keyedScopes.filter((s) => cloudUserIds.has(s.userId));
+
+  return filterValidAgentScopes(supabase, cloudScopes);
 }
 
 // Keep only scopes whose user has a stored API key (BYOK). Fails CLOSED: if the

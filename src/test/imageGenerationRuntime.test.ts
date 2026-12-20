@@ -119,14 +119,15 @@ describe('image pipeline integration guards', () => {
 
   it('attributes internal image calls to the user and keeps inline image attachments', () => {
     expect(planner).toContain('body = { user_id: userId, prompt: args.prompt');
-    expect(chat).toContain('if (name !== "generate_image" && name !== "edit_image") continue;');
+    expect(chat).toContain('if (name !== "generate_image" && name !== "edit_image" && name !== "run_code") continue;');
     expect(chat).toContain('storage_path: parsed?.storage_path');
   });
 
   it('keeps Research Team and Forge isolated from image routing', () => {
     expect(chat).toContain('const likelyResearchTeamRequest');
     expect(chat).toContain('!likelyResearchTeamRequest');
-    expect(planner).toContain('edgeFn = "research-team-run"');
+    expect(planner).toContain('else if (fnName === "research_team")');
+    expect(planner).toContain('research_team is unavailable');
     expect(planner).toContain('TOOL_SCHEMAS.filter((schema) => toolName(schema) !== "forge_agent")');
   });
 

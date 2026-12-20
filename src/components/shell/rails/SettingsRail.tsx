@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { prefetchCoreSettingsRoutes, prefetchRoute } from '@/lib/routePrefetch';
 import { isCommonsPreview } from '@/features/commons/session';
+import { FEATURE_SETTINGS_RAIL_LINKS } from '@/features/registry';
 import { ShellMarksLayer } from '../ShellMarks';
 import '@/styles/shell-secondary.css';
 
@@ -31,7 +32,7 @@ interface SettingItem {
   icon: LucideIcon;
 }
 
-const GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
+const BASE_GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
   {
     heading: 'You',
     items: [
@@ -73,6 +74,19 @@ const GROUPS: Array<{ heading: string; items: SettingItem[] }> = [
     ],
   },
 ];
+
+const GROUPS: Array<{ heading: string; items: SettingItem[] }> = BASE_GROUPS.map((group) => {
+  const extras = FEATURE_SETTINGS_RAIL_LINKS.filter((link) => link.group === group.heading).map(
+    (link): SettingItem => ({
+      id: link.id,
+      label: link.label,
+      path: link.path,
+      match: link.match,
+      icon: link.icon ?? Link2,
+    }),
+  );
+  return extras.length > 0 ? { ...group, items: [...group.items, ...extras] } : group;
+});
 
 export const ALL_SETTINGS_ITEMS: SettingItem[] = GROUPS.flatMap((g) => g.items);
 

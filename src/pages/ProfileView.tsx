@@ -1,7 +1,8 @@
-import { Component, useEffect, useMemo, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useMemo, useState, type CSSProperties, type ErrorInfo, type ReactNode } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
+import { FEATURE_PROFILE_VIEW_SLOTS } from '@/features/registry';
 import ProfileChatPanel from '@/components/ProfileChatPanel';
 import PortraitMind from '@/components/profile/PortraitMind';
 import CommunicationMind from '@/components/profile/CommunicationMind';
@@ -849,6 +850,18 @@ export default function ProfileView() {
                   version={profile.version}
                 />
               )}
+              {FEATURE_PROFILE_VIEW_SLOTS.length > 0 && activeTab === 'Portrait' ? (
+                <Suspense fallback={null}>
+                  {FEATURE_PROFILE_VIEW_SLOTS.map((slot) => {
+                    const SlotComponent = slot.component;
+                    return (
+                      <section key={slot.id} aria-label={slot.label}>
+                        <SlotComponent agentId={activeAgentId} />
+                      </section>
+                    );
+                  })}
+                </Suspense>
+              ) : null}
             </ProfileTabBoundary>
           </div>
         </div>

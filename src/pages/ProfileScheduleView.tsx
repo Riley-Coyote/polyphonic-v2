@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Pause, Play, Trash2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
@@ -9,6 +9,7 @@ import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { MobileSubTabs } from '@/components/shell/MobileSubTabs';
 import { ALL_SETTINGS_ITEMS } from '@/components/shell/rails/SettingsRail';
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
+import { FEATURE_PROFILE_SCHEDULE_TABS } from '@/features/registry';
 import '@/styles/shell-secondary.css';
 
 type ScheduledTask = {
@@ -61,6 +62,8 @@ export default function ProfileScheduleView() {
   const [time, setTime] = useState('09:00');
   const [day, setDay] = useState('MON');
   const [cron, setCron] = useState('0 9 * * MON');
+  const [scheduleSection, setScheduleSection] = useState<string>('schedule');
+  const activeFeatureTab = FEATURE_PROFILE_SCHEDULE_TABS.find((t) => t.id === scheduleSection) ?? null;
 
   async function load() {
     if (!user) return;
@@ -149,8 +152,33 @@ export default function ProfileScheduleView() {
               <p className="poly-sec-sub">
                 Recurring prompts and rhythms that run automatically for {activeAgentName}.
               </p>
+              {FEATURE_PROFILE_SCHEDULE_TABS.length > 0 ? (
+                <div role="tablist" aria-label="Schedule sections" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
+                  {[
+                    { id: 'schedule', label: 'Schedule' },
+                    ...FEATURE_PROFILE_SCHEDULE_TABS.map((t) => ({ id: t.id, label: t.label })),
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={scheduleSection === tab.id}
+                      className={scheduleSection === tab.id ? 'poly-sec-btn-primary' : 'set-btn compact'}
+                      onClick={() => setScheduleSection(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
+            {activeFeatureTab ? (
+              <Suspense fallback={<BusyMark label={`Loading ${activeFeatureTab.label}…`} delayMs={LOADING_REVEAL_DELAY_MS} />}>
+                <activeFeatureTab.component agentId={activeAgentId} agentName={activeAgentName} />
+              </Suspense>
+            ) : (
+            <>
             <section className="poly-sec-section">
               <div className="poly-sec-label">New routine</div>
               <div className="poly-sec-plate poly-sec-plate--pad poly-sec-schedule-composer">
@@ -280,6 +308,8 @@ export default function ProfileScheduleView() {
                 </div>
               )}
             </section>
+            </>
+            )}
           </div>
         </div>
       </div>
@@ -296,8 +326,37 @@ export default function ProfileScheduleView() {
           <h1 style={{ fontFamily: 'var(--font-sans)', fontSize: 42, lineHeight: 1, color: 'var(--text-primary)', margin: 0 }}>
             {activeAgentName}'s schedule
           </h1>
+          {FEATURE_PROFILE_SCHEDULE_TABS.length > 0 ? (
+            <div role="tablist" aria-label="Schedule sections" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
+              {[
+                { id: 'schedule', label: 'Schedule' },
+                ...FEATURE_PROFILE_SCHEDULE_TABS.map((t) => ({ id: t.id, label: t.label })),
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={scheduleSection === tab.id}
+                  onClick={() => setScheduleSection(tab.id)}
+                  style={{
+                    ...primaryButtonStyle,
+                    marginTop: 0,
+                    opacity: scheduleSection === tab.id ? 1 : 0.65,
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
 
+        {activeFeatureTab ? (
+          <Suspense fallback={<p style={{ color: 'var(--text-ghost)', fontSize: 14 }}>Loading…</p>}>
+            <activeFeatureTab.component agentId={activeAgentId} agentName={activeAgentName} />
+          </Suspense>
+        ) : (
+        <>
         <section style={{ borderTop: '1px solid var(--border-faint)', padding: '24px 0 28px' }}>
           <div className="profile-schedule-form-grid grid gap-3" style={{ gridTemplateColumns: 'minmax(180px, 1fr) 140px 120px 120px' }}>
             <input aria-label="Task name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" style={fieldStyle} />
@@ -344,6 +403,8 @@ export default function ProfileScheduleView() {
             </div>
           ))}
         </section>
+        </>
+        )}
       </div>
     </div>
   );

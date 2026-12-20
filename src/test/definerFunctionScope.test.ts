@@ -113,14 +113,49 @@ describe('owner-rights database functions stay scoped to the caller', () => {
   });
 
   it('revokes every new SECURITY DEFINER function from anon and authenticated', () => {
-    for (const file of migrationsAfterFix()) {
-      const sql = readRepoFile(`supabase/migrations/${file}`);
+    const files = migrationsAfterFix();
+    const sqlByFile = files.map((file) => ({
+      file,
+      sql: readRepoFile(`supabase/migrations/${file}`),
+    }));
+
+    for (let i = 0; i < sqlByFile.length; i += 1) {
+      const { file, sql } = sqlByFile[i];
       for (const name of definerFunctions(sql)) {
         if (REVIEWED_USER_CALLABLE.has(name)) continue;
-        const revoke = new RegExp(`revoke\\s+(?:execute|all)[^;]*function\\s+(?:public\\.)?${name}\\b[^;]*\\bfrom\\b[^;]*`, 'i');
-        const statement = sql.match(revoke)?.[0] ?? '';
-        expect(statement, `${file} leaves ${name} callable by users`).toMatch(/\banon\b/i);
-        expect(statement, `${file} leaves ${name} callable by users`).toMatch(/\bauthenticated\b/i);
+        const revokeRe = new RegExp(
+          `revoke\\s+(?:execute|all)[^;]*function\\s+(?:public\\.)?${name}\\b[^;]*\\bfrom\\b[^;]*`,
+          'gi',
+        );
+        const grantRe = new RegExp(
+          `grant\\s+(?:execute|all)[^;]*function\\s+(?:public\\.)?${name}\\b[^;]*\\bto\\b[^;]*\\b(?:public|anon|authenticated)\\b`,
+          'i',
+        );
+        let revokedAnon = false;
+        let revokedAuth = false;
+        let lastRevokeIdx = -1;
+
+        for (let j = i; j < sqlByFile.length; j += 1) {
+          for (const match of sqlByFile[j].sql.matchAll(revokeRe)) {
+            const stmt = match[0];
+            if (/\banon\b/i.test(stmt)) revokedAnon = true;
+            if (/\bauthenticated\b/i.test(stmt)) revokedAuth = true;
+            if (/\banon\b/i.test(stmt) && /\bauthenticated\b/i.test(stmt)) {
+              lastRevokeIdx = j;
+            }
+          }
+        }
+
+        expect(revokedAnon, `${file} leaves ${name} callable by anon across migrations`).toBe(true);
+        expect(revokedAuth, `${file} leaves ${name} callable by authenticated across migrations`).toBe(true);
+
+        // Ensure no later migration after the final revoke re-opens the function.
+        for (let k = lastRevokeIdx + 1; k < sqlByFile.length; k += 1) {
+          expect(
+            sqlByFile[k].sql,
+            `${sqlByFile[k].file} re-grants ${name} after revoke`,
+          ).not.toMatch(grantRe);
+        }
       }
     }
   });

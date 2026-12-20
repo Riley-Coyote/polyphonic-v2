@@ -208,3 +208,15 @@ verify_jwt = false
 
 [functions.anima-code-run]
 verify_jwt = false
+
+[functions.ext-oauth-start]
+verify_jwt = false
+
+[functions.ext-oauth-callback]
+verify_jwt = false
+
+[functions.ext-connections-manage]
+verify_jwt = false
+
+[functions.ext-draft-action]
+verify_jwt = false

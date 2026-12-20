@@ -57,7 +57,7 @@ describe('OpenRouter Agent SDK runtime gate', () => {
     expect(source).toContain('the current agent');
     expect(source).not.toContain("Read Luca's current Polyphonic continuity packet");
 
-    expect(source).not.toContain('workspace_file');
+    expect(source).toContain('anima-workspace-file');
     expect(source).not.toContain('local filesystem');
     expect(source).not.toContain('terminal');
   });

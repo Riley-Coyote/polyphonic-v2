@@ -7,7 +7,15 @@ const VALID_WEB_TABS: readonly IMessageWebTab[] = ['overview', 'library', 'routi
 const PUBLIC_SHARE_PREFIXES = ['/p/', '/sketch/', '/s/', '/brand/'];
 const MEDIA_FETCH_PREFIXES = ['/api/home/media/', '/brand/'];
 const MAX_MEDIA_CACHE_ENTRIES = 64;
-const CONTROL_OR_BACKSLASH_RE = /[\u0000-\u001f\u007f\\]/;
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export class IMessageHubError extends Error {
   readonly status: number;
@@ -464,7 +472,7 @@ export function isSafeIMessageMediaPath(rawPath?: string | null): boolean {
     || !trimmed.startsWith('/')
     || trimmed.startsWith('//')
     || trimmed.includes('..')
-    || CONTROL_OR_BACKSLASH_RE.test(trimmed)
+    || hasControlOrBackslash(trimmed)
     || /\s/.test(trimmed)
   ) {
     return false;
@@ -474,7 +482,7 @@ export function isSafeIMessageMediaPath(rawPath?: string | null): boolean {
 
 export function resolveIMessagePublicUrl(rawPath?: string | null): string | null {
   const trimmed = String(rawPath ?? '').trim();
-  if (!trimmed || trimmed.startsWith('//') || CONTROL_OR_BACKSLASH_RE.test(trimmed)) {
+  if (!trimmed || trimmed.startsWith('//') || hasControlOrBackslash(trimmed)) {
     return null;
   }
   if (trimmed.startsWith('/')) {

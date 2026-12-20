@@ -55,7 +55,9 @@ describe('OpenRouter onboarding and free guide boundary', () => {
     const toolExecute = readRepoFile('supabase/functions/anima-tool-execute/index.ts');
     const forge = readRepoFile('supabase/functions/agent-forge/index.ts');
 
-    expect(toolExecute).toContain('Tool planning and Forge both require BYOK now');
+    expect(toolExecute).toContain('Tool planning, image generation, and Forge all');
+    expect(toolExecute).toContain('decrypt_user_api_key');
+    expect(toolExecute).toContain('if (!openrouterKey)');
     expect(toolExecute).not.toContain('if (!openrouterKey && forceForgeOnly)');
     expect(forge).toContain('ensureUserOpenRouterKey');
     expect(forge).toContain('requires_openrouter');

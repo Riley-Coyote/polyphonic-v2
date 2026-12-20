@@ -31,11 +31,6 @@ async function call<T>(name: string, body: Record<string, unknown>): Promise<T> 
 
 function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
   return new Promise<void>((resolve, reject) => {
-    let poll: number | undefined;
-    const cleanup = () => {
-      window.removeEventListener('message', onMessage);
-      if (poll !== undefined) window.clearInterval(poll);
-    };
     const onMessage = (event: MessageEvent) => {
       const type = event.data?.type;
       if (
@@ -62,11 +57,15 @@ function waitForLinkPopup(popup: Window, connector: LinkedConnector) {
       reject(new Error(event.data?.reason ?? 'The account was not linked.'));
     };
     window.addEventListener('message', onMessage);
-    poll = window.setInterval(() => {
+    const poll = window.setInterval(() => {
       if (!popup.closed) return;
       cleanup();
       reject(new Error('The window was closed before linking finished.'));
     }, 500);
+    function cleanup() {
+      window.removeEventListener('message', onMessage);
+      window.clearInterval(poll);
+    }
   });
 }
 

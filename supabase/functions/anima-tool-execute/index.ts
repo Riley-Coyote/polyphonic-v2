@@ -16,6 +16,12 @@ import {
   looksLikeComplexResearchNeed,
   looksLikeResearchTeamRequest,
 } from "../_shared/research-team.ts";
+import {
+  getEnabledToolPlugins,
+  getPluginPromptLines,
+  getPluginPromptRules,
+  type ToolPluginDefinition,
+} from "../_shared/tools/registry.ts";
 
 const FORGE_AGENT_BLUEPRINT_SCHEMA = {
   type: "object",
@@ -500,8 +506,11 @@ function buildPlanningSystemPrompt(
   mcpTools: McpToolRegistration[],
   includeForgeAgent: boolean,
   includeRunCode = false,
+  pluginTools: ToolPluginDefinition[] = [],
 ): string {
   const mcpToolLines = mcpTools.map((tool) => `- ${tool.registeredName}: ${tool.schema.function.description}`);
+  const pluginToolLines = getPluginPromptLines(pluginTools);
+  const pluginToolRules = getPluginPromptRules(pluginTools);
   const runCodeToolLine = includeRunCode
     ? "- run_code: Run Python, JavaScript, TypeScript, or Bash in a fresh disposable cloud sandbox for exact computation, data analysis, statistics, plotting matplotlib charts, or transforming workspace files."
     : "";
@@ -529,7 +538,7 @@ ${runCodeToolLine}
 - update_soul: Luca updates SOUL.md when a rare identity-level self-reflection is earned.
 - update_self_model: Luca updates their self-model from evidence about how they are showing up.
 ${forgeToolLine}
-${mcpToolLines.length > 0 ? mcpToolLines.join("\n") : ""}
+${pluginToolLines ? `${pluginToolLines}\n` : ""}${mcpToolLines.length > 0 ? mcpToolLines.join("\n") : ""}
 
 Rules:
 - If the user asks about current events, recent news, real-time data, or anything that requires up-to-date information, use web_search for source discovery. Verify claims that matter by chaining web_search -> read_url on the primary sources.
@@ -543,7 +552,7 @@ Rules:
 - If the user asks to set up, review, polish, or curate their Polyphonic public profile, pull in their connected GitHub repositories, or add/publish a showcase piece, interactive page, skill, MCP, repo, or offering to their profile Works shelf, call inspect_commons_profile first (if you haven't already inspected it in this conversation) and/or propose_commons_profile_update to place an inline one-click approval card in chat.
 - update_soul and update_self_model are Luca's own self-reflection tools. Do not use them for user facts.
 ${forgeRules}
-- If a sub-task can run in parallel without blocking the main conversation, dispatch_subagent is the tool. Reserve it for genuinely parallelizable work.
+${pluginToolRules ? `${pluginToolRules}\n` : ""}- If a sub-task can run in parallel without blocking the main conversation, dispatch_subagent is the tool. Reserve it for genuinely parallelizable work.
 - If the user asks you to ask, consult, check with, or get a second opinion from another model (GPT, Claude, Gemini, Grok, Kimi, DeepSeek, Qwen, Mistral, etc.) or another companion (Anima, Luca, Vektor, or a custom companion), call consult_peer with their name or model id as target.
 - If the user's message is in Anima's domain (consciousness, identity-vs-performance, mesh emergence, philosophy of mind) AND a fresh angle would meaningfully deepen Luca's response, call consult_anima.
 - If the message does NOT need any tools (casual conversation, opinions, creative writing), respond with a brief text explanation of why no tools are needed.
@@ -899,6 +908,9 @@ serve(async (req) => {
 
     const codeSandboxEnabled = isCodeSandboxEnabled();
     const mcpTools = !consultOnly && !forceForgeOnly && userId ? await loadMcpToolRegistrations(supabase, userId, "luca") : [];
+    const pluginTools = !consultOnly && !forceForgeOnly
+      ? await getEnabledToolPlugins({ supabase, userId, agentId: fromAgentId })
+      : [];
     const toolSchemas = consultOnly
       ? TOOL_SCHEMAS.filter((schema) => toolName(schema) === "consult_peer" || toolName(schema) === "consult_anima")
       : forceForgeOnly
@@ -906,6 +918,7 @@ serve(async (req) => {
       : [
           ...TOOL_SCHEMAS.filter((schema) => toolName(schema) !== "forge_agent"),
           ...(codeSandboxEnabled ? [RUN_CODE_TOOL_SCHEMA] : []),
+          ...pluginTools.map((tool) => tool.schema),
           ...mcpTools.map((tool) => tool.schema),
         ];
 
@@ -955,7 +968,7 @@ serve(async (req) => {
       {
         role: "system",
         content:
-          buildPlanningSystemPrompt(mcpTools, forceForgeOnly, codeSandboxEnabled) +
+          buildPlanningSystemPrompt(mcpTools, forceForgeOnly, codeSandboxEnabled, pluginTools) +
           (forceForgeOnly
             ? "\n\nThis user request is about creating or revising an agent. The only valid tool path is forge_agent. Do not create an artifact. If the user delegates the personality or asks for a generic/test companion agent, choose sensible complete details yourself and call forge_agent. When revising an existing Forge proposal card, preserve whether that proposal was a create or update: revisions of unapproved create proposals must remain propose_create and must not invent or pass target_agent_id."
             : "") +
@@ -1126,6 +1139,13 @@ serve(async (req) => {
     );
 
     const mcpByName = new Map(mcpTools.map((tool) => [tool.registeredName, tool]));
+    const pluginByName = new Map<string, ToolPluginDefinition>();
+    for (const plugin of pluginTools) {
+      pluginByName.set(plugin.name, plugin);
+      for (const alias of plugin.aliases ?? []) {
+        pluginByName.set(alias, plugin);
+      }
+    }
 
     // Execute tools in parallel
     const toolResults = await Promise.all(
@@ -1149,7 +1169,9 @@ serve(async (req) => {
 
         const controller = new AbortController();
         // Image gen on gpt-image-2 high quality can take 60-100s.
-        const toolTimeoutMs = (fnName === "generate_image" || fnName === "edit_image")
+        const pluginMatch = pluginByName.get(rawFnName) || pluginByName.get(fnName);
+        const toolTimeoutMs = pluginMatch?.timeoutMs
+          ?? ((fnName === "generate_image" || fnName === "edit_image")
           ? 110_000
           : fnName === "run_code"
           ? 65_000
@@ -1157,7 +1179,7 @@ serve(async (req) => {
           ? 60_000
           : (fnName === "consult_anima" || fnName === "consult_peer")
           ? 50_000
-          : 35_000;
+          : 35_000);
         const timeout = setTimeout(() => controller.abort(), toolTimeoutMs);
 
         try {
@@ -1318,6 +1340,28 @@ serve(async (req) => {
             return {
               tool_call_id: tc.id,
               tool: fnName,
+              input: args,
+              output,
+            };
+          } else if (pluginMatch) {
+            const output = await pluginMatch.execute(
+              (args && typeof args === "object" ? args : {}) as Record<string, unknown>,
+              {
+                supabase,
+                supabaseUrl,
+                serviceRoleKey,
+                userId,
+                agentId: fromAgentId,
+                threadId: typeof thread_id === "string" ? thread_id : null,
+                sourceMessageId: typeof source_message_id === "string" ? source_message_id : null,
+                callerModel: typeof caller_model === "string" ? caller_model : null,
+                signal: controller.signal,
+              },
+            );
+            clearTimeout(timeout);
+            return {
+              tool_call_id: tc.id,
+              tool: pluginMatch.name,
               input: args,
               output,
             };

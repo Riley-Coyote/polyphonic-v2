@@ -222,7 +222,7 @@ describe('Wave 1 security, cognition, and E2B sandbox contracts', () => {
     expect(src).toContain('auth.getUser()');
     expect(src).toContain('decrypt_user_api_key');
     expect(src).toContain('E2B_API_KEY');
-    expect(src).toContain('npm:@e2b/code-interpreter@1');
+    expect(src).toMatch(/npm:@e2b\/code-interpreter@\d+/);
     expect(src).toMatch(/finally\s*\{[\s\S]*?sandbox\.kill\(\)/);
     expect(readRepoFile('supabase/config.toml')).toContain('[functions.anima-code-run]');
   });

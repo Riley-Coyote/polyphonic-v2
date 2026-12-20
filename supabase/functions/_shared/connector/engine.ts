@@ -28,6 +28,7 @@ import {
 } from "../continuity/kernel.ts";
 import { MnemosEngine } from "../mnemos/engine.ts";
 import type { EncodingContext } from "../mnemos/types.ts";
+import { isMacMemoryMode } from "../memory-location.ts";
 
 export type SupabaseLike = {
   from: (table: string) => any;
@@ -92,7 +93,13 @@ const readOnlyIdentity: NonNullable<ContinuityLoaders["identity"]> = async (supa
   };
 };
 
-function loadPacket(deps: EngineDeps, userId: string, companion: CompanionRef, query: string): Promise<ContinuityPacket> {
+function loadPacket(
+  deps: EngineDeps,
+  userId: string,
+  companion: CompanionRef,
+  query: string,
+  macMode = false,
+): Promise<ContinuityPacket> {
   // The layers chat/index.ts loads for a signed-in person, minus the ones
   // that need a thread (history, pending revisions).
   return loadContinuityPacket(
@@ -104,11 +111,11 @@ function loadPacket(deps: EngineDeps, userId: string, companion: CompanionRef, q
       includeHistory: false,
       includePendingRevisions: false,
       includeIdentity: true,
-      includeFunctionalMemory: true,
-      includeMnemos: true,
+      includeFunctionalMemory: !macMode,
+      includeMnemos: !macMode,
       includeSkills: companion.kind === "luca",
-      includeEmotionalState: true,
-      includeBeliefs: true,
+      includeEmotionalState: !macMode,
+      includeBeliefs: !macMode,
     },
     { identity: readOnlyIdentity, ...deps.continuityLoaders },
   );
@@ -131,7 +138,8 @@ async function customPrompt(deps: EngineDeps, userId: string, agentId: string): 
  * from a thread, and there isn't one here).
  */
 export async function homeInstructions(deps: EngineDeps, userId: string, companion: CompanionRef, topic: string | null) {
-  const packet = await loadPacket(deps, userId, companion, topic ?? "");
+  const macMode = await isMacMemoryMode(deps.admin, userId);
+  const packet = await loadPacket(deps, userId, companion, topic ?? "", macMode);
   const text = companion.kind === "luca"
     ? buildLucaSystemPrompt(buildLucaPromptPartsFromContinuity(packet))
     : buildCustomAgentSystemPrompt({
@@ -169,6 +177,7 @@ export function memoryView(row: Record<string, unknown>) {
  * Home loads memory per message; a visit opens once, so it gets a broader set.
  */
 export async function knownAboutPerson(deps: EngineDeps, userId: string, agentId: string, limit: number) {
+  if (await isMacMemoryMode(deps.admin, userId)) return { items: [], degraded: false };
   const { data, error } = await deps.admin
     .from("memories")
     .select("id, content, summary, memory_type, confidence, pinned, needs_confirmation, estimated_date, updated_at, is_deleted")
@@ -188,6 +197,7 @@ export async function knownAboutPerson(deps: EngineDeps, userId: string, agentId
 }
 
 export async function journalEntries(deps: EngineDeps, userId: string, agentId: string, limit: number, max: number) {
+  if (await isMacMemoryMode(deps.admin, userId)) return { items: [], degraded: false };
   const { data, error } = await deps.admin
     .from("journal_entries")
     .select("id, content, mood, created_at, source_context")
@@ -258,6 +268,7 @@ export async function recentVisits(deps: EngineDeps, userId: string, agentId: st
 
 /** What visits saved, newest first, so a save in one app is known in the next. */
 export async function fromOtherApps(deps: EngineDeps, userId: string, agentId: string) {
+  if (await isMacMemoryMode(deps.admin, userId)) return { items: [], degraded: false };
   const { data, error } = await deps.admin
     .from("engrams")
     .select("id, content, created_at, source_context")
@@ -287,6 +298,9 @@ export async function fromOtherApps(deps: EngineDeps, userId: string, agentId: s
 }
 
 export async function recallMemory(deps: EngineDeps, userId: string, companion: CompanionRef, query: string, limit: number) {
+  if (await isMacMemoryMode(deps.admin, userId)) {
+    return { memories: [], associations: [], degraded: [] };
+  }
   const packet = await loadContinuityPacket(
     deps.admin,
     {
@@ -343,6 +357,9 @@ function visitorSource(kind: "remember" | "visit", by: Provenance, extra: Record
 }
 
 async function encode(deps: EngineDeps, userId: string, agentId: string, content: string, context: EncodingContext) {
+  if (await isMacMemoryMode(deps.admin, userId)) {
+    throw new EngineUnavailable("write");
+  }
   let id: string | null = null;
   try {
     id = (await (deps.encode ?? realEncode)(deps.admin, userId, agentId, content, context)).id;

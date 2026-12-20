@@ -6,7 +6,7 @@
  * Salient = anything currently `processing` or with conflicts.
  * Recent  = within last 7 days.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
@@ -14,6 +14,7 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useToast } from '@/hooks/use-toast';
 import ImportDetailPanel from '@/components/ImportDetailPanel';
 import MnemosStreamShell, { type StreamFilter } from './MnemosStreamShell';
+import { FEATURE_IMPORTS_TAB_SLOTS } from '@/features/registry';
 
 type ImportRecord = {
   id: string;
@@ -244,6 +245,18 @@ export default function ImportsTab() {
               onClick={() => setSelectedImport(imp)}
             />
           ))}
+          {FEATURE_IMPORTS_TAB_SLOTS.length > 0 ? (
+            <Suspense fallback={<div className="s-empty">Loading…</div>}>
+              {FEATURE_IMPORTS_TAB_SLOTS.map((slot) => {
+                const SlotComponent = slot.component;
+                return (
+                  <section key={slot.id} aria-label={slot.label} style={{ marginTop: 20 }}>
+                    <SlotComponent agentId={activeAgentId} />
+                  </section>
+                );
+              })}
+            </Suspense>
+          ) : null}
         </MnemosStreamShell>
       </div>
 

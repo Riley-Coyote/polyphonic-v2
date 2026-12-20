@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { create } from 'zustand';
+import { FEATURE_SHELL_PLACES } from '@/features/registry';
 
 export type ShellPlaceId =
   | 'chats'
@@ -114,6 +115,11 @@ export function resolveShellPlace(pathname: string): ShellPlaceId {
     || pathname.startsWith('/profile/schedule')
   ) {
     return 'settings';
+  }
+  for (const entry of FEATURE_SHELL_PLACES) {
+    if (entry.prefix && (pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))) {
+      return entry.place;
+    }
   }
   return 'chats';
 }

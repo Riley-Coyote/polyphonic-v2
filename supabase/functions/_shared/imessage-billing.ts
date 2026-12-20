@@ -39,7 +39,7 @@ export function defaultModelForPlan(plan: string): "opus-5.5" | "sonnet-5.5" {
 
 export function isOpaqueIMessageAccountId(value: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value)
-    && !/^\+?[0-9][0-9 .()\-]{5,}$/.test(value);
+    && !/^\+?[0-9][0-9 .()-]{5,}$/.test(value);
 }
 
 export function messagesConnectUrl(): string {

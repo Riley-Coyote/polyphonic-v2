@@ -11,11 +11,11 @@ describe('Phase 4 reliability guardrails', () => {
     const source = readRepoFile('supabase/functions/chat-multi/index.ts');
     const backend = readRepoFile('supabase/functions/_shared/model-backend.ts');
     const quotaCheckIndex = source.indexOf('await checkAndIncrement(userId, backend.quotaScope, backend.quotaLimit)');
-    const backendResolverIndex = source.indexOf('backend = await resolveChatBackend');
+    const backendResolverIndex = source.indexOf('backend = await resolveUserChatBackend');
     const firstModelCallIndex = source.indexOf('https://openrouter.ai/api/v1/chat/completions');
 
     expect(source).toContain('import { checkAndIncrement } from "../_shared/dailyQuota.ts";');
-    expect(source).toContain('resolveChatBackend');
+    expect(source).toContain('resolveUserChatBackend');
     expect(backend).toContain('guest-chat-message');
     expect(backend).toContain('free-chat-message');
     expect(backend).toContain('byok-chat-message');
@@ -63,14 +63,32 @@ describe('Phase 4 reliability guardrails', () => {
       return !(
         source.includes('authenticateUser(req)') ||
         source.includes('requireAuth(req)') ||
+        source.includes('requireUser(req)') ||
+        source.includes('requireAuthedContext(req)') ||
+        source.includes('requestUserId(req)') ||
+        source.includes('authorizeCronOrSelf(req') ||
         source.includes('auth.getUser') ||
         source.includes('auth.getClaims') ||
         source.includes('.getUser(') ||
         source.includes('requireServiceRole(req') ||
         source.includes('auth !== `Bearer ${serviceRole}`') ||
+        source.includes('auth !== `Bearer ${serviceRoleKey}`') ||
         source.includes('authHeader !== `Bearer ${serviceRoleKey}`') ||
+        source.includes('token !== serviceRoleKey') ||
+        source.includes('timingSafeEqual(') ||
+        source.includes('timingSafeSecretEqual(') ||
         source.includes('authenticateDeviceToken(') ||
+        source.includes('authenticateCaptureToken(') ||
+        source.includes('verifyCaptureToken(') ||
         source.includes('verifyWebhookRequest(') ||
+        source.includes('verifyWebhook(') ||
+        source.includes('verifyWebhookSignature(') ||
+        source.includes('verifyHmac') ||
+        source.includes('verifyEd25519') ||
+        source.includes('verifySlackSignature') ||
+        source.includes('verifyWhatsappSignature') ||
+        source.includes('verifyTelegramSecret') ||
+        source.includes('consumeOAuthState(') ||
         source.includes("claims?.role !== 'service_role'")
       );
     });
@@ -135,7 +153,8 @@ describe('Phase 4 reliability guardrails', () => {
     expect(source).toContain('.eq("user_id", userId)');
     expect(source).toContain('(thread as Record<string, unknown>).provider_connection_id');
     expect(source).toContain('This conversation uses a connected provider.');
-    expect(source).toContain('const agentId = resolveThreadAgentId(thread)');
+    expect(source).toContain('const threadAgentId = resolveThreadAgentId(thread)');
+    expect(source).toContain('const agentId = modelMindRow?.id || initialAgentId');
     expect(source).toContain('backend.keySource !== "user"');
     expect(source).toContain('Custom agents require your own OpenRouter key');
     expect(source).not.toContain('backend.keySource === "platform" ? "luca" : threadAgentId');

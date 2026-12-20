@@ -44,11 +44,12 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useSlidingMark } from '@/hooks/useSlidingMark';
+import { FEATURE_AGENT_ROOM_TABS } from '@/features/registry';
 import '@/styles/agent-room.css';
 
 const AgentDetail = lazy(() => import('@/pages/settings/AgentDetail'));
 
-export type AgentRoomTab =
+export type BuiltinAgentRoomTab =
   | 'room'
   | 'gallery'
   | 'sketchbook'
@@ -57,7 +58,9 @@ export type AgentRoomTab =
   | 'memory'
   | 'configure';
 
-const VALID_TABS: readonly AgentRoomTab[] = [
+export type AgentRoomTab = BuiltinAgentRoomTab | (string & {});
+
+const VALID_BUILTIN_TABS: readonly string[] = [
   'room',
   'gallery',
   'sketchbook',
@@ -67,11 +70,12 @@ const VALID_TABS: readonly AgentRoomTab[] = [
   'configure',
 ];
 
-const TAB_BAR_TABS: readonly ('room' | 'gallery' | 'writing' | 'memory')[] = [
+const TAB_BAR_TABS: readonly string[] = [
   'room',
   'gallery',
   'writing',
   'memory',
+  ...FEATURE_AGENT_ROOM_TABS.map((t) => t.id),
 ];
 
 type GalleryKindFilter = 'all' | 'sketchbook' | 'builds';
@@ -849,15 +853,18 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
   const rawTab = useMemo<AgentRoomTab>(() => {
     if (isPreview) return localTab;
-    const raw = (searchParams.get('tab') || 'room').toLowerCase() as AgentRoomTab;
-    return VALID_TABS.includes(raw) ? raw : 'room';
+    const raw = (searchParams.get('tab') || 'room').toLowerCase();
+    if (VALID_BUILTIN_TABS.includes(raw) || FEATURE_AGENT_ROOM_TABS.some((t) => t.id === raw)) {
+      return raw;
+    }
+    return 'room';
   }, [isPreview, localTab, searchParams]);
 
-  const activeTab: 'room' | 'gallery' | 'writing' | 'memory' | 'configure' =
+  const activeTab: string =
     rawTab === 'sketchbook' || rawTab === 'builds' ? 'gallery' : rawTab;
 
   const setActiveTab = useCallback(
-    (next: 'room' | 'gallery' | 'writing' | 'memory' | 'configure', kindOverride?: GalleryKindFilter) => {
+    (next: string, kindOverride?: GalleryKindFilter) => {
       if (next === 'gallery') {
         setGalleryKind(kindOverride ?? 'all');
         setGalleryOrigin('all');
@@ -1411,7 +1418,8 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               { id: 'gallery', label: 'Gallery', count: allWorks.length },
               { id: 'writing', label: 'Notebook', count: writingTotal },
               { id: 'memory', label: 'Memory', count: data.counts.memories },
-            ] as const
+              ...FEATURE_AGENT_ROOM_TABS.map((t) => ({ id: t.id, label: t.label })),
+            ] as Array<{ id: string; label: string; count?: number }>
           ).map((t) => (
             <button
               key={t.id}
@@ -1424,7 +1432,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
               onClick={() => setActiveTab(t.id)}
             >
               <span>{t.label}</span>
-              {'count' in t && t.count > 0 ? (
+              {typeof t.count === 'number' && t.count > 0 ? (
                 <span className="poly-agent-room__tab-count" data-luca-count="">
                   {t.count.toLocaleString('en-US')}
                 </span>
@@ -2183,6 +2191,30 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
             )}
           </section>
         ) : null}
+
+        {FEATURE_AGENT_ROOM_TABS.map((slot) => {
+          if (activeTab !== slot.id) return null;
+          const SlotComponent = slot.component;
+          return (
+            <section
+              key={slot.id}
+              className="poly-agent-room__plugin-wrap"
+              aria-label={slot.label}
+              data-testid={`room-panel-${slot.id}`}
+            >
+              <Suspense
+                fallback={
+                  <div className="poly-agent-room__skeleton" role="status" aria-label={`Loading ${slot.label}`}>
+                    <SkeletonBar style={{ width: 160, height: 18 }} />
+                    <SkeletonBar style={{ width: '52%', height: 12 }} />
+                  </div>
+                }
+              >
+                <SlotComponent agentId={data.id} agentName={data.name} isPreview={isPreview} />
+              </Suspense>
+            </section>
+          );
+        })}
             </>
           ) : null}
         </SkeletonReveal>

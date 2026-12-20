@@ -22,6 +22,7 @@ describe('JournalView entry detail', () => {
       loading: false,
     });
     useCognitiveStore.setState({
+      scope: { userId: 'user-1', agentId: 'luca' },
       journalEntries: [
         {
           id: 'journal-1',
