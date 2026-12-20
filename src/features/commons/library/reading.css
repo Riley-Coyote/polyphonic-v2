@@ -61,11 +61,16 @@
   padding: 0;
   min-width: 0;
 }
-/* The tools and outline share a single scroll position, including in public links. */
+/* The tools and outline share a single scroll position, including in public links. The bar owns its
+   one row: Back at the left, the running title between when it shows, the tools at the right. */
 .pc-thread-stream-layout[data-article] .cl-reading-bar {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   height: 64px;
   width: calc(100% + var(--gutter-fit));
   padding: 0 var(--gutter-fit) 0 0;

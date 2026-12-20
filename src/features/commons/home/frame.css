@@ -1009,6 +1009,15 @@
       inset 0 1px 0 var(--glass-light),
       0 8px 24px -8px rgb(0 0 0 / 0.4);
   }
+  /* A sheet is a layer above the page: while the reading chat is up as a sheet, the tab bar steps down
+     out of view beneath it, as a tab bar goes under an iOS sheet, and comes back as the sheet leaves.
+     The sheet then owns the bottom edge. */
+  :root[data-luca-shell]
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    > .poly-mobile-tabbar {
+    translate: 0 calc(100% + 32px);
+    visibility: hidden;
+  }
   .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
     padding-block: var(--top-bar) var(--bar);
     scroll-padding-block: var(--top-bar) var(--bar);
@@ -1029,6 +1038,20 @@
   }
   to {
     opacity: 0;
+  }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] .poly-shell:has(> .ch-phone-head) > .poly-mobile-tabbar {
+    transition:
+      translate var(--ch-spring-time) var(--ch-spring),
+      visibility 0s;
+  }
+  :root[data-luca-shell]
+    .poly-shell:has(> .ch-phone-head):has(.ch-agent-chat[data-docked='sheet']:not([hidden], [data-exiting]))
+    > .poly-mobile-tabbar {
+    transition:
+      translate var(--ch-spring-time) var(--ch-spring),
+      visibility 0s linear var(--ch-spring-time);
   }
 }
 /* Where transparency is turned down, the bars are the page's own ground. */
