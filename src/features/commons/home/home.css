@@ -1834,34 +1834,11 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   margin-top: 12px;
   border-top: 1px solid var(--ch-line);
 }
-.ch-conversation form {
+.ch-conversation > .ch-composer {
   padding-top: 12px;
+}
+.ch-conversation > .ch-composer > .ch-composer-note {
   text-align: center;
-}
-.ch-conversation form > div {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  background: var(--ch-hover);
-  border-radius: var(--ch-radius-media);
-  padding: 12px;
-  margin-bottom: 8px;
-}
-.ch-conversation textarea {
-  border: none;
-  padding: 2px 6px;
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  font-size: var(--ch-size-field);
-  resize: none;
-  box-shadow: none;
-}
-.ch-conversation form button {
-  width: 38px;
-  border-radius: 50%;
-  padding: 0;
-  min-height: 38px;
 }
 .ch-chat-intro {
   margin: auto;

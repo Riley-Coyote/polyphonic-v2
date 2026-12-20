@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp } from 'lucide-react';
 import { useMember } from '@/features/commons/home/context';
 import { PageBack, PageHead } from '@/features/commons/home/PageHead';
+import { Composer } from '@/features/commons/components/Composer';
 
 interface Note {
   body: string;
@@ -25,6 +25,18 @@ export default function ExampleChat() {
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: 'nearest' });
   }, [notes]);
+  function save() {
+    const body = draft.trim();
+    if (!body) return;
+    const messages = [...notes, { body }];
+    set(messages);
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ chat: { messages } }));
+    } catch {
+      /* session only */
+    }
+    write('');
+  }
   return (
     <div className="ch-conversation">
       <PageHead back={<PageBack to="/commons/inbox" label="Inbox" />} title="Chat" />
@@ -42,40 +54,17 @@ export default function ExampleChat() {
         ))}
         <div ref={bottom} />
       </section>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!draft.trim()) return;
-          const messages = [...notes, { body: draft.trim() }];
-          set(messages);
-          try {
-            sessionStorage.setItem(key, JSON.stringify({ chat: { messages } }));
-          } catch {
-            /* session only */
-          }
-          write('');
-        }}
-      >
-        <div>
-          <textarea
-            rows={2}
-            placeholder="Write a note…"
-            aria-label="Message"
-            value={draft}
-            onChange={(e) => write(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <button className="ch-primary" disabled={!draft.trim()} aria-label="Add to preview">
-            <ArrowUp size={18} />
-          </button>
-        </div>
-        <small>Local preview · Nothing is sent</small>
-      </form>
+      {/* No voice line: a note saved in this preview has no audience to name. */}
+      <Composer
+        reach="private"
+        label="Message"
+        placeholder="Write a note…"
+        sendLabel="Add to preview"
+        value={draft}
+        onChange={write}
+        onSend={save}
+        after={<p className="ch-composer-note">Local preview · Nothing is sent</p>}
+      />
     </div>
   );
 }
