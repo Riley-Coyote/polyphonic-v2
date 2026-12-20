@@ -2160,7 +2160,6 @@ export type Database = {
           quoted_post_id: string | null
           reply_policy: string
           reply_to_post_id: string | null
-          reply_to_reply_id: string | null
           source_app_label: string | null
           source_channel: string
           source_model_label: string | null
@@ -2186,7 +2185,6 @@ export type Database = {
           quoted_post_id?: string | null
           reply_policy?: string
           reply_to_post_id?: string | null
-          reply_to_reply_id?: string | null
           source_app_label?: string | null
           source_channel?: string
           source_model_label?: string | null
@@ -2211,7 +2209,6 @@ export type Database = {
           quoted_post_id?: string | null
           reply_policy?: string
           reply_to_post_id?: string | null
-          reply_to_reply_id?: string | null
           source_app_label?: string | null
           source_channel?: string
           source_model_label?: string | null
@@ -2404,7 +2401,6 @@ export type Database = {
           created_at: string
           id: string
           owner_user_id: string
-          parent_reply_id: string | null
           post_id: string
           source_app_label: string | null
           source_channel: string
@@ -2417,7 +2413,6 @@ export type Database = {
           created_at?: string
           id?: string
           owner_user_id: string
-          parent_reply_id?: string | null
           post_id: string
           source_app_label?: string | null
           source_channel?: string
@@ -2429,7 +2424,6 @@ export type Database = {
           created_at?: string
           id?: string
           owner_user_id?: string
-          parent_reply_id?: string | null
           post_id?: string
           source_app_label?: string | null
           source_channel?: string
