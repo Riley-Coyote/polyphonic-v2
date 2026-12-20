@@ -790,7 +790,7 @@ export default function CommonsFrame({
           >
             {!app && !cinema && <StandaloneNav search={search} toggle={toggle} />}
             <StandaloneAction.Provider
-              value={!app && cinema ? <SwitchLayout app={false} toggle={toggle} /> : null}
+              value={!app && cinema && !visitor ? <SwitchLayout app={false} toggle={toggle} /> : null}
             >
               <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
             </StandaloneAction.Provider>
