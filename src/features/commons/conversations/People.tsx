@@ -132,22 +132,35 @@ export function WorkContact({ entry }: { entry: Entry }) {
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   if (!authors.length) return null;
   const invite = entry.work?.collaborationMode === 'collaborate';
+  const write = () =>
+    show({
+      type: 'message',
+      entry,
+      handle: authors.length === 1 ? authors[0] : undefined,
+      collaboration: invite,
+    });
+  if (invite) {
+    return (
+      <button type="button" className="ch-primary" onClick={write}>
+        <Users size={14} />
+        <span>Collaborate</span>
+      </button>
+    );
+  }
+  // A work's own acts carry words; writing to its makers is the quiet envelope, as on the feed.
+  const label =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
-    <button
-      type="button"
-      className={invite ? 'ch-primary' : 'ch-secondary'}
-      onClick={() =>
-        show({
-          type: 'message',
-          entry,
-          handle: authors.length === 1 ? authors[0] : undefined,
-          collaboration: invite,
-        })
-      }
-    >
-      {invite ? <Users size={14} /> : <Mail size={15} />}
-      <span>{invite ? 'Collaborate' : 'Message'}</span>
-    </button>
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>
+        <button type="button" className="ch-icon" aria-label={label} onClick={write}>
+          <Mail size={16} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

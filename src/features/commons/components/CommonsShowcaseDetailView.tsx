@@ -271,8 +271,9 @@ function ShowcaseDetail({
             </span>
           </div>
 
+          {/* The work's acts with words come first; then the quiet icons, as on a card. */}
           <div className="pc-work-dossier__acts">
-            {contact}
+            {item.collaborationMode === 'collaborate' && contact}
             {contact === undefined && item.collaborationMode === 'collaborate' ? (
               <button
                 type="button"
@@ -301,6 +302,7 @@ function ShowcaseDetail({
               </button>
             ) : null}
 
+            {item.collaborationMode !== 'collaborate' && contact}
             {bookmark && (
               <button
                 type="button"
