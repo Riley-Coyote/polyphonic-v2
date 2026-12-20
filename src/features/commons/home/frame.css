@@ -38,7 +38,7 @@
   padding-inline: 9px;
   border-radius: 7px;
   color: var(--luca-frame-muted, var(--ch-faint));
-  font: 450 12px var(--font-ui);
+  font: 400 var(--ch-size-label) var(--font-ui);
   cursor: pointer;
 }
 :is(.ch-chat-trigger, .ch-sign-in, .luca-lip-actions .ch-frame-switch):is(
@@ -131,8 +131,8 @@
   justify-content: center;
   gap: 8px;
   color: var(--ch-faint);
-  font-weight: 450;
-  font-size: 13px;
+  font-weight: 400;
+  font-size: var(--ch-size-label);
   border-radius: 7px;
   cursor: pointer;
 }
@@ -145,7 +145,7 @@
   height: 28px;
   padding: 0 9px;
   color: var(--luca-frame-muted);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   font-family: var(--font-ui);
   gap: 7px;
 }
@@ -210,12 +210,12 @@
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-row {
   height: 37px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   gap: 2px;
   border-radius: 8px;
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-bottom: 4px;
 }
@@ -229,7 +229,7 @@
   gap: 16px;
 }
 .ch-sidebar-tools .ch-primary {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   min-height: 38px;
   margin-inline: 6px;
 }
@@ -478,7 +478,7 @@
   }
   .ch-home .ci-room .ci-mobile-tabs button {
     min-height: 44px;
-    font-size: 14px;
+    font-size: var(--ch-size-text);
   }
   .ch-home .ci-direct-bar .ci-start {
     width: 38px;
@@ -532,9 +532,9 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 17px;
+    font-size: var(--ch-size-reading);
     letter-spacing: -0.02em;
-    font-weight: 530;
+    font-weight: 500;
   }
   .ch-phone-places span {
     overflow: hidden;
@@ -580,7 +580,6 @@
   .ch-phone-places {
     position: relative;
     gap: 5px;
-    font-size: 16px;
   }
   .ch-phone-places .ci-indicator {
     position: absolute;

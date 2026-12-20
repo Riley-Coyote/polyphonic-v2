@@ -1,4 +1,32 @@
 /* Shared by standalone Commons, the web workspace and their portalled controls. */
+
+/* One type scale for every Commons screen: six sizes and three weights (400, 500, 600),
+   with a published paper's light title as the one exception. A new screen picks a role
+   from here instead of setting a size of its own. */
+:root {
+  --ch-size-label: 13px; /* labels, times, kinds, captions, small actions */
+  --ch-size-text: 15px; /* posts, messages, names, buttons, tabs */
+  --ch-size-reading: 18px; /* long reading, and the titles of works in a list */
+  --ch-size-title: 24px; /* section headings, dialog titles, a deck */
+  --ch-size-name: 32px; /* people's names and page titles */
+  --ch-size-display: clamp(44px, 4.15vw, 58px); /* the title of a paper or essay */
+  --ch-size-field: var(--ch-size-text);
+  /* The interface speaks in one face. A published edition keeps its own, the same for every reader. */
+  --ch-face-interface: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  --ch-face-edition: 'Inter', -apple-system, sans-serif;
+}
+@media (max-width: 680px) {
+  :root {
+    --ch-size-display: clamp(33px, 9.5vw, 45px);
+  }
+}
+/* iOS zooms into any field set smaller than 16px. */
+@media (pointer: coarse) {
+  :root {
+    --ch-size-field: 16px;
+  }
+}
+
 :where(.pc-shell, .ch-menu, .ch-dialog, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
   --ch-fast: 120ms;
   --ch-enter: 190ms;
@@ -29,10 +57,14 @@
   --focus-ring: none;
   --ch-shadow: 0 12px 48px #13182512, 0 2px 9px #1416220c;
   color: var(--ch-ink);
-  font-family: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  font-family: var(--ch-face-interface);
   font-variant-numeric: tabular-nums;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+}
+/* Small text is a label, not 80% of whatever happens to hold it. */
+:where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-art) small {
+  font-size: var(--ch-size-label);
 }
 .dark
   :where(
@@ -90,7 +122,7 @@
   padding: 9px 11px;
   border-radius: 6px;
   min-height: 36px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.35;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -129,7 +161,7 @@
 .ch-menu [role='presentation'],
 .ch-menu > div:not([role]) {
   padding: 8px 11px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   overflow-wrap: anywhere;
 }

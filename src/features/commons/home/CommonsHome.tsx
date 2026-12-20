@@ -26,6 +26,7 @@ import { PrivateRoom } from '../conversations/Thread';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
 import './home.css';
+import './type.css';
 
 // Public reading links never need to fetch the chat shell.
 const CommonsFrame = lazy(() => import('./CommonsFrame'));

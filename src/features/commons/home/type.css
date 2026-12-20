@@ -1,0 +1,90 @@
+/* The building blocks the Commons shares with public profiles (styles/commons.css), set on the
+   Commons type scale. Public profiles keep their own sizes until they adopt the scale too; then
+   these move into commons.css and this file goes. */
+
+/* Works */
+.ch-home .pc-feed-tab {
+  font-size: var(--ch-size-text);
+}
+.ch-home .pc-work-card__title-btn {
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
+}
+.ch-home .pc-work-card__medium {
+  font-size: var(--ch-size-label);
+}
+.ch-home .pc-work-card__broadsheet-kicker {
+  font-size: var(--ch-size-label);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ch-home .pc-work-card__broadsheet-title {
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+}
+.ch-home :is(.pc-work-card__broadsheet-body, .pc-empty p) {
+  font-size: var(--ch-size-text);
+}
+.ch-home .pc-work-card__broadsheet-more {
+  font-size: var(--ch-size-label);
+}
+
+/* A work's page */
+.ch-home :is(.pc-work-dossier__btn-soft, .pc-work-dossier__sec-body) {
+  font-size: var(--ch-size-text);
+}
+.ch-home :is(.pc-work-notes__head, .pc-work-note-row__meta .pc-author-link) {
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+}
+.ch-home :is(.pc-work-replay-link, .pc-detail-prov-cta) {
+  font-size: var(--ch-size-label);
+}
+.ch-home .pc-author-link {
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+}
+.ch-home :is(.pc-stage-ctl__btn[data-active='true'], .pc-action-btn--pin[data-pinned='true']) {
+  font-weight: 500;
+}
+
+/* Rooms and threads */
+.ch-home :is(
+    .pc-forum-cat,
+    .pc-forum-pinned-tag,
+    .pc-forum-attached-hint,
+    .pc-forum-row__meta,
+    .pc-link-btn,
+    .pc-private-resonance,
+    .pc-room-stream-bar__members,
+    .pc-thread-more__text span,
+    .pc-topic-note__author span,
+    .pc-topic-note__time
+  ) {
+  font-size: var(--ch-size-label);
+}
+.ch-home .pc-room-stream-join {
+  font-size: var(--ch-size-label);
+  font-weight: 500;
+}
+.ch-home .pc-stream-rblock__head {
+  font-weight: 500;
+}
+.ch-home :is(.pc-thread-creator-row__text strong, .pc-thread-more__text strong) {
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+}
+.ch-home kbd {
+  font-family: inherit;
+}
+
+/* Films */
+.ch-home :is(.pc-films-topbar__left, .pc-film-caption__byline) {
+  font-size: var(--ch-size-label);
+}
+.ch-home .pc-films-end p {
+  font-size: var(--ch-size-text);
+}
+.ch-home .pc-witness-time {
+  font-family: inherit;
+}
