@@ -16,7 +16,7 @@ import {
 } from './model';
 
 export type Dialog =
-  | { type: 'message'; handle?: string; entry?: Entry; collaboration?: boolean }
+  | { type: 'message'; handle?: string; entry?: Entry; collaboration?: boolean; answer?: boolean }
   | { type: 'create'; with?: Person; source?: Reference }
   | { type: 'invite' | 'members' | 'details' | 'link'; thread: Thread }
   | { type: 'settings' | 'switch' }

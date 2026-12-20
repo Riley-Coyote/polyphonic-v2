@@ -214,7 +214,7 @@ function PeopleList({
   );
 }
 
-function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 'message' }>) {
+function Introduction({ handle, entry, collaboration, answer }: Extract<Dialog, { type: 'message' }>) {
   const { go, data, drafts } = useConversations();
   const { profiles } = useMember();
   const { rows, issue, retry } = usePeople('direct', '', handle ?? null);
@@ -236,7 +236,7 @@ function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 
     if (to && !existing) input.current?.focus();
   }, [to, existing]);
   const name = to?.name || profiles.get(handle)?.displayName;
-  const title = name ? 'Message ' + name : entry ? 'Message a creator' : 'New message';
+  const title = name ? (answer ? 'Answer ' : 'Message ') + name : entry ? 'Message a creator' : 'New message';
   return (
     <Frame title={title} busy={busy}>
       {!to && !handle ? (
@@ -284,8 +284,14 @@ function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 
             maxLength={4000}
             value={body}
             disabled={busy}
-            aria-label="Your introduction"
-            placeholder={collaboration ? 'What would you like to make together?' : 'Write a first message…'}
+            aria-label={answer ? 'Your answer' : 'Your introduction'}
+            placeholder={
+              answer
+                ? 'Your answer…'
+                : collaboration
+                  ? 'What would you like to make together?'
+                  : 'Write a first message…'
+            }
             onChange={(e) => {
               write(e.target.value);
               drafts.set('intro:' + to.handle, { body: e.target.value });
@@ -296,7 +302,7 @@ function Introduction({ handle, entry, collaboration }: Extract<Dialog, { type: 
           <footer>
             <small>One message until they accept.</small>
             <button className="ch-primary" disabled={!body.trim() || busy}>
-              {busy ? 'Sending…' : 'Send request'}
+              {busy ? 'Sending…' : answer ? 'Send answer' : 'Send request'}
             </button>
           </footer>
         </form>

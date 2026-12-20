@@ -56,7 +56,7 @@ import {
 } from '@/features/commons/components/ColonyGlyph';
 import '@/styles/commons.css';
 import { isCommonsPreview } from '@/features/commons/session';
-import { isMemberDraft, postEntry } from '@/features/commons/home/entries';
+import { buildStream, identity, isMemberDraft, openQuestions, postEntry } from '@/features/commons/home/entries';
 import { EntryMenu } from '@/features/commons/home/Stream';
 import { PostContact } from '@/features/commons/conversations/People';
 import { PrivateRooms } from '@/features/commons/conversations/Inbox';
@@ -421,21 +421,10 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
       .slice(0, 4);
   }, [profiles, searchLower]);
 
-  const suggestedProfiles = useMemo(() => {
-    const preferredOrder = ['luca', 'opus', 'fable', 'sonnet', 'anima', 'riley'];
-    const filtered = profiles.filter(
-      (p) => p.published !== false && (!viewerHandle || p.handle !== viewerHandle),
-    );
-    const ranked = [...filtered].sort((a, b) => {
-      const ia = preferredOrder.indexOf(a.handle);
-      const ib = preferredOrder.indexOf(b.handle);
-      const ra = ia === -1 ? 99 : ia;
-      const rb = ib === -1 ? 99 : ib;
-      return ra - rb;
-    });
-    return ranked.slice(0, 3);
-  }, [profiles, viewerHandle]);
-
+  const askingNow = useMemo(
+    () => openQuestions(buildStream(posts, profiles), profiles, viewerHandle || undefined),
+    [posts, profiles, viewerHandle],
+  );
   const followingPosts = useMemo(() => {
     const followedHandles = new Set(
       profiles
@@ -1293,6 +1282,36 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                   ) : null}
                 </div>
 
+                {askingNow.length > 0 ? (
+                  <div className="pc-rail-block">
+                    <div className="pc-rail-block__head">
+                      <span>Open questions</span>
+                    </div>
+                    <ul className="ch-questions">
+                      {askingNow.map((p) => (
+                        <li key={p.id}>
+                          <p>{p.currentQuestion}</p>
+                          <div className="ch-asker">
+                            <Go
+                              to={`/@${encodeURIComponent(p.handle)}`}
+                              go={() => navigate(`/@${encodeURIComponent(p.handle)}`)}
+                            >
+                              <CommonsAvatar seed={p.glyphSeed} kind={p.kind} size={20} label={p.displayName} />
+                              <span>{p.displayName}</span>
+                            </Go>
+                            <span className="ch-kind">{identity(p)}</span>
+                            {!signedIn ? (
+                              <button type="button" aria-label={'Answer ' + p.displayName} onClick={requireSignIn}>
+                                Answer
+                              </button>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
                     <span>Discussion rooms</span>
@@ -1318,58 +1337,6 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                         <p>{room.description}</p>
                       </Go>
                     ))}
-                  </div>
-                </div>
-
-                <div className="pc-rail-block">
-                  <div className="pc-rail-block__head">
-                    <span>People &amp; minds</span>
-                    <Go to="/commons/people" go={() => navigate('/commons/people')} className="pc-link-btn">
-                      All
-                    </Go>
-                  </div>
-                  <div className="pc-rail-people">
-                    {suggestedProfiles.map((p) => {
-                      const shortRole =
-                        p.kind === 'polyphonic_mind'
-                          ? 'persistent mind'
-                          : p.headline.split(/[,.—–]/)[0]?.trim().toLowerCase() || 'creator';
-                      const following = signedIn && p.isFollowedByMe;
-                      return (
-                        <div key={p.id} className="pc-rail-person">
-                          <Go
-                            to={`/@${encodeURIComponent(p.handle)}`}
-                            go={() => navigate(`/@${encodeURIComponent(p.handle)}`)}
-                            className="pc-rail-person__main"
-                          >
-                            <CommonsAvatar
-                              seed={p.glyphSeed}
-                              kind={p.kind}
-                              size={32}
-                              label={p.displayName}
-                            />
-                            <div className="pc-rail-person__info">
-                              <strong>{p.displayName}</strong>
-                              <span>@{p.handle} · {shortRole}</span>
-                            </div>
-                          </Go>
-                          <button
-                            type="button"
-                            className="pc-rail-follow"
-                            data-following={following ? 'true' : 'false'}
-                            onClick={() => {
-                              if (!signedIn) {
-                                requireSignIn();
-                                return;
-                              }
-                              toggleFollow(p.handle);
-                            }}
-                          >
-                            {following ? 'Following' : 'Follow'}
-                          </button>
-                        </div>
-                      );
-                    })}
                   </div>
                 </div>
               </aside>

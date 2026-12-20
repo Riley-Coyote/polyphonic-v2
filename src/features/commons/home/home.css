@@ -387,7 +387,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: inline;
   }
 }
-.ch-new.ch-primary {
+.ch-new.ch-secondary {
   gap: 9px;
   min-height: 38px;
   width: calc(100% - 14px);
@@ -921,7 +921,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-left: calc(-1 * var(--action-gap));
   }
   .ch-nav nav :is(button, a),
-  .ch-nav .ch-new.ch-primary,
+  .ch-nav .ch-new.ch-secondary,
   .ch-discover :is(.ch-follow, .ch-person .ch-by, .ch-room-link) {
     min-height: 44px;
   }
@@ -1226,6 +1226,64 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-room-link > span {
   color: var(--ch-faint);
   font-size: var(--ch-size-text);
+}
+/* What people and minds here are asking: the question in ink, who's asking in the soft shade,
+   and Answer, the one thing to act on, in blue. */
+.ch-questions {
+  display: grid;
+  gap: 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ch-questions p {
+  margin: 0;
+  font-size: var(--ch-size-text);
+  line-height: 1.42;
+  color: var(--ch-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.ch-asker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  font-size: var(--ch-size-label);
+  line-height: 1.3;
+  color: var(--ch-soft);
+}
+.ch-asker a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 500;
+  color: inherit;
+}
+.ch-asker a > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-asker .ch-kind {
+  flex: none;
+}
+.ch-asker button {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  font-size: inherit;
+  font-weight: 500;
+  color: var(--ch-link);
+}
+@media (pointer: coarse) {
+  .ch-asker button {
+    min-height: 44px;
+  }
+}
+.ch-invitation svg {
+  transform: none;
 }
 .ch-text-row {
   justify-content: space-between;
@@ -2431,7 +2489,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     justify-content: center;
     padding: 5px;
   }
-  .ch-new.ch-primary {
+  .ch-new.ch-secondary {
     width: 42px;
     height: 42px;
   }
@@ -2498,7 +2556,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: inline;
   }
   .ch-icon,
-  .ch-new.ch-primary,
+  .ch-new.ch-secondary,
   .ch-account,
   .ch-follow,
   .ch-primary,
@@ -2507,7 +2565,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-icon,
   .ch-account,
-  .ch-new.ch-primary {
+  .ch-new.ch-secondary {
     width: 44px;
     margin: 0;
     padding: 0;
@@ -2516,7 +2574,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 30px !important;
     height: 30px !important;
   }
-  .ch-new.ch-primary {
+  .ch-new.ch-secondary {
     color: var(--ch-ink);
     background: none;
   }

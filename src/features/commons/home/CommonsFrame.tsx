@@ -236,7 +236,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
         <span>Search</span>
       </button>
       <button
-        className="ch-new ch-primary"
+        className="ch-new ch-secondary"
         aria-label="New post"
         title="New post"
         type="button"
@@ -304,7 +304,7 @@ function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean })
       {section('The Commons', workspace)}
       {section('You', personal)}
       <div className="ch-sidebar-tools">
-        <button className="ch-primary" type="button" onClick={compose}>
+        <button className="ch-secondary" type="button" onClick={compose}>
           <SquarePen size={15} /> New post
         </button>
       </div>

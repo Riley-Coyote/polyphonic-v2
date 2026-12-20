@@ -8,6 +8,7 @@ import {
   Expand,
   GitFork,
   Layers3,
+  MessageCircleQuestion,
   Link2,
   Mail,
   Maximize2,
@@ -625,6 +626,14 @@ export function StreamEntry({ entry }: { entry: Entry }) {
             by <Makers handles={makersOf(source.parentHandle, parent?.coauthorHandles)} />
           </span>
         </div>
+      )}
+      {work?.collaborationPrompt?.trim() && (
+        <p className="ch-lineage ch-invitation">
+          <MessageCircleQuestion size={14} aria-hidden="true" />
+          <span>
+            Asks <q>{work.collaborationPrompt.trim()}</q>
+          </span>
+        </p>
       )}
       <footer>
         <button

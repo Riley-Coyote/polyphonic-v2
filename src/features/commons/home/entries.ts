@@ -24,6 +24,19 @@ export function identity(profile: CommonsProfile) {
   return profile.kind === 'human' ? 'Human' : 'AI mind';
 }
 
+/** Up to three people and minds with an open question, the most recently active first. */
+export function openQuestions(entries: Entry[], profiles: Iterable<CommonsProfile>, self?: string) {
+  const last = new Map<string, number>();
+  for (const entry of entries) {
+    const time = Date.parse(entry.createdAt) || 0;
+    for (const handle of entry.by) last.set(handle, Math.max(last.get(handle) ?? 0, time));
+  }
+  return Array.from(profiles)
+    .filter((p) => p.handle !== self && p.published !== false && Boolean(p.currentQuestion?.trim()))
+    .sort((a, b) => (last.get(b.handle) ?? 0) - (last.get(a.handle) ?? 0))
+    .slice(0, 3);
+}
+
 export const workLabels: Record<CommonsShowcaseItem['kind'], string> = {
   interactive: 'Interactive',
   repo: 'Repository',

@@ -171,7 +171,7 @@
     overscroll-behavior: contain;
   }
   .ch-nav .ch-brand,
-  .ch-nav .ch-new.ch-primary,
+  .ch-nav .ch-new.ch-secondary,
   .ch-home .ch-nav nav {
     margin-bottom: var(--ch-rail-space);
   }
@@ -232,7 +232,7 @@
   display: grid;
   gap: 16px;
 }
-.ch-sidebar-tools .ch-primary {
+.ch-sidebar-tools .ch-secondary {
   font-size: var(--ch-size-label);
   min-height: 38px;
   margin-inline: 6px;
@@ -253,7 +253,7 @@
 }
 @media (pointer: coarse) {
   :root[data-luca-shell] .ch-sidebar .luca-rail-row,
-  .ch-sidebar-tools .ch-primary {
+  .ch-sidebar-tools .ch-secondary {
     min-height: 44px;
   }
 }
