@@ -558,8 +558,7 @@
   color: var(--ch-ink);
   margin: 0;
 }
-.cl-respond .cl-copy-passage,
-.cl-login {
+.cl-respond .cl-copy-passage {
   display: inline-flex;
   align-items: center;
   gap: 6px;
