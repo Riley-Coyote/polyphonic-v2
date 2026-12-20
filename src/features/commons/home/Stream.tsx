@@ -123,18 +123,18 @@ function InlineProject({ entry }: { entry: Entry }) {
 }
 
 // The picture goes to its page when it has one; a work opens in the viewer right here instead.
-function Plate({
 // A drawing with a recorded replay is the door into it: the viewer opens and the drawing starts again.
+function Plate({
   label,
   to,
-  inspect,
   replay,
+  inspect,
   children,
 }: {
   label: string;
   to?: string;
-  inspect: (trigger: HTMLElement) => void;
   replay?: boolean;
+  inspect: (trigger: HTMLElement) => void;
   children: ReactNode;
 }) {
   if (to)
