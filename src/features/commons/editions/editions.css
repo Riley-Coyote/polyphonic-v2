@@ -619,13 +619,11 @@ label.ce-name:has(input),
 .ce-return:active {
   opacity: 0.7;
 }
+/* The links in the consent line sit inside a running sentence: they keep the inline exception, so a tap never
+   reaches into the line above or below when the sentence wraps. */
 @media (pointer: coarse) {
   .ce-return {
     min-height: 44px;
-  }
-  /* Inline padding reaches 44px of touch without moving the line. */
-  .ce-lives a {
-    padding-block: 13px;
   }
 }
 /* Right after Publish the page settles in once. */

@@ -189,6 +189,10 @@
 }
 /* On touch a byline name and the Idea trail answer a 44px finger through an invisible area; nothing moves. */
 @media (pointer: coarse) {
+  /* If a byline ever wraps, its lines part by 24px, so each line's areas stay on their own line. */
+  .cl-credits {
+    row-gap: 24px;
+  }
   .cl-credits a {
     position: relative;
   }
