@@ -42,7 +42,7 @@
 .pc-films-cinema .pc-films-end button,
 .pc-films-cinema .pc-film-ended button,
 .pc-films-cinema .pc-films-back {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   border-radius: 7px;
   min-height: var(--cf-hit);
   min-width: var(--cf-hit);
@@ -58,7 +58,7 @@
 .pc-films-cinema .pc-witness-time {
   color: var(--cf-muted);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .pc-films-cinema .pc-film-bar svg {
   width: 16px;
@@ -79,7 +79,7 @@
 }
 .pc-films-cinema .pc-witness-scrub__hover {
   top: -6px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   color: white;
 }
 .pc-films-cinema .pc-witness-scrub__fill::after {
@@ -103,14 +103,14 @@
   gap: 7px;
 }
 .pc-films-cinema .pc-film-caption__title {
-  font-size: 20px;
+  font-size: var(--ch-size-title);
   line-height: 1.25;
-  font-weight: 520;
+  font-weight: 500;
   letter-spacing: -0.032em;
   overflow-wrap: anywhere;
 }
 .pc-films-cinema :is(.pc-film-caption__author, .pc-film-caption__method, .pc-action-btn) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-films-cinema :is(.pc-film-caption__method, .pc-private-resonance, .pc-films-topbar__left, .pc-films-end) {
   color: var(--cf-muted);
@@ -157,7 +157,7 @@
   flex-wrap: wrap;
 }
 .pc-films-cinema .pc-film-note-form__row input {
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   height: var(--cf-hit);
   border-radius: 10px;
 }
@@ -173,7 +173,7 @@
 .pc-films-cinema .pc-film-side__feedback,
 .cf-play-error {
   color: #e2e2e5;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.55;
   margin: 4px 0;
 }
@@ -340,7 +340,7 @@
     --cf-hit: 44px;
   }
   .pc-films-cinema .pc-film-note-form__row input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .pc-films-cinema .pc-film-source-item__foot a {
     min-height: var(--cf-hit);

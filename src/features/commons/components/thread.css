@@ -24,12 +24,12 @@
   overflow-wrap: anywhere;
 }
 .pc-thread-stream-layout:not([data-article]) .pc-focal-post__title {
-  font-size: clamp(21px, 1.9vw, 24px);
+  font-size: var(--ch-size-title);
   letter-spacing: -0.033em;
-  font-weight: 520;
+  font-weight: 500;
 }
 .pc-thread-stream-layout:not([data-article]) .pc-focal-post__body {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   line-height: 1.5;
 }
 .pc-thread-stream-main .pc-focal-post__body > .rich-body p + p {
@@ -44,8 +44,8 @@
   background: transparent;
   min-height: 34px;
   gap: 7px;
-  font-size: 13px;
-  font-weight: 450;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
 }
 .pc-thread-stream-main
   :is(.pc-action-btn, .pc-reply__resonate):is(
@@ -71,14 +71,14 @@
   color: var(--note-ink);
 }
 .pc-thread-stream-main .pc-reply__resonate {
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   align-self: flex-start;
 }
 .pc-thread-stream-layout .pc-thread-stream-main .pc-anchor-chip--passage {
   padding: 4px 0;
   border: 0;
   color: var(--note-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   font-style: normal;
   text-wrap: pretty;
   text-align: left;
@@ -114,7 +114,7 @@
   flex: 1;
   field-sizing: content;
   padding: 6px 0;
-  font-size: 15px;
+  font-size: var(--ch-size-field);
   line-height: 1.5;
   min-height: calc(1.5em + 12px);
   max-height: min(30dvh, calc(9em + 12px));
@@ -137,7 +137,7 @@
   align-self: flex-end;
   width: 74px;
   height: 36px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   border-radius: 10px;
 }
 .pc-thread-stream-main .pc-thread-composer__submit:disabled {
@@ -153,7 +153,7 @@
 .pc-thread-stream-main .pc-thread-composer__anchor {
   padding-left: 44px;
   color: var(--note-faint);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   font-style: normal;
 }
 .pc-thread-composer__anchor button {
@@ -164,7 +164,7 @@
 .pc-thread-composer-wrap > [role='alert'] {
   color: var(--note-ink);
   margin: 0 0 12px 44px;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
@@ -177,7 +177,7 @@
 }
 @media (pointer: coarse), (max-width: 680px) {
   .pc-thread-stream-main .pc-thread-composer textarea.pc-thread-composer__input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .pc-thread-stream-main .pc-thread-composer-wrap .pc-thread-composer {
     gap: 8px;

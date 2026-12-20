@@ -6,7 +6,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-film-editor > header {
   flex: none;
@@ -44,7 +44,7 @@
   color: var(--ch-ink);
   background: var(--ch-hover);
   border-radius: 12px;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .cf-drop > * {
   pointer-events: none;
@@ -60,7 +60,7 @@
 .ch-film-editor :is(small, footer > div > span),
 .cf-policy-menu small {
   display: block;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   color: var(--ch-faint);
 }
@@ -84,7 +84,7 @@
 }
 .cf-file,
 .cf-scrub {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .cf-file span,
@@ -169,12 +169,12 @@
 }
 .cf-scroll .cf-title {
   margin-top: 16px;
-  font-size: 22px;
+  font-size: var(--ch-size-title);
   letter-spacing: -0.035em;
   font-weight: 500;
 }
 .cf-scroll .cf-note {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   margin-block: 3px 13px;
   resize: vertical;
 }
@@ -193,7 +193,7 @@
   white-space: nowrap;
   list-style: none;
   cursor: pointer;
-  font-weight: 480;
+  font-weight: 500;
   touch-action: manipulation;
   border-radius: 5px;
 }
@@ -201,7 +201,7 @@
   display: none;
 }
 .ch-film-editor summary span {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
   margin-left: auto;
   color: var(--ch-faint);
@@ -234,7 +234,7 @@
   background: var(--ch-hover);
   color: var(--ch-soft);
   border-radius: 8px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
 .cf-methods button[aria-pressed='true'] {
@@ -291,7 +291,7 @@
   padding-top: 14px;
 }
 .ch-film-editor [role='alert'] {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
   color: var(--ch-ink);
   overflow-wrap: anywhere;
@@ -299,7 +299,7 @@
 }
 .cf-upload {
   width: min(60%, 290px);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .cf-upload progress {
@@ -343,7 +343,7 @@
 @media (max-width: 560px), (pointer: coarse) {
   .ch-film-editor .cf-section :is(input[type='text'], input[type='url'], select, textarea),
   .cf-scroll .cf-note {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .cf-methods button,
   .cf-checks label,

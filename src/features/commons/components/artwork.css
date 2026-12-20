@@ -6,7 +6,7 @@
   --ch-link: #66b2ff;
   --focus-ring: none;
   color-scheme: dark;
-  font-family: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  font-family: var(--ch-face-interface);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   overflow: auto;
@@ -45,14 +45,14 @@
 }
 .ch-art .pc-lightbox__title {
   line-height: 1.24;
-  font-size: 21px;
+  font-size: var(--ch-size-title);
   font-weight: 500;
   letter-spacing: -0.024em;
   text-wrap: balance;
   margin-block: 7px 0;
 }
 .ch-art .pc-lightbox__caption {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.54;
   text-wrap: pretty;
   color: var(--ch-soft);
@@ -75,7 +75,7 @@
 }
 .ch-art .pc-lightbox__actions :is(.pc-btn-ghost, .pc-action-pill) {
   color: var(--ch-soft);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 36px;
 }
 .ch-art .pc-lightbox__actions [aria-pressed='true'],
@@ -89,7 +89,7 @@
 }
 .ch-art .pc-lightbox__counter {
   right: 17px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ch-art :is(.pc-lightbox__close, .pc-lightbox__nav) {
   background: #ffffff12;
@@ -155,7 +155,7 @@
   min-width: 0;
 }
 .ch-art :is(.pc-witness-note-link, .pc-witness-play) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 34px;
   white-space: nowrap;
 }
@@ -169,7 +169,7 @@
 .ch-art :is(.ch-art-retry, .pc-witness-saved) {
   text-align: center;
   padding-block: 4px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ch-art .ch-art-retry button {
@@ -193,7 +193,7 @@
   field-sizing: content;
   min-height: 3em;
   max-height: clamp(4.5em, 12dvh, 8em);
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   line-height: 1.5;
   resize: none;
   scrollbar-width: thin;
@@ -210,18 +210,18 @@
   justify-content: space-between;
 }
 .ch-art .pc-witness-composer__stamp {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ch-art .pc-witness-composer .pc-btn-primary {
   background: var(--ch-ink);
   color: #0b0b0d;
   min-width: 95px;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-art .pc-witness-composer [role='alert'] {
   color: #ffa89c;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-art .pc-witness-composer:focus-within {
   border-color: #ffffff45;
@@ -314,7 +314,7 @@
     translate: -50% -50%;
   }
   .ch-art .pc-witness-composer textarea {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ch-art
     :is(
@@ -335,7 +335,7 @@
     min-width: 52px;
   }
   .ch-art .pc-witness-time {
-    font-size: 10.5px;
+    font-size: var(--ch-size-label);
   }
 }
 @media (max-width: 350px) {

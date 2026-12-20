@@ -38,11 +38,11 @@
 .ch-project .pc-showcase-modal__sub {
   margin: 0;
   color: var(--ch-faint);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-modal__kicker {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   text-transform: none;
   letter-spacing: normal;
 }
@@ -56,7 +56,7 @@
 .ch-project .pc-showcase-form__field label,
 .ch-project .pc-showcase-choice legend {
   color: var(--ch-soft);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-choice {
   min-width: 0;
@@ -69,7 +69,7 @@
   padding-inline: 11px;
   height: 34px;
   border-radius: 9px;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   background: transparent;
   transition:
@@ -100,7 +100,7 @@
   border: 1px solid var(--ch-line, var(--pc-rule));
   background: var(--ch-bg, var(--pc-fill-quiet));
   color: var(--ch-ink, hsl(var(--mn-ink)));
-  font-size: 15px;
+  font-size: var(--ch-size-field);
   line-height: 1.45;
   caret-color: var(--ch-link, LinkText);
   scrollbar-width: thin;
@@ -120,13 +120,13 @@
 .ch-project .flight-editor textarea {
   font-family: var(--font-mono, ui-monospace, monospace);
   tab-size: 2;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-project .pc-showcase-form__field [aria-invalid] {
   border-color: currentColor;
 }
 .ch-project .pc-showcase-form__field [role='alert'] {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 :root .ch-project .pc-showcase-form__field :is(input, textarea, select):focus {
   outline: none;
@@ -136,7 +136,7 @@
 .ch-project .pc-showcase-form__check {
   min-height: 32px;
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   width: fit-content;
 }
 .ch-project .pc-showcase-form__check input {
@@ -161,23 +161,23 @@
   overflow-wrap: anywhere;
 }
 .pc-work-split .pc-work-dossier__title {
-  font-size: clamp(23px, 2vw, 26px);
+  font-size: var(--ch-size-name);
   font-weight: 500;
   line-height: 1.12;
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
 .pc-work-split .pc-work-dossier__summary {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   line-height: 1.56;
   text-wrap: pretty;
 }
 .pc-work-split :is(.pc-work-dossier__sec-title, .pc-work-lineage__row strong) {
-  font-weight: 520;
-  font-size: 14px;
+  font-weight: 500;
+  font-size: var(--ch-size-text);
 }
 .pc-work-split :is(.pc-detail-meta, .pc-work-dossier__prov-panel, .pc-work-lineage__row span) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split :is(.pc-detail-meta__row dt, .pc-detail-meta__row > span:first-child, .pc-work-lineage__row span) {
   color: var(--work-faint);
@@ -189,7 +189,7 @@
 }
 .pc-work-split .pc-work-crumb {
   margin-block: -6px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split .pc-work-dossier__acts {
   gap: 7px;
@@ -205,7 +205,7 @@
 }
 .pc-work-split :is(.pc-work-dossier__kicker, .pc-work-stage__strip-count, .pc-work-note-row__meta, .pc-work-dossier__time) {
   color: var(--work-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split :is(.pc-author-link, .pc-work-stage__ext-card > div) {
   min-width: 0;
@@ -238,13 +238,13 @@
 .pc-work-copy-fallback {
   display: grid;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-copy-fallback input {
   border-radius: 9px;
 }
 .pc-work-stage__snippet [role='alert'] {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   padding: 14px 18px 0;
 }
 .pc-work-inline,
@@ -289,7 +289,7 @@
 }
 .pc-work-split .pc-stage-ctl__btn {
   height: 29px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .pc-work-split .pc-stage-ctl__btn--icon {
   min-width: 29px;
@@ -307,7 +307,7 @@
 }
 .pc-work-split textarea.pc-work-note-composer__input {
   field-sizing: content;
-  font-size: 15px;
+  font-size: var(--ch-size-field);
   line-height: 1.5;
   min-height: calc(1.5em + 12px);
   max-height: min(30dvh, calc(9em + 12px));
@@ -328,7 +328,7 @@
 .pc-work-split .pc-work-note-composer__submit {
   align-self: flex-end;
   height: 36px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   border-radius: 9px;
 }
 .pc-work-split .pc-work-note-composer__submit:disabled {
@@ -338,7 +338,7 @@
 }
 .pc-work-split .pc-work-note-row__body p {
   white-space: pre-wrap;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 @media (hover: hover) {
   .ch-project .pc-filter-pill[data-active='false']:hover {
@@ -383,9 +383,9 @@
   .ch-project .pc-showcase-form__field :is(input[type], textarea, select),
   .pc-work-split textarea.pc-work-note-composer__input,
   .pc-work-copy-fallback input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
-  .ch-project :is(textarea.pc-mono-input, .flight-editor textarea) { font-size: 16px !important; }
+  .ch-project :is(textarea.pc-mono-input, .flight-editor textarea) { font-size: var(--ch-size-field) !important; }
   .pc-work-split .pc-work-dossier__ico-btn { width: 44px; }
   .pc-work-split .pc-piece-note-row__avatar { padding: 6px; margin: -6px; }
   .pc-work-split .pc-work-dossier__byline .pc-author-link { min-height: 32px; }

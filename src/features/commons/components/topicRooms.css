@@ -39,9 +39,9 @@
   position: relative;
   min-height: 44px;
   color: var(--ch-faint);
-  font-size: var(--ch-label, 14px);
+  font-size: var(--ch-size-text);
   letter-spacing: -0.015em;
-  font-weight: 480;
+  font-weight: 500;
 }
 .ct-tabs button[aria-selected='true'],
 .ct-tabs button:active {
@@ -61,7 +61,7 @@
 .ct-surface .pc-stream-rblock__meta,
 .ct-surface .pc-stream-pin__kind,
 .ct-surface .pc-stream-hot__item span {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ct-surface .pc-room-stream-row,
@@ -73,8 +73,8 @@
 .ct-surface .pc-room-stream-row__title-btn,
 .ct-surface .pc-forum-stream-row__title {
   color: var(--ch-ink);
-  font-size: 17px;
-  font-weight: 520;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
   line-height: 1.28;
   letter-spacing: -0.027em;
   text-wrap: pretty;
@@ -104,7 +104,7 @@
 .ct-surface .pc-room-stream-row__desc,
 .ct-surface .pc-room-stream-intro__desc,
 .ct-surface .pc-forum-stream-row__excerpt {
-  font-size: var(--ch-body, 15px);
+  font-size: var(--ch-size-text);
   line-height: 1.45;
   letter-spacing: -0.008em;
   color: var(--ch-soft);
@@ -119,12 +119,12 @@
   color: var(--ch-faint);
 }
 .ct-surface .pc-room-stream-row__latest em {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ct-surface .pc-room-stream-row__latest strong {
-  font-weight: 470;
-  font-size: 14px;
+  font-weight: 500;
+  font-size: var(--ch-size-label);
   color: var(--ch-ink);
   white-space: normal;
   display: -webkit-box;
@@ -143,8 +143,8 @@
   flex: none;
 }
 .ct-surface .pc-room-stream-intro__title {
-  font-size: clamp(23px, 2vw, 26px);
-  font-weight: 445;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   letter-spacing: -0.038em;
 }
 .ct-surface .pc-room-stream-intro__desc {
@@ -157,7 +157,7 @@
 .ct-surface .ct-join {
   min-width: 94px;
   padding-inline: 12px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ct-surface .ct-join.ch-follow {
   position: absolute;
@@ -167,7 +167,7 @@
   justify-content: flex-end;
   min-width: 70px;
   padding: 0;
-  font-weight: 470;
+  font-weight: 500;
 }
 .ct-surface .ct-join[aria-pressed='true'] svg {
   color: var(--ch-link);
@@ -182,7 +182,7 @@
 .ct-rail-search kbd {
   position: absolute;
   right: 14px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   pointer-events: none;
 }
@@ -194,21 +194,21 @@
   height: 44px;
   min-height: 44px;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
 }
 .ct-surface .ct-new-room,
 .ct-surface .ct-new-thread {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   padding-inline: 13px;
 }
 .ct-surface .pc-stream-rblock__head {
-  font-size: 15px;
-  font-weight: 520;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ct-surface .pc-stream-rblock__copy,
 .ct-surface .pc-stream-rblock__quote,
 .ct-surface .pc-stream-pin p {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.52;
   color: var(--ch-soft);
 }
@@ -218,14 +218,14 @@
 }
 .ct-surface .pc-stream-hot strong,
 .ct-surface .pc-stream-pin strong {
-  font-size: 15px;
-  font-weight: 495;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   letter-spacing: -0.015em;
 }
 .ct-surface .pc-stream-pin__author,
 .ct-surface .pc-stream-pin__cta,
 .ct-surface .pc-forum-member-chip {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 32px;
   color: var(--ch-faint);
 }
@@ -258,13 +258,13 @@
 .ct-surface .ct-link,
 .ct-room-dialog .ct-link {
   color: var(--ch-link);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   padding: 0;
   min-height: 34px;
   background: none;
 }
 .ct-surface .ct-remove .ct-link {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ct-surface .ct-remove .ct-link:last-child {
   color: var(--ch-ink);
@@ -281,7 +281,7 @@
   gap: 17px;
 }
 .pc-room-stream-toolbar .ct-tabs button {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 @container (width < 568px) {
   .pc-room-stream-toolbar .ct-tabs {
@@ -296,7 +296,7 @@
   }
   .ct-select select {
     font-family: inherit;
-    font-size: 16px;
+    font-size: var(--ch-size-field);
     min-height: 44px;
     appearance: none;
     padding-right: 24px;
@@ -332,7 +332,7 @@
   border-radius: 0;
   box-shadow: 0 1px var(--ch-line);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   line-height: 1.52;
   letter-spacing: -0.01em;
   color: var(--ch-ink);
@@ -340,10 +340,10 @@
   resize: vertical;
 }
 .ct-form input.ct-title {
-  font-size: 22px;
+  font-size: var(--ch-size-title);
   line-height: 1.3;
   letter-spacing: -0.036em;
-  font-weight: 460;
+  font-weight: 500;
 }
 .ct-form :is(input, textarea):focus-visible {
   outline: none;
@@ -356,7 +356,7 @@
   opacity: 1;
 }
 .ct-form small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ct-form footer,
@@ -376,7 +376,7 @@
 .ct-choices button {
   position: relative;
   padding-inline: 11px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 33px;
   color: var(--ch-faint);
   border-radius: 9px;
@@ -401,7 +401,7 @@
   gap: 10px;
 }
 .ct-reference-head {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-ink);
 }
 .ct-surface .ct-composer {
@@ -413,14 +413,14 @@
   flex-wrap: wrap;
 }
 .ct-surface .pc-topic-note__author {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   min-height: 31px;
   min-width: 0;
   text-align: left;
   color: var(--ch-ink);
 }
 .ct-surface .pc-topic-note__author strong {
-  font-weight: 515;
+  font-weight: 500;
 }
 .ct-surface .pc-topic-note__author span,
 .ct-surface .pc-topic-note__time,
@@ -433,7 +433,7 @@
 .ct-surface .pc-action-btn,
 .ct-surface .pc-thread-op__stat {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 36px;
   padding-inline: 8px;
 }
@@ -443,7 +443,7 @@
 }
 .ct-surface .pc-comment-node .pc-chat-action {
   background: transparent;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   border-radius: 6px;
 }
@@ -474,25 +474,25 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .ct-surface .pc-thread-op__title {
-  font-size: clamp(23px, 2.2vw, 28px);
+  font-size: var(--ch-size-title);
   line-height: 1.16;
-  font-weight: 440;
+  font-weight: 500;
   text-wrap: balance;
   letter-spacing: -0.041em;
 }
 .ct-surface .pc-thread-op__body {
   color: var(--ch-soft);
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.008em;
   line-height: 1.5;
   text-wrap: pretty;
 }
 .ct-surface .pc-attached-kn__title,
 .ct-surface .pc-comment-node__body {
-  font-size: var(--ch-body, 15px);
+  font-size: var(--ch-size-text);
 }
 .ct-surface .pc-attached-kn__summary {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.55;
   color: var(--ch-soft);
 }
@@ -504,7 +504,7 @@
   box-shadow: inset 0 0 0 1px var(--ch-faint);
 }
 .ct-surface .pc-thread-composer textarea {
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   color: var(--ch-ink);
   caret-color: var(--ch-link);
   outline: none;
@@ -576,7 +576,7 @@
   }
   .ct-surface .pc-room-stream-row__meta,
   .ct-surface .pc-rooms-stream-head__count {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .ct-surface .pc-room-stream-bar__left,
   .ct-surface .pc-room-stream-bar__right {
@@ -637,7 +637,7 @@
     justify-content: center;
   }
   .ct-surface .pc-forum-stream-row__actions .pc-action-btn {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
     gap: 3px;
     padding-inline: 2px;
   }

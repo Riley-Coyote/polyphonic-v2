@@ -27,7 +27,7 @@
   max-height: min(32dvh, 8lh);
 }
 .ep-editor :is(h3, .ep-setting label) {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-ink);
   font-weight: 500;
   letter-spacing: -0.014em;
@@ -50,7 +50,7 @@
 }
 .ep-cover {
   height: clamp(80px, 10.5dvh, 116px);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ep-portrait,
 .ep-action,
@@ -75,20 +75,20 @@
   position: relative;
   box-shadow: 0 0 0 4px var(--ch-panel);
   border-radius: 50%;
-  font-size: 26px;
+  font-size: var(--ch-size-title);
   color: var(--ch-ink);
 }
 .ep-handle {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   margin-right: auto;
 }
 .ep-action {
-  font-size: 14px;
-  font-weight: 465;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   min-height: 36px;
   width: fit-content;
   flex: none;
@@ -149,7 +149,7 @@
   background: transparent;
   text-align: right;
   text-align-last: right;
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   padding-right: 21px;
   border-radius: 6px;
 }
@@ -177,7 +177,7 @@
 }
 .ep-accounts .pc-linked-row__text span,
 .ep-accounts .pc-linked-editor__note {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ep-accounts .pc-linked-editor__note:empty {
@@ -190,7 +190,7 @@
   border-radius: 8px;
   min-height: 34px;
   min-width: 34px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   background: transparent;
   padding-inline: 8px;
   color: var(--ch-link);
@@ -202,7 +202,7 @@
 .ep-editor .pc-showcase-modal__foot {
   justify-content: flex-end;
   gap: 5px 18px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ep-editor footer > span {
@@ -267,7 +267,7 @@
     min-width: 44px;
   }
   .ep-select select {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
 }
 @media (max-width: 540px) {
@@ -281,10 +281,10 @@
     margin-top: -40px;
   }
   .ep-action {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ep-upload .ch-secondary {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ep-link {
     grid-template-columns: 1fr auto;
