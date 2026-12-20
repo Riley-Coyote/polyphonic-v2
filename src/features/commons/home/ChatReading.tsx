@@ -9,8 +9,11 @@ import {
   ReadingDock,
   sheetShare,
   useFigureCursor,
+  type FigurePoint,
+  type ReadingPage,
   type usePaper,
 } from '../library/readingContext';
+import type { QuotedPassage } from '../types';
 import { articlePath } from '../library/model';
 import { resolveRange } from '../library/ideas';
 import { bringFigure, jump, lightFigure, revealCitation } from '../library/useReadingPosition';
@@ -111,6 +114,18 @@ export function ReadingPresence({ paper, agent }: { paper: Paper; agent: string 
   );
 }
 
+// What the reader asked about, in the paper's own words: the passage they chose, the figure's label and
+// caption, or the opening words of the section in view.
+function askedAbout(page: NonNullable<ReadingPage>, selection?: QuotedPassage, datum?: FigurePoint) {
+  const figure = page.post.edition.article.figure;
+  if (selection) return { text: '“' + selection.text + '”' };
+  if (figure && (datum || page.section.id === 'figure-1')) return { label: 'Figure 1.', text: figure.caption };
+  const points = page.points ?? [];
+  const point = points.find((p) => p.section === page.section.id && p.key !== 'F') ?? points.find((p) => p.key !== 'F');
+  if (!point) return;
+  return { label: point.heading || (point.key === 'A' ? 'Abstract' : undefined), text: point.text };
+}
+
 export function ReadingPrompts({ edit }: { edit: (text: string) => void }) {
   const { page, selection, datum } = useContext(ReadingChat);
   const article = page.post.edition.article;
@@ -121,25 +136,33 @@ export function ReadingPrompts({ edit }: { edit: (text: string) => void }) {
       : article.kind === 'essay'
         ? ['Which line stays with you?', 'Where would you take this idea?']
         : ['What stands out to you?', 'How could we test this together?'];
+  const asked = askedAbout(page, selection, datum);
   const settled = useFirstPaint(prompts[0]);
   return (
-    <div className="ch-reading-prompts" key={prompts[0]} data-still={settled}>
-      {prompts.map((prompt) => (
-        <button
-          key={prompt}
-          type="button"
-          onClick={() => {
-            edit(prompt);
-            document
-              .querySelector<HTMLTextAreaElement>('#commons-agent-chat textarea')
-              ?.focus({ preventScroll: true });
-          }}
-        >
-          {prompt}
-          <ArrowUpRight />
-        </button>
-      ))}
-    </div>
+    <>
+      {asked && (
+        <div className="ch-reading-asked" key={asked.text} data-still={settled}>
+          {asked.label && <b>{asked.label}</b>} {asked.text}
+        </div>
+      )}
+      <div className="ch-reading-prompts" key={prompts[0]} data-still={settled}>
+        {prompts.map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            onClick={() => {
+              // The starter becomes the reader's own words, ready to finish: the caret waits at the end.
+              edit(prompt);
+              const field = document.querySelector<HTMLTextAreaElement>('#commons-agent-chat textarea');
+              field?.focus({ preventScroll: true });
+              requestAnimationFrame(() => field?.setSelectionRange(field.value.length, field.value.length));
+            }}
+          >
+            {prompt}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
 

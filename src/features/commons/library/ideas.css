@@ -514,11 +514,13 @@
 }
 
 .cl-respond.ch-dialog {
+  --cl-panel-inline: 26px;
+  --cl-panel-end: 21px;
   width: min(510px, calc(100% - 32px));
   top: 50%;
   transform: translate(-50%, -50%);
   max-height: min(88dvh, 850px);
-  padding: 18px 26px 21px;
+  padding: 18px var(--cl-panel-inline) var(--cl-panel-end);
   overflow-wrap: anywhere;
 }
 /* Placed beside its paragraph (Passages.tsx): in the margin, or along the bottom with the paragraph above. */
@@ -534,6 +536,22 @@
   bottom: 0;
   border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
   border-bottom-width: 0;
+}
+/* Beside a wide page the card takes the right column's place, and "In this paper" steps aside until it closes. */
+:root:has(.cl-respond[data-place='column']) .cl-reading-bar .cl-margin {
+  opacity: 0;
+  visibility: hidden;
+}
+/* Taller than its space, the card scrolls inside; while more waits below, its foot fades into the panel. */
+.cl-respond.ch-dialog[data-more]::after {
+  content: '';
+  position: sticky;
+  bottom: calc(-1 * var(--cl-panel-end));
+  display: block;
+  height: 40px;
+  margin: -40px calc(-1 * var(--cl-panel-inline)) calc(-1 * var(--cl-panel-end));
+  background: linear-gradient(to bottom, transparent, var(--ch-panel));
+  pointer-events: none;
 }
 .cl-respond.ch-dialog > header {
   margin-bottom: 20px;
@@ -644,7 +662,9 @@
 }
 @media (max-width: 680px) {
   .cl-respond.ch-dialog {
-    padding: 12px 20px max(18px, env(safe-area-inset-bottom));
+    --cl-panel-inline: 20px;
+    --cl-panel-end: max(18px, env(safe-area-inset-bottom));
+    padding: 12px var(--cl-panel-inline) var(--cl-panel-end);
     inset: auto 0 0;
     width: auto;
     transform: none;
