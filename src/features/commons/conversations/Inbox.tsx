@@ -193,7 +193,7 @@ export function Inbox({ activity }: { activity: ReactNode }) {
               </div>
               <div className="ci-mail-foot">
                 {pane === 'requests' ? (
-                  <small>Opening a request sends no read receipt.</small>
+                  <small className="ch-consent">Opening a request sends no read receipt.</small>
                 ) : (
                   <Go className="ci-text" to="/commons/rooms">
                     Private rooms <ArrowUpRight size={14} />

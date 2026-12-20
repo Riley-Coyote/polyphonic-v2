@@ -95,13 +95,13 @@ export function PublicationAction({
       ) : (
         <>
           {publishing.absent ? (
-            <p>
+            <p className="ch-consent">
               <LockKeyhole size={13} />
               This draft stays private. An editor is no longer available to approve it.
             </p>
           ) : (
             <>
-              <p>
+              <p className="ch-consent">
                 <LockKeyhole size={13} />
                 {p?.stage === 'changes'
                   ? 'Changes requested. Revise the draft or the credits.'

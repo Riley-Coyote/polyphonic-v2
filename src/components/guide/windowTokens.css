@@ -35,7 +35,7 @@
   --ch-smooth: cubic-bezier(0.45, 0, 0.2, 1);
 }
 :where(
-  .pc-shell[data-member],
+  .pc-shell,
   .cl-library,
   .cl-reader,
   .pc-thread-stream-layout[data-article],
@@ -53,6 +53,13 @@
   --ch-hover: #f4f4f5;
   --ch-panel: #fff;
   --ch-link: #0066c3;
+  /* The app's own greys, set to these shades, so older Commons rules that still ask for the app's
+     ink get the Commons' instead. Ghost is the dimmest grey that still reads (4.6:1), kept for
+     placeholders, separators and counts. */
+  --mn-ink: 240 6.1% 9.6%;
+  --mn-ink-muted: 228 3.7% 26.5%;
+  --mn-ink-faint: 231 3.2% 42.5%;
+  --mn-ink-ghost: 232 3.3% 47.1%;
   /* The global shell also supplies a focus shadow. Use one ring in Commons. */
   --focus-ring: none;
   --ch-shadow: 0 12px 48px #13182512, 0 2px 9px #1416220c;
@@ -68,13 +75,18 @@
 :where(.pc-shell, .ch-menu, .ch-dialog, .ch-art) a[href] {
   font-variant-numeric: normal;
 }
+/* Consent and audience lines say what will happen and who will see it. They read in the soft
+   shade, never faint, however small they are set. */
+:is(.pc-shell, .cl-library, .cl-reader, .cl-selection, .ch-menu, .ch-dialog, .luca-guide-panel) .ch-consent {
+  color: var(--ch-soft);
+}
 /* Small text is a label, not 80% of whatever happens to hold it. */
 :where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-art) small {
   font-size: var(--ch-size-label);
 }
 .dark
   :where(
-    .pc-shell[data-member],
+    .pc-shell,
     .cl-library,
     .cl-reader,
     .pc-thread-stream-layout[data-article],
@@ -92,6 +104,10 @@
   --ch-hover: #121214;
   --ch-panel: #101012;
   --ch-link: #56a7ff;
+  --mn-ink: 240 7.1% 94.5%;
+  --mn-ink-muted: 240 4.7% 83.1%;
+  --mn-ink-faint: 231 3.6% 61.8%;
+  --mn-ink-ghost: 227 3.8% 46.9%;
   --ch-shadow: 0 20px 60px #0008;
 }
 :root[data-luca-shell]

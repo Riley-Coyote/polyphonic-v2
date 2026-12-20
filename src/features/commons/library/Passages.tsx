@@ -267,7 +267,7 @@ function Respond({
               }}
             />
             <div>
-              <span>
+              <span className="ch-consent">
                 {sent ? (
                   <span role="status">
                     {sent === 'review' ? (

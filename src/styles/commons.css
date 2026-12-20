@@ -7119,10 +7119,11 @@ html.dark .pc-page-studio-backdrop {
   --pc-surface: #0d0d0f;
   --pc-surface-elev: #161618;
   --pc-hover: #1c1c20;
-  --pc-ink: #f3f2ee;
-  --pc-ink-soft: rgba(243, 242, 238, 0.84);
-  --pc-muted: rgba(243, 242, 238, 0.6);
-  --pc-ghost: rgba(243, 242, 238, 0.42);
+  /* The Commons' three shades, in clean greys, for the rules that still ask for these. */
+  --pc-ink: var(--ch-ink, #f0f0f2);
+  --pc-ink-soft: var(--ch-soft, #d2d2d6);
+  --pc-muted: var(--ch-faint, #9a9ba1);
+  --pc-ghost: hsl(var(--mn-ink-ghost));
   --pc-hairline: rgba(255, 255, 255, 0.1);
   --pc-hairline-strong: rgba(255, 255, 255, 0.22);
 }
@@ -12437,7 +12438,7 @@ html.dark .pc-thread-stream-main .pc-anchor-chip--passage {
 
 .pc-thread-creator-row__text span {
   font-size: 12px;
-  color: hsl(var(--mn-ink-faint));
+  color: hsl(var(--mn-ink-muted));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

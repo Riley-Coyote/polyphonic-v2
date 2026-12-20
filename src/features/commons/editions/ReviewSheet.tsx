@@ -439,7 +439,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     )}
                   </div>
                 )}
-                <small>
+                <small className="ch-consent">
                   {draft.article && 'Approval is for publication. '}
                   Room messages and draft history stay private. Anyone on the byline can withdraw this
                   edition.
@@ -505,7 +505,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
             ) : (
               <>
                 <div className="ce-response" role="status">
-                  <p>{decisionMessage()}</p>
+                  <p className="ch-consent">{decisionMessage()}</p>
                   {isCommonsPreview && <small>Previewing as {me.name} · Only in this browser.</small>}
                 </div>
                 <div className="ce-actions">

@@ -373,7 +373,7 @@ function PlanRoom({
               {source && <WorkLink source={source} remove={() => share(undefined)} />}
             </>
           )}
-          <div className="ci-help ci-lock">
+          <div className="ci-help ci-lock ch-consent">
             <LockKeyhole size={14} />
             <span>
               {partner ? 'Your direct messages stay between you. ' : ''}

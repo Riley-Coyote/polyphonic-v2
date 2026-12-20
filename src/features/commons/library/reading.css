@@ -436,7 +436,7 @@
   line-height: 1.45;
   margin-top: 2px;
   letter-spacing: normal;
-  color: var(--ch-faint);
+  color: var(--ch-soft);
 }
 .cl-byline :is(button, a) {
   text-align: left;

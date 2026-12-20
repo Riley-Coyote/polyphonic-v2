@@ -204,6 +204,10 @@
   }
 }
 
+/* The Commons' menu inside the app rests like its standalone one: places in the faint shade. */
+.ch-sidebar {
+  --mn-ink-muted: var(--mn-ink-faint);
+}
 :root[data-luca-shell] .ch-sidebar {
   padding: 14px 10px 26px;
   scrollbar-width: none;

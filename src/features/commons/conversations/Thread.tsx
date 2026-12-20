@@ -148,7 +148,7 @@ function RequestChoice({ thread }: { thread: Thread }) {
         </>
       ) : (
         <>
-          <p>
+          <p className="ch-consent">
             {room
               ? 'When you join, you’ll see the current draft and new messages.'
               : 'Accept to reply. Declining sends no notification.'}
