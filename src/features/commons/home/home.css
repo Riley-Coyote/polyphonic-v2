@@ -67,9 +67,15 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   --nav: 180px;
   --stream: 600px;
   --aside: 264px;
-  --gap: clamp(36px, 4.3vw, 68px);
+  /* One page frame. The gutter after the menu is the same at every width, and every page declares
+     one of three widths measured from that edge (frame.css): reading, standard (the stream and its
+     right column) and wide. */
+  --gap: 62px;
+  --reading: 672px;
+  --standard: calc(var(--stream) + var(--gap) + var(--aside));
+  --wide: 1030px;
   --ch-preview-height: clamp(364px, 56svh, 492px);
-  --measure: calc(var(--nav) + var(--gap) * 2 + var(--stream) + var(--aside));
+  --measure: calc(var(--nav) + var(--gap) + var(--standard));
   --edge: max(32px, (100% - var(--measure))/2);
   display: grid;
   grid-template-columns: var(--nav) minmax(0, 1fr);
@@ -86,6 +92,22 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   outline: none;
   scrollbar-width: thin;
   overscroll-behavior-y: contain;
+}
+/* A page's width is the main column's own: the page starts at the frame's left edge and ends where
+   its width does, so nothing inside it has to centre itself. */
+.ch-main[data-width='reading'] {
+  --page: var(--reading);
+}
+.ch-main[data-width='standard'] {
+  --page: var(--standard);
+}
+.ch-main[data-width='wide'] {
+  --page: var(--wide);
+}
+@media (min-width: 681px) {
+  .ch-main.pc-scroll[data-width] {
+    padding-right: max(32px, 100% - var(--page));
+  }
 }
 .ch-home[data-feed='true'] .ch-main {
   scroll-padding-top: 66px;
@@ -106,6 +128,10 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-home[data-detail='true'] .pc-container {
   padding-inline: 0;
   max-width: none;
+}
+/* Every page opens with its head at the top of the frame (PageHead.tsx). */
+.ch-main .pc-container {
+  padding-top: 0;
 }
 .ch-main .pc-scroll {
   overflow: visible;
@@ -352,6 +378,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   fill: color-mix(in srgb, var(--ch-ink) 12%, transparent);
 }
 .ch-nav nav :is(button, a):active,
+.ch-nav .ch-nav-search:active,
 .ch-account:active,
 .ch-account[data-state='open'] {
   color: var(--ch-ink);
@@ -359,27 +386,26 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 @media (hover: hover) {
   .ch-nav nav :is(button, a):hover,
+  .ch-nav .ch-nav-search:hover,
   .ch-account:hover {
     color: var(--ch-ink);
     background: var(--ch-hover);
   }
 }
-.ch-nav-search {
-  display: none;
-}
-.ch-nav-search span {
+.ch-nav-search :is(span, kbd) {
   display: none;
 }
 @media (min-width: 681px) {
-  .ch-home[data-feed='false'] .ch-nav-search {
-    order: 1;
+  .ch-home .ch-nav-search {
     display: flex;
     min-height: 42px;
     gap: 13px;
     justify-content: flex-start;
+    margin-bottom: 3px;
     padding: 0 9px;
     border-radius: 8px;
     width: 100%;
+    color: var(--ch-faint);
     font-size: var(--ch-size-text);
     font-weight: 400;
   }
@@ -391,6 +417,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-nav-search span {
     display: inline;
   }
+  .ch-nav-search kbd {
+    display: inline;
+    margin-left: auto;
+    font: inherit;
+    font-size: var(--ch-size-label);
+    color: hsl(var(--mn-ink-ghost));
+  }
 }
 /* New post's place. For a visitor it holds Join Polyphonic, in the same shape. */
 .ch-new {
@@ -401,7 +434,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-size: var(--ch-size-text);
   margin-bottom: 22px;
 }
-/* Its words fill the button; the mark stands in only where the rail is icons. */
+/* Its words fill the button; the mark stands in wherever the menu is icons only: here, and in the
+   reading fold (frame.css). */
 .ch-new.ch-primary svg {
   display: none;
 }
@@ -521,12 +555,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 400;
   color: var(--ch-faint);
 }
+/* The feed's head stays as the page scrolls, holding only its tab row once the air above it has
+   passed. */
 .ch-feed-head {
   position: sticky;
-  top: 0;
+  top: calc(var(--ch-control) - var(--band-baseline));
   z-index: 5;
-  padding-top: 10px;
-  min-height: 64px;
   background: var(--ch-bg);
 }
 .ch-feed-head > .ch-icon {
@@ -1178,6 +1212,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: var(--ch-lh-ui);
   color: var(--ch-link);
 }
+/* Polyphonic ↗ joins these links only where the phone's tab bar leaves it out. */
+.ch-welcome .ch-elsewhere {
+  display: none;
+  margin-left: 18px;
+}
+@media (max-width: 680px) {
+  .ch-welcome .ch-elsewhere {
+    display: inline-flex;
+  }
+  .ch-nav nav .ch-elsewhere {
+    display: none;
+  }
+}
 /* The same lines open Explore where the side column is hidden: one copy on the page. */
 .ch-feed-welcome {
   display: none;
@@ -1419,16 +1466,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   min-height: 40px;
 }
 
-/* Directory, profiles and work. */
+/* Directory, profiles and work. Their width is the page's (the main column's). */
 .ch-directory,
 .ch-profile,
 .ch-inbox,
 .ch-conversation {
-  max-width: calc(var(--stream) + var(--gap) + var(--aside));
   padding-bottom: 80px;
-  margin: 0 auto;
 }
-.ch-directory > header,
 .ch-subhead,
 .ch-buttons,
 .ch-with,
@@ -1438,16 +1482,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: flex;
   align-items: center;
 }
-.ch-directory > header {
-  min-height: 74px;
-  justify-content: space-between;
-  padding-top: 8px;
-  gap: 18px;
-}
-.ch-directory > header .ch-field {
+.ch-directory .ch-page-head .ch-field {
   width: 280px;
 }
-.ch-directory h1,
 .ch-inbox h1,
 .ch-chat-intro h2 {
   font-size: var(--ch-size-name);
@@ -1702,9 +1739,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 
 /* Inbox and conversation. */
 .ch-inbox,
-.ch-conversation {
-  max-width: 680px;
-}
 .ch-inbox {
   padding-top: 32px;
 }
@@ -1736,14 +1770,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: flex;
   flex-direction: column;
 }
-.ch-conversation > header,
 .ch-request {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.ch-conversation > header {
-  justify-content: space-between;
+.ch-conversation > .ch-page-head {
   border-bottom: 1px solid var(--ch-line);
 }
 .ch-conversation > section {
@@ -2065,6 +2097,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin: 0;
   min-width: 0;
 }
+/* New post centres on a whole pixel, so at an odd window width its edge stays crisp and no sliver
+   of the page shows beside it. */
+.ch-dialog.ch-compose {
+  --sheet: min(560px, 100% - 32px);
+  width: var(--sheet);
+  left: round(down, (100% - var(--sheet)) / 2, 1px);
+  transform: none;
+}
+@media (max-width: 680px) {
+  .ch-dialog.ch-compose {
+    --sheet: calc(100% - 20px);
+  }
+}
 .ch-compose .pc-composer {
   padding: 6px 0 12px;
   border: 0;
@@ -2229,7 +2274,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-block: 8px;
 }
 .ch-main .pc-work-split {
+  padding-bottom: 72px;
   overflow-wrap: anywhere;
+}
+/* The dossier holds still at the page's top edge, so its head band sits where every page's does. */
+.ch-main .pc-work-dossier {
+  top: 0;
 }
 .ch-main .pc-work-dossier__byline .pc-author-link {
   max-width: 100%;
@@ -2267,24 +2317,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review {
-  max-width: 744px;
-  margin-inline: auto;
-  padding: 6px 0 48px;
+  padding-bottom: 48px;
   overflow-wrap: anywhere;
-}
-.ch-main .pc-review .pc-page-title {
-  font-size: var(--ch-size-name);
-  font-weight: 400;
-  letter-spacing: -0.035em;
 }
 .ch-main .pc-review .pc-page-sub {
   font-size: var(--ch-size-text);
   color: var(--ch-faint);
   line-height: 1.5;
 }
-.ch-main .pc-review .pc-section-head {
+.ch-main .pc-review .ch-page-head {
   padding-bottom: 22px;
-  margin-bottom: 0;
   border-bottom: 1px solid var(--ch-line);
 }
 .ch-main .pc-review .pc-cards-stack {
@@ -2452,8 +2494,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: max(28px, (100% - var(--measure))/2);
     --nav: 165px;
-    --aside: 239px;
-    --gap: 34px;
   }
   .ch-catalog {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2462,8 +2502,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (max-width: 1080px) {
   .ch-home {
     --nav: 150px;
-    --aside: 216px;
-    --gap: 28px;
     --edge: max(22px, (100% - var(--measure))/2);
   }
   .ch-person {
@@ -2493,7 +2531,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: max(24px, (100% - 815px)/2);
     --nav: 156px;
-    --gap: 34px;
   }
   .ch-feed {
     display: block;
@@ -2519,7 +2556,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home {
     --edge: 18px;
     --nav: 51px;
-    --gap: 25px;
   }
   .ch-nav {
     align-items: center;
@@ -2556,19 +2592,26 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-home {
     --edge: 17px;
+    --top-bar: calc(55px + env(safe-area-inset-top));
     --bar: calc(59px + env(safe-area-inset-bottom));
+    /* The band sits higher on a phone. */
+    --page-band-baseline: 44px;
+    --page-band-height: 58px;
     display: flex;
     flex-direction: column;
     gap: 0;
     padding: 0;
   }
+  /* The top bar and the tab bar are glass over the page, which scrolls beneath both (frame.css). */
   .ch-nav {
-    flex: none;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 20;
     display: flex;
     flex-direction: row;
     overflow: visible;
     padding: env(safe-area-inset-top) 12px 0 var(--edge);
-    height: calc(55px + env(safe-area-inset-top));
+    height: var(--top-bar);
     align-items: center;
     gap: 2px;
   }
@@ -2583,8 +2626,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin: 0;
     padding: 2px 5px env(safe-area-inset-bottom);
     height: var(--bar);
-    background: var(--ch-bg);
-    border-top: 1px solid var(--ch-line);
   }
   .ch-nav nav :is(button, a) {
     display: flex;
@@ -2659,21 +2700,17 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 19px;
   }
   .ch-home .ch-nav-search {
-    display: flex !important;
+    display: flex;
     color: var(--ch-ink);
   }
   .ch-home:not([data-cinema='true']) .ch-main {
-    padding: 0 var(--edge);
-    margin-bottom: var(--bar);
+    padding: var(--top-bar) var(--edge) var(--bar);
     min-height: 0;
     height: auto;
-  }
-  .ch-feed-head {
-    min-height: 47px;
-    padding-top: 0;
+    scroll-padding-block: var(--top-bar) var(--bar);
   }
   .ch-home[data-feed='true'] .ch-main {
-    scroll-padding-top: 52px;
+    scroll-padding-top: calc(var(--top-bar) + 52px);
   }
   .ch-tabs:not(.ch-feed-head) {
     min-height: 49px;
@@ -2735,11 +2772,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-top: 12px;
     gap: 8px 10px;
   }
-  .ch-directory > header {
-    padding-top: 8px;
-    min-height: auto;
-  }
-  .ch-directory > header .ch-field {
+  .ch-directory .ch-page-head .ch-field {
     width: 58%;
     height: 44px;
     font-size: var(--ch-size-field);
@@ -2875,12 +2908,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-field kbd {
     display: none;
   }
-  .ch-directory > header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
+}
+/* On a phone the directory's search takes its own line under the title, at full width. */
+@media (max-width: 680px) {
+  .ch-directory .ch-page-band {
+    flex-wrap: wrap;
   }
-  .ch-directory > header .ch-field {
+  .ch-directory .ch-page-actions {
+    width: 100%;
+    margin: 8px 0 12px;
+    padding: 0;
+  }
+  .ch-directory .ch-page-head .ch-field {
     width: 100%;
   }
 }
@@ -2890,5 +2929,25 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-menu * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* On a phone the Works filters scroll, and the row breaks between tabs that are whole through
+   Essays, fading over 24px at its end rather than slicing a word. */
+@media (max-width: 680px) {
+  .ch-home .pc-works .pc-feed-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  .ch-home .pc-works .pc-feed-tab {
+    padding-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab:first-child {
+    padding-left: 0;
+  }
+  .ch-home .pc-works .pc-feed-tab[data-active='true']::after {
+    inset-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab:first-child[data-active='true']::after {
+    left: 0;
   }
 }

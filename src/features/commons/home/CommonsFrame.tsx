@@ -13,6 +13,7 @@ import { useLocation, useNavigationType } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowUpRight,
+  AudioLines,
   BookOpen,
   Bookmark,
   PanelLeft,
@@ -244,9 +245,11 @@ function SignInFace() {
   );
 }
 
-// The menu lights the place you came from. Each history entry remembers its lit place, so Back
-// and Forward restore it. A menu address lights itself; anything reached from inside the Commons
-// keeps the place it was reached from; a fresh load lights the section that owns the address.
+// The menu says where you are. Each history entry remembers its lit place, so Back and Forward
+// restore it. A menu address lights itself, and so does every room (its draft, its review) and
+// every conversation, wherever they were reached from. A post, a work or a person reached from
+// inside the Commons keeps the place it was reached from (a post opened from the feed keeps Feed);
+// a fresh load lights the section that owns the address.
 const litByEntry = new Map<string, string>();
 let previousLit: string | undefined;
 
@@ -254,6 +257,13 @@ function menuPlace(path: string, own: string) {
   if (path === '/commons' || path === '/commons/following') return '/commons';
   const menu = [libraryPath, '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
   return menu.find((url) => url === path);
+}
+
+function sectionPlace(path: string, from: string | undefined) {
+  if (path.startsWith('/commons/rooms/')) return '/commons/rooms';
+  if (path.startsWith('/commons/inbox/') || path === '/commons/chat') return '/commons/inbox';
+  // An invitation opens a room: it lights where it was opened from, the rooms or the inbox.
+  if (path === '/commons/invitation') return from === '/commons/rooms' ? from : '/commons/inbox';
 }
 
 function owningPlace(path: string, paper: (id: string) => boolean | undefined) {
@@ -279,9 +289,11 @@ function useLitPlace() {
   const key = viewer.handle + ':' + location.key;
   let lit = litByEntry.get(key);
   if (!lit) {
+    const carried = type !== 'POP' ? previousLit : undefined;
     const found =
       menuPlace(path, profilePath(viewer.handle)) ??
-      (type !== 'POP' ? previousLit : undefined) ??
+      sectionPlace(path, carried) ??
+      carried ??
       owningPlace(path, (id) => {
         const post = posts.find((p) => p.id === id);
         return post && Boolean(post.edition?.article);
@@ -357,6 +369,19 @@ function StandaloneNav({ search, toggle }: NavProps) {
         <BrandMark size={27} />
         <span>{mnemos ? 'Mnemos' : 'Polyphonic'}</span>
       </Go>
+      {/* Search is the menu's first row on every page, and / opens it from anywhere. */}
+      <button
+        type="button"
+        title="Search Polyphonic (/)"
+        aria-label="Search Polyphonic"
+        aria-keyshortcuts="/"
+        className="ch-icon ch-nav-search"
+        onClick={search}
+      >
+        <Search />
+        <span>Search</span>
+        <kbd aria-hidden="true">/</kbd>
+      </button>
       <nav aria-label="Main">
         {primary.map(({ title, icon: Icon, url, active, unread }) => (
           <Go
@@ -376,9 +401,16 @@ function StandaloneNav({ search, toggle }: NavProps) {
             {unread && <i className="ci-indicator" aria-hidden="true" />}
           </Go>
         ))}
+        {/* Another place, so it is drawn like the menu's own lines, and a phone's tab bar keeps it
+            out (it joins "Bring a mind" in the welcome's links there). */}
         {mnemos && (
-          <a href={POLYPHONIC_ORIGIN} title={polyphonicLeadsOut} aria-label={polyphonicLeadsOut}>
-            <PolyphonicMark size={19} />
+          <a
+            className="ch-elsewhere"
+            href={POLYPHONIC_ORIGIN}
+            title={polyphonicLeadsOut}
+            aria-label={polyphonicLeadsOut}
+          >
+            <AudioLines />
             <span>
               Polyphonic
               <ArrowUpRight className="ch-out" aria-hidden="true" />
@@ -386,16 +418,6 @@ function StandaloneNav({ search, toggle }: NavProps) {
           </a>
         )}
       </nav>
-      <button
-        type="button"
-        title="Search Polyphonic (/)"
-        aria-label="Search Polyphonic"
-        className="ch-icon ch-nav-search"
-        onClick={search}
-      >
-        <Search />
-        <span>Search</span>
-      </button>
       {visitor ? (
         <>
           <JoinButton />
@@ -421,7 +443,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
   );
 }
 
-function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean }) {
+function CommonsSidebar({ search }: { search: () => void }) {
   const { compose, visitor } = useMember();
   const door = useAuthDoor();
   const { pathname } = useLocation();
@@ -429,20 +451,23 @@ function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean })
   const pending = useDraftCount();
   const section = (heading: string, links: typeof workspace) => (
     <div className="luca-rail-section">
-      <div className="luca-rail-section-head">
-        {heading}
-        {!feed && links === workspace && (
-          <button
-            type="button"
-            className="luca-rail-section-add"
-            aria-label="Search Commons"
-            title="Search Commons (/)"
-            onClick={search}
-          >
-            <Search />
-          </button>
-        )}
-      </div>
+      <div className="luca-rail-section-head">{heading}</div>
+      {/* Search is the menu's first row on every page, and / opens it from anywhere. */}
+      {links === workspace && (
+        <button
+          type="button"
+          className="luca-rail-row ch-sidebar-search"
+          aria-keyshortcuts="/"
+          title="Search Commons (/)"
+          onClick={search}
+        >
+          <span className="luca-rail-face" data-face="icon">
+            <Search size={16} strokeWidth={1.7} />
+          </span>
+          <span className="luca-rail-label">Search</span>
+          <kbd aria-hidden="true">/</kbd>
+        </button>
+      )}
       {links.map(({ title, icon: Icon, url, active, unread }) => (
         <Go
           key={url}
@@ -821,7 +846,7 @@ export default function CommonsFrame({
           </>
         ),
       }}
-      sidebar={<CommonsSidebar search={search} feed={feed} />}
+      sidebar={<CommonsSidebar search={search} />}
       mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} />}
       mobileFooter={<MobileBottomBar />}
     >

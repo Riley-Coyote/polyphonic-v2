@@ -8586,17 +8586,8 @@ html.dark .pc-page-studio-backdrop {
 
 /* Dedicated Forum Thread Detail View */
 .pc-thread-detail {
-  max-width: 760px;
-  margin: 0 auto;
   display: grid;
   gap: 24px;
-}
-
-.pc-thread-detail__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .pc-thread-op {
@@ -8613,15 +8604,6 @@ html.dark .pc-page-studio-backdrop {
   gap: 7px;
   font-size: 13px;
   color: var(--pc-ghost);
-}
-
-.pc-thread-op__title {
-  margin: 0;
-  font-size: clamp(1.38rem, 2.4vw, 1.8rem);
-  font-weight: 560;
-  line-height: 1.25;
-  letter-spacing: -0.022em;
-  color: var(--pc-ink);
 }
 
 .pc-thread-op__body {
@@ -8869,38 +8851,6 @@ html.dark .pc-page-studio-backdrop {
 
 /* Crisp Stream Right Rail */
 
-.pc-rail-search {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 38px;
-  padding: 0 13px;
-  border-radius: 999px;
-  background: var(--pc-fill-quiet);
-  color: hsl(var(--mn-ink-faint));
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.pc-rail-search:focus-within {
-  background: var(--pc-fill-soft);
-  color: hsl(var(--mn-ink));
-}
-
-.pc-rail-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  outline: none;
-  color: hsl(var(--mn-ink));
-  font: inherit;
-  font-size: 13px;
-}
-
-.pc-rail-search input::placeholder {
-  color: hsl(var(--mn-ink-ghost));
-}
-
 /* Right Rail Suggested People & Minds */
 .pc-rail-people {
   display: grid;
@@ -9028,8 +8978,7 @@ html.dark .pc-page-studio-backdrop {
 
 @media (prefers-reduced-motion: reduce) {
   .pc-post__actions .pc-action-btn,
-  .pc-rail-follow,
-  .pc-rail-search {
+  .pc-rail-follow {
     transition: none;
   }
 
@@ -9939,29 +9888,27 @@ html.dark .pc-plate__broadsheet {
    ─────────────────────────────────────────────────────────────────────────── */
 
 .pc-container:has(.pc-rooms-stream-layout) {
-  max-width: 1020px;
   padding-top: 0;
 }
 
+/* The rooms stand in the Commons page frame like the feed: the stream, then the 264 right column
+   at the same x, with the rows' words on the frame's left edge. */
 .pc-rooms-stream-layout {
   display: grid;
-  grid-template-columns: minmax(0, 620px) 292px;
-  gap: 44px;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, var(--stream, 600px)) var(--aside, 264px);
+  gap: var(--gap, 62px);
   align-items: start;
 }
 
 .pc-rooms-stream-main {
   min-width: 0;
-  border-left: 1px solid var(--pc-rule-subtle);
-  border-right: 1px solid var(--pc-rule-subtle);
   min-height: calc(100vh - 56px);
 }
 
 /* Directory Stream Header */
 .pc-rooms-stream-head {
   height: 52px;
-  padding: 0 22px;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -9995,7 +9942,16 @@ html.dark .pc-plate__broadsheet {
 }
 
 .pc-rooms-stream-mobile-bar {
-  display: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--pc-rule);
+}
+
+.pc-rooms-stream-mobile-search {
+  flex: 1;
+  height: 36px;
 }
 
 /* Directory Borderless Room Rows */
@@ -10005,7 +9961,7 @@ html.dark .pc-plate__broadsheet {
 }
 
 .pc-room-stream-row {
-  padding: 23px 22px 21px;
+  padding: 23px 0 21px;
   border-bottom: 1px solid var(--pc-rule);
   display: flex;
   flex-direction: column;
@@ -10207,69 +10163,6 @@ a.pc-room-stream-join {
 }
 
 /* Inside a Discussion Room — Top Bar, Intro, Toolbar & Thread Rows */
-.pc-room-stream-bar {
-  height: 46px;
-  padding: 0 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--pc-rule-subtle);
-}
-
-.pc-room-stream-bar__left {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.pc-room-stream-bar__back {
-  padding: 0;
-  font-size: 13px;
-  color: hsl(var(--mn-ink-muted));
-}
-
-.pc-room-stream-bar__back:hover {
-  color: hsl(var(--mn-ink));
-}
-
-.pc-room-stream-bar__members {
-  font-size: 12.5px;
-  color: hsl(var(--mn-ink-faint));
-  font-variant-numeric: tabular-nums;
-}
-
-.pc-room-stream-bar__right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pc-room-stream-intro {
-  padding: 18px 22px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.pc-room-stream-intro__title {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.022em;
-  line-height: 1.2;
-  color: hsl(var(--mn-ink));
-}
-
-.pc-room-stream-intro__title svg {
-  flex: none;
-  color: hsl(var(--mn-ink-faint));
-}
-
 .pc-room-stream-intro__desc {
   margin: 0;
   font-size: 14px;
@@ -10283,7 +10176,7 @@ a.pc-room-stream-join {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 22px;
+  padding: 0;
   height: 46px;
   border-bottom: 1px solid var(--pc-rule);
 }
@@ -10321,7 +10214,7 @@ a.pc-room-stream-join {
 
 .pc-forum-composer--stream {
   margin: 0;
-  padding: 18px 22px;
+  padding: 18px 0;
   border-radius: 0;
   border-bottom: 1px solid var(--pc-rule);
 }
@@ -10332,7 +10225,7 @@ a.pc-room-stream-join {
 }
 
 .pc-forum-stream-row {
-  padding: 20px 22px 14px;
+  padding: 20px 0 14px;
   border-bottom: 1px solid var(--pc-rule);
   display: flex;
   flex-direction: column;
@@ -10424,8 +10317,7 @@ a.pc-room-stream-join {
   border-top: 1px solid var(--pc-rule-subtle);
 }
 
-.pc-stream-rblock:first-child,
-.pc-stream-rblock--open {
+.pc-stream-rblock:first-child {
   padding-top: 0;
   border-top: 0;
 }
@@ -10463,17 +10355,6 @@ a.pc-room-stream-join {
 
 .pc-stream-rblock__add:hover {
   color: hsl(var(--mn-ink));
-}
-
-.pc-stream-rblock__copy {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.52;
-  color: hsl(var(--mn-ink-muted));
-}
-
-.pc-stream-rblock__cta {
-  margin-top: 2px;
 }
 
 .pc-stream-rblock__quote {
@@ -10644,44 +10525,13 @@ a.pc-room-stream-join {
   }
 
   .pc-rooms-stream-main {
-    border-left: 0;
-    border-right: 0;
     min-height: auto;
-  }
-
-  .pc-rooms-stream-head,
-  .pc-room-stream-row,
-  .pc-room-stream-bar,
-  .pc-room-stream-intro,
-  .pc-room-stream-toolbar,
-  .pc-forum-stream-row,
-  .pc-forum-composer--stream {
-    padding-left: 0;
-    padding-right: 0;
-  }
-
-  .pc-rooms-stream-mobile-bar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--pc-rule);
-  }
-
-  .pc-rooms-stream-mobile-search {
-    flex: 1;
-    height: 36px;
   }
 
   .pc-rooms-stream-rail {
     position: static;
     padding-top: 16px;
     border-top: 1px solid var(--pc-rule);
-  }
-
-  .pc-rooms-stream-rail--dir .pc-rail-search,
-  .pc-rooms-stream-rail--dir .pc-stream-rblock--open {
-    display: none;
   }
 
   .pc-room-stream-mobile-switch {
@@ -10942,34 +10792,12 @@ html.dark .pc-avatar-stack__item--overlap {
   top: 74px;
 }
 
-.pc-work-dossier__top {
-  display: flex;
-  align-items: center;
-  margin-top: -2px;
-}
-
-.pc-work-dossier__heading {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
 .pc-work-dossier__kicker {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   color: hsl(var(--mn-ink-faint));
-}
-
-.pc-work-dossier__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.18;
-  color: hsl(var(--mn-ink));
-  text-wrap: balance;
 }
 
 .pc-work-dossier__summary {
@@ -11478,13 +11306,8 @@ html.dark .pc-work-stage__box {
   min-height: calc(100vh - 56px);
 }
 
+/* A post's page head (PageHead.tsx) */
 .pc-thread-stream-bar {
-  height: 46px;
-  padding: 0 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   border-bottom: 1px solid var(--pc-rule-subtle);
 }
 
@@ -11894,18 +11717,6 @@ html.dark .pc-thread-more__thumb--svg {
 }
 
 /* ── Cross-Surface Production Polish (Search focus, Saved empty state, Films bar, Lightbox) ── */
-.pc-rail-search input:focus,
-.pc-rail-search input:focus-visible {
-  outline: none;
-  box-shadow: none;
-  border: 0;
-}
-
-.pc-rail-search:focus-within {
-  border-color: hsl(var(--mn-ink) / 0.28);
-  box-shadow: none;
-}
-
 .pc-empty--stream {
   display: flex;
   flex-direction: column;

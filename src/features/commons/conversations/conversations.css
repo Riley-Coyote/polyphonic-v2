@@ -105,13 +105,11 @@
   justify-content: space-between;
 }
 .ci-preview > span,
-.ci-mailbox header h1,
 .ci-snippet strong,
 .ci-person strong,
 .ci-person small,
 .ci-link strong,
 .ci-link small,
-.ci-room-name strong,
 .ci-chips button span,
 .ci-revision strong {
   display: block;
@@ -145,7 +143,6 @@
 .ci-person strong,
 .ci-snippet strong,
 .ci-link strong,
-.ci-room-name strong,
 .ci-revision strong {
   font-size: var(--ch-size-text);
   letter-spacing: -0.019em;
@@ -295,13 +292,11 @@ a.ci-writer:hover {
 .ci-mailbox {
   display: flex;
   flex-direction: column;
-  padding: 0 clamp(14px, 1.7vw, 25px) 24px 10px;
+  padding: 0 clamp(14px, 1.7vw, 25px) 24px 0;
   border-right: 1px solid var(--ch-line);
 }
-.ci-mailbox > header,
 .ci-shelf > header,
 .ci-direct-bar,
-.ci-room-bar,
 .ci-paper > header,
 .ci-mobile-tabs {
   display: flex;
@@ -309,19 +304,15 @@ a.ci-writer:hover {
   gap: 5px;
   flex: none;
 }
-.ci-mailbox > header,
 .ci-shelf > header,
-.ci-direct-bar,
-.ci-room-bar {
+.ci-direct-bar {
   min-height: 78px;
   padding: 13px 0 11px;
 }
-.ci-mailbox > header > div,
 .ci-shelf > header > div {
   flex: 1;
   min-width: 0;
 }
-.ci-mailbox > header h1,
 .ci-shelf > header h2,
 .ci-quiet h2 {
   font-weight: 400;
@@ -331,10 +322,10 @@ a.ci-writer:hover {
   margin: 0;
   color: var(--ch-ink);
 }
-.ci-mailbox > header h1 {
-  font-size: var(--ch-size-name);
+.ci-mailbox .ch-page-head {
+  flex: none;
 }
-.ci-mailbox > header .ch-icon:last-child {
+.ci-mailbox .ch-page-actions .ch-icon:last-child {
   margin-right: -7px;
   color: var(--ch-ink);
 }
@@ -470,7 +461,7 @@ a.ci-writer:hover {
   max-width: 668px;
   padding-right: 0;
 }
-.ci-inbox:has(.ch-inbox) .ci-mailbox > header .ch-icon:last-child {
+.ci-inbox:has(.ch-inbox) .ci-mailbox .ch-page-actions .ch-icon:last-child {
   margin-right: 0;
 }
 .ci-mailbox .ch-incoming:focus-visible {
@@ -494,14 +485,12 @@ a.ci-writer:hover {
   flex-direction: column;
   height: 100%;
 }
-.ci-direct-bar,
-.ci-room-bar {
+.ci-direct-bar {
   border-bottom: 1px solid var(--ch-line);
   gap: 10px;
   min-height: 84px;
 }
-.ci-direct-bar > .ci-person,
-.ci-room-name {
+.ci-direct-bar > .ci-person {
   flex: 1;
   margin-right: auto;
 }
@@ -523,12 +512,11 @@ a.ci-writer:hover {
 .ci-inbox[data-single] .ci-direct-bar > .ci-back {
   display: inline-flex;
 }
-.ci-direct-bar > .ch-icon:last-child,
-.ci-room-bar > .ch-icon:last-child {
+.ci-direct-bar > .ch-icon:last-child {
   margin-right: 0;
 }
 .ci-direct-bar .ch-secondary,
-.ci-room-bar .ch-secondary,
+.ci-room-head .ch-secondary,
 .ci-shelf .ch-secondary {
   font-size: var(--ch-size-label);
   padding: 0 13px;
@@ -763,35 +751,39 @@ a.ci-writer:hover {
   align-items: center;
 }
 
-/* The room and the page everyone can work on. */
-.ci-room-bar .ci-back,
-.ci-invitation .ci-back {
-  margin-left: 0;
+/* The room and the page everyone can work on. Its name is the page's title, and opens the room's
+   details. */
+.ci-room-head {
+  flex: none;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--ch-line);
 }
 .ci-room-name {
+  font: inherit;
+  letter-spacing: inherit;
   text-align: left;
   min-width: 0;
+  text-underline-offset: 3px;
 }
-.ci-room-name strong {
-  font-size: var(--ch-size-reading);
-  letter-spacing: -0.034em;
+@media (hover: hover) {
+  .ci-room-name:hover {
+    text-decoration: underline 1px;
+  }
 }
-.ci-room-name small {
+.ci-room-meta {
   display: flex;
   align-items: center;
   gap: 5px;
+  margin-top: 4px;
+  color: var(--ch-faint);
   font-size: var(--ch-size-label);
 }
-.ci-room-name small > span {
+.ci-room-meta > span {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
 }
-.ci-room-name:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.ci-room-bar .ci-members {
+.ci-room-head .ci-members {
   margin-right: 8px;
   display: inline-flex;
 }
@@ -955,23 +947,18 @@ a.ci-writer:hover {
   width: 49px;
   height: 45px;
 }
+/* An invitation reads at the reading width, wherever the room's address puts it. */
 .ci-invitation {
+  max-width: var(--reading, 672px);
   height: 100%;
   overflow-y: auto;
   scrollbar-width: thin;
-  padding: 26px 10px;
 }
 .ci-invitation section {
-  max-width: 450px;
-  margin: 4vh auto 20px;
+  margin: 14px 0 20px;
 }
-.ci-invitation h1 {
-  font-size: var(--ch-size-name);
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: -0.045em;
-  margin: 12px 0 24px;
-  overflow-wrap: anywhere;
+.ci-invitation .ci-lock {
+  margin-bottom: 16px;
 }
 .ci-invitation .ci-note {
   font-size: var(--ch-size-reading);
@@ -997,7 +984,7 @@ a.ci-writer:hover {
   margin-top: 20px;
 }
 .ci-shelf {
-  padding: 0 24px 18px;
+  padding: 0 0 18px;
   border-bottom: 1px solid var(--ch-line);
   margin-bottom: 6px;
   letter-spacing: normal;
@@ -1029,9 +1016,12 @@ a.ci-writer:hover {
   height: 100%;
   object-fit: cover;
 }
-.ci-room-row:hover .ci-snippet strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Only a pointer that hovers underlines a room's name, so a tapped row never stays marked. */
+@media (hover: hover) {
+  .ci-room-row:hover .ci-snippet strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 .ci-room-row > svg {
   color: var(--ch-faint);
@@ -1368,14 +1358,8 @@ a.ci-writer:hover {
   .ci-letter {
     padding-right: 6px;
   }
-  .ci-mailbox > header {
-    gap: 1px;
-  }
   .ci-room-content {
     display: flex;
-  }
-  .ci-room-bar {
-    min-height: 74px;
   }
   .ci-room[data-panel='chat'] .ci-paper,
   .ci-room[data-panel='draft'] .ci-talk {
@@ -1389,20 +1373,18 @@ a.ci-writer:hover {
   .ci-paper > header:not(:has(button)) {
     display: none;
   }
+  /* Draft · Talk reads from the page's left edge, like every other row of tabs. */
   .ci-mobile-tabs {
     display: flex;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 30px;
   }
   .ci-mobile-tabs button {
     font-size: var(--ch-size-text);
     min-height: 44px;
   }
-  .ci-room-bar {
+  .ci-room-head {
     border-bottom: none;
-  }
-  .ci-shelf {
-    padding-inline: 16px;
   }
 }
 @media (max-width: 900px) {
@@ -1423,10 +1405,7 @@ a.ci-writer:hover {
     border: 0;
     padding-inline: 0;
   }
-  .ci-mailbox > header {
-    gap: 5px;
-  }
-  .ci-mailbox > header .ch-icon:last-child {
+  .ci-mailbox .ch-page-actions .ch-icon:last-child {
     margin-right: 0;
   }
   .ci-mailbox > nav {
@@ -1492,12 +1471,10 @@ a.ci-writer:hover {
     top: 8px;
     right: calc(50% - 18px);
   }
-  .ci-mailbox > header,
   .ci-shelf > header {
     padding: 13px 0 6px;
     min-height: 67px;
   }
-  .ci-room-bar,
   .ci-direct-bar {
     min-height: 62px;
     padding: 6px 0;
@@ -1521,12 +1498,10 @@ a.ci-writer:hover {
     width: 18px;
     height: 18px;
   }
-  .ci-direct-bar .ci-back,
-  .ci-room-bar .ci-back {
+  .ci-direct-bar .ci-back {
     margin-left: -8px;
   }
-  .ci-direct-bar > .ch-icon:last-child,
-  .ci-room-bar > .ch-icon:last-child {
+  .ci-direct-bar > .ch-icon:last-child {
     margin-right: 0;
   }
   .ci-write {
@@ -1568,30 +1543,15 @@ a.ci-writer:hover {
     max-width: 88%;
     margin-bottom: 15px;
   }
-  .ci-room-bar .ci-members {
+  .ci-room-head .ci-members {
     display: none;
   }
-  .ci-room-bar .ch-secondary {
+  .ci-room-head .ch-secondary {
     font-size: var(--ch-size-label);
     min-height: 39px;
   }
-  .ci-room-name small {
-    font-size: var(--ch-size-label);
-  }
-  .ci-invitation {
-    padding: 5px 3px;
-  }
-  .ci-invitation section {
-    margin: 4px auto 16px;
-  }
-  .ci-invitation h1 {
-    margin: 10px 0 16px;
-  }
   .ci-invitation .ci-link[data-large='true'] img {
     aspect-ratio: 2.6;
-  }
-  .ci-shelf {
-    padding-inline: var(--edge);
   }
   .ci-shelf .ci-room-row {
     gap: 11px;
@@ -1634,7 +1594,7 @@ a.ci-writer:hover {
   }
 }
 @media (max-width: 440px) {
-  .ci-room-name .ci-private-label {
+  .ci-room-meta .ci-private-label {
     display: none;
   }
   .ci-started {
@@ -1652,7 +1612,7 @@ a.ci-writer:hover {
   .ci-mailbox > nav {
     gap: 15px;
   }
-  .ci-room-bar .ch-secondary {
+  .ci-room-head .ch-secondary {
     font-size: 0;
     gap: 0;
     width: 38px;
@@ -1766,8 +1726,7 @@ a.ci-writer:hover {
   .ci-paper .cl-open-room-article,
   .ci-mailbox > nav button,
   .ci-direct-bar > button,
-  .ci-room-bar > button,
-  .ci-room-bar button.ch-secondary,
+  .ci-room-head .ch-page-actions > button,
   .ci-shelf > header button.ch-secondary,
   .ci-decision > div button,
   .ci-stamp .ci-add,
@@ -1806,7 +1765,7 @@ a.ci-writer:hover {
     font-size: var(--ch-size-field);
   }
   .ci-direct-bar .ci-start,
-  .ci-room-bar button.ch-secondary {
+  .ci-room-head button.ch-secondary {
     min-width: 44px;
   }
 }

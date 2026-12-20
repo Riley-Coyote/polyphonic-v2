@@ -34,6 +34,7 @@ import { usePage } from './usePage';
 import { ReviewSheet } from '../editions/ReviewSheet';
 import { EditionEvent } from '../editions/PublicationAction';
 import { SharedDraft } from './SharedDraft';
+import { PageBack, PageHead } from '../home/PageHead';
 
 function clock(at: string) {
   return new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -84,6 +85,12 @@ function Back({ room, requested = false }: { room: boolean; requested?: boolean 
       <ArrowLeft />
     </Go>
   );
+}
+
+/** A room's way back in its page head: to the rooms, or to the inbox it was opened from. */
+function RoomBack() {
+  const destination = useReturnPath(true);
+  return <PageBack to={destination} label={destination === '/commons/rooms' ? 'Rooms' : 'Inbox'} />;
 }
 
 function Unavailable({ room, issue, gone = false }: { room: boolean; issue?: string; gone?: boolean }) {
@@ -190,13 +197,12 @@ function Invitation({ thread }: { thread: Thread }) {
   const joined = active(thread);
   return (
     <div className="ci-invitation">
-      <Back room />
+      <PageHead back={<RoomBack />} title={thread.title} />
       <section>
         <p className="ci-help ci-lock">
           <LockKeyhole size={14} />
           Invitation to a private room
         </p>
-        <h1>{thread.title}</h1>
         {by && <Identity p={by} detail={human(by) + ' · Invited you'} />}
         {thread.note && <p className="ci-note">{thread.note}</p>}
         {thread.source && <WorkLink source={thread.source} large />}
@@ -608,38 +614,45 @@ function RoomHeader({ thread }: { thread: Thread }) {
   const pending = thread.people.length - members.length;
   const details = () => show({ type: 'members', thread });
   return (
-    <header className="ci-room-bar">
-      <Back room />
-      <h1 className="sr-only">{thread.title}</h1>
-      <button className="ci-room-name" type="button" title="Room details" onClick={details}>
-        <strong>{thread.title}</strong>
-        <small>
-          <LockKeyhole size={12} aria-label="Private room" />
-          <span>
-            <span className="ci-private-label" aria-hidden="true">
-              Private ·{' '}
-            </span>
-            {members.length} {members.length === 1 ? 'member' : 'members'}
-            {pending ? ' · ' + pending + ' invited' : ''}
+    <PageHead
+      className="ci-room-head"
+      back={<RoomBack />}
+      title={
+        <button className="ci-room-name" type="button" title="Room details" onClick={details}>
+          {thread.title}
+        </button>
+      }
+      actions={
+        <>
+          <button type="button" className="ci-members" aria-label="Room members" onClick={details}>
+            <Faces people={members} size={30} />
+          </button>
+          <button
+            type="button"
+            className="ch-secondary"
+            aria-label="Invite"
+            onClick={() => show({ type: 'invite', thread })}
+          >
+            <UserPlus size={16} />
+            Invite
+          </button>
+          <button className="ch-icon" aria-label="Room settings" onClick={details}>
+            <Ellipsis />
+          </button>
+        </>
+      }
+    >
+      <p className="ci-room-meta">
+        <LockKeyhole size={12} aria-label="Private room" />
+        <span>
+          <span className="ci-private-label" aria-hidden="true">
+            Private ·{' '}
           </span>
-        </small>
-      </button>
-      <button type="button" className="ci-members" aria-label="Room members" onClick={details}>
-        <Faces people={members} size={30} />
-      </button>
-      <button
-        type="button"
-        className="ch-secondary"
-        aria-label="Invite"
-        onClick={() => show({ type: 'invite', thread })}
-      >
-        <UserPlus size={16} />
-        Invite
-      </button>
-      <button className="ch-icon" aria-label="Room settings" onClick={details}>
-        <Ellipsis />
-      </button>
-    </header>
+          {members.length} {members.length === 1 ? 'member' : 'members'}
+          {pending ? ' · ' + pending + ' invited' : ''}
+        </span>
+      </p>
+    </PageHead>
   );
 }
 

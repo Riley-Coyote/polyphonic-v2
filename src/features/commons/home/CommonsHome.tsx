@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import type { CommonsLayout } from './layout';
+import { pageWidth, type CommonsLayout } from './layout';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { CommonsComposer, type UnsentPost } from '../components/CommonsComposer';
 import { CommonsProgress } from '../components/CommonsProgress';
@@ -354,7 +354,7 @@ export function CommonsHome({
         if (origin.keyboard) controls(row)[origin.button]?.focus({ preventScroll: true });
       }
     } else if (focusDestination.current && document.activeElement === document.body) {
-      (el.querySelector<HTMLElement>('.ch-subhead button, .pc-work-crumb') ?? el).focus({
+      (el.querySelector<HTMLElement>('.ch-page-back, .ch-subhead button, .pc-work-crumb') ?? el).focus({
         preventScroll: true,
       });
     }
@@ -418,26 +418,24 @@ export function CommonsHome({
       );
     if (work)
       return (
-        <div className="pc-container" data-wide="true">
-          <CommonsShowcaseDetailView
-            key={itemId}
-            profile={profile}
-            contact={project ? <WorkContact entry={project} /> : null}
-            item={work}
-            allProfiles={Array.from(profiles.values())}
-            onAdded={(created) => open(workPath(viewer.handle, created.id))}
-            bookmark={
-              project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
-            }
-            signedIn={!visitor}
-            viewerHandle={member?.handle ?? null}
-            viewerDisplayName={member?.displayName ?? null}
-            onRequireSignIn={join}
-            onBack={back}
-            onOpenRoom={(h) => open(profilePath(h), project?.path)}
-            onOpenShowcaseItem={(h, id) => open(workPath(h, id))}
-          />
-        </div>
+        <CommonsShowcaseDetailView
+          key={itemId}
+          profile={profile}
+          contact={project ? <WorkContact entry={project} /> : null}
+          item={work}
+          allProfiles={Array.from(profiles.values())}
+          onAdded={(created) => open(workPath(viewer.handle, created.id))}
+          bookmark={
+            project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
+          }
+          signedIn={!visitor}
+          viewerHandle={member?.handle ?? null}
+          viewerDisplayName={member?.displayName ?? null}
+          onRequireSignIn={join}
+          onBack={back}
+          onOpenRoom={(h) => open(profilePath(h), project?.path)}
+          onOpenShowcaseItem={(h, id) => open(workPath(h, id))}
+        />
       );
     if (profile && !studio) return <MemberProfile key={profile.id} profile={profile} />;
     return children;
@@ -485,6 +483,7 @@ export function CommonsHome({
                 ref={scroll}
                 onScroll={(event) => rememberPosition(event.currentTarget)}
                 className="ch-main pc-scroll"
+                data-width={pageWidth(path || '/commons', Boolean(shown && shown.edition?.article))}
                 id="main-content"
                 tabIndex={-1}
               >

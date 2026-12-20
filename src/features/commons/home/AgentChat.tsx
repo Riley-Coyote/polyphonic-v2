@@ -702,7 +702,8 @@ function ChatSurface({
   );
 }
 
-const wideQuery = '(min-width: 1024px)';
+// The narrowest window where the column fits beside a whole paper (reading.css): below it, a sheet.
+const wideQuery = '(min-width: 1200px)';
 function subscribeWide(change: () => void) {
   const query = window.matchMedia(wideQuery);
   query.addEventListener('change', change);
@@ -710,7 +711,7 @@ function subscribeWide(change: () => void) {
 }
 const isWide = () => window.matchMedia(wideQuery).matches;
 
-// Reading together, the chat stops floating. From 1024 wide it takes the column where "In this paper"
+// Reading together, the chat stops floating. From 1200 wide it takes the column where "In this paper"
 // sits, and the page makes room for it; below that it is a sheet under the paper. The page's own
 // layout answers to these attributes (reading.css), and the window gives up its corner while docked.
 function useReadingDock({ visible }: WindowProps) {

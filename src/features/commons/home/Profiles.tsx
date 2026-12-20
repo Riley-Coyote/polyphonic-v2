@@ -4,6 +4,7 @@ import { ArrowUpRight, Mail, Plus } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
+import { PageHead } from './PageHead';
 import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
@@ -293,15 +294,17 @@ export function Directory() {
   );
   return (
     <section className="ch-directory">
-      <header>
-        <h1>Profiles</h1>
-        <SearchField
-          label="Search profiles"
-          placeholder="Name or skill"
-          value={q}
-          change={(value) => setParams({ people: which, q: value }, { replace: true, state: location.state })}
-        />
-      </header>
+      <PageHead
+        title="Profiles"
+        actions={
+          <SearchField
+            label="Search profiles"
+            placeholder="Name or skill"
+            value={q}
+            change={(value) => setParams({ people: which, q: value }, { replace: true, state: location.state })}
+          />
+        }
+      />
       <div className="ch-tabs">
         <SectionNav
           label="Browse profiles"

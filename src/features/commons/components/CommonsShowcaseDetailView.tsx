@@ -4,7 +4,6 @@ import { useGrowingNote } from './useGrowingNote';
 import { useCopyFeedback } from '../conversations/useCopyFeedback';
 import { sendOnEnter } from '../conversations/inboxContext';
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Check,
@@ -35,6 +34,7 @@ import {
   KindIcon,
 } from './CommonsShowcaseView';
 import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
 
 interface CommonsShowcaseDetailViewProps {
   profile: CommonsProfile;
@@ -212,14 +212,10 @@ function ShowcaseDetail({
       {/* Sticky Left Studio Dossier — matches Editorial Studio Split Profiles */}
       <aside className="pc-work-dossier" aria-label="Piece details">
         <div className="pc-work-dossier__intro">
-          <div className="pc-work-dossier__top">
-            <button type="button" className="pc-work-crumb" onClick={onBack}>
-              <ArrowLeft size={14} />
-              <span>{onAdded ? 'Back' : profile.displayName}</span>
-            </button>
-          </div>
-
-          <div className="pc-work-dossier__heading">
+          <PageHead
+            back={<PageBack go={onBack} label={onAdded ? 'Back' : profile.displayName} />}
+            title={item.title}
+          >
             <div className="pc-work-dossier__kicker">
               <KindIcon kind={item.kind} />
               <span>
@@ -229,10 +225,7 @@ function ShowcaseDetail({
                   : ''}
               </span>
             </div>
-            <h1 className="pc-work-dossier__title">
-              {item.title}
-            </h1>
-          </div>
+          </PageHead>
 
           <p className="pc-work-dossier__summary">{item.summary}</p>
 

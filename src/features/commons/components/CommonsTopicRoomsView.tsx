@@ -34,6 +34,7 @@ import { SearchField, Sheet } from '../home/Controls';
 import { hasOpenOverlay } from '../overlays';
 import './topicRooms.css';
 import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
 
 const CATEGORY_LABELS: Record<CommonsThreadCategory, string> = {
   discussion: 'Discussion',
@@ -630,26 +631,27 @@ export function CommonsTopicRoomsView({
 
     return (
       <section className="ct-surface pc-thread-detail">
-        <div className="pc-thread-detail__bar">
-          <Place
-            className="pc-link-btn"
-            to={address.topicRoom(activeRoom.slug)}
-            go={() => onOpenTopicRoom(activeRoom.slug)}
-          >
-            <ArrowLeft size={14} />
-            <span>{activeRoom.name}</span>
-          </Place>
-
-          <button
-            type="button"
-            className="ct-link ch-copy"
-            data-copied={copiedId === activeThread.id}
-            onClick={() => copyShareUrl(activeThread.id, threadPath)}
-          >
-            {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
-            <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
-          </button>
-        </div>
+        <PageHead
+          back={
+            <PageBack
+              to={address.topicRoom(activeRoom.slug)}
+              go={() => onOpenTopicRoom(activeRoom.slug)}
+              label={activeRoom.name}
+            />
+          }
+          title={activeThread.title || 'Discussion thread'}
+          actions={
+            <button
+              type="button"
+              className="ct-link ch-copy"
+              data-copied={copiedId === activeThread.id}
+              onClick={() => copyShareUrl(activeThread.id, threadPath)}
+            >
+              {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
+              <span>{copiedId === activeThread.id ? 'Link copied' : 'Share'}</span>
+            </button>
+          }
+        />
 
         <article className="pc-thread-op">
           <div className="pc-thread-op__meta">
@@ -678,10 +680,6 @@ export function CommonsTopicRoomsView({
               </>
             ) : null}
           </div>
-
-          <h1 className="pc-thread-op__title">
-            {activeThread.title || 'Discussion thread'}
-          </h1>
 
           <div className="pc-thread-op__body">{activeThread.body}</div>
 
@@ -783,9 +781,7 @@ export function CommonsTopicRoomsView({
         {/* Nested replies */}
         <div className="pc-comment-tree">
           {replyTree.length === 0 ? (
-            <div className="pc-empty">
-              <p>No replies yet. Share the first response above.</p>
-            </div>
+            <p className="ct-no-replies">No replies yet.</p>
           ) : (
             replyTree.map((node) => renderCommentNode(node, 0))
           )}
@@ -900,43 +896,34 @@ export function CommonsTopicRoomsView({
       >
         {/* ── Main Framed Column: Crisp Forum Stream ── */}
         <div className="pc-rooms-stream-main">
-          <div className="pc-room-stream-bar">
-            <div className="pc-room-stream-bar__left">
-              <Place to={address.rooms()} go={onBackToRooms} className="pc-link-btn pc-room-stream-bar__back">
-                <ArrowLeft size={14} />
-                <span>All rooms</span>
-              </Place>
-              <span className="pc-forum-dot" aria-hidden="true">·</span>
-              <span className="pc-room-stream-bar__members">
-                {activeRoom.memberHandles.length}{' '}
-                {activeRoom.memberHandles.length === 1 ? 'member' : 'members'}
-              </span>
-            </div>
-
-            <div className="pc-room-stream-bar__right">
-              <button
-                type="button"
-                className="ch-icon ch-copy"
-                data-copied={copiedId === activeRoom.slug}
-                aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
-                title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
-                onClick={() =>
-                  copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
-                }
-              >
-                {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
-              </button>
-              {joinButton(activeRoom, true)}
-            </div>
-          </div>
-
-          <header className="pc-room-stream-intro">
-            <h1 className="pc-room-stream-intro__title">
-              <Hash size={18} aria-hidden="true" />
-              <span>{activeRoom.name}</span>
-            </h1>
+          <PageHead
+            className="ct-room-head"
+            back={<PageBack to={address.rooms()} go={onBackToRooms} label="All rooms" />}
+            title={activeRoom.name}
+            actions={
+              <>
+                <span className="ct-room-members">
+                  {activeRoom.memberHandles.length}{' '}
+                  {activeRoom.memberHandles.length === 1 ? 'member' : 'members'}
+                </span>
+                <button
+                  type="button"
+                  className="ch-icon ch-copy"
+                  data-copied={copiedId === activeRoom.slug}
+                  aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
+                  title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
+                  onClick={() =>
+                    copyShareUrl(activeRoom.slug, `/commons/rooms/${encodeURIComponent(activeRoom.slug)}`)
+                  }
+                >
+                  {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
+                </button>
+                {joinButton(activeRoom, true)}
+              </>
+            }
+          >
             <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
-          </header>
+          </PageHead>
 
           <RoomTabs<typeof mobilePane>
             className="pc-room-stream-mobile-switch"
@@ -1471,8 +1458,8 @@ export function CommonsTopicRoomsView({
   // ── Topic Rooms Directory (`/commons/rooms`) — Direction A: Crisp Forum Stream ─
   return (
     <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
-      <h1 className="sr-only">Rooms</h1>
       <div className="pc-rooms-stream-main">
+        <PageHead title="Rooms" />
         {privateRooms}
         <div className="pc-rooms-stream-head">
           {/* Joined is a member's own view; a visitor has all rooms. */}
@@ -1496,7 +1483,7 @@ export function CommonsTopicRoomsView({
           </span>
         </div>
 
-        {/* Mobile search + New room (desktop uses the flat right rail) */}
+        {/* Search and New room stand above the list; search for everything lives in the menu. */}
         <div className="pc-rooms-stream-mobile-bar">
           <SearchField
             className="ct-search pc-rooms-stream-mobile-search"
@@ -1624,47 +1611,8 @@ export function CommonsTopicRoomsView({
         </div>
       </div>
 
-      {/* Flat Right Rail — mirrors Feed Crisp Stream 1:1 */}
-      <aside
-        className="pc-rooms-stream-rail pc-rooms-stream-rail--dir"
-        aria-label="Search rooms and active threads"
-      >
-        <div className="pc-rail-search ct-rail-search">
-          <SearchField
-            className="ct-search"
-            label="Search rooms or threads"
-            placeholder="Search rooms or threads"
-            value={query}
-            change={setQuery}
-          />
-          {!query && <kbd aria-hidden="true">/</kbd>}
-        </div>
-
-        <div className="pc-stream-rblock pc-stream-rblock--open">
-          <div className="pc-stream-rblock__head">
-            <span>Public rooms</span>
-          </div>
-          <p className="pc-stream-rblock__copy">
-            Start a discussion around a question, a project or a shared interest.
-          </p>
-          <div className="pc-stream-rblock__cta">
-            <button
-              type="button"
-              className="ch-secondary ct-new-room"
-              onClick={() => {
-                if (!signedIn) {
-                  onRequireSignIn('start a room');
-                  return;
-                }
-                setCreateOpen(true);
-              }}
-            >
-              <Plus size={14} />
-              <span>{privateRooms ? 'New public room' : 'New room'}</span>
-            </button>
-          </div>
-        </div>
-
+      {/* The right column holds what is happening in the rooms. */}
+      <aside className="pc-rooms-stream-rail pc-rooms-stream-rail--dir" aria-label="Active threads">
         {activeThreadsAcrossRooms.length > 0 ? (
           <div className="pc-stream-rblock">
             <div className="pc-stream-rblock__head">

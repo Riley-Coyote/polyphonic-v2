@@ -16,6 +16,7 @@
 }
 .pc-container:has(.cl-reading-bar) {
   padding-top: 0;
+  container-type: inline-size;
 }
 .pc-container:has(.cl-reading-bar) > .pc-mobile-tabs {
   display: none;
@@ -26,9 +27,12 @@
   --margin-width: clamp(170px, 15vw, 216px);
   --margin-gap: clamp(44px, 6vw, 100px);
   --gutter: 0px;
-  width: min(100%, var(--measure-body) + var(--gutter));
+  /* The measure never gives way to the margin. Where the page is narrower than both, the gutter does,
+     so a paragraph wraps the same before, during and after Read together docks. */
+  --gutter-fit: max(0px, min(var(--gutter), 100cqi - var(--measure-body)));
+  width: min(100%, var(--measure-body) + var(--gutter-fit));
   margin-inline: auto;
-  padding-inline-end: var(--gutter);
+  padding-inline-end: var(--gutter-fit);
   display: block;
   color: var(--ch-ink);
   background: var(--ch-bg);
@@ -63,8 +67,8 @@
   top: 0;
   z-index: 5;
   height: 64px;
-  width: calc(100% + var(--gutter));
-  padding: 0 var(--gutter) 0 0;
+  width: calc(100% + var(--gutter-fit));
+  padding: 0 var(--gutter-fit) 0 0;
   color: var(--ch-faint);
   background: var(--ch-bg);
   font-size: var(--ch-size-label);
@@ -75,7 +79,7 @@
 .cl-reading-bar::after {
   content: '';
   position: absolute;
-  inset: auto var(--gutter) 0 0;
+  inset: auto var(--gutter-fit) 0 0;
   height: 1px;
   background: var(--ch-line);
 }
@@ -972,7 +976,8 @@
 }
 
 /* ── Reading together: nothing covers the paper ───────────────────────────────────────────────── */
-/* The conversation takes the margin's place, never the paper's. From 1024 wide it is a column at the
+/* The conversation takes the margin's place, never the paper's. From 1200 wide (the narrowest window
+   where the column fits beside the full 672 measure) it is a column at the
    right of the workspace, as tall as the page and still while the paper scrolls. The reading column
    reserves that column, so the two cannot overlap at any width, and "In this paper" folds away under
    it (the Contents menu above still lists the sections). */
@@ -1004,7 +1009,7 @@
 /* Docking runs in two steps (AgentChat.tsx), so the paragraph being read never re-wraps: first the
    menu folds and the paper keeps its width as the page widens ("fold"); then the paper moves aside
    and the chat rises into the space it leaves ("true"). Closing runs the steps backwards. */
-@media screen and (min-width: 1024px) {
+@media screen and (min-width: 1200px) {
   :root[data-reading-together='true']
     .ch-home[data-layout='app']
     .ch-main.pc-scroll:has(.cl-reading-bar:not([data-focus])) {
@@ -1031,7 +1036,7 @@
 }
 /* Inside the app below about 1380 wide, the column can't sit beside a full paper. The Commons menu folds
    away while reading together and returns when the chat closes. The rail slot holds the menu's width. */
-@media screen and (min-width: 1024px) and (max-width: 1379px) {
+@media screen and (min-width: 1200px) and (max-width: 1379px) {
   :root[data-reading-together] .poly-rail-slot:has(.ch-sidebar) {
     width: 0;
   }
@@ -1064,7 +1069,7 @@
   }
 }
 
-/* Below 1024 wide the chat is a sheet under the paper: full width, resting at 40% of the screen, raised
+/* Below 1200 wide the chat is a sheet under the paper: full width, resting at 40% of the screen, raised
    to 85% or lowered to 25% to show what a reply points at. The paper keeps scrolling above it, all the
    way to its end. */
 .ch-workspace:has(> .ch-agent-chat[data-docked='sheet']:not([hidden])) {

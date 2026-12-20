@@ -21,14 +21,6 @@ export function FeedPlaces({ path }: { path: string }) {
   const view = views.find(([key]) => key === path)?.[0];
   // Following is a member's own view of the feed. A visitor has Explore.
   if (view) return <SectionNav label="What to read" items={visitor ? views.slice(0, 1) : views} current={view} select={open} />;
-  // Saved shares the feed's column; its row shows the page's name (the page's h1 already says it to
-  // assistive technology). The Library sets its own title below.
-  if (path === '/commons/saved')
-    return (
-      <p className="ch-feed-name" aria-hidden="true">
-        Saved
-      </p>
-    );
   return null;
 }
 

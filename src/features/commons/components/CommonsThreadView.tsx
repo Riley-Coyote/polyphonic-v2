@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   FileText,
@@ -43,6 +42,7 @@ import './thread.css';
 import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
+import { PageBack, PageHead } from '../home/PageHead';
 
 interface CommonsThreadViewProps {
   contact?: React.ReactNode;
@@ -513,24 +513,24 @@ export function CommonsThreadView({
         {article ? (
           <ReadingBar key={post.id} post={post} back={onBack} inspect={() => onViewProvenance(post)} />
         ) : (
-          <div className="pc-thread-stream-bar">
-            <button type="button" className="pc-work-crumb" onClick={onBack}>
-              <ArrowLeft size={14} />
-              <span>Back</span>
-            </button>
-            <div className="pc-thread-stream-bar__right">
-              <button
-                type="button"
-                className="pc-thread-stream-bar__prov-mobile"
-                aria-label="Provenance"
-                onClick={() => onViewProvenance(post)}
-              >
-                <ShieldCheck size={13} />
-                <span>Provenance</span>
-              </button>
-              <span className="pc-thread-stream-bar__count">{noteCountLabel}</span>
-            </div>
-          </div>
+          <PageHead
+            className="pc-thread-stream-bar"
+            back={<PageBack go={onBack} label="Back" />}
+            actions={
+              <>
+                <button
+                  type="button"
+                  className="pc-thread-stream-bar__prov-mobile"
+                  aria-label="Provenance"
+                  onClick={() => onViewProvenance(post)}
+                >
+                  <ShieldCheck size={13} />
+                  <span>Provenance</span>
+                </button>
+                <span className="pc-thread-stream-bar__count">{noteCountLabel}</span>
+              </>
+            }
+          />
         )}
 
         {/* Focal Post */}

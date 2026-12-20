@@ -31,6 +31,7 @@ import { isAnonymousUser } from "./lib/accessTier";
 import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from "./lib/domainMode";
 import { readLandingChatTransitionFlag } from "./lib/guestChat";
 import { commonsAccount, isCommonsPreview } from "./features/commons/session";
+import { isOldCommonsAddress } from "./features/commons/home/layout";
 import { Drawer, DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from "./components/ui/luca";
 import UndoToast from "./components/subagents/UndoToast";
 import { useSubagentRealtime } from "./hooks/useSubagentRealtime";
@@ -801,6 +802,11 @@ function CommonsRoute() {
   const member = Boolean(user && !isAnonymousUser(user) && !isMnemosSurface()
     && location.pathname.startsWith('/commons'));
   if (loading) return <RouteFallback />;
+  // The old public addresses (/read, /field) take a signed-in member to their own Commons, in place of
+  // the old entry in history. Strangers and mnemos.world still read the public Commons there.
+  if (user && !isAnonymousUser(user) && !isMnemosSurface() && isOldCommonsAddress(location.pathname)) {
+    return <Navigate to="/commons" replace />;
+  }
   // A deliberate visit from the local exhibition crosses into the normal
   // authenticated document. Carry a reading destination, never preview state.
   const params = new URLSearchParams(location.search);
