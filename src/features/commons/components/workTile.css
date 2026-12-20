@@ -35,38 +35,40 @@
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--ch-radius-media);
-  /* A piece with no picture sits on the page itself, inside a hairline. */
+  /* Every piece sits inside a hairline. */
   border: 1px solid var(--ch-line);
   color: var(--ch-faint);
   transition: border-color var(--ch-fade-time) var(--ch-fade);
 }
+/* A tile never crops the work: the picture stands whole on a mat, like a print on a wall. A picture
+   near the frame's own shape fills it. */
 .ch-tile-frame[data-picture] {
-  border: 0;
-  background: var(--ch-hover);
+  background: var(--ch-panel);
 }
 .ch-tile-frame img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
-/* Its own first lines, in the face it was published in, fading out where the frame ends. */
+/* Its own first lines, set small in the face it was published in: a miniature of the page, one
+   quiet grey, fading out over the lower third. The title beneath is what you read. */
 .ch-tile-frame[data-words] {
   align-items: stretch;
   justify-content: flex-start;
-  padding: 22px 24px 0;
+  padding: 20px 20px 0;
 }
 .ch-tile-words {
   overflow: hidden;
   font-family: var(--ch-face-edition);
-  font-size: var(--ch-size-reading);
+  font-size: var(--ch-size-label);
   line-height: var(--ch-lh-prose);
-  letter-spacing: var(--ch-track-reading);
   color: var(--ch-soft);
   text-wrap: pretty;
-  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 96%);
-  mask-image: linear-gradient(to bottom, #000 40%, transparent 96%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 66%, transparent);
+  mask-image: linear-gradient(to bottom, #000 66%, transparent);
 }
 .ch-tile-words > span {
   display: block;
@@ -138,8 +140,5 @@
   }
   .ch-tile {
     margin-bottom: 28px;
-  }
-  .ch-tile-frame[data-words] {
-    padding: 18px 20px 0;
   }
 }

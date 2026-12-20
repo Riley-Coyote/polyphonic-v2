@@ -172,7 +172,7 @@ export function excerpt(body: string) {
 /** A piece's own first lines, for a tile without a picture: its paragraphs as written, without headings. */
 export function openingLines(e: Entry) {
   return (e.post?.body || e.body)
-    .slice(0, 900)
+    .slice(0, 1800)
     .split(/\n\s*\n/)
     .filter((p) => !/^\s*#{1,6}\s/.test(p))
     .map(excerpt)
