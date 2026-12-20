@@ -556,6 +556,33 @@ a.ci-writer:hover {
   outline: 2px solid var(--ch-link);
   outline-offset: -2px;
 }
+/* The talk and the draft scroll under the room's head (and, on a phone, its Draft · Talk row), which
+   stay. Where something has passed beneath, it fades over 24px from the page's ground, as the feed
+   does under its head (frame.css .ch-feed-head::after), instead of being cut. */
+:is(.ci-scroll, .ci-paper)::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  height: 24px;
+  margin-bottom: -24px;
+  pointer-events: none;
+  background: linear-gradient(var(--ch-bg), transparent);
+}
+.ci-scroll::before {
+  margin-inline: -4px;
+}
+.ci-paper::before {
+  margin-left: calc(-1 * clamp(20px, 2.4vw, 40px));
+}
+@supports (animation-timeline: scroll()) {
+  :is(.ci-scroll, .ci-paper)::before {
+    animation: ch-glass-under linear both;
+    animation-timeline: scroll(self);
+    animation-range: 0px 8px;
+  }
+}
 .ci-end {
   height: 1px;
 }
