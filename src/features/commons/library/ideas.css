@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   gap: 10px 22px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .cl-trail-access {
@@ -25,18 +25,18 @@
   align-items: center;
   gap: 7px;
   min-height: 34px;
-  font-weight: 460;
+  font-weight: 400;
 }
 :is(.cl-trail-access, .cl-trail-compact) button:first-child {
   color: var(--ch-ink);
-  font-weight: 510;
+  font-weight: 500;
 }
 :is(.cl-trail-access, .cl-trail-compact) button + button {
   color: var(--ch-link);
 }
 :is(.cl-trail-access, .cl-trail-compact) button span {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
 }
 :is(.cl-trail-access, .cl-trail-compact) button:is(:hover, [aria-current]) {
@@ -58,9 +58,9 @@
 
 /* The same source line is present in a draft, the approval proof and the edition. */
 .cl-origin {
-  font-family: 'Inter', sans-serif;
+  font-family: var(--ch-face-edition);
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
   letter-spacing: -0.004em;
   line-height: 1.55;
@@ -87,7 +87,7 @@
 .cl-origin > div a,
 .cl-origin > div b {
   color: var(--ch-ink);
-  font-weight: 510;
+  font-weight: 500;
 }
 .cl-origin a:hover {
   color: var(--ch-link);
@@ -97,7 +97,7 @@
   font-weight: 400;
   margin: 8px 0 0;
   padding: 0;
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   line-height: 1.6;
   letter-spacing: -0.01em;
 }
@@ -111,7 +111,7 @@
 .cl-origin > button {
   margin-top: 8px;
   color: var(--ch-link);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   min-height: 30px;
 }
 .cl-reader > .cl-origin {
@@ -233,7 +233,7 @@
 .pc-passage-bar.cl-selection .pc-passage-bar__quote {
   font-style: normal;
   color: var(--ch-soft);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   margin-right: 7px;
 }
 .pc-passage-bar.cl-selection button {
@@ -259,12 +259,12 @@
 .cl-trail {
   --stem: color-mix(in srgb, var(--ch-ink) 22%, var(--ch-bg));
   margin: 52px 0 26px;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--ch-face-edition);
   font-weight: 400;
   overflow-wrap: anywhere;
   letter-spacing: -0.008em;
   color: var(--ch-ink);
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   line-height: 1.55;
 }
 .cl-trail ol {
@@ -280,9 +280,9 @@
   margin-bottom: 25px;
 }
 .cl-trail h2 {
-  font-size: 29px;
+  font-size: var(--ch-size-title);
   letter-spacing: -0.032em;
-  font-weight: 475;
+  font-weight: 500;
   line-height: 1.2;
   margin: 0;
   scroll-margin-top: 92px;
@@ -303,12 +303,12 @@
   gap: 7px;
   color: var(--ch-link);
   min-height: 37px;
-  font-size: 14px;
-  font-weight: 470;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
 }
 .cl-trail > p,
 .cl-trail li > p {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
   margin: 8px 0;
 }
@@ -410,7 +410,7 @@
 }
 .cl-trunk ol > li > .cl-branch-toggle {
   margin: 6px 0 0 23px;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
 }
 .cl-trunk ol > li > ol {
   margin-top: -8px;
@@ -424,14 +424,14 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 3px 0;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   letter-spacing: 0;
   line-height: 22px;
   color: var(--ch-faint);
 }
 .cl-trail-label span:first-child {
   color: var(--ch-soft);
-  font-weight: 520;
+  font-weight: 500;
 }
 .cl-trail-label > * + *::before {
   content: '·';
@@ -449,8 +449,8 @@
 .cl-trail-work strong,
 .cl-here > div > button {
   display: block;
-  font-size: 21px;
-  font-weight: 490;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
   line-height: 1.3;
   letter-spacing: -0.022em;
   margin: 4px 0 3px;
@@ -468,12 +468,12 @@
 }
 .cl-trail-work a > span,
 .cl-here > div > div:last-child {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .cl-trail-work a p {
   margin: 11px 0 0;
-  font-size: 16px;
+  font-size: var(--ch-size-text);
   line-height: 1.57;
   color: var(--ch-soft);
 }
@@ -484,7 +484,7 @@
   max-width: 100%;
   margin: 10px 0 0;
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   min-height: 27px;
   text-align: left;
 }
@@ -504,7 +504,6 @@
 
 .cl-respond.ch-dialog {
   width: min(510px, calc(100% - 32px));
-  font-family: 'Inter', sans-serif;
   top: 50%;
   transform: translate(-50%, -50%);
   max-height: min(88dvh, 850px);
@@ -515,14 +514,14 @@
   margin-bottom: 20px;
 }
 .cl-respond h3 {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   letter-spacing: -0.012em;
-  font-weight: 510;
+  font-weight: 500;
   color: var(--ch-faint);
   margin: 0 0 9px;
 }
 .cl-reply-context p {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
   color: var(--ch-faint);
   margin-top: 8px;
@@ -537,10 +536,10 @@
   min-height: 32px;
 }
 .cl-reply-context blockquote {
-  font-size: 20px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.023em;
   line-height: 1.45;
-  font-weight: 410;
+  font-weight: 400;
   white-space: pre-wrap;
   color: var(--ch-ink);
   margin: 0;
@@ -551,7 +550,7 @@
   align-items: center;
   gap: 6px;
   min-height: 35px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
 }
 .cl-respond form {
@@ -562,7 +561,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   gap: 12px;
   margin-top: 7px;
 }
@@ -575,7 +574,7 @@
   border: 0;
   border-radius: 12px;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--ch-size-field);
   line-height: 1.55;
   min-height: 76px;
   max-height: 30vh;
@@ -590,7 +589,7 @@
 .cl-respond .ch-primary {
   min-height: 35px;
   padding: 0 15px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   flex: none;
 }
 .cl-respond [role='status'] a {
@@ -599,7 +598,7 @@
   text-underline-offset: 3px;
 }
 .cl-respond [role='alert'] {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-ink);
   margin: 8px 0;
 }
@@ -615,13 +614,13 @@
 .cl-write-reply small {
   display: block;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
 }
 .cl-linked strong,
 .cl-write-reply strong {
   display: block;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   font-weight: 500;
   line-height: 1.5;
   letter-spacing: -0.009em;
@@ -629,7 +628,7 @@
 .cl-linked p {
   white-space: pre-wrap;
   line-height: 1.55;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .cl-write-reply {
   padding-inline: 10px;
@@ -670,10 +669,7 @@
     max-height: 90dvh;
   }
   .cl-respond textarea {
-    font-size: 16px;
-  }
-  .cl-reply-context blockquote {
-    font-size: 18px;
+    font-size: var(--ch-size-field);
   }
   .cl-respond.ch-dialog > header {
     margin-bottom: 12px;
@@ -682,12 +678,7 @@
     margin-bottom: 18px;
   }
   .cl-trail h2 {
-    font-size: 25px;
     scroll-margin-top: 75px;
-  }
-  .cl-trail-work strong,
-  .cl-here > div > button {
-    font-size: 19px;
   }
   .cl-trunk > li > div {
     padding-left: 19px;
@@ -710,7 +701,7 @@
     margin-left: 16px;
   }
   .cl-trail .cl-trail-label {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-trail .cl-trail-label time {
     display: none;
@@ -725,7 +716,7 @@
   .cl-trail-compact {
     gap: 4px 12px;
     margin: 10px 0 -8px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-origin {
     margin-top: 15px;
@@ -768,8 +759,8 @@
   align-items: center;
   gap: 7px;
   min-height: 37px;
-  font-size: 14px;
-  font-weight: 470;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
   color: var(--ch-soft);
 }
 .cl-trail-head > a:hover,
@@ -867,12 +858,12 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   letter-spacing: -0.01em;
-  font-weight: 515;
+  font-weight: 500;
 }
 .cl-network button small {
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   font-weight: 400;
   letter-spacing: 0;
@@ -891,7 +882,7 @@
   left: 8px;
 }
 .cl-network button span:not(.sr-only) {
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   white-space: normal;
   text-wrap: balance;
   display: -webkit-box;
@@ -900,17 +891,17 @@
   line-height: 1.32;
 }
 .cl-network[data-vertical] button span:not(.sr-only) {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .cl-network button[aria-pressed='true'] span:not(.sr-only) {
-  font-weight: 575;
+  font-weight: 500;
 }
 .cl-map-key {
   display: flex;
   align-items: center;
   gap: 18px;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   margin: 15px 0 20px;
 }
 .cl-map-key span {
@@ -935,8 +926,8 @@
   padding: 25px 0 0;
 }
 .cl-map-detail h3 {
-  font-size: 25px;
-  font-weight: 460;
+  font-size: var(--ch-size-title);
+  font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1.35;
   margin: 6px 0 4px;
@@ -957,14 +948,14 @@
 }
 .cl-map-detail p {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .cl-map-detail > .cl-trail-quote {
-  font-size: 14.5px;
+  font-size: var(--ch-size-text);
 }
 .cl-map-detail p + p {
   color: var(--ch-soft);
-  font-size: 16px;
+  font-size: var(--ch-size-text);
   line-height: 1.6;
   margin-top: 16px;
 }
@@ -982,23 +973,20 @@
   min-height: 32px;
 }
 .cl-map-links button span:first-child {
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .cl-map-links button span:last-child {
-  font-size: 15.5px;
-  font-weight: 455;
+  font-size: var(--ch-size-text);
+  font-weight: 400;
 }
 .cl-refocus {
   margin-top: 15px;
 }
 @media (max-width: 680px) {
-  .cl-map-detail h3 {
-    font-size: 22px;
-  }
   .cl-map-key {
     gap: 14px;
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .cl-map-key span:nth-child(-n + 2)::before {
     width: 15px;
@@ -1008,7 +996,7 @@
     min-height: 44px;
   }
   .cl-map-links button span:first-child {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-trail .cl-branch-toggle,
   .cl-trail-head > :is(a, button),
@@ -1071,11 +1059,11 @@
     flex-wrap: wrap;
   }
   .cl-trail-head h2 {
-    font-size: 22px;
+    font-size: var(--ch-size-title);
   }
   .cl-trail-head > a,
   .cl-trail-head > button {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-trail-head > button svg {
     display: none;

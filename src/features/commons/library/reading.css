@@ -68,10 +68,7 @@
   display: block;
   color: var(--ch-ink);
   background: var(--ch-bg);
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
+  font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
 .pc-thread-stream-layout[data-article] .pc-thread-stream-main {
@@ -112,7 +109,7 @@
   padding: 0 var(--gutter) 0 0;
   color: var(--ch-faint);
   background: var(--ch-bg);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   border: 0;
 }
@@ -148,7 +145,7 @@
   justify-content: center;
   color: inherit;
   font-size: inherit;
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-reading-bar :is(button, a):hover,
 .cl-reading-footer a:hover,
@@ -221,7 +218,7 @@
 }
 .cl-margin button {
   line-height: 1.45;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   text-align: left;
 }
 .cl-margin nav > div button {
@@ -232,9 +229,9 @@
   position: relative;
 }
 .cl-margin :is(.cl-guide-top, .cl-record-link) {
-  font-weight: 520;
+  font-weight: 500;
   color: var(--ch-ink);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .cl-margin nav > div button:focus-visible {
   outline-offset: -1px;
@@ -270,7 +267,7 @@
   margin-top: 1em;
 }
 .cl-sidenotes > div > span {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .cl-sidenotes > div > div {
   flex: 1;
@@ -289,12 +286,12 @@
 }
 .cl-sidenotes small {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-top: 4px;
 }
 .cl-edition-note {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
 }
 @media screen and (min-width: 981px) and (min-height: 560px) {
@@ -322,7 +319,7 @@
     text-overflow: ellipsis;
     margin-right: auto;
     padding-left: 10px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
     color: var(--ch-soft);
   }
   .cl-reading-bar:not([data-focus])[data-scrolled] .cl-running-title {
@@ -367,14 +364,14 @@
   flex-wrap: wrap;
   align-items: baseline;
   row-gap: 4px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   letter-spacing: -0.005em;
   color: var(--ch-faint);
 }
 .cl-publication-meta > :first-child {
   color: var(--ch-ink);
-  font-weight: 520;
+  font-weight: 500;
 }
 .cl-publication-meta > * + *::before {
   content: '·';
@@ -383,11 +380,8 @@
 .ce-heading.cl-heading .ce-title,
 .cl-proof-reading .cl-title,
 .cl-writer .cl-write-title {
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
-  font-size: clamp(44px, 4.15vw, 58px);
+  font-family: var(--ch-face-edition);
+  font-size: var(--ch-size-display);
   font-weight: 380;
   line-height: 1.09;
   letter-spacing: -0.034em;
@@ -397,8 +391,8 @@
 }
 .cl-deck,
 .cl-writing:not([data-kind='paper']) .cl-summary textarea {
-  font-size: clamp(21px, 1.9vw, 24px);
-  font-weight: 390;
+  font-size: var(--ch-size-title);
+  font-weight: 380;
   letter-spacing: -0.022em;
   line-height: 1.46;
   color: var(--ch-soft);
@@ -412,7 +406,7 @@
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 14px 36px;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   letter-spacing: -0.012em;
   line-height: 1.5;
   color: var(--ch-ink);
@@ -438,7 +432,7 @@
 .cl-role {
   display: block;
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   margin-top: 2px;
   letter-spacing: normal;
@@ -467,10 +461,7 @@
 .cl-reader {
   max-width: 100%;
   width: 100%;
-  font:
-    400 18px/1.74 'Inter',
-    -apple-system,
-    sans-serif;
+  font: 400 var(--ch-size-reading)/1.74 var(--ch-face-edition);
   color: var(--ch-ink);
   letter-spacing: -0.008em;
   font-variant-numeric: normal;
@@ -480,7 +471,7 @@
   scroll-margin-top: 93px;
 }
 .cl-reader .cl-abstract {
-  font-size: 19px;
+  font-size: var(--ch-size-reading);
   line-height: 1.63;
   color: var(--ch-soft);
   letter-spacing: -0.012em;
@@ -489,20 +480,20 @@
   margin: 0 0 34px;
 }
 .cl-reader .cl-abstract h2 {
-  font-size: 16px;
-  font-weight: 560;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   letter-spacing: -0.012em;
   color: var(--ch-ink);
   margin-bottom: 7px;
 }
 .cl-section h2,
 .cl-bibliography h2 {
-  font-size: 28px;
-  font-weight: 475;
-  letter-spacing: -0.03em;
+  font-size: var(--ch-size-title);
+  font-weight: 500;
+  letter-spacing: -0.024em;
   line-height: 1.25;
   text-wrap: balance;
-  margin: 2em 0 0.66em;
+  margin: 56px 0 16px;
   break-after: avoid;
 }
 .cl-section:first-child h2 {
@@ -546,7 +537,7 @@
 .cl-section blockquote {
   color: var(--ch-soft);
   padding: 0.38em 1.15em;
-  font-size: 1.22em;
+  font-size: var(--ch-size-title);
   font-weight: 380;
   line-height: 1.55;
   letter-spacing: -0.02em;
@@ -569,9 +560,9 @@
 .cl-intext {
   position: relative;
   color: var(--ch-link);
-  font-size: 0.79em;
+  font-size: var(--ch-size-label);
   line-height: 1;
-  font-weight: 520;
+  font-weight: 500;
   vertical-align: 0.19em;
 }
 .cl-intext::after {
@@ -585,13 +576,13 @@
   text-underline-offset: 3px;
 }
 .cl-bibliography h2 {
-  font-size: 21px;
+  font-size: var(--ch-size-title);
 }
 .cl-bibliography li {
   display: flex;
   align-items: baseline;
   gap: 13px;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   line-height: 1.57;
   color: var(--ch-soft);
   margin-top: 18px;
@@ -618,7 +609,7 @@
 }
 .cl-bibliography small {
   display: block;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-top: 3px;
 }
@@ -639,7 +630,7 @@
 }
 .cl-reading-footer {
   margin: 36px 0 0;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
 }
 .cl-reading-footer > div {
@@ -653,7 +644,7 @@
 }
 .cl-reading-footer .cl-reading-topics,
 .cl-proof-topics {
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-bottom: 16px;
   row-gap: 2px;
@@ -670,10 +661,7 @@
 .ce-proof-page:has(.cl-title),
 .cl-proof-reading,
 .cl-comparison {
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
+  font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
 .ce-proof-page .cl-meta {
@@ -681,14 +669,14 @@
 }
 .ce-proof-page .cl-title,
 .cl-comparison .cl-title {
-  font-size: clamp(30px, 3vw, 39px);
-  font-weight: 410;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   letter-spacing: -0.032em;
   line-height: 1.14;
 }
 .ce-proof-page .cl-deck,
 .cl-comparison .cl-deck {
-  font-size: 19px;
+  font-size: var(--ch-size-reading);
   line-height: 1.5;
   margin-top: 14px;
 }
@@ -696,14 +684,14 @@
   margin-top: 20px;
 }
 .ce-proof-page .cl-reader {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   margin-top: 25px;
 }
 .ce-proof-page .cl-abstract {
-  font-size: 17px;
+  font-size: var(--ch-size-reading);
 }
 .ce-proof-page .cl-section h2 {
-  font-size: 22px;
+  font-size: var(--ch-size-title);
 }
 .cl-cite {
   width: min(535px, 94vw);
@@ -714,7 +702,7 @@
 .cl-cite-tabs {
   display: flex;
   gap: 24px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .cl-cite-tabs button {
   color: var(--ch-faint);
@@ -724,7 +712,7 @@
   color: var(--ch-ink);
 }
 .cl-cite-tabs button[aria-pressed='true'] {
-  font-weight: 560;
+  font-weight: 500;
   color: var(--ch-ink);
 }
 .cl-cite pre {
@@ -732,18 +720,18 @@
   overflow-wrap: anywhere;
   font-family: inherit;
   line-height: 1.65;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   user-select: all;
   margin: 9px 0 16px;
 }
 .cl-cite:has(.cl-cite-tabs button:last-child[aria-pressed='true']) pre {
   font:
-    13px/1.55 ui-monospace,
+    var(--ch-size-label)/1.55 ui-monospace,
     monospace;
 }
 .cl-cite p {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.55;
   margin: 0 0 21px;
 }
@@ -768,7 +756,7 @@
 .pc-passage-bar.cl-selection button {
   color: var(--ch-link);
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   font-weight: 500;
   min-height: 32px;
 }
@@ -776,14 +764,14 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 
 @media screen {
   .ce-heading.cl-heading .ce-title[data-long],
   .cl-proof-reading .cl-title[data-long],
   .cl-writer .cl-write-title[data-long] {
-    font-size: clamp(29px, 3.2vw, 44px);
+    font-size: var(--ch-size-name);
     line-height: 1.15;
     letter-spacing: -0.025em;
   }
@@ -805,7 +793,7 @@
     height: calc(50px + env(safe-area-inset-top, 0px) * var(--safe, 0));
     min-height: 50px;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-reading-bar[data-focus] {
     --safe: 1;
@@ -837,7 +825,7 @@
     padding-left: 0;
   }
   .cl-publication-meta {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .cl-publication-meta > * + *::before {
     padding-inline: 7px;
@@ -845,7 +833,6 @@
   .ce-heading.cl-heading .ce-title,
   .cl-proof-reading .cl-title,
   .cl-writer .cl-write-title {
-    font-size: clamp(33px, 9.5vw, 45px);
     font-weight: 400;
     line-height: 1.1;
     margin-top: 16px;
@@ -855,14 +842,12 @@
   }
   .cl-deck,
   .cl-writing:not([data-kind='paper']) .cl-summary textarea {
-    font-size: 20px;
     margin-top: 15px;
   }
   .cl-proof-reading > .cl-reader {
     margin-top: 26px;
   }
   .cl-byline {
-    font-size: 14px;
     gap: 8px 24px;
     margin-top: 19px;
   }
@@ -870,7 +855,7 @@
     gap: 8px;
   }
   .cl-role {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
     margin-top: 0;
   }
   .cl-role > span {
@@ -881,23 +866,20 @@
     height: 30px !important;
   }
   .cl-reader {
-    font-size: 17px;
     line-height: 1.69;
   }
   .cl-reader :is([id], .cl-intext) {
     scroll-margin-top: 68px;
   }
   .cl-reader .cl-abstract {
-    font-size: 17px;
     line-height: 1.6;
     margin-bottom: 24px;
   }
   .cl-reader .cl-abstract h2 {
-    font-size: 15px;
+    font-size: var(--ch-size-text);
   }
   .cl-section h2,
   .cl-bibliography h2 {
-    font-size: 24px;
     margin: 40px 0 14px;
   }
   .pc-passage-bar.cl-selection {
@@ -927,7 +909,7 @@
   .cl-reading-bar .cl-contents {
     padding-inline: 0;
     gap: 2px;
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-reading-tools button:last-child {
     justify-content: center;
@@ -936,7 +918,7 @@
     gap: 0;
   }
   .cl-publication-meta {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
   }
   .cl-publication-meta > * + *::before {
     padding-inline: 5px;
@@ -1022,7 +1004,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   font-family: ui-monospace, monospace;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .cl-equation:has(.katex) {
   text-align: center;
