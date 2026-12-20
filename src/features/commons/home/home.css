@@ -57,11 +57,15 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
     min-height: 44px;
   }
 }
+/* One paint for every face: a member, a stranger, a signed-in guest and mnemos.world all stand on the
+   Commons' own ground, so the app's grey body never shows round the page. */
+.pc-shell {
+  background: var(--ch-bg);
+  color: var(--ch-ink);
+}
 .pc-shell[data-member] {
   height: 100dvh;
   overflow: hidden;
-  background: var(--ch-bg);
-  color: var(--ch-ink);
 }
 .ch-home {
   --nav: 180px;
