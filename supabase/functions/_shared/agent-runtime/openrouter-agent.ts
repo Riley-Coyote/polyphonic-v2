@@ -49,6 +49,7 @@ export interface OpenRouterAgentRuntimeOptions {
   autonomousMemory?: AutonomousMemoryArtifactsResult | null;
   userMessageId?: string | null;
   attachmentIds?: string[];
+  isMacMemoryMode?: boolean;
   pendingRevisions: PendingRevision[];
   mcpTools?: McpToolRegistration[];
   corsHeaders: Record<string, string>;
@@ -486,15 +487,19 @@ async function runOpenRouterAgentSdkTurn(
     insertedMessage = inserted;
   }
 
+  let persistedSketchArtifactIds: string[] = [];
   if (!assistantWasDuplicate) {
     await persistPdfAnnotations(options.supabase as any, options.userId, options.attachmentIds || [], attachmentAnnotations)
       .catch((error) => console.warn("[openrouter-agent-runtime] could not persist PDF annotations", error));
-    await persistArtifactsFromContent(options.supabase, {
+    const persistedArtifacts = await persistArtifactsFromContent(options.supabase, {
       threadId: options.threadId,
       userId: options.userId,
       messageId: insertedMessage?.id ?? null,
       content: finalContent,
     });
+    persistedSketchArtifactIds = persistedArtifacts
+      .filter((a) => a.kind === "svg")
+      .map((a) => a.id);
   }
 
   await options.supabase
@@ -533,6 +538,9 @@ async function runOpenRouterAgentSdkTurn(
       recentTurns: normalizeRecentTurns([...options.messages, ...toolMessages]),
       observers: consultedObservers,
       traceId: continuityTraceId,
+      attachmentIds: options.attachmentIds,
+      sketchArtifactIds: persistedSketchArtifactIds,
+      isMacMemoryMode: options.isMacMemoryMode,
     });
   }
 

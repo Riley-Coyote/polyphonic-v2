@@ -72,6 +72,9 @@ import {
   persistPdfAnnotations,
   type AttachmentAdmin,
 } from "../_shared/attachments.ts";
+import { buildSensoryMultimodalParts } from "../_shared/sensory-memory/recall.ts";
+import type { SensorySupabaseClient } from "../_shared/sensory-memory/types.ts";
+import { recordUntrustedTaint, type TaintDbClient } from "../_shared/untrusted-input.ts";
 import { persistArtifactsFromContent } from "../_shared/artifacts/extract.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
 import { claimIdempotencyKey, recordIdempotentResponse } from "../_shared/idempotency.ts";
@@ -821,6 +824,7 @@ serve(async (req) => {
         includeHypomnema: (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
         includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
         includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
+        includeSensoryMemory: !macMemory && quietMemoryEnabled && backend.billingTier !== "guest",
         includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
         includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
         includeBeliefs: !macMemory && (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
@@ -952,7 +956,9 @@ serve(async (req) => {
     const commonsCurationNote = agentRuntimeActive && backend.allowTools
       ? "Public profile curation: You can inspect the user's Polyphonic Commons public profile, Works shelf, skills, offerings, and connected GitHub/X accounts (including public GitHub repositories) with inspect_commons_profile, and draft changes or publish works (interactive HTML pages, repositories, skills, MCP servers, research writeups) as a one-click inline approval card with propose_commons_profile_update. Whenever the user asks to set up, refresh, or add something to their profile or Works, inspect first and propose cleanly through the card instead of telling them to fill out forms by hand."
       : "";
-    const turnSystemPrompt = [enrichedSystemPrompt, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote, commonsCurationNote, readingNote].filter(Boolean).join("\n\n");
+    const sensoryBlockEmbeddedInEnriched = !classicRuntime && agentIsSystemLuca;
+    const sensoryMemoryBlock = !macMemory && !sensoryBlockEmbeddedInEnriched ? (continuity.sensoryMemoryBlock || "") : "";
+    const turnSystemPrompt = [enrichedSystemPrompt, sensoryMemoryBlock, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote, commonsCurationNote, readingNote].filter(Boolean).join("\n\n");
 
     // When the tool planner is enabled, advertise the tools so the model
     // doesn't claim it lacks the capability. Actual invocation happens via
@@ -1003,11 +1009,41 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         annotations: attachmentBundle.cachedAnnotations,
       });
     }
+    const recalledSensoryItems = continuity.sensoryMemories ?? [];
+    if (!macMemory && recalledSensoryItems.some((item) => item.untrusted_origin === true)) {
+      recordUntrustedTaint(supabase as unknown as TaintDbClient, {
+        userId,
+        agentId,
+        sessionKey: thread_id || "global",
+        sourceKind: "sensory_memory",
+        sourceRef: recalledSensoryItems.find((item) => item.untrusted_origin)?.id ?? null,
+      }).catch(() => {});
+    }
+    const recalledSensoryBundle = !macMemory && recalledSensoryItems.length > 0
+      ? await buildSensoryMultimodalParts({
+          supabase: supabase as unknown as SensorySupabaseClient,
+          userId,
+          items: recalledSensoryItems,
+          model: attachmentResolutionModel,
+          apiKey,
+          maxImages: 3,
+        }).catch((err) => {
+          console.warn("[chat-multi] sensory multimodal recall skipped:", err);
+          return { imageParts: [], attachedIds: [], cueText: "" };
+        })
+      : { imageParts: [], attachedIds: [], cueText: "" };
+    const turnMultimodalParts: unknown[] = [
+      ...attachmentBundle.parts,
+      ...recalledSensoryBundle.imageParts,
+    ];
+    const userTurnText = recalledSensoryBundle.cueText
+      ? `${modelMessage}\n\n${recalledSensoryBundle.cueText}`
+      : modelMessage;
     baseMessages.push({
       role: "user",
-      content: attachmentBundle.parts.length > 0
-        ? [{ type: "text", text: modelMessage }, ...attachmentBundle.parts]
-        : modelMessage,
+      content: turnMultimodalParts.length > 0
+        ? [{ type: "text", text: userTurnText }, ...turnMultimodalParts]
+        : userTurnText,
     });
 
       if (agentRuntimeActive && !onboardingHandoff && !forceForgeRequest && !likelyGeneratedMediaRequest && agentIsSystemLuca && backend.allowTools && sdkRuntimeRequested && isOpenRouterAgentRuntimeEnabled(userId)) {
@@ -1038,6 +1074,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         autonomousMemory: autonomousMemoryResult,
         userMessageId: typeof sourceMessageId === "string" ? sourceMessageId : null,
         attachmentIds,
+        isMacMemoryMode: macMemory,
         allowMemoryWrites: backend.allowMemoryWrites,
       });
     }
@@ -1223,6 +1260,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             : getModelDefaultMaxOutputTokens(singleModel),
           guardForgeToolLeaks: agentIsSystemLuca && /\b(agent|forge|approved|approve|create|build|make|entity|companion|openclaw|open\s+clause)\b/i.test(messageWithAttachments),
           attachmentIds,
+          isMacMemoryMode: macMemory,
         },
       );
     }
@@ -1287,7 +1325,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             characters: [...COUNCIL_CHARACTERS],
             systemParts,
             history: history || [],
-            userMessage: modelMessage,
+            userMessage: userTurnText,
             toolMessages,
           });
           for (const inp of proposerInputs) {
@@ -1572,6 +1610,9 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
                 recentTurns: history || [],
                 observers: fallbackObservers,
                 traceId: fallbackTraceId,
+                attachmentIds,
+                sketchArtifactIds: fallbackSavedMessage.sketchArtifactIds,
+                isMacMemoryMode: macMemory,
               });
             }
             const donePayload = {
@@ -1866,6 +1907,9 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
               recentTurns: history || [],
               observers: synthObservers,
               traceId: synthesizedTraceId,
+              attachmentIds,
+              sketchArtifactIds: synthesizedSavedMessage.sketchArtifactIds,
+              isMacMemoryMode: macMemory,
             });
           }
 
@@ -2499,6 +2543,7 @@ function shortModelName(model: string): string {
 interface SavedAssistantMessageResult {
   id: string | null;
   duplicate: boolean;
+  sketchArtifactIds?: string[];
 }
 
 async function findCanceledTurnMessage(
@@ -2607,12 +2652,15 @@ async function saveAssistantMessage(
     throw new Error(`Failed to save assistant message: ${insertError.message}`);
   }
 
-  await persistArtifactsFromContent(supabase, {
+  const persistedArtifacts = await persistArtifactsFromContent(supabase, {
     threadId,
     userId,
     messageId: inserted?.id ?? null,
     content,
   });
+  const sketchArtifactIds = persistedArtifacts
+    .filter((a) => a.kind === "svg")
+    .map((a) => a.id);
 
   // Legacy variants sidecar (kept for backward compat with any existing
   // readers; new readers should use messages.metadata).
@@ -2625,7 +2673,7 @@ async function saveAssistantMessage(
     });
   }
 
-  return { id: inserted?.id ?? null, duplicate: false };
+  return { id: inserted?.id ?? null, duplicate: false, sketchArtifactIds };
 }
 
 /** Single-model streaming fallback (same as original chat function). */
@@ -2665,6 +2713,7 @@ async function singleModelStream(
       autonomousMemory?: AutonomousMemoryArtifactsResult | null;
       userMessageId?: string | null;
       attachmentIds?: string[];
+      isMacMemoryMode?: boolean;
     } = {},
   ): Promise<Response> {
   const encoder = new TextEncoder();
@@ -2954,15 +3003,19 @@ async function singleModelStream(
           }
           insertedMessage = inserted;
         }
+        let persistedSketchArtifactIds: string[] = [];
         if (!assistantWasDuplicate) {
           await persistPdfAnnotations(supabase, userId, options.attachmentIds || [], attachmentAnnotations)
             .catch((error) => console.warn("[chat-multi] could not persist PDF annotations", error));
-          await persistArtifactsFromContent(supabase, {
+          const persistedArtifacts = await persistArtifactsFromContent(supabase, {
             threadId,
             userId,
             messageId: insertedMessage?.id ?? null,
             content: fullContent,
           });
+          persistedSketchArtifactIds = persistedArtifacts
+            .filter((a) => a.kind === "svg")
+            .map((a) => a.id);
         }
         await supabase.from("threads").update({ updated_at: new Date().toISOString() }).eq("id", threadId);
         autoTitleThread(supabase, threadId, userMessage, fullContent, apiKey).catch(() => {});
@@ -3002,6 +3055,9 @@ async function singleModelStream(
               recentTurns: messages || [],
               observers: options.runtimeProfile === "classic" || options.runtimeProfile === "model_mind" ? [] : singleObservers,
               traceId: continuityTraceId,
+              attachmentIds: options.attachmentIds,
+              sketchArtifactIds: persistedSketchArtifactIds,
+              isMacMemoryMode: options.isMacMemoryMode,
             });
           }
 

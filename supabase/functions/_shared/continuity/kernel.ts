@@ -25,6 +25,14 @@ import {
 import { MnemosEngine } from "../mnemos/engine.ts";
 import type { ActivationResult } from "../mnemos/types.ts";
 import {
+  formatSensoryMemoryBlock,
+  loadRecalledSensoryMemories,
+} from "../sensory-memory/recall.ts";
+import type {
+  RecalledSensoryMemory,
+  SensorySupabaseClient,
+} from "../sensory-memory/types.ts";
+import {
   sanitizeContinuityBoundaryText,
   sanitizeContinuityPromptBlock,
 } from "./exclusions.ts";
@@ -44,6 +52,7 @@ export type ContinuityLayer =
   | "hypomnema"
   | "functional_memory"
   | "mnemos"
+  | "sensory_memory"
   | "skills"
   | "emotional_state"
   | "beliefs"
@@ -114,6 +123,8 @@ export interface ContinuityPacket {
   functionalMemoryBlock: string;
   mnemosResults: ActivationResult[];
   mnemosBlock: string;
+  sensoryMemories?: RecalledSensoryMemory[];
+  sensoryMemoryBlock?: string;
   skills: MatchedAgentSkill[];
   skillsBlock: string;
   emotionalState: EmotionalState | null;
@@ -173,6 +184,7 @@ export interface ContinuityLoadOptions {
   includeHypomnema?: boolean;
   includeFunctionalMemory?: boolean;
   includeMnemos?: boolean;
+  includeSensoryMemory?: boolean;
   includeSkills?: boolean;
   includeEmotionalState?: boolean;
   includeBeliefs?: boolean;
@@ -187,6 +199,14 @@ export interface ContinuityLoaders {
   hypomnema?: (supabase: SupabaseLike, userId: string, agentId: string) => Promise<LoadHypomnemaResult>;
   functionalMemories?: (supabase: SupabaseLike, userId: string, agentId: string, query: string, limit?: number) => Promise<FunctionalMemory[]>;
   mnemos?: (supabase: SupabaseLike, userId: string, agentId: string, query: string, apiKey?: string | null) => Promise<ActivationResult[]>;
+  sensoryMemory?: (
+    supabase: SupabaseLike,
+    userId: string,
+    agentIds: string[],
+    query: string,
+    engramIds: string[],
+    apiKey?: string | null,
+  ) => Promise<RecalledSensoryMemory[]>;
   skills?: (supabase: SupabaseLike, userId: string, agentId: string, message: string) => Promise<MatchedAgentSkill[]>;
   emotionalState?: (supabase: SupabaseLike, userId: string, agentId: string) => Promise<EmotionalState | null>;
   beliefs?: (supabase: SupabaseLike, userId: string, agentId: string) => Promise<ContinuityPacket["beliefs"]>;
@@ -243,6 +263,7 @@ export async function loadContinuityPacket(
     hypomnema: options.includeHypomnema !== false,
     functionalMemory: options.includeFunctionalMemory !== false,
     mnemos: options.includeMnemos !== false,
+    sensoryMemory: options.includeSensoryMemory === true || (options.includeSensoryMemory !== false && Boolean(loaders.sensoryMemory)),
     skills: options.includeSkills !== false,
     emotionalState: options.includeEmotionalState !== false,
     beliefs: options.includeBeliefs !== false,
@@ -319,6 +340,29 @@ export async function loadContinuityPacket(
     summarize: (items) => ({ count: items.length, rendered: items.length }),
   });
 
+  const sensoryMemoryP = mnemosP.then((recalledMnemos) => {
+    const engramIds = recalledMnemos
+      .map((item) => item?.engram?.id)
+      .filter((id): id is string => typeof id === "string" && id.trim().length > 0);
+    return loadLayer({
+      layer: "sensory_memory",
+      enabled: include.sensoryMemory && (query.length > 0 || engramIds.length > 0),
+      diagnostics,
+      fallback: [] as RecalledSensoryMemory[],
+      run: () => loaders.sensoryMemory
+        ? loaders.sensoryMemory(supabase, options.userId, memoryAgentIds, query, engramIds, options.apiKey)
+        : loadRecalledSensoryMemories(supabase as unknown as SensorySupabaseClient, {
+            userId: options.userId,
+            agentIds: memoryAgentIds,
+            query,
+            apiKey: options.apiKey,
+            engramIds,
+            nowMs: options.nowMs,
+          }),
+      summarize: (items) => ({ count: items.length, rendered: items.length }),
+    });
+  });
+
   const skillsP = loadLayer({
     layer: "skills",
     enabled: include.skills && query.length > 0,
@@ -353,6 +397,7 @@ export async function loadContinuityPacket(
     hypomnema,
     functionalMemories,
     mnemosResults,
+    sensoryMemories,
     skills,
     emotionalState,
     beliefs,
@@ -363,6 +408,7 @@ export async function loadContinuityPacket(
     hypomnemaP,
     functionalMemoryP,
     mnemosP,
+    sensoryMemoryP,
     skillsP,
     emotionalStateP,
     beliefsP,
@@ -393,6 +439,8 @@ export async function loadContinuityPacket(
     functionalMemoryBlock: formatFunctionalMemoryBlock(functionalMemories),
     mnemosResults,
     mnemosBlock: formatMnemosAssociationsBlock(mnemosResults),
+    sensoryMemories,
+    sensoryMemoryBlock: formatSensoryMemoryBlock(sensoryMemories),
     skills,
     skillsBlock: formatAgentSkillsPrompt(skills),
     emotionalState,
@@ -417,6 +465,7 @@ export function buildLucaPromptPartsFromContinuity(
     beliefsBlock: packet.beliefsBlock,
     functionalMemoryBlock: sanitizeContinuityPromptBlock(packet.functionalMemoryBlock),
     memoryContext: sanitizeContinuityPromptBlock(packet.mnemosBlock),
+    sensoryMemoryBlock: packet.sensoryMemoryBlock,
     soulMd: packet.identityDocs?.soulMd,
     selfModel: packet.identityDocs?.selfModel,
     userModel: packet.identityDocs?.userModel,
@@ -498,6 +547,10 @@ export function buildContinuityBridge(
   const hypomnemaLines = hypomnemaPreviewLines(packet.hypomnema, 2);
   const memoryLines = packet.functionalMemories.slice(0, 3).map(memoryPreviewLine).filter(Boolean);
   const mnemosLines = packet.mnemosResults.slice(0, 3).map(mnemosPreviewLine).filter((line) => !line.endsWith("] "));
+  const sensoryLines = (packet.sensoryMemories || [])
+    .filter((item) => item.untrusted_origin !== true && Boolean(item.perceptual_summary?.trim()))
+    .slice(0, 2)
+    .map((item) => `[${item.modality.replace("_", " ")}] ${truncateText(item.perceptual_summary, 180)}`);
   const degraded = degradedLayerLines(packet.diagnostics);
 
   if (threadNote) lines.push(`- Current thread: ${truncateText(threadNote, 260)}`);
@@ -518,6 +571,7 @@ export function buildContinuityBridge(
   for (const line of hypomnemaLines) lines.push(`- Already sitting with: ${line}`);
   for (const line of memoryLines) lines.push(`- Reliable recall: ${line}`);
   for (const line of mnemosLines) lines.push(`- Mnemos pull: ${line}`);
+  for (const line of sensoryLines) lines.push(`- Remembered sight/sound: ${line}`);
   for (const line of degraded.slice(0, 3)) lines.push(`- Continuity warning: ${truncateText(line, 220)}`);
 
   if (lines.length === 0) return "";
@@ -567,6 +621,15 @@ export function summarizeContinuityPacket(packet: ContinuityPacket, focus?: stri
       content: truncateText(result.engram?.content || "", 500),
       tags: result.engram?.tags || [],
     })).filter((item) => item.content),
+    sensory_memory: (packet.sensoryMemories || []).slice(0, 6).map((item) => ({
+      id: item.id,
+      modality: item.modality,
+      activation: Number(item.activation.toFixed(3)),
+      recall_source: item.recall_source,
+      untrusted_origin: item.untrusted_origin,
+      summary: truncateText(item.perceptual_summary, 320),
+      tags: item.sensory_tags || [],
+    })),
     skills: {
       count: packet.skills.length,
       block: truncateText(packet.skillsBlock, 1000),

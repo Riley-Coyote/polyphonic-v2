@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import {
   MEMORY_PAGE_SIZE,
@@ -21,6 +21,8 @@ import {
   type VisitStore,
 } from '@/lib/mnemos';
 import { MemoryInspectorPane } from './MemoryInspectorPane';
+
+const LazySensoryMemoryGallery = lazy(() => import('@/features/sensory-memory/SensoryMemoryGallery'));
 
 export interface MemoriesRoomProps {
   bundle: NotebookBundle;
@@ -87,6 +89,7 @@ export function MemoriesRoom({
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MemoryFilter>('all');
+  const [showSensoryGallery, setShowSensoryGallery] = useState(false);
   const [sort, setSort] = useState<MemorySort>('newest');
   const [shown, setShown] = useState(MEMORY_PAGE_SIZE);
   const [userClosed, setUserClosed] = useState(false);
@@ -187,7 +190,7 @@ export function MemoriesRoom({
         searchRef.current?.select();
         return;
       }
-      if (isTypingTarget(e.target)) return;
+      if (isTypingTarget(e.target) || showSensoryGallery) return;
       if (e.key === 'ArrowDown' && ordered.length > 0) {
         e.preventDefault();
         const next = activeIndex < 0 ? 0 : Math.min(ordered.length - 1, activeIndex + 1);
@@ -204,7 +207,7 @@ export function MemoriesRoom({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeIndex, activeMemory, isWide, onSelectMemory, openByIndex, ordered.length]);
+  }, [activeIndex, activeMemory, isWide, onSelectMemory, openByIndex, ordered.length, showSensoryGallery]);
 
   // Incremental infinite scroll sentinel
   useEffect(() => {
@@ -238,7 +241,7 @@ export function MemoriesRoom({
     <div
       ref={splitRef}
       className="poly-mnemos-split"
-      data-open={activeMemory ? 'true' : undefined}
+      data-open={activeMemory && !showSensoryGallery ? 'true' : undefined}
       data-testid="mnemos-memories-room"
     >
       <div className="poly-mnemos-split-grid poly-mnemos-split-grid--memories">
@@ -268,31 +271,33 @@ export function MemoriesRoom({
                 />
               </label>
 
-              <span className="poly-mnemos-sort-wrap">
-                <select
-                  aria-label="Sort memories"
-                  className="poly-mnemos-sort"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as MemorySort)}
-                  data-testid="mnemos-memory-sort"
-                >
-                  {MEMORY_SORTS.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={13}
-                  className="poly-mnemos-sort-chev"
-                  aria-hidden="true"
-                />
-              </span>
+              {!showSensoryGallery ? (
+                <span className="poly-mnemos-sort-wrap">
+                  <select
+                    aria-label="Sort memories"
+                    className="poly-mnemos-sort"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as MemorySort)}
+                    data-testid="mnemos-memory-sort"
+                  >
+                    {MEMORY_SORTS.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    className="poly-mnemos-sort-chev"
+                    aria-hidden="true"
+                  />
+                </span>
+              ) : null}
             </div>
 
             <div className="poly-mnemos-chips" role="group" aria-label="Filter memories">
               {chips.map((chip) => {
-                const pressed = chip.id === filter;
+                const pressed = !showSensoryGallery && chip.id === filter;
                 const showChipCount = chip.conditional && chip.n > 0;
                 return (
                   <button
@@ -300,7 +305,10 @@ export function MemoriesRoom({
                     type="button"
                     className="poly-mnemos-chip"
                     aria-pressed={pressed}
-                    onClick={() => setFilter(chip.id)}
+                    onClick={() => {
+                      setShowSensoryGallery(false);
+                      setFilter(chip.id);
+                    }}
                     data-testid={`mnemos-chip-${chip.id}`}
                   >
                     {chip.label}
@@ -312,13 +320,39 @@ export function MemoriesRoom({
                   </button>
                 );
               })}
-              <span className="poly-mnemos-chips-count" data-testid="mnemos-memory-count">
-                {countLabel}
-              </span>
+              <button
+                type="button"
+                className="poly-mnemos-chip"
+                aria-pressed={showSensoryGallery}
+                onClick={() => setShowSensoryGallery((prev) => !prev)}
+                data-testid="mnemos-chip-sensory"
+              >
+                Visual &amp; Audio
+              </button>
+              {!showSensoryGallery ? (
+                <span className="poly-mnemos-chips-count" data-testid="mnemos-memory-count">
+                  {countLabel}
+                </span>
+              ) : null}
             </div>
           </div>
 
-          {page.items.length === 0 ? (
+          {showSensoryGallery ? (
+            <div style={{ paddingTop: 8 }}>
+              <Suspense fallback={<p className="poly-mnemos-empty">Loading visual &amp; audio memories…</p>}>
+                <LazySensoryMemoryGallery
+                  agentId={life.identity.agentId || 'luca'}
+                  agentName={life.identity.agentName || life.identity.name}
+                  searchQuery={query}
+                  onOpenEngram={(engramId) => {
+                    setShowSensoryGallery(false);
+                    setUserClosed(false);
+                    onSelectMemory(engramId);
+                  }}
+                />
+              </Suspense>
+            </div>
+          ) : page.items.length === 0 ? (
             <p className="poly-mnemos-empty">
               {query.trim()
                 ? 'No memories match those words.'

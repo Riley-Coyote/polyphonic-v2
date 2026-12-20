@@ -26,6 +26,8 @@ export {
   type ContinuityPacket,
   type FunctionalMemory,
 } from "./kernel.ts";
+export { formatSensoryMemoryBlock } from "../sensory-memory/recall.ts";
+export type { RecalledSensoryMemory } from "../sensory-memory/types.ts";
 
 export {
   appendContinuityTraceOperation,

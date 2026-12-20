@@ -7,7 +7,7 @@
  * memory-detail we render *without* a backdrop so the underlying graph stays
  * visible and uninterrupted.
  */
-import { useEffect, useMemo } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   DrawerHeader,
   DrawerTitle,
@@ -26,6 +26,14 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import { useMemoryStore, type Engram } from '@/stores/memoryStore';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+
+const LazySensoryLinkedStrip = lazy(() =>
+  import('@/features/sensory-memory/SensoryMemoryGallery').then((m) => ({
+    default: m.SensoryLinkedStrip,
+  })),
+);
+
+const LazySensoryMemoryGallery = lazy(() => import('@/features/sensory-memory/SensoryMemoryGallery'));
 
 interface MemoryDetailPayload {
   engramId?: string;
@@ -60,6 +68,7 @@ export default function MemoryDetailDrawer() {
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const payload = useDrawerStore((s) => s.payload) as MemoryDetailPayload | null;
   const engramId = payload?.engramId;
+  const [showAgentSensory, setShowAgentSensory] = useState(false);
 
   const { engrams, connections, setSelectedEngram } = useMemoryStore();
 
@@ -416,6 +425,42 @@ export default function MemoryDetailDrawer() {
             </div>
           </DrawerSection>
         )}
+
+        <DrawerSection>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+            <DrawerSectionLabel>VISUAL &amp; AUDIO</DrawerSectionLabel>
+            <Pill
+              variant="ghost"
+              size="xs"
+              onClick={() => setShowAgentSensory((prev) => !prev)}
+            >
+              {showAgentSensory ? 'Linked only' : 'Browse all'}
+            </Pill>
+          </div>
+          <Suspense fallback={null}>
+            {showAgentSensory ? (
+              <LazySensoryMemoryGallery
+                agentId={agentId}
+                agentName={agent}
+                onOpenEngram={(id) => {
+                  const target = engrams.find((item) => item.id === id);
+                  if (target) setSelectedEngram(target);
+                  open('memory-detail', { engramId: id });
+                }}
+              />
+            ) : (
+              <LazySensoryLinkedStrip
+                engramId={engram.id}
+                agentId={agentId}
+                onOpenEngram={(id) => {
+                  const target = engrams.find((item) => item.id === id);
+                  if (target) setSelectedEngram(target);
+                  open('memory-detail', { engramId: id });
+                }}
+              />
+            )}
+          </Suspense>
+        </DrawerSection>
       </DrawerBody>
 
       <DrawerFooter>

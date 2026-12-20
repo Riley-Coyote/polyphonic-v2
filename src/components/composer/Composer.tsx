@@ -1,7 +1,9 @@
-import { forwardRef, useCallback, useRef, type MutableRefObject, type ReactNode, type RefObject } from 'react';
+import { Suspense, forwardRef, lazy, useCallback, useRef, type MutableRefObject, type ReactNode, type RefObject } from 'react';
 import { ArrowUp, ChevronDown, Square } from 'lucide-react';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useComposerShape } from './useComposerShape';
+
+const LazyVoiceNoteRecorder = lazy(() => import('@/features/sensory-memory/VoiceNoteRecorder'));
 
 export interface ComposerProps {
   /** Draft text. The owner keeps the state; this component only renders it. */
@@ -131,6 +133,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   const showStop = streaming && !!onStop;
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const localTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const voiceTrayHostRef = useRef<HTMLDivElement | null>(null);
   const bindTextareaRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
       localTextareaRef.current = node;
@@ -143,6 +146,17 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
   const shape = useComposerShape(isDesktopShell, value, localTextareaRef);
 
   const hasDesktopTokens = isDesktopShell && Boolean(tokens);
+  const showVoiceNoteRecorder = !wellOpen;
+  const voiceNoteNode = showVoiceNoteRecorder ? (
+    <Suspense fallback={null}>
+      <LazyVoiceNoteRecorder
+        disabled={disabled || streaming || sending}
+        trayHostRef={voiceTrayHostRef}
+      />
+    </Suspense>
+  ) : null;
+  const mountVoiceInTrail = Boolean(trailing) || (isDesktopShell && Boolean(voiceNoteNode));
+  const hasTrailing = Boolean(trailing) || mountVoiceInTrail;
 
   return (
     <div
@@ -154,6 +168,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
       {children}
       {palette}
       {above}
+      <div ref={voiceTrayHostRef} />
       {well}
       {hasDesktopTokens && <div className="cmp-tokens">{tokens}</div>}
       <div
@@ -164,7 +179,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
         data-disabled={disabled ? 'true' : undefined}
         data-collapsed={collapsed ? 'true' : undefined}
         data-has-leading={leading ? 'true' : undefined}
-        data-has-trailing={trailing ? 'true' : undefined}
+        data-has-trailing={hasTrailing ? 'true' : undefined}
         data-composer-open={isDesktopShell && shape.open ? 'true' : undefined}
       >
         {leading && <div className="cmp-lead">{leading}</div>}
@@ -190,7 +205,12 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           onFocus={() => onFocusChange?.(true)}
           onBlur={() => onFocusChange?.(false)}
         />
-        {trailing && <div className="cmp-trail">{trailing}</div>}
+        {mountVoiceInTrail && (
+          <div className="cmp-trail">
+            {trailing}
+            {voiceNoteNode}
+          </div>
+        )}
         <button
           type="button"
           className="cmp-send"
@@ -222,7 +242,14 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
       {(!isDesktopShell || barLeft || barRight) && (
         <div className="cmp-bar" onMouseDown={onBarMouseDown}>
           {barLeft}
-          {barRight}
+          {!mountVoiceInTrail && barRight ? (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {barRight}
+              {voiceNoteNode}
+            </div>
+          ) : (
+            barRight
+          )}
         </div>
       )}
     </div>
