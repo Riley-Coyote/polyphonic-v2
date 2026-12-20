@@ -20,6 +20,48 @@
     --ch-size-display: clamp(33px, 9.5vw, 45px);
   }
 }
+/* Each size plays one role, and the role carries its own leading and tracking, so no component
+   sets spacing of its own. Values are the ones most Commons screens already use. Weight stays
+   with the component: 400 to read, 500 to name or act. */
+:root {
+  --ch-lh-label: 1.5; /* 13 over 19.5 */
+  --ch-lh-ui: 1.3334; /* 15 over 20: one line, in controls, tabs, names and menus */
+  --ch-lh-prose: 1.5; /* 15 over 22.5: posts, messages, excerpts, anything that wraps */
+  --ch-lh-heading: 1.28; /* 18 over 23: the title of a work in a list */
+  --ch-lh-reading: 1.74; /* 18 over 31: a paper or essay's paragraphs */
+  --ch-lh-title: 1.24; /* 24 over 30 */
+  --ch-lh-name: 1.2; /* 32 over 38 */
+  --ch-lh-display: 1.09;
+  --ch-track-heading: -0.019em;
+  --ch-track-reading: -0.008em;
+  --ch-track-title: -0.022em;
+  --ch-track-name: -0.03em;
+  --ch-track-display: -0.034em;
+
+  /* Parts. Buttons and fields are pills; corners are concentric (a panel's 14 less its 6 of
+     padding gives its rows 8). */
+  --ch-control: 36px;
+  --ch-control-dense: 28px; /* only inside dense rows */
+  --ch-radius-control: 999px;
+  --ch-radius-row: 8px;
+  --ch-radius-media: 14px; /* pictures, panels, menus */
+  --ch-radius-dialog: 20px; /* dialogs and sheets */
+  --ch-avatar-s: 20px;
+  --ch-avatar-m: 28px;
+  --ch-avatar-l: 36px;
+  --ch-avatar-xl: 72px;
+  --ch-icon-stroke: 1.75;
+  --ch-disabled: 0.4;
+
+  /* One motion family. Anything that moves through space rides the spring: critically damped,
+     half way at 79ms, nine tenths at 183ms, settled by 350. Colour and opacity alone take the
+     short fade. Gestures hand their release speed to a JavaScript spring with the same feel. */
+  --ch-spring: linear(0, 0.0391, 0.1283, 0.2381, 0.3512, 0.4581, 0.5541, 0.6373, 0.7079, 0.7666, 0.8147,
+      0.8538, 0.8852, 0.9102, 0.9301, 0.9457, 0.958, 0.9676, 0.975, 0.9808, 0.9853, 0.9887, 0.9914, 0.9934, 1);
+  --ch-spring-time: 350ms;
+  --ch-fade-time: 120ms;
+  --ch-fade: ease-out;
+}
 /* iOS zooms into any field set smaller than 16px. */
 @media (pointer: coarse) {
   :root {

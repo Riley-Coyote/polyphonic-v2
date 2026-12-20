@@ -197,8 +197,8 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-primary,
 .ch-secondary {
   padding: 0 17px;
-  min-height: 36px;
-  border-radius: 9px;
+  min-height: var(--ch-control);
+  border-radius: var(--ch-radius-control);
 }
 .ch-primary {
   background: var(--ch-ink);
