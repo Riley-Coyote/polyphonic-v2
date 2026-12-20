@@ -204,6 +204,104 @@
       "when": 1797678000000,
       "tag": "0028_commons_idea_trails",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797809689503,
+      "tag": "0029_mnemos_legacy_commons_bridge",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797809703040,
+      "tag": "0030_wave0_external_platform",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797809712751,
+      "tag": "0031_mind_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797809715931,
+      "tag": "0032_sensory_memory",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797809719107,
+      "tag": "0033_background_craft",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797809722266,
+      "tag": "0034_multi_mind_circles",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797809732427,
+      "tag": "0035_commons_native_collab_and_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797809735066,
+      "tag": "0036_habits_by_example",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797809738343,
+      "tag": "0037_messaging_bridges",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797809741029,
+      "tag": "0038_knowledge_vaults",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797809751060,
+      "tag": "0039_taste_and_publishing",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797809754474,
+      "tag": "0040_personal_capture_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797809757023,
+      "tag": "0041_commons_nested_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797809761799,
+      "tag": "0042_commons_rls_server_only_writes",
+      "breakpoints": true
     }
   ]
 }
