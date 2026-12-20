@@ -156,20 +156,10 @@
 .pc-films-cinema .pc-film-source-item__foot {
   flex-wrap: wrap;
 }
-/* The replies panel stays dark in either theme, so the composer in it takes the dark theme's tokens. */
-.pc-films-cinema .pc-film-side {
-  --ch-bg: #000;
-  --ch-ink: #f0f0f2;
-  --ch-soft: #d2d2d6;
-  --ch-faint: #9a9ba1;
-  --ch-hover: #1c1c1f;
-  --ch-link: #56a7ff;
-  --mn-ink-ghost: 227 3.8% 56%;
-}
 .pc-films-cinema .pc-film-reply {
   margin-top: auto;
   padding-top: 12px;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
+  border-top: 1px solid var(--ch-line);
 }
 .pc-films-cinema .pc-film-note-form__anchor {
   margin-bottom: 8px;

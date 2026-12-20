@@ -15,7 +15,7 @@
   min-width: 0;
   padding: var(--ch-composer-pad);
   border-radius: calc(var(--ch-composer-row) / 2 + var(--ch-composer-pad));
-  background: var(--ch-hover);
+  background: var(--ch-field);
   box-shadow: inset 0 0 0 1px transparent;
   cursor: text;
 }

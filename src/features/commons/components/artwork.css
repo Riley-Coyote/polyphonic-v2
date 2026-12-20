@@ -4,9 +4,6 @@
   --ch-soft: #d2d2d6;
   --ch-faint: #a6a6ad;
   --ch-link: #66b2ff;
-  /* The viewer's panel is near black; a field and its send read against it like the dark theme's. */
-  --ch-bg: #0c0c0e;
-  --ch-hover: #1c1c1f;
   --focus-ring: none;
   color-scheme: dark;
   font-family: var(--ch-face-interface);
