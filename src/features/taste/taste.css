@@ -79,8 +79,8 @@
   color: var(--ch-soft);
 }
 
-:is(.taste-panel, .taste-connected) :is(button, a, input, textarea, [role='tab']):focus-visible,
-:root[data-luca-shell] :is(.taste-panel, .taste-connected) :is(button, a, input, textarea, [role='tab']):focus-visible {
+:is(.taste-panel, .taste-connected) :is(button, a, [role='tab']):focus-visible,
+:root[data-luca-shell] :is(.taste-panel, .taste-connected) :is(button, a, [role='tab']):focus-visible {
   outline: 2px solid var(--ch-link) !important;
   outline-offset: 2px;
   box-shadow: none !important;
@@ -235,7 +235,7 @@
 }
 
 .taste-input,
-:root[data-luca-shell] .poly-sec .taste-input {
+:root[data-luca-shell] .poly-sec .taste-connected input.taste-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
   flex: 1 1 220px;
   min-width: 0;
   border: 0 !important;
@@ -249,12 +249,24 @@
   background: var(--ch-field) !important;
   color: var(--ch-ink);
   caret-color: var(--ch-link);
-  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  box-shadow: inset 0 0 0 1px transparent !important;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .taste-input:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .taste-input:hover:not(:disabled) {
+:root[data-luca-shell] .poly-sec .taste-connected input.taste-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):hover:not(:disabled) {
   background: var(--ch-hover) !important;
+}
+
+.taste-input:focus,
+:root[data-luca-shell] .poly-sec .taste-connected input.taste-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .taste-connected input.taste-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent) !important;
+  outline: none !important;
 }
 
 .taste-input::placeholder {
@@ -467,7 +479,14 @@
   background: var(--ch-field);
   color: var(--ch-ink);
   caret-color: var(--ch-link);
+  box-shadow: inset 0 0 0 1px transparent;
   resize: vertical;
+  transition: box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.taste-item__textarea:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
+  outline: none;
 }
 
 .taste-item__textarea::placeholder {
@@ -579,7 +598,7 @@
   .taste-btn,
   .taste-btn--dense,
   .taste-input,
-  :root[data-luca-shell] .poly-sec .taste-input {
+  :root[data-luca-shell] .poly-sec .taste-connected input.taste-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
     min-height: 44px;
   }
   .taste-btn--icon {

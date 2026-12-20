@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Loader2, Mail } from 'lucide-react';
 import ExternalDraftCard from '@/components/drafts/ExternalDraftCard';
 import type { PublishDestinationProps } from '@/features/registry/types';
@@ -6,6 +6,7 @@ import { toast } from '@/hooks/use-toast';
 import { publishingApi } from './api';
 import { buildSubstackDraftKit, escapeHtml } from './rules';
 import type { PublishingDraftData } from './types';
+import { useVoiceLineStarts } from './useVoiceLineStarts';
 import './publishing.css';
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
@@ -25,6 +26,7 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
  */
 export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDestinationProps) {
   const voiceId = useId();
+  const voiceRef = useRef<HTMLParagraphElement>(null);
   const [title, setTitle] = useState(artifact.title?.trim() || 'Untitled Newsletter');
   const [subtitle, setSubtitle] = useState('');
   const [publicationUrl, setPublicationUrl] = useState('');
@@ -34,6 +36,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
   const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PublishingDraftData | null>(null);
+  useVoiceLineStarts(voiceRef, [Boolean(draft)]);
 
   useEffect(() => {
     let active = true;
@@ -134,7 +137,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
         </div>
       ) : (
         <>
-          <p id={voiceId} className="ch-voice ch-consent">
+          <p ref={voiceRef} id={voiceId} className="ch-voice ch-consent">
             <span className="ch-voice-self">Substack draft kit</span>{' '}
             <span className="ch-voice-part">stays private until you paste or send</span>
           </p>

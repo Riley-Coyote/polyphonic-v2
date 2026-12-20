@@ -80,8 +80,10 @@
   color: var(--ch-soft);
 }
 
-:is(.pub-studio, .pub-connected) :is(button, a, input, textarea, select, [role='tab']):focus-visible,
-:root[data-luca-shell] :is(.pub-studio, .pub-connected) :is(button, a, input, textarea, select, [role='tab']):focus-visible {
+:is(.pub-studio, .pub-connected) :is(button, a, select, [role='tab']):focus-visible,
+:root[data-luca-shell] :is(.pub-studio, .pub-connected) :is(button, a, select, [role='tab']):focus-visible,
+:root[data-luca-shell] .poly-sec .pub-connected select.pub-studio__select:focus-visible,
+:root[data-luca-shell]:not(.dark) .poly-sec .pub-connected select.pub-studio__select:focus-visible {
   outline: 2px solid var(--ch-link) !important;
   outline-offset: 2px;
   box-shadow: none !important;
@@ -93,7 +95,8 @@
   gap: 12px;
   max-height: 68vh;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 4px;
+  margin: -4px;
 }
 
 .pub-studio .ch-voice {
@@ -179,9 +182,9 @@
 .pub-studio__input,
 .pub-studio__textarea,
 .pub-studio__select,
-:root[data-luca-shell] .poly-sec .pub-studio__input,
-:root[data-luca-shell] .poly-sec .pub-studio__textarea,
-:root[data-luca-shell] .poly-sec .pub-studio__select {
+:root[data-luca-shell] .poly-sec .pub-connected input.pub-studio__input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+:root[data-luca-shell] .poly-sec .pub-connected textarea.pub-studio__textarea,
+:root[data-luca-shell] .poly-sec .pub-connected select.pub-studio__select {
   width: 100%;
   border: 0 !important;
   border-radius: var(--ch-radius-row, 8px) !important;
@@ -194,16 +197,38 @@
   background: var(--ch-field) !important;
   color: var(--ch-ink);
   caret-color: var(--ch-link);
-  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  box-shadow: inset 0 0 0 1px transparent !important;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .pub-studio__input:hover:not(:disabled),
 .pub-studio__textarea:hover:not(:disabled),
 .pub-studio__select:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .pub-studio__input:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .pub-studio__textarea:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .pub-studio__select:hover:not(:disabled) {
+:root[data-luca-shell] .poly-sec .pub-connected input.pub-studio__input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):hover:not(:disabled),
+:root[data-luca-shell] .poly-sec .pub-connected textarea.pub-studio__textarea:hover:not(:disabled),
+:root[data-luca-shell] .poly-sec .pub-connected select.pub-studio__select:hover:not(:disabled) {
   background: var(--ch-hover) !important;
+}
+
+.pub-studio__input:focus,
+.pub-studio__textarea:focus,
+:root[data-luca-shell] .poly-sec .pub-connected input.pub-studio__input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .pub-connected input.pub-studio__input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus,
+:root[data-luca-shell] .poly-sec .pub-connected textarea.pub-studio__textarea:focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .pub-connected textarea.pub-studio__textarea:focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent) !important;
+  outline: none !important;
+}
+
+:root[data-luca-shell] .poly-sec .pub-connected select.pub-studio__select:focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .pub-connected select.pub-studio__select:focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .pub-studio__input::placeholder,
@@ -291,7 +316,14 @@
   background: var(--ch-field);
   color: var(--ch-ink);
   caret-color: var(--ch-link);
+  box-shadow: inset 0 0 0 1px transparent;
   resize: vertical;
+  transition: box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.pub-tweet-card__textarea:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
+  outline: none;
 }
 
 .pub-tweet-card__textarea::placeholder {
@@ -500,6 +532,14 @@
   font-weight: 500;
 }
 
+.pub-connected__frame-item .pub-btn--subtle {
+  background: var(--ch-panel);
+}
+
+.pub-connected__frame-item .pub-btn--subtle:hover:not(:disabled) {
+  background: var(--ch-hover);
+}
+
 @keyframes pub-reveal {
   from {
     opacity: 0;
@@ -525,8 +565,8 @@
   .pub-studio__tab,
   .pub-studio__input,
   .pub-studio__select,
-  :root[data-luca-shell] .poly-sec .pub-studio__input,
-  :root[data-luca-shell] .poly-sec .pub-studio__select {
+  :root[data-luca-shell] .poly-sec .pub-connected input.pub-studio__input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  :root[data-luca-shell] .poly-sec .pub-connected select.pub-studio__select {
     min-height: 44px;
   }
   .pub-btn--icon {

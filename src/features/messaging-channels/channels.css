@@ -102,7 +102,9 @@
 }
 
 :is(.poly-ch, .poly-ch-dialog-backdrop, .poly-ch-connected) :is(button, a, select, input, [role='switch'], [tabindex='0']):focus-visible,
-:root[data-luca-shell] :is(.poly-ch, .poly-ch-dialog-backdrop, .poly-ch-connected) :is(button, a, select, input, [role='switch'], [tabindex='0']):focus-visible {
+:root[data-luca-shell] :is(.poly-ch, .poly-ch-dialog-backdrop, .poly-ch-connected) :is(button, a, select, input, [role='switch'], [tabindex='0']):focus-visible,
+:root[data-luca-shell] .poly-sec.poly-ch select.poly-ch__select:focus-visible,
+:root[data-luca-shell]:not(.dark) .poly-sec.poly-ch select.poly-ch__select:focus-visible {
   outline: 2px solid var(--ch-link) !important;
   outline-offset: 2px;
   box-shadow: none !important;
@@ -280,6 +282,17 @@
   background: color-mix(in srgb, var(--poly-ch-danger) 18%, transparent);
 }
 
+/* Step secondary pills off `--ch-field` containers so buttons never flatten into their row */
+.poly-ch__link .poly-ch__btn:not(.poly-ch__btn--primary):not(.poly-ch__btn--danger):not(.poly-ch__btn--ghost),
+.poly-ch-dialog__code-box .poly-ch__btn:not(.poly-ch__btn--primary):not(.poly-ch__btn--danger):not(.poly-ch__btn--ghost) {
+  background: var(--ch-panel);
+}
+
+.poly-ch__link .poly-ch__btn:not(.poly-ch__btn--primary):not(.poly-ch__btn--danger):not(.poly-ch__btn--ghost):hover:not(:disabled),
+.poly-ch-dialog__code-box .poly-ch__btn:not(.poly-ch__btn--primary):not(.poly-ch__btn--danger):not(.poly-ch__btn--ghost):hover:not(:disabled) {
+  background: var(--ch-hover);
+}
+
 /* ── Empty & Setup Guidance ────────────────────────────────────────────── */
 .poly-ch__empty {
   background: var(--ch-field);
@@ -386,6 +399,18 @@
   background: var(--ch-panel);
 }
 
+.poly-ch-dialog .poly-ch__mind-row {
+  background: var(--ch-field);
+}
+
+.poly-ch-dialog .poly-ch__mind-row .poly-ch__select {
+  background: var(--ch-panel) !important;
+}
+
+.poly-ch-dialog .poly-ch__mind-row .poly-ch__select:hover:not(:disabled) {
+  background: var(--ch-hover) !important;
+}
+
 .poly-ch__mind-label {
   font-size: var(--ch-size-text);
   font-weight: 500;
@@ -420,8 +445,15 @@
 }
 
 .poly-ch__select:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .poly-ch__select:hover:not(:disabled) {
+:root[data-luca-shell] .poly-sec.poly-ch select.poly-ch__select:hover:not(:disabled) {
   background: var(--ch-hover) !important;
+}
+
+:root[data-luca-shell] .poly-sec.poly-ch select.poly-ch__select:focus,
+:root[data-luca-shell]:not(.dark) .poly-sec.poly-ch select.poly-ch__select:focus {
+  background: var(--ch-field) !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .poly-ch__select:disabled {

@@ -149,7 +149,7 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
       ],
     });
 
-    render(<TastePanel agentId="luca" agentName="Luca" />);
+    const { unmount } = render(<TastePanel agentId="luca" agentName="Luca" />);
 
     await waitFor(() => {
       expect(screen.getByText('Ambient Study 01')).toBeInTheDocument();
@@ -163,6 +163,7 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
     expect(voiceEl).toHaveTextContent(/Private to your mind/i);
     expect(voiceEl).toHaveTextContent(/stays in your taste journal/i);
 
+    unmount();
     useAuthStore.setState({ user: null });
     vi.restoreAllMocks();
   });

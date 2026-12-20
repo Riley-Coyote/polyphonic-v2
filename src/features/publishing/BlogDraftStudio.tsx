@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Download, Eye, FileText, Loader2, Send } from 'lucide-react';
 import ExternalDraftCard from '@/components/drafts/ExternalDraftCard';
 import type { PublishDestinationProps } from '@/features/registry/types';
@@ -12,6 +12,7 @@ import {
   validateWordPressSiteUrl,
 } from './rules';
 import type { PublishingDestination, PublishingDraftData } from './types';
+import { useVoiceLineStarts } from './useVoiceLineStarts';
 import './publishing.css';
 
 type BlogTarget = 'ghost' | 'wordpress' | 'github_blog';
@@ -32,6 +33,7 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
  */
 export default function BlogDraftStudio({ artifact, onClose }: PublishDestinationProps) {
   const voiceId = useId();
+  const voiceRef = useRef<HTMLParagraphElement>(null);
   const [target, setTarget] = useState<BlogTarget>('ghost');
   const [destinations, setDestinations] = useState<PublishingDestination[]>([]);
   const [selectedDestId, setSelectedDestId] = useState<string>('');
@@ -205,6 +207,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
 
   const destinationName =
     target === 'ghost' ? 'Ghost' : target === 'wordpress' ? 'WordPress' : 'GitHub Blog';
+  useVoiceLineStarts(voiceRef, [destinationName, Boolean(draft)]);
 
   return (
     <div className="pub-studio" data-testid="blog-draft-studio">
@@ -247,7 +250,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
         </div>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <p id={voiceId} className="ch-voice ch-consent">
+          <p ref={voiceRef} id={voiceId} className="ch-voice ch-consent">
             <span className="ch-voice-self">{destinationName}</span>{' '}
             <span className="ch-voice-part">saved as draft only</span>{' '}
             <span className="ch-voice-part">never auto-published</span>
@@ -257,6 +260,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
               <span className="pub-studio__label">Saved destination</span>
               <select
                 className="pub-studio__select"
+                aria-describedby={voiceId}
                 value={selectedDestId}
                 onChange={(e) => handleSelectDestination(e.target.value)}
               >

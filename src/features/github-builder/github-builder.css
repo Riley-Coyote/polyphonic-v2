@@ -74,8 +74,8 @@
   color: var(--ch-soft);
 }
 
-.ghb-card :is(button, a, input):focus-visible,
-:root[data-luca-shell] .ghb-card :is(button, a, input):focus-visible {
+.ghb-card :is(button, a):focus-visible,
+:root[data-luca-shell] .ghb-card :is(button, a):focus-visible {
   outline: 2px solid var(--ch-link) !important;
   outline-offset: 2px;
   box-shadow: none !important;
@@ -124,8 +124,12 @@
   line-height: var(--ch-lh-label);
   padding: 1px 6px;
   border-radius: var(--ch-radius-row, 8px);
-  background: var(--ch-hover);
+  background: var(--ch-field);
   color: var(--ch-ink);
+}
+
+.ghb-tier-option .ghb-inline-code {
+  background: var(--ch-panel);
 }
 
 .ghb-badges {
@@ -287,7 +291,7 @@
 }
 
 .ghb-input,
-:root[data-luca-shell] .poly-sec .ghb-card .ghb-input {
+:root[data-luca-shell] .poly-sec .ghb-card input.ghb-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']) {
   flex: 1 1 220px;
   min-width: 0;
   min-height: var(--ch-control, 36px);
@@ -297,16 +301,28 @@
   background: var(--ch-field) !important;
   color: var(--ch-ink);
   caret-color: var(--ch-link);
+  box-shadow: inset 0 0 0 1px transparent !important;
   font-family: var(--ghb-font-mono);
   font-size: var(--ch-size-field) !important;
   font-weight: 400;
   line-height: var(--ch-lh-ui);
-  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .ghb-input:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .ghb-card .ghb-input:hover:not(:disabled) {
+:root[data-luca-shell] .poly-sec .ghb-card input.ghb-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):hover:not(:disabled) {
   background: var(--ch-hover) !important;
+}
+
+.ghb-input:focus,
+:root[data-luca-shell] .poly-sec .ghb-card input.ghb-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .ghb-card input.ghb-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent) !important;
+  outline: none !important;
 }
 
 .ghb-input::placeholder {
@@ -370,6 +386,10 @@
   gap: 6px;
 }
 
+.pc-repo-hydrated .pc-repo-row__badge {
+  background: var(--ch-panel, hsl(var(--mn-raised, 240 9% 9%)));
+}
+
 .pc-repo-hydrated__pr {
   display: inline-flex;
   align-items: center;
@@ -401,7 +421,7 @@
   .ghb-btn,
   .ghb-btn--dense,
   .ghb-input,
-  :root[data-luca-shell] .poly-sec .ghb-input,
+  :root[data-luca-shell] .poly-sec .ghb-card input.ghb-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
   .ghb-tier-option {
     min-height: 44px;
   }

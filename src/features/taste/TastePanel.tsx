@@ -14,6 +14,7 @@ import {
 import type { ProfileViewSlotProps } from '@/features/registry/types';
 import { useAuthStore } from '@/stores/authStore';
 import { toast } from '@/hooks/use-toast';
+import { useVoiceLineStarts } from '@/features/publishing/useVoiceLineStarts';
 import { tasteApi } from './api';
 import type { TasteDigest, TasteItem, TasteProvider, TasteSource } from './types';
 import './taste.css';
@@ -76,7 +77,9 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const noteVoiceRef = useRef<HTMLParagraphElement>(null);
   const reqSeqRef = useRef(0);
+  useVoiceLineStarts(noteVoiceRef, [editingNoteId]);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -384,7 +387,7 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
 
                 {isEditing ? (
                   <div className="taste-item__note-editor">
-                    <p id={`taste-note-voice-${item.id}`} className="ch-voice ch-consent">
+                    <p ref={noteVoiceRef} id={`taste-note-voice-${item.id}`} className="ch-voice ch-consent">
                       <span className="ch-voice-self">Private to your mind</span>{' '}
                       <span className="ch-voice-part">stays in your taste journal</span>
                     </p>

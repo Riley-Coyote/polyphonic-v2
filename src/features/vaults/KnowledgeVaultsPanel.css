@@ -29,6 +29,10 @@
   min-width: 0;
 }
 
+:root[data-luca-shell] .poly-sec > .set-body:first-child > .kv-panel {
+  padding-top: 28px;
+}
+
 :root[data-luca-shell] .kv-panel {
   --ch-bg: hsl(var(--mn-surface));
   --ch-panel: hsl(var(--mn-raised));
@@ -321,6 +325,14 @@
   font-weight: 500;
 }
 
+.kv-panel__confirm .kv-panel__btn:not(.kv-panel__btn--primary):not(.kv-panel__btn--danger) {
+  background: var(--ch-panel);
+}
+
+.kv-panel__confirm .kv-panel__btn:not(.kv-panel__btn--primary):not(.kv-panel__btn--danger):hover:not(:disabled) {
+  background: var(--ch-hover);
+}
+
 .kv-panel__docs {
   display: flex;
   flex-direction: column;
@@ -335,6 +347,10 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.kv-panel__doc .kv-panel__chip {
+  background: var(--ch-panel);
 }
 
 .kv-panel__doc-title {

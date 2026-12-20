@@ -78,9 +78,11 @@
   color: var(--ch-soft);
 }
 
-:is(.cap-card, .poly-connect-page) :is(button, a, input, select, [role='tab'], [role='checkbox']):focus-visible,
-:root[data-luca-shell] .cap-card :is(button, a, input, select, [role='tab'], [role='checkbox']):focus-visible,
-:root[data-luca-shell] .poly-connect-page.connect-page :is(button, a, input, select, [role='tab'], [role='checkbox']):focus-visible {
+:is(.cap-card, .poly-connect-page) :is(button, a, select, input[type='checkbox'], [role='tab'], [role='checkbox']):focus-visible,
+:root[data-luca-shell] .cap-card :is(button, a, select, input[type='checkbox'], [role='tab'], [role='checkbox']):focus-visible,
+:root[data-luca-shell] .poly-sec .cap-card select.cap-select:focus-visible,
+:root[data-luca-shell]:not(.dark) .poly-sec .cap-card select.cap-select:focus-visible,
+:root[data-luca-shell] .poly-connect-page.connect-page :is(button, a, select, input[type='checkbox'], [role='tab'], [role='checkbox']):focus-visible {
   outline: 2px solid var(--ch-link) !important;
   outline-offset: 2px;
   box-shadow: none !important;
@@ -128,8 +130,8 @@
 
 .cap-input,
 .cap-select,
-:root[data-luca-shell] .poly-sec .cap-card .cap-input,
-:root[data-luca-shell] .poly-sec .cap-card .cap-select {
+:root[data-luca-shell] .poly-sec .cap-card input.cap-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+:root[data-luca-shell] .poly-sec .cap-card select.cap-select {
   min-height: var(--ch-control, 36px);
   padding: 0 12px;
   border: 0 !important;
@@ -137,18 +139,37 @@
   background: var(--ch-field) !important;
   color: var(--ch-ink);
   caret-color: var(--ch-link);
+  box-shadow: inset 0 0 0 1px transparent !important;
   font-family: var(--port-font-ui);
   font-size: var(--ch-size-field) !important;
   font-weight: 400;
   line-height: var(--ch-lh-ui);
-  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .cap-input:hover:not(:disabled),
 .cap-select:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .cap-card .cap-input:hover:not(:disabled),
-:root[data-luca-shell] .poly-sec .cap-card .cap-select:hover:not(:disabled) {
+:root[data-luca-shell] .poly-sec .cap-card input.cap-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):hover:not(:disabled),
+:root[data-luca-shell] .poly-sec .cap-card select.cap-select:hover:not(:disabled) {
   background: var(--ch-hover) !important;
+}
+
+.cap-input:focus,
+:root[data-luca-shell] .poly-sec .cap-card input.cap-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .cap-card input.cap-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent) !important;
+  outline: none !important;
+}
+
+:root[data-luca-shell] .poly-sec .cap-card select.cap-select:focus,
+:root[data-luca-shell]:not(.dark) .poly-sec .cap-card select.cap-select:focus {
+  background: var(--ch-field) !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .cap-input::placeholder {
@@ -267,6 +288,14 @@
   gap: 6px;
 }
 
+.cap-reveal .cap-btn:not(.cap-btn--primary):not(.cap-btn--danger) {
+  background: var(--ch-panel);
+}
+
+.cap-reveal .cap-btn:not(.cap-btn--primary):not(.cap-btn--danger):hover:not(:disabled) {
+  background: var(--ch-hover);
+}
+
 .cap-reveal-token {
   font-family: var(--port-font-mono);
   font-size: var(--ch-size-label);
@@ -367,6 +396,10 @@
   background: var(--ch-field);
 }
 
+.cap-recent-item .cap-badge {
+  background: var(--ch-panel);
+}
+
 .cap-recent-text {
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -406,7 +439,7 @@
   padding: 0 2px;
   border-radius: var(--ch-radius-control, 999px);
   font-family: var(--port-font-ui);
-  font-size: var(--ch-size-label);
+  font-size: var(--ch-size-label) !important;
   font-weight: 500;
   line-height: var(--ch-lh-label);
   color: var(--ch-link);
@@ -457,18 +490,78 @@
 .poly-connect-page.connect-page .poly-connect-endpoint,
 :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-endpoint {
   margin-bottom: 16px;
-  padding: 14px 16px 2px;
+  padding: 14px 16px;
   border: none;
   border-radius: var(--ch-radius-media, 14px);
   background: var(--ch-panel);
   box-shadow: none;
 }
 
+/* Unified CodeBlock alignment across `/connect` and Capture Keys (`--ch-size-label`, concentric 8px row, pill Copy) */
 .poly-connect-page.connect-page .poly-connect-code > div,
-:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div {
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div,
+.cap-card .poly-sec-code > div,
+:root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div {
+  align-items: center !important;
+  gap: 8px;
+  padding: 6px 8px 6px 12px !important;
   background: var(--ch-field) !important;
   border: none !important;
   border-radius: var(--ch-radius-row, 8px) !important;
+}
+
+.poly-connect-page.connect-page .poly-connect-endpoint.poly-connect-code > div,
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-endpoint.poly-connect-code > div,
+.cap-card .poly-sec-code > div,
+:root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div {
+  margin-bottom: 0 !important;
+}
+
+.poly-connect-page.connect-page .poly-connect-code > div > div,
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div > div,
+.cap-card .poly-sec-code > div > div:first-child,
+:root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div > div:first-child {
+  padding: 4px 0 !important;
+  font-family: var(--port-font-mono) !important;
+  font-size: var(--ch-size-label) !important;
+  font-weight: 400 !important;
+  line-height: var(--ch-lh-label) !important;
+  letter-spacing: normal !important;
+  color: var(--ch-ink) !important;
+}
+
+.poly-connect-page.connect-page .poly-connect-code > div > button,
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div > button,
+.cap-card .poly-sec-code > div > button,
+:root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div > button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ch-control-dense, 28px) !important;
+  padding: 0 12px !important;
+  border: none !important;
+  border-left: none !important;
+  border-radius: var(--ch-radius-control, 999px) !important;
+  background: var(--ch-panel) !important;
+  color: var(--ch-soft) !important;
+  font-family: var(--port-font-ui) !important;
+  font-size: var(--ch-size-label) !important;
+  font-weight: 500 !important;
+  line-height: var(--ch-lh-label) !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out) !important;
+}
+
+.poly-connect-page.connect-page .poly-connect-code > div > button:hover,
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div > button:hover,
+.cap-card .poly-sec-code > div > button:hover,
+:root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div > button:hover {
+  background: var(--ch-hover) !important;
+  color: var(--ch-ink) !important;
 }
 
 .poly-connect-page.connect-page .connect-app,
@@ -585,7 +678,8 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: 4px;
-  margin: 0 0 18px;
+  padding: 4px;
+  margin: -4px -4px 14px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -771,6 +865,28 @@
   gap: 10px;
 }
 
+.port-shortcut-mint .port-btn-secondary,
+.poly-connect-page.connect-page .port-shortcut-mint code {
+  background: var(--ch-panel);
+}
+
+.port-shortcut-mint .port-btn-secondary:hover:not(:disabled) {
+  background: var(--ch-hover);
+}
+
+.port-shortcut-mint .cap-reveal {
+  background: var(--ch-panel);
+}
+
+.port-shortcut-mint .cap-reveal .cap-reveal-token,
+.port-shortcut-mint .cap-reveal .port-copy-btn {
+  background: var(--ch-field);
+}
+
+.port-shortcut-mint .cap-reveal .port-copy-btn:hover {
+  background: var(--ch-hover);
+}
+
 @keyframes port-reveal {
   from {
     opacity: 0;
@@ -797,6 +913,8 @@
   .port-tabs {
     flex-wrap: wrap;
     gap: 6px;
+    padding: 0;
+    margin: 0 0 18px;
     overflow-x: visible;
   }
   .poly-connect-page.connect-page .connect-app,
@@ -812,13 +930,25 @@
   .port-copy-btn,
   .cap-btn,
   .cap-btn--dense,
+  .cap-checkbox-label,
   .cap-input,
   .cap-select,
-  :root[data-luca-shell] .poly-sec .cap-card .cap-input,
-  :root[data-luca-shell] .poly-sec .cap-card .cap-select,
+  :root[data-luca-shell] .poly-sec .cap-card input.cap-input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  :root[data-luca-shell] .poly-sec .cap-card select.cap-select,
   .poly-connect-page.connect-page .poly-connect-back,
-  :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-back {
+  :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-back,
+  .poly-connect-page.connect-page .connect-footer a {
     min-height: 44px;
+  }
+  .poly-connect-page.connect-page .connect-footer a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .poly-connect-page.connect-page .poly-connect-code > div > button,
+  :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-code > div > button,
+  .cap-card .poly-sec-code > div > button,
+  :root[data-luca-shell] .poly-sec .cap-card .poly-sec-code > div > button {
+    min-height: 44px !important;
   }
   .port-tab {
     padding: 0 14px;

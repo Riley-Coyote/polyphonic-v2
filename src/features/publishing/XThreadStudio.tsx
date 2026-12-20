@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -22,6 +22,7 @@ import {
   xThreadTweetLength,
 } from './rules';
 import type { PublishingDraftData } from './types';
+import { useVoiceLineStarts } from './useVoiceLineStarts';
 import './publishing.css';
 
 function initialSourceFromArtifact(title: string | null, content: string): string {
@@ -40,6 +41,7 @@ function initialSourceFromArtifact(title: string | null, content: string): strin
  */
 export default function XThreadStudio({ artifact, onClose }: PublishDestinationProps) {
   const voiceId = useId();
+  const voiceRef = useRef<HTMLParagraphElement>(null);
   const [includeNumbering, setIncludeNumbering] = useState(false);
   const [tweets, setTweets] = useState<string[]>(() =>
     splitTextIntoXThread(initialSourceFromArtifact(artifact.title, artifact.content), {
@@ -50,6 +52,7 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
   const [resuming, setResuming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PublishingDraftData | null>(null);
+  useVoiceLineStarts(voiceRef, [Boolean(draft)]);
 
   const lengths = useMemo(() => tweets.map((t) => xThreadTweetLength(t)), [tweets]);
   const validation = useMemo(() => validateXThread(tweets), [tweets]);
@@ -236,7 +239,7 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
         </div>
       ) : (
         <>
-          <p id={voiceId} className="ch-voice ch-consent">
+          <p ref={voiceRef} id={voiceId} className="ch-voice ch-consent">
             <span className="ch-voice-self">X thread</span>{' '}
             <span className="ch-voice-part">public once approved</span>{' '}
             <span className="ch-voice-part">held as draft until you approve</span>
