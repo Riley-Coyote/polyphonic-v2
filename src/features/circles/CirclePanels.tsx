@@ -460,7 +460,7 @@ export default function CirclePanels({
                     />
                     <textarea
                       className="circle-panel__textarea"
-                      style={{ minHeight: 52 }}
+                      style={{ minHeight: 74 }}
                       aria-label={`Stance note for ${agent.display_name}`}
                       value={draft.stance}
                       disabled={!canEdit || busy}

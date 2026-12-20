@@ -142,6 +142,10 @@ import sunlitLinenUrl from '@/dev/preview-assets/sunlit-linen.jpg';
 import type { GroupMessage, GroupRoomAgent } from '@/lib/groupRooms';
 
 const LazyCirclePanels = lazy(() => import('@/features/circles/CirclePanels'));
+const LazyCirclePresetPicker = lazy(() => import('@/features/circles/CirclePresetPicker'));
+const LazyConnectedAppsView = lazy(() =>
+  import('@/pages/settings/ConnectedAppsSettings').then((m) => ({ default: m.ConnectedAppsView })),
+);
 
 export type AuditScreenId =
   | 'account-billing'
@@ -164,10 +168,11 @@ export type AuditScreenId =
   | 'legal-trust';
 
 export type AccountSubTab = 'overview' | 'plans' | 'activity' | 'account';
-export type GroupSideTab = 'members' | 'agents' | 'cast' | 'sessions' | 'board' | 'memory' | 'settings';
+export type GroupSideTab = 'members' | 'agents' | 'presets' | 'cast' | 'sessions' | 'board' | 'memory' | 'settings';
 export type SettingsSuiteSub =
   | 'general'
   | 'models'
+  | 'connected'
   | 'voice'
   | 'routines'
   | 'runtime'
@@ -201,10 +206,11 @@ export const AUDIT_MENU_ITEMS: ReadonlyArray<{ id: AuditScreenId; label: string;
 ];
 
 const ACCOUNT_TABS: readonly AccountSubTab[] = ['overview', 'plans', 'activity', 'account'];
-const GROUP_TABS: readonly GroupSideTab[] = ['members', 'agents', 'cast', 'sessions', 'board', 'memory', 'settings'];
+const GROUP_TABS: readonly GroupSideTab[] = ['members', 'agents', 'presets', 'cast', 'sessions', 'board', 'memory', 'settings'];
 const SETTINGS_SUITE_TABS: ReadonlyArray<{ id: SettingsSuiteSub; label: string }> = [
   { id: 'general', label: 'General' },
   { id: 'models', label: 'Models & keys' },
+  { id: 'connected', label: 'Connected apps' },
   { id: 'voice', label: 'Voice' },
   { id: 'routines', label: 'Routines' },
   { id: 'runtime', label: 'Local runtime' },
@@ -1540,6 +1546,7 @@ export function GroupRoomAuditScreen({
   const panelLabels: Record<GroupSideTab, string> = {
     members: 'Members',
     agents: 'Agents',
+    presets: 'Presets',
     cast: 'Cast',
     sessions: 'Sessions',
     board: 'Board',
@@ -1899,6 +1906,18 @@ export function GroupRoomAuditScreen({
                 </button>
               </div>
             ))}
+          </div>
+        ) : null}
+
+        {rightPanel === 'presets' ? (
+          <div style={{ padding: 14 }}>
+            <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading presets…</div>}>
+              <LazyCirclePresetPicker
+                onCreateCircle={async (preset, customTitle) => {
+                  onAnnounce(`Created "${customTitle}" (${preset.label}) in preview`);
+                }}
+              />
+            </Suspense>
           </div>
         ) : null}
 
@@ -2938,6 +2957,29 @@ export function SettingsSuiteAuditScreen({
             </section>
           </div>
         </div>
+      ) : null}
+      {active === 'connected' ? (
+        <Suspense fallback={<div style={{ padding: 24 }}>Loading connected apps…</div>}>
+          <LazyConnectedAppsView
+            apps={[
+              {
+                clientId: 'cursor-preview',
+                name: 'Cursor',
+                from: 'anysphere.cursor-mcp',
+                companions: ['Luca', 'Anima'],
+                connectedAt: '2026-12-18T14:00:00.000Z',
+                lastUsed: '2026-12-20T09:10:00.000Z',
+              },
+            ]}
+            loadError={false}
+            removingId={null}
+            time="09:41"
+            confirming={null}
+            onAsk={(app) => onAnnounce(`Preview disconnect for ${app.name}`)}
+            onCancel={() => undefined}
+            onDisconnect={() => undefined}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

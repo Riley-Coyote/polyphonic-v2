@@ -155,9 +155,9 @@
 }
 
 .circle-panel__textarea {
-  min-height: 68px;
+  min-height: 84px;
   resize: vertical;
-  line-height: 1.48;
+  line-height: 1.5;
 }
 
 .circle-panel__input--mono {
@@ -194,6 +194,8 @@
   font-family: var(--font-ui, system-ui, sans-serif);
   font-size: 0.75rem;
   font-weight: 500;
+  white-space: nowrap;
+  flex: none;
   cursor: pointer;
   transition: background-color 140ms ease, opacity 140ms ease;
 }

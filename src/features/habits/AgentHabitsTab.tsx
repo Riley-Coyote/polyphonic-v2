@@ -92,7 +92,7 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
   }
 
   return (
-    <section style={{ padding: '16px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <section style={{ padding: '0 0 16px', display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
         <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Habits for {agentName}</h3>
         <p className="hb-meta" style={{ marginTop: 4 }}>

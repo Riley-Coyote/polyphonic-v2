@@ -8,7 +8,7 @@
   justify-content: space-between;
   gap: 8px 12px;
   padding: 8px 16px;
-  background: var(--ch-surface, hsl(var(--mn-raised, 0 0% 8%)));
+  background: var(--ch-panel, hsl(var(--mn-raised, 0 0% 8%)));
   border-bottom: 1px solid var(--ch-line, hsl(var(--mn-ink, 0 0% 95%) / 0.08));
   font-size: 12.5px;
 }
@@ -23,7 +23,7 @@
 .cc-bar__meta {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px;
-  color: var(--ch-muted, var(--text-tertiary, #8a8a8a));
+  color: var(--ch-faint, var(--text-tertiary, #8a8a8a));
   letter-spacing: 0.01em;
 }
 
@@ -71,7 +71,7 @@
 
 .cc-btn--quiet {
   border-color: transparent;
-  color: var(--ch-muted, var(--text-tertiary, #8a8a8a));
+  color: var(--ch-faint, var(--text-tertiary, #8a8a8a));
 }
 
 .cc-panel {
@@ -114,7 +114,7 @@
 .cc-note {
   font-size: 12px;
   line-height: 1.5;
-  color: var(--ch-muted, var(--text-tertiary, #8a8a8a));
+  color: var(--ch-faint, var(--text-tertiary, #8a8a8a));
   margin: 0;
 }
 
@@ -139,7 +139,7 @@
   margin-top: 12px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: var(--ch-surface, hsl(var(--mn-raised, 0 0% 9%)));
+  background: var(--ch-panel, hsl(var(--mn-raised, 0 0% 9%)));
   border: 1px solid var(--ch-line, hsl(var(--mn-ink, 0 0% 95%) / 0.1));
   display: flex;
   flex-direction: column;
@@ -189,7 +189,7 @@
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px;
   border: 1px solid var(--ch-line, hsl(var(--mn-ink, 0 0% 95%) / 0.14));
-  color: var(--ch-muted, var(--text-tertiary, #8a8a8a));
+  color: var(--ch-faint, var(--text-tertiary, #8a8a8a));
 }
 
 .cc-pill--signed {
@@ -224,7 +224,7 @@
   gap: 10px;
   padding: 16px;
   border-radius: 12px;
-  background: var(--ch-surface, hsl(var(--mn-raised, 0 0% 9%)));
+  background: var(--ch-panel, hsl(var(--mn-raised, 0 0% 9%)));
   border: 1px solid var(--ch-line, hsl(var(--mn-ink, 0 0% 95%) / 0.1));
 }
 
@@ -245,14 +245,14 @@
 .cc-skill-card__slug {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px;
-  color: var(--ch-muted, var(--text-tertiary, #8a8a8a));
+  color: var(--ch-faint, var(--text-tertiary, #8a8a8a));
 }
 
 .cc-skill-card__desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ch-muted, var(--text-secondary, #b5b5b5));
+  color: var(--ch-soft, var(--text-secondary, #b5b5b5));
 }
 
 .cc-skill-card__preview {

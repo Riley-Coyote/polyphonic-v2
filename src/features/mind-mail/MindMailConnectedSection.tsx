@@ -17,7 +17,11 @@ export default function MindMailConnectedSection() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setMailboxes([]);
+      setLoadFailed(false);
+      return;
+    }
     let active = true;
     void mindMailApi
       .listMailboxes()

@@ -124,7 +124,7 @@ const recallSensoryMemoryTool: ToolPluginDefinition = {
       await recordUntrustedTaint(ctx.supabase as unknown as TaintDbClient, {
         userId: ctx.userId,
         agentId: ctx.agentId || "luca",
-        sessionKey: ctx.threadId ?? "global",
+        sessionKey: ctx.threadId ? `thread:${ctx.threadId}` : "global",
         sourceKind: "sensory_memory",
         sourceRef: recalled.find((item) => item.untrusted_origin)?.id ?? null,
       }).catch(() => {});

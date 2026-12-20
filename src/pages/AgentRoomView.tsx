@@ -1209,6 +1209,23 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   );
 
   const tabsMark = useSlidingMark<HTMLElement>(':scope > [role="tab"][aria-selected="true"]');
+  const tabsNavRef = useRef<HTMLElement | null>(null);
+  const setTabsNavRef = useCallback(
+    (node: HTMLElement | null) => {
+      tabsNavRef.current = node;
+      tabsMark(node);
+    },
+    [tabsMark],
+  );
+
+  useEffect(() => {
+    const nav = tabsNavRef.current;
+    if (!nav) return;
+    const selected = nav.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (selected && typeof selected.scrollIntoView === 'function') {
+      selected.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeTab, data?.id]);
 
   const roomLoading = loading && !data;
   const roomSkeleton = (
@@ -1407,7 +1424,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
 
         {/* ── Clean Hairline Tabs ──────────────────────────────────────── */}
         <nav
-          ref={tabsMark}
+          ref={setTabsNavRef}
           className="poly-agent-room__tabs"
           role="tablist"
           aria-label={`${data.name} sections`}

@@ -30,6 +30,16 @@ import {
   DEFERRED_WAVE_USER_TABLES,
   EXCLUDED_WAVE_SECRET_AND_OPERATIONAL_TABLES,
 } from '../../supabase/functions/_shared/account-portability/columns';
+import {
+  isSessionTainted,
+  recordUntrustedTaint,
+  type TaintDbClient,
+  type TaintQuery,
+} from '../../supabase/functions/_shared/untrusted-input';
+import {
+  createExternalDraft,
+  type DraftDbClient,
+} from '../../supabase/functions/_shared/external-vault/drafts';
 
 const readRepo = (relPath: string): string => readFileSync(join(process.cwd(), relPath), 'utf8');
 
@@ -76,10 +86,10 @@ const WAVE_EDGE_FUNCTIONS = [
   'vault-sync-notion',
 ] as const;
 
-/** Extract names of SECURITY DEFINER functions defined by a SQL migration file. */
+/** Extract names of SECURITY DEFINER functions defined by a SQL migration file across any schema. */
 function extractDefinerFunctionNames(sql: string): string[] {
   const names: string[] = [];
-  for (const m of sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(?:public\.)?(\w+)\s*\(/gi)) {
+  for (const m of sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+(?:[a-z_][a-z0-9_]*\.)?(\w+)\s*\(/gi)) {
     const start = m.index ?? 0;
     const open = sql.slice(start).match(/\$\w*\$/);
     if (!open || open.index === undefined) continue;
@@ -337,10 +347,11 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
     }
     expect(definerNames.size).toBeGreaterThanOrEqual(10);
 
-    // Query EVERY SECURITY DEFINER function in `public` directly from `pg_proc`
+    // Query EVERY SECURITY DEFINER function across all non-system schemas directly from `pg_proc`
     // (not just SQL regex matches), excluding only our pre-existing RLS helper stub.
     const { rows } = await db.query<{
       oid: number;
+      nspname: string;
       proname: string;
       signature: string;
       secdef: boolean;
@@ -352,6 +363,7 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
     }>(
       `SELECT
          p.oid,
+         n.nspname,
          p.proname,
          pg_get_function_identity_arguments(p.oid) AS signature,
          p.prosecdef AS secdef,
@@ -362,10 +374,10 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
          pg_catalog.format_type(p.prorettype, NULL) AS ret_type
        FROM pg_proc p
        JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'public'
+       WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'auth', 'extensions')
          AND p.prosecdef = true
          AND p.proname NOT IN ('is_group_room_member')
-       ORDER BY p.proname`,
+       ORDER BY n.nspname, p.proname`,
     );
 
     expect(rows.length).toBeGreaterThanOrEqual(definerNames.size);
@@ -397,6 +409,7 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
     const { rows } = await db.query<{
       tablename: string;
       rowsecurity: boolean;
+      public_priv: boolean;
       anon_priv: boolean;
       auth_priv: boolean;
       svc_select: boolean;
@@ -404,6 +417,12 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
       `SELECT
          t.tablename,
          t.rowsecurity,
+         (
+           has_table_privilege('public', format('public.%I', t.tablename), 'SELECT') OR
+           has_table_privilege('public', format('public.%I', t.tablename), 'INSERT') OR
+           has_table_privilege('public', format('public.%I', t.tablename), 'UPDATE') OR
+           has_table_privilege('public', format('public.%I', t.tablename), 'DELETE')
+         ) AS public_priv,
          (
            has_table_privilege('anon', format('public.%I', t.tablename), 'SELECT') OR
            has_table_privilege('anon', format('public.%I', t.tablename), 'INSERT') OR
@@ -427,26 +446,46 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
     expect(rows.some((r) => r.tablename === 'commons_skill_packages')).toBe(true);
     for (const row of rows) {
       expect(row.rowsecurity, `${row.tablename} must have RLS enabled`).toBe(true);
+      expect(row.public_priv, `PUBLIC must have zero privileges on ${row.tablename}`).toBe(false);
       expect(row.anon_priv, `anon must have zero privileges on ${row.tablename}`).toBe(false);
       expect(row.auth_priv, `authenticated must have zero privileges on ${row.tablename}`).toBe(false);
       expect(row.svc_select, `service_role must have access on ${row.tablename}`).toBe(true);
     }
   });
 
-  it('keeps every private.* table inaccessible to anon and authenticated roles', async () => {
+  it('keeps every private.* table inaccessible to PUBLIC, anon, and authenticated roles', async () => {
     const { rows } = await db.query<{
       tablename: string;
+      public_usage: boolean;
       anon_usage: boolean;
       auth_usage: boolean;
-      anon_sel: boolean;
-      auth_sel: boolean;
+      public_dml: boolean;
+      anon_dml: boolean;
+      auth_dml: boolean;
     }>(
       `SELECT
          t.tablename,
+         has_schema_privilege('public', 'private', 'USAGE') AS public_usage,
          has_schema_privilege('anon', 'private', 'USAGE') AS anon_usage,
          has_schema_privilege('authenticated', 'private', 'USAGE') AS auth_usage,
-         has_table_privilege('anon', format('private.%I', t.tablename), 'SELECT') AS anon_sel,
-         has_table_privilege('authenticated', format('private.%I', t.tablename), 'SELECT') AS auth_sel
+         (
+           has_table_privilege('public', format('private.%I', t.tablename), 'SELECT') OR
+           has_table_privilege('public', format('private.%I', t.tablename), 'INSERT') OR
+           has_table_privilege('public', format('private.%I', t.tablename), 'UPDATE') OR
+           has_table_privilege('public', format('private.%I', t.tablename), 'DELETE')
+         ) AS public_dml,
+         (
+           has_table_privilege('anon', format('private.%I', t.tablename), 'SELECT') OR
+           has_table_privilege('anon', format('private.%I', t.tablename), 'INSERT') OR
+           has_table_privilege('anon', format('private.%I', t.tablename), 'UPDATE') OR
+           has_table_privilege('anon', format('private.%I', t.tablename), 'DELETE')
+         ) AS anon_dml,
+         (
+           has_table_privilege('authenticated', format('private.%I', t.tablename), 'SELECT') OR
+           has_table_privilege('authenticated', format('private.%I', t.tablename), 'INSERT') OR
+           has_table_privilege('authenticated', format('private.%I', t.tablename), 'UPDATE') OR
+           has_table_privilege('authenticated', format('private.%I', t.tablename), 'DELETE')
+         ) AS auth_dml
        FROM pg_tables t
        WHERE t.schemaname = 'private'
        ORDER BY t.tablename`,
@@ -461,10 +500,12 @@ describe('Wave 3 unified sequential 11-migration PostgreSQL verification (PGlite
       ]),
     );
     for (const row of rows) {
+      expect(row.public_usage).toBe(false);
       expect(row.anon_usage).toBe(false);
       expect(row.auth_usage).toBe(false);
-      expect(row.anon_sel).toBe(false);
-      expect(row.auth_sel).toBe(false);
+      expect(row.public_dml).toBe(false);
+      expect(row.anon_dml).toBe(false);
+      expect(row.auth_dml).toBe(false);
     }
   });
 });
@@ -691,5 +732,143 @@ describe('Wave 3 cross-team collision, ordering, and portability invariants', ()
         `Table ${fullName} is unclassified in account portability`,
       ).toBe(true);
     }
+  });
+
+  it('propagates 24h untrusted sensory taint consistently across Team B -> Wave 0 external drafts using canonical thread:<id> keys', async () => {
+    const teamBSrc = readRepo('supabase/functions/_shared/tools/slots/teamB.ts');
+    const chatMultiSrc = readRepo('supabase/functions/chat-multi/index.ts');
+    expect(teamBSrc).toContain('`thread:${ctx.threadId}`');
+    expect(chatMultiSrc).toContain('`thread:${thread_id}`');
+
+    // Verify end-to-end taint propagation (including backward-compat bare thread ID rows)
+    const taints: Array<Record<string, unknown>> = [];
+    const drafts: Array<Record<string, unknown>> = [];
+
+    const mockDb = {
+      from(table: string) {
+        if (table === 'untrusted_session_taints') {
+          const filters: Array<(r: Record<string, unknown>) => boolean> = [];
+          const q: TaintQuery = {
+            select: () => q,
+            insert: async (val) => {
+              taints.push({ ...val });
+              return { data: val, error: null };
+            },
+            eq: (col, val) => {
+              filters.push((r) => r[col] === val);
+              return q;
+            },
+            in: (col, vals) => {
+              filters.push((r) => vals.includes(r[col]));
+              return q;
+            },
+            gt: (col, val) => {
+              filters.push((r) => String(r[col] ?? '') > String(val));
+              return q;
+            },
+            order: () => q,
+            limit: async (n) => ({
+              data: taints.filter((r) => filters.every((fn) => fn(r))).slice(0, n),
+              error: null,
+            }),
+          };
+          return q;
+        }
+        if (table === 'external_drafts') {
+          return {
+            insert: (val: Record<string, unknown>) => {
+              const row = {
+                id: uuid(),
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                ...val,
+              };
+              drafts.push(row);
+              return {
+                select: () => ({
+                  single: async () => ({ data: row, error: null }),
+                }),
+              };
+            },
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    } as unknown as TaintDbClient & DraftDbClient;
+
+    const userId = uuid();
+    const threadId = uuid();
+    const legacyThreadId = uuid();
+
+    // 1. Canonical thread:<id> taint recorded on sensory recall propagates to createExternalDraft.
+    await recordUntrustedTaint(mockDb, {
+      userId,
+      agentId: 'luca',
+      sessionKey: `thread:${threadId}`,
+      sourceKind: 'sensory_memory',
+      sourceRef: 'sm-1',
+    });
+    const draft = await createExternalDraft(mockDb, {
+      userId,
+      agentId: 'luca',
+      threadId,
+      provider: 'github_builder',
+      actionKind: 'create_issue',
+      title: 'Follow-up issue',
+      payload: { repo: 'polyphonic/app', title: 'Follow-up' },
+    });
+    expect(draft.untrusted_origin).toBe(true);
+
+    // 2. Defense-in-depth: a pre-existing bare-UUID taint row is ALSO caught when checking `thread:<id>`.
+    await recordUntrustedTaint(mockDb, {
+      userId,
+      agentId: 'luca',
+      sessionKey: legacyThreadId,
+      sourceKind: 'sensory_memory',
+      sourceRef: 'sm-legacy',
+    });
+    const legacyCheck = await isSessionTainted(mockDb, {
+      userId,
+      agentId: 'luca',
+      sessionKey: `thread:${legacyThreadId}`,
+    });
+    expect(legacyCheck.tainted).toBe(true);
+    expect(legacyCheck.latestSourceKind).toBe('sensory_memory');
+  });
+
+  it('keeps all Wave 1-2 feature stylesheets free of nonexistent theme tokens', () => {
+    const waveCssFiles = [
+      'src/features/circles/CirclePanels.css',
+      'src/features/commons/collaborations/collaborations.css',
+      'src/features/craft/CraftWorkshopPanel.css',
+      'src/features/github-builder/github-builder.css',
+      'src/features/habits/habits.css',
+      'src/features/messaging-channels/channels.css',
+      'src/features/mind-mail/mind-mail.css',
+      'src/features/portability/portability.css',
+      'src/features/publishing/publishing.css',
+      'src/features/rhythm/DailyRhythmPanel.css',
+      'src/features/sensory-memory/sensory-memory.css',
+      'src/features/taste/taste.css',
+      'src/features/vaults/KnowledgeVaultsPanel.css',
+      'src/components/drafts/ExternalDraftCard.css',
+    ];
+
+    const forbiddenTokens = ['--bg-base', '--mn-bg', '--mn-base', '--ch-muted'];
+    for (const rel of waveCssFiles) {
+      const css = readRepo(rel);
+      for (const token of forbiddenTokens) {
+        expect(css, `${rel} must not reference nonexistent token ${token}`).not.toContain(`var(${token}`);
+      }
+    }
+
+    // Commons collaborations CSS must use Commons' real `--ch-panel` token (not `--ch-surface`).
+    const collabCss = readRepo('src/features/commons/collaborations/collaborations.css');
+    expect(collabCss).not.toContain('var(--ch-surface');
+    expect(collabCss).toContain('var(--ch-panel');
+
+    // Habits active tab pill must not alias `--surface-raised` (which equals `--surface-2` on the track).
+    const habitsCss = readRepo('src/features/habits/habits.css');
+    expect(habitsCss).not.toContain('var(--surface-raised');
   });
 });

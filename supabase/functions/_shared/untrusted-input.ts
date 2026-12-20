@@ -193,7 +193,14 @@ export async function isSessionTainted(
     // Mind Mail auto-send, Craft tick, or Commons auto-publish), ANY unexpired
     // taint on this (user_id, agent_id) across any session downgrades autonomy.
     if (specificSession) {
-      query = query.in("session_key", [specificSession, "global"]);
+      const sessionKeys = [specificSession, "global"];
+      if (specificSession.startsWith("thread:")) {
+        const bareThreadId = specificSession.slice("thread:".length).trim();
+        if (bareThreadId && bareThreadId !== "global") {
+          sessionKeys.push(bareThreadId);
+        }
+      }
+      query = query.in("session_key", sessionKeys);
     }
 
     const { data, error } = await query

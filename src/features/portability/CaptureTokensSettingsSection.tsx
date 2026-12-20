@@ -36,7 +36,10 @@ export default function CaptureTokensSettingsSection() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     const [tokRes, compRes, capRes] = await Promise.allSettled([

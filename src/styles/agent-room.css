@@ -1608,12 +1608,17 @@
   margin: 0;
 }
 
-/* ── Full Tab Pages (Gallery, Notebook, Memory, Configure) ───────────────── */
+/* ── Full Tab Pages (Gallery, Notebook, Memory, Configure, Plugin Tabs) ──── */
 [data-luca-shell] .poly-agent-room__tab-page {
   margin-top: 22px;
   display: flex;
   flex-direction: column;
   gap: 22px;
+}
+
+[data-luca-shell] .poly-agent-room__plugin-wrap {
+  margin-top: 22px;
+  min-width: 0;
 }
 
 [data-luca-shell] .poly-agent-room__stat-strip {

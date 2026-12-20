@@ -1014,7 +1014,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
       recordUntrustedTaint(supabase as unknown as TaintDbClient, {
         userId,
         agentId,
-        sessionKey: thread_id || "global",
+        sessionKey: thread_id ? `thread:${thread_id}` : "global",
         sourceKind: "sensory_memory",
         sourceRef: recalledSensoryItems.find((item) => item.untrusted_origin)?.id ?? null,
       }).catch(() => {});
