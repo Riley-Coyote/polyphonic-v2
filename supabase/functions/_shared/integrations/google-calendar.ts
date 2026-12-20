@@ -67,12 +67,16 @@ export async function listGoogleCalendarEvents(opts: {
   url.searchParams.set("timeMax", opts.timeMax);
   url.searchParams.set("maxResults", String(maxResults));
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: url.toString(),
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, code: "api_error", error: `Google Calendar request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (response.status === 401 || response.status === 403) {
     return {
@@ -202,7 +206,7 @@ export async function executeCreateGoogleCalendarEvent(opts: {
     ...(attendees && attendees.length > 0 ? { attendees } : {}),
   };
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${GOOGLE_CALENDAR_API}/calendars/primary/events`,
     init: {
@@ -215,6 +219,10 @@ export async function executeCreateGoogleCalendarEvent(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Google Calendar request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return {

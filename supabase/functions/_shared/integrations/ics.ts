@@ -39,9 +39,35 @@ export type IcsFetchResult =
     };
 
 /**
+ * Hardened public URL check wrapping Wave 0 `isSafePublicUrl()`.
+ * Also blocks embedded URL credentials and trailing-dot hostname bypasses
+ * (e.g. `http://localhost./`, `http://169.254.169.254./`, `http://metadata.google.internal./`).
+ */
+function isSafeIcsUrl(rawUrl: string): boolean {
+  if (!isSafePublicUrl(rawUrl)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password) return false;
+  const host = parsed.hostname.toLowerCase();
+  const strippedHost = host.replace(/\.+$/, "");
+  if (!strippedHost) return false;
+  if (strippedHost !== host) {
+    const normalized = new URL(parsed.toString());
+    normalized.hostname = strippedHost;
+    if (!isSafePublicUrl(normalized.toString())) return false;
+  }
+  return true;
+}
+
+/**
  * Validates a calendar feed URL strictly through `isSafePublicUrl()`.
  * Rejects non-http(s) schemes (including `file://`, `ftp://`, `javascript:`),
- * metadata endpoints (`169.254.169.254`), and private/loopback networks.
+ * metadata endpoints (`169.254.169.254`), trailing-dot SSRF bypasses,
+ * embedded credentials, and private/loopback networks.
  */
 export function validateIcsFeedUrl(rawUrl: string): { ok: true; url: string } | { ok: false; error: string } {
   if (typeof rawUrl !== "string") {
@@ -51,10 +77,10 @@ export function validateIcsFeedUrl(rawUrl: string): { ok: true; url: string } | 
   if (!trimmed || trimmed.length > 2048) {
     return { ok: false, error: "Calendar feed URL is empty or too long." };
   }
-  if (!isSafePublicUrl(trimmed)) {
+  if (!isSafeIcsUrl(trimmed)) {
     return {
       ok: false,
-      error: "Calendar feed URL must be a public http(s) URL (private networks, localhost, metadata IPs, and non-http schemes are blocked).",
+      error: "Calendar feed URL must be a public http(s) URL (private networks, localhost, metadata IPs, credentials, and non-http schemes are blocked).",
     };
   }
   return { ok: true, url: trimmed };
@@ -62,11 +88,64 @@ export function validateIcsFeedUrl(rawUrl: string): { ok: true; url: string } | 
 
 function unescapeIcsText(raw: string): string {
   return raw
-    .replace(/\\n/gi, "\n")
-    .replace(/\\,/g, ",")
-    .replace(/\\;/g, ";")
-    .replace(/\\\\/g, "\\")
+    .replace(/\\([nN,;\\])/g, (_match, ch: string) => {
+      if (ch === "n" || ch === "N") return "\n";
+      return ch;
+    })
     .trim();
+}
+
+function extractTzidParam(params: string): string | null {
+  if (!params) return null;
+  const match = params.match(/(?:^|;)TZID=([^;]+)/i);
+  if (!match) return null;
+  const tz = match[1].replace(/^["']|["']$/g, "").trim();
+  return tz || null;
+}
+
+/**
+ * Converts a local wall-clock date/time in a valid IANA timezone to UTC epoch ms
+ * (using `Intl.DateTimeFormat` two-pass offset adjustment so DST transitions resolve cleanly).
+ */
+function zonedWallClockToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  timeZone: string,
+): number | null {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    const wallUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+    const offsetAt = (ms: number): number => {
+      const parts = fmt.formatToParts(new Date(ms));
+      const num = (t: string) => Number.parseInt(parts.find((p) => p.type === t)?.value ?? "0", 10);
+      const asUtc = Date.UTC(
+        num("year"),
+        num("month") - 1,
+        num("day"),
+        num("hour") % 24,
+        num("minute"),
+        num("second"),
+      );
+      return asUtc - ms;
+    };
+    const firstPass = wallUtc - offsetAt(wallUtc);
+    return wallUtc - offsetAt(firstPass);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -97,13 +176,32 @@ function parseIcsDateValue(
   }
 
   const [, y, mo, d, h, mi, s, z] = dt;
-  const isoCandidate = `${y}-${mo}-${d}T${h}:${mi}:${s}${z ? "Z" : "Z"}`;
-  const epochMs = Date.parse(isoCandidate);
-  if (!Number.isFinite(epochMs)) return null;
+  if (z) {
+    const epochMs = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`);
+    if (!Number.isFinite(epochMs)) return null;
+    return { iso: new Date(epochMs).toISOString(), allDay: false, epochMs };
+  }
 
-  // Preserve floating local timestamp string when Z is absent (still parseable)
-  const iso = z ? new Date(epochMs).toISOString() : `${y}-${mo}-${d}T${h}:${mi}:${s}`;
-  return { iso, allDay: false, epochMs };
+  const tzid = extractTzidParam(params);
+  if (tzid) {
+    const resolved = zonedWallClockToUtcMs(
+      Number(y),
+      Number(mo),
+      Number(d),
+      Number(h),
+      Number(mi),
+      Number(s),
+      tzid,
+    );
+    if (resolved !== null && Number.isFinite(resolved)) {
+      return { iso: new Date(resolved).toISOString(), allDay: false, epochMs: resolved };
+    }
+  }
+
+  const fallbackEpoch = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${s}Z`);
+  if (!Number.isFinite(fallbackEpoch)) return null;
+  // Preserve floating local timestamp string when neither Z nor a valid IANA TZID is present
+  return { iso: `${y}-${mo}-${d}T${h}:${mi}:${s}`, allDay: false, epochMs: fallbackEpoch };
 }
 
 /**
@@ -137,6 +235,7 @@ export function parseIcsEvents(
 
   const collected: Array<{ event: IcsEvent; sortMs: number }> = [];
   let inEvent = false;
+  let nestedSubcomponentDepth = 0;
   let current: {
     uid: string | null;
     summary: string | null;
@@ -150,9 +249,11 @@ export function parseIcsEvents(
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
+    const upperLine = line.toUpperCase();
 
-    if (line === "BEGIN:VEVENT") {
+    if (upperLine === "BEGIN:VEVENT") {
       inEvent = true;
+      nestedSubcomponentDepth = 0;
       current = {
         uid: null,
         summary: null,
@@ -165,12 +266,14 @@ export function parseIcsEvents(
       continue;
     }
 
-    if (line === "END:VEVENT") {
+    if (upperLine === "END:VEVENT") {
       if (inEvent && current && current.start) {
         const statusUpper = (current.status ?? "").toUpperCase();
         if (statusUpper !== "CANCELLED") {
           const eventStartMs = current.start.epochMs;
-          const eventEndMs = current.end?.epochMs ?? eventStartMs;
+          // RFC 5545 §3.6.1: an all-day VEVENT without DTEND lasts 1 full day.
+          const eventEndMs = current.end?.epochMs
+            ?? (current.start.allDay ? eventStartMs + 86_400_000 : eventStartMs);
           const withinWindow =
             (winStartMs === null || eventEndMs >= winStartMs) &&
             (winEndMs === null || eventStartMs <= winEndMs);
@@ -195,11 +298,24 @@ export function parseIcsEvents(
         }
       }
       inEvent = false;
+      nestedSubcomponentDepth = 0;
       current = null;
       continue;
     }
 
     if (!inEvent || !current) continue;
+
+    // Ignore nested subcomponents such as BEGIN:VALARM ... END:VALARM so alarm
+    // SUMMARY/DESCRIPTION properties never overwrite the parent VEVENT's fields.
+    if (upperLine.startsWith("BEGIN:")) {
+      nestedSubcomponentDepth += 1;
+      continue;
+    }
+    if (upperLine.startsWith("END:")) {
+      nestedSubcomponentDepth = Math.max(0, nestedSubcomponentDepth - 1);
+      continue;
+    }
+    if (nestedSubcomponentDepth > 0) continue;
 
     const colonIdx = line.indexOf(":");
     if (colonIdx <= 0) continue;
@@ -314,7 +430,7 @@ export async function fetchAndParseIcsFeed(
   try {
     let response: Response | null = null;
     for (let hop = 0; hop <= ICS_MAX_REDIRECTS; hop += 1) {
-      if (!isSafePublicUrl(currentUrl)) {
+      if (!isSafeIcsUrl(currentUrl)) {
         return {
           ok: false,
           code: "ssrf_blocked",

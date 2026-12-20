@@ -1,5 +1,6 @@
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import DailyRhythmPanel from './DailyRhythmPanel';
 import '@/styles/shell-secondary.css';
 
@@ -9,6 +10,9 @@ import '@/styles/shell-secondary.css';
  */
 export default function DailyRhythmSettingsPage() {
   const time = useClock();
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'luca',
+  );
 
   return (
     <SettingsPage
@@ -16,7 +20,7 @@ export default function DailyRhythmSettingsPage() {
         left: (
           <>
             <span>
-              <AgentDot /> luca
+              <AgentDot /> {activeAgentName.toLowerCase()}
             </span>
             <span>
               settings · <span className="v">daily rhythm</span>

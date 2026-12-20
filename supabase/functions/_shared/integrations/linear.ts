@@ -42,7 +42,7 @@ async function linearGraphQL<T>(opts: {
   | { ok: true; data: T }
   | { ok: false; status: number; error: string }
 > {
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token: opts.token,
     url: LINEAR_GRAPHQL_URL,
     init: {
@@ -55,6 +55,10 @@ async function linearGraphQL<T>(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, status: 503, error: `Linear request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return { ok: false, status: response.status, error: `Linear API returned HTTP ${response.status}.` };

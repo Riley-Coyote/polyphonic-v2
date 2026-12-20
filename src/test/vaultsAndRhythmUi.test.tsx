@@ -75,9 +75,29 @@ describe('Team F frontend panels (KnowledgeVaultsPanel & DailyRhythmPanel)', () 
       expect(disconnectSpy).toHaveBeenCalledWith('22222222-2222-4222-8222-222222222222', true);
     });
     expect(await screen.findByText(/forgot 14 linked memories/i)).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Refresh/i })).not.toHaveProperty('disabled', true);
+    });
   });
 
-  it('renders DailyRhythmPanel with all 7 providers, .ics feed controls, and ExternalDraftCard review queue', async () => {
+  it('surfaces load errors cleanly in KnowledgeVaultsPanel instead of silently swallowing them', async () => {
+    vi.spyOn(vaultsApi, 'listVaults').mockRejectedValue(new Error('Vault service unavailable'));
+    vi.spyOn(vaultsApi, 'listExternalConnections').mockResolvedValue({
+      ok: true,
+      connections: [],
+      oauth_configured: { notion: false },
+    });
+
+    render(
+      <MemoryRouter>
+        <KnowledgeVaultsPanel agentId="luca" />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vault service unavailable');
+  });
+
+  it('renders DailyRhythmPanel with all 7 providers, .ics feed controls, saved UTC timezone preservation, and ExternalDraftCard review queue', async () => {
     vi.spyOn(rhythmApi, 'getPreferences').mockResolvedValue({
       ok: true,
       preferences: {
@@ -86,11 +106,12 @@ describe('Team F frontend panels (KnowledgeVaultsPanel & DailyRhythmPanel)', () 
         morning_hour: 8,
         evening_enabled: false,
         evening_hour: 18,
-        timezone: 'America/Los_Angeles',
+        timezone: 'UTC',
         ics_feed_urls: ['https://calendar.example.com/public.ics'],
         include_calendar: true,
         include_mail: true,
         include_tasks: true,
+        updated_at: '2026-12-20T01:00:00Z',
       },
       connections: [],
       oauth_configured: {
@@ -128,11 +149,12 @@ describe('Team F frontend panels (KnowledgeVaultsPanel & DailyRhythmPanel)', () 
         morning_hour: 8,
         evening_enabled: false,
         evening_hour: 18,
-        timezone: 'America/Los_Angeles',
+        timezone: 'UTC',
         ics_feed_urls: ['https://calendar.example.com/public.ics'],
         include_calendar: true,
         include_mail: true,
         include_tasks: true,
+        updated_at: '2026-12-20T02:00:00Z',
       },
     });
 
@@ -151,6 +173,10 @@ describe('Team F frontend panels (KnowledgeVaultsPanel & DailyRhythmPanel)', () 
     expect(screen.getByText('Apple Reminders')).toBeTruthy();
     expect(screen.getByText('https://calendar.example.com/public.ics')).toBeTruthy();
 
+    // Explicitly saved UTC timezone must NOT be overwritten with browser timezone
+    const tzInput = screen.getByLabelText(/Timezone/i) as HTMLInputElement;
+    expect(tzInput.value).toBe('UTC');
+
     // Renders Wave 0 ExternalDraftCard inside live review queue
     expect(screen.getByTestId('external-draft-card')).toBeTruthy();
     expect(screen.getByText('Email draft: Re: Studio schedule')).toBeTruthy();
@@ -158,5 +184,6 @@ describe('Team F frontend panels (KnowledgeVaultsPanel & DailyRhythmPanel)', () 
 
     fireEvent.click(screen.getByRole('button', { name: /Save schedule/i }));
     await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Daily Rhythm schedule saved/i)).toBeTruthy();
   });
 });

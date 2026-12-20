@@ -123,7 +123,7 @@ export interface VaultQuery extends PromiseLike<VaultQueryResult> {
   is(column: string, value: unknown): VaultQuery;
   in(column: string, values: unknown[]): VaultQuery;
   gt(column: string, value: unknown): VaultQuery;
-  order(column: string, options?: { ascending?: boolean }): VaultQuery;
+  order(column: string, options?: { ascending?: boolean; nullsFirst?: boolean }): VaultQuery;
   limit(count: number): VaultQuery;
   maybeSingle(): VaultQuery;
   single(): VaultQuery;
@@ -312,6 +312,7 @@ export function parseMarkdownDocument(
   } = {},
 ): ParsedMarkdownDocument {
   const normalized = (typeof rawContent === "string" ? rawContent : "")
+    .replace(/^\uFEFF/, "")
     .replace(/\r\n?/g, "\n")
     .slice(0, MAX_DOC_CONTENT_CHARS);
 
@@ -337,7 +338,7 @@ export function parseMarkdownDocument(
     const clean = normalizeTag(t);
     if (clean) tagSet.add(clean);
   }
-  for (const m of scanText.matchAll(/(?:^|[\s(])#([A-Za-z][A-Za-z0-9_/-]{0,47})(?=$|[\s.,;:!?)}\]])/gm)) {
+  for (const m of scanText.matchAll(/(?:^|\s)#([A-Za-z][A-Za-z0-9_/-]{0,47})(?=$|[\s.,;:!?)}\]])/gm)) {
     const clean = normalizeTag(m[1]);
     if (clean) tagSet.add(clean);
     if (tagSet.size >= 30) break;
@@ -671,60 +672,59 @@ export async function ingestVaultDocuments(
       });
     }
 
-    let engramIds: string[] = [];
+    // In Mac Memory Mode, skip all cloud engram writes while preserving any
+    // previously tracked engram_ids so forget-on-disconnect can never orphan them.
+    let engramIds: string[] = macMode ? (existing?.engram_ids ?? []) : [];
+    let newlyCreatedEngramId: string | null = null;
 
-    if (!macMode) {
-      // If updating an existing synced doc, remove its previous engram(s) first so
-      // edits don't accumulate duplicate memories.
-      if (existing?.engram_ids && existing.engram_ids.length > 0) {
-        await deleteEngramsByIds(deps.db, input.userId, existing.engram_ids);
-      }
-
-      if (deps.encodeMemory) {
-        const bodySnippet = parsed.body.slice(0, MEMORY_BODY_MAX_CHARS);
-        const wikilinkLine = parsed.wikilinks.length > 0
-          ? `\nLinked notes: ${parsed.wikilinks.slice(0, 12).map((w) => `[[${w}]]`).join(", ")}`
-          : "";
-        const locationLine = pathOrFolder ? ` (${pathOrFolder})` : "";
-        const rawMemoryBody = `${parsed.title}${locationLine}\n\n${bodySnippet}${wikilinkLine}`.trim();
-        const memoryContent = untrustedShared
-          ? wrapUntrustedExternal(input.vault.provider, rawMemoryBody, {
-              vault_id: input.vault.id,
-              doc_id: externalDocId,
-              title: parsed.title,
-              shared: true,
-            })
-          : rawMemoryBody;
-
-        const mergedTags = [
-          ...new Set([input.vault.provider, "knowledge_vault", ...parsed.tags]),
-        ].slice(0, 32);
-
-        const encodedId = await deps.encodeMemory({
-          userId: input.userId,
-          agentId: input.agentId,
-          content: memoryContent,
-          tags: mergedTags,
-          sourceContext: {
-            type: "knowledge_vault",
-            provider: input.vault.provider,
+    if (!macMode && deps.encodeMemory) {
+      const bodySnippet = parsed.body.slice(0, MEMORY_BODY_MAX_CHARS);
+      const wikilinkLine = parsed.wikilinks.length > 0
+        ? `\nLinked notes: ${parsed.wikilinks.slice(0, 12).map((w) => `[[${w}]]`).join(", ")}`
+        : "";
+      const locationLine = pathOrFolder ? ` (${pathOrFolder})` : "";
+      const rawMemoryBody = `${parsed.title}${locationLine}\n\n${bodySnippet}${wikilinkLine}`.trim();
+      const memoryContent = untrustedShared
+        ? wrapUntrustedExternal(input.vault.provider, rawMemoryBody, {
             vault_id: input.vault.id,
-            vault_label: input.vault.label,
-            external_doc_id: externalDocId,
-            path_or_folder: pathOrFolder,
-            wikilinks: parsed.wikilinks,
-            untrusted_shared: untrustedShared,
-            content_sha256: contentSha,
-          },
-        }).catch((err) => {
-          console.warn("[vault-ingest] encodeMemory failed:", err);
-          return null;
-        });
+            doc_id: externalDocId,
+            title: parsed.title,
+            shared: true,
+          })
+        : rawMemoryBody;
 
-        if (encodedId) {
-          engramIds = [encodedId];
-          engramsCreated += 1;
-        }
+      const mergedTags = [
+        ...new Set([input.vault.provider, "knowledge_vault", ...parsed.tags]),
+      ].slice(0, 32);
+
+      const encodedId = await deps.encodeMemory({
+        userId: input.userId,
+        agentId: input.agentId,
+        content: memoryContent,
+        tags: mergedTags,
+        sourceContext: {
+          // Use `type: "import"` so MnemosEngine.encode() treats explicit vault
+          // syncs as user-requested imports rather than dropping calm technical
+          // notes at the chat-salience gate.
+          type: "import",
+          origin: "knowledge_vault",
+          provider: input.vault.provider,
+          vault_id: input.vault.id,
+          vault_label: input.vault.label,
+          external_doc_id: externalDocId,
+          path_or_folder: pathOrFolder,
+          wikilinks: parsed.wikilinks,
+          untrusted_shared: untrustedShared,
+          content_sha256: contentSha,
+        },
+      }).catch((err) => {
+        console.warn("[vault-ingest] encodeMemory failed:", err);
+        return null;
+      });
+
+      if (encodedId) {
+        newlyCreatedEngramId = encodedId;
+        engramIds = [encodedId];
       }
     }
 
@@ -756,7 +756,21 @@ export async function ingestVaultDocuments(
 
       if (updErr) {
         console.warn("[vault-ingest] failed to update vault_document:", updErr);
+        if (newlyCreatedEngramId) {
+          await deleteEngramsByIds(deps.db, input.userId, [newlyCreatedEngramId]);
+        }
         continue;
+      }
+
+      if (newlyCreatedEngramId) {
+        engramsCreated += 1;
+      }
+      // Remove superseded cloud engrams only AFTER the updated document row commits.
+      if (!macMode && existing.engram_ids && existing.engram_ids.length > 0) {
+        const oldIds = existing.engram_ids.filter((id) => id !== newlyCreatedEngramId);
+        if (oldIds.length > 0) {
+          await deleteEngramsByIds(deps.db, input.userId, oldIds);
+        }
       }
 
       const rowId = (updatedRow as { id?: string } | null)?.id ?? existing.id;
@@ -796,7 +810,14 @@ export async function ingestVaultDocuments(
 
       if (insErr) {
         console.warn("[vault-ingest] failed to insert vault_document:", insErr);
+        if (newlyCreatedEngramId) {
+          await deleteEngramsByIds(deps.db, input.userId, [newlyCreatedEngramId]);
+        }
         continue;
+      }
+
+      if (newlyCreatedEngramId) {
+        engramsCreated += 1;
       }
 
       const rowId = (insertedRow as { id?: string } | null)?.id ?? externalDocId;
@@ -814,15 +835,19 @@ export async function ingestVaultDocuments(
     }
   }
 
-  // Recompute active document count for the vault
-  const { data: activeDocs } = await deps.db
+  // Recompute exact active document count for the vault (avoids PostgREST 1000-row cap)
+  const activeDocsRes = await deps.db
     .from("vault_documents")
-    .select("id")
+    .select("id", { count: "exact", head: true })
     .eq("vault_id", input.vault.id)
     .eq("user_id", input.userId)
     .is("deleted_at", null);
 
-  const docCount = Array.isArray(activeDocs) ? activeDocs.length : input.vault.doc_count + ingested;
+  const docCount = typeof activeDocsRes.count === "number"
+    ? activeDocsRes.count
+    : Array.isArray(activeDocsRes.data)
+      ? activeDocsRes.data.length
+      : input.vault.doc_count + ingested;
   const localPickupPending = macMode && (ingested > 0 || updated > 0);
 
   const nextScopeConfig: Record<string, unknown> = {
@@ -976,7 +1001,7 @@ export async function enqueueOpenClawBridgeJob(
       .select("id, status, last_seen_at")
       .eq("user_id", opts.userId)
       .neq("status", "revoked")
-      .order("last_seen_at", { ascending: false })
+      .order("last_seen_at", { ascending: false, nullsFirst: false })
       .limit(1);
     const first = Array.isArray(devices) ? (devices[0] as { id?: string } | undefined) : undefined;
     if (!first?.id) {

@@ -70,12 +70,16 @@ export async function listOutlookMailSummaries(opts: {
     url.searchParams.set("$filter", "isRead eq false");
   }
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: url.toString(),
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, code: "api_error", error: `Outlook mail request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (response.status === 401 || response.status === 403) {
     return {
@@ -152,12 +156,22 @@ export async function listOutlookCalendarEvents(opts: {
     "id,subject,start,end,isAllDay,location,bodyPreview,organizer,attendees,webLink,isCancelled",
   );
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: url.toString(),
-    init: { method: "GET", headers: { Accept: "application/json" } },
+    init: {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Prefer: 'outlook.timezone="UTC"',
+      },
+    },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, code: "api_error", error: `Outlook Calendar request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (response.status === 401 || response.status === 403) {
     return {
@@ -178,8 +192,15 @@ export async function listOutlookCalendarEvents(opts: {
   const events: NormalizedCalendarEvent[] = rows
     .filter((row) => row.isCancelled !== true)
     .map((row) => {
-      const startObj = row.start as { dateTime?: string } | undefined;
-      const endObj = row.end as { dateTime?: string } | undefined;
+      const startObj = row.start as { dateTime?: string; timeZone?: string } | undefined;
+      const endObj = row.end as { dateTime?: string; timeZone?: string } | undefined;
+      const normalizeGraphDate = (dt?: string, tz?: string): string => {
+        if (!dt) return "";
+        const clean = dt.trim();
+        if (!clean) return "";
+        if (/[zZ]$|[+-]\d{2}:\d{2}$/.test(clean) || /^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+        return !tz || tz.toUpperCase() === "UTC" ? `${clean}Z` : clean;
+      };
       const locObj = row.location as { displayName?: string } | undefined;
       const orgObj = row.organizer as { emailAddress?: { name?: string; address?: string } } | undefined;
       const attendees = Array.isArray(row.attendees)
@@ -194,8 +215,8 @@ export async function listOutlookCalendarEvents(opts: {
         summary: typeof row.subject === "string" && row.subject.trim()
           ? row.subject.trim().slice(0, 300)
           : "(Untitled event)",
-        start: startObj?.dateTime ?? "",
-        end: endObj?.dateTime ?? null,
+        start: normalizeGraphDate(startObj?.dateTime, startObj?.timeZone),
+        end: normalizeGraphDate(endObj?.dateTime, endObj?.timeZone) || null,
         allDay: row.isAllDay === true,
         location: typeof locObj?.displayName === "string" && locObj.displayName.trim()
           ? locObj.displayName.trim().slice(0, 300)
@@ -256,7 +277,7 @@ export async function executeCreateOutlookDraft(opts: {
   }
 
   const ccRecipients = parseRecipientAddresses(opts.payload.cc);
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${GRAPH_API_BASE}/me/messages`,
     init: {
@@ -277,6 +298,10 @@ export async function executeCreateOutlookDraft(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Outlook create draft request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return { ok: false, error: `Outlook create draft failed (HTTP ${response.status}).` };
@@ -340,7 +365,7 @@ export async function executeCreateOutlookEvent(opts: {
     type: "required",
   }));
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${GRAPH_API_BASE}/me/events`,
     init: {
@@ -369,6 +394,10 @@ export async function executeCreateOutlookEvent(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Outlook Calendar create event failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return { ok: false, error: `Outlook Calendar create event failed (HTTP ${response.status}).` };

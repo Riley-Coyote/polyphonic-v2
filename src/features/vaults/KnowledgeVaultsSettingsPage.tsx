@@ -1,5 +1,6 @@
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
+import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import KnowledgeVaultsPanel from './KnowledgeVaultsPanel';
 import '@/styles/shell-secondary.css';
 
@@ -9,6 +10,9 @@ import '@/styles/shell-secondary.css';
  */
 export default function KnowledgeVaultsSettingsPage() {
   const time = useClock();
+  const activeAgentName = useAgentScopeStore(
+    (s) => s.availableAgents.find((a) => a.id === s.activeAgentId)?.name ?? 'luca',
+  );
 
   return (
     <SettingsPage
@@ -16,7 +20,7 @@ export default function KnowledgeVaultsSettingsPage() {
         left: (
           <>
             <span>
-              <AgentDot /> luca
+              <AgentDot /> {activeAgentName.toLowerCase()}
             </span>
             <span>
               settings · <span className="v">knowledge vaults</span>

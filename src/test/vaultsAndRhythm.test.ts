@@ -19,9 +19,21 @@ import {
   parseIcsEvents,
   validateIcsFeedUrl,
 } from '../../supabase/functions/_shared/integrations/ics';
-import { encodeGmailRawMime, executeCreateGmailDraft } from '../../supabase/functions/_shared/integrations/gmail';
-import { executeCreateOutlookDraft } from '../../supabase/functions/_shared/integrations/microsoft-graph';
-import { runRhythmBriefForUser, type RhythmPreferencesRow } from '../../supabase/functions/_shared/integrations/rhythm-brief';
+import {
+  encodeGmailRawMime,
+  executeCreateGmailDraft,
+  listGmailInboxSummaries,
+} from '../../supabase/functions/_shared/integrations/gmail';
+import {
+  executeCreateOutlookDraft,
+  listOutlookCalendarEvents,
+} from '../../supabase/functions/_shared/integrations/microsoft-graph';
+import { resolveProviderAccessToken } from '../../supabase/functions/_shared/integrations/oauth-token';
+import {
+  getLocalHourInTimezone,
+  runRhythmBriefForUser,
+  type RhythmPreferencesRow,
+} from '../../supabase/functions/_shared/integrations/rhythm-brief';
 import { createRhythmTools } from '../../supabase/functions/_shared/tools/rhythm';
 import {
   findToolPlugin,
@@ -499,6 +511,13 @@ describe('Notes & Knowledge Vaults ingestion, wikilinks, Mac mode, and forget-on
     expect(parsed.wikilinks).toEqual(['Polyphonic Core', 'Daily Rhythm', 'Shared Spec']);
     expect(parsed.wikilinks).not.toContain('NotALink');
     expect(parsed.wikilinks).not.toContain('diagram.png');
+
+    // BOM-prefixed frontmatter parses cleanly, and markdown anchor links (#section) are NOT tags
+    const bomDoc = '\uFEFF---\ntitle: "BOM Note"\ntags: [calm]\n---\nJump to [details](#architecture) now.';
+    const parsedBom = parseMarkdownDocument(bomDoc);
+    expect(parsedBom.title).toBe('BOM Note');
+    expect(parsedBom.tags).toContain('calm');
+    expect(parsedBom.tags).not.toContain('architecture');
   });
 
   it('converts Notion blocks into clean Markdown', () => {
@@ -696,6 +715,85 @@ describe('Notes & Knowledge Vaults ingestion, wikilinks, Mac mode, and forget-on
     expect(db.tables.knowledge_vaults[0].status).toBe('disconnected');
     expect(db.tables.knowledge_vaults[0].doc_count).toBe(0);
   });
+
+  it('uses sourceContext.type="import", preserves prior engram_ids in Mac Mode, and rolls back orphans on DB failure', async () => {
+    const db = new MockTeamFDb({
+      knowledge_vaults: [makeVault()],
+      memory_settings: [{ user_id: userId, memory_location: 'cloud' }],
+    });
+    const capturedContexts: Array<Record<string, unknown>> = [];
+    const encodeMemory = vi.fn(async ({ content, sourceContext }: { content: string; sourceContext: Record<string, unknown> }) => {
+      capturedContexts.push(sourceContext);
+      const id = db.nextUuid();
+      db.tables.engrams.push({ id, user_id: userId, content });
+      return id;
+    });
+
+    const first = await ingestVaultDocuments(
+      { db: db as unknown as VaultDbClient, encodeMemory },
+      {
+        userId,
+        agentId: 'luca',
+        vault: db.tables.knowledge_vaults[0] as unknown as KnowledgeVaultRow,
+        documents: [{ external_doc_id: 'spec.md', title: 'Spec', content: 'Version 1 neutral technical spec.' }],
+      },
+    );
+    expect(first.ingested).toBe(1);
+    expect(capturedContexts[0].type).toBe('import');
+    expect(capturedContexts[0].origin).toBe('knowledge_vault');
+    const firstEngramId = first.documents[0].engram_ids[0];
+    expect(firstEngramId).toBeTruthy();
+
+    // Switching to Mac Memory Mode and updating the note skips cloud writes
+    // while preserving previously tracked engram_ids so forget-on-disconnect never orphans them
+    db.tables.memory_settings[0].memory_location = 'mac';
+    const macUpdate = await ingestVaultDocuments(
+      { db: db as unknown as VaultDbClient, encodeMemory },
+      {
+        userId,
+        agentId: 'luca',
+        vault: db.tables.knowledge_vaults[0] as unknown as KnowledgeVaultRow,
+        documents: [{ external_doc_id: 'spec.md', title: 'Spec', content: 'Version 2 edited on Mac.' }],
+      },
+    );
+    expect(macUpdate.mac_mode).toBe(true);
+    expect(macUpdate.updated).toBe(1);
+    expect(db.tables.vault_documents[0].engram_ids).toEqual([firstEngramId]);
+    expect(db.tables.engrams).toHaveLength(1);
+
+    // Back in cloud mode: if vault_documents.update fails, the newly created engram is rolled back
+    // and the existing engram remains intact
+    db.tables.memory_settings[0].memory_location = 'cloud';
+    const baseFrom = db.from.bind(db);
+    const flakyDb = {
+      from: (table: string) => {
+        const q = baseFrom(table);
+        if (table === 'vault_documents') {
+          const origUpdate = q.update.bind(q);
+          q.update = (val: Row) => {
+            const inner = origUpdate(val);
+            inner.then = (onfulfilled) =>
+              Promise.resolve({ data: null, error: { message: 'simulated db write failure' } }).then(onfulfilled);
+            return inner;
+          };
+        }
+        return q;
+      },
+    };
+    const failedUpdate = await ingestVaultDocuments(
+      { db: flakyDb as unknown as VaultDbClient, encodeMemory },
+      {
+        userId,
+        agentId: 'luca',
+        vault: db.tables.knowledge_vaults[0] as unknown as KnowledgeVaultRow,
+        documents: [{ external_doc_id: 'spec.md', title: 'Spec', content: 'Version 3 fails DB write.' }],
+      },
+    );
+    expect(failedUpdate.updated).toBe(0);
+    expect(failedUpdate.engrams_created).toBe(0);
+    // Only the original engram remains — the failed new engram was rolled back!
+    expect(db.tables.engrams.map((e) => e.id)).toEqual([firstEngramId]);
+  });
 });
 
 /* ──────────────── 3. `.ics` SSRF Protection & VEVENT Parser ──────────────── */
@@ -712,6 +810,11 @@ describe('ICS calendar feed SSRF guard and VEVENT parser', () => {
       'http://[::1]/loopback.ics',
       'file:///etc/passwd',
       'http://metadata.google.internal/computeMetadata/v1/',
+      'http://localhost./private.ics',
+      'http://127.0.0.1./private.ics',
+      'http://169.254.169.254./latest/meta-data/',
+      'http://metadata.google.internal./computeMetadata/v1/',
+      'https://user:secret@calendar.example.com/public.ics',
     ];
 
     const fetchSpy = vi.fn();
@@ -791,6 +894,48 @@ describe('ICS calendar feed SSRF guard and VEVENT parser', () => {
     expect(events[1].summary).toBe('Winter Solstice');
     expect(events[1].allDay).toBe(true);
     expect(events[1].start).toBe('2026-12-22');
+  });
+
+  it('ignores nested VALARM fields, handles all-day VEVENT without DTEND, resolves TZID offsets, and unescapes \\\\n cleanly', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:alarm-evt@example.com',
+      'DTSTART;TZID=America/Los_Angeles:20261221T090000',
+      'DTEND;TZID=America/Los_Angeles:20261221T100000',
+      'SUMMARY:Architecture Sync in C:\\\\notes\\\\new',
+      'DESCRIPTION:Real event description',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'TRIGGER:-PT15M',
+      'SUMMARY:Alarm notification that must be ignored',
+      'DESCRIPTION:This is an event reminder',
+      'END:VALARM',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:allday-no-end@example.com',
+      'DTSTART;VALUE=DATE:20261221',
+      'SUMMARY:All-day Studio Offsite',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsEvents(ics, {
+      windowStart: new Date('2026-12-21T12:00:00Z'),
+      windowEnd: new Date('2026-12-22T00:00:00Z'),
+    });
+
+    expect(events).toHaveLength(2);
+    const allday = events.find((e) => e.uid === 'allday-no-end@example.com');
+    const syncEvt = events.find((e) => e.uid === 'alarm-evt@example.com');
+    expect(allday?.summary).toBe('All-day Studio Offsite');
+    expect(allday?.allDay).toBe(true);
+    expect(syncEvt?.summary).toBe('Architecture Sync in C:\\notes\\new');
+    expect(syncEvt?.description).toBe('Real event description');
+    // 09:00 PST (UTC-8 in December) === 17:00:00.000Z
+    expect(syncEvt?.start).toBe('2026-12-21T17:00:00.000Z');
+    expect(syncEvt?.end).toBe('2026-12-21T18:00:00.000Z');
   });
 });
 
@@ -994,6 +1139,20 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
 
     expect(db.tables.external_drafts).toHaveLength(4);
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Missing required IDs for create_comment / complete_task must fail validation cleanly
+    const taskTool = tools.find((t) => t.name === 'draft_task_or_issue')!;
+    const missingIssue = (await taskTool.execute(
+      { provider: 'linear', action: 'create_comment', title: 'Note' },
+      ctx,
+    )) as { error?: string };
+    expect(missingIssue.error).toMatch(/issue_id/i);
+    const missingTask = (await taskTool.execute(
+      { provider: 'todoist', action: 'complete_task', title: 'Done' },
+      ctx,
+    )) as { error?: string };
+    expect(missingTask.error).toMatch(/task_id/i);
+    expect(db.tables.external_drafts).toHaveLength(4);
   });
 
   it('executes approved Gmail & Outlook drafts strictly to Drafts folders (never /send) and queues Apple EventKit jobs', async () => {
@@ -1066,7 +1225,7 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
       };
     };
 
-    // Verify CRLF header injection is stripped from Gmail raw MIME
+    // Verify CRLF header injection is stripped and non-ASCII subjects use RFC 2047 UTF-8 encoding
     const encodedMime = encodeGmailRawMime({
       to: 'bob@example.com\r\nBcc: evil@attacker.test',
       subject: 'Hello\nX-Injected: bad',
@@ -1075,6 +1234,72 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
     const decodedMime = Buffer.from(encodedMime, 'base64url').toString('utf8');
     expect(decodedMime).not.toContain('\r\nBcc:');
     expect(decodedMime).not.toContain('\nX-Injected:');
+
+    const utf8Mime = Buffer.from(
+      encodeGmailRawMime({ to: 'bob@example.com', subject: 'Re: Café — Q1', body: 'Hello' }),
+      'base64url',
+    ).toString('utf8');
+    expect(utf8Mime).toContain('Subject: =?UTF-8?B?');
+
+    // Verify confused-deputy guard: passing a gmail connectionId to google_calendar fails closed
+    const mismatched = await resolveProviderAccessToken({
+      db: db as unknown as ExternalVaultDatabase,
+      userId,
+      provider: 'google_calendar',
+      connectionId: gmailConnId,
+    });
+    expect(mismatched.status).toBe('error');
+
+    // Verify network timeout errors degrade cleanly instead of crashing multi-provider Promise.all
+    const failingFetch = vi.fn(async () => {
+      throw new Error('simulated network timeout');
+    });
+    const outlookNetFail = await listOutlookCalendarEvents({
+      db: db as unknown as ExternalVaultDatabase,
+      userId,
+      connectionId: msConnId,
+      timeMin: '2026-12-21T00:00:00Z',
+      timeMax: '2026-12-22T00:00:00Z',
+      fetchImpl: failingFetch as unknown as typeof fetch,
+    });
+    expect(failingFetch).toHaveBeenCalledTimes(1);
+    expect(outlookNetFail.ok).toBe(false);
+    if (!outlookNetFail.ok) {
+      expect(outlookNetFail.code).toBe('api_error');
+      expect(outlookNetFail.error).toContain('simulated network timeout');
+    }
+
+    // Verify Outlook Calendar sends Prefer UTC header and normalizes bare UTC dateTime with trailing Z
+    const outlookCalFetch = vi.fn(async (_url: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Prefer')).toBe('outlook.timezone="UTC"');
+      return new Response(
+        JSON.stringify({
+          value: [
+            {
+              id: 'oc-1',
+              subject: 'Studio Standup',
+              start: { dateTime: '2026-12-21T16:00:00.0000000', timeZone: 'UTC' },
+              end: { dateTime: '2026-12-21T16:30:00.0000000', timeZone: 'UTC' },
+              isAllDay: false,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+    const outlookEvents = await listOutlookCalendarEvents({
+      db: db as unknown as ExternalVaultDatabase,
+      userId,
+      connectionId: msConnId,
+      timeMin: '2026-12-21T00:00:00Z',
+      timeMax: '2026-12-22T00:00:00Z',
+      fetchImpl: outlookCalFetch as unknown as typeof fetch,
+    });
+    expect(outlookEvents.ok).toBe(true);
+    if (outlookEvents.ok) {
+      expect(outlookEvents.events[0].start).toBe('2026-12-21T16:00:00.0000000Z');
+    }
 
     // Execute Gmail draft -> strictly POST /drafts (never /messages/send)
     const calledUrls: string[] = [];
@@ -1233,6 +1458,156 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
     expect(capturedUserPrompt).toContain('Morning Studio Walk');
     expect(dispatched).toHaveBeenCalledTimes(1);
     expect(db.tables.engrams).toHaveLength(0);
+
+    // 3. Verify bypassPacing forwards to dispatchNotification & incomplete prose returns clean error (no throw)
+    const dispatchedBypass = vi.fn(async () => ({ allowed: true, activityId: 'act-2' }));
+    const bypassOutcome = await runRhythmBriefForUser(
+      {
+        db: db as unknown as VaultDbClient & DraftDbClient & ExternalVaultDatabase,
+        resolveApiKey: async () => 'sk-or-v1-test',
+        fetchImpl: mockIcsFetch as unknown as typeof fetch,
+        now,
+        callModel: async () => ({
+          headline: 'Manual Brief',
+          brief: 'Everything looks clear and calm for your afternoon studio block today.',
+        }),
+        dispatchNotification: dispatchedBypass,
+      },
+      { userId, agentId: 'luca', period: 'morning', preferences: prefs, bypassPacing: true },
+    );
+    expect(bypassOutcome.ok).toBe(true);
+    expect(dispatchedBypass).toHaveBeenCalledWith(expect.objectContaining({ bypassPacing: true }));
+
+    const invalidProse = await runRhythmBriefForUser(
+      {
+        db: db as unknown as VaultDbClient & DraftDbClient & ExternalVaultDatabase,
+        resolveApiKey: async () => 'sk-or-v1-test',
+        fetchImpl: mockIcsFetch as unknown as typeof fetch,
+        now,
+        callModel: async () => ({ headline: 'Broken', brief: 'cuts off mid sentence' }),
+      },
+      { userId, agentId: 'luca', period: 'morning', preferences: prefs },
+    );
+    expect(invalidProse.ok).toBe(false);
+    if (!invalidProse.ok) expect(invalidProse.reason).toBe('incomplete_content');
+
+    // Timezone midnight & DST boundaries (PST = UTC-8 in Dec, PDT = UTC-7 in Jul)
+    expect(getLocalHourInTimezone(new Date('2026-12-21T08:00:00Z'), 'America/Los_Angeles')).toBe(0);
+    expect(getLocalHourInTimezone(new Date('2026-07-15T07:00:00Z'), 'America/Los_Angeles')).toBe(0);
+  });
+
+  it('reuses refreshed OAuth access tokens across multi-request Gmail inbox loops after a 401', async () => {
+    const rawKey = Buffer.alloc(32, 9).toString('base64url');
+    const prevDeno = (globalThis as { Deno?: unknown }).Deno;
+    (globalThis as { Deno?: unknown }).Deno = {
+      env: {
+        get: (k: string) => {
+          if (k === 'EXTERNAL_VAULT_ENCRYPTION_KEY') return rawKey;
+          if (k === 'EXT_OAUTH_GOOGLE_CLIENT_ID') return 'test-google-client';
+          if (k === 'EXT_OAUTH_GOOGLE_CLIENT_SECRET') return 'test-google-secret';
+          return undefined;
+        },
+      },
+    };
+    try {
+      const cipher = await ExternalVaultCipher.create(rawKey);
+      const gmailConnId = '88888888-8888-4888-8888-888888888888';
+      let storedSecret = await cipher.seal(
+        { access_token: 'expired-tok', refresh_token: 'refresh-tok-1' },
+        userId,
+        gmailConnId,
+        'credential',
+      );
+      let version = 1;
+
+      const db = new MockTeamFDb({
+        external_connections: [
+          {
+            id: gmailConnId,
+            user_id: userId,
+            provider: 'gmail',
+            label: 'Gmail',
+            status: 'connected',
+            granted_scopes: ['gmail.readonly'],
+            metadata: {},
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      });
+
+      db.rpcHandlers.external_secret = (args) => {
+        const conn = db.tables.external_connections[0];
+        if (args.p_action === 'lease') {
+          if (args.p_version !== version) throw new Error('Connection changed');
+          return { connection: conn, encrypted_secret: storedSecret, version, lease_id: args.p_lease, lease_until: null };
+        }
+        if (args.p_action === 'save') {
+          version += 1;
+          storedSecret = String(args.p_secret);
+          return { connection: conn, encrypted_secret: storedSecret, version, lease_id: null, lease_until: null };
+        }
+        return { connection: conn, encrypted_secret: storedSecret, version, lease_id: null, lease_until: null };
+      };
+
+      const authHeadersSeen: string[] = [];
+      const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === 'https://oauth2.googleapis.com/token') {
+          return new Response(
+            JSON.stringify({ access_token: 'fresh-tok', expires_in: 3600, token_type: 'Bearer' }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        const auth = new Headers(init?.headers).get('Authorization') ?? '';
+        authHeadersSeen.push(auth);
+        if (auth === 'Bearer expired-tok') {
+          return new Response('Unauthorized', { status: 401 });
+        }
+        if (url.includes('/messages?')) {
+          return new Response(
+            JSON.stringify({ messages: [{ id: 'm1', threadId: 't1' }, { id: 'm2', threadId: 't2' }] }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        const id = url.includes('/m1') ? 'm1' : 'm2';
+        return new Response(
+          JSON.stringify({
+            id,
+            threadId: id === 'm1' ? 't1' : 't2',
+            snippet: `Snippet for ${id}`,
+            labelIds: ['UNREAD'],
+            payload: { headers: [{ name: 'From', value: 'alex@example.com' }, { name: 'Subject', value: `Msg ${id}` }] },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      });
+
+      const res = await listGmailInboxSummaries({
+        db: db as unknown as ExternalVaultDatabase,
+        userId,
+        connectionId: gmailConnId,
+        fetchImpl: mockFetch as unknown as typeof fetch,
+      });
+
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.messages).toHaveLength(2);
+        expect(res.messages.map((m) => m.id)).toEqual(['m1', 'm2']);
+      }
+      // First call used expired-tok, triggered 1 refresh, and ALL 3 subsequent calls used fresh-tok!
+      expect(authHeadersSeen).toEqual([
+        'Bearer expired-tok',
+        'Bearer fresh-tok',
+        'Bearer fresh-tok',
+        'Bearer fresh-tok',
+      ]);
+    } finally {
+      if (prevDeno === undefined) {
+        delete (globalThis as { Deno?: unknown }).Deno;
+      } else {
+        (globalThis as { Deno?: unknown }).Deno = prevDeno;
+      }
+    }
   });
 
   it('registers Team F frontend slots strictly via React.lazy() and ships function.toml + openclaw-enqueue kinds', () => {

@@ -134,18 +134,36 @@ export default function DailyRhythmPanel({
       ]);
       if (prefRes.status === 'fulfilled' && prefRes.value.ok) {
         const loaded = prefRes.value.preferences;
+        // Respect explicitly saved "UTC" preferences; only fall back to the
+        // browser timezone when no saved row exists yet (`updated_at` absent).
+        const resolvedTimezone = loaded.updated_at
+          ? (loaded.timezone || 'UTC')
+          : (loaded.timezone && loaded.timezone !== 'UTC' ? loaded.timezone : browserTimezone());
         setPrefs({
           ...loaded,
           agent_id: agentId,
-          timezone: loaded.timezone && loaded.timezone !== 'UTC' ? loaded.timezone : browserTimezone(),
+          timezone: resolvedTimezone,
           ics_feed_urls: Array.isArray(loaded.ics_feed_urls) ? loaded.ics_feed_urls : [],
         });
         setConnections(prefRes.value.connections ?? []);
         setOAuthConfigured(prefRes.value.oauth_configured ?? {});
         setDevices(prefRes.value.paired_mac_devices ?? []);
+      } else {
+        const msg =
+          prefRes.status === 'rejected'
+            ? (prefRes.reason instanceof Error ? prefRes.reason.message : 'Could not load Daily Rhythm preferences.')
+            : 'Could not load Daily Rhythm preferences.';
+        setNotice({ kind: 'error', text: msg });
       }
       if (draftRes.status === 'fulfilled' && draftRes.value.ok) {
         setDrafts(draftRes.value.drafts ?? []);
+      } else if (draftRes.status === 'rejected') {
+        setNotice((prev) =>
+          prev ?? {
+            kind: 'error',
+            text: draftRes.reason instanceof Error ? draftRes.reason.message : 'Could not load pending drafts.',
+          },
+        );
       }
     } catch (err) {
       setNotice({
@@ -265,7 +283,11 @@ export default function DailyRhythmPanel({
           sources: res.sources_used ?? [],
         });
         if (Array.isArray(res.staged_drafts) && res.staged_drafts.length > 0) {
-          setDrafts((prev) => [...(res.staged_drafts ?? []), ...prev]);
+          setDrafts((prev) => {
+            const incoming = res.staged_drafts ?? [];
+            const incomingIds = new Set(incoming.map((d) => d.id));
+            return [...incoming, ...prev.filter((d) => !incomingIds.has(d.id))];
+          });
         }
         setNotice({
           kind: 'info',
@@ -560,6 +582,12 @@ export default function DailyRhythmPanel({
                 className="rhythm-panel__input rhythm-panel__input--mono"
                 value={newIcsUrl}
                 onChange={(e) => setNewIcsUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddIcs();
+                  }
+                }}
                 placeholder="https://calendar.example.com/public.ics"
               />
               <button

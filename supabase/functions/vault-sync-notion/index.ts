@@ -132,58 +132,83 @@ async function syncSingleNotionVault(opts: {
     };
   }
 
-  const searchCall = await fetchNotionWithRefresh({
-    store: opts.store,
-    record,
-    path: "/search",
-    method: "POST",
-    body: {
-      filter: { value: "page", property: "object" },
-      sort: { direction: "descending", timestamp: "last_edited_time" },
-      page_size: MAX_DOCS_PER_SYNC,
-    },
-  });
-
-  if (searchCall.response.status === 401) {
-    await opts.admin
-      .from("knowledge_vaults")
-      .update({ status: "needs_reconnect", updated_at: new Date().toISOString() })
-      .eq("id", opts.vault.id)
-      .eq("user_id", opts.userId);
-    return {
-      ok: false,
-      code: "needs_reconnect",
-      vault_id: opts.vault.id,
-      error: "Notion token expired; please reconnect Notion.",
-    };
-  }
-
-  if (!searchCall.response.ok) {
-    return {
-      ok: false,
-      code: "notion_api_error",
-      vault_id: opts.vault.id,
-      error: `Notion search returned HTTP ${searchCall.response.status}`,
-    };
-  }
-
-  const searchData = (await searchCall.response.json().catch(() => null)) as {
-    results?: Array<Record<string, unknown>>;
-  } | null;
-  const pages = Array.isArray(searchData?.results) ? searchData.results : [];
-
+  let activeRecord = record;
   const cursor = opts.vault.last_sync_cursor;
-  const changedPages = pages
-    .filter((p) => {
-      if (p.archived === true || p.in_trash === true) return false;
+
+  // Paginate `/search` (bounded to 4 pages / 100 entries) so large bursts of
+  // edited pages aren't skipped by jumping `last_sync_cursor` straight to the
+  // newest page. Use `>=` on cursor because Notion timestamps have minute
+  // resolution and `ingestVaultDocuments` deduplicates unchanged pages by SHA-256.
+  const candidatePages: Array<Record<string, unknown>> = [];
+  let searchStartCursor: string | undefined;
+  let reachedOlderThanCursor = false;
+
+  for (let pageIdx = 0; pageIdx < 4; pageIdx += 1) {
+    const searchCall = await fetchNotionWithRefresh({
+      store: opts.store,
+      record: activeRecord,
+      path: "/search",
+      method: "POST",
+      body: {
+        filter: { value: "page", property: "object" },
+        sort: { direction: "descending", timestamp: "last_edited_time" },
+        page_size: MAX_DOCS_PER_SYNC,
+        ...(searchStartCursor ? { start_cursor: searchStartCursor } : {}),
+      },
+    });
+    activeRecord = searchCall.record;
+
+    if (searchCall.response.status === 401) {
+      await opts.admin
+        .from("knowledge_vaults")
+        .update({ status: "needs_reconnect", updated_at: new Date().toISOString() })
+        .eq("id", opts.vault.id)
+        .eq("user_id", opts.userId);
+      return {
+        ok: false,
+        code: "needs_reconnect",
+        vault_id: opts.vault.id,
+        error: "Notion token expired; please reconnect Notion.",
+      };
+    }
+
+    if (!searchCall.response.ok) {
+      return {
+        ok: false,
+        code: "notion_api_error",
+        vault_id: opts.vault.id,
+        error: `Notion search returned HTTP ${searchCall.response.status}`,
+      };
+    }
+
+    const searchData = (await searchCall.response.json().catch(() => null)) as {
+      results?: Array<Record<string, unknown>>;
+      has_more?: boolean;
+      next_cursor?: string | null;
+    } | null;
+    const batch = Array.isArray(searchData?.results) ? searchData.results : [];
+    for (const p of batch) {
+      if (p.archived === true || p.in_trash === true) continue;
       const edited = typeof p.last_edited_time === "string" ? p.last_edited_time : "";
-      if (!cursor) return true;
-      return !edited || edited > cursor;
-    })
-    .slice(0, MAX_DOCS_PER_SYNC);
+      if (cursor && edited && edited < cursor) {
+        reachedOlderThanCursor = true;
+        break;
+      }
+      candidatePages.push(p);
+    }
+
+    if (reachedOlderThanCursor || !searchData?.has_more || !searchData.next_cursor) {
+      break;
+    }
+    searchStartCursor = searchData.next_cursor;
+  }
+
+  // Process oldest changed pages first (ascending last_edited_time) up to
+  // MAX_DOCS_PER_SYNC so advancing `last_sync_cursor` never skips unsynced pages.
+  const changedPages = [...candidatePages].reverse().slice(0, MAX_DOCS_PER_SYNC);
 
   let newestCursor: string | null = cursor;
-  let activeRecord = searchCall.record;
+  let blockFetchFailed = false;
   const docs: VaultDocumentInput[] = [];
 
   for (const page of changedPages) {
@@ -191,9 +216,6 @@ async function syncSingleNotionVault(opts: {
     if (!pageId) continue;
 
     const editedTime = typeof page.last_edited_time === "string" ? page.last_edited_time : null;
-    if (editedTime && (!newestCursor || editedTime > newestCursor)) {
-      newestCursor = editedTime;
-    }
 
     const blocksCall = await fetchNotionWithRefresh({
       store: opts.store,
@@ -203,12 +225,60 @@ async function syncSingleNotionVault(opts: {
     });
     activeRecord = blocksCall.record;
 
-    let markdownBody = "";
-    if (blocksCall.response.ok) {
-      const blocksJson = (await blocksCall.response.json().catch(() => null)) as {
-        results?: unknown[];
-      } | null;
-      markdownBody = notionBlocksToMarkdown(blocksJson?.results ?? []);
+    if (blocksCall.response.status === 401) {
+      await opts.admin
+        .from("knowledge_vaults")
+        .update({ status: "needs_reconnect", updated_at: new Date().toISOString() })
+        .eq("id", opts.vault.id)
+        .eq("user_id", opts.userId);
+      return {
+        ok: false,
+        code: "needs_reconnect",
+        vault_id: opts.vault.id,
+        error: "Notion token expired during page sync; please reconnect Notion.",
+      };
+    }
+
+    if (!blocksCall.response.ok) {
+      // Never overwrite an existing synced page with an empty stub on transient
+      // Notion errors, and stop advancing cursor past the failed page.
+      blockFetchFailed = true;
+      continue;
+    }
+
+    const blocksJson = (await blocksCall.response.json().catch(() => null)) as {
+      results?: Array<Record<string, unknown>>;
+    } | null;
+    const topBlocks = Array.isArray(blocksJson?.results) ? blocksJson.results : [];
+
+    // Fetch 1 level of child blocks for toggles/callouts/columns (bounded to 8 per page)
+    const expandedBlocks: unknown[] = [];
+    let childFetches = 0;
+    for (const blk of topBlocks) {
+      expandedBlocks.push(blk);
+      if (blk.has_children === true && typeof blk.id === "string" && childFetches < 8) {
+        childFetches += 1;
+        const childCall = await fetchNotionWithRefresh({
+          store: opts.store,
+          record: activeRecord,
+          path: `/blocks/${encodeURIComponent(blk.id)}/children?page_size=50`,
+          method: "GET",
+        });
+        activeRecord = childCall.record;
+        if (childCall.response.ok) {
+          const childJson = (await childCall.response.json().catch(() => null)) as {
+            results?: unknown[];
+          } | null;
+          if (Array.isArray(childJson?.results)) {
+            expandedBlocks.push(...childJson.results);
+          }
+        }
+      }
+    }
+
+    const markdownBody = notionBlocksToMarkdown(expandedBlocks);
+    if (!blockFetchFailed && editedTime && (!newestCursor || editedTime > newestCursor)) {
+      newestCursor = editedTime;
     }
 
     const title = extractNotionPageTitle(page);
@@ -323,15 +393,23 @@ Deno.serve(async (req) => {
 
         const results: Array<Record<string, unknown>> = [];
         for (const v of (vaults ?? []) as KnowledgeVaultRow[]) {
-          results.push(
-            await syncSingleNotionVault({
-              admin,
-              store,
-              userId: v.user_id,
-              agentId: v.agent_id,
-              vault: v,
-            }),
-          );
+          try {
+            results.push(
+              await syncSingleNotionVault({
+                admin,
+                store,
+                userId: v.user_id,
+                agentId: v.agent_id,
+                vault: v,
+              }),
+            );
+          } catch (err) {
+            results.push({
+              ok: false,
+              vault_id: v.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
         }
         return json(req, { ok: true, synced_vaults: results.length, results });
       }

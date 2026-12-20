@@ -51,12 +51,16 @@ export async function listTodoistTasks(opts: {
     url.searchParams.set("filter", opts.filter.trim());
   }
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: url.toString(),
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, code: "api_error", error: `Todoist request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (response.status === 401 || response.status === 403) {
     return {
@@ -150,7 +154,7 @@ export async function executeCreateTodoistTask(opts: {
       : {}),
   };
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${TODOIST_API_BASE}/tasks`,
     init: {
@@ -163,6 +167,10 @@ export async function executeCreateTodoistTask(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Todoist create task failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return { ok: false, error: `Todoist create task failed (HTTP ${response.status}).` };
@@ -210,12 +218,16 @@ export async function executeCompleteTodoistTask(opts: {
     return { ok: false, error: token.message };
   }
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${TODOIST_API_BASE}/tasks/${encodeURIComponent(taskId)}/close`,
     init: { method: "POST" },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Todoist complete task failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return { ok: false, error: `Todoist complete task failed (HTTP ${response.status}).` };

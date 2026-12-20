@@ -117,14 +117,22 @@ async function ensureOrLoadVault(
         : "Notion Workspace";
   const label = safeLabel(opts.label, defaultLabel);
 
-  // Reuse an active vault for the same (user, agent, provider, label) when present.
-  const { data: existing } = await admin
+  // Reuse an active vault for the same (user, agent, provider, external_vault_id/label) when present.
+  let existingQuery = admin
     .from("knowledge_vaults")
     .select("*")
     .eq("user_id", opts.userId)
     .eq("agent_id", opts.agentId)
     .eq("provider", opts.provider)
-    .neq("status", "disconnected")
+    .neq("status", "disconnected");
+
+  if (opts.externalVaultId) {
+    existingQuery = existingQuery.eq("external_vault_id", opts.externalVaultId);
+  } else if (opts.label && opts.label.trim()) {
+    existingQuery = existingQuery.eq("label", label);
+  }
+
+  const { data: existing } = await existingQuery
     .order("created_at", { ascending: false })
     .limit(1);
 
@@ -200,7 +208,7 @@ Deno.serve(async (req) => {
           .select("id, name, status, last_seen_at")
           .eq("user_id", userId)
           .neq("status", "revoked")
-          .order("last_seen_at", { ascending: false }),
+          .order("last_seen_at", { ascending: false, nullsFirst: false }),
       ]);
 
       if (vaultsErr) {

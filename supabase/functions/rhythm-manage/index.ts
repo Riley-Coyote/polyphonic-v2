@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
           .select("id, name, status, last_seen_at")
           .eq("user_id", userId)
           .neq("status", "revoked")
-          .order("last_seen_at", { ascending: false }),
+          .order("last_seen_at", { ascending: false, nullsFirst: false }),
       ]);
 
       const oauthConfigured = Object.fromEntries(
@@ -240,8 +240,9 @@ Deno.serve(async (req) => {
       if (body?.include_all_providers !== true) {
         query = query.in("provider", [...RHYTHM_DRAFT_PROVIDERS]);
       }
-      if (typeof body?.status === "string" && body.status.trim()) {
-        query = query.eq("status", body.status.trim());
+      const requestedStatus = typeof body?.status === "string" ? body.status.trim().toLowerCase() : "pending";
+      if (requestedStatus && requestedStatus !== "all") {
+        query = query.eq("status", requestedStatus);
       }
       if (body?.filter_agent === true) {
         query = query.eq("agent_id", agentId);
@@ -300,6 +301,8 @@ Deno.serve(async (req) => {
         agentId,
         period,
         preferences,
+        // User explicitly clicked "Run brief now" — bypass background quiet-hours/hourly caps.
+        bypassPacing: true,
       });
 
       return json(req, outcome, 200);

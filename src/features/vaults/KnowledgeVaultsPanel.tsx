@@ -27,6 +27,106 @@ export interface KnowledgeVaultsPanelProps {
 }
 
 const OBSIDIAN_BATCH_SIZE = 25;
+const OBSIDIAN_MAX_CLIENT_FILES = 200;
+
+interface NamedFileEntry {
+  file: File;
+  relativePath: string;
+}
+
+interface WebkitFileSystemEntry {
+  isFile: boolean;
+  isDirectory: boolean;
+  name: string;
+  file?: (cb: (file: File) => void, err?: (e: unknown) => void) => void;
+  createReader?: () => {
+    readEntries: (cb: (entries: WebkitFileSystemEntry[]) => void, err?: (e: unknown) => void) => void;
+  };
+}
+
+function isHiddenObsidianPath(path: string): boolean {
+  const normalized = path.replace(/\\/g, '/');
+  return normalized.split('/').some((seg) => seg === '.obsidian' || seg === '.trash' || seg === '.git');
+}
+
+async function readDirectoryEntryRecursive(
+  entry: WebkitFileSystemEntry,
+  prefix: string,
+  out: NamedFileEntry[],
+): Promise<void> {
+  if (out.length >= OBSIDIAN_MAX_CLIENT_FILES + 1) return;
+  const currentPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+  if (isHiddenObsidianPath(currentPath)) return;
+
+  if (entry.isFile && typeof entry.file === 'function') {
+    const file = await new Promise<File | null>((resolve) => {
+      entry.file?.(
+        (f) => resolve(f),
+        () => resolve(null),
+      );
+    });
+    if (file && /\.(?:md|markdown|txt)$/i.test(file.name)) {
+      out.push({ file, relativePath: currentPath });
+    }
+    return;
+  }
+
+  if (entry.isDirectory && typeof entry.createReader === 'function') {
+    const reader = entry.createReader();
+    // Per FileSystemDirectoryReader spec, readEntries must be called repeatedly
+    // until it returns an empty array.
+    while (out.length < OBSIDIAN_MAX_CLIENT_FILES + 1) {
+      const batch = await new Promise<WebkitFileSystemEntry[]>((resolve) => {
+        reader.readEntries(
+          (entries) => resolve(entries),
+          () => resolve([]),
+        );
+      });
+      if (batch.length === 0) break;
+      for (const child of batch) {
+        await readDirectoryEntryRecursive(child, currentPath, out);
+        if (out.length >= OBSIDIAN_MAX_CLIENT_FILES + 1) break;
+      }
+    }
+  }
+}
+
+async function extractDroppedEntries(dataTransfer: DataTransfer): Promise<NamedFileEntry[]> {
+  const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+  const entries = items
+    .map((item) => {
+      const withEntry = item as DataTransferItem & { webkitGetAsEntry?: () => WebkitFileSystemEntry | null };
+      return typeof withEntry.webkitGetAsEntry === 'function' ? withEntry.webkitGetAsEntry() : null;
+    })
+    .filter((e): e is WebkitFileSystemEntry => e !== null);
+
+  if (entries.length > 0) {
+    const collected: NamedFileEntry[] = [];
+    for (const entry of entries) {
+      await readDirectoryEntryRecursive(entry, '', collected);
+      if (collected.length >= OBSIDIAN_MAX_CLIENT_FILES + 1) break;
+    }
+    if (collected.length > 0) return collected;
+  }
+
+  return Array.from(dataTransfer.files)
+    .map((file) => {
+      const withRel = file as File & { webkitRelativePath?: string };
+      return { file, relativePath: withRel.webkitRelativePath || file.name };
+    })
+    .filter((entry) => !isHiddenObsidianPath(entry.relativePath) && /\.(?:md|markdown|txt)$/i.test(entry.file.name));
+}
+
+function inferVaultFolderLabel(entries: readonly NamedFileEntry[]): string | undefined {
+  const roots = new Set<string>();
+  for (const entry of entries) {
+    const parts = entry.relativePath.replace(/\\/g, '/').split('/').filter(Boolean);
+    if (parts.length < 2) return undefined;
+    roots.add(parts[0]);
+    if (roots.size > 1) return undefined;
+  }
+  return roots.size === 1 ? [...roots][0].slice(0, 120) : undefined;
+}
 
 function formatRelativeTime(iso: string | null): string {
   if (!iso) return 'never synced';
@@ -77,6 +177,13 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
       if (vaultRes.status === 'fulfilled' && vaultRes.value.ok) {
         setVaults(vaultRes.value.vaults);
         setDevices(vaultRes.value.paired_mac_devices);
+        setDocsByVault({});
+      } else {
+        const msg =
+          vaultRes.status === 'rejected'
+            ? (vaultRes.reason instanceof Error ? vaultRes.reason.message : 'Could not load knowledge vaults.')
+            : 'Could not load knowledge vaults.';
+        setNotice({ kind: 'error', text: msg });
       }
       if (connRes.status === 'fulfilled' && connRes.value.ok) {
         const hasNotion = connRes.value.connections.some(
@@ -150,25 +257,28 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
     }
   };
 
-  const uploadObsidianFileList = async (files: File[]) => {
-    const mdFiles = files.filter((f) => /\.(?:md|markdown|txt)$/i.test(f.name));
-    if (mdFiles.length === 0) {
+  const uploadObsidianEntries = async (entries: NamedFileEntry[]) => {
+    const mdEntries = entries.filter(
+      (entry) => !isHiddenObsidianPath(entry.relativePath) && /\.(?:md|markdown|txt)$/i.test(entry.file.name),
+    );
+    if (mdEntries.length === 0) {
       setNotice({ kind: 'error', text: 'Select Markdown (.md) notes or an Obsidian folder.' });
       return;
     }
+
+    const truncatedOverflow = mdEntries.length > OBSIDIAN_MAX_CLIENT_FILES;
+    const boundedEntries = mdEntries.slice(0, OBSIDIAN_MAX_CLIENT_FILES);
+    const inferredLabel = inferVaultFolderLabel(boundedEntries);
 
     setBusyKey('obsidian-upload');
     setNotice(null);
     try {
       const readAll = await Promise.all(
-        mdFiles.slice(0, 100).map(async (f) => {
-          const withRel = f as File & { webkitRelativePath?: string };
-          return {
-            path: withRel.webkitRelativePath || f.name,
-            content: await f.text(),
-            updated_at: Number.isFinite(f.lastModified) ? new Date(f.lastModified).toISOString() : undefined,
-          };
-        }),
+        boundedEntries.map(async ({ file, relativePath }) => ({
+          path: relativePath || file.name,
+          content: await file.text(),
+          updated_at: Number.isFinite(file.lastModified) ? new Date(file.lastModified).toISOString() : undefined,
+        })),
       );
 
       let totalIngested = 0;
@@ -182,6 +292,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         const res = await vaultsApi.ingestObsidianFiles({
           agentId,
           vaultId: activeVaultId,
+          label: activeVaultId ? undefined : inferredLabel,
           files: batch,
         });
         if (!res.ok) {
@@ -195,9 +306,12 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
       }
 
       const macNote = macModeUsed ? ' (Mac Memory Mode: indexed locally without cloud engrams)' : '';
+      const overflowNote = truncatedOverflow
+        ? ` First ${OBSIDIAN_MAX_CLIENT_FILES} notes processed; re-upload or use the Mac bridge to sync the rest.`
+        : '';
       setNotice({
         kind: 'info',
-        text: `Obsidian vault synced: ${totalIngested} new, ${totalUpdated} updated, ${totalUnchanged} unchanged${macNote}.`,
+        text: `Obsidian vault synced: ${totalIngested} new, ${totalUpdated} updated, ${totalUnchanged} unchanged${macNote}.${overflowNote}`,
       });
       await load();
     } catch (err) {
@@ -208,6 +322,14 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
     } finally {
       setBusyKey(null);
     }
+  };
+
+  const uploadObsidianFileList = async (files: File[]) => {
+    const entries: NamedFileEntry[] = files.map((file) => {
+      const withRel = file as File & { webkitRelativePath?: string };
+      return { file, relativePath: withRel.webkitRelativePath || file.name };
+    });
+    await uploadObsidianEntries(entries);
   };
 
   const handleBridgeSync = async (provider: 'obsidian' | 'apple_notes', vaultId?: string) => {
@@ -379,8 +501,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              const dropped = Array.from(e.dataTransfer.files);
-              void uploadObsidianFileList(dropped);
+              void extractDroppedEntries(e.dataTransfer).then((entries) => uploadObsidianEntries(entries));
             }}
           >
             <FolderUp size={16} strokeWidth={1.5} aria-hidden="true" />

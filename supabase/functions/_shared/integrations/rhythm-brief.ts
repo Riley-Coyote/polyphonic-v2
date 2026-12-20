@@ -16,7 +16,10 @@
  * 6. Delivered calmly via `dispatchProactiveEngagement()`.
  */
 
-import { assertCompleteAutonomousContent } from "../autonomous-generation.ts";
+import {
+  assertCompleteAutonomousContent,
+  AutonomousGenerationError,
+} from "../autonomous-generation.ts";
 import {
   createExternalDraft,
   type DraftDbClient,
@@ -85,6 +88,7 @@ export interface RhythmBriefDeps {
     summary: string;
     rationale: string;
     content: Record<string, unknown>;
+    bypassPacing?: boolean;
   }) => Promise<{ allowed: boolean; reason?: string; activityId?: string }>;
   fetchImpl?: typeof fetch;
   now?: Date;
@@ -418,23 +422,40 @@ export async function runRhythmBriefForUser(
       ].join("\n\n")
     : `Prepare a short, calm ${periodLabel} Rhythm check-in for ${now.toISOString().slice(0, 10)} (timezone: ${opts.preferences.timezone}). No external calendar events, overdue tasks, or unread inbox items were found across connected sources; suggest a gentle check-in and return suggested_drafts: [].`;
 
-  const modelResult = deps.callModel
-    ? await deps.callModel({
-        apiKey,
-        model: agentMeta.model || DEFAULT_RHYTHM_MODEL,
-        systemPrompt,
-        userPrompt,
-      })
-    : await defaultCallRhythmModel({
-        apiKey,
-        model: agentMeta.model || DEFAULT_RHYTHM_MODEL,
-        systemPrompt,
-        userPrompt,
-        fetchImpl: deps.fetchImpl,
-      });
+  let modelResult: RhythmBriefModelOutput;
+  let validatedBrief: string;
+  try {
+    modelResult = deps.callModel
+      ? await deps.callModel({
+          apiKey,
+          model: agentMeta.model || DEFAULT_RHYTHM_MODEL,
+          systemPrompt,
+          userPrompt,
+        })
+      : await defaultCallRhythmModel({
+          apiKey,
+          model: agentMeta.model || DEFAULT_RHYTHM_MODEL,
+          systemPrompt,
+          userPrompt,
+          fetchImpl: deps.fetchImpl,
+        });
 
-  // Validate prose completeness via Wave 0/existing autonomous content gate.
-  const validatedBrief = assertCompleteAutonomousContent(modelResult.brief, 24);
+    // Validate prose completeness via Wave 0/existing autonomous content gate.
+    validatedBrief = assertCompleteAutonomousContent(modelResult.brief, 24);
+  } catch (err) {
+    if (err instanceof AutonomousGenerationError) {
+      return {
+        ok: false,
+        reason: err.reason,
+        error: err.message,
+      };
+    }
+    return {
+      ok: false,
+      reason: "model_error",
+      error: err instanceof Error ? err.message : "Could not synthesize Daily Rhythm brief.",
+    };
+  }
   const headline = (modelResult.headline || `${periodLabel} Rhythm`).trim().slice(0, 140);
 
   // Stage at most 2 optional follow-up drafts strictly through external_drafts
@@ -486,6 +507,7 @@ export async function runRhythmBriefForUser(
           staged_draft_ids: stagedDrafts.map((d) => d.id),
           mac_mode: macMode,
         },
+        ...(opts.bypassPacing ? { bypassPacing: true } : {}),
       })
     : { allowed: true };
 

@@ -718,17 +718,26 @@ export function createRhythmTools(deps: RhythmToolRuntimeDeps = {}): ToolPluginD
 
         if (!title) return { error: "title is required to stage a task or issue draft." };
 
+        const issueId = typeof args.issue_id === "string" ? args.issue_id.trim() : "";
+        const taskId = typeof args.task_id === "string" ? args.task_id.trim() : "";
+        if (actionKind === "create_comment" && !issueId) {
+          return { error: "issue_id is required to stage a Linear comment draft." };
+        }
+        if (actionKind === "complete_task" && !taskId) {
+          return { error: "task_id is required to stage a Todoist task completion draft." };
+        }
+
         const payload: Record<string, unknown> =
           actionKind === "create_comment"
             ? {
-                issue_id: typeof args.issue_id === "string" ? args.issue_id.trim() : "",
+                issue_id: issueId,
                 body: typeof args.description === "string" && args.description.trim()
                   ? args.description.trim()
                   : title,
               }
             : actionKind === "complete_task"
               ? {
-                  task_id: typeof args.task_id === "string" ? args.task_id.trim() : "",
+                  task_id: taskId,
                   title,
                 }
               : {

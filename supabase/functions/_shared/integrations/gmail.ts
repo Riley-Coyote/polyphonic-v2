@@ -38,6 +38,18 @@ function stripHeaderCrlf(value: string): string {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
+function encodeRfc2047Subject(value: string): string {
+  const clean = stripHeaderCrlf(value);
+  // Pure printable ASCII needs no RFC 2047 encoding.
+  if (/^[\x20-\x7e]*$/.test(clean)) return clean;
+  const bytes = new TextEncoder().encode(clean);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `=?UTF-8?B?${btoa(binary)}?=`;
+}
+
 export function encodeGmailRawMime(opts: {
   to: string;
   subject: string;
@@ -48,7 +60,7 @@ export function encodeGmailRawMime(opts: {
   const headers: string[] = [
     `To: ${stripHeaderCrlf(opts.to)}`,
     ...(opts.cc && opts.cc.trim() ? [`Cc: ${stripHeaderCrlf(opts.cc)}`] : []),
-    `Subject: ${stripHeaderCrlf(opts.subject)}`,
+    `Subject: ${encodeRfc2047Subject(opts.subject)}`,
     ...(opts.inReplyTo && opts.inReplyTo.trim()
       ? [`In-Reply-To: ${stripHeaderCrlf(opts.inReplyTo)}`]
       : []),
@@ -89,12 +101,16 @@ export async function listGmailInboxSummaries(opts: {
   listUrl.searchParams.set("q", q);
   listUrl.searchParams.set("maxResults", String(maxResults));
 
-  const { response: listResp } = await fetchWithProviderAuth({
+  const listFetched = await fetchWithProviderAuth({
     token,
     url: listUrl.toString(),
     init: { method: "GET", headers: { Accept: "application/json" } },
     fetchImpl: opts.fetchImpl,
   });
+  if (!listFetched.ok) {
+    return { ok: false, code: "api_error", error: `Gmail request failed: ${listFetched.error}` };
+  }
+  const { response: listResp } = listFetched;
 
   if (listResp.status === 401 || listResp.status === 403) {
     return {
@@ -124,13 +140,14 @@ export async function listGmailInboxSummaries(opts: {
     msgUrl.searchParams.append("metadataHeaders", "Subject");
     msgUrl.searchParams.append("metadataHeaders", "Date");
 
-    const { response: msgResp } = await fetchWithProviderAuth({
+    const msgFetched = await fetchWithProviderAuth({
       token,
       url: msgUrl.toString(),
       init: { method: "GET", headers: { Accept: "application/json" } },
       fetchImpl: opts.fetchImpl,
     });
-    if (!msgResp.ok) continue;
+    if (!msgFetched.ok || !msgFetched.response.ok) continue;
+    const { response: msgResp } = msgFetched;
 
     const msgJson = (await msgResp.json().catch(() => null)) as {
       id?: string;
@@ -208,7 +225,7 @@ export async function executeCreateGmailDraft(opts: {
     ? opts.payload.thread_id.trim()
     : undefined;
 
-  const { response } = await fetchWithProviderAuth({
+  const fetched = await fetchWithProviderAuth({
     token,
     url: `${GMAIL_API_BASE}/drafts`,
     init: {
@@ -226,6 +243,10 @@ export async function executeCreateGmailDraft(opts: {
     },
     fetchImpl: opts.fetchImpl,
   });
+  if (!fetched.ok) {
+    return { ok: false, error: `Gmail create draft request failed: ${fetched.error}` };
+  }
+  const { response } = fetched;
 
   if (!response.ok) {
     return {

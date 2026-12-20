@@ -132,9 +132,38 @@ Deno.serve(async (req) => {
           }
         }
 
+        const dedupSinceIso = new Date(now.getTime() - 2 * 3600_000).toISOString();
         const results: Array<Record<string, unknown>> = [];
         for (const run of dueRuns.slice(0, 15)) {
           try {
+            // Guard against sub-hourly cron triggers or retries firing the same
+            // period brief twice in the same window (avoids duplicate BYOK spend & drafts).
+            const { data: recentLogs } = await admin
+              .from("entity_activity_log")
+              .select("id, content")
+              .eq("user_id", run.pref.user_id)
+              .eq("agent_id", run.pref.agent_id)
+              .eq("activity_type", "daily_rhythm_brief")
+              .gte("created_at", dedupSinceIso)
+              .limit(5);
+
+            const alreadyRan = Array.isArray(recentLogs) && recentLogs.some((entry) => {
+              const c = (entry as { content?: { period?: unknown } | null }).content;
+              return c?.period === run.period;
+            });
+
+            if (alreadyRan) {
+              results.push({
+                user_id: run.pref.user_id,
+                agent_id: run.pref.agent_id,
+                period: run.period,
+                ok: false,
+                skipped: true,
+                reason: "already_ran_this_window",
+              });
+              continue;
+            }
+
             const outcome = await runRhythmBriefForUser(deps, {
               userId: run.pref.user_id,
               agentId: run.pref.agent_id,

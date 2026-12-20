@@ -81,6 +81,15 @@ export async function resolveProviderAccessToken(opts: {
     };
   }
 
+  // Prevent confused-deputy token leakage when a caller supplies a connectionId
+  // belonging to a different provider.
+  if (record.connection.provider.trim().toLowerCase() !== opts.provider.trim().toLowerCase()) {
+    return {
+      status: "error",
+      message: `Connection belongs to ${record.connection.provider}, not ${opts.provider}.`,
+    };
+  }
+
   if (record.connection.status === "needs_reconnect") {
     return {
       status: "needs_reconnect",
@@ -141,16 +150,22 @@ export async function resolveProviderAccessToken(opts: {
   }
 }
 
+export type ProviderFetchOutcome =
+  | { ok: true; response: Response; refreshed: boolean }
+  | { ok: false; error: string };
+
 /**
  * Executes an authenticated provider fetch, automatically refreshing on a
- * single 401 response when a refresh token is stored.
+ * single 401 response when a refresh token is stored, updating `opts.token`
+ * in place so subsequent requests in the same call use the fresh access token
+ * and bumped record version, and catching network/timeout errors cleanly.
  */
 export async function fetchWithProviderAuth(opts: {
   token: Extract<ProviderTokenOutcome, { status: "ok" }>;
   url: string;
   init?: RequestInit;
   fetchImpl?: typeof fetch;
-}): Promise<{ response: Response; refreshed: boolean }> {
+}): Promise<ProviderFetchOutcome> {
   const fetchFn = opts.fetchImpl ?? fetch;
   const buildInit = (accessToken: string): RequestInit => {
     const headers = new Headers(opts.init?.headers);
@@ -162,9 +177,18 @@ export async function fetchWithProviderAuth(opts: {
     };
   };
 
-  let resp = await fetchFn(opts.url, buildInit(opts.token.accessToken));
+  let resp: Response;
+  try {
+    resp = await fetchFn(opts.url, buildInit(opts.token.accessToken));
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Provider network request failed.",
+    };
+  }
+
   if (resp.status !== 401) {
-    return { response: resp, refreshed: false };
+    return { ok: true, response: resp, refreshed: false };
   }
 
   try {
@@ -173,10 +197,25 @@ export async function fetchWithProviderAuth(opts: {
       record: opts.token.record,
       fetchImpl: fetchFn,
     });
-    const nextSecret = await opts.token.store.credential<StoredOAuthTokenSecret>(refreshedRecord);
-    resp = await fetchFn(opts.url, buildInit(nextSecret.access_token));
-    return { response: resp, refreshed: true };
+    const nextSecret = await opts.token.store.credential<StoredOAuthTokenSecret & { token?: string }>(
+      refreshedRecord,
+    );
+    const nextToken = (nextSecret.access_token || nextSecret.token || "").trim();
+    if (!nextToken) {
+      return { ok: true, response: resp, refreshed: false };
+    }
+    opts.token.accessToken = nextToken;
+    opts.token.record = refreshedRecord;
+    try {
+      resp = await fetchFn(opts.url, buildInit(nextToken));
+      return { ok: true, response: resp, refreshed: true };
+    } catch (retryErr) {
+      return {
+        ok: false,
+        error: retryErr instanceof Error ? retryErr.message : "Provider retry request failed.",
+      };
+    }
   } catch {
-    return { response: resp, refreshed: false };
+    return { ok: true, response: resp, refreshed: false };
   }
 }
