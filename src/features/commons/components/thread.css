@@ -93,68 +93,13 @@
 .pc-thread-stream-main .pc-connected-replies:empty {
   display: none;
 }
-.pc-thread-stream-main .pc-thread-composer-wrap:has(textarea:focus) {
-  border-bottom-color: var(--note-link);
-}
-.pc-thread-stream-main .pc-thread-composer-wrap .pc-thread-composer {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 14px 0;
-  gap: 12px;
-}
-/* Whose reply it will be and who sees it, directly above the field. */
-.pc-thread-composer-wrap > .ch-voice {
-  margin: 18px 0 0;
-}
-.pc-thread-stream-main .pc-thread-composer-wrap > .ch-voice + .pc-thread-composer {
-  padding-top: 8px;
-}
-.pc-thread-stream-main .pc-thread-composer textarea.pc-thread-composer__input {
-  min-width: 0;
-  flex: 1;
-  field-sizing: content;
-  padding: 6px 0;
-  font-size: var(--ch-size-field);
-  line-height: 1.5;
-  min-height: calc(1.5em + 12px);
-  max-height: min(30dvh, calc(9em + 12px));
-  resize: none;
-  color: var(--note-ink);
-  caret-color: var(--note-link);
-  scrollbar-width: thin;
-  scroll-margin-block: 96px;
-}
-.pc-thread-stream-main .pc-thread-composer textarea::placeholder {
-  color: var(--note-faint);
-  opacity: 1;
-}
-:root .pc-thread-stream-main .pc-thread-composer textarea:focus-visible {
-  box-shadow: none;
-  outline: none;
-}
-.pc-thread-stream-main .pc-thread-composer-wrap .pc-thread-composer__submit {
-  flex: none;
-  align-self: flex-end;
-  width: 74px;
-  height: 36px;
-  font-size: var(--ch-size-text);
-  border-radius: 10px;
-}
-.pc-thread-stream-main .pc-thread-composer__submit:disabled {
-  background: var(--ch-hover, var(--pc-fill-soft));
-  color: var(--note-faint);
-  opacity: 1;
-  cursor: default;
-}
-.pc-thread-stream-main .pc-thread-composer__submit[aria-busy='true'] {
-  color: var(--note-ink);
-  cursor: progress;
+/* The reply composer's own room: the shared composer brings its field, voice line and Reply. */
+.pc-thread-stream-main .pc-thread-composer-wrap.ch-composer {
+  padding-block: 18px;
 }
 .pc-thread-stream-main .pc-thread-composer__anchor {
-  padding-left: 44px;
+  padding: 0;
+  margin-bottom: 8px;
   color: var(--note-faint);
   font-size: var(--ch-size-label);
   font-style: normal;
@@ -163,12 +108,6 @@
   flex: none;
   width: 34px;
   height: 34px;
-}
-.pc-thread-composer-wrap > [role='alert'] {
-  color: var(--note-ink);
-  margin: 0 0 12px 44px;
-  font-size: var(--ch-size-label);
-  overflow-wrap: anywhere;
 }
 @media (hover: hover) {
   .pc-thread-stream-layout
@@ -179,28 +118,11 @@
   }
 }
 @media (pointer: coarse), (max-width: 680px) {
-  .pc-thread-stream-main .pc-thread-composer textarea.pc-thread-composer__input {
-    font-size: var(--ch-size-field);
-  }
-  .pc-thread-stream-main .pc-thread-composer-wrap .pc-thread-composer {
-    gap: 8px;
-    padding: 10px 0;
-  }
-  .pc-thread-stream-main .pc-thread-composer > .pc-avatar {
-    margin-top: 6px;
-  }
-  .pc-thread-composer-wrap > [role='alert'] {
-    margin-left: 40px;
-  }
-  .pc-thread-stream-main .pc-thread-composer__anchor {
-    padding-left: 0;
-  }
   .pc-thread-stream-main
     :is(
       .pc-focal-post__actions button,
       .pc-reply__resonate,
       .pc-thread-composer__anchor button,
-      .pc-thread-composer__submit,
       .pc-work-crumb,
       .pc-thread-stream-bar__prov-mobile,
       .pc-anchor-chip,
@@ -233,9 +155,6 @@
   }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
-  .pc-thread-stream-main .pc-thread-composer-wrap {
-    transition: border-color var(--ch-fast) var(--ch-ease);
-  }
   .pc-thread-stream-main .pc-thread-composer__anchor,
   .pc-thread-stream-main .pc-thread-composer-wrap > [role='alert'] {
     animation: pc-note-in var(--ch-enter) var(--ch-ease);

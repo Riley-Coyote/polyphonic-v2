@@ -686,24 +686,6 @@ label.ce-name:has(input),
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-rail {
   padding-top: 30px;
 }
-.pc-thread-stream-layout[data-edition] .pc-thread-composer--stream {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: transparent;
-  min-width: 0;
-  border: 0;
-  border-radius: 0;
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-composer__input {
-  min-width: 0;
-  flex: 1;
-  outline-offset: 2px;
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-composer__submit {
-  width: auto;
-  flex: none;
-}
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-bar__count {
   display: none;
 }
@@ -787,13 +769,6 @@ label.ce-name:has(input),
   }
 }
 @media (max-width: 620px) {
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer--stream {
-    gap: 8px;
-  }
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer__input {
-    font-size: var(--ch-size-field);
-  }
-  .pc-thread-stream-layout[data-edition] .pc-thread-composer__submit,
   .ce-by :is(button, a) {
     min-height: 44px;
   }

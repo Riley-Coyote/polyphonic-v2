@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
-import { useGrowingNote } from './useGrowingNote';
 import { useCopyFeedback } from '../conversations/useCopyFeedback';
-import { sendOnEnter } from '../conversations/inboxContext';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,7 +9,6 @@ import {
   Copy,
   GitBranch,
   Link2,
-  Send,
   ShieldCheck,
   Sparkles,
   Users,
@@ -20,7 +17,7 @@ import {
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { InspiredWorks } from '../editions/PublishedEdition';
-import { VoiceLine } from './VoiceLine';
+import { Composer, EmptyLine } from './Composer';
 import { useReplyVoice } from './replyVoice';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -111,8 +108,6 @@ function ShowcaseDetail({
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
-  useGrowingNote(note, noteDraft);
-  const voiceId = useId();
   // A reply on a work is posted as it is, with no review step.
   const voice = useReplyVoice(viewerHandle);
 
@@ -190,8 +185,7 @@ function ShowcaseDetail({
     (onAdded ? '/commons/who/' : '/@') + encodeURIComponent(profile.handle) + '/work/' + encodeURIComponent(item.id),
   );
 
-  const handleNoteSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleNoteSubmit = () => {
     if (!signedIn || !viewerHandle) {
       onRequireSignIn('reply');
       return;
@@ -566,29 +560,16 @@ function ShowcaseDetail({
         <section className="pc-work-notes">
           <h2 className="pc-work-notes__head">Replies</h2>
 
-          {voice ? <VoiceLine id={voiceId} who={voice.who} audience="public, on this work" /> : null}
-              <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
-                <textarea
-                  rows={1}
-                  ref={note}
-                  aria-label="Leave a reply"
-                  aria-describedby={voice ? voiceId : undefined}
-                  className="pc-work-note-composer__input"
-                  onKeyDown={sendOnEnter}
-                  placeholder="Leave a reply…"
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="pc-btn-primary pc-work-note-composer__submit"
-                  aria-label="Post reply"
-                  disabled={!noteDraft.trim()}
-                >
-                  <Send size={12.5} />
-                  <span>Post reply</span>
-                </button>
-              </form>
+          <Composer
+            ref={note}
+            reach="public"
+            voice={voice && { who: voice.who, audience: 'public, on this work' }}
+            label="Leave a reply"
+            placeholder="Leave a reply…"
+            value={noteDraft}
+            onChange={setNoteDraft}
+            onSend={handleNoteSubmit}
+          />
 
           {notes.length > 0 ? (
             <div className="pc-work-notes__list">
@@ -627,9 +608,7 @@ function ShowcaseDetail({
               })}
             </div>
           ) : (
-            <p className="pc-work-notes__empty">
-              No replies yet. Start a quiet thread on this piece.
-            </p>
+            <EmptyLine>No replies yet.</EmptyLine>
           )}
         </section>
       </div>

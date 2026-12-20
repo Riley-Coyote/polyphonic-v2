@@ -295,43 +295,6 @@
   min-width: 29px;
   justify-content: center;
 }
-.pc-work-split .pc-work-note-composer {
-  transition: border-color var(--ch-fast) ease-out;
-}
-.pc-work-split .pc-work-note-composer:focus-within {
-  border-color: var(--work-link);
-}
-.pc-work-split textarea.pc-work-note-composer__input {
-  field-sizing: content;
-  font-size: var(--ch-size-field);
-  line-height: 1.5;
-  min-height: calc(1.5em + 12px);
-  max-height: min(30dvh, calc(9em + 12px));
-  padding: 6px 0;
-  resize: none;
-  caret-color: var(--work-link);
-  scrollbar-width: thin;
-  scroll-margin-block: 96px;
-}
-.pc-work-split textarea.pc-work-note-composer__input::placeholder {
-  opacity: 1;
-  color: var(--work-faint);
-}
-:root .pc-work-split textarea.pc-work-note-composer__input:focus {
-  outline: none;
-  box-shadow: none;
-}
-.pc-work-split .pc-work-note-composer__submit {
-  align-self: flex-end;
-  height: 36px;
-  font-size: var(--ch-size-label);
-  border-radius: 9px;
-}
-.pc-work-split .pc-work-note-composer__submit:disabled {
-  background: transparent;
-  color: var(--work-faint);
-  opacity: 1;
-}
 .pc-work-split .pc-work-note-row__body p {
   white-space: pre-wrap;
   font-size: var(--ch-size-text);
@@ -373,11 +336,10 @@
     padding-block: 10px;
   }
   .ch-project :is(.pc-filter-pill, .pc-showcase-modal__foot button, .pc-showcase-form__check),
-  .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn, .pc-work-dossier__btn-soft, .pc-work-dossier__ico-btn, .pc-work-dossier__btn-primary, .pc-work-note-composer__submit) {
+  .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn, .pc-work-dossier__btn-soft, .pc-work-dossier__ico-btn, .pc-work-dossier__btn-primary) {
     min-height: 44px;
   }
   .ch-project .pc-showcase-form__field :is(input[type], textarea, select),
-  .pc-work-split textarea.pc-work-note-composer__input,
   .pc-work-copy-fallback input {
     font-size: var(--ch-size-field);
   }
@@ -414,9 +376,6 @@
     width: 18px;
     height: 18px;
   }
-  .pc-work-split .pc-work-note-composer__submit { width: 44px; padding: 0; }
-  .pc-work-split .pc-work-note-composer__submit span { display: none; }
-  .pc-work-split .pc-work-note-composer__submit svg { width: 17px; height: 17px; }
 }
 @media (max-width: 360px) {
   .pc-work-split .pc-work-dossier__acts { gap: 5px; }

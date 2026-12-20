@@ -441,6 +441,12 @@ a.ci-writer:hover {
 .ci-offline {
   padding: 16px 0;
 }
+.ci-empty {
+  padding: 16px 0;
+}
+.ci-write .ci-link {
+  margin-bottom: 10px;
+}
 .ci-load {
   display: flex;
   justify-content: center;
@@ -653,30 +659,6 @@ a.ci-writer:hover {
   flex: none;
   padding: 14px 0 24px;
 }
-.ci-write form {
-  border-radius: 19px;
-  padding: 6px;
-  background: var(--ch-hover);
-}
-.ci-write form:focus-within {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 24%, transparent);
-}
-.ci-write form:has(textarea:focus-visible) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 74%, var(--ch-line));
-}
-.dark .ci-write form:has(textarea:focus-visible) {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 59%, var(--ch-line));
-}
-.ci-write .ci-link {
-  margin: 4px 5px 8px;
-  background: var(--ch-bg);
-}
-.ci-write-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
-}
-.ci-write-row textarea,
 .ci-paper input,
 .ci-paper textarea,
 .ci-sheet input,
@@ -696,32 +678,12 @@ a.ci-writer:hover {
   line-height: 1.5;
   letter-spacing: -0.008em;
 }
-.ci-write-row textarea {
-  flex: 1;
-  max-height: min(21dvh, 180px);
-  margin: 6px 0;
-  overflow: auto;
-}
-.ci-write .ci-write-row textarea:focus-visible,
 .ci-sheet .ci-search input:focus-visible {
   outline: none;
 }
-.ci-write-row .ch-primary {
-  position: relative;
-  padding: 0;
-  width: 36px;
-  min-height: 36px;
-  border-radius: 50%;
-}
-.ci-write-row .ch-progress {
-  position: absolute;
-}
-.ci-write-row [aria-busy='true'] > svg {
-  opacity: 0;
-}
 .ci-remaining {
-  align-self: flex-end;
-  margin: 0 6px 9px;
+  align-self: center;
+  margin: 0 8px;
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
   line-height: 18px;
@@ -731,10 +693,6 @@ a.ci-writer:hover {
   color: var(--ch-ink);
   font-weight: 500;
 }
-.ci-write-row .ch-icon:hover {
-  color: var(--ch-ink);
-}
-.ci-write textarea::placeholder,
 .ci-paper :is(input, textarea)::placeholder,
 .ci-sheet :is(input, textarea)::placeholder {
   color: var(--ch-faint);
@@ -1316,9 +1274,6 @@ a.ci-writer:hover {
   margin-left: 6px;
   vertical-align: 2px;
 }
-.ci-write > .ch-voice {
-  padding-left: 6px;
-}
 
 @media (max-width: 1120px) {
   .ci-inbox {
@@ -1531,21 +1486,6 @@ a.ci-writer:hover {
   }
   .ci-write {
     padding: 9px 0 11px;
-  }
-  .ci-write form {
-    padding: 3px;
-    border-radius: 20px;
-  }
-  .ci-write-row {
-    gap: 0;
-  }
-  .ci-write-row textarea {
-    margin: 10px 3px;
-  }
-  .ci-write-row .ch-primary {
-    width: 36px;
-    min-height: 36px;
-    margin: 4px;
   }
   .ci-decision {
     gap: 12px;
@@ -1790,16 +1730,6 @@ a.ci-writer:hover {
     width: 15px;
     height: 15px;
   }
-  .ci-write-row .ch-primary {
-    width: 44px;
-    min-height: 44px;
-    margin: 0;
-    padding: 4px;
-    background-clip: content-box;
-  }
-  .ci-remaining {
-    margin-bottom: 13px;
-  }
   .ci-paper textarea,
   .ci-sheet .ci-search input,
   .ci-link-settings input {
@@ -1812,7 +1742,6 @@ a.ci-writer:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ci-write form,
   .ci-sheet :is(input, textarea),
   .ci-paper :is(input, textarea) {
     transition: box-shadow var(--ch-fast) var(--ch-ease);
@@ -1829,17 +1758,6 @@ a.ci-writer:hover {
   .ci-scroll .ci-arrival,
   .ci-jump {
     animation: ci-arrive var(--ch-enter) var(--ch-ease);
-  }
-  .ci-write-row .ch-primary > svg {
-    transition:
-      transform var(--ch-fast) var(--ch-ease),
-      opacity var(--ch-fast);
-  }
-  .ci-write-row .ch-primary:disabled:not([aria-busy='true']) > svg {
-    transform: scale(0.92);
-  }
-  .ci-write-row [aria-busy='true'] > svg {
-    transition-delay: 140ms;
   }
   .ci-chips button,
   .ci-copy > svg,

@@ -3,6 +3,7 @@ import { ArrowUpRight, BellOff, ChevronRight, LockKeyhole, Plus, Settings2, Squa
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { formatCommonsTime } from '../format';
 import { CommonsProgress } from '../components/CommonsProgress';
+import { EmptyLine } from '../components/Composer';
 import { useMember } from '../home/context';
 import { Go } from '../links';
 import { SectionNav, Thumb } from '../home/Controls';
@@ -188,9 +189,9 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                   <Letter key={t.id} thread={t} selected={t.id === focused} />
                 ))}
                 {!letters.length && (
-                  <p className="ci-placeholder">
+                  <EmptyLine className="ci-empty">
                     {pane === 'requests' ? 'No pending requests.' : 'No conversations yet.'}
-                  </p>
+                  </EmptyLine>
                 )}
                 <More />
               </div>

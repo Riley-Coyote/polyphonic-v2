@@ -13,15 +13,15 @@
   font-variant-numeric: normal;
 }
 /* Hold each action at the width of its resting label throughout a send. */
-:is(.cl-respond, .cl-write-head) button[aria-busy='true'] {
+.cl-write-head button[aria-busy='true'] {
   position: relative;
   opacity: 0.82;
   cursor: progress;
 }
-:is(.cl-respond, .cl-write-head) button[aria-busy='true'] > :not(.ch-progress) {
+.cl-write-head button[aria-busy='true'] > :not(.ch-progress) {
   visibility: hidden;
 }
-:is(.cl-respond, .cl-write-head) button > .ch-progress {
+.cl-write-head button > .ch-progress {
   position: absolute;
   inset: 0;
   justify-content: center;

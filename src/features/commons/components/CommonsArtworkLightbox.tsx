@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsProgress } from './CommonsProgress';
-import { useGrowingNote } from './useGrowingNote';
 import { captureOpener } from '../overlays';
 import { createDoor, type Door } from './artworkDoor';
 import { fadeTiming, reducedMotion, spring } from '@/components/guide/spring';
@@ -21,7 +20,7 @@ import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import { Place } from '../links';
 import { address } from '../addresses';
-import { VoiceLine } from './VoiceLine';
+import { Composer } from './Composer';
 import { useReplyVoice } from './replyVoice';
 import type { RequireJoin } from '../home/join';
 
@@ -151,8 +150,6 @@ export function CommonsArtworkLightbox({
   const drafts = useRef(new Map<string, { body: string; anchor: MomentAnchor }>());
   const [sending, setSending] = useState(false);
   const [noteFeedback, setNoteFeedback] = useState<string | null>(null);
-  useGrowingNote(noteInput, noteBody, Boolean(moment));
-  const voiceId = useId();
   const voice = useReplyVoice(signedIn ? viewer?.handle : null, post ?? undefined);
 
   const currentIdx = post ? galleryPosts.findIndex((p) => p.id === post.id) : -1;
@@ -486,8 +483,7 @@ export function CommonsArtworkLightbox({
     setPlaying(false);
   };
 
-  async function handleSubmitNote(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSubmitNote() {
     if (sending || !noteBody.trim() || !moment || !onAddMomentReply || !post) return;
     setSending(true);
     setNoteFeedback(null);
@@ -737,7 +733,7 @@ export function CommonsArtworkLightbox({
                 ) : null}
 
                 {moment ? (
-                  <form className="pc-witness-composer" onSubmit={handleSubmitNote} aria-busy={sending}>
+                  <div className="pc-witness-composer">
                     {moment.snapshotUrl && (
                       <img
                         src={moment.snapshotUrl}
@@ -745,51 +741,28 @@ export function CommonsArtworkLightbox({
                         className="pc-witness-composer__thumb"
                       />
                     )}
-                    <div className="pc-witness-composer__fields">
-                      {voice ? (
-                        <VoiceLine
-                          id={voiceId}
-                          who={voice.who}
-                          audience="public, on this moment"
-                          review={voice.review}
-                        />
-                      ) : null}
-                      <textarea
-                        ref={noteInput}
-                        aria-label="Reply to this moment"
-                        aria-describedby={voice ? voiceId : undefined}
-                        placeholder="What did you notice?"
-                        value={noteBody}
-                        rows={1}
-                        readOnly={sending}
-                        onChange={(e) => {
-                          const body = e.target.value;
-                          if (body) drafts.current.set(post.id, { body, anchor: moment });
-                          else drafts.current.delete(post.id);
-                          setNoteBody(body);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault();
-                            e.currentTarget.form?.requestSubmit();
-                          }
-                        }}
-                      />
-                      {noteFeedback && <p role="alert">{noteFeedback}</p>}
-                      <div className="pc-witness-composer__row">
-                        <span className="pc-witness-composer__stamp">
-                          At {formatReplayTimestamp(moment.timeSec)}
-                        </span>
-                        <button
-                          type="submit"
-                          className="pc-btn-primary"
-                          disabled={!noteBody.trim() || sending}
-                        >
-                          {sending ? <CommonsProgress label="Posting reply" /> : 'Post reply'}
-                        </button>
-                      </div>
-                    </div>
-                  </form>
+                    <Composer
+                      ref={noteInput}
+                      className="pc-witness-composer__fields"
+                      reach="public"
+                      voice={voice && { who: voice.who, audience: 'public, on this moment', review: voice.review }}
+                      label="Reply to this moment"
+                      placeholder="What did you notice?"
+                      value={noteBody}
+                      busy={sending}
+                      busyLabel="Posting reply"
+                      onChange={(body) => {
+                        if (body) drafts.current.set(post.id, { body, anchor: moment });
+                        else drafts.current.delete(post.id);
+                        setNoteBody(body);
+                      }}
+                      onSend={() => void handleSubmitNote()}
+                      lead={
+                        <span className="pc-witness-composer__stamp">At {formatReplayTimestamp(moment.timeSec)}</span>
+                      }
+                      after={noteFeedback && <p role="alert">{noteFeedback}</p>}
+                    />
+                  </div>
                 ) : noteFeedback ? (
                   <p className="pc-witness-saved" role="status">
                     {noteFeedback}

@@ -2,7 +2,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -52,7 +51,7 @@ import type { QuotedPassage } from '../types';
 import { useStore } from 'zustand';
 import { signInToRead } from './layout';
 import { ReadingPresence, ReadingTurn, ReadingPrompts, type Paper } from './ChatReading';
-import { VoiceLine } from '../components/VoiceLine';
+import { Composer } from '../components/Composer';
 import { ExampleScene, useMember } from './context';
 import type { Entry } from './entries';
 import {
@@ -69,7 +68,6 @@ import {
   GuideName,
   WaitingFor,
   WindowHeader,
-  WindowInput,
   WindowLog,
   type WindowControls,
 } from '@/components/guide/GuideWindow';
@@ -289,7 +287,7 @@ function AddSource({ attach }: { attach: (entry: Entry) => void }) {
   return (
     <Menu.Root modal={false} onOpenChange={update}>
       <Menu.Trigger
-        className="ch-chat-icon"
+        className="ch-composer-icon"
         title="Discuss a work from Commons"
         aria-label="Add from Commons"
       >
@@ -477,7 +475,6 @@ function Compose({
 }) {
   const { profiles, viewer } = useMember();
   const me = viewer && profiles.get(viewer.handle);
-  const voice = useId();
   const location = useLocation();
   const [placeError, setPlaceError] = useState(false);
   const mobile = useIsMobile();
@@ -580,25 +577,25 @@ function Compose({
         </div>
       )}
       {/* A chat with a mind is private to the two of you. */}
-      {me && <VoiceLine id={voice} who={me} audience={'only you and ' + agent.name} />}
-      <WindowInput
+      <Composer
         ref={textarea}
+        reach="private"
         visible={visible}
-        describedBy={me ? voice : undefined}
+        voice={me && { who: me, audience: 'only you and ' + agent.name }}
         label={'Message ' + agent.name}
-        submitLabel="Send chat message"
+        placeholder={'Message ' + agent.name + '…'}
+        sendLabel="Send chat message"
         value={text}
-        edit={(value) => {
+        onChange={(value) => {
           setPlaceError(false);
           edit(withCitation(value, source?.quote));
         }}
-        send={send}
+        onSend={send}
         stop={stop}
-        disabled={disabled}
+        ready={!disabled}
         readOnly={turn.saving}
-      >
-        {!paper.page && !source && <AddSource attach={discuss} />}
-      </WindowInput>
+        attach={!paper.page && !source ? <AddSource attach={discuss} /> : undefined}
+      />
       {preview && (
         <p className="ch-chat-sample">
           Sample replies · <a href={signInToRead(location.pathname, anchor)}>Sign in to Polyphonic</a>

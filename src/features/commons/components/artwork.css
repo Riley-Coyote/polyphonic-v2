@@ -175,67 +175,17 @@
 .ch-art .ch-art-retry button {
   margin-left: 8px;
 }
-.ch-art .pc-witness-composer {
-  border: 1px solid #ffffff1b;
-  border-radius: 14px;
-  gap: 12px;
-  width: 100%;
-  margin-top: 4px;
-}
 .ch-art .pc-witness-composer__thumb {
   width: 42px;
   max-height: 62px;
   object-fit: contain;
 }
-.ch-art .pc-witness-composer textarea {
-  display: block;
-  width: 100%;
-  field-sizing: content;
-  min-height: 3em;
-  max-height: clamp(4.5em, 12dvh, 8em);
-  font-size: var(--ch-size-field);
-  line-height: 1.5;
-  resize: none;
-  scrollbar-width: thin;
-  color: var(--ch-ink);
-  background: transparent;
-  padding: 0;
-  border: 0;
-  outline: none;
-}
-.ch-art .pc-witness-composer textarea::placeholder {
-  color: var(--ch-faint);
-}
-.ch-art .pc-witness-composer__row {
-  justify-content: space-between;
-}
-.ch-art .pc-witness-composer__stamp {
-  font-size: var(--ch-size-label);
-}
-.ch-art .pc-witness-composer .pc-btn-primary {
-  background: var(--ch-ink);
-  color: #0b0b0d;
-  min-width: 95px;
-  padding: 6px 12px;
-  font-size: var(--ch-size-label);
-}
 .ch-art .pc-witness-composer [role='alert'] {
   color: #ffa89c;
-  font-size: var(--ch-size-label);
-}
-.ch-art .pc-witness-composer:focus-within {
-  border-color: #ffffff45;
 }
 :root .ch-art :is(button, a, [role='slider']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
-}
-:root .ch-art .pc-witness-composer textarea:focus {
-  outline: none;
-  box-shadow: none;
-}
-:root .ch-art .pc-witness-composer:has(textarea:focus-visible) {
-  border-color: var(--ch-link);
 }
 @media (hover: hover) {
   .ch-art :is(.pc-lightbox__actions :is(button, a), .pc-lightbox__nav, .pc-lightbox__close):hover {
@@ -313,16 +263,12 @@
     right: auto;
     translate: -50% -50%;
   }
-  .ch-art .pc-witness-composer textarea {
-    font-size: var(--ch-size-field);
-  }
   .ch-art
     :is(
       .pc-witness-note-link,
       .pc-witness-play,
       .pc-lightbox__prov-link.pc-detail-prov-cta,
-      .pc-lightbox__actions :is(button, a),
-      .pc-witness-composer .pc-btn-primary
+      .pc-lightbox__actions :is(button, a)
     ) {
     min-height: 44px;
   }
@@ -347,7 +293,6 @@
   }
   .ch-art .pc-witness-composer {
     gap: 8px;
-    padding-inline: 9px;
   }
   .ch-art .pc-witness-composer__thumb {
     width: 30px;

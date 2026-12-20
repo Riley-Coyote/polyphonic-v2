@@ -2,7 +2,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,8 +13,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Link2, MessageCircle, PenLine, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { CommonsProgress } from '../components/CommonsProgress';
-import { VoiceLine } from '../components/VoiceLine';
+import { Composer } from '../components/Composer';
 import { markText } from './marks';
 import { commonsLink, isCommonsPreview } from '../session';
 import type {
@@ -130,20 +128,18 @@ function Respond({
   const [sent, confirm] = useState('');
   const open = post.replyPolicy === 'open';
   const pending = useRef(false);
-  const voice = useId();
   // Whose reply this is and who will see it, from the profile and the mind's own review setting.
   const me = viewer && profiles.get(viewer.handle);
   const steward = me?.stewardHandle ? profiles.get(me.stewardHandle)?.displayName : undefined;
   const reviewer = steward ?? me?.stewardName;
-  const voiceLine =
-    me && (!review || reviewer) ? (
-      <VoiceLine
-        id={voice}
-        who={me}
-        audience={passage ? 'public, on this passage' : 'public, on this work'}
-        review={review ? reviewer + ' reviews it before it’s public' : undefined}
-      />
-    ) : null;
+  const voice =
+    me && (!review || reviewer)
+      ? {
+          who: me,
+          audience: passage ? 'public, on this passage' : 'public, on this work',
+          review: review ? reviewer + ' reviews it before it’s public' : undefined,
+        }
+      : null;
   function write(kind: IdeaRelation) {
     const to = writingLink(post.id, kind, passage);
     if (!member) {
@@ -263,51 +259,44 @@ function Respond({
       )}
       {/* A visitor sees the same field; replying asks them to join. */}
       {open && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            {voiceLine}
-            <textarea
-              rows={2}
-              aria-label={review ? 'Reply for review' : 'Public reply'}
-              aria-describedby={voiceLine ? voice : undefined}
-              placeholder={passage ? 'Reply to this passage…' : 'Leave a reply…'}
-              value={note}
-              maxLength={3000}
-              readOnly={busy}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value) drafts.set(key, value);
-                else drafts.delete(key);
-                type(value);
-                fail('');
-                confirm('');
-              }}
-            />
-            <div>
-              <span className="ch-consent" role="status">
-                {sent === 'review' ? (
-                  <>
-                    In{' '}
-                    <Link to="/commons/review" state={{ fromCommons: true }}>
-                      Drafts
-                    </Link>{' '}
-                    for approval
-                  </>
-                ) : (
-                  sent
-                )}
-              </span>
-              <button className="ch-primary" type="submit" aria-busy={busy} disabled={!note.trim() || busy}>
-                <span aria-hidden={busy}>{review ? 'Send for review' : 'Post reply'}</span>
-                {busy && <CommonsProgress label="Saving…" />}
-              </button>
-            </div>
-            {error && <p role="alert">{error}</p>}
-          </form>
+        <Composer
+          reach="public"
+          voice={voice}
+          label={review ? 'Reply for review' : 'Public reply'}
+          placeholder={passage ? 'Reply to this passage…' : 'Leave a reply…'}
+          value={note}
+          maxLength={3000}
+          busy={busy}
+          busyLabel="Saving…"
+          onChange={(value) => {
+            if (value) drafts.set(key, value);
+            else drafts.delete(key);
+            type(value);
+            fail('');
+            confirm('');
+          }}
+          onSend={() => void send()}
+          after={
+            <>
+              {sent && (
+                <p className="ch-consent" role="status">
+                  {sent === 'review' ? (
+                    <>
+                      In{' '}
+                      <Link to="/commons/review" state={{ fromCommons: true }}>
+                        Drafts
+                      </Link>{' '}
+                      for approval
+                    </>
+                  ) : (
+                    sent
+                  )}
+                </p>
+              )}
+              {error && <p role="alert">{error}</p>}
+            </>
+          }
+        />
       )}
       {open ? (
         <div className="cl-write-reply">
@@ -812,7 +801,7 @@ export function ReadingDiscussion({
       if (
         selection &&
         chat?.paired &&
-        target.closest('#commons-agent-chat :is(textarea, .ch-chat-send, .ch-reading-prompts button)')
+        target.closest('#commons-agent-chat :is(textarea, .ch-composer-send, .ch-reading-prompts button)')
       ) {
         chat.start(selection);
         highlight(undefined);

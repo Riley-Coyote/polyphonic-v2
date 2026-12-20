@@ -95,6 +95,9 @@
   --ch-line: #e8e8ea;
   --ch-hover: #f4f4f5;
   --ch-panel: #fff;
+  /* Where you write. On the page it is the hover grey; on a raised surface (below) it steps up from the panel by
+     the same contrast the hover grey has on the page. */
+  --ch-field: var(--ch-hover);
   --ch-link: #0066c3;
   /* Labels that sit on a picture: the same smoked glass and white in light and dark, lit along
      their top edge as if from above. */
@@ -144,7 +147,9 @@
     .luca-guide-panel,
     .ch-dialog,
     body:has(.ch-home) [data-sonner-toaster]
-  ) {
+  ),
+/* Surfaces that stay dark in either theme take the one dark palette. */
+:where(.pc-films-cinema .pc-film-side, .pc-lightbox.ch-art) {
   --ch-bg: #000;
   --ch-ink: #f0f0f2;
   --ch-soft: #d2d2d6;
@@ -158,6 +163,14 @@
   --mn-ink-faint: 231 3.6% 61.8%;
   --mn-ink-ghost: 227 3.8% 46.9%;
   --ch-shadow: 0 20px 60px #0008;
+}
+/* The films' replies sit on the cinema's black, like the page: their field is the dark hover grey. */
+:where(.pc-films-cinema .pc-film-side) {
+  --ch-field: var(--ch-hover);
+}
+/* Raised surfaces: dialogs, sheets and the work viewer. */
+:where(.ch-dialog, .pc-lightbox.ch-art) {
+  --ch-field: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
 }
 :root[data-luca-shell]
   :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar, .ch-phone-head)
