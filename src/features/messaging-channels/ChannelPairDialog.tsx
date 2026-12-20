@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, RefreshCw, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { messagingChannelsApi } from './api';
 import type {
@@ -40,35 +40,52 @@ export function ChannelPairDialog({
   const [copiedCommand, setCopiedCommand] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // Store parent callbacks in refs so parent re-renders (e.g. 1-second folio clock
+  // or listLinks refreshes) never re-trigger pair-code generation in a loop.
+  const onGeneratedRef = useRef(onGenerated);
+  onGeneratedRef.current = onGenerated;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const requestSeqRef = useRef(0);
+
   const generateCode = useCallback(async (agentId: string) => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     setCopiedCommand(false);
     try {
       const res = await messagingChannelsApi.generatePairCode(platform.id, agentId);
+      if (seq !== requestSeqRef.current) return;
       setGenerated(res);
       setNowMs(Date.now());
-      onGenerated?.();
+      onGeneratedRef.current?.();
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not generate pairing code');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [onGenerated, platform.id]);
+  }, [platform.id]);
 
-  // Generate immediately on open for 1-click flow
+  // Generate exactly once on mount (or if platform/defaultAgentId genuinely changes)
   useEffect(() => {
+    setSelectedAgentId(defaultAgentId);
     void generateCode(defaultAgentId);
+    return () => {
+      requestSeqRef.current += 1;
+    };
   }, [defaultAgentId, generateCode]);
 
   // Escape to close
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, []);
 
   // Live 1-second expiration countdown
   useEffect(() => {
@@ -131,23 +148,26 @@ export function ChannelPairDialog({
           <label htmlFor="poly-ch-pair-mind" className="poly-ch__mind-label">
             Companion for this channel
           </label>
-          <select
-            id="poly-ch-pair-mind"
-            className="poly-ch__select"
-            value={selectedAgentId}
-            disabled={loading}
-            onChange={(e) => {
-              const next = e.target.value;
-              setSelectedAgentId(next);
-              void generateCode(next);
-            }}
-          >
-            {minds.map((mind) => (
-              <option key={mind.id} value={mind.id}>
-                {mind.name}
-              </option>
-            ))}
-          </select>
+          <div className="poly-ch__select-wrap">
+            <select
+              id="poly-ch-pair-mind"
+              className="poly-ch__select"
+              value={selectedAgentId}
+              disabled={loading}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSelectedAgentId(next);
+                void generateCode(next);
+              }}
+            >
+              {minds.map((mind) => (
+                <option key={mind.id} value={mind.id}>
+                  {mind.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={13} className="poly-ch__select-chevron" aria-hidden="true" />
+          </div>
         </div>
 
         {error ? (
@@ -161,14 +181,20 @@ export function ChannelPairDialog({
             <div className="poly-ch-dialog__timer">Generating single-use code…</div>
           ) : generated ? (
             <>
-              <div className="poly-ch-dialog__code" data-expired={isExpired ? 'true' : 'false'}>
+              <div
+                className="poly-ch-dialog__code"
+                data-expired={isExpired ? 'true' : 'false'}
+                data-loading={loading ? 'true' : 'false'}
+              >
                 {generated.pair_code}
               </div>
               <code className="poly-ch-dialog__command">{pairCommand}</code>
               <div className="poly-ch-dialog__timer">
-                {isExpired
-                  ? 'Code expired — generate a fresh code to continue.'
-                  : `Expires in ${formatCountdown(remainingMs)}`}
+                {loading
+                  ? 'Refreshing code…'
+                  : isExpired
+                    ? 'Code expired — generate a fresh code to continue.'
+                    : `Expires in ${formatCountdown(remainingMs)}`}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                 <button
@@ -187,7 +213,7 @@ export function ChannelPairDialog({
                   onClick={() => void generateCode(selectedAgentId)}
                 >
                   <RefreshCw size={13} aria-hidden="true" />
-                  <span>New code</span>
+                  <span>{loading ? 'Generating…' : 'New code'}</span>
                 </button>
               </div>
             </>

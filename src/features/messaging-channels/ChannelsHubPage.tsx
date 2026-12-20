@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  ChevronDown,
   KeyRound,
   MessageSquareText,
   Pause,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react';
 import { AgentDot, SettingsPage } from '@/components/settings/SettingsPage';
 import { Section } from '@/components/settings/Section';
-import { ConfirmDialog, Toggle } from '@/components/settings/FormControls';
+import { ConfirmDialog } from '@/components/settings/FormControls';
 import { useClock } from '@/components/settings/useClock';
 import { IMESSAGE_WEB_ROUTE } from '@/lib/imessageBilling';
 import { useAuthStore } from '@/stores/authStore';
@@ -23,6 +24,7 @@ import {
   type ChannelMindOption,
   type MessagingChannelLink,
   type MessagingPlatform,
+  type PendingPairCodeMeta,
   type PlatformDescriptor,
   type PlatformReadiness,
 } from './types';
@@ -30,6 +32,40 @@ import '@/styles/shell-secondary.css';
 import './channels.css';
 
 const DEFAULT_MINDS: ChannelMindOption[] = [{ id: 'luca', name: 'Luca', role: 'Primary companion' }];
+
+const PLATFORM_DISPLAY_NAMES: Record<MessagingPlatform, string> = {
+  telegram: 'Telegram',
+  discord: 'Discord',
+  slack: 'Slack',
+  whatsapp: 'WhatsApp',
+};
+
+function ChannelSwitch({
+  checked,
+  disabled,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      className="poly-ch__switch"
+      data-checked={checked ? 'true' : 'false'}
+      onClick={onToggle}
+    >
+      <span className="poly-ch__switch-knob" aria-hidden="true" />
+    </button>
+  );
+}
 
 function statusLabel(status: MessagingChannelLink['status']): string {
   switch (status) {
@@ -53,6 +89,7 @@ export default function ChannelsHubPage() {
   const time = useClock();
 
   const [links, setLinks] = useState<MessagingChannelLink[] | null>(null);
+  const [pendingCodes, setPendingCodes] = useState<PendingPairCodeMeta[]>([]);
   const [minds, setMinds] = useState<ChannelMindOption[]>(DEFAULT_MINDS);
   const [readiness, setReadiness] = useState<Partial<Record<MessagingPlatform, PlatformReadiness>>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,11 +99,17 @@ export default function ChannelsHubPage() {
   const [confirmRevoke, setConfirmRevoke] = useState<MessagingChannelLink | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
-    if (!user) return;
+    if (!user) {
+      setLinks([]);
+      setPendingCodes([]);
+      setLoadError(null);
+      return;
+    }
     if (isRefresh) setRefreshing(true);
     try {
       const res = await messagingChannelsApi.listLinks();
       setLinks(res.links);
+      setPendingCodes(res.pending_codes ?? []);
       setMinds(res.minds.length > 0 ? res.minds : DEFAULT_MINDS);
       setReadiness(res.platforms);
       setLoadError(null);
@@ -81,6 +124,40 @@ export default function ChannelsHubPage() {
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  // Escape dismisses destructive disconnect confirmation modal
+  useEffect(() => {
+    if (!confirmRevoke) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmRevoke(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmRevoke]);
+
+  const handleClosePairDialog = useCallback(() => {
+    setPairingPlatform(null);
+  }, []);
+
+  const handlePairCodeGenerated = useCallback(() => {
+    void load(false);
+  }, [load]);
+
+  const pendingCountByPlatform = useMemo(() => {
+    const counts: Record<MessagingPlatform, number> = {
+      telegram: 0,
+      discord: 0,
+      slack: 0,
+      whatsapp: 0,
+    };
+    const now = Date.now();
+    for (const code of pendingCodes) {
+      if (Date.parse(code.expires_at) > now && counts[code.platform] !== undefined) {
+        counts[code.platform] += 1;
+      }
+    }
+    return counts;
+  }, [pendingCodes]);
 
   const linksByPlatform = useMemo(() => {
     const grouped: Record<MessagingPlatform, MessagingChannelLink[]> = {
@@ -284,6 +361,7 @@ export default function ChannelsHubPage() {
             <div className="poly-ch__grid">
               {MESSAGING_PLATFORM_CATALOG.map((platform) => {
                 const platformLinks = linksByPlatform[platform.id];
+                const pendingCount = pendingCountByPlatform[platform.id];
                 const hasActive = platformLinks.some((l) => l.status === 'active');
                 const hasPaused = !hasActive && platformLinks.some((l) => l.status === 'paused');
                 const platformReady = readiness[platform.id];
@@ -311,6 +389,13 @@ export default function ChannelsHubPage() {
                           </span>
                           {platformReady?.bot_handle ? (
                             <span className="poly-ch__link-meta">{platformReady.bot_handle}</span>
+                          ) : null}
+                          {pendingCount > 0 ? (
+                            <span className="poly-ch__pending-note">
+                              {pendingCount === 1
+                                ? '1 pairing code waiting'
+                                : `${pendingCount} pairing codes waiting`}
+                            </span>
                           ) : null}
                         </div>
                         <p className="poly-ch__tagline">{platform.tagline}</p>
@@ -409,21 +494,33 @@ export default function ChannelsHubPage() {
                                 >
                                   Assigned companion
                                 </label>
-                                <select
-                                  id={`mind-${link.id}`}
-                                  className="poly-ch__select"
-                                  value={link.agent_id}
-                                  disabled={busy}
-                                  onChange={(e) =>
-                                    void handleUpdateLink(link, { agent_id: e.target.value })
-                                  }
-                                >
-                                  {minds.map((mind) => (
-                                    <option key={mind.id} value={mind.id}>
-                                      {mind.name}
-                                    </option>
-                                  ))}
-                                </select>
+                                <div className="poly-ch__select-wrap">
+                                  <select
+                                    id={`mind-${link.id}`}
+                                    className="poly-ch__select"
+                                    value={link.agent_id}
+                                    disabled={busy}
+                                    onChange={(e) =>
+                                      void handleUpdateLink(link, { agent_id: e.target.value })
+                                    }
+                                  >
+                                    {!minds.some((m) => m.id === link.agent_id) ? (
+                                      <option value={link.agent_id}>
+                                        {link.agent_id === 'anima' ? 'Anima' : link.agent_id}
+                                      </option>
+                                    ) : null}
+                                    {minds.map((mind) => (
+                                      <option key={mind.id} value={mind.id}>
+                                        {mind.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <ChevronDown
+                                    size={13}
+                                    className="poly-ch__select-chevron"
+                                    aria-hidden="true"
+                                  />
+                                </div>
                               </div>
 
                               <div className="poly-ch__toggles">
@@ -439,9 +536,11 @@ export default function ChannelsHubPage() {
                                       Ignore group chats and only reply in private 1:1 threads.
                                     </span>
                                   </div>
-                                  <Toggle
-                                    on={link.dm_only}
-                                    onChange={() => {
+                                  <ChannelSwitch
+                                    checked={link.dm_only}
+                                    disabled={busy}
+                                    label={`Direct messages only for ${platform.name}`}
+                                    onToggle={() => {
                                       if (busy) return;
                                       void handleUpdateLink(link, {
                                         dm_only: !link.dm_only,
@@ -465,9 +564,11 @@ export default function ChannelsHubPage() {
                                         tools stay hard-blocked in groups.
                                       </span>
                                     </div>
-                                    <Toggle
-                                      on={!link.dm_only && link.allow_group_mentions}
-                                      onChange={() => {
+                                    <ChannelSwitch
+                                      checked={!link.dm_only && link.allow_group_mentions}
+                                      disabled={busy || link.dm_only}
+                                      label={`Allow group mentions for ${platform.name}`}
+                                      onToggle={() => {
                                         if (busy || link.dm_only) return;
                                         void handleUpdateLink(link, {
                                           allow_group_mentions: !link.allow_group_mentions,
@@ -490,9 +591,11 @@ export default function ChannelsHubPage() {
                                       window.
                                     </span>
                                   </div>
-                                  <Toggle
-                                    on={link.quiet_hours_respected}
-                                    onChange={() => {
+                                  <ChannelSwitch
+                                    checked={link.quiet_hours_respected}
+                                    disabled={busy}
+                                    label={`Respect quiet hours for ${platform.name}`}
+                                    onToggle={() => {
                                       if (busy) return;
                                       void handleUpdateLink(link, {
                                         quiet_hours_respected: !link.quiet_hours_respected,
@@ -514,9 +617,11 @@ export default function ChannelsHubPage() {
                                       channel.
                                     </span>
                                   </div>
-                                  <Toggle
-                                    on={link.proactive_delivery_enabled}
-                                    onChange={() => {
+                                  <ChannelSwitch
+                                    checked={link.proactive_delivery_enabled}
+                                    disabled={busy}
+                                    label={`Proactive delivery for ${platform.name}`}
+                                    onToggle={() => {
                                       if (busy) return;
                                       void handleUpdateLink(link, {
                                         proactive_delivery_enabled:
@@ -548,14 +653,14 @@ export default function ChannelsHubPage() {
           platform={pairingPlatform}
           readiness={readiness[pairingPlatform.id]}
           minds={minds}
-          onClose={() => setPairingPlatform(null)}
-          onGenerated={() => void load(false)}
+          onClose={handleClosePairDialog}
+          onGenerated={handlePairCodeGenerated}
         />
       ) : null}
 
       {confirmRevoke ? (
         <ConfirmDialog
-          title={`Disconnect ${confirmRevoke.platform}?`}
+          title={`Disconnect ${PLATFORM_DISPLAY_NAMES[confirmRevoke.platform]}?`}
           message="This immediately revokes the bridge link and deletes any stored channel credential. Your companion’s existing memory and Polyphonic threads remain intact."
           confirmLabel="Disconnect"
           destructive

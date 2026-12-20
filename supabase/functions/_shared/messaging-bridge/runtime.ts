@@ -34,6 +34,7 @@ import {
 import { QuotaExceededError } from "../errors.ts";
 import { isMacMemoryMode } from "../memory-location.ts";
 import { openRouterChat } from "../openrouter.ts";
+import { isOpenRouterAccountError } from "../openrouter-errors.ts";
 import { loadQuietHours, type QuietHoursLookup } from "../quiet-hours.ts";
 import {
   invokeSensoryIngest,
@@ -295,13 +296,17 @@ async function resolveScopedAgent(
 
 /**
  * Loads strictly single-agent continuity for `(userId, agentId)`.
- * When `macMode === true`, skips ALL cloud memory table reads cleanly.
+ * - When `macMode === true`, skips ALL cloud memory table reads cleanly.
+ * - When `isGroup === true`, skips ALL owner-private memory tables (`user_model`,
+ *   `hypomnema_entry`, `memories`, `engrams`, `beliefs`, `emotional_state`) so
+ *   private owner context is never present in a multi-human group prompt.
  */
 async function loadScopedContinuity(
   db: MessagingBridgeDbClient,
   userId: string,
   agentId: string,
   macMode: boolean,
+  isGroup: boolean,
 ): Promise<ScopedContinuitySnapshot> {
   const agent = await resolveScopedAgent(db, userId, agentId);
   if (macMode) {
@@ -319,6 +324,42 @@ async function loadScopedContinuity(
     };
   }
 
+  if (isGroup) {
+    // Group channels only receive the companion's own public identity (soul + self_model),
+    // never the owner's private user_model or personal memories.
+    const identityRows = await optionalRows(
+      scopedQuery(db, "agent_identity", userId, agent.id, "doc_type, content")
+        .in("doc_type", ["soul", "self_model"]),
+    );
+    const doc = (docType: string) => {
+      const found = identityRows.find((r) => r.doc_type === docType);
+      return typeof found?.content === "string" ? found.content.trim().slice(0, 2400) : "";
+    };
+    return {
+      agent,
+      soulMd: doc("soul"),
+      selfModel: doc("self_model"),
+      userModel: "",
+      convictions: "",
+      hypomnemaBlock: "",
+      memoriesBlock: "",
+      engramsBlock: "",
+      beliefsBlock: "",
+      emotionalMood: "",
+    };
+  }
+
+  let memoriesQuery = scopedQuery(db, "memories", userId, agent.id, "content, relevance_score");
+  if (typeof memoriesQuery.or === "function") {
+    memoriesQuery = memoriesQuery.or("is_deleted.is.null,is_deleted.eq.false");
+  }
+
+  let beliefsQuery = scopedQuery(db, "beliefs", userId, agent.id, "content, confidence")
+    .is("superseded_by", null);
+  if (typeof beliefsQuery.or === "function") {
+    beliefsQuery = beliefsQuery.or("active.is.null,active.eq.true");
+  }
+
   const [identityRows, hypomnemaRows, memoryRows, engramRows, beliefRows, emotionalRows] =
     await Promise.all([
       optionalRows(scopedQuery(db, "agent_identity", userId, agent.id, "doc_type, content")),
@@ -329,7 +370,7 @@ async function loadScopedContinuity(
           .limit(8),
       ),
       optionalRows(
-        scopedQuery(db, "memories", userId, agent.id, "content, relevance_score")
+        memoriesQuery
           .order("relevance_score", { ascending: false })
           .limit(8),
       ),
@@ -340,8 +381,7 @@ async function loadScopedContinuity(
           .limit(8),
       ),
       optionalRows(
-        scopedQuery(db, "beliefs", userId, agent.id, "content, confidence")
-          .is("superseded_by", null)
+        beliefsQuery
           .order("confidence", { ascending: false })
           .limit(6),
       ),
@@ -369,9 +409,12 @@ async function loadScopedContinuity(
   };
 }
 
-async function resolveActiveChannelLink(
+export async function resolveActiveChannelLink(
   db: MessagingBridgeDbClient,
-  message: NormalizedInboundMessage,
+  message: Pick<
+    NormalizedInboundMessage,
+    "platform" | "externalAccountId" | "externalWorkspaceId" | "externalChannelId"
+  >,
 ): Promise<MessagingChannelLinkRow | null> {
   const rows = await optionalRows(
     db
@@ -380,7 +423,7 @@ async function resolveActiveChannelLink(
       .eq("platform", message.platform)
       .eq("external_account_id", message.externalAccountId)
       .order("updated_at", { ascending: false })
-      .limit(10),
+      .limit(20),
   );
 
   const workspaceId = message.externalWorkspaceId?.trim() || null;
@@ -391,11 +434,10 @@ async function resolveActiveChannelLink(
 
   const channelId = message.externalChannelId?.trim() || null;
 
-  // Prefer exact channel match (active or paused)
+  // Prefer exact channel match across all statuses so an explicitly revoked
+  // channel cannot silently fall back to another active channel link.
   if (channelId) {
-    const exact = links.find(
-      (l) => l.external_channel_id === channelId && (l.status === "active" || l.status === "paused"),
-    );
+    const exact = links.find((l) => l.external_channel_id === channelId);
     if (exact) return exact;
   }
 
@@ -426,7 +468,30 @@ async function resolveOrCreateBoundThread(
 
   const existingThreadId = typeof existing[0]?.thread_id === "string" ? existing[0].thread_id : null;
   if (existingThreadId) {
-    return existingThreadId;
+    // Enforce strict single-agent continuity: confirm bound thread still exists
+    // and belongs to the currently assigned (user_id, agent_id).
+    const threadRows = await optionalRows(
+      db
+        .from("threads")
+        .select("id, user_id, agent_id")
+        .eq("id", existingThreadId)
+        .eq("user_id", link.user_id)
+        .limit(1),
+    );
+    const boundThread = threadRows[0];
+    if (
+      boundThread &&
+      typeof boundThread.id === "string" &&
+      (boundThread.agent_id === undefined || boundThread.agent_id === link.agent_id)
+    ) {
+      return existingThreadId;
+    }
+    // Stale binding (agent switched or thread deleted) — detach before rebinding cleanly
+    await db
+      .from("messaging_thread_bindings")
+      .delete()
+      .eq("link_id", link.id)
+      .eq("external_thread_id", message.externalThreadId);
   }
 
   const titleLabel = message.externalUsername
@@ -441,8 +506,8 @@ async function resolveOrCreateBoundThread(
       primary_agent_id: link.agent_id,
       participating_agent_ids: [link.agent_id],
       title: titleLabel.slice(0, 120),
-      memory_enabled: !macMode,
-      funding_mode: "byok",
+      memory_enabled: !macMode && !message.isGroup,
+      funding_mode: "api_key",
     })
     .select("id")
     .single();
@@ -452,11 +517,26 @@ async function resolveOrCreateBoundThread(
   }
 
   const threadId = (created as { id: string }).id;
-  await db.from("messaging_thread_bindings").insert({
+  const { error: bindErr } = await db.from("messaging_thread_bindings").insert({
     link_id: link.id,
     external_thread_id: message.externalThreadId,
     thread_id: threadId,
   });
+
+  if (bindErr && isDuplicateKeyError(bindErr)) {
+    // Concurrent inbound message won the binding race — adopt its thread_id cleanly
+    const winner = await optionalRows(
+      db
+        .from("messaging_thread_bindings")
+        .select("thread_id")
+        .eq("link_id", link.id)
+        .eq("external_thread_id", message.externalThreadId)
+        .limit(1),
+    );
+    if (typeof winner[0]?.thread_id === "string") {
+      return winner[0].thread_id;
+    }
+  }
 
   return threadId;
 }
@@ -615,12 +695,14 @@ function buildBridgeSystemPrompt(
   if (!macMode) {
     if (continuity.soulMd) sections.push(`## Identity\n${continuity.soulMd}`);
     if (continuity.selfModel) sections.push(`## Self-model\n${continuity.selfModel}`);
-    if (continuity.userModel) sections.push(`## About your owner\n${continuity.userModel}`);
-    if (continuity.hypomnemaBlock) sections.push(`## Standing context\n${continuity.hypomnemaBlock}`);
-    if (continuity.memoriesBlock) sections.push(`## Functional memory\n${continuity.memoriesBlock}`);
-    if (continuity.engramsBlock) sections.push(`## Recent memories\n${continuity.engramsBlock}`);
-    if (continuity.beliefsBlock) sections.push(`## Convictions\n${continuity.beliefsBlock}`);
-    if (continuity.emotionalMood) sections.push(`## Current state\n${continuity.emotionalMood}`);
+    if (!isGroup) {
+      if (continuity.userModel) sections.push(`## About your owner\n${continuity.userModel}`);
+      if (continuity.hypomnemaBlock) sections.push(`## Standing context\n${continuity.hypomnemaBlock}`);
+      if (continuity.memoriesBlock) sections.push(`## Functional memory\n${continuity.memoriesBlock}`);
+      if (continuity.engramsBlock) sections.push(`## Recent memories\n${continuity.engramsBlock}`);
+      if (continuity.beliefsBlock) sections.push(`## Convictions\n${continuity.beliefsBlock}`);
+      if (continuity.emotionalMood) sections.push(`## Current state\n${continuity.emotionalMood}`);
+    }
   } else {
     sections.push(
       "Note: Cloud memory is intentionally disabled (Mac Memory Mode is active). Reply naturally from this conversation alone without fabricating stored memories.",
@@ -826,6 +908,18 @@ export async function processInboundMessagingEvent(
     return { ok: true, status: "paired", linkId: link.id, replySent: true, replyText };
   }
 
+  // 3b. Ignore empty service/reaction payloads that carry neither text nor supported attachments
+  const hasText = message.text.trim().length > 0;
+  const hasAttachments = Array.isArray(message.attachments) && message.attachments.length > 0;
+  if (!hasText && !hasAttachments) {
+    return {
+      ok: true,
+      status: "ignored",
+      reason: "empty_message",
+      replySent: false,
+    };
+  }
+
   // 4. Resolve active link; unlinked senders receive calm pairing prompt and ZERO continuity access
   const link = await resolveActiveChannelLink(deps.db, message);
   if (!link || link.status === "pending_pair" || link.status === "revoked") {
@@ -934,7 +1028,7 @@ export async function processInboundMessagingEvent(
   // 9. Resolve bound Polyphonic thread & load scoped single-agent continuity
   const [threadId, continuity] = await Promise.all([
     resolveOrCreateBoundThread(deps.db, link, message, macMode),
-    loadScopedContinuity(deps.db, link.user_id, link.agent_id, macMode),
+    loadScopedContinuity(deps.db, link.user_id, link.agent_id, macMode, message.isGroup),
   ]);
 
   // 10. Persist inbound user message & forward any inbound media -> chat_attachments + sensory-memory-ingest
@@ -1038,16 +1132,37 @@ export async function processInboundMessagingEvent(
   const model = continuity.agent.model || DEFAULT_BRIDGE_MODEL;
   const generateReply = deps.generateReplyFn ?? defaultGenerateReply;
 
-  const replyText = await generateReply({
-    apiKey,
-    model,
-    systemPrompt,
-    history,
-    wrappedUserContent,
-    isGroup: message.isGroup,
-  });
+  let replyText: string;
+  try {
+    replyText = await generateReply({
+      apiKey,
+      model,
+      systemPrompt,
+      history,
+      wrappedUserContent,
+      isGroup: message.isGroup,
+    });
+  } catch (err) {
+    console.warn("[messaging-bridge] model generation failed:", err);
+    const fallbackReply = isOpenRouterAccountError(err)
+      ? err.message
+      : "I couldn’t reach the model provider just now. Please try again in a moment.";
+    await deps.sendReply({ text: fallbackReply, ephemeral: true }).catch(() => undefined);
+    return {
+      ok: false,
+      status: "error",
+      reason: err instanceof Error ? err.message : "generation_failed",
+      linkId: link.id,
+      threadId: threadId ?? undefined,
+      replySent: true,
+      replyText: fallbackReply,
+      macMode,
+      taintRecorded: taintRes.ok,
+      sensoryIngestedCount: mediaOutcome.ingestedCount,
+    };
+  }
 
-  // 13. Persist assistant reply in bound thread
+  // 13. Persist assistant reply in bound thread & touch thread timestamp
   if (threadId) {
     await deps.db.from("messages").insert({
       thread_id: threadId,
@@ -1062,10 +1177,15 @@ export async function processInboundMessagingEvent(
         in_reply_to_event_id: message.externalEventId,
       },
     });
+    await deps.db
+      .from("threads")
+      .update({ updated_at: new Date(nowMs).toISOString() })
+      .eq("id", threadId)
+      .eq("user_id", link.user_id);
   }
 
-  // 14. Encode into Mnemos ONLY when NOT in Mac Memory Mode
-  if (!macMode && deps.encodeMemoryFn) {
+  // 14. Encode into Mnemos ONLY for private DMs when NOT in Mac Memory Mode
+  if (!macMode && !message.isGroup && deps.encodeMemoryFn) {
     await deps.encodeMemoryFn({
       userId: link.user_id,
       agentId: link.agent_id,

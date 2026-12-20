@@ -19,12 +19,12 @@ import {
   isWithinWhatsappCustomerServiceWindow,
   processInboundMessagingEvent,
   recordEventReceipt,
+  resolveActiveChannelLink,
   resolvePlatformBotToken,
   scheduleBackgroundWork,
   verifyWhatsappChallenge,
   verifyWhatsappSignature,
   type MessagingBridgeDbClient,
-  type MessagingChannelLinkRow,
   type MessagingInboundAttachment,
   type NormalizedInboundMessage,
 } from "../_shared/messaging-bridge/index.ts";
@@ -80,6 +80,8 @@ function json(req: Request, body: unknown, status = 200): Response {
   });
 }
 
+const WHATSAPP_FETCH_TIMEOUT_MS = 15_000;
+
 function isAllowedMetaMediaUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -100,19 +102,38 @@ async function downloadWhatsAppMedia(accessToken: string, mediaId: string): Prom
   if (!accessToken || !mediaId) return null;
   const metaResp = await fetch(
     `https://graph.facebook.com/v21.0/${encodeURIComponent(mediaId)}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(WHATSAPP_FETCH_TIMEOUT_MS),
+    },
   );
   if (!metaResp.ok) return null;
   const meta = (await metaResp.json().catch(() => null)) as { url?: string; file_size?: number } | null;
   if (!meta?.url || !isAllowedMetaMediaUrl(meta.url)) return null;
   if (typeof meta.file_size === "number" && meta.file_size > 20 * 1024 * 1024) return null;
 
-  const mediaResp = await fetch(meta.url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!mediaResp.ok) return null;
-  const bytes = new Uint8Array(await mediaResp.arrayBuffer());
-  return bytes.byteLength <= 20 * 1024 * 1024 ? bytes : null;
+  let currentUrl = meta.url;
+  for (let hop = 0; hop < 3; hop += 1) {
+    const mediaResp = await fetch(currentUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(WHATSAPP_FETCH_TIMEOUT_MS),
+    });
+    if (mediaResp.status >= 300 && mediaResp.status < 400) {
+      const loc = mediaResp.headers.get("location");
+      await mediaResp.body?.cancel().catch(() => undefined);
+      if (!loc) return null;
+      const nextUrl = new URL(loc, currentUrl).toString();
+      if (!isAllowedMetaMediaUrl(nextUrl)) return null;
+      currentUrl = nextUrl;
+      continue;
+    }
+    if (!mediaResp.ok) return null;
+    const bytes = new Uint8Array(await mediaResp.arrayBuffer());
+    return bytes.byteLength > 0 && bytes.byteLength <= 20 * 1024 * 1024 ? bytes : null;
+  }
+  return null;
 }
 
 async function sendWhatsAppReply(opts: {
@@ -146,6 +167,8 @@ async function sendWhatsAppReply(opts: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),
+        redirect: "error",
+        signal: AbortSignal.timeout(WHATSAPP_FETCH_TIMEOUT_MS),
       },
     );
     if (!resp.ok) {
@@ -227,6 +250,7 @@ Deno.serve(async (req) => {
       contactName: string | null;
       messageTimestampMs: number;
     }> = [];
+    let receiptErrorCount = 0;
 
     for (const entry of payload.entry ?? []) {
       for (const change of entry.changes ?? []) {
@@ -242,11 +266,24 @@ Deno.serve(async (req) => {
           const from = (msg.from ?? "").trim();
           if (!msgId || !from) continue;
 
-          const receipt = await recordEventReceipt(db, "whatsapp", msgId);
-          if (!receipt.accepted) continue;
+          // Ignore reactions, stickers, and unsupported payloads without text or photo/audio media
+          const hasText = Boolean((msg.text?.body ?? msg.image?.caption ?? "").trim());
+          const hasMedia = Boolean(msg.image?.id || msg.audio?.id);
+          if (!hasText && !hasMedia) continue;
 
-          const parsedSec = msg.timestamp ? Number.parseInt(msg.timestamp, 10) : NaN;
-          const messageTimestampMs = Number.isFinite(parsedSec) ? parsedSec * 1000 : Date.now();
+          const receipt = await recordEventReceipt(db, "whatsapp", msgId);
+          if (receipt.deduplicated) continue;
+          if (!receipt.accepted) {
+            receiptErrorCount += 1;
+            continue;
+          }
+
+          const rawTs = (msg.timestamp ?? "").trim();
+          const messageTimestampMs = rawTs === ""
+            ? Date.now()
+            : /^\d{9,11}$/.test(rawTs)
+              ? Number.parseInt(rawTs, 10) * 1000
+              : 0;
           const contactName =
             contacts.find((c) => c.wa_id === from)?.profile?.name?.trim() || null;
 
@@ -258,6 +295,10 @@ Deno.serve(async (req) => {
           });
         }
       }
+    }
+
+    if (queuedMessages.length === 0 && receiptErrorCount > 0) {
+      return json(req, { ok: false, error: "Failed to record event receipt" }, 503);
     }
 
     if (queuedMessages.length > 0) {
@@ -273,16 +314,17 @@ Deno.serve(async (req) => {
             continue;
           }
 
-          const { data: linkRows } = await db
-            .from("messaging_channel_links")
-            .select("*")
-            .eq("platform", "whatsapp")
-            .eq("external_account_id", from)
-            .limit(1);
-          const existingLink = Array.isArray(linkRows)
-            ? (linkRows[0] as MessagingChannelLinkRow | undefined) ?? null
-            : null;
-          const accessToken = await resolvePlatformBotToken(db, existingLink, "WHATSAPP_ACCESS_TOKEN");
+          const existingLink = await resolveActiveChannelLink(db, {
+            platform: "whatsapp",
+            externalAccountId: from,
+            externalWorkspaceId: phoneNumberId || null,
+            externalChannelId: from,
+          });
+          const activeOrPausedLink =
+            existingLink && (existingLink.status === "active" || existingLink.status === "paused")
+              ? existingLink
+              : null;
+          const accessToken = await resolvePlatformBotToken(db, activeOrPausedLink, "WHATSAPP_ACCESS_TOKEN");
 
           const attachments: MessagingInboundAttachment[] = [];
           if (msg.image?.id && accessToken) {
@@ -335,17 +377,17 @@ Deno.serve(async (req) => {
               }
               let token = accessToken;
               if (!token) {
-                const { data: freshRows } = await db
-                  .from("messaging_channel_links")
-                  .select("*")
-                  .eq("platform", "whatsapp")
-                  .eq("external_account_id", from)
-                  .eq("status", "active")
-                  .limit(1);
-                const freshLink = Array.isArray(freshRows)
-                  ? (freshRows[0] as MessagingChannelLinkRow | undefined) ?? null
-                  : null;
-                token = await resolvePlatformBotToken(db, freshLink, "WHATSAPP_ACCESS_TOKEN");
+                const freshLink = await resolveActiveChannelLink(db, {
+                  platform: "whatsapp",
+                  externalAccountId: from,
+                  externalWorkspaceId: phoneNumberId || null,
+                  externalChannelId: from,
+                });
+                token = await resolvePlatformBotToken(
+                  db,
+                  freshLink && freshLink.status === "active" ? freshLink : null,
+                  "WHATSAPP_ACCESS_TOKEN",
+                );
               }
               if (!token || !phoneNumberId) {
                 console.warn("[bridge-whatsapp] WHATSAPP_ACCESS_TOKEN or phone_number_id missing");

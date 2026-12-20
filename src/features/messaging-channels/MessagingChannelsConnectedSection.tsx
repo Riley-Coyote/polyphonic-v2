@@ -24,7 +24,11 @@ export default function MessagingChannelsConnectedSection() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setLinks([]);
+      setLoadFailed(false);
+      return;
+    }
     let active = true;
     void messagingChannelsApi
       .listLinks()

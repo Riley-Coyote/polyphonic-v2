@@ -26,11 +26,13 @@ import {
   loadChannelCredential,
   saveChannelCredential,
 } from '../../supabase/functions/_shared/messaging-bridge/credentials.ts';
+import { openRouterAccountError } from '../../supabase/functions/_shared/openrouter-errors.ts';
 import {
   canDeliverProactiveMessage,
   filterToolsForMessagingChannel,
   isToolAllowedInMessagingChannel,
   processInboundMessagingEvent,
+  resolveActiveChannelLink,
 } from '../../supabase/functions/_shared/messaging-bridge/runtime.ts';
 import type {
   MessagingBridgeDbClient,
@@ -384,6 +386,37 @@ describe('20261221080000_messaging_bridges.sql (PGlite RLS, private vault, dedup
     const leftoverBindings = await db.query('SELECT * FROM public.messaging_thread_bindings WHERE link_id = $1', [linkId]);
     expect(leftoverCreds.rows).toHaveLength(0);
     expect(leftoverBindings.rows).toHaveLength(0);
+
+    // Same-user re-pairing after revoke or agent switch ALSO clears old thread bindings and resets revoked policies
+    const sameUserCode = generatePairCode();
+    const sameUserHash = await hashPairCode(sameUserCode);
+    await db.query(
+      `INSERT INTO public.messaging_pair_codes (code_hash, user_id, agent_id, platform, expires_at)
+       VALUES ($1, $2, 'vera', 'telegram', now() + interval '15 minutes')`,
+      [sameUserHash, userB],
+    );
+    await db.query(
+      `INSERT INTO public.messaging_thread_bindings (link_id, external_thread_id, thread_id)
+       VALUES ($1, 'chat-55', $2)`,
+      [linkId, threadB],
+    );
+    await db.query(
+      `UPDATE public.messaging_channel_links
+       SET status = 'revoked', dm_only = false, allow_group_mentions = true, proactive_delivery_enabled = true
+       WHERE id = $1`,
+      [linkId],
+    );
+
+    const sameUserRepair = await db.query<{ res: MessagingChannelLinkRow | null }>(
+      `SELECT public.messaging_consume_pair_code($1, 'telegram', 'tg-55', NULL, 'chat-55', '@jordan') AS res`,
+      [sameUserHash],
+    );
+    expect(sameUserRepair.rows[0].res?.agent_id).toBe('vera');
+    expect(sameUserRepair.rows[0].res?.dm_only).toBe(true);
+    expect(sameUserRepair.rows[0].res?.allow_group_mentions).toBe(false);
+    expect(sameUserRepair.rows[0].res?.proactive_delivery_enabled).toBe(false);
+    const sameUserBindings = await db.query('SELECT * FROM public.messaging_thread_bindings WHERE link_id = $1', [linkId]);
+    expect(sameUserBindings.rows).toHaveLength(0);
   });
 
   it('enforces dedup PK & service-role-only access on messaging_event_receipts and owner guard on thread bindings', async () => {
@@ -630,6 +663,8 @@ describe('messaging bridge cryptographic webhook verifiers', () => {
     expect(normalizePairCode('00000-11111')).toBeNull(); // ambiguous 0/1 excluded
     expect(extractPairCommand(`/pair ${code}`)).toBe(code);
     expect(extractPairCommand(`pair ${code.toLowerCase()}`)).toBe(code);
+    expect(extractPairCommand(`pair ${code.replace('-', ' ')}`)).toBe(code);
+    expect(extractPairCommand(`pair ${code.replace('-', '–')}`)).toBe(code);
     expect(extractPairCommand(`/pair@PolyphonicBot ${code}`)).toBe(code);
     expect(extractPairCommand(`<@U12345> /pair ${code}`)).toBe(code);
     expect(extractPairCommand('hello how are you')).toBeNull();
@@ -651,10 +686,14 @@ interface MockDbState {
   taints: Record<string, unknown>[];
   attachments: Record<string, unknown>[];
   messages: Record<string, unknown>[];
-  threads: Array<{ id: string; user_id: string }>;
+  threads: Array<{ id: string; user_id: string; agent_id?: string; funding_mode?: string; updated_at?: string }>;
   bindings: Array<{ link_id: string; external_thread_id: string; thread_id: string }>;
+  agentIdentity: Array<{ user_id: string; agent_id: string; doc_type: string; content: string }>;
+  memories: Array<{ user_id: string; agent_id: string; content: string; is_deleted?: boolean | null }>;
+  beliefs: Array<{ user_id: string; agent_id: string; content: string; active?: boolean | null; superseded_by?: string | null }>;
   memoryLocation: 'cloud' | 'mac';
   queriedTables: string[];
+  orFilters: Array<{ table: string; filter: string }>;
   pairCodes: Map<string, { user_id: string; agent_id: string; platform: string; expiresAtMs: number; consumed: boolean }>;
   storedCredentials: Map<string, { link_id: string; user_id: string; encrypted_secret: string; version: number; updated_at: string }>;
   uploadedPaths: string[];
@@ -669,8 +708,12 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
     messages: [],
     threads: [],
     bindings: [],
+    agentIdentity: [],
+    memories: [],
+    beliefs: [],
     memoryLocation: 'cloud',
     queriedTables: [],
+    orFilters: [],
     pairCodes: new Map(),
     storedCredentials: new Map(),
     uploadedPaths: [],
@@ -681,7 +724,7 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
     state.queriedTables.push(table);
     let op: 'select' | 'insert' | 'update' | 'delete' = 'select';
     let payload: Record<string, unknown> | null = null;
-    const filters: Array<{ col: string; val: unknown; op: 'eq' | 'neq' | 'is' }> = [];
+    const filters: Array<{ col: string; val: unknown; op: 'eq' | 'neq' | 'is' | 'in' }> = [];
 
     const execute = async (): Promise<{ data: unknown; error: unknown }> => {
       if (op === 'insert' && payload) {
@@ -699,10 +742,21 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
         }
         if (table === 'threads') {
           const id = uuid();
-          state.threads.push({ id, user_id: String(payload.user_id) });
+          state.threads.push({
+            id,
+            user_id: String(payload.user_id),
+            agent_id: typeof payload.agent_id === 'string' ? payload.agent_id : undefined,
+            funding_mode: typeof payload.funding_mode === 'string' ? payload.funding_mode : undefined,
+          });
           return { data: { id }, error: null };
         }
         if (table === 'messaging_thread_bindings') {
+          const exists = state.bindings.some(
+            (b) => b.link_id === String(payload.link_id) && b.external_thread_id === String(payload.external_thread_id),
+          );
+          if (exists) {
+            return { data: null, error: { code: '23505', message: 'duplicate key' } };
+          }
           state.bindings.push({
             link_id: String(payload.link_id),
             external_thread_id: String(payload.external_thread_id),
@@ -723,7 +777,21 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
         return { data: payload, error: null };
       }
 
+      if (op === 'delete') {
+        if (table === 'messaging_thread_bindings') {
+          state.bindings = state.bindings.filter(
+            (row) => !filters.every((f) => (row as unknown as Record<string, unknown>)[f.col] === f.val),
+          );
+        }
+        return { data: null, error: null };
+      }
+
       if (op === 'update') {
+        if (table === 'threads' && payload?.updated_at) {
+          const idFilter = filters.find((f) => f.col === 'id')?.val;
+          const found = state.threads.find((t) => t.id === idFilter);
+          if (found) found.updated_at = String(payload.updated_at);
+        }
         return { data: payload, error: null };
       }
 
@@ -746,14 +814,42 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
         );
         return { data: matched, error: null };
       }
+      if (table === 'threads') {
+        const matched = state.threads.filter((row) =>
+          filters.every((f) => (row as unknown as Record<string, unknown>)[f.col] === f.val),
+        );
+        return { data: matched, error: null };
+      }
+      if (table === 'agent_identity') {
+        const matched = state.agentIdentity.filter((row) =>
+          filters.every((f) => {
+            const val = (row as unknown as Record<string, unknown>)[f.col];
+            if (f.op === 'in' && Array.isArray(f.val)) return f.val.includes(val);
+            return f.op === 'eq' ? val === f.val : true;
+          }),
+        );
+        return { data: matched, error: null };
+      }
+      if (table === 'memories') {
+        return { data: state.memories.filter((m) => m.is_deleted !== true), error: null };
+      }
+      if (table === 'beliefs') {
+        return { data: state.beliefs.filter((b) => b.active !== false && !b.superseded_by), error: null };
+      }
       if (table === 'agent_configs') {
+        const wanted = filters.find((f) => f.col === 'id')?.val;
+        const id = typeof wanted === 'string' ? wanted : 'luca';
         return {
-          data: [{ id: 'luca', name: 'Luca', role: 'Companion', prompt: 'Be thoughtful.', model: 'anthropic/claude-sonnet-4.5' }],
+          data: [{ id, name: id === 'vera' ? 'Vera' : 'Luca', role: 'Companion', prompt: 'Be thoughtful.', model: 'anthropic/claude-sonnet-4.5' }],
           error: null,
         };
       }
       if (table === 'messages') {
-        return { data: state.messages.slice(-5), error: null };
+        const threadFilter = filters.find((f) => f.col === 'thread_id')?.val;
+        const rows = threadFilter
+          ? state.messages.filter((m) => m.thread_id === threadFilter)
+          : state.messages;
+        return { data: rows.slice(-5), error: null };
       }
       if (table === 'profiles') {
         return { data: { quiet_hours_start: null, quiet_hours_end: null, quiet_hours_tz: 'UTC' }, error: null };
@@ -789,7 +885,14 @@ function createMockDb(overrides?: Partial<MockDbState>): { db: MessagingBridgeDb
         filters.push({ col, val, op: 'is' });
         return q;
       },
-      in() { return q; },
+      in(col, vals) {
+        filters.push({ col, val: vals, op: 'in' });
+        return q;
+      },
+      or(filter) {
+        state.orFilters.push({ table, filter });
+        return q;
+      },
       gt() { return q; },
       gte() { return q; },
       order() { return q; },
@@ -1399,5 +1502,134 @@ describe('messaging bridge runtime isolation, pairing, Mac mode, and security gu
       expect(src).toContain('try {');
       expect(src).toContain(fn.authMarker);
     }
+  });
+
+  it('prevents cross-agent thread reuse on mind switch, filters soft-deleted memories/inactive beliefs, and uses canonical api_key funding_mode', async () => {
+    const userId = uuid();
+    const link = makeActiveLink({ user_id: userId, agent_id: 'vera' });
+    const oldLucaThreadId = uuid();
+    const { db, state } = createMockDb({
+      links: [link],
+      threads: [{ id: oldLucaThreadId, user_id: userId, agent_id: 'luca' }],
+      bindings: [{ link_id: link.id, external_thread_id: 'tg-chat-1', thread_id: oldLucaThreadId }],
+      messages: [
+        { id: uuid(), thread_id: oldLucaThreadId, user_id: userId, role: 'user', content: 'Private Luca secret' },
+      ],
+    });
+
+    let seenHistory: Array<{ role: string; content: string }> = [];
+    const outcome = await processInboundMessagingEvent(makeMessage({ text: 'Hello Vera' }), {
+      db,
+      sendReply: async () => undefined,
+      checkQuotaFn: async () => undefined,
+      generateReplyFn: async (input) => {
+        seenHistory = input.history;
+        return 'Hi from Vera!';
+      },
+    });
+
+    expect(outcome.status).toBe('replied');
+    expect(outcome.threadId).toBeTruthy();
+    expect(outcome.threadId).not.toBe(oldLucaThreadId);
+    expect(seenHistory).toEqual([]);
+    const veraThread = state.threads.find((t) => t.id === outcome.threadId);
+    expect(veraThread?.agent_id).toBe('vera');
+    expect(veraThread?.funding_mode).toBe('api_key');
+    expect(veraThread?.updated_at).toBeTruthy();
+    // Verify soft-deleted memories and deactivated beliefs filters were applied
+    expect(state.orFilters).toContainEqual({ table: 'memories', filter: 'is_deleted.is.null,is_deleted.eq.false' });
+    expect(state.orFilters).toContainEqual({ table: 'beliefs', filter: 'active.is.null,active.eq.true' });
+  });
+
+  it('isolates owner-private memory and skips private Mnemos encoding in multi-human group channels', async () => {
+    const userId = uuid();
+    const groupLink = makeActiveLink({ user_id: userId, dm_only: false, allow_group_mentions: true });
+    const { db, state } = createMockDb({
+      links: [groupLink],
+      agentIdentity: [
+        { user_id: userId, agent_id: 'luca', doc_type: 'soul', content: 'Calm studio companion' },
+        { user_id: userId, agent_id: 'luca', doc_type: 'user_model', content: 'SECRET_OWNER_MEDICAL_NOTE' },
+      ],
+      memories: [{ user_id: userId, agent_id: 'luca', content: 'SECRET_PERSONAL_MEMORY' }],
+    });
+
+    const encodeMemoryFn = vi.fn();
+    let capturedSystemPrompt = '';
+    const outcome = await processInboundMessagingEvent(
+      makeMessage({ isGroup: true, isMentioned: true, text: '@polyphonic quick question' }),
+      {
+        db,
+        sendReply: async () => undefined,
+        checkQuotaFn: async () => undefined,
+        encodeMemoryFn,
+        generateReplyFn: async (input) => {
+          capturedSystemPrompt = input.systemPrompt;
+          return 'Sure, happy to help.';
+        },
+      },
+    );
+
+    expect(outcome.status).toBe('replied');
+    expect(capturedSystemPrompt).toContain('Calm studio companion');
+    expect(capturedSystemPrompt).not.toContain('SECRET_OWNER_MEDICAL_NOTE');
+    expect(capturedSystemPrompt).not.toContain('SECRET_PERSONAL_MEMORY');
+    expect(state.queriedTables).not.toContain('memories');
+    expect(state.queriedTables).not.toContain('engrams');
+    expect(state.queriedTables).not.toContain('hypomnema_entry');
+    expect(state.queriedTables).not.toContain('beliefs');
+    expect(encodeMemoryFn).not.toHaveBeenCalled();
+  });
+
+  it('blocks explicit channel revocation bypass, ignores empty service messages, and handles model errors calmly', async () => {
+    const userId = uuid();
+    const revokedChanLink = makeActiveLink({
+      user_id: userId,
+      external_account_id: 'tg-u1',
+      external_channel_id: 'chan-revoked',
+      status: 'revoked',
+    });
+    const otherActiveLink = makeActiveLink({
+      user_id: userId,
+      external_account_id: 'tg-u1',
+      external_channel_id: 'chan-other',
+      status: 'active',
+    });
+    const { db: dbRevoked } = createMockDb({ links: [otherActiveLink, revokedChanLink] });
+
+    // Revoked channel must NOT fall back to otherActiveLink
+    const resolved = await resolveActiveChannelLink(dbRevoked, {
+      platform: 'telegram',
+      externalAccountId: 'tg-u1',
+      externalChannelId: 'chan-revoked',
+    });
+    expect(resolved?.id).toBe(revokedChanLink.id);
+    expect(resolved?.status).toBe('revoked');
+
+    // Empty service message ignored with zero LLM calls
+    const genEmpty = vi.fn();
+    const emptyOutcome = await processInboundMessagingEvent(
+      makeMessage({ externalAccountId: 'tg-u1', externalChannelId: 'chan-other', text: '   ', attachments: [] }),
+      { db: dbRevoked, sendReply: async () => undefined, generateReplyFn: genEmpty },
+    );
+    expect(emptyOutcome.status).toBe('ignored');
+    expect(genEmpty).not.toHaveBeenCalled();
+
+    // Model provider error (e.g. 402 credits required) sends calm reply instead of crashing silently
+    const replies: MessagingDeliveryReply[] = [];
+    const errOutcome = await processInboundMessagingEvent(
+      makeMessage({ externalAccountId: 'tg-u1', externalChannelId: 'chan-other', text: 'hello' }),
+      {
+        db: dbRevoked,
+        sendReply: async (r) => { replies.push(r); },
+        checkQuotaFn: async () => undefined,
+        generateReplyFn: async () => {
+          throw openRouterAccountError(402)!;
+        },
+      },
+    );
+    expect(errOutcome.ok).toBe(false);
+    expect(errOutcome.status).toBe('error');
+    expect(errOutcome.replySent).toBe(true);
+    expect(replies[0].text).toMatch(/OpenRouter account needs credits/i);
   });
 });

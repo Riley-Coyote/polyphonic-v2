@@ -102,6 +102,7 @@ export interface MessagingQuery extends PromiseLike<MessagingQueryResult> {
   or?(filters: string): MessagingQuery;
   gt(column: string, value: unknown): MessagingQuery;
   gte(column: string, value: unknown): MessagingQuery;
+  lt?(column: string, value: unknown): MessagingQuery;
   order(column: string, options?: { ascending?: boolean }): MessagingQuery;
   limit(count: number): MessagingQuery;
   maybeSingle(): MessagingQuery;
@@ -135,6 +136,7 @@ export type MessagingRuntimeStatus =
   | "unlinked_ignored"
   | "paused"
   | "policy_blocked"
+  | "ignored"
   | "whatsapp_window_expired"
   | "missing_api_key"
   | "quota_exceeded"

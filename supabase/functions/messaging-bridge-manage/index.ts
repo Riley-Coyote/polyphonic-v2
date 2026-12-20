@@ -230,6 +230,33 @@ Deno.serve(async (req) => {
         return json(req, { ok: false, error: agentCheck.error }, 400);
       }
 
+      // Prune expired codes and cap active unconsumed codes per (user, platform)
+      const nowIso = new Date().toISOString();
+      const pruneQuery = admin
+        .from("messaging_pair_codes")
+        .delete()
+        .eq("user_id", userId)
+        .eq("platform", platform);
+      if (typeof pruneQuery.lt === "function") {
+        await pruneQuery.lt("expires_at", nowIso);
+      }
+
+      const { count: activeCodeCount } = await admin
+        .from("messaging_pair_codes")
+        .select("platform", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("platform", platform)
+        .is("consumed_at", null)
+        .gt("expires_at", nowIso);
+
+      if (typeof activeCodeCount === "number" && activeCodeCount >= 10) {
+        return json(
+          req,
+          { ok: false, error: "Too many active pairing codes for this platform. Wait a few minutes and try again." },
+          429,
+        );
+      }
+
       const rawCode = generatePairCode();
       const codeHash = await hashPairCode(rawCode);
       const expiresAt = new Date(Date.now() + PAIR_CODE_TTL_MS).toISOString();
@@ -299,13 +326,31 @@ Deno.serve(async (req) => {
         }
       }
       if (typeof body?.allow_group_mentions === "boolean") {
-        patch.allow_group_mentions = nextDmOnly ? false : nextAllowGroups;
+        patch.allow_group_mentions =
+          current.platform === "whatsapp" || nextDmOnly ? false : nextAllowGroups;
+      }
+      if (current.platform === "whatsapp") {
+        patch.allow_group_mentions = false;
       }
       if (typeof body?.proactive_delivery_enabled === "boolean") {
         patch.proactive_delivery_enabled = body.proactive_delivery_enabled;
       }
       if (typeof body?.quiet_hours_respected === "boolean") {
         patch.quiet_hours_respected = body.quiet_hours_respected;
+      }
+
+      // Validate optional per-link bot secret and vault key BEFORE mutating link metadata
+      const rawBotToken = typeof body?.bot_token === "string" ? body.bot_token.trim() : "";
+      if (rawBotToken.length > 4096) {
+        return json(req, { ok: false, error: "Bot token exceeds maximum length" }, 400);
+      }
+      const cipher = rawBotToken.length > 0 ? await createMessagingCredentialCipher() : null;
+      if (rawBotToken.length > 0 && !cipher) {
+        return json(
+          req,
+          { ok: false, error: "External vault encryption key is not configured on the server" },
+          503,
+        );
       }
 
       let updatedRow = existing;
@@ -323,23 +368,20 @@ Deno.serve(async (req) => {
           return json(req, { ok: false, error: "Could not update channel link" }, 500);
         }
         updatedRow = updated;
+
+        // Enforce strict single-agent continuity: detach old thread bindings when switching minds
+        if (typeof patch.agent_id === "string" && patch.agent_id !== current.agent_id) {
+          await admin.from("messaging_thread_bindings").delete().eq("link_id", linkId);
+        }
       }
 
       // Optional encrypted per-link bot/access token stored strictly in private.messaging_channel_credentials
-      if (typeof body?.bot_token === "string" && body.bot_token.trim().length > 0) {
-        const cipher = await createMessagingCredentialCipher();
-        if (!cipher) {
-          return json(
-            req,
-            { ok: false, error: "External vault encryption key is not configured on the server" },
-            503,
-          );
-        }
+      if (rawBotToken.length > 0 && cipher) {
         await saveChannelCredential(
           admin,
           userId,
           linkId,
-          { bot_token: body.bot_token.trim(), updated_by: userId },
+          { bot_token: rawBotToken, updated_by: userId },
           cipher,
         );
       }
@@ -399,9 +441,15 @@ Deno.serve(async (req) => {
         return json(req, { ok: false, error: "Channel link not found" }, 404);
       }
 
-      await deleteChannelCredential(admin, userId, linkId).catch((err) => {
-        console.warn("[messaging-bridge-manage] credential cleanup warning:", err);
-      });
+      await Promise.all([
+        deleteChannelCredential(admin, userId, linkId).catch((err) => {
+          console.warn("[messaging-bridge-manage] credential cleanup warning:", err);
+        }),
+        admin
+          .from("messaging_thread_bindings")
+          .delete()
+          .eq("link_id", linkId),
+      ]);
 
       return json(req, { ok: true, link: updated });
     }

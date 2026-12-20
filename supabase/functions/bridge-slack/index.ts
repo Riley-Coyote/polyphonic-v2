@@ -21,11 +21,11 @@ import {
   createBridgeQuotaChecker,
   processInboundMessagingEvent,
   recordEventReceipt,
+  resolveActiveChannelLink,
   resolvePlatformBotToken,
   scheduleBackgroundWork,
   verifySlackSignature,
   type MessagingBridgeDbClient,
-  type MessagingChannelLinkRow,
   type MessagingInboundAttachment,
   type NormalizedInboundMessage,
 } from "../_shared/messaging-bridge/index.ts";
@@ -74,6 +74,8 @@ function json(req: Request, body: unknown, status = 200): Response {
   });
 }
 
+const SLACK_FETCH_TIMEOUT_MS = 15_000;
+
 function isAllowedSlackFileUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -87,12 +89,27 @@ function isAllowedSlackFileUrl(rawUrl: string): boolean {
 
 async function downloadSlackFile(botToken: string, fileUrl: string): Promise<Uint8Array | null> {
   if (!botToken || !isAllowedSlackFileUrl(fileUrl)) return null;
-  const resp = await fetch(fileUrl, {
-    headers: { Authorization: `Bearer ${botToken}` },
-  });
-  if (!resp.ok) return null;
-  const bytes = new Uint8Array(await resp.arrayBuffer());
-  return bytes.byteLength <= 20 * 1024 * 1024 ? bytes : null;
+  let currentUrl = fileUrl;
+  for (let hop = 0; hop < 3; hop += 1) {
+    const resp = await fetch(currentUrl, {
+      headers: { Authorization: `Bearer ${botToken}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(SLACK_FETCH_TIMEOUT_MS),
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const loc = resp.headers.get("location");
+      await resp.body?.cancel().catch(() => undefined);
+      if (!loc) return null;
+      const nextUrl = new URL(loc, currentUrl).toString();
+      if (!isAllowedSlackFileUrl(nextUrl)) return null;
+      currentUrl = nextUrl;
+      continue;
+    }
+    if (!resp.ok) return null;
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    return bytes.byteLength > 0 && bytes.byteLength <= 20 * 1024 * 1024 ? bytes : null;
+  }
+  return null;
 }
 
 async function postSlackThreadReply(opts: {
@@ -116,6 +133,8 @@ async function postSlackThreadReply(opts: {
         unfurl_links: false,
         unfurl_media: false,
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(SLACK_FETCH_TIMEOUT_MS),
     });
     if (!resp.ok) {
       console.warn("[bridge-slack] chat.postMessage HTTP error:", resp.status);
@@ -172,12 +191,11 @@ Deno.serve(async (req) => {
     }
 
     const ev = envelope.event;
-    // Ignore bot echoes and non-user message mutations
+    // Ignore bot echoes and non-user message subtypes (allow only plain messages & file_share)
+    const allowedSubtype = !ev.subtype || ev.subtype === "file_share";
     if (
       ev.bot_id ||
-      ev.subtype === "bot_message" ||
-      ev.subtype === "message_changed" ||
-      ev.subtype === "message_deleted" ||
+      !allowedSubtype ||
       !ev.user ||
       !ev.channel
     ) {
@@ -188,13 +206,35 @@ Deno.serve(async (req) => {
       return json(req, { ok: true, ignored: true });
     }
 
+    const text = (ev.text ?? "").trim();
+    const hasSupportedFiles = Array.isArray(ev.files) && ev.files.some((f) => {
+      const m = (f.mimetype ?? "").toLowerCase();
+      return Boolean(f.url_private_download || f.url_private) && (m.startsWith("image/") || m.startsWith("audio/"));
+    });
+    if (!text && !hasSupportedFiles) {
+      return json(req, { ok: true, ignored: true });
+    }
+
+    const isGroup = ev.channel_type !== "im";
+    const configuredBotUserId = (Deno.env.get("SLACK_BOT_USER_ID") ?? "").trim();
+    const explicitBotMention = Boolean(configuredBotUserId && text.includes(`<@${configuredBotUserId}>`));
+    const isMentioned = !isGroup || ev.type === "app_mention" || explicitBotMention;
+
+    // Ignore unmentioned group `message` events BEFORE recording a canonical receipt so
+    // an unmentioned `message` can never block a companion `app_mention` delivery.
+    if (isGroup && !isMentioned) {
+      return json(req, { ok: true, ignored: true });
+    }
+
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (!supabaseUrl || !serviceRoleKey) {
       return json(req, { ok: false, error: "Server configuration incomplete" }, 500);
     }
 
-    const eventId = (envelope.event_id ?? `${ev.channel}:${ev.ts ?? Date.now()}`).trim();
+    // Deduplicate canonically on `(channel, ts)` when present so Slack's dual
+    // `app_mention` + `message` events for the same mention produce exactly ONE reply.
+    const eventId = (ev.ts ? `${ev.channel.trim()}:${ev.ts.trim()}` : (envelope.event_id ?? `${ev.channel.trim()}:${Date.now()}`)).trim();
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -208,22 +248,23 @@ Deno.serve(async (req) => {
       return json(req, { ok: false, error: "Failed to record event receipt" }, 503);
     }
 
-    const isGroup = ev.channel_type !== "im";
-    const isMentioned = !isGroup || ev.type === "app_mention" || /<@[A-Z0-9]+>/.test(ev.text ?? "");
     const threadTs = (ev.thread_ts || ev.ts || String(Date.now() / 1000)).trim();
     const channelId = ev.channel.trim();
     const externalAccountId = ev.user.trim();
     const teamId = envelope.team_id?.trim() || null;
 
     scheduleBackgroundWork(async () => {
-      const { data: linkRows } = await db
-        .from("messaging_channel_links")
-        .select("*")
-        .eq("platform", "slack")
-        .eq("external_account_id", externalAccountId)
-        .limit(1);
-      const existingLink = Array.isArray(linkRows) ? (linkRows[0] as MessagingChannelLinkRow | undefined) ?? null : null;
-      const botToken = await resolvePlatformBotToken(db, existingLink, "SLACK_BOT_TOKEN");
+      const existingLink = await resolveActiveChannelLink(db, {
+        platform: "slack",
+        externalAccountId,
+        externalWorkspaceId: teamId,
+        externalChannelId: channelId,
+      });
+      const activeOrPausedLink =
+        existingLink && (existingLink.status === "active" || existingLink.status === "paused")
+          ? existingLink
+          : null;
+      const botToken = await resolvePlatformBotToken(db, activeOrPausedLink, "SLACK_BOT_TOKEN");
 
       const attachments: MessagingInboundAttachment[] = [];
       if (Array.isArray(ev.files) && botToken) {
@@ -270,17 +311,17 @@ Deno.serve(async (req) => {
         sendReply: async (reply) => {
           let token = botToken;
           if (!token) {
-            const { data: freshRows } = await db
-              .from("messaging_channel_links")
-              .select("*")
-              .eq("platform", "slack")
-              .eq("external_account_id", externalAccountId)
-              .eq("status", "active")
-              .limit(1);
-            const freshLink = Array.isArray(freshRows)
-              ? (freshRows[0] as MessagingChannelLinkRow | undefined) ?? null
-              : null;
-            token = await resolvePlatformBotToken(db, freshLink, "SLACK_BOT_TOKEN");
+            const freshLink = await resolveActiveChannelLink(db, {
+              platform: "slack",
+              externalAccountId,
+              externalWorkspaceId: teamId,
+              externalChannelId: channelId,
+            });
+            token = await resolvePlatformBotToken(
+              db,
+              freshLink && freshLink.status === "active" ? freshLink : null,
+              "SLACK_BOT_TOKEN",
+            );
           }
           if (!token) {
             console.warn("[bridge-slack] No Slack bot token configured; skipping outbound reply");

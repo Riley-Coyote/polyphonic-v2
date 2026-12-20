@@ -333,7 +333,7 @@ export function generatePairCode(): string {
 /** Normalizes user-entered pair code to `XXXXX-XXXXX`, or returns `null` if malformed. */
 export function normalizePairCode(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
-  const compact = raw.trim().toUpperCase().replace(/[\s-]+/g, "");
+  const compact = raw.trim().toUpperCase().replace(/[\s\u2010-\u2015\u2212-]+/g, "");
   if (compact.length !== 10) return null;
   const formatted = `${compact.slice(0, 5)}-${compact.slice(5)}`;
   return PAIR_NORMALIZED_RE.test(formatted) ? formatted : null;
@@ -356,6 +356,7 @@ export async function hashPairCode(normalizedCode: string): Promise<string> {
  * Extracts a pairing code from inbound chat commands like:
  * - `/pair XXXXX-XXXXX`
  * - `pair XXXXX-XXXXX`
+ * - `pair XXXXX XXXXX`
  * - `/pair@PolyphonicBot XXXXX-XXXXX`
  * - `<@U12345> /pair XXXXX-XXXXX`
  */
@@ -366,7 +367,7 @@ export function extractPairCommand(text: string | null | undefined): string | nu
     // Strip leading Slack/Discord mentions like `<@U12345>` or `<@!12345>`
     .replace(/^(?:<@!?\w+>\s*)+/, "")
     .trim();
-  const match = cleaned.match(/^\/?pair(?:@[a-zA-Z0-9_]+)?\s+([a-zA-Z0-9-]{10,13})\s*$/i);
+  const match = cleaned.match(/^\/?pair(?:@[a-zA-Z0-9_]+)?\s+([a-zA-Z0-9\s\u2010-\u2015\u2212-]{10,15})\s*$/i);
   if (!match) return null;
   return normalizePairCode(match[1]);
 }

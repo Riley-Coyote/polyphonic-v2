@@ -21,6 +21,7 @@
   --ch-plate: var(--surface-2, #141414);
   --ch-plate-raised: var(--surface-3, #1f1f1f);
   --ch-plate-hover: var(--surface-4, #282828);
+  --ch-switch-off: rgba(242, 242, 242, 0.18);
   --ch-input-bg: var(--input-bg, #0d0d0d);
   --ch-focus: rgba(242, 242, 242, 0.42);
   --ch-danger: #e05a5a;
@@ -42,6 +43,7 @@
   --ch-plate: hsl(var(--mn-raised));
   --ch-plate-raised: hsl(var(--mn-ink) / 0.055);
   --ch-plate-hover: hsl(var(--mn-hover));
+  --ch-switch-off: hsl(var(--mn-ink) / 0.16);
   --ch-input-bg: hsl(var(--mn-surface));
   --ch-focus: hsl(var(--mn-ink) / 0.45);
   --ch-danger: hsl(var(--destructive));
@@ -58,6 +60,7 @@
   --ch-plate: #ffffff;
   --ch-plate-raised: #f0f0f2;
   --ch-plate-hover: #e8e8eb;
+  --ch-switch-off: rgba(20, 20, 20, 0.16);
   --ch-input-bg: #f6f6f7;
   --ch-focus: rgba(20, 20, 20, 0.36);
   --ch-danger: #c63636;
@@ -256,6 +259,7 @@
 .poly-ch__steps {
   margin: 0;
   padding-left: 18px;
+  list-style: decimal;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -342,6 +346,13 @@
   color: var(--ch-ink);
 }
 
+.poly-ch__select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 170px;
+}
+
 .poly-ch__select {
   appearance: none;
   border: none;
@@ -350,7 +361,8 @@
   color: var(--ch-ink);
   font-family: var(--ch-font-ui);
   font-size: 0.8125rem;
-  padding: 7px 28px 7px 11px;
+  padding: 7px 30px 7px 11px;
+  width: 100%;
   min-width: 170px;
   cursor: pointer;
 }
@@ -358,6 +370,58 @@
 .poly-ch__select:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.poly-ch__select-chevron {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+  color: var(--ch-ink-faint);
+}
+
+.poly-ch__pending-note {
+  font-family: var(--ch-font-mono);
+  font-size: 0.6875rem;
+  color: var(--ch-ink-muted);
+}
+
+.poly-ch__switch {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border: none;
+  border-radius: var(--ch-radius-pill);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  background: var(--ch-switch-off);
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.poly-ch__switch[data-checked="true"] {
+  background: var(--ch-ink);
+}
+
+.poly-ch__switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.poly-ch__switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ch-ink-faint);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.poly-ch__switch[data-checked="true"] .poly-ch__switch-knob {
+  transform: translateX(16px);
+  background: var(--ch-surface);
 }
 
 .poly-ch__toggles {
@@ -489,6 +553,10 @@
   text-decoration: line-through;
 }
 
+.poly-ch-dialog__code[data-loading="true"] {
+  opacity: 0.45;
+}
+
 .poly-ch-dialog__command {
   font-family: var(--ch-font-mono);
   font-size: 0.78125rem;
@@ -560,6 +628,7 @@
   .poly-ch__link {
     padding: 14px;
   }
+  .poly-ch__select-wrap,
   .poly-ch__select {
     width: 100%;
     min-width: 0;
@@ -574,7 +643,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .poly-ch__btn {
+  .poly-ch__btn,
+  .poly-ch__switch,
+  .poly-ch__switch-knob {
     transition: none;
   }
 }

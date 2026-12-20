@@ -30,6 +30,7 @@ import {
 
 interface DiscordOption {
   name?: string;
+  type?: number;
   value?: string | number | boolean;
   options?: DiscordOption[];
 }
@@ -57,6 +58,7 @@ interface DiscordInteraction {
   user?: { id?: string; username?: string; global_name?: string };
   data?: {
     name?: string;
+    custom_id?: string;
     options?: DiscordOption[];
     resolved?: {
       attachments?: Record<string, DiscordResolvedAttachment>;
@@ -68,6 +70,8 @@ const DISCORD_ALLOWED_CDN_HOSTS = new Set([
   "cdn.discordapp.com",
   "media.discordapp.net",
 ]);
+const DISCORD_ATTACHMENT_OPTION_TYPE = 11;
+const DISCORD_FETCH_TIMEOUT_MS = 15_000;
 
 function json(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -87,7 +91,13 @@ function extractDiscordCommandText(interaction: DiscordInteraction): string {
   const flattenValues = (opts: DiscordOption[]): Record<string, string> => {
     const out: Record<string, string> = {};
     for (const opt of opts) {
-      if (opt.name && (typeof opt.value === "string" || typeof opt.value === "number")) {
+      // Skip Discord ATTACHMENT options (type 11) so raw attachment snowflakes
+      // never pollute the user's message text.
+      if (
+        opt.type !== DISCORD_ATTACHMENT_OPTION_TYPE &&
+        opt.name &&
+        (typeof opt.value === "string" || typeof opt.value === "number")
+      ) {
         out[opt.name.toLowerCase()] = String(opt.value).trim();
       }
       if (Array.isArray(opt.options)) {
@@ -118,10 +128,13 @@ async function downloadDiscordAttachment(url: string): Promise<Uint8Array | null
     if (parsed.protocol !== "https:" || !DISCORD_ALLOWED_CDN_HOSTS.has(parsed.hostname.toLowerCase())) {
       return null;
     }
-    const resp = await fetch(parsed.toString());
+    const resp = await fetch(parsed.toString(), {
+      redirect: "error",
+      signal: AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
+    });
     if (!resp.ok) return null;
     const buf = new Uint8Array(await resp.arrayBuffer());
-    return buf.byteLength <= 20 * 1024 * 1024 ? buf : null;
+    return buf.byteLength > 0 && buf.byteLength <= 20 * 1024 * 1024 ? buf : null;
   } catch {
     return null;
   }
@@ -141,6 +154,8 @@ async function deliverDiscordFollowup(opts: {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content: chunks[0] }),
+    redirect: "error",
+    signal: AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
   });
 
   if (!patchResp.ok) {
@@ -152,6 +167,8 @@ async function deliverDiscordFollowup(opts: {
         content: chunks[0],
         flags: opts.ephemeral ? 64 : undefined,
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
     }).catch(() => undefined);
   }
 
@@ -163,6 +180,8 @@ async function deliverDiscordFollowup(opts: {
         content: chunks[i],
         flags: opts.ephemeral ? 64 : undefined,
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
     }).catch(() => undefined);
   }
 }
@@ -240,7 +259,11 @@ Deno.serve(async (req) => {
 
     const receipt = await recordEventReceipt(db, "discord", interactionId);
     if (receipt.deduplicated) {
-      return json(req, { type: 5, data: { flags: 64 } }, 200);
+      // Return immediate ephemeral notice instead of Type 5 deferred spinner with no background task
+      return json(req, {
+        type: 4,
+        data: { content: "Already processing this request.", flags: 64 },
+      }, 200);
     }
     if (!receipt.accepted) {
       return json(req, {
@@ -274,47 +297,66 @@ Deno.serve(async (req) => {
     }
 
     scheduleBackgroundWork(async () => {
-      const normalized: NormalizedInboundMessage = {
-        platform: "discord",
-        externalEventId: interactionId,
-        externalAccountId,
-        externalWorkspaceId: interaction.guild_id ?? null,
-        externalChannelId: interaction.channel_id ?? null,
-        externalThreadId: interaction.channel_id ?? `dm:${externalAccountId}`,
-        externalUsername: username,
-        text,
-        isGroup,
-        // Slash commands are explicit direct invocations
-        isMentioned: true,
-        timestampMs: Date.now(),
-        attachments,
-      };
+      let replied = false;
+      try {
+        const normalized: NormalizedInboundMessage = {
+          platform: "discord",
+          externalEventId: interactionId,
+          externalAccountId,
+          externalWorkspaceId: interaction.guild_id ?? null,
+          externalChannelId: interaction.channel_id ?? null,
+          externalThreadId: interaction.channel_id ?? `dm:${externalAccountId}`,
+          externalUsername: username,
+          text,
+          isGroup,
+          // Slash commands are explicit direct invocations
+          isMentioned: true,
+          timestampMs: Date.now(),
+          attachments,
+        };
 
-      const outcome = await processInboundMessagingEvent(normalized, {
-        db,
-        supabaseUrl,
-        serviceRoleKey,
-        receiptAlreadyRecorded: true,
-        checkQuotaFn: createBridgeQuotaChecker(),
-        encodeMemoryFn: createBridgeMemoryEncoder(db),
-        sendReply: async (reply) => {
+        const outcome = await processInboundMessagingEvent(normalized, {
+          db,
+          supabaseUrl,
+          serviceRoleKey,
+          receiptAlreadyRecorded: true,
+          checkQuotaFn: createBridgeQuotaChecker(),
+          encodeMemoryFn: createBridgeMemoryEncoder(db),
+          sendReply: async (reply) => {
+            replied = true;
+            await deliverDiscordFollowup({
+              applicationId,
+              interactionToken,
+              text: reply.text,
+              ephemeral: isPairingAttempt || reply.ephemeral,
+            });
+          },
+        });
+
+        // Discord deferred interactions ALWAYS require a follow-up patch so the spinner resolves cleanly
+        if (!replied && !outcome.replySent) {
+          const fallbackMessage = outcome.status === "policy_blocked"
+            ? "Group channel replies are currently disabled for this link. Enable group mentions in Polyphonic -> Messaging channels, or message me in a DM."
+            : outcome.status === "ignored"
+              ? "Include a message or supported image/audio attachment with your command."
+              : "This Discord interaction couldn’t be completed right now.";
           await deliverDiscordFollowup({
             applicationId,
             interactionToken,
-            text: reply.text,
-            ephemeral: isPairingAttempt || reply.ephemeral,
+            text: fallbackMessage,
+            ephemeral: true,
           });
-        },
-      });
-
-      // Discord deferred interactions require a follow-up patch so the spinner resolves cleanly
-      if (!outcome.replySent && outcome.status === "policy_blocked") {
-        await deliverDiscordFollowup({
-          applicationId,
-          interactionToken,
-          text: "Group channel replies are currently disabled for this link. Enable group mentions in Polyphonic -> Messaging channels, or message me in a DM.",
-          ephemeral: true,
-        });
+        }
+      } catch (bgErr) {
+        console.error("[bridge-discord] background handler error:", bgErr);
+        if (!replied) {
+          await deliverDiscordFollowup({
+            applicationId,
+            interactionToken,
+            text: "Something went wrong while preparing a reply. Please try again in a moment.",
+            ephemeral: true,
+          }).catch(() => undefined);
+        }
       }
     });
 

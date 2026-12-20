@@ -16,11 +16,11 @@ import {
   createBridgeQuotaChecker,
   processInboundMessagingEvent,
   recordEventReceipt,
+  resolveActiveChannelLink,
   resolvePlatformBotToken,
   scheduleBackgroundWork,
   verifyTelegramSecret,
   type MessagingBridgeDbClient,
-  type MessagingChannelLinkRow,
   type MessagingInboundAttachment,
   type NormalizedInboundMessage,
 } from "../_shared/messaging-bridge/index.ts";
@@ -97,6 +97,9 @@ function json(req: Request, body: unknown, status = 200): Response {
   });
 }
 
+const SAFE_TELEGRAM_FILE_PATH_RE = /^[a-zA-Z0-9._/-]+$/;
+const TELEGRAM_FETCH_TIMEOUT_MS = 15_000;
+
 function detectTelegramMention(msg: TelegramMessage, text: string, botUsername: string): boolean {
   const cleanBot = botUsername.replace(/^@/, "").trim().toLowerCase();
   if (msg.reply_to_message?.from?.is_bot) {
@@ -106,10 +109,17 @@ function detectTelegramMention(msg: TelegramMessage, text: string, botUsername: 
   }
   const entities = [...(msg.entities ?? []), ...(msg.caption_entities ?? [])];
   for (const ent of entities) {
-    if (ent.type === "bot_command") return true;
+    if (ent.type === "bot_command" && typeof ent.offset === "number" && typeof ent.length === "number") {
+      const cmd = text.slice(ent.offset, ent.offset + ent.length).toLowerCase();
+      const atIdx = cmd.indexOf("@");
+      if (atIdx === -1) return true;
+      const targetBot = cmd.slice(atIdx + 1);
+      if (cleanBot && targetBot === cleanBot) return true;
+      continue;
+    }
     if (ent.type === "mention" && typeof ent.offset === "number" && typeof ent.length === "number") {
       const mention = text.slice(ent.offset, ent.offset + ent.length).replace(/^@/, "").toLowerCase();
-      if (!cleanBot || mention === cleanBot) return true;
+      if (cleanBot && mention === cleanBot) return true;
     }
   }
   if (cleanBot && text.toLowerCase().includes(`@${cleanBot}`)) {
@@ -122,13 +132,20 @@ async function downloadTelegramFile(botToken: string, fileId: string): Promise<U
   if (!botToken || !fileId) return null;
   const metaResp = await fetch(
     `https://api.telegram.org/bot${encodeURIComponent(botToken)}/getFile?file_id=${encodeURIComponent(fileId)}`,
+    { redirect: "error", signal: AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS) },
   );
   if (!metaResp.ok) return null;
   const meta = (await metaResp.json().catch(() => null)) as
     | { ok?: boolean; result?: { file_path?: string; file_size?: number } }
     | null;
   const filePath = meta?.result?.file_path ?? "";
-  if (!meta?.ok || !filePath || filePath.includes("..") || filePath.startsWith("/")) {
+  if (
+    !meta?.ok ||
+    !filePath ||
+    !SAFE_TELEGRAM_FILE_PATH_RE.test(filePath) ||
+    filePath.includes("..") ||
+    filePath.startsWith("/")
+  ) {
     return null;
   }
   if (typeof meta.result?.file_size === "number" && meta.result.file_size > 20 * 1024 * 1024) {
@@ -136,9 +153,11 @@ async function downloadTelegramFile(botToken: string, fileId: string): Promise<U
   }
   const fileResp = await fetch(
     `https://api.telegram.org/file/bot${encodeURIComponent(botToken)}/${filePath}`,
+    { redirect: "error", signal: AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS) },
   );
   if (!fileResp.ok) return null;
-  return new Uint8Array(await fileResp.arrayBuffer());
+  const bytes = new Uint8Array(await fileResp.arrayBuffer());
+  return bytes.byteLength > 0 && bytes.byteLength <= 20 * 1024 * 1024 ? bytes : null;
 }
 
 async function sendTelegramReply(opts: {
@@ -163,6 +182,8 @@ async function sendTelegramReply(opts: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        redirect: "error",
+        signal: AbortSignal.timeout(TELEGRAM_FETCH_TIMEOUT_MS),
       },
     );
     if (!resp.ok) {
@@ -198,8 +219,18 @@ Deno.serve(async (req) => {
       return json(req, { ok: false, error: "Invalid Telegram update payload" }, 400);
     }
 
-    const msg = update.message ?? update.edited_message;
+    // Ignore edited_message updates (prevent duplicate replies on typo edits) and non-user/service updates
+    const msg = update.message;
     if (!msg || !msg.from || msg.from.is_bot || !msg.chat || msg.chat.id === undefined) {
+      return json(req, { ok: true, ignored: true });
+    }
+
+    const text = (msg.text ?? msg.caption ?? "").trim();
+    const hasMedia =
+      (Array.isArray(msg.photo) && msg.photo.length > 0) ||
+      Boolean(msg.voice?.file_id) ||
+      Boolean(msg.audio?.file_id);
+    if (!text && !hasMedia) {
       return json(req, { ok: true, ignored: true });
     }
 
@@ -220,7 +251,6 @@ Deno.serve(async (req) => {
     const chatId = String(msg.chat.id);
     const accountId = String(msg.from.id ?? msg.chat.id);
     const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
-    const text = (msg.text ?? msg.caption ?? "").trim();
     const botUsername = Deno.env.get("TELEGRAM_BOT_USERNAME") ?? "";
     const isMentioned = !isGroup || detectTelegramMention(msg, text, botUsername);
     const displayUser = msg.from.username
@@ -228,15 +258,17 @@ Deno.serve(async (req) => {
       : [msg.from.first_name, msg.from.last_name].filter(Boolean).join(" ").trim() || null;
 
     scheduleBackgroundWork(async () => {
-      // Resolve bot token (per-link encrypted credential if linked, else TELEGRAM_BOT_TOKEN)
-      const { data: linkRows } = await db
-        .from("messaging_channel_links")
-        .select("*")
-        .eq("platform", "telegram")
-        .eq("external_account_id", accountId)
-        .limit(1);
-      const existingLink = Array.isArray(linkRows) ? (linkRows[0] as MessagingChannelLinkRow | undefined) ?? null : null;
-      const botToken = await resolvePlatformBotToken(db, existingLink, "TELEGRAM_BOT_TOKEN");
+      // Resolve bot token using exact channel/status link resolution (fallback: TELEGRAM_BOT_TOKEN)
+      const existingLink = await resolveActiveChannelLink(db, {
+        platform: "telegram",
+        externalAccountId: accountId,
+        externalChannelId: chatId,
+      });
+      const activeOrPausedLink =
+        existingLink && (existingLink.status === "active" || existingLink.status === "paused")
+          ? existingLink
+          : null;
+      const botToken = await resolvePlatformBotToken(db, activeOrPausedLink, "TELEGRAM_BOT_TOKEN");
 
       const attachments: MessagingInboundAttachment[] = [];
       if (Array.isArray(msg.photo) && msg.photo.length > 0 && botToken) {
@@ -304,17 +336,16 @@ Deno.serve(async (req) => {
         sendReply: async (reply) => {
           let token = botToken;
           if (!token) {
-            const { data: freshRows } = await db
-              .from("messaging_channel_links")
-              .select("*")
-              .eq("platform", "telegram")
-              .eq("external_account_id", accountId)
-              .eq("status", "active")
-              .limit(1);
-            const freshLink = Array.isArray(freshRows)
-              ? (freshRows[0] as MessagingChannelLinkRow | undefined) ?? null
-              : null;
-            token = await resolvePlatformBotToken(db, freshLink, "TELEGRAM_BOT_TOKEN");
+            const freshLink = await resolveActiveChannelLink(db, {
+              platform: "telegram",
+              externalAccountId: accountId,
+              externalChannelId: chatId,
+            });
+            token = await resolvePlatformBotToken(
+              db,
+              freshLink && freshLink.status === "active" ? freshLink : null,
+              "TELEGRAM_BOT_TOKEN",
+            );
           }
           if (!token) {
             console.warn("[bridge-telegram] TELEGRAM_BOT_TOKEN not configured; skipping outbound reply");

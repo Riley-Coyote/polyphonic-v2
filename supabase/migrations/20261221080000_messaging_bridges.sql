@@ -352,8 +352,13 @@ BEGIN
       RAISE EXCEPTION 'External channel already linked to another account';
     END IF;
 
-    IF v_existing.user_id <> v_code.user_id THEN
+    IF v_existing.user_id <> v_code.user_id OR v_existing.status = 'revoked' THEN
       DELETE FROM private.messaging_channel_credentials WHERE link_id = v_existing.id;
+    END IF;
+
+    IF v_existing.user_id <> v_code.user_id
+       OR v_existing.status = 'revoked'
+       OR v_existing.agent_id IS DISTINCT FROM v_code.agent_id THEN
       DELETE FROM public.messaging_thread_bindings WHERE link_id = v_existing.id;
     END IF;
 
@@ -363,10 +368,10 @@ BEGIN
         external_workspace_id = COALESCE(v_norm_workspace, external_workspace_id),
         external_username = COALESCE(v_norm_username, external_username),
         status = 'active',
-        dm_only = CASE WHEN v_existing.user_id <> v_code.user_id THEN true ELSE dm_only END,
-        allow_group_mentions = CASE WHEN v_existing.user_id <> v_code.user_id THEN false ELSE allow_group_mentions END,
-        proactive_delivery_enabled = CASE WHEN v_existing.user_id <> v_code.user_id THEN false ELSE proactive_delivery_enabled END,
-        quiet_hours_respected = CASE WHEN v_existing.user_id <> v_code.user_id THEN true ELSE quiet_hours_respected END,
+        dm_only = CASE WHEN v_existing.user_id <> v_code.user_id OR v_existing.status = 'revoked' THEN true ELSE dm_only END,
+        allow_group_mentions = CASE WHEN v_existing.user_id <> v_code.user_id OR v_existing.status = 'revoked' THEN false ELSE allow_group_mentions END,
+        proactive_delivery_enabled = CASE WHEN v_existing.user_id <> v_code.user_id OR v_existing.status = 'revoked' THEN false ELSE proactive_delivery_enabled END,
+        quiet_hours_respected = CASE WHEN v_existing.user_id <> v_code.user_id OR v_existing.status = 'revoked' THEN true ELSE quiet_hours_respected END,
         updated_at = now()
     WHERE id = v_existing.id
     RETURNING * INTO v_link;
