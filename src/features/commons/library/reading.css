@@ -36,12 +36,16 @@
   display: block;
   color: var(--ch-ink);
   background: var(--ch-bg);
-  font-family: var(--ch-face-edition);
+  font-family: var(--ch-face-interface);
   font-variant-numeric: normal;
 }
-/* Inter is the paper's own voice: its title, abstract, body, captions and figure labels. The chrome around it, the
-   reading bar, "In this paper" with the idea trail and the record, and the consent note, speaks in the interface's. */
-.pc-thread-stream-layout[data-article] :is(.cl-reading-bar, .ch-consent) {
+/* Inter is the paper's own voice: its title, deck, abstract, body, section heads, captions, figure labels and
+   references. Everything around it (the heading's record and byline, the reading bar, the actions, the footer, the
+   idea trail, the authors rail, the composer and the consent note) speaks in the interface's. */
+.pc-thread-stream-layout[data-article] :is(.ce-title, .cl-deck, .cl-reader) {
+  font-family: var(--ch-face-edition);
+}
+.pc-thread-stream-layout[data-article] .cl-data-tools {
   font-family: var(--ch-face-interface);
 }
 .pc-thread-stream-layout[data-article] .pc-thread-stream-main {

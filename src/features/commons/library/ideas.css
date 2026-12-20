@@ -65,7 +65,7 @@
 
 /* The same source line is present in a draft, the approval proof and the edition. */
 .cl-origin {
-  font-family: var(--ch-face-edition);
+  font-family: var(--ch-face-interface);
   color: var(--ch-soft);
   font-size: var(--ch-size-label);
   font-weight: 400;
@@ -267,7 +267,7 @@
 .cl-trail {
   --stem: color-mix(in srgb, var(--ch-ink) 22%, var(--ch-bg));
   margin: 52px 0 26px;
-  font-family: var(--ch-face-edition);
+  font-family: var(--ch-face-interface);
   font-weight: 400;
   overflow-wrap: anywhere;
   color: var(--ch-ink);
@@ -497,7 +497,9 @@
   min-height: 27px;
   text-align: left;
 }
+/* The trail speaks in the interface's face; a passage it quotes keeps the work's own. */
 .cl-trail .cl-trail-quote span {
+  font-family: var(--ch-face-edition);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
