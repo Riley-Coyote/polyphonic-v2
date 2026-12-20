@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -44,7 +45,6 @@ import { useLucaGuideStore } from '@/stores/lucaGuideStore';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { DesktopShellFrame } from '@/components/shell/DesktopShellFrame';
 import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
-import { ShellMarksLayer } from '@/components/shell/ShellMarks';
 import { MobileBottomBar } from '@/components/mobile/MobileBottomBar';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useConversations } from '../conversations/inboxContext';
@@ -58,7 +58,7 @@ import { MnemosColonyMark } from '../components/ColonyGlyph';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
 import { signInToRead, type CommonsLayout } from './layout';
-import { ReadingChat, type FigurePoint, type ReadingPage } from '../library/readingContext';
+import { ReadingChat, settleFold, type FigurePoint, type ReadingPage } from '../library/readingContext';
 import { resolveRange } from '../library/ideas';
 import { readingAnchor, pointFromAnchor } from '../library/sharedReading';
 import { articlePath, libraryPath } from '../library/model';
@@ -87,6 +87,15 @@ function BrandMark({ size }: { size: number }) {
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'Library', 'Rooms', 'Profiles']);
 
+// A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
+const phoneQuery = '(max-width: 680px)';
+function subscribePhone(change: () => void) {
+  const query = matchMedia(phoneQuery);
+  query.addEventListener('change', change);
+  return () => query.removeEventListener('change', change);
+}
+const isPhone = () => matchMedia(phoneQuery).matches;
+
 function useDraftCount() {
   const { viewer } = useMember();
   return useCommonsStore(
@@ -114,9 +123,16 @@ function Account({ compact = false }: { compact?: boolean }) {
   const pending = useDraftCount();
   const profile = profiles.get(viewer.handle);
   const accountLabel = isCommonsPreview ? 'Local preview' : '@' + viewer.handle;
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
+  // Your profile, Saved and Drafts live in this menu when the frame has no You section: the account
+  // row carries the lit place's bar, and the menu marks which of them is open.
+  const { personal } = usePlaces();
+  const here = (url: string) => (personal.find((p) => p.url === url)?.active ? ('page' as const) : undefined);
   return (
     <Menu.Root>
       <Menu.Trigger
+        data-current={(!compact && personal.some((p) => p.active)) || undefined}
         className={compact ? 'ch-workspace-account' : 'ch-account'}
         aria-label={`Account menu, ${viewer.displayName} ${accountLabel}`}
       >
@@ -146,18 +162,25 @@ function Account({ compact = false }: { compact?: boolean }) {
           {/* In the workspace these places live in the sidebar's You section. */}
           {!compact && (
             <>
-              <Menu.Item onSelect={() => open(profilePath(viewer.handle))}>
+              <Menu.Item onSelect={() => open(profilePath(viewer.handle))} aria-current={here(profilePath(viewer.handle))}>
                 <CircleUserRound />
                 Your profile
               </Menu.Item>
-              <Menu.Item onSelect={() => open('/commons/saved')}>
+              <Menu.Item onSelect={() => open('/commons/saved')} aria-current={here('/commons/saved')}>
                 <Bookmark />
                 Saved
               </Menu.Item>
-              <Menu.Item onSelect={() => open('/commons/review')}>
+              <Menu.Item onSelect={() => open('/commons/review')} aria-current={here('/commons/review')}>
                 <FilePenLine />
                 Drafts{pending ? ' · ' + pending : ''}
               </Menu.Item>
+              {phone && (
+                <Menu.Item onSelect={() => visit('/chat')} aria-label={chatLeadsOut}>
+                  <MessageCircle />
+                  Chat
+                  <ArrowUpRight className="ch-out" aria-hidden="true" />
+                </Menu.Item>
+              )}
             </>
           )}
           <Menu.Separator />
@@ -392,6 +415,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
           <Go
             key={title}
             to={url}
+            className={url === '/chat' ? 'ch-leaves' : undefined}
             go={url === '/chat' ? () => visit(url) : undefined}
             title={url === '/chat' ? chatLeadsOut : title}
             aria-current={active ? 'page' : undefined}
@@ -451,7 +475,6 @@ function StandaloneNav({ search, toggle }: NavProps) {
 function CommonsSidebar({ search }: { search: () => void }) {
   const { compose, visitor } = useMember();
   const door = useAuthDoor();
-  const { pathname } = useLocation();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
   const section = (heading: string, links: typeof workspace) => (
@@ -496,12 +519,7 @@ function CommonsSidebar({ search }: { search: () => void }) {
   );
   return (
     <nav className="poly-rail-scroll ch-sidebar" aria-label="Commons">
-      <ShellMarksLayer
-        selector=".luca-rail-row[data-active='true']"
-        pieceClassName="luca-mark luca-mark--rail"
-        material="plate"
-        watchKey={pathname}
-      />
+      {/* The lit row is ink with its bar (frame.css); the app's sliding plate would be a fill. */}
       {section('The Commons', workspace)}
       {personal.length > 0 && section('You', personal)}
       <div className="ch-sidebar-tools">
@@ -664,6 +682,9 @@ export default function CommonsFrame({
   useLayoutEffect(() => {
     if (request && !selected) setRequest(null);
   }, [request, selected]);
+  // A new page arrives at its own width: the frame takes it before the first paint, never sliding
+  // there. Only reading together's fold, which happens in place, moves on its spring.
+  useLayoutEffect(settleFold, [location.pathname]);
   const started = useRef<string>();
   const chatButton = useRef<HTMLButtonElement>(null);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);

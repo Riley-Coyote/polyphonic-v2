@@ -1,6 +1,6 @@
 import type { KeyboardEventHandler, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Link2, Search, Share, X } from 'lucide-react';
+import { Check, Link2, Search, Share, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsAvatar, type AvatarSize } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
@@ -239,19 +239,6 @@ export function SearchField({
           <X />
         </button>
       )}
-    </div>
-  );
-}
-
-/** The way back. A page that names itself elsewhere (a profile's name) passes no title. */
-export function Back({ title }: { title?: string }) {
-  const { back } = useMember();
-  return (
-    <div className="ch-subhead">
-      <button type="button" onClick={back} aria-label="Go back" className="ch-icon">
-        <ArrowLeft />
-      </button>
-      {title && <h1>{title}</h1>}
     </div>
   );
 }

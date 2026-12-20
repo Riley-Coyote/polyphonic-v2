@@ -57,25 +57,28 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
     min-height: 44px;
   }
 }
+/* One paint for every face: a member, a stranger, a signed-in guest and mnemos.world all stand on the
+   Commons' own ground, so the app's grey body never shows round the page. */
+.pc-shell {
+  background: var(--ch-bg);
+  color: var(--ch-ink);
+}
 .pc-shell[data-member] {
   height: 100dvh;
   overflow: hidden;
-  background: var(--ch-bg);
-  color: var(--ch-ink);
 }
 .ch-home {
   --nav: 180px;
   --stream: 600px;
   --aside: 264px;
   /* One page frame. The gutter after the menu is the same at every width, and every page declares
-     one of three widths measured from that edge (frame.css): reading, standard (the stream and its
-     right column) and wide. */
+     one of two widths measured from that edge (frame.css): reading, or wide (the stream and its
+     right column), whose right margin mirrors the menu's left one. */
   --gap: 62px;
   --reading: 672px;
-  --standard: calc(var(--stream) + var(--gap) + var(--aside));
-  --wide: 1030px;
+  --wide: calc(var(--stream) + var(--gap) + var(--aside));
   --ch-preview-height: clamp(364px, 56svh, 492px);
-  --measure: calc(var(--nav) + var(--gap) + var(--standard));
+  --measure: calc(var(--nav) + var(--gap) + var(--wide));
   --edge: max(32px, (100% - var(--measure))/2);
   display: grid;
   grid-template-columns: var(--nav) minmax(0, 1fr);
@@ -98,15 +101,25 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-main[data-width='reading'] {
   --page: var(--reading);
 }
-.ch-main[data-width='standard'] {
-  --page: var(--standard);
-}
 .ch-main[data-width='wide'] {
   --page: var(--wide);
 }
 @media (min-width: 681px) {
   .ch-main.pc-scroll[data-width] {
     padding-right: max(32px, 100% - var(--page));
+  }
+  /* The scroll box starts 16px left of the column, so a row's fill, a focus ring or a letter pulled
+     outside the column is never cut. The column itself stays where the frame puts it. */
+  .ch-home[data-layout='standalone'] > .ch-main.pc-scroll {
+    margin-left: -16px;
+    padding-left: 16px;
+  }
+  /* The menu and the feed's right column scroll in their own boxes. Each reaches 4px past its column,
+     so a focus ring 2px outside any control in it is drawn whole. */
+  .ch-home[data-layout='standalone'] > .ch-nav,
+  .ch-feed > .ch-discover {
+    margin-inline: -4px;
+    padding-inline: 4px;
   }
 }
 .ch-home[data-feed='true'] .ch-main {
@@ -173,13 +186,10 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   :where(textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])):focus-visible {
   outline: none;
 }
-:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-catalog)
-  :is(button, a):focus-visible {
+/* The one ring falls 2px outside. It turns inward only where the box that holds it must clip: a
+   picture's rounded frame (.ch-media) and the search sheet's own scrolling list (.ch-results). */
+:is(.ch-results, .ch-media) :is(button, a):focus-visible {
   outline-offset: -2px;
-}
-.ch-tabs nav button:focus-visible,
-.ch-directory-link:focus-visible {
-  outline-offset: 2px;
 }
 .ch-home :where(strong),
 .ch-dialog :where(strong) {
@@ -355,8 +365,10 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-home .pc-avatar img {
   display: block;
 }
+/* The brand's words sit on the page's head line (pageHead.css), and the menu comes down with them:
+   24.5px is where the brand's baseline falls in its 36px line. */
 .ch-nav {
-  padding: 20px 0;
+  padding: calc(var(--page-band-baseline, 60px) - 24.5px) 0 20px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -1559,7 +1571,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-conversation {
   padding-bottom: 80px;
 }
-.ch-subhead,
 .ch-buttons,
 .ch-with,
 .ch-person-title,
@@ -1646,20 +1657,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   overflow: hidden;
   font-size: var(--ch-size-text);
   color: var(--ch-soft);
-}
-.ch-subhead {
-  min-height: 60px;
-  gap: 13px;
-  padding-top: 6px;
-}
-.ch-subhead .ch-icon {
-  margin-left: -8px;
-  color: var(--ch-ink);
-}
-.ch-subhead h1 {
-  font-size: var(--ch-size-reading);
-  letter-spacing: var(--ch-track-heading);
-  font-weight: 500;
 }
 .ch-portrait {
   display: grid;
@@ -2810,10 +2807,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   .ch-lineage > svg {
     align-self: flex-start;
     margin-top: 3px;
-  }
-  .ch-subhead {
-    min-height: 50px;
-    padding: 0;
   }
   /* On a phone the name comes first, then the picture across the width, then the tabs. */
   .ch-portrait[data-picture] {
