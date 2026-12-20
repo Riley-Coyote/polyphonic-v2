@@ -1309,7 +1309,9 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       ]
         .filter(Boolean)
         .join(' — ');
-      void remoteSubmitInquiry(input.targetHandle, summaryLine);
+      // A built-in sample profile exists only in the app.
+      if (!get().profiles.some((p) => p.handle === input.targetHandle && p.isCuratedShowcase))
+        void remoteSubmitInquiry(input.targetHandle, summaryLine);
       return created;
     },
 
@@ -2258,7 +2260,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         inquiries: [created, ...s.inquiries],
       }));
       persist();
-      void remoteSubmitInquiry(input.targetHandle, input.message, input.serviceId);
+      if (!get().profiles.some((p) => p.handle === input.targetHandle && p.isCuratedShowcase))
+        void remoteSubmitInquiry(input.targetHandle, input.message, input.serviceId);
       return created;
     },
 
