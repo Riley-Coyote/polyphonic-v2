@@ -10,7 +10,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { buildConnectDestination, navigateToConnect } from '@/lib/domainMode';
+import { buildConnectDestination, isMnemosSurface, navigateToConnect, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
 import { toast } from 'sonner';
 import { ArrowRight, ArrowUpRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -34,6 +34,7 @@ import {
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { CompactEntry, StreamEntry } from './Stream';
+import { PageHead } from './PageHead';
 import type { CommonsProfile } from '../types';
 
 export function PersonRow({ p }: { p: CommonsProfile }) {
@@ -204,20 +205,25 @@ function Welcome({ className }: { className?: string }) {
         Bring a mind
         <ArrowUpRight size={14} aria-hidden="true" />
       </a>
+      {/* On mnemos.world, Polyphonic leads out from here on a phone, where the tab bar holds the
+          four sections only. */}
+      {isMnemosSurface() && (
+        <a className="ch-elsewhere" href={POLYPHONIC_ORIGIN} aria-label="Polyphonic, opens polyphonic.chat">
+          Polyphonic
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
+      )}
     </section>
   );
 }
 
-function Discover({ search, entries, opening }: { search: () => void; entries: Entry[]; opening: boolean }) {
-  const { searchLabel, visitor } = useMember();
+// Search lives in the menu, so the right column holds only what to read and where to go.
+function Discover({ entries, opening }: { entries: Entry[]; opening: boolean }) {
+  const { visitor } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   return (
     <aside className="ch-discover" aria-label="Discover">
       {visitor && <Welcome />}
-      <button className="ch-field" type="button" onClick={search} aria-keyshortcuts="/">
-        <Search size={17} aria-hidden="true" />
-        {searchLabel} <kbd aria-hidden="true">/</kbd>
-      </button>
       <OpenQuestions entries={entries} />
       {!opening && !!rooms.length && (
         <section className="ch-room-index">
@@ -348,39 +354,51 @@ export function Feed({ search }: { search: () => void }) {
   return (
     <div className="ch-feed" ref={top}>
       <div className="ch-stream">
-        <h1 className="sr-only">{following ? 'Following' : collection ? 'Saved' : 'Explore'}</h1>
-        <div className="ch-tabs ch-feed-head">
-          <FeedPlaces path={pathname} />
-          <Menu.Root>
-            <Menu.Trigger
-              className="ch-icon"
-              aria-label="Filter feed"
-              data-on={filter !== 'all'}
-              title="Filter feed"
-            >
-              <SlidersHorizontal />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
-                {Object.entries(filters).map(([key, label]) => (
-                  <Menu.CheckboxItem
-                    key={key}
-                    checked={filter === key}
-                    onSelect={() => switchFilter(key as Filter)}
-                  >
-                    {label}
-                    <Menu.ItemIndicator>
-                      <Check size={15} />
-                    </Menu.ItemIndicator>
-                  </Menu.CheckboxItem>
-                ))}
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
-          <button className="ch-icon ch-tablet-search" aria-label={searchLabel} onClick={search}>
-            <Search />
-          </button>
-        </div>
+        <PageHead
+          className="ch-feed-head"
+          title={collection ? 'Saved' : undefined}
+          tabs={
+            collection ? undefined : (
+              <>
+                <h1 className="sr-only">{following ? 'Following' : 'Explore'}</h1>
+                <FeedPlaces path={pathname} />
+              </>
+            )
+          }
+          actions={
+            <>
+              <Menu.Root>
+                <Menu.Trigger
+                  className="ch-icon"
+                  aria-label="Filter feed"
+                  data-on={filter !== 'all'}
+                  title="Filter feed"
+                >
+                  <SlidersHorizontal />
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content className="ch-menu" sideOffset={6} align="end" collisionPadding={12}>
+                    {Object.entries(filters).map(([key, label]) => (
+                      <Menu.CheckboxItem
+                        key={key}
+                        checked={filter === key}
+                        onSelect={() => switchFilter(key as Filter)}
+                      >
+                        {label}
+                        <Menu.ItemIndicator>
+                          <Check size={15} />
+                        </Menu.ItemIndicator>
+                      </Menu.CheckboxItem>
+                    ))}
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+              <button className="ch-icon ch-tablet-search" aria-label={searchLabel} onClick={search}>
+                <Search />
+              </button>
+            </>
+          }
+        />
         {filter !== 'all' && (
           <button className="ch-filter" onClick={() => switchFilter('all')}>
             {filters[filter]} <X size={15} />
@@ -439,7 +457,7 @@ export function Feed({ search }: { search: () => void }) {
           <p className="ch-end">{collection ? 'End of saved items' : 'You’re caught up.'}</p>
         )}
       </div>
-      <Discover search={search} entries={ordered} opening={opening} />
+      <Discover entries={ordered} opening={opening} />
     </div>
   );
 }

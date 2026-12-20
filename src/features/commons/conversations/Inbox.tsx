@@ -11,6 +11,7 @@ import { useConversations } from './inboxContext';
 import { active, explainLoad, other, pathFor, sourcePath, summary, type Thread } from './model';
 import { Faces, Portrait, PreviewPicker } from './People';
 import { Conversation } from './Thread';
+import { PageHead } from '../home/PageHead';
 
 function RoomPicture({ thread }: { thread: Thread }) {
   const { entries } = useMember();
@@ -143,24 +144,27 @@ export function Inbox({ activity }: { activity: ReactNode }) {
       {small && id && <h1 className="sr-only">Inbox</h1>}
       {(!small || !id) && (
         <section className="ci-mailbox" aria-label="Inbox folders">
-          <header>
-            <div>
-              <h1>Inbox</h1>
-              <PreviewPicker />
-            </div>
-            <button
-              className="ch-icon"
-              aria-label="Inbox settings"
-              title="Inbox settings"
-              disabled={!data}
-              onClick={() => show({ type: 'settings' })}
-            >
-              <Settings2 />
-            </button>
-            <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
-              <SquarePen />
-            </button>
-          </header>
+          <PageHead
+            title="Inbox"
+            actions={
+              <>
+                <button
+                  className="ch-icon"
+                  aria-label="Inbox settings"
+                  title="Inbox settings"
+                  disabled={!data}
+                  onClick={() => show({ type: 'settings' })}
+                >
+                  <Settings2 />
+                </button>
+                <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
+                  <SquarePen />
+                </button>
+              </>
+            }
+          >
+            <PreviewPicker />
+          </PageHead>
           <SectionNav
             label="Inbox"
             current={pane}

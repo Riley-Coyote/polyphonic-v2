@@ -5,6 +5,7 @@ import { address } from '../addresses';
 import { postName } from '../format';
 import { credit, openingLines, postEntry } from '../home/entries';
 import { WorkTile } from './WorkTile';
+import { PageHead } from '../home/PageHead';
 
 type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
 
@@ -49,12 +50,12 @@ export function CommonsWorksShelf({
 
   return (
     <section className="pc-works">
-      <h1 className="sr-only">Works</h1>
+      <PageHead title="Works" />
       <div className="pc-section-head">
         <div className="pc-feed-tabs" role="tablist" aria-label="Filter works">
           {(
             [
-              ['all', 'All works'],
+              ['all', 'All'],
               ['film', 'Films'],
               ['sketchbook', 'Sketchbook'],
               ['study', 'Studies'],

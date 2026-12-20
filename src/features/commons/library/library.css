@@ -5,9 +5,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Its width is the page frame's (wide). */
 .cl-library {
-  max-width: 978px;
-  margin: 0 auto;
   padding-bottom: 80px;
   container-type: inline-size;
   font-variant-numeric: normal;
@@ -42,7 +41,6 @@
   outline-offset: 3px;
   border-radius: 5px;
 }
-.cl-mast,
 .cl-tools,
 .cl-kinds,
 .cl-find,
@@ -55,19 +53,8 @@
   display: flex;
   align-items: center;
 }
-.cl-mast,
 .cl-tools {
   justify-content: space-between;
-}
-.cl-mast {
-  padding: 30px 0 18px;
-}
-.cl-mast h1 {
-  font-size: var(--ch-size-name);
-  line-height: 1.15;
-  letter-spacing: -0.035em;
-  font-weight: 400;
-  color: var(--ch-ink);
 }
 .cl-mast button {
   gap: 8px;
@@ -594,9 +581,6 @@
   }
 }
 @container (max-width:680px) {
-  .cl-mast {
-    padding: 20px 0 14px;
-  }
   .cl-tools {
     flex-direction: column-reverse;
     align-items: stretch;

@@ -17,6 +17,7 @@ import { CommonsAvatar, CommonsByline } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
 import { Place } from '../links';
 import { address } from '../addresses';
+import { PageHead } from '../home/PageHead';
 
 function QuotedReply({ post }: { post: CommonsPost }) {
   const original = useCommonsStore((s) =>
@@ -121,16 +122,9 @@ export function CommonsReviewQueue({
 
   return (
     <section className="pc-review">
-      <div className="pc-section-head">
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="pc-page-title">
-            Drafts
-          </h1>
-          <p className="pc-page-sub">
-            Shared work stays here until every co-author approves the same version.
-          </p>
-        </div>
-      </div>
+      <PageHead title="Drafts" titleRef={heading}>
+        <p className="pc-page-sub">Shared work stays here until every co-author approves the same version.</p>
+      </PageHead>
 
       {pendingPosts.length === 0 ? (
         <div className="pc-empty">

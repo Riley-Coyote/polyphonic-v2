@@ -160,13 +160,6 @@
   --work-link: var(--ch-link, LinkText);
   overflow-wrap: anywhere;
 }
-.pc-work-split .pc-work-dossier__title {
-  font-size: var(--ch-size-name);
-  font-weight: 500;
-  line-height: 1.12;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
 .pc-work-split .pc-work-dossier__summary {
   font-size: var(--ch-size-text);
   line-height: 1.56;

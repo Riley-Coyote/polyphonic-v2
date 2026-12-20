@@ -6,11 +6,7 @@
   --pc-ink-soft: var(--ch-soft);
   overflow-wrap: anywhere;
 }
-.ct-surface .pc-rooms-stream-main {
-  border-inline: 0;
-}
 .ct-surface .pc-rooms-stream-head,
-.ct-surface .pc-room-stream-bar,
 .ct-surface .pc-room-stream-toolbar {
   height: auto;
   min-height: 54px;
@@ -135,17 +131,16 @@
 .ct-surface .pc-room-stream-avatars {
   flex: none;
 }
-.ct-surface .pc-room-stream-intro__title {
-  font-size: var(--ch-size-name);
-  font-weight: 400;
-  letter-spacing: -0.038em;
+.ct-room-head {
+  padding-bottom: 14px;
 }
 .ct-surface .pc-room-stream-intro__desc {
-  margin-top: 5px;
+  margin-top: 8px;
 }
-.ct-surface .pc-room-stream-intro__title svg {
-  align-self: flex-start;
-  margin-top: 0.25em;
+.ct-room-members {
+  font-size: var(--ch-size-label);
+  color: var(--ch-faint);
+  white-space: nowrap;
 }
 .ct-surface .ct-join {
   min-width: 94px;
@@ -164,20 +159,6 @@
 }
 .ct-surface .ct-join[aria-pressed='true'] svg {
   color: var(--ch-link);
-}
-.ct-surface .ct-rail-search {
-  position: relative;
-  padding: 0;
-  height: auto;
-  box-shadow: none;
-  background: none;
-}
-.ct-rail-search kbd {
-  position: absolute;
-  right: 14px;
-  font-size: var(--ch-size-label);
-  color: var(--ch-faint);
-  pointer-events: none;
 }
 .ct-surface .ct-search input {
   height: 100%;
@@ -198,7 +179,6 @@
   font-size: var(--ch-size-text);
   font-weight: 500;
 }
-.ct-surface .pc-stream-rblock__copy,
 .ct-surface .pc-stream-rblock__quote,
 .ct-surface .pc-stream-pin p {
   font-size: var(--ch-size-text);
@@ -449,29 +429,19 @@
   flex: none;
 }
 .ct-surface.pc-thread-detail {
-  max-width: 670px;
   grid-template-columns: minmax(0, 1fr);
 }
-.ct-surface .pc-thread-detail__bar .pc-link-btn {
-  min-width: 0;
-  min-height: 44px;
-  text-align: left;
-}
-.ct-surface .pc-thread-detail__bar .ct-link {
-  flex: none;
+/* An empty thread says so once, in the page's own voice, with no panel around it. */
+.ct-surface .ct-no-replies {
+  color: var(--ch-faint);
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
 }
 .ct-surface .pc-thread-op,
 .ct-surface .pc-comment-tree,
 .ct-surface .pc-comment-node,
 .ct-surface .pc-comment-node__item {
   grid-template-columns: minmax(0, 1fr);
-}
-.ct-surface .pc-thread-op__title {
-  font-size: var(--ch-size-title);
-  line-height: 1.16;
-  font-weight: 500;
-  text-wrap: balance;
-  letter-spacing: -0.041em;
 }
 .ct-surface .pc-thread-op__body {
   color: var(--ch-soft);
@@ -521,13 +491,8 @@
 /* Inside chat the workspace loses a column before the viewport does. */
 @media (min-width: 981px) {
   @container commons-stage (max-width: 852px) {
-    .ch-home[data-layout='app'] .ct-surface .pc-rooms-stream-mobile-bar,
-    .ct-surface .pc-rooms-stream-rail {
-      padding-inline: 22px;
-    }
     .ct-tabs.pc-room-stream-mobile-switch {
       display: flex;
-      padding-inline: 22px;
       border-bottom: 1px solid var(--ch-line);
     }
     .ct-surface[data-mobile-pane='threads'] .pc-room-stream-aside,
@@ -571,10 +536,6 @@
   .ct-surface .pc-rooms-stream-head__count {
     font-size: var(--ch-size-label);
   }
-  .ct-surface .pc-room-stream-bar__left,
-  .ct-surface .pc-room-stream-bar__right {
-    gap: 5px;
-  }
   .ct-surface .ct-choices {
     gap: 0;
     justify-content: space-between;
@@ -612,8 +573,7 @@
     text-align: right;
   }
   .ct-surface .pc-room-stream-avatars,
-  .ct-surface .pc-room-stream-bar__left .pc-forum-dot,
-  .ct-surface .pc-room-stream-bar__members,
+  .ct-surface .ct-room-members,
   .ct-surface .ct-attach span,
   .ct-surface .ct-new-room svg {
     display: none;

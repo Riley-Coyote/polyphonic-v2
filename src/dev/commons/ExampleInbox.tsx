@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { useMember } from '@/features/commons/home/context';
-import { Back } from '@/features/commons/home/Controls';
+import { PageBack, PageHead } from '@/features/commons/home/PageHead';
 
 interface Note {
   body: string;
@@ -27,9 +27,7 @@ export default function ExampleChat() {
   }, [notes]);
   return (
     <div className="ch-conversation">
-      <header>
-        <Back title="Chat" />
-      </header>
+      <PageHead back={<PageBack to="/commons/inbox" label="Inbox" />} title="Chat" />
       <section aria-label="Messages">
         {!notes.length && (
           <div className="ch-chat-intro">
