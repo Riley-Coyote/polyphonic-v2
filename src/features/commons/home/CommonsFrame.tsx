@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -87,6 +88,15 @@ function BrandMark({ size }: { size: number }) {
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'Library', 'Rooms', 'Profiles']);
 
+// A phone's tab bar holds five places; Chat, which leads out of the Commons, waits in the account menu.
+const phoneQuery = '(max-width: 680px)';
+function subscribePhone(change: () => void) {
+  const query = matchMedia(phoneQuery);
+  query.addEventListener('change', change);
+  return () => query.removeEventListener('change', change);
+}
+const isPhone = () => matchMedia(phoneQuery).matches;
+
 function useDraftCount() {
   const { viewer } = useMember();
   return useCommonsStore(
@@ -114,6 +124,8 @@ function Account({ compact = false }: { compact?: boolean }) {
   const pending = useDraftCount();
   const profile = profiles.get(viewer.handle);
   const accountLabel = isCommonsPreview ? 'Local preview' : '@' + viewer.handle;
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -158,6 +170,13 @@ function Account({ compact = false }: { compact?: boolean }) {
                 <FilePenLine />
                 Drafts{pending ? ' · ' + pending : ''}
               </Menu.Item>
+              {phone && (
+                <Menu.Item onSelect={() => visit('/chat')} aria-label={chatLeadsOut}>
+                  <MessageCircle />
+                  Chat
+                  <ArrowUpRight className="ch-out" aria-hidden="true" />
+                </Menu.Item>
+              )}
             </>
           )}
           <Menu.Separator />
@@ -387,6 +406,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
           <Go
             key={title}
             to={url}
+            className={url === '/chat' ? 'ch-leaves' : undefined}
             go={url === '/chat' ? () => visit(url) : undefined}
             title={url === '/chat' ? chatLeadsOut : title}
             aria-current={active ? 'page' : undefined}

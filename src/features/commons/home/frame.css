@@ -866,7 +866,18 @@
   }
 }
 
-/* Chat is the app's own chat. The arrow says it leads out of the Commons. */
+/* Chat is the app's own chat. The arrow says it leads out of the Commons. On a phone it leaves the
+   tab bar for the account menu, so the bar holds five places. */
+@media (max-width: 680px) {
+  .ch-nav nav .ch-leaves {
+    display: none;
+  }
+}
+.ch-menu .ch-out {
+  width: 13px;
+  height: 13px;
+  margin-left: -4px;
+}
 .ch-nav nav .ch-out {
   display: inline;
   width: 13px;
