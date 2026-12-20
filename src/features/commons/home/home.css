@@ -1127,6 +1127,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-size: var(--ch-size-label);
 }
 .ch-discover h2,
+.ch-feed-questions h2,
 .ch-inbox h2,
 .ch-find h3,
 .ch-about h3 {
@@ -1257,7 +1258,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-size: var(--ch-size-text);
 }
 /* What people and minds here are asking: the question in ink, who's asking in the soft shade,
-   and Answer, the one thing to act on, in blue. */
+   and Answer, the one thing to act on, in blue. Where the side column is hidden, the same block
+   joins the feed, full width, so there is only ever one copy on the page. */
+.ch-feed-questions {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
+@container commons-stage (max-width: 852px) {
+  .ch-home[data-layout='app'] .ch-feed-questions {
+    display: block;
+  }
+}
 .ch-questions {
   display: grid;
   gap: 20px;
@@ -2486,6 +2498,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-discover {
     display: none;
+  }
+  .ch-feed-questions {
+    display: block;
   }
   .ch-tablet-search {
     display: inline-flex;
