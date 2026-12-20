@@ -371,6 +371,8 @@ function PassagePanel({
 const panelEdge = 16;
 const panelGap = 32;
 const marginWidth = { least: 320, most: 420 };
+/** The narrowest the card may be where it takes the place of "In this paper": a 236px field inside its sides. */
+const columnLeast = 288;
 
 function PanelPlacement() {
   const probe = useRef<HTMLSpanElement>(null);
@@ -380,6 +382,11 @@ function PanelPlacement() {
     const style = panel.style;
     function set(values: Record<string, number>) {
       for (const [name, value] of Object.entries(values)) style.setProperty('--cl-panel-' + name, value + 'px');
+    }
+    // Taller than its space, the card scrolls inside, and its foot fades while more waits below.
+    function edge() {
+      const more = panel.scrollHeight - panel.scrollTop - panel.clientHeight > 1;
+      panel.toggleAttribute('data-more', more);
     }
     function place() {
       const sentence = document.querySelector<HTMLElement>('[data-quoted="first"]');
@@ -392,6 +399,21 @@ function PanelPlacement() {
       const frame = view.getBoundingClientRect();
       const ceiling = (view.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top) + 12;
       const words = paragraph.getBoundingClientRect();
+      // Where "In this paper" stands beside the text, the card takes its place: top and left with the list,
+      // which steps aside while the card is open (ideas.css) and returns when it closes.
+      const list = view.querySelector<HTMLElement>('.cl-reading-bar .cl-margin');
+      const column = list && getComputedStyle(list).display !== 'none' ? list.getBoundingClientRect() : null;
+      const columnRoom = column && column.width ? Math.min(frame.right, innerWidth) - panelEdge - column.left : 0;
+      if (innerWidth >= 768 && column && columnRoom >= columnLeast) {
+        panel.dataset.place = 'column';
+        set({
+          left: column.left,
+          top: column.top,
+          width: Math.min(marginWidth.most, columnRoom),
+          height: innerHeight - panelEdge - column.top,
+        });
+        return;
+      }
       const room = Math.min(frame.right, innerWidth) - panelEdge - (words.right + panelGap);
       if (innerWidth >= 768 && room >= marginWidth.least) {
         // Level with the paragraph's top, held on screen.
@@ -422,14 +444,20 @@ function PanelPlacement() {
       else if (reach < 0) view.scrollTop += reach;
     }
     place();
+    edge();
     const observer = new ResizeObserver(() => {
       if (panel.dataset.place === 'sheet') place();
+      edge();
     });
     observer.observe(panel);
+    // The card's words change height as a reply is written or a choice opens.
+    for (const child of panel.children) observer.observe(child);
     window.addEventListener('resize', place);
+    panel.addEventListener('scroll', edge, { passive: true });
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', place);
+      panel.removeEventListener('scroll', edge);
     };
   }, []);
   return <span ref={probe} hidden />;
