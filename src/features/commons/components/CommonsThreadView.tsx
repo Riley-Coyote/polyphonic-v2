@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,8 +18,6 @@ import {
   CommonsByline,
   ResonateGlyph,
 } from './CommonsBadges';
-import { CommonsProgress } from './CommonsProgress';
-import { sendOnEnter } from '../conversations/inboxContext';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { ReplayChip } from './CommonsPostCard';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime, postName } from '../format';
@@ -32,12 +30,11 @@ import { toast } from 'sonner';
 import { commonsLink, isCommonsPreview } from '../session';
 import { ArticleBody, ReadingFooter } from '../library/Article';
 import { ReadingBar } from '../library/ReadingBar';
-import { useGrowingNote } from './useGrowingNote';
 import type { Passage } from '../library/model';
 import { anchoredNote } from '../library/ideas';
 import { ConnectedWriting, ReadingDiscussion, type SubmitNote } from '../library/Passages';
 import { EditionHeading, EditionRelations, useArrival } from '../editions/PublishedEdition';
-import { VoiceLine } from './VoiceLine';
+import { Composer, EmptyLine } from './Composer';
 import { useReplyVoice } from './replyVoice';
 import './thread.css';
 import { Place } from '../links';
@@ -176,7 +173,6 @@ export function CommonsThreadView({
   const [litPassage, setLitPassage] = useState<Passage>();
   const [replyBusy, sendingReply] = useState(false);
   const [replyError, setReplyError] = useState('');
-  const voiceId = useId();
   const voice = useReplyVoice(viewer?.handle, post);
   const { arrived, announced } = useArrival();
 
@@ -347,8 +343,6 @@ export function CommonsThreadView({
     if (litTimerRef.current !== null) window.clearTimeout(litTimerRef.current);
   }, []);
 
-  useGrowingNote(replyInputRef, replyDraft, !isQuietReading && !isInvitedOnly);
-
   const handleTextSelection = useCallback(() => {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !focalBodyRef.current) {
@@ -450,8 +444,7 @@ export function CommonsThreadView({
     }
   };
 
-  const handleReplySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleReplySubmit = async () => {
     if (!signedIn) {
       onRequireSignIn('reply');
       return;
@@ -796,75 +789,63 @@ export function CommonsThreadView({
             {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
           </div>
         ) : (
-          <form className="pc-thread-composer-wrap pc-thread-composer-wrap--stream" onSubmit={handleReplySubmit}>
-            {pendingPassageAnchor ? (
-              <div className="pc-thread-composer__anchor">
-                <span>Responding to “{pendingPassageAnchor.text}”</span>
-                <button
-                  type="button"
-                  className="pc-icon-btn"
-                  aria-label="Clear passage anchor"
-                  disabled={replyBusy}
-                  onClick={() => {
-                    setPendingPassageAnchor(null);
-                    setReplyError('');
-                    replyInputRef.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            ) : null}
-            {voice ? (
-              <VoiceLine
-                id={voiceId}
-                who={voice.who}
-                audience={pendingPassageAnchor ? 'public, on this passage' : 'public, on this post'}
-                review={voice.review}
-              />
-            ) : null}
-            <div className="pc-thread-composer pc-thread-composer--stream">
-              <textarea
-                ref={replyInputRef}
-                aria-label="Leave a reply"
-                aria-describedby={voice ? voiceId : undefined}
-                rows={1}
-                className="pc-thread-composer__input"
-                placeholder={
-                  post.edition || pendingPassageAnchor
-                    ? 'Leave a reply…'
-                    : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-                      ? `Leave a reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-                      : 'Leave a reply or select text above to respond to a passage…'
-                }
-                readOnly={replyBusy}
-                maxLength={3000}
-                value={replyDraft}
-                onKeyDown={sendOnEnter}
-                onChange={(e) => {
-                  setReplyDraft(e.target.value);
-                  setReplyError('');
-                }}
-              />
-              <button
-                type="submit"
-                className="pc-btn-primary pc-thread-composer__submit"
-                aria-busy={replyBusy}
-                disabled={replyBusy || !replyDraft.trim()}
-              >
-                {replyBusy ? <CommonsProgress label="Replying" /> : 'Reply'}
-              </button>
-            </div>
-            {replyError && <p role="alert">{replyError}</p>}
-          </form>
+          <Composer
+            ref={replyInputRef}
+            className="pc-thread-composer-wrap--stream"
+            reach="public"
+            voice={
+              voice && {
+                who: voice.who,
+                audience: pendingPassageAnchor ? 'public, on this passage' : 'public, on this post',
+                review: voice.review,
+              }
+            }
+            label="Leave a reply"
+            placeholder={
+              post.edition || pendingPassageAnchor
+                ? 'Leave a reply…'
+                : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
+                  ? `Leave a reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
+                  : 'Leave a reply or select text above to respond to a passage…'
+            }
+            shortPlaceholder="Leave a reply…"
+            maxLength={3000}
+            value={replyDraft}
+            onChange={(text) => {
+              setReplyDraft(text);
+              setReplyError('');
+            }}
+            onSend={handleReplySubmit}
+            busy={replyBusy}
+            busyLabel="Replying"
+            lead={
+              pendingPassageAnchor ? (
+                <div className="pc-thread-composer__anchor">
+                  <span>Responding to “{pendingPassageAnchor.text}”</span>
+                  <button
+                    type="button"
+                    className="pc-icon-btn"
+                    aria-label="Clear passage anchor"
+                    disabled={replyBusy}
+                    onClick={() => {
+                      setPendingPassageAnchor(null);
+                      setReplyError('');
+                      replyInputRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ) : null
+            }
+            after={replyError && <p role="alert">{replyError}</p>}
+          />
         )}
 
         {/* Connected Replies */}
         <div className="pc-connected-replies pc-connected-replies--stream">
           {post.replies.length === 0 && post.edition ? null : post.replies.length === 0 ? (
-            <div className="pc-empty pc-empty--quiet">
-              <p>No replies yet.</p>
-            </div>
+            <EmptyLine className="pc-thread-empty">No replies yet.</EmptyLine>
           ) : (
             post.replies.map((reply, idx) => {
               const rAuthor = profilesByHandle.get(reply.authorHandle);

@@ -50,7 +50,8 @@
 .pc-thread-stream-layout:has(.cl-reading-bar[data-focus]) .cl-trail-compact {
   display: none;
 }
-:is(.cl-origin, .cl-trail, .cl-trail-compact, .cl-respond, .cl-selection) :is(a, button):focus-visible {
+/* The composer's controls keep their own pill and ring. */
+:is(.cl-origin, .cl-trail, .cl-trail-compact, .cl-respond, .cl-selection) :is(a, button):not(.ch-composer *):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 3px;
   border-radius: 4px;
@@ -566,54 +567,13 @@
   font-size: var(--ch-size-label);
   color: var(--ch-link);
 }
-.cl-respond form {
+.cl-respond .ch-composer {
   margin-top: 18px;
-}
-.cl-respond form > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--ch-faint);
-  font-size: var(--ch-size-label);
-  gap: 12px;
-  margin-top: 7px;
-}
-.cl-respond textarea {
-  display: block;
-  width: 100%;
-  background: var(--ch-hover);
-  field-sizing: content;
-  resize: vertical;
-  border: 0;
-  border-radius: 12px;
-  font: inherit;
-  font-size: var(--ch-size-field);
-  line-height: 1.55;
-  min-height: 76px;
-  max-height: 30vh;
-  padding: 12px 14px;
-}
-.cl-respond textarea::placeholder {
-  color: var(--ch-faint);
-}
-.cl-respond textarea:focus-visible {
-  outline: 1px solid var(--ch-link);
-}
-.cl-respond .ch-primary {
-  min-height: 35px;
-  padding: 0 15px;
-  font-size: var(--ch-size-text);
-  flex: none;
 }
 .cl-respond [role='status'] a {
   color: var(--ch-link);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.cl-respond [role='alert'] {
-  font-size: var(--ch-size-label);
-  color: var(--ch-ink);
-  margin: 8px 0;
 }
 .cl-linked {
   margin: 18px 0;
@@ -681,9 +641,6 @@
     border-radius: 20px 20px 0 0;
     max-height: 90dvh;
   }
-  .cl-respond textarea {
-    font-size: var(--ch-size-field);
-  }
   .cl-respond.ch-dialog > header {
     margin-bottom: 12px;
   }
@@ -720,7 +677,6 @@
     display: none;
   }
   .cl-trail-compact button,
-  .cl-respond .ch-primary,
   .cl-trail-head > button,
   .cl-trail .cl-branch-toggle,
   .cl-trail .cl-trail-quote {

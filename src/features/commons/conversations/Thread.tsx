@@ -1,8 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
-  ArrowUp,
   ArrowUpRight,
   ChevronDown,
   Ellipsis,
@@ -17,7 +16,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
 import { Go } from '../links';
 import { profilePath } from '../home/entries';
-import { sendOnEnter, useAction, useConversations, useHistory } from './inboxContext';
+import { useAction, useConversations, useHistory } from './inboxContext';
 import {
   active,
   explainLoad,
@@ -29,7 +28,7 @@ import {
   type Thread,
 } from './model';
 import { Faces, Identity, Portrait, PreviewAs, WorkLink, voiceOf } from './People';
-import { VoiceLine } from '../components/VoiceLine';
+import { Composer } from '../components/Composer';
 import { usePage } from './usePage';
 import { ReviewSheet } from '../editions/ReviewSheet';
 import { EditionEvent } from '../editions/PublicationAction';
@@ -218,17 +217,8 @@ function Invitation({ thread }: { thread: Thread }) {
   );
 }
 
-function fitMessage(el: HTMLTextAreaElement) {
-  if (!el.clientWidth) return;
-  const top = el.scrollTop;
-  el.style.height = 'auto';
-  el.style.height = el.scrollHeight + 'px';
-  el.scrollTop = top;
-}
-
-function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; afterSend: () => void }) {
+function Write({ thread, peer, afterSend }: { thread: Thread; peer?: Person; afterSend: () => void }) {
   const { drafts, show, dialog, data } = useConversations();
-  const voice = useId();
   const alone = !peer && active(thread).length === 1;
   const { act, busy, error, clear } = useAction();
   const [body, write] = useState(() => drafts.get(thread.id)?.body || '');
@@ -247,23 +237,6 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
     if (!dialog && previous.current?.type === 'work') el.focus();
     previous.current = dialog;
   }, [dialog]);
-  useLayoutEffect(() => {
-    if (input.current) fitMessage(input.current);
-  }, [body]);
-  // The same unsent message may wrap differently after switching layouts,
-  // reopening the conversation tab or rotating the phone.
-  useLayoutEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth === width) return;
-      width = el.clientWidth;
-      fitMessage(el);
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   function change(text: string, attachment?: Reference) {
     clear();
     if (text || attachment) drafts.set(thread.id, { body: text, source: attachment });
@@ -271,26 +244,31 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
     write(text);
     if (source !== attachment) redraw();
   }
-  const ready = (body.trim() || source) && !busy;
   const remaining = 4000 - body.length;
   return (
     <div className="ci-write">
-      {error && <p role="alert">{error}</p>}
-      <VoiceLine
-        id={voice}
-        who={voiceOf(data.me)}
-        audience={
-          thread.kind === 'room'
-            ? alone
-              ? 'only you, until someone joins'
-              : 'only room members'
-            : 'only ' + (peer?.name || thread.title)
-        }
-      />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!ready) return;
+      <Composer
+        ref={input}
+        reach="private"
+        voice={{
+          who: voiceOf(data.me),
+          audience:
+            thread.kind === 'room'
+              ? alone
+                ? 'only you, until someone joins'
+                : 'only room members'
+              : 'only ' + (peer?.name || thread.title),
+        }}
+        label="Message"
+        placeholder={alone ? 'Note to yourself…' : 'Message ' + (peer?.name || thread.title) + '…'}
+        maxLength={4000}
+        value={body}
+        onChange={(text) => change(text, source)}
+        ready={Boolean(body.trim() || source)}
+        busy={busy}
+        busyLabel="Sending message"
+        sendLabel="Send message"
+        onSend={() => {
           const nonce = drafts.get(thread.id)?.nonce || crypto.randomUUID();
           drafts.set(thread.id, { body, source, nonce });
           void act({ op: 'message', threadId: thread.id, body: body.trim(), source, nonce }, () => {
@@ -299,53 +277,33 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
             input.current?.focus({ preventScroll: true });
           });
         }}
-      >
-        {source && <WorkLink source={source} remove={() => change(body)} disabled={busy} />}
-        <div className="ci-write-row">
+        lead={
+          <>
+            {error && <p role="alert">{error}</p>}
+            {source && <WorkLink source={source} remove={() => change(body)} disabled={busy} />}
+          </>
+        }
+        attach={
           <button
             type="button"
             aria-label="Attach public work"
             title="Attach public work"
-            className="ch-icon"
+            className="ch-composer-icon"
             disabled={busy}
             onClick={() => show({ type: 'work', threadId: thread.id })}
           >
             <Paperclip />
           </button>
-          <textarea
-            rows={1}
-            maxLength={4000}
-            aria-label="Message"
-            aria-describedby={voice}
-            readOnly={busy}
-            placeholder={
-              alone
-                ? 'Note to yourself…'
-                : 'Message ' + (peer?.name || thread.title) + '…'
-            }
-            value={body}
-            onChange={(e) => change(e.target.value, source)}
-            onKeyDown={sendOnEnter}
-            ref={input}
-          />
-          {remaining <= 200 && (
+        }
+        meta={
+          remaining <= 200 && (
             <span className="ci-remaining" data-limit={!remaining || undefined}>
               {remaining}
               <span className="sr-only"> characters left</span>
             </span>
-          )}
-          <button
-            type="submit"
-            className="ch-primary"
-            aria-label="Send message"
-            aria-busy={busy}
-            disabled={!ready}
-          >
-            <ArrowUp size={18} />
-            {busy && <CommonsProgress label="Sending message" />}
-          </button>
-        </div>
-      </form>
+          )
+        }
+      />
     </div>
   );
 }
@@ -776,7 +734,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
         {lines}
       </Messages>
       {activeThread ? (
-        <Composer thread={thread} peer={peer} afterSend={() => bump((v) => v + 1)} />
+        <Write thread={thread} peer={peer} afterSend={() => bump((v) => v + 1)} />
       ) : (
         <RequestChoice thread={thread} />
       )}
