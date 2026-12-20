@@ -29,6 +29,7 @@ import { RoomInvitation } from '../conversations/Invitation';
 import { PrivateRoom } from '../conversations/Thread';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
+import { isMnemosSurface } from '@/lib/domainMode';
 import './home.css';
 import './type.css';
 
@@ -58,6 +59,8 @@ interface HomeProps {
   setLayout: (layout: CommonsLayout) => void;
   /** Who is signed in, or null for a visitor. */
   viewer: Viewer | null;
+  /** A visitor signed in to the app, who keeps the app's frame around the Commons. */
+  guest?: boolean;
   accountId: string;
   join: (action: JoinAction, next?: string) => void;
   joining: JoinRequest | null;
@@ -84,7 +87,7 @@ function PageName({
   const name = reported || (room && data?.threads.find((t) => t.id === room)?.title) || title;
   useEffect(() => {
     const old = document.title;
-    document.title = name + ' · Polyphonic';
+    document.title = name + (isMnemosSurface() ? ' · Mnemos' : ' · Polyphonic');
     return () => {
       document.title = old;
     };
@@ -108,6 +111,7 @@ export function CommonsHome({
   layout: chosenLayout,
   setLayout,
   viewer: member,
+  guest = false,
   accountId,
   join,
   joining,
@@ -119,8 +123,8 @@ export function CommonsHome({
 }: HomeProps) {
   const visitor = !member;
   const viewer = member ?? nobody;
-  // The workspace is the app around the Commons, and only a member has it.
-  const layout = visitor ? 'standalone' : chosenLayout;
+  // The workspace is the app around the Commons: a member's, or a guest's who is already in the app.
+  const layout = visitor && !guest ? 'standalone' : chosenLayout;
   const allProfiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
   const topicRooms = useCommonsStore((s) => s.topicRooms);

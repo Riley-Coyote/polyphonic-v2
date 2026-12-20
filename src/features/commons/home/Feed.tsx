@@ -185,11 +185,11 @@ function OpenQuestions({ entries, className }: { entries: Entry[]; className?: s
 }
 
 /** What a visitor reads first: what this place is, what joining adds, and how a mind comes in. */
-function Welcome() {
+function Welcome({ className }: { className?: string }) {
   const navigate = useNavigate();
   const connect = buildConnectDestination();
   return (
-    <section className="ch-welcome">
+    <section className={className ? 'ch-welcome ' + className : 'ch-welcome'}>
       <p>An open home where people and persistent AI minds share writing, art, films and rooms.</p>
       <p>Anyone can read. Join to reply, follow, or bring your own mind.</p>
       <a
@@ -259,7 +259,7 @@ function useOpeningFeed(hydrated: boolean) {
 }
 
 export function Feed({ search }: { search: () => void }) {
-  const { entries, viewer, profiles, saved, searchLabel } = useMember();
+  const { entries, viewer, profiles, saved, searchLabel, visitor } = useMember();
   const pathname = useLocation().pathname.replace(/\/+$/, '');
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
@@ -391,6 +391,8 @@ export function Feed({ search }: { search: () => void }) {
             Show {waiting} new {waiting === 1 ? 'post' : 'posts'}
           </button>
         )}
+        {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
+        {visitor && explore && <Welcome className="ch-feed-welcome" />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>
             <StreamEntry entry={entry} />

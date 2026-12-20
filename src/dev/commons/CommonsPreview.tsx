@@ -277,6 +277,8 @@ function initiallySignedOut() {
 }
 const first = initialActor();
 const firstSignedOut = initiallySignedOut();
+// `?visitor=guest`: signed in to the app without a Commons membership, so the app's frame stays.
+const previewGuest = new URLSearchParams(window.location.search).get('visitor') === 'guest';
 // A visitor has no follows, saves or resonance of their own.
 restore(firstSignedOut ? '' : first);
 const firstWorkspace = openWorkspace(first);
@@ -363,7 +365,7 @@ export default function CommonsPreview() {
               path={'/commons' + suffix}
               element={
                 <AppShell commons overlays={null}>
-                  <CommonsView member={!signedOut} previewHandle={actor} />
+                  <CommonsView member={!signedOut} guest={signedOut && previewGuest} previewHandle={actor} />
                 </AppShell>
               }
             />

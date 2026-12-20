@@ -392,7 +392,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 9px;
   min-height: 38px;
   width: calc(100% - 14px);
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-text);
   margin-bottom: 22px;
 }
@@ -1157,8 +1157,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: var(--ch-lh-ui);
   color: var(--ch-link);
 }
+/* The same lines open Explore where the side column is hidden: one copy on the page. */
+.ch-feed-welcome {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
 @media (hover: hover) {
-  .ch-discover .ch-welcome a:hover {
+  .ch-welcome a:hover {
     text-decoration: underline 1px;
     text-underline-offset: 3px;
   }
@@ -2532,7 +2538,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-discover {
     display: none;
   }
-  .ch-feed-questions {
+  .ch-feed-questions,
+  .ch-feed-welcome {
     display: block;
   }
   .ch-tablet-search {
@@ -2669,10 +2676,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: var(--ch-control);
     margin: 0 2px 0 6px;
     padding: 0 14px;
-    border-radius: var(--ch-radius-control);
   }
   .ch-new.ch-primary span {
     display: inline;
+  }
+  /* The pill stays the bar's height; a finger still finds 44px through an invisible area. */
+  .ch-new.ch-primary {
+    position: relative;
+  }
+  .ch-new.ch-primary::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
   }
   .ch-new svg {
     height: 19px;

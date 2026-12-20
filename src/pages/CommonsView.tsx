@@ -42,10 +42,19 @@ interface InspectTarget {
   returnFocusEl?: HTMLElement | null;
 }
 
-/** One Commons for everyone. A member acts in it; a visitor reads the same pages, and joins to act. */
-export default function CommonsView({ member = false, previewHandle = 'riley' }: { member?: boolean; previewHandle?: string }) {
+/** One Commons for everyone. A member acts in it; a visitor reads the same pages, and joins to act.
+ * A guest is a visitor already signed in to the app: the Commons takes the app's frame for them. */
+export default function CommonsView({
+  member = false,
+  guest = false,
+  previewHandle = 'riley',
+}: {
+  member?: boolean;
+  guest?: boolean;
+  previewHandle?: string;
+}) {
   const location = useLocation();
-  const frame = useCommonsLayout(member);
+  const frame = useCommonsLayout(member || guest);
   const navigationType = useNavigationType();
   const navigate = useNavigate();
   const {
@@ -487,6 +496,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
           {...frame}
           key={viewer ? (isCommonsPreview ? viewer.handle : user.id) : 'visitor'}
           viewer={viewer ?? null}
+          guest={guest && !member}
           accountId={viewer ? (isCommonsPreview ? 'preview:' + viewer.handle : user.id) : ''}
           join={join}
           joining={joining}

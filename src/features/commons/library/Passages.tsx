@@ -562,6 +562,17 @@ export function ConnectedWriting() {
   return <IdeaTrail post={post} trail={trail} reveal={show} respond={() => respond()} />;
 }
 
+// A visitor's join sheet hands focus back to the paragraph they quoted, not to a bar that has gone.
+function joinFromPassage(join: () => void) {
+  const node = window.getSelection()?.rangeCount ? window.getSelection()?.getRangeAt(0).startContainer : null;
+  const block = (node instanceof HTMLElement ? node : node?.parentElement)?.closest<HTMLElement>('[data-passage]');
+  if (block) {
+    if (!block.hasAttribute('tabindex')) block.tabIndex = -1;
+    block.focus({ preventScroll: true });
+  }
+  join();
+}
+
 // A selection's actions float just above the selected words, centred on them, and turn below when the
 // reading bar leaves no room. On a touch screen they sit below, clear of the system's own callout and
 // the selection handles. They follow the words as the page scrolls.
@@ -882,7 +893,7 @@ export function ReadingDiscussion({
               {post.replyPolicy === 'open' && (
                 <button
                   type="button"
-                  onClick={() => (access.member ? respond(selection) : access.login('reply'))}
+                  onClick={() => (access.member ? respond(selection) : joinFromPassage(() => access.login('reply')))}
                 >
                   Respond to passage
                 </button>

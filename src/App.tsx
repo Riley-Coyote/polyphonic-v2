@@ -816,9 +816,10 @@ function CommonsRoute() {
     return <Navigate to="/groups" replace />;
   }
   if (user && !member && location.pathname.includes('/work/')) return <PublicStudioRoute mode="view" />;
+  // A signed-in guest gets the Commons in the app's frame, drawn once by the Commons itself.
   return user ? (
-    <AppShell commons={member}>
-      <CommonsView key={user.id} member={member} />
+    <AppShell commons>
+      <CommonsView key={user.id} member={member} guest={!member} />
     </AppShell>
   ) : (
     <CommonsView />
