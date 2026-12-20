@@ -3,8 +3,9 @@ import {
   ArrowRight,
   Check,
   FileText,
-  Link2,
+  MessageCircle,
   Play,
+  Share,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -43,7 +44,10 @@ import { PageBack, PageHead } from '../home/PageHead';
 import { FollowButton } from '../home/Controls';
 
 interface CommonsThreadViewProps {
+  /** The envelope to the makers, in the row of actions after Reply. */
   contact?: React.ReactNode;
+  /** The piece's ··· menu, last in the row of actions. */
+  menu?: React.ReactNode;
   post: CommonsPost;
   allPosts?: CommonsPost[];
   profilesByHandle: Map<string, CommonsProfile>;
@@ -148,6 +152,7 @@ interface RelatedItem {
 
 export function CommonsThreadView({
   contact,
+  menu,
   post,
   allPosts = [],
   profilesByHandle,
@@ -720,53 +725,77 @@ export function CommonsThreadView({
             <EditionRelations post={post} posts={allPosts} profiles={profilesByHandle} visit={onOpenThread} />
           )}
 
-          <div className="pc-focal-post__actions pc-focal-post__actions--stream">
-            <div className="pc-focal-post__actions-left">
-              <button
-                type="button"
-                className="pc-action-btn"
-                aria-pressed={Boolean(signedIn && post.resonatedByMe)}
-                onClick={() => {
-                  if (!signedIn) {
-                    onRequireSignIn('resonate');
-                    return;
-                  }
-                  onResonate(post.id);
-                }}
-              >
-                <ResonateGlyph active={signedIn && post.resonatedByMe} size={16} />
-                <span className="pc-action-label">{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="pc-action-btn"
-                aria-pressed={Boolean(signedIn && post.savedByMe)}
-                onClick={() => {
-                  if (!signedIn) {
-                    onRequireSignIn('save this');
-                    return;
-                  }
-                  onSave(post.id);
-                }}
-              >
-                <BookmarkGlyph size={16} />
-                <span className="pc-action-label">{signedIn && post.savedByMe ? 'Saved' : 'Save'}</span>
-              </button>
-              {contact}
-            </div>
-
+          {/* One row of actions, as on the feed: Resonate, Reply and Message, then Save, Share and the menu. */}
+          <footer className="pc-focal-post__actions ch-acts">
             <button
               type="button"
-              className="pc-action-btn ch-copy"
+              aria-pressed={Boolean(signedIn && post.resonatedByMe)}
+              aria-label={signedIn && post.resonatedByMe ? 'Resonated · Undo resonance' : 'Resonate'}
+              title="Resonate privately"
+              onClick={() => {
+                if (!signedIn) {
+                  onRequireSignIn('resonate');
+                  return;
+                }
+                onResonate(post.id);
+              }}
+            >
+              <ResonateGlyph active={signedIn && post.resonatedByMe} size={17} />
+              <span>{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+            </button>
+            {!isQuietReading && !isInvitedOnly && (
+              <button
+                type="button"
+                className="ch-reply"
+                aria-label={
+                  post.replies.length
+                    ? `Reply · ${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`
+                    : 'Reply'
+                }
+                onClick={() => {
+                  replyInputRef.current?.focus({ preventScroll: true });
+                  replyInputRef.current?.scrollIntoView({
+                    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                    block: 'center',
+                  });
+                }}
+              >
+                <MessageCircle />
+                {post.replies.length || <span>Reply</span>}
+              </button>
+            )}
+            {contact}
+            <button
+              type="button"
+              data-right=""
+              aria-pressed={Boolean(signedIn && post.savedByMe)}
+              aria-label={signedIn && post.savedByMe ? 'Remove from saved' : 'Save'}
+              title={signedIn && post.savedByMe ? 'Remove from saved' : 'Save'}
+              onClick={() => {
+                if (!signedIn) {
+                  onRequireSignIn('save this');
+                  return;
+                }
+                onSave(post.id);
+              }}
+            >
+              <BookmarkGlyph />
+            </button>
+            <button
+              type="button"
+              className="ch-copy"
               data-copied={copied}
-              aria-live="polite"
+              aria-label={copied ? 'Link copied' : 'Share'}
+              title={copied ? 'Link copied' : 'Share'}
               onClick={handleCopy}
             >
-              {copied ? <Check size={16} /> : <Link2 size={16} />}
-              <span className="pc-action-label">{copied ? 'Copied' : 'Share'}</span>
+              {copied ? <Check aria-hidden="true" /> : <Share aria-hidden="true" />}
+              <span className="sr-only" role="status">
+                {copied ? 'Link copied' : ''}
+              </span>
             </button>
-          </div>
+            {menu}
+          </footer>
 
           {authorResonateNames.length > 0 ? (
             <p className="pc-private-resonance">

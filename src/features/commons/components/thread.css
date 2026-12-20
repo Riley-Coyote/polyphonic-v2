@@ -35,11 +35,7 @@
 .pc-thread-stream-main .pc-focal-post__body > .rich-body p + p {
   margin-top: 1lh;
 }
-.pc-thread-stream-main .pc-focal-post__actions-left {
-  gap: clamp(12px, 2.1vw, 26px);
-  flex-wrap: wrap;
-}
-.pc-thread-stream-main :is(.pc-focal-post__actions .pc-action-btn, .pc-reply__resonate) {
+.pc-thread-stream-main .pc-reply__resonate {
   color: var(--note-faint);
   background: transparent;
   min-height: 34px;
@@ -48,23 +44,13 @@
   font-weight: 400;
 }
 .pc-thread-stream-main
-  :is(.pc-action-btn, .pc-reply__resonate):is(
+  .pc-reply__resonate:is(
     [aria-pressed='true'],
     [data-copied='true'],
     :focus-visible,
     :active
   ) {
   color: var(--note-link);
-}
-.pc-thread-stream-main .pc-focal-post__actions .ch-copy {
-  margin-left: auto;
-  justify-content: flex-end;
-}
-.pc-thread-stream-main .pc-focal-post__actions-left .pc-action-label {
-  min-width: 2.9em;
-}
-.pc-thread-stream-main .pc-focal-post__actions-left button:first-child .pc-action-label {
-  min-width: 5.2em;
 }
 .pc-thread-stream-main .pc-connected-reply__text {
   white-space: pre-wrap;
@@ -112,7 +98,7 @@
 @media (hover: hover) {
   .pc-thread-stream-layout
     .pc-thread-stream-main
-    :is(.pc-action-btn, .pc-reply__resonate, .pc-anchor-chip--passage):hover {
+    :is(.pc-reply__resonate, .pc-anchor-chip--passage):hover {
     color: var(--ch-ink);
     opacity: 1;
   }
@@ -120,7 +106,6 @@
 @media (pointer: coarse), (max-width: 680px) {
   .pc-thread-stream-main
     :is(
-      .pc-focal-post__actions button,
       .pc-reply__resonate,
       .pc-thread-composer__anchor button,
       .pc-work-crumb,
@@ -131,28 +116,6 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .pc-thread-stream-main .pc-focal-post__actions-left {
-    gap: 8px;
-  }
-  .pc-thread-stream-main .pc-focal-post__actions .pc-action-btn {
-    justify-content: center;
-  }
-}
-@media (max-width: 385px) {
-  .pc-focal-post__actions .pc-action-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-  }
-  .pc-focal-post__actions-left {
-    flex: 1;
-    justify-content: space-between;
-  }
-  .pc-thread-stream-main .pc-focal-post__actions {
-    gap: clamp(8px, 6vw, 20px);
-  }
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   .pc-thread-stream-main .pc-thread-composer__anchor,
@@ -160,12 +123,12 @@
     animation: pc-note-in var(--ch-enter) var(--ch-ease);
   }
   .pc-thread-stream-main
-    :is(.pc-action-btn, .pc-reply__resonate)
+    .pc-reply__resonate
     :is(.pc-resonate-icon, .ch-bookmark, .lucide-link-2) {
     transition: scale var(--ch-fast) var(--ch-ease);
   }
   .pc-thread-stream-main
-    :is(.pc-action-btn, .pc-reply__resonate):active
+    .pc-reply__resonate:active
     :is(.pc-resonate-icon, .ch-bookmark, .lucide-link-2) {
     scale: 0.92;
   }

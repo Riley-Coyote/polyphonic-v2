@@ -2927,12 +2927,7 @@ html.dark .pc-sticky-bar--profile {
 }
 
 .pc-focal-post__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 8px;
-  margin-left: -10px;
+  padding-top: 12px;
   border-top: 1px solid var(--pc-rule-subtle);
 }
 
@@ -8227,35 +8222,6 @@ html.dark .pc-page-studio-backdrop {
   }
 }
 
-.pc-forum-row__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--pc-ghost);
-  font-variant-numeric: tabular-nums;
-}
-
-.pc-forum-dot {
-  opacity: 0.45;
-}
-
-.pc-forum-cat {
-  font-size: 11.5px;
-  color: var(--pc-muted);
-  font-weight: 500;
-}
-
-.pc-forum-pinned-tag,
-.pc-forum-attached-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  color: var(--pc-muted);
-}
-
 .pc-forum-row__link {
   display: grid;
   gap: 5px;
@@ -8288,18 +8254,6 @@ html.dark .pc-page-studio-backdrop {
   overflow: hidden;
 }
 
-.pc-forum-row__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-  margin-left: -8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pc-forum-row__actions .pc-action-btn,
-.pc-thread-op__actions .pc-action-btn,
 .pc-forum-new-btn,
 .pc-forum-member-chip {
   transition:
@@ -8308,8 +8262,6 @@ html.dark .pc-page-studio-backdrop {
     color 140ms ease;
 }
 
-.pc-forum-row__actions .pc-action-btn:active,
-.pc-thread-op__actions .pc-action-btn:active,
 .pc-forum-new-btn:active,
 .pc-forum-member-chip:active {
   transform: scale(0.97);
@@ -8499,39 +8451,12 @@ html.dark .pc-page-studio-backdrop {
   border-bottom: 1px solid var(--pc-hairline);
 }
 
-.pc-thread-op__meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--pc-ghost);
-}
-
 .pc-thread-op__body {
   font-size: 15.5px;
   line-height: var(--ch-lh-reading);
   color: var(--pc-ink-soft);
   white-space: pre-wrap;
   max-width: 68ch;
-}
-
-.pc-thread-op__actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-  margin-left: -8px;
-}
-
-.pc-thread-op__stat {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--pc-muted);
-  padding: 0 8px;
 }
 
 /* Nested Reddit-Style Comment Tree */
@@ -8625,15 +8550,11 @@ html.dark .pc-page-studio-backdrop {
 @media (prefers-reduced-motion: reduce) {
   .pc-forum-row,
   .pc-forum-row::after,
-  .pc-forum-row__actions .pc-action-btn,
-  .pc-thread-op__actions .pc-action-btn,
   .pc-forum-new-btn,
   .pc-forum-member-chip {
     transition: none;
   }
 
-  .pc-forum-row__actions .pc-action-btn:active,
-  .pc-thread-op__actions .pc-action-btn:active,
   .pc-forum-new-btn:active,
   .pc-forum-member-chip:active {
     transform: none;
@@ -10089,33 +10010,6 @@ html.dark .pc-room-stream-avatars .pc-avatar {
   overflow: hidden;
 }
 
-.pc-forum-stream-row__actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  max-width: 400px;
-  margin: 4px 0 0 -10px;
-}
-
-.pc-forum-stream-row__actions .pc-action-btn {
-  height: var(--ch-control);
-  padding: 0 10px;
-  transition:
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
-    background-color 140ms ease,
-    color 140ms ease;
-}
-
-.pc-forum-stream-row__actions .pc-action-btn:active {
-  transform: scale(0.97);
-}
-
-.pc-action-btn--pin[data-pinned='true'] {
-  color: hsl(var(--mn-ink));
-  font-weight: 550;
-  background: transparent;
-}
-
 /* Flat Right Rail for Rooms Directory & Inside a Room */
 .pc-rooms-stream-rail {
   position: sticky;
@@ -10403,30 +10297,16 @@ html.dark .pc-room-stream-avatars .pc-avatar {
   }
 }
 
-@media (max-width: 680px) {
-  .pc-forum-stream-row__actions {
-    max-width: none;
-    margin-left: -8px;
-  }
-
-  .pc-forum-stream-row__actions .pc-action-btn {
-    min-height: 40px;
-    padding: 0 8px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .pc-room-stream-row,
   .pc-room-stream-ico,
   .pc-room-stream-new,
-  .pc-forum-stream-row,
-  .pc-forum-stream-row__actions .pc-action-btn {
+  .pc-forum-stream-row {
     transition: none;
   }
 
   .pc-room-stream-ico:active,
-  .pc-room-stream-new:active,
-  .pc-forum-stream-row__actions .pc-action-btn:active {
+  .pc-room-stream-new:active {
     transform: none;
   }
 }
@@ -11096,32 +10976,6 @@ html.dark .pc-avatar-stack__item--overlap {
 .pc-focal-post__tags {
   font-size: 12.5px;
   color: hsl(var(--mn-ink-faint));
-}
-
-.pc-focal-post__actions--stream {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-left: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--pc-rule-subtle);
-}
-
-.pc-focal-post__actions-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.pc-focal-post__actions--stream .pc-action-btn {
-  padding: 4px 0;
-  height: auto;
-  min-height: 28px;
-}
-
-.pc-focal-post__actions--stream .pc-action-btn:hover {
-  background: transparent;
 }
 
 /* Flush Inline Reply Row (Signed out & Signed in) */
