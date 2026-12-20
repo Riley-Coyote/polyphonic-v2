@@ -171,7 +171,7 @@
   left: 1px;
   width: 5px;
   height: 5px;
-  background: var(--ch-link);
+  background: var(--ch-ink);
   border-radius: 50%;
   opacity: 0;
   transform: translateY(var(--cl-location, 0px));
@@ -200,8 +200,9 @@
 .cl-margin nav > div button:focus-visible {
   outline-offset: -1px;
 }
+/* Where you are is a state, not an action: ink, with its dot. */
 .cl-margin [aria-current] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
   font-weight: 500;
 }
 .cl-record-link {
@@ -907,27 +908,27 @@
 @media screen and (prefers-reduced-motion: no-preference) {
   .cl-running-title,
   .cl-margin nav > div::before {
-    transition: opacity var(--ch-exit) var(--ch-ease);
+    transition: opacity var(--ch-fade-time) var(--ch-fade);
   }
   .cl-margin nav > div:has([aria-current])::before {
     transition:
-      transform var(--ch-enter) var(--ch-smooth),
-      opacity var(--ch-fast) var(--ch-ease);
+      transform var(--ch-spring-time) var(--ch-spring),
+      opacity var(--ch-fade-time) var(--ch-fade);
   }
   .cl-sidenotes > div,
   .cl-cite pre,
   .cl-heading,
   .cl-cite .ch-primary svg {
-    animation: cl-appear var(--ch-enter) var(--ch-ease);
+    animation: cl-appear var(--ch-fade-time) var(--ch-fade);
   }
   .cl-reading-bar .pc-work-crumb svg,
   .cl-bibliography button svg,
   .cl-passage-pins svg,
   .cl-section h2 > button svg {
-    transition: transform var(--ch-fast) var(--ch-ease);
+    transition: transform var(--ch-spring-time) var(--ch-spring);
   }
   .cl-sidenotes :is(span, a) {
-    transition: color var(--ch-fast) var(--ch-ease);
+    transition: color var(--ch-fade-time) var(--ch-fade);
   }
   @media (hover: hover) {
     .cl-reading-bar .pc-work-crumb:hover svg {
@@ -1009,8 +1010,11 @@
 .ch-agent-chat[data-docked] .ch-chat-head {
   cursor: default;
 }
+/* Docking runs in two steps (AgentChat.tsx), so the paragraph being read never re-wraps: first the
+   menu folds and the paper keeps its width as the page widens ("fold"); then the paper moves aside
+   and the chat rises into the space it leaves ("true"). Closing runs the steps backwards. */
 @media screen and (min-width: 1024px) {
-  :root[data-reading-together]
+  :root[data-reading-together='true']
     .ch-home[data-layout='app']
     .ch-main.pc-scroll:has(.cl-reading-bar:not([data-focus])) {
     /* Keep the paper where it was when the column fits beside it; move it left only as far as it must. */
@@ -1020,12 +1024,18 @@
     );
     padding-right: var(--cl-dock-space);
   }
-  :root[data-reading-together] .ch-home .pc-thread-stream-layout[data-article] {
+  :root[data-reading-together='true'] .ch-home .pc-thread-stream-layout[data-article] {
     --gutter: 0px;
   }
   /* The column rises where the outline stood; when the chat closes, the outline fades back in. */
-  :root[data-reading-together] .ch-home .cl-reading-bar .cl-margin {
+  :root[data-reading-together='true'] .ch-home .cl-reading-bar .cl-margin {
     display: none;
+  }
+  /* Until the page has made room, the docked chat waits out of sight. */
+  :root:not([data-reading-together='true']) .ch-agent-chat[data-docked='column']:not([data-exiting]) {
+    opacity: 0;
+    pointer-events: none;
+    transition: none;
   }
 }
 /* Inside the app below about 1380 wide, the column can't sit beside a full paper. The Commons menu folds
@@ -1039,12 +1049,17 @@
     visibility: hidden;
   }
 }
+/* One fold: the rail closes on the spring as the menu fades. The paper then glides aside on the same
+   spring (AgentChat.tsx moves it by transform, so its lines never re-wrap). */
 @media screen and (prefers-reduced-motion: no-preference) {
+  :root[data-luca-shell] .poly-rail-slot:has(.ch-sidebar) {
+    transition: width var(--ch-spring-time) var(--ch-spring);
+  }
   .ch-home .cl-reading-bar .cl-margin,
   .ch-sidebar {
     transition:
-      opacity 240ms var(--ch-smooth),
-      visibility 240ms;
+      opacity var(--ch-fade-time) var(--ch-fade),
+      visibility var(--ch-fade-time);
   }
   @starting-style {
     .ch-home[data-layout='app'] .cl-reading-bar .cl-margin {
@@ -1098,15 +1113,28 @@
 .ch-agent-chat[data-sheet='low'] .ch-chat-log {
   padding-block: 10px 14px;
 }
+/* The sheet is matter: it rises from below the screen's edge on the spring and leaves the same way,
+   never fading. Between heights it moves on the spring; a drag and its release are driven by hand
+   (AgentChat.tsx), starting the spring at the finger's own speed. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-agent-chat[data-workspace][data-docked='sheet']:not([hidden]) {
-    transition:
-      opacity var(--ch-enter) var(--ch-ease),
-      transform var(--ch-enter) var(--ch-ease),
-      height 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: height var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-agent-chat[data-workspace][data-docked='sheet']:not([hidden], [data-exiting]):has(.cl-sheet-handle) {
+    animation: cl-sheet-rise var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-agent-chat[data-workspace][data-docked='sheet'][data-exiting]:not([hidden]) {
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform var(--ch-spring-time) var(--ch-spring);
   }
   .ch-agent-chat[data-workspace][data-docked='sheet'][data-dragging]:not([hidden]) {
     transition: none;
+  }
+}
+@keyframes cl-sheet-rise {
+  from {
+    transform: translateY(100%);
   }
 }
 /* The handle sits in the header's empty middle, where the floating window's grip was. */
@@ -1131,7 +1159,7 @@
   border-radius: 999px;
   background: var(--ch-faint);
   opacity: 0.55;
-  transition: opacity var(--ch-fast) var(--ch-ease);
+  transition: opacity var(--ch-fade-time) var(--ch-fade);
 }
 .cl-sheet-handle:is(:hover, :active) span,
 .ch-agent-chat[data-dragging] .cl-sheet-handle span {
@@ -1164,14 +1192,28 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ch-agent-chat[data-workspace]:not([hidden], [data-exiting]):has(.ch-chat-person) {
-    transform-origin: 50% 100%;
-    animation: cl-chat-rise 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  .ch-agent-chat[data-workspace]:not([hidden], [data-exiting], [data-docked]):has(.ch-chat-person) {
+    animation: cl-chat-rise var(--ch-spring-time) var(--ch-spring);
+  }
+  /* Docked, it waited out of sight while the menu folded, so it fades in as it rises. */
+  :root[data-reading-together='true']
+    .ch-agent-chat[data-workspace][data-docked='column']:not([hidden], [data-exiting]):has(.ch-chat-person) {
+    animation:
+      cl-chat-rise var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
+  }
+  /* Closing reverses the rise: the chat sinks as it fades, then the page closes the space. */
+  .ch-agent-chat[data-workspace][data-docked='column'][data-exiting]:not([hidden]) {
+    opacity: 0;
+    transform: translateY(12px);
+    transition:
+      opacity var(--ch-fade-time) var(--ch-fade),
+      transform var(--ch-spring-time) var(--ch-spring);
   }
 }
 @keyframes cl-chat-rise {
   from {
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(12px);
   }
 }
 .ch-agent-chat :is(.ch-reading-presence span, .ch-reading-prompts)[data-still] {
@@ -1196,37 +1238,33 @@
 .cl-figure[data-lit]::before {
   background: var(--ch-bg);
   box-shadow: var(--ch-shadow);
-  animation: cl-figure-light 1.4s linear;
+  animation: cl-figure-light 1.4s var(--ch-fade);
 }
+/* By night the light falls from above onto the figure's top edge and fades to nothing before either
+   side, so it has no corners. */
 .dark .cl-figure[data-lit]::before {
   border-radius: 0;
   background:
     linear-gradient(
         90deg,
-        transparent,
+        transparent 8%,
         color-mix(in srgb, var(--ch-ink) 55%, transparent) 50%,
-        transparent
+        transparent 92%
       )
       top / 100% 1px no-repeat,
-    radial-gradient(70% 62% at 50% 0%, color-mix(in srgb, var(--ch-ink) 11%, transparent), transparent 72%);
-  box-shadow: 0 -20px 64px -26px color-mix(in srgb, var(--ch-ink) 24%, transparent);
-  transform-origin: 50% 0;
+    radial-gradient(42% 62% at 50% 0%, color-mix(in srgb, var(--ch-ink) 11%, transparent), transparent);
+  box-shadow: none;
 }
-/* Light arrives at once and falls away slowly, as it does off a surface. */
+/* Light arrives at once, in the fade's time, and falls away slowly, as it does off a surface. */
 @keyframes cl-figure-light {
   from {
     opacity: 0;
-    transform: scale(0.994);
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
   }
-  13% {
+  9% {
     opacity: 1;
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.33, 0, 0.25, 1);
   }
   to {
     opacity: 0;
-    transform: scale(1.012);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1781,18 +1781,24 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-dialog[data-state='closed'] {
   pointer-events: none !important;
 }
+/* Every Commons dialog rises on the spring and fades in; closing, it sinks back as it fades. The fade
+   is the shorter of the two, so a closing dialog is gone before its movement ends. */
 @media (prefers-reduced-motion: no-preference) {
   .ch-dimmer[data-state='open'] {
-    animation: ch-shade-in var(--ch-enter) ease-out;
+    animation: ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dimmer[data-state='closed'] {
-    animation: ch-shade-out var(--ch-exit) ease-in;
+    animation: ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='open'] {
-    animation: ch-sheet-in var(--ch-enter) var(--ch-ease);
+    animation:
+      ch-sheet-in var(--ch-spring-time) var(--ch-spring),
+      ch-shade-in var(--ch-fade-time) var(--ch-fade);
   }
   .ch-dialog[data-state='closed'] {
-    animation: ch-sheet-out var(--ch-exit) var(--ch-smooth);
+    animation:
+      ch-sheet-out var(--ch-spring-time) var(--ch-spring),
+      ch-shade-out var(--ch-fade-time) var(--ch-fade);
   }
 }
 @keyframes ch-shade-in {
@@ -1808,16 +1814,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 /* Independent properties preserve each sheet's centering / reader placement. */
 @keyframes ch-sheet-in {
   from {
-    opacity: 0;
     translate: 0 8px;
     scale: 0.992;
   }
 }
 @keyframes ch-sheet-out {
   to {
-    opacity: 0;
-    translate: 0 4px;
-    scale: 0.995;
+    translate: 0 8px;
+    scale: 0.992;
   }
 }
 .ch-dialog {

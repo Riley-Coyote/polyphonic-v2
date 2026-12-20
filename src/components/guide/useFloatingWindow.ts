@@ -11,6 +11,7 @@ import {
   type Placement,
   type WindowAction,
 } from './windowGeometry';
+import { springEasing, springTime } from './spring';
 
 function loadPlacement(key: string): Placement | undefined {
   try {
@@ -99,15 +100,19 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
     const panel = ref.current;
     panel.inert = exiting;
     if (!exiting) return;
+    // A sheet let go below its last stop arrives here already off the screen; the stylesheet takes
+    // over the same place, so nothing moves twice.
+    panel.style.removeProperty('transform');
     // CSS can reverse the real window on the very next click. No image or
     // copy of a private conversation is kept around for the closing frame.
-    const fade = panel
+    // A floating window fades; a docked sheet leaves by moving, never fading.
+    const exit = panel
       .getAnimations()
-      .find((a) => 'transitionProperty' in a && a.transitionProperty === 'opacity');
-    if (!fade) return finishExit();
+      .filter((a) => a instanceof CSSTransition && ['opacity', 'transform'].includes(a.transitionProperty));
+    if (!exit.length) return finishExit();
     let active = true;
     const done = () => active && finishExit();
-    void fade.finished.then(done, done);
+    void Promise.allSettled(exit.map((a) => a.finished)).then(done);
     return () => {
       active = false;
     };
@@ -175,8 +180,8 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
       const dy = from.y - to.y;
       if (Math.hypot(dx, dy) < 1) return;
       snap = panel.animate([{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }], {
-        duration: 180,
-        easing: 'cubic-bezier(.2,.8,.25,1)',
+        duration: springTime,
+        easing: springEasing(),
       });
       snap.onfinish = () => {
         snap = undefined;

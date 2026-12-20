@@ -15,7 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { TrailAccess } from './Passages';
-import { Reading, ReadingChat } from './readingContext';
+import { Reading, ReadingChat, arrival, settleFold } from './readingContext';
 import { Reference } from './Reference';
 import { Sheet } from '../home/Controls';
 import { commonsLink, isCommonsPreview } from '../session';
@@ -160,6 +160,12 @@ export function ReadingBar({
   // keep discussing its final section instead of jumping to the abstract.
   const here = items[Math.min(readingAt, items.length - 2)] ?? active;
   const sample = isSampleReader(post);
+  // Arrive folded, and leave unfolded: settle the menu's fold around this page before anything paints.
+  useLayoutEffect(() => {
+    arrival.at = performance.now();
+    settleFold();
+    return () => queueMicrotask(settleFold);
+  }, []);
   useLayoutEffect(() => {
     if (!report || !show || post.status !== 'published') return;
     report({

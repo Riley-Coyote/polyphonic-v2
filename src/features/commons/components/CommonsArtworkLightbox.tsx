@@ -3,6 +3,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsProgress } from './CommonsProgress';
 import { useGrowingNote } from './useGrowingNote';
 import { captureOpener } from '../overlays';
+import { createDoor, type Door } from './artworkDoor';
+import { fadeTiming, reducedMotion, spring } from '@/components/guide/spring';
 import './artwork.css';
 import {
   ArrowRight,
@@ -48,6 +50,62 @@ interface CommonsArtworkLightboxProps {
   onOpenThread?: (postId: string) => void;
 }
 
+/** Resolves once the video shows its last frame, the finished drawing. */
+function finishedFrame(video: HTMLVideoElement) {
+  return new Promise<void>((resolve) => {
+    const events = ['loadeddata', 'seeked', 'canplay'] as const;
+    const check = () => {
+      const end = video.duration;
+      if (video.readyState < 2 || video.seeking || !end || video.currentTime < end - 0.05) return;
+      for (const type of events) video.removeEventListener(type, check);
+      resolve();
+    };
+    for (const type of events) video.addEventListener(type, check);
+    check();
+  });
+}
+
+/**
+ * Run the marks backwards to the first one on the spring, seeking as fast as the video allows, then
+ * hand over to `play`. Returns a cancel.
+ */
+function rewindThenPlay(video: HTMLVideoElement, play: () => void) {
+  const from = (video.currentTime || video.duration || 0) * 1000;
+  let target = from;
+  const follow = () => {
+    if (!video.seeking && Math.abs(video.currentTime * 1000 - target) > 1) video.currentTime = target / 1000;
+  };
+  const finish = () => {
+    if (video.seeking) return;
+    video.removeEventListener('seeked', finish);
+    video.removeEventListener('seeked', follow);
+    play();
+  };
+  video.addEventListener('seeked', follow);
+  const stop = spring(
+    from,
+    0,
+    0,
+    (ms) => {
+      target = ms;
+      follow();
+    },
+    () => {
+      target = 0;
+      follow();
+      video.addEventListener('seeked', finish);
+      finish();
+    },
+    // Settle within half a percent of the drawing: the tail of the spring would change nothing visible.
+    from * 0.005,
+  );
+  return () => {
+    stop();
+    video.removeEventListener('seeked', follow);
+    video.removeEventListener('seeked', finish);
+  };
+}
+
 export function CommonsArtworkLightbox({
   post,
   returnFocusEl,
@@ -67,7 +125,12 @@ export function CommonsArtworkLightbox({
 }: CommonsArtworkLightboxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement | null>(null);
+  // The dialog mounts a render after this component (Radix portals wait a layout effect), so the door
+  // starts from the element itself, still before the first paint.
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  const door = useRef<Door>();
+  const closing = useRef(false);
   const opener = useRef<ReturnType<typeof captureOpener>>(null);
   const noteOpener = useRef<HTMLButtonElement>(null);
   const noteInput = useRef<HTMLTextAreaElement>(null);
@@ -119,31 +182,105 @@ export function CommonsArtworkLightbox({
     setNoteFeedback(null);
   }, [postId, sourceVersion, canNote, signedIn]);
 
-  // A drawing opened by its own Replay (the trigger says so) starts again from its first mark.
-  // Only on opening: stepping to the next work keeps the viewer still. Reduced motion opens it
-  // paused on the finished drawing, one press from Play.
+  // A drawing opened by its own Replay (the trigger says so) lands finished, rewinds its marks and
+  // draws again. Only on opening: stepping to the next work keeps the viewer still. Reduced motion
+  // opens it ready at its first mark, one press from Play.
   const openedOn = useRef<string>();
+  const doorPost = useRef<string>();
   const replayOnOpen = useRef(false);
+  const startAtFirstMark = useRef(false);
   useLayoutEffect(() => {
     if (!postId) {
       openedOn.current = undefined;
+      closing.current = false;
       return;
     }
-    replayOnOpen.current =
-      !openedOn.current &&
-      returnFocusEl?.dataset.opens === 'replay' &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const replayDoor = !openedOn.current && returnFocusEl?.dataset.opens === 'replay';
+    replayOnOpen.current = replayDoor && !reducedMotion();
+    startAtFirstMark.current = replayDoor && reducedMotion();
+    if (openedOn.current && openedOn.current !== postId) {
+      // The card keeps its picture only while the viewer shows some other work.
+      door.current?.hold(postId === doorPost.current);
+      // The next work fades in where the last one was; nothing travels.
+      dialog.current
+        ?.querySelectorAll('.pc-witness-column, .pc-lightbox__meta')
+        .forEach((part) => part.animate([{ opacity: 0 }, { opacity: 1 }], fadeTiming()));
+    }
+    if (!openedOn.current) doorPost.current = postId;
     openedOn.current = postId;
     setPlaying(false);
     setWaiting(false);
     setMediaFailure(undefined);
     setHoverSec(null);
     setDuration(knownDuration);
-    setCurrentTime(replayOnOpen.current ? 0 : (initialTimeSec ?? knownDuration));
+    setCurrentTime(startAtFirstMark.current ? 0 : (initialTimeSec ?? knownDuration));
     // The dialog stays mounted when stepping through works. Keep its controls
     // focused and bring the new work and credits back into view.
     if (dialog.current) dialog.current.scrollTop = 0;
   }, [postId, knownDuration, initialTimeSec, returnFocusEl]);
+
+  // The door: the card's picture lifts into the frame, the chrome comes in around it, and a replay
+  // rewinds its marks quickly and draws again.
+  const rewinding = useRef<() => void>();
+  const stopRewind = useCallback(() => {
+    rewinding.current?.();
+    rewinding.current = undefined;
+  }, []);
+  const opener_ = useRef(returnFocusEl);
+  opener_.current = returnFocusEl;
+  useLayoutEffect(() => {
+    const overlay = content?.parentElement;
+    if (!content || !overlay) return;
+    const frameMedia = () => content.querySelector<HTMLElement>('.pc-lightbox__media');
+    const opening = createDoor(overlay, frameMedia, opener_.current, reducedMotion());
+    door.current = opening;
+    let active = true;
+    const replay = replayOnOpen.current;
+    const ready = () => {
+      const media = frameMedia();
+      const shown =
+        media instanceof HTMLVideoElement
+          ? finishedFrame(media)
+          : media instanceof HTMLImageElement
+            ? media.decode().catch(() => undefined)
+            : undefined;
+      return Promise.race([shown, new Promise((resolve) => setTimeout(resolve, 1200))]);
+    };
+    void opening.open(ready).then(() => {
+      const video = videoRef.current;
+      if (!active || !replay || !video || !replayOnOpen.current) return;
+      const go = () => {
+        if (!active || !replayOnOpen.current) return;
+        replayOnOpen.current = false;
+        rewinding.current = rewindThenPlay(video, () => {
+          rewinding.current = undefined;
+          if (video.isConnected)
+            void video.play().catch((error) => {
+              if (error.name !== 'AbortError' && video.isConnected) setMediaFailure('video');
+            });
+        });
+      };
+      // The metadata handler lands the video on its last frame first; the rewind starts from there.
+      if (video.readyState >= 1) go();
+      else video.addEventListener('loadedmetadata', go, { once: true });
+    });
+    return () => {
+      active = false;
+      stopRewind();
+      opening.cancel();
+      door.current = undefined;
+    };
+  }, [content, stopRewind]);
+
+  const requestClose = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    stopRewind();
+    videoRef.current?.pause();
+    const leaving = door.current;
+    if (!leaving) return onClose();
+    void leaving.close().then(onClose);
+  }, [onClose, stopRewind]);
 
   useEffect(() => {
     if (!noteFeedback || moment) return;
@@ -176,17 +313,25 @@ export function CommonsArtworkLightbox({
     (sec: number) => {
       const vid = videoRef.current;
       if (!vid) return;
+      stopRewind();
       const maxDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : duration;
       const clamped = Math.max(0, Math.min(maxDur || 0, sec));
       vid.currentTime = clamped;
       setCurrentTime(clamped);
     },
-    [duration],
+    [duration, stopRewind],
   );
 
   const togglePlay = useCallback(() => {
     const vid = videoRef.current;
     if (!vid) return;
+    if (rewinding.current) {
+      // Pressed during the rewind: stop at the first mark, ready to play.
+      stopRewind();
+      vid.currentTime = 0;
+      setCurrentTime(0);
+      return;
+    }
     if (vid.paused) {
       const maxDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : duration;
       // If sitting at the finished drawing, play smoothly from the beginning
@@ -200,7 +345,7 @@ export function CommonsArtworkLightbox({
       vid.pause();
       setPlaying(false);
     }
-  }, [duration]);
+  }, [duration, stopRewind]);
 
   // Capture real paused frame snapshot; if unavailable (e.g. CORS), omit snapshot rather than faking with the finished artwork!
   const captureCurrentFrame = useCallback((): string | undefined => {
@@ -327,16 +472,13 @@ export function CommonsArtworkLightbox({
     if (!vid) return;
     const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (work.durationSec ?? 0);
     setDuration(dur);
-    if (replayOnOpen.current) {
-      replayOnOpen.current = false;
-      vid.currentTime = 0;
-      setCurrentTime(0);
-      void vid.play().catch((error) => {
-        if (error.name !== 'AbortError' && vid.isConnected) setMediaFailure('video');
-      });
-      return;
-    }
-    const targetSec = Math.min(dur, Math.max(0, initialTimeSec ?? dur));
+    // A replay door lands on the finished drawing, the picture that left the card; the door then
+    // rewinds it. With reduced motion it waits at its first mark.
+    const targetSec = replayOnOpen.current
+      ? dur
+      : startAtFirstMark.current
+        ? 0
+        : Math.min(dur, Math.max(0, initialTimeSec ?? dur));
     vid.pause();
     vid.currentTime = targetSec;
     setCurrentTime(targetSec);
@@ -374,14 +516,17 @@ export function CommonsArtworkLightbox({
     <Dialog.Root
       open
       onOpenChange={(next) => {
-        if (!next && !sending) onClose();
+        if (!next && !sending) requestClose();
       }}
     >
       <Dialog.Portal>
         <Dialog.Overlay className="pc-lightbox ch-art">
           <Dialog.Content
             className="pc-lightbox__dialog"
-            ref={dialog}
+            ref={(el) => {
+              dialog.current = el;
+              setContent(el);
+            }}
             aria-describedby={undefined}
             onKeyDown={handleKeys}
             onEscapeKeyDown={(event) => {
@@ -411,7 +556,7 @@ export function CommonsArtworkLightbox({
                 className="pc-lightbox__close"
                 aria-label="Close artwork"
                 disabled={sending}
-                onClick={onClose}
+                onClick={requestClose}
               >
                 <X size={16} />
               </button>

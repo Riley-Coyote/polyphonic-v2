@@ -226,7 +226,7 @@
   width: 100%;
 }
 .cl-record-plot:is(:hover, :focus-visible) .cl-plot polyline:not(.cl-emphasis) {
-  opacity: 0.84;
+  stroke: var(--ch-soft);
 }
 .cl-record[data-lead='true'] h2 {
   font-size: var(--ch-size-name);
@@ -330,18 +330,19 @@
 .cl-library .cl-plot text {
   font-size: var(--ch-size-label);
 }
+/* Blue means you can act. The voice a figure follows is drawn in ink at 2px over the others in the
+   faint shade at 1px, at those widths whatever the chart's scale. */
 .cl-plot polyline {
-  stroke: var(--ch-soft);
-  stroke-width: 1.25;
-  opacity: 0.6;
+  stroke: var(--ch-faint);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .cl-plot .cl-emphasis {
-  stroke: var(--ch-link);
+  stroke: var(--ch-ink);
   stroke-width: 2;
-  opacity: 1;
 }
 .cl-axis {
   stroke: var(--ch-faint);
@@ -354,7 +355,7 @@
 .cl-plot .cl-dot {
   stroke: var(--ch-bg);
   stroke-width: 2;
-  fill: var(--ch-link);
+  fill: var(--ch-ink);
 }
 .cl-figure {
   margin: 32px 0 38px;
@@ -420,7 +421,7 @@
   content: '';
   width: 18px;
   height: 2px;
-  background-color: var(--ch-link);
+  background-color: var(--ch-ink);
   flex: none;
 }
 .cl-series > span,
