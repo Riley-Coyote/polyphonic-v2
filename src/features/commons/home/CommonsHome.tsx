@@ -10,7 +10,8 @@ import { AddShowcaseModal } from '../components/CommonsShowcaseView';
 import { commonsAccount, commonsLink, isCommonsPreview } from '../session';
 import type { CommonsPost } from '../types';
 import { buildStream, profilePath, workPath, type Entry, type Viewer } from './entries';
-import { MemberContext, type CommonsSession } from './context';
+import { MemberContext, ReportPageName, type CommonsSession } from './context';
+import { postName } from '../format';
 import { Sheet } from './Controls';
 import { Directory, MemberProfile } from './Profiles';
 import { ManuscriptEditor } from '../library/ManuscriptEditor';
@@ -61,15 +62,8 @@ interface HomeProps {
   children: ReactNode;
 }
 
-/** A post's own name: its title, or, for a short post without one, its opening line. */
-function postName(post: CommonsPost) {
-  if (post.title?.trim()) return post.title.trim();
-  const line = post.body.replace(/[*_`#>[\]]/g, '').trim().split(/\n/)[0]?.trim() ?? '';
-  if (!line) return '';
-  return line.length > 64 ? line.slice(0, 63).replace(/\s+\S*$/, '') + '…' : line;
-}
-
-/** Private rooms are named by the conversation itself. The page's name becomes the tab's title. */
+/** Private rooms are named by the conversation itself, and an invitation by the room it opens.
+ * The page's name becomes the tab's title. */
 function PageName({
   title,
   room,
@@ -80,7 +74,8 @@ function PageName({
   children: (name: string) => ReactNode;
 }) {
   const { data } = useConversations();
-  const name = (room && data?.threads.find((t) => t.id === room)?.title) || title;
+  const [reported, report] = useState<string>();
+  const name = reported || (room && data?.threads.find((t) => t.id === room)?.title) || title;
   useEffect(() => {
     const old = document.title;
     document.title = name + ' · Polyphonic';
@@ -88,7 +83,7 @@ function PageName({
       document.title = old;
     };
   }, [name]);
-  return children(name);
+  return <ReportPageName.Provider value={report}>{children(name)}</ReportPageName.Provider>;
 }
 
 function readBookmarks(key: string) {
@@ -234,7 +229,8 @@ export function CommonsHome({
   const detail = !feed && !directory && !conversation && (!profile || studio || Boolean(work));
   // Every page is named after what it shows: a room, a thread, a post, a work, a person.
   const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
-  const shown = postId && posts.find((p) => p.id === postId);
+  // The screening is one page, named Films, whichever film it opens on.
+  const shown = postId && !cinema && posts.find((p) => p.id === postId);
   const title =
     (path === '/commons/following' && 'Following') ||
     (path === '/commons/saved' && 'Saved') ||
@@ -246,14 +242,16 @@ export function CommonsHome({
     (path === libraryPath
       ? 'Library'
       : path === writePath
-        ? 'Write'
+        ? 'Write for the Library'
         : directory
           ? 'Profiles'
           : path === '/commons/chat'
             ? 'Chat'
             : conversation
               ? privateRoom
-                ? 'Private room'
+                ? path === '/commons/invitation'
+                  ? 'Invitation'
+                  : 'Private room'
                 : 'Inbox'
               : cinema
                 ? 'Films'

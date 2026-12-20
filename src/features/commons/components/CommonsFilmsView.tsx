@@ -1392,6 +1392,7 @@ export function CommonsFilmsView({
 
   return (
     <div className="pc-films-cinema">
+      <h1 className="sr-only">Films</h1>
       {/* Whisper-quiet single top bar — compact cinema header on phones, quiet counter on desktop */}
       <div className="pc-films-topbar">
         <div className="pc-films-topbar__left">

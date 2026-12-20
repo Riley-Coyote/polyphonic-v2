@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Check, Copy, LockKeyhole } from 'lucide-react';
 import { CommonsProgress } from '../components/CommonsProgress';
@@ -9,6 +9,7 @@ import { explainLoad, human, pathFor, type Invitation, type Thread } from './mod
 import { Identity, PreviewPicker } from './People';
 import { invitationKey, rememberKey } from './invitationKey';
 import { useCopyFeedback } from './useCopyFeedback';
+import { ReportPageName } from '../home/context';
 
 export function InviteLink({ thread }: { thread: Thread }) {
   const { act, busy, error } = useAction();
@@ -114,6 +115,13 @@ export function RoomInvitation() {
   const token = invitationKey(hash);
   const ready = Boolean(data);
   const [tries, retry] = useState(0);
+  // The page is named for the room once the invitation says which room it is.
+  const reportName = useContext(ReportPageName);
+  const roomName = invitation?.title;
+  useEffect(() => {
+    reportName?.(roomName);
+    return () => reportName?.(undefined);
+  }, [reportName, roomName]);
   useEffect(() => {
     if (!token || !ready) return;
     let current = true;
