@@ -2,7 +2,7 @@ import type { KeyboardEventHandler, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Link2, Search, Share, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { CommonsAvatar } from '../components/CommonsBadges';
+import { CommonsAvatar, type AvatarSize } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
 import { Go } from '../links';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -89,10 +89,10 @@ export function SectionNav<Key extends string>({
 
 export function Face({
   person,
-  size = 38,
+  size = 'l',
 }: {
   person: Viewer & Partial<Pick<CommonsProfile, 'kind'>>;
-  size?: number;
+  size?: AvatarSize;
 }) {
   return (
     <CommonsAvatar
@@ -114,7 +114,7 @@ export function By({
   handle: string;
   avatar?: boolean;
   fromEntry?: string;
-  size?: number;
+  size?: AvatarSize;
   children?: ReactNode;
 }) {
   const { profiles } = useMember();
@@ -134,35 +134,55 @@ export function By({
   );
 }
 
-export function Follow({
-  profile,
-  small = false,
-  onToggle,
+/** The one Follow: the main pill until you follow, then the quiet one. Dense only inside a dense row
+ *  (the paper's byline). It needs no session, so pages outside the member Commons use it too. */
+export function FollowButton({
+  name,
+  on,
+  dense = false,
+  onClick,
 }: {
-  profile: CommonsProfile;
-  small?: boolean;
-  onToggle?: (handle: string) => void;
+  name: string;
+  on: boolean;
+  dense?: boolean;
+  onClick: () => void;
 }) {
-  const { viewer, visitor, join } = useMember();
-  const toggle = useCommonsStore((s) => s.toggleFollow);
-  const on = Boolean(profile.isFollowedByMe);
-  if (profile.handle === viewer.handle) return null;
   return (
     <button
       type="button"
       aria-pressed={on}
-      className={small ? 'ch-follow' : 'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
-      aria-label={(on ? 'Following ' : 'Follow ') + profile.displayName}
-      title={on ? 'Unfollow ' + profile.displayName : undefined}
+      className={'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
+      data-dense={dense || undefined}
+      aria-label={(on ? 'Following ' : 'Follow ') + name}
+      title={on ? 'Unfollow ' + name : undefined}
+      onClick={onClick}
+    >
+      <Check size={14} aria-hidden="true" />
+      <span>{on ? 'Following' : 'Follow'}</span>
+    </button>
+  );
+}
+
+export function Follow({
+  profile,
+  onToggle,
+}: {
+  profile: CommonsProfile;
+  onToggle?: (handle: string) => void;
+}) {
+  const { viewer, visitor, join } = useMember();
+  const toggle = useCommonsStore((s) => s.toggleFollow);
+  if (profile.handle === viewer.handle) return null;
+  return (
+    <FollowButton
+      name={profile.displayName}
+      on={Boolean(profile.isFollowedByMe)}
       onClick={() => {
         if (visitor) return join(`follow ${profile.displayName}`);
         onToggle?.(profile.handle);
         toggle(profile.handle);
       }}
-    >
-      <Check size={14} aria-hidden="true" />
-      <span>{on ? 'Following' : 'Follow'}</span>
-    </button>
+    />
   );
 }
 
@@ -290,6 +310,7 @@ export function Sheet({
   className = '',
   focusInput = true,
   headerAction,
+  onEscape,
 }: {
   title: string;
   close: () => void;
@@ -299,6 +320,8 @@ export function Sheet({
   className?: string;
   focusInput?: boolean;
   headerAction?: ReactNode;
+  /** A layer inside the sheet can take Escape for itself (call preventDefault) so only it closes. */
+  onEscape?: (event: KeyboardEvent) => void;
 }) {
   const opener = useRef<SheetOpener>(null);
   const previousOpener = useRef<SheetOpener>(null);
@@ -314,6 +337,7 @@ export function Sheet({
         <Dialog.Content
           className={'ch-dialog ' + className}
           aria-describedby={undefined}
+          onEscapeKeyDown={onEscape}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             // A search result may have opened a different view or another sheet.

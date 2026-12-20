@@ -39,7 +39,7 @@ function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
         go={() => go(thread)}
       >
         <span className="ci-envelope">
-          {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size={39} />}
+          {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size="l" />}
           {thread.unread && <i className="ci-indicator" aria-label="Unread" />}
         </span>
         <span className="ci-snippet">

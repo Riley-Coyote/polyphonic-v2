@@ -68,7 +68,9 @@
   .cl-writing button:not(.ch-primary):not(:disabled):hover,
   .cl-source-form footer button:not(.ch-primary):hover,
   .cl-my-writing:hover {
-    color: var(--ch-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 }
 .cl-writer {
@@ -143,7 +145,7 @@
   font-family: var(--ch-face-edition);
   font-size: var(--ch-size-reading);
   font-weight: 400;
-  letter-spacing: -0.012em;
+  letter-spacing: var(--ch-track-title);
   line-height: 1.63;
   margin-top: 6px;
   color: var(--ch-soft);
@@ -165,9 +167,6 @@
   gap: 7px;
   min-height: 40px;
 }
-.cl-format button[aria-pressed='true'] svg {
-  stroke-width: 2;
-}
 .cl-format button span {
   font-weight: 500;
 }
@@ -175,7 +174,7 @@
   font-family: var(--ch-face-edition);
   font-size: var(--ch-size-reading);
   line-height: 1.74 !important;
-  letter-spacing: -0.008em;
+  letter-spacing: var(--ch-track-reading);
   min-height: 225px !important;
 }
 .cl-attached {
@@ -184,7 +183,7 @@
   gap: 12px;
   color: var(--ch-soft);
   font-size: var(--ch-size-label);
-  line-height: 1.52;
+  line-height: var(--ch-lh-label);
   width: 100%;
   margin: 23px 0;
 }
@@ -215,7 +214,7 @@
   gap: 20px;
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  line-height: 1.55;
+  line-height: var(--ch-lh-label);
   min-height: 29px;
   font-variant-numeric: tabular-nums;
 }
@@ -225,7 +224,7 @@
 .cl-scope {
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  line-height: 1.65;
+  line-height: var(--ch-lh-label);
   margin: 8px 0 0;
   text-wrap: pretty;
 }
@@ -235,14 +234,14 @@
 .cl-references h2,
 .cl-comparison h3 {
   font-size: var(--ch-size-title);
-  letter-spacing: -0.024em;
+  letter-spacing: var(--ch-track-title);
   font-weight: 500;
   margin-bottom: 13px;
 }
 .cl-references > div {
   gap: 12px;
   font-size: var(--ch-size-text);
-  line-height: 1.58;
+  line-height: var(--ch-lh-prose);
   margin: 10px 0;
   align-items: baseline;
 }
@@ -266,10 +265,10 @@
 }
 .cl-problem {
   font-size: var(--ch-size-label);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
   margin: 0 0 23px;
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
   color: var(--ch-soft);
 }
@@ -315,8 +314,8 @@
   font-weight: 400;
   font-size: var(--ch-size-field);
   background: var(--ch-hover);
-  line-height: 1.5;
-  border-radius: 9px;
+  line-height: var(--ch-lh-prose);
+  border-radius: var(--ch-radius-row);
   margin-top: 8px;
 }
 .cl-source-form form textarea {
@@ -329,7 +328,7 @@
 .cl-source-form p {
   margin: 13px 0 0;
   font-size: var(--ch-size-label);
-  line-height: 1.6;
+  line-height: var(--ch-lh-label);
   color: var(--ch-soft);
 }
 .cl-source-form footer {
@@ -357,7 +356,7 @@
   width: 100%;
   padding: 13px 0;
   font-size: var(--ch-size-text);
-  line-height: 1.45;
+  line-height: var(--ch-lh-prose);
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--ch-line);
 }
@@ -365,7 +364,9 @@
   outline-offset: -2px;
 }
 .cl-matches :is(button, a):hover {
-  color: var(--ch-link);
+  text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
 .cl-matches b {
   font-weight: 500;
@@ -495,7 +496,7 @@
 
 .cl-response {
   font-size: var(--ch-size-text);
-  line-height: 1.5;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-faint);
   margin: 9px 0 25px;
 }

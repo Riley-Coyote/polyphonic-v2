@@ -41,7 +41,7 @@ function Account({ actor }: { actor: string }) {
         className="ch-workspace-account"
         aria-label={'Account menu, ' + person.displayName + ' Local preview'}
       >
-        <Face person={person} size={26} />
+        <Face person={person} size="m" />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content side="right" align="end" className="ch-menu" sideOffset={8} collisionPadding={14}>

@@ -11,7 +11,7 @@
 }
 
 /* A work's page */
-.ch-home :is(.pc-work-dossier__btn-soft, .pc-work-dossier__sec-body) {
+.ch-home .pc-work-dossier__sec-body {
   font-size: var(--ch-size-text);
 }
 .ch-home :is(.pc-work-notes__head, .pc-work-note-row__meta .pc-author-link) {
@@ -42,10 +42,6 @@
     .pc-topic-note__time
   ) {
   font-size: var(--ch-size-label);
-}
-.ch-home .pc-room-stream-join {
-  font-size: var(--ch-size-label);
-  font-weight: 500;
 }
 .ch-home .pc-stream-rblock__head {
   font-weight: 500;

@@ -120,7 +120,7 @@ function Account({ compact = false }: { compact?: boolean }) {
         className={compact ? 'ch-workspace-account' : 'ch-account'}
         aria-label={`Account menu, ${viewer.displayName} ${accountLabel}`}
       >
-        <Face person={profile ?? viewer} size={compact ? 26 : 36} />
+        <Face person={profile ?? viewer} size={compact ? 'm' : 'l'} />
         {!compact && (
           <>
             <span className="ch-account-info">
@@ -227,7 +227,7 @@ function SignInFace() {
   const door = useAuthDoor();
   const preview = usePreviewSignIn();
   const { pathname, search, hash } = useLocation();
-  const face = <LogIn size={16} strokeWidth={1.7} aria-hidden="true" />;
+  const face = <LogIn size={16} aria-hidden="true" />;
   return preview ? (
     <button type="button" className="ch-workspace-account" aria-label="Sign in" title="Sign in" onClick={preview}>
       {face}
@@ -347,7 +347,7 @@ function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
       title={app ? 'Hide the workspace' : 'Show the workspace'}
       onClick={toggle}
     >
-      <PanelLeft size={16} strokeWidth={1.65} aria-hidden="true" />
+      <PanelLeft size={16} aria-hidden="true" />
       <span>Workspace</span>
     </button>
   );
@@ -462,7 +462,7 @@ function CommonsSidebar({ search }: { search: () => void }) {
           onClick={search}
         >
           <span className="luca-rail-face" data-face="icon">
-            <Search size={16} strokeWidth={1.7} />
+            <Search size={16} />
           </span>
           <span className="luca-rail-label">Search</span>
           <kbd aria-hidden="true">/</kbd>
@@ -478,7 +478,7 @@ function CommonsSidebar({ search }: { search: () => void }) {
           aria-description={unread ? 'New activity' : undefined}
         >
           <span className="luca-rail-face" data-face="icon">
-            <Icon size={16} strokeWidth={1.7} />
+            <Icon size={16} />
           </span>
           <span className="luca-rail-label">{title}</span>
           {url === '/commons/review' && pending > 0 && (
@@ -775,7 +775,7 @@ export default function CommonsFrame({
       }
       onClick={() => (visible ? controls.minimize() : showChat(undefined, guide))}
     >
-      <MessagesSquare size={15} strokeWidth={1.7} aria-hidden="true" />
+      <MessagesSquare size={15} aria-hidden="true" />
       <span>Chat</span>
     </button>
   );

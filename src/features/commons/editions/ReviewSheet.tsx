@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ArrowRight, ArrowUpRight, Globe2 } from 'lucide-react';
 import { Sheet } from '../home/Controls';
@@ -7,7 +7,7 @@ import { PublicWorkPicker } from '../conversations/Dialogs';
 import { ArticleBody, ArticleTitle } from '../library/Article';
 import { categoryNames, readingTime, wordCount } from '../library/model';
 import { PreviewAs, Portrait, voiceOf } from '../conversations/People';
-import { VoiceLine } from '../components/VoiceLine';
+import { Composer } from '../components/Composer';
 import { arrivalFrom } from './PublishedEdition';
 import { useAction, useConversations } from '../conversations/inboxContext';
 import {
@@ -91,7 +91,6 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
   const { data, refresh } = useConversations();
   const { act, busy, error, clear } = useAction();
   const navigate = useNavigate();
-  const voice = useId();
   const me = data.me;
   const [expected, expectReview] = useState(reviewKey);
   const [receipt, received] = useState<string>();
@@ -246,6 +245,13 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
       }}
       className="ce-dialog"
       focusInput={false}
+      onEscape={(event) => {
+        // Escape in "Ask for changes" (or a cancel or decline) closes only that layer, back to the decision.
+        if (!choice || busy) return;
+        event.preventDefault();
+        clear();
+        choose(undefined);
+      }}
     >
       {!same ? (
         <div className="ce-ended" role="status">
@@ -317,7 +323,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     return (
                       <div className="ce-person" key={p.id}>
                         <label className="ce-name">
-                          <Portrait p={p} size={30} />
+                          <Portrait p={p} size="m" />
                           <span>
                             <strong>
                               {p.name}
@@ -371,7 +377,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     return (
                       <div className="ce-person" key={c.id}>
                         <div className="ce-name">
-                          {person && <Portrait p={person} size={30} />}
+                          {person && <Portrait p={person} size="m" />}
                           <span>
                             <strong>
                               {c.name}
@@ -475,19 +481,25 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                       ? 'Cancel this review? Everyone will need to approve again.'
                       : 'Decline publication? This version will stay private. No explanation needed.'}
                 </p>
+                {/* The note goes to the room's members only, so it answers with the round send, which asks for the
+                    changes with or without a note. */}
                 {choice === 'changes' && (
-                  <>
-                    <VoiceLine id={voice} who={voiceOf(me)} audience="only room members" />
-                    <textarea
-                      aria-label="Note to the room"
-                      aria-describedby={voice}
-                      placeholder="Leave a note in the room (optional)"
-                      maxLength={600}
-                      value={feedback}
-                      readOnly={busy}
-                      onChange={(e) => write(e.target.value)}
-                    />
-                  </>
+                  <Composer
+                    reach="private"
+                    voice={{ who: voiceOf(me), audience: 'only room members' }}
+                    label="Note to the room"
+                    placeholder="Leave a note in the room (optional)"
+                    shortPlaceholder="Add a note (optional)"
+                    value={feedback}
+                    maxLength={600}
+                    readOnly={busy}
+                    busy={busy}
+                    busyLabel="Sending"
+                    ready
+                    sendLabel="Request changes"
+                    onChange={write}
+                    onSend={() => decide('changes')}
+                  />
                 )}
                 <div className="ce-actions">
                   <button
@@ -500,13 +512,11 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                   >
                     Go back
                   </button>
-                  <button className="ch-primary" disabled={busy} onClick={() => decide(choice)}>
-                    {choice === 'cancel'
-                      ? 'Cancel review'
-                      : choice === 'changes'
-                        ? 'Request changes'
-                        : 'Decline publication'}
-                  </button>
+                  {choice !== 'changes' && (
+                    <button className="ch-primary" disabled={busy} onClick={() => decide(choice)}>
+                      {choice === 'cancel' ? 'Cancel review' : 'Decline publication'}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (

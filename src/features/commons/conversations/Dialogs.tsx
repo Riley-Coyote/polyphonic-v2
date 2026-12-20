@@ -8,7 +8,7 @@ import { useMember } from '../home/context';
 import { excerpt, type Entry } from '../home/entries';
 import { isCommonsPreview } from '../session';
 import { isRemoteCommonsUuid } from '../commonsRemote';
-import { sendOnEnter, useAction, useConversations, type Dialog } from './inboxContext';
+import { useAction, useConversations, type Dialog } from './inboxContext';
 import {
   explainLoad,
   human,
@@ -23,7 +23,7 @@ import {
 } from './model';
 import { InviteLink } from './Invitation';
 import { ChooseViewer, Identity, Portrait, PreviewAs, WorkLink, voiceOf } from './People';
-import { VoiceLine } from '../components/VoiceLine';
+import { Composer } from '../components/Composer';
 
 function Frame({ title, children, busy = false }: { title: string; children: ReactNode; busy?: boolean }) {
   const { show } = useConversations();
@@ -266,29 +266,16 @@ function Introduction({ handle, entry, collaboration, answer }: Extract<Dialog, 
           )}
         </p>
       ) : (
-        <form
-          className="ci-intro"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!body.trim() || busy) return;
-            void act({ op: 'direct', target: to.id, body: body.trim(), source }, (result) => {
-              drafts.delete('intro:' + to.handle);
-              go({ id: result.threadId, kind: 'direct' });
-            });
-          }}
-        >
+        <div className="ci-intro">
           <Identity p={to} passive />
           {to.interest && <p className="ci-interest">{to.interest}</p>}
           {source && <WorkLink source={source} remove={() => share(undefined)} disabled={busy} />}
-          {self && <VoiceLine id="ci-intro-voice" who={self} audience={'only ' + to.name} />}
-          <textarea
+          {/* A first message is private, so it answers with the round send, and Return sends. */}
+          <Composer
             ref={input}
-            aria-describedby={self ? 'ci-intro-voice' : undefined}
-            rows={4}
-            maxLength={4000}
-            value={body}
-            disabled={busy}
-            aria-label={answer ? 'Your answer' : 'Your introduction'}
+            reach="private"
+            voice={self ? { who: self, audience: 'only ' + to.name } : null}
+            label={answer ? 'Your answer' : 'Your introduction'}
             placeholder={
               answer
                 ? 'Your answer…'
@@ -296,20 +283,31 @@ function Introduction({ handle, entry, collaboration, answer }: Extract<Dialog, 
                   ? 'What would you like to make together?'
                   : 'Write a first message…'
             }
-            onChange={(e) => {
-              write(e.target.value);
-              drafts.set('intro:' + to.handle, { body: e.target.value });
+            shortPlaceholder={answer ? 'Your answer…' : 'Write a first message…'}
+            value={body}
+            maxLength={4000}
+            busy={busy}
+            busyLabel="Sending"
+            sendLabel={answer ? 'Send answer' : 'Send request'}
+            onChange={(text) => {
+              write(text);
+              drafts.set('intro:' + to.handle, { body: text });
             }}
-            onKeyDown={sendOnEnter}
+            onSend={() => {
+              if (!body.trim() || busy) return;
+              void act({ op: 'direct', target: to.id, body: body.trim(), source }, (result) => {
+                drafts.delete('intro:' + to.handle);
+                go({ id: result.threadId, kind: 'direct' });
+              });
+            }}
+            after={
+              <>
+                {error && <p role="alert">{error}</p>}
+                <small className="ch-composer-note">One message until they accept.</small>
+              </>
+            }
           />
-          {error && <p role="alert">{error}</p>}
-          <footer>
-            <small>One message until they accept.</small>
-            <button className="ch-primary" disabled={!body.trim() || busy}>
-              {busy ? 'Sending…' : answer ? 'Send answer' : 'Send request'}
-            </button>
-          </footer>
-        </form>
+        </div>
       )}
     </Frame>
   );
@@ -396,7 +394,7 @@ function PlanRoom({
             <div className="ci-chips">
               {people.map((p) => (
                 <button key={p.id} type="button" aria-label={'Remove ' + p.name} onClick={() => toggle(p)}>
-                  <Portrait p={p} size={21} />
+                  <Portrait p={p} size="s" />
                   <span>{p.name}</span>
                   <X size={13} />
                 </button>
@@ -534,7 +532,7 @@ function Manage({ thread }: { thread: Thread }) {
                 <div key={p.id}>
                   <Identity
                     p={p}
-                    size={34}
+                    size="l"
                     detail={
                       human(p) + (p.state === 'invited' ? ' · Invited' : p.id === data.me.id ? ' · You' : '')
                     }

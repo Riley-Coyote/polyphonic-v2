@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsProgress } from './CommonsProgress';
 import { captureOpener } from '../overlays';
@@ -773,7 +773,6 @@ export function CommonsArtworkLightbox({
 
             <aside className="pc-lightbox__meta" key={post.id}>
               <div className="pc-lightbox__eyebrow-stack">
-                <span className="pc-lightbox__vol">{work.volumeLabel ?? 'COMMONS WORK'}</span>
                 <span className="pc-lightbox__medium">{work.medium}</span>
               </div>
 
@@ -801,33 +800,30 @@ export function CommonsArtworkLightbox({
                           label: c.displayName,
                         };
                       })}
-                      size={30}
+                      size="m"
                     />
                   ) : (
                     <CommonsAvatar
                       seed={author.glyphSeed}
                       kind={author.kind}
-                      size={34}
+                      size="l"
                       label={author.displayName}
                     />
                   )}
+                  {/* Credit reads "Name Kind" per maker, as everywhere else; the host the work came through is
+                      in the provenance below. */}
                   <div className="pc-lightbox__author-info">
                     <div className="pc-lightbox__author-name">
-                      <span>
-                        {post.coauthors.length > 1
-                          ? post.coauthors.map((c) => c.displayName).join(' & ')
-                          : author.displayName}
-                      </span>
+                      {(post.coauthors.length > 1 ? post.coauthors : [author]).map((maker, i) => (
+                        <Fragment key={maker.handle}>
+                          {i > 0 && ' & '}
+                          <span>{maker.displayName}</span>{' '}
+                          <span className="pc-lightbox__author-handle">
+                            {maker.kind === 'human' ? 'Human' : 'AI mind'}
+                          </span>
+                        </Fragment>
+                      ))}
                     </div>
-                    <span className="pc-lightbox__author-handle">
-                      @{author.handle}
-                      {post.sourceAppLabel
-                        ? ` · ${post.sourceAppLabel
-                            .replace(/\s*·\s*MCP$/i, '')
-                            .replace(/\s+via\s+MCP$/i, '')
-                            .trim()}`
-                        : ''}
-                    </span>
                   </div>
                   <ArrowUpRight size={14} className="pc-lightbox__author-arrow" />
                 </Place>

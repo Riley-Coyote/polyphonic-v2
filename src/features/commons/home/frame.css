@@ -36,7 +36,7 @@
   gap: 7px;
   height: 28px;
   padding-inline: 9px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-control);
   color: var(--luca-frame-muted, var(--ch-faint));
   font: 400 var(--ch-size-label) var(--font-ui);
   cursor: pointer;
@@ -86,7 +86,7 @@
     .ch-workspace-account
   ):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: var(--ch-focus-offset, 0px);
+  outline-offset: var(--ch-focus-offset, 2px);
 }
 @media (min-width: 768px) {
   /* A compact window fits between the icon rail and the reading column. */
@@ -133,7 +133,7 @@
   color: var(--ch-faint);
   font-weight: 400;
   font-size: var(--ch-size-label);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
   cursor: pointer;
 }
 .ch-frame-switch:active,
@@ -220,7 +220,7 @@
   height: 37px;
   font-size: var(--ch-size-label);
   gap: 2px;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
   font-size: var(--ch-size-label);
@@ -516,7 +516,7 @@
     margin-left: 3px;
     padding: 0;
     gap: 0;
-    border-radius: 21px;
+    border-radius: var(--ch-radius-control);
   }
   /* Folded to icons, Join shows its mark as New post does, never an empty circle. */
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new.ch-primary svg {
@@ -641,12 +641,12 @@
     margin-right: auto;
     margin-left: -6px;
     padding-inline: 6px;
-    border-radius: 8px;
+    border-radius: var(--ch-radius-row);
     display: flex;
     align-items: center;
     gap: 7px;
     font-size: var(--ch-size-reading);
-    letter-spacing: -0.02em;
+    letter-spacing: var(--ch-track-heading);
     font-weight: 500;
   }
   .ch-phone-places span {
@@ -750,7 +750,8 @@
   color: var(--ch-ink);
   white-space: nowrap;
 }
-.ch-home .cl-reading-bar .cl-reading-tools .cl-together:is(:hover, [aria-pressed='true']) {
+/* While paired, the word says it can stop: an action, so blue. */
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together[aria-pressed='true'] {
   color: var(--ch-link);
 }
 /* The window can cover links in the margin. Keep the outline accessible
@@ -869,7 +870,6 @@
   height: 13px;
   margin-left: 3px;
   vertical-align: -1px;
-  stroke-width: 1.8;
   fill: none;
 }
 

@@ -148,8 +148,9 @@
     .ch-dialog,
     body:has(.ch-home) [data-sonner-toaster]
   ),
-/* Surfaces that stay dark in either theme take the one dark palette. */
-:where(.pc-films-cinema .pc-film-side, .pc-lightbox.ch-art) {
+/* Surfaces that stay dark in either theme take the one dark palette: the whole Films viewer and the
+   work viewer. */
+:where(.pc-films-cinema, .pc-lightbox.ch-art) {
   --ch-bg: #000;
   --ch-ink: #f0f0f2;
   --ch-soft: #d2d2d6;
@@ -168,26 +169,62 @@
 :where(.pc-films-cinema .pc-film-side) {
   --ch-field: var(--ch-hover);
 }
+/* Inside the Commons, Polyphonic's own top bar and icon rail speak in the Commons greys: names in ink, their
+   icon actions and crumbs faint until touched, the separators quieter still, one hover fill and one hairline. */
+:where(.pc-shell) {
+  --luca-frame-ink: var(--ch-ink);
+  --luca-frame-muted: var(--ch-faint);
+  --luca-frame-faint: hsl(var(--mn-ink-ghost));
+  --luca-frame-plate: var(--ch-hover);
+  --luca-pane-divider: var(--ch-line);
+}
 /* Raised surfaces: dialogs, sheets and the work viewer. */
 :where(.ch-dialog, .pc-lightbox.ch-art) {
   --ch-field: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
 }
+/* One focus ring: 2px of blue, 2px outside the control and in its shape; inset only where a parent clips
+   (--ch-focus-offset). Text fields are the exception (home.css): caret and edge. */
 :root[data-luca-shell]
-  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar, .ch-phone-head)
-  :where(button, a, [role='tab']):focus-visible {
+  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .cl-selection, .ch-sidebar, .ch-phone-head, .ch-art, .pc-films-cinema)
+  :where(button, a, summary, iframe, [role='tab'], [role='button'], [role='slider'], [tabindex='0']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: var(--ch-focus-offset, 2px);
 }
 :where(.ch-nav, .ch-discover, .ch-sidebar, .ch-media, .ch-phone-head, .ch-feed-head) {
   --ch-focus-offset: -2px;
 }
+/* One icon stroke. Every Lucide icon on a Commons surface draws at the same weight, whatever its
+   size or state; a current place says so with its bar, not a heavier line. */
+:is(.ch-home, .ch-sidebar, .ch-phone-head, .ch-menu, .ch-dialog, .ch-art, .cl-reader, .cl-library, .cl-selection, .pc-films-cinema,
+  .ch-chat-trigger, .ch-frame-switch, .ch-sign-in)
+  svg.lucide {
+  stroke-width: var(--ch-icon-stroke);
+}
+/* Avatars come in the four sizes and no others (CommonsAvatar's size). A place that needs a smaller
+   face says so with one of the four. */
+.pc-avatar:where([data-size='s']) {
+  width: var(--ch-avatar-s);
+  height: var(--ch-avatar-s);
+}
+.pc-avatar:where([data-size='m']) {
+  width: var(--ch-avatar-m);
+  height: var(--ch-avatar-m);
+}
+.pc-avatar:where([data-size='l']) {
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+}
+.pc-avatar:where([data-size='xl']) {
+  width: var(--ch-avatar-xl);
+  height: var(--ch-avatar-xl);
+}
 /* Portalled controls use the same palette when opened from anywhere. */
 .ch-menu {
   background: var(--ch-panel);
   border: 1px solid var(--ch-line);
-  border-radius: 11px;
+  border-radius: var(--ch-radius-media);
   box-shadow: var(--ch-shadow);
-  padding: 5px;
+  padding: 6px;
   min-width: 204px;
   max-width: min(300px, 92vw);
   z-index: 100;
@@ -195,7 +232,7 @@
   max-height: var(--radix-dropdown-menu-content-available-height);
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
   overscroll-behavior: contain;
-  scroll-padding-block: 5px;
+  scroll-padding-block: 6px;
   scrollbar-width: thin;
 }
 .ch-menu [role^='menuitem'] {
@@ -203,11 +240,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 11px;
-  border-radius: 6px;
-  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: var(--ch-radius-row);
+  min-height: var(--ch-control);
   font-size: var(--ch-size-text);
-  line-height: 1.35;
+  line-height: var(--ch-lh-ui);
   overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
@@ -216,7 +253,8 @@
   background: var(--ch-hover);
 }
 .ch-menu [role^='menuitem'][aria-current='page'] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+  font-weight: 500;
 }
 .ch-menu [role^='menuitem'][data-disabled] {
   color: var(--ch-faint);
@@ -244,8 +282,9 @@
 }
 .ch-menu [role='presentation'],
 .ch-menu > div:not([role]) {
-  padding: 8px 11px;
+  padding: 8px 10px;
   font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint);
   overflow-wrap: anywhere;
 }

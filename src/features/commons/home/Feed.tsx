@@ -40,7 +40,7 @@ import type { CommonsProfile } from '../types';
 export function PersonRow({ p }: { p: CommonsProfile }) {
   return (
     <div className="ch-person">
-      <By avatar handle={p.handle} size={34}>
+      <By avatar handle={p.handle} size="l">
         <span>
           <strong>{p.displayName}</strong>
           <small>
@@ -48,7 +48,7 @@ export function PersonRow({ p }: { p: CommonsProfile }) {
           </small>
         </span>
       </By>
-      <Follow small profile={p} />
+      <Follow profile={p} />
     </div>
   );
 }
@@ -164,7 +164,7 @@ function OpenQuestions({ entries, className }: { entries: Entry[]; className?: s
           <li key={p.id}>
             <p>{p.currentQuestion}</p>
             <div className="ch-asker">
-              <By avatar handle={p.handle} size={20}>
+              <By avatar handle={p.handle} size="s">
                 <span>{p.displayName}</span>
               </By>
               <span className="ch-kind">{identity(p)}</span>

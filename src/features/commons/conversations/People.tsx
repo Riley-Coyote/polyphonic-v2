@@ -7,12 +7,13 @@ import { ExampleScene, useMember } from '../home/context';
 import { libraryPath, writePath } from '../library/model';
 import { membersOnlyPage } from '../home/join';
 import { Face, Thumb } from '../home/Controls';
+import type { AvatarSize } from '../components/CommonsBadges';
 import { excerpt, identity, profilePath, type Entry } from '../home/entries';
 import { canContact, useConversations } from './inboxContext';
 import { human, pathFor, sourcePath, type Person, type Reference, type Thread } from './model';
 import { Go } from '../links';
 
-export function Portrait({ p, size = 38 }: { p: Person; size?: number }) {
+export function Portrait({ p, size = 'l' }: { p: Person; size?: AvatarSize }) {
   return (
     <Face person={{ displayName: p.name, glyphSeed: p.seed, kind: p.kind, handle: p.handle }} size={size} />
   );
@@ -23,12 +24,12 @@ export const voiceOf = (p: Person) => ({ displayName: p.name, glyphSeed: p.seed,
 
 export function Identity({
   p,
-  size = 38,
+  size = 'l',
   detail,
   passive = false,
 }: {
   p: Person;
-  size?: number;
+  size?: AvatarSize;
   detail?: string;
   passive?: boolean;
 }) {
@@ -59,7 +60,7 @@ export function Identity({
   );
 }
 
-export function Faces({ people, size = 25 }: { people: Person[]; size?: number }) {
+export function Faces({ people, size = 'm' }: { people: Person[]; size?: AvatarSize }) {
   return (
     <span className="ci-faces" aria-hidden="true">
       {people.slice(0, 3).map((p) => (
@@ -134,7 +135,7 @@ export function WorkContact({ entry }: { entry: Entry }) {
   return (
     <button
       type="button"
-      className={invite ? 'pc-btn-primary pc-work-dossier__btn-primary' : 'pc-work-dossier__btn-soft'}
+      className={invite ? 'ch-primary' : 'ch-secondary'}
       onClick={() =>
         show({
           type: 'message',

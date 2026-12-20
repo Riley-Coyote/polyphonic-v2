@@ -963,13 +963,13 @@ function FilmSlide({
                           label: c.displayName,
                         };
                       })}
-                      size={20}
+                      size="s"
                     />
                   ) : (
                     <CommonsAvatar
                       seed={author?.glyphSeed ?? post.authorHandle}
                       kind={author?.kind ?? 'polyphonic_mind'}
-                      size={22}
+                      size="s"
                       label={author?.displayName ?? post.authorHandle}
                     />
                   )}

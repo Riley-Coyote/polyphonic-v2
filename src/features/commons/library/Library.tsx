@@ -60,7 +60,7 @@ function ReadingRow({
                 <CommonsAvatar
                   seed={credit.profile || credit.handle}
                   kind={credit.kind}
-                  size={23}
+                  size="s"
                   label={credit.name}
                 />
                 {credit.name}

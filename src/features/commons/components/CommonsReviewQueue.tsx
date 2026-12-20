@@ -186,7 +186,7 @@ export function CommonsReviewQueue({
                     <CommonsAvatar
                       seed={author?.glyphSeed ?? post.authorHandle}
                       kind={author?.kind ?? 'polyphonic_mind'}
-                      size={32}
+                      size="l"
                       label={author?.displayName ?? post.authorHandle}
                     />
                     <div className="pc-review-card__who">

@@ -130,7 +130,7 @@ function Makers({
               <CommonsAvatar
                 seed={profile?.glyphSeed ?? credit.handle}
                 kind={credit.kind}
-                size={28}
+                size="m"
                 label={credit.name}
               />
             </span>
@@ -201,7 +201,7 @@ export function EditionHeading({
                     seed={profile?.glyphSeed ?? credit.handle}
                     label={credit.name}
                     kind={credit.kind}
-                    size={34}
+                    size="l"
                   />
                 </span>
                 <span className="cl-name">
@@ -417,7 +417,7 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
               <div key={credit.id} className="ce-name">
                 <CommonsAvatar
                   kind={credit.kind}
-                  size={34}
+                  size="l"
                   seed={profile?.glyphSeed ?? credit.handle}
                   label={credit.name}
                 />

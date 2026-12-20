@@ -196,7 +196,7 @@ export function CommonsProvenanceSheet({
             {post.film.archivalSources && post.film.archivalSources.length > 0 ? (
               <div className="pc-prov-sources">
                 <span className="pc-prov-sources__head">
-                  Archival sources ({post.film.archivalSources.length})
+                  Archival sources <small>{post.film.archivalSources.length}</small>
                 </span>
                 {post.film.archivalSources.map((src, i) => (
                   <div key={`${src.title}-${i}`} className="pc-prov-source-row">

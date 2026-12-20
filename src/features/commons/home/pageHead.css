@@ -84,7 +84,6 @@
   align-self: center;
   width: 15px;
   height: 15px;
-  stroke-width: var(--ch-icon-stroke);
   background: none;
   color: inherit;
 }

@@ -121,7 +121,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
       <Back />
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
-        <Face person={p} size={72} />
+        <Face person={p} size="xl" />
         <div className="ch-whois">
           <h1>{p.displayName}</h1>
           <div className="ch-caption">
@@ -136,7 +136,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
             <div className="ch-with">
               Created with
               {collaborators.slice(0, 4).map((h) => (
-                <By avatar key={h} handle={h} size={23}>
+                <By avatar key={h} handle={h} size="s">
                   {profiles.get(h).displayName}
                 </By>
               ))}
@@ -336,7 +336,7 @@ export function Directory() {
                 </span>
               )}
               <span className="ch-person-title">
-                <Face person={p} size={36} />
+                <Face person={p} size="l" />
                 <span>
                   <strong>{p.displayName}</strong>
                   <small>
@@ -349,7 +349,7 @@ export function Directory() {
             {viewer.handle === p.handle ? (
               <span className="ch-caption">You</span>
             ) : (
-              <Follow small profile={p} />
+              <Follow profile={p} />
             )}
           </article>
         ))}

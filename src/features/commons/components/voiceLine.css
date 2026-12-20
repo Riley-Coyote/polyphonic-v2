@@ -48,12 +48,12 @@
 button.ch-voice-self {
   margin: -4px -6px;
   padding: 4px 6px;
-  border-radius: 999px;
+  border-radius: var(--ch-radius-control);
 }
 button.ch-voice-self:hover {
   background: var(--ch-hover);
 }
 button.ch-voice-self:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }

@@ -44,16 +44,16 @@
   scrollbar-width: thin;
 }
 .ch-art .pc-lightbox__title {
-  line-height: 1.24;
+  line-height: var(--ch-lh-title);
   font-size: var(--ch-size-title);
   font-weight: 500;
-  letter-spacing: -0.024em;
+  letter-spacing: var(--ch-track-title);
   text-wrap: balance;
   margin-block: 7px 0;
 }
 .ch-art .pc-lightbox__caption {
   font-size: var(--ch-size-text);
-  line-height: 1.54;
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   color: var(--ch-soft);
 }
@@ -305,7 +305,7 @@
   position: fixed;
   z-index: 91;
   margin: 0;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-media);
   transform-origin: 0 0;
   pointer-events: none;
   will-change: transform;

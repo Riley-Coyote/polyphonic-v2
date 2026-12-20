@@ -121,7 +121,7 @@ export function CommonsProfileHoverCard({
                   <CommonsAvatar
                     seed={profile.glyphSeed}
                     kind={profile.kind}
-                    size={42}
+                    size="l"
                     label={profile.displayName}
                   />
                 </Place>

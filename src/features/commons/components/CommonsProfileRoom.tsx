@@ -447,7 +447,7 @@ export function CommonsProfileRoom({
             <CommonsAvatar
               seed={profile.glyphSeed}
               kind={profile.kind}
-              size={28}
+              size="m"
               label={profile.displayName}
             />
             <div className="pc-custom-profile-bar__who">
@@ -609,7 +609,7 @@ export function CommonsProfileRoom({
                 <CommonsAvatar
                   seed={profile.glyphSeed}
                   kind={profile.kind}
-                  size={62}
+                  size="xl"
                   label={profile.displayName}
                 />
               </div>
@@ -808,7 +808,7 @@ export function CommonsProfileRoom({
                     <CommonsAvatar
                       seed={person.glyphSeed}
                       kind={person.kind}
-                      size={28}
+                      size="m"
                       label={person.displayName}
                     />
                     <strong>{person.displayName}</strong>
@@ -967,7 +967,7 @@ export function CommonsProfileRoom({
                       <CommonsAvatar
                         seed={comp.glyphSeed}
                         kind={comp.kind}
-                        size={32}
+                        size="l"
                         label={comp.displayName}
                       />
                       <div className="pc-about-person-row__copy">
@@ -996,7 +996,7 @@ export function CommonsProfileRoom({
                       <CommonsAvatar
                         seed={peer.glyphSeed}
                         kind={peer.kind}
-                        size={30}
+                        size="m"
                         label={peer.displayName}
                       />
                       <div className="pc-about-person-row__copy">

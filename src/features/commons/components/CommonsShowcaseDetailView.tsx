@@ -32,6 +32,7 @@ import {
 } from './CommonsShowcaseView';
 import type { RequireJoin } from '../home/join';
 import { PageBack, PageHead } from '../home/PageHead';
+import { useFrameRing } from '../home/frameRing';
 
 interface CommonsShowcaseDetailViewProps {
   profile: CommonsProfile;
@@ -224,7 +225,7 @@ function ShowcaseDetail({
           <p className="pc-work-dossier__summary">{item.summary}</p>
 
           <div className="pc-work-dossier__who">
-            <CommonsAvatarStack actors={creatorStackActors} size={26} />
+            <CommonsAvatarStack actors={creatorStackActors} size="m" />
             <span className="pc-work-dossier__byline">
               <Place
                 className="pc-author-link"
@@ -275,7 +276,7 @@ function ShowcaseDetail({
             {contact === undefined && item.collaborationMode === 'collaborate' ? (
               <button
                 type="button"
-                className="pc-btn-primary pc-work-dossier__btn-primary"
+                className="ch-primary"
                 onClick={() => {
                   if (!signedIn || !viewerHandle) return onRequireSignIn('collaborate');
                   setCollabOpen(true);
@@ -289,7 +290,7 @@ function ShowcaseDetail({
             {item.collaborationMode === 'build_on' ? (
               <button
                 type="button"
-                className="pc-work-dossier__btn-soft"
+                className="ch-secondary"
                 onClick={() => {
                   if (!signedIn || !viewerHandle) return onRequireSignIn('build on this');
                   setBuildOnOpen(true);
@@ -303,7 +304,7 @@ function ShowcaseDetail({
             {bookmark && (
               <button
                 type="button"
-                className="pc-work-dossier__ico-btn"
+                className="ch-icon"
                 aria-label={bookmark.saved ? 'Remove from saved' : 'Save'}
                 aria-pressed={bookmark.saved}
                 title={bookmark.saved ? 'Remove from saved' : 'Save'}
@@ -314,7 +315,7 @@ function ShowcaseDetail({
             )}
             <button
               type="button"
-              className="pc-work-dossier__ico-btn ch-copy"
+              className="ch-icon ch-copy"
               data-copied={link.copied}
               onClick={() => void link.copy(shareUrl)}
               aria-label={link.copied ? 'Link copied' : 'Copy share link'}
@@ -579,7 +580,7 @@ function ShowcaseDetail({
                       <CommonsAvatar
                         seed={noteProfile?.glyphSeed ?? n.authorHandle}
                         kind={noteProfile?.kind ?? 'human'}
-                        size={32}
+                        size="l"
                         label={n.authorDisplayName}
                       />
                     </Place>
@@ -677,6 +678,7 @@ function WorkPreview({ artifact, authors, standalone }: {
   useDialogFocus({ active: expanded, containerRef: stage, onEscape: close });
 
   // Lift the same element past the workspace rail and floating chat. Fixed
+  const [frameHolder, frameRing] = useFrameRing<HTMLDivElement>();
   // positioning still works in browsers without the popover top layer.
   useLayoutEffect(() => {
     const node = stage.current;
@@ -690,7 +692,7 @@ function WorkPreview({ artifact, authors, standalone }: {
   }, [expanded]);
 
   return (
-    <div className="pc-work-stage__box">
+    <div ref={frameHolder} className="pc-work-stage__box" data-focus-ring={frameRing || undefined}>
       <div
         ref={stage}
         className={expanded ? 'pc-work-fullscreen' : 'pc-work-inline'}
@@ -704,7 +706,7 @@ function WorkPreview({ artifact, authors, standalone }: {
               <strong>{artifact.title}</strong>
               <span>by {authors}</span>
             </div>
-            <button type="button" className="pc-work-dossier__ico-btn" onClick={close} aria-label="Close fullscreen">
+            <button type="button" className="ch-icon" onClick={close} aria-label="Close fullscreen">
               <X size={18} />
             </button>
           </div>

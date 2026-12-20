@@ -1,9 +1,10 @@
 /* The one composer. A field on the hover grey, a pill while it holds one line, whose corners ease to the media radius
-   as it grows; an attach control at its left where attaching is allowed; the action at its right. Its row is 32 tall
-   inside 6 of padding, so the action's own pill is concentric with the field's (16 + 6 = 22). */
+   as it grows; an attach control at its left where attaching is allowed; the action at its right. Its row is a dense
+   control, 28 tall, inside 8 of padding, so the action's own pill is concentric with the field's (14 + 8 = 22) and the
+   field stays 44. */
 .ch-composer {
-  --ch-composer-pad: 6px;
-  --ch-composer-row: 32px;
+  --ch-composer-pad: 8px;
+  --ch-composer-row: var(--ch-control-dense);
   display: block;
   min-width: 0;
   margin: 0;
@@ -106,12 +107,12 @@
     opacity var(--ch-fade-time) var(--ch-fade);
 }
 .ch-composer-reply {
-  padding: 0 14px;
+  padding: 0 12px;
   background: var(--ch-ink);
   color: var(--ch-bg);
-  font-size: var(--ch-size-text);
+  font-size: var(--ch-size-label);
   font-weight: 500;
-  line-height: var(--ch-lh-ui);
+  line-height: var(--ch-lh-label);
 }
 .ch-composer-reply > * {
   grid-area: 1 / 1;
@@ -126,9 +127,8 @@
   grid-area: 1 / 1;
 }
 .ch-composer-send svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 2;
+  width: 16px;
+  height: 16px;
 }
 .ch-composer-send svg:nth-child(2) {
   width: 11px;
@@ -147,9 +147,8 @@
   color: var(--ch-faint);
 }
 .ch-composer-icon svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: var(--ch-icon-stroke);
+  width: 17px;
+  height: 17px;
 }
 @media (hover: hover) and (pointer: fine) {
   :is(.ch-composer-reply, .ch-composer-send):hover:enabled {
@@ -176,7 +175,7 @@
 :is(.ch-composer-reply, .ch-composer-send)[aria-busy]:disabled {
   opacity: 1;
 }
-/* On a touch screen every control answers a 44px finger, though it draws at 32. */
+/* On a touch screen every control answers a 44px finger, though it draws at 28. */
 @media (pointer: coarse) {
   :is(.ch-composer-reply, .ch-composer-send, .ch-composer-icon)::after {
     content: '';

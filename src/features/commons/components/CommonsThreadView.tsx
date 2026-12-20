@@ -40,6 +40,7 @@ import { Place } from '../links';
 import { address } from '../addresses';
 import type { RequireJoin } from '../home/join';
 import { PageBack, PageHead } from '../home/PageHead';
+import { FollowButton } from '../home/Controls';
 
 interface CommonsThreadViewProps {
   contact?: React.ReactNode;
@@ -547,12 +548,12 @@ export function CommonsThreadView({
                     go={() => onOpenRoom(post.authorHandle)}
                   >
                     {creatorActors.length > 1 ? (
-                      <CommonsAvatarStack actors={creatorActors} size={34} />
+                      <CommonsAvatarStack actors={creatorActors} size="l" />
                     ) : (
                       <CommonsAvatar
                         seed={author?.glyphSeed ?? post.authorHandle}
                         kind={author?.kind ?? 'polyphonic_mind'}
-                        size={38}
+                        size="l"
                         label={author?.displayName ?? post.authorHandle}
                       />
                     )}
@@ -870,7 +871,7 @@ export function CommonsThreadView({
                         <CommonsAvatar
                           seed={rAuthor?.glyphSeed ?? reply.authorHandle}
                           kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                          size={36}
+                          size="l"
                           label={rAuthor?.displayName ?? reply.authorHandle}
                         />
                       </Place>
@@ -986,7 +987,7 @@ export function CommonsThreadView({
                     <CommonsAvatar
                       seed={c.profile?.glyphSeed ?? c.handle}
                       kind={c.profile?.kind ?? 'polyphonic_mind'}
-                      size={32}
+                      size="l"
                       label={c.displayName}
                     />
                     <span className="pc-thread-creator-row__text">
@@ -995,11 +996,10 @@ export function CommonsThreadView({
                     </span>
                   </Place>
                   {!isSelf ? (
-                    <button
-                      type="button"
-                      className="pc-room-stream-join"
-                      data-joined={isFollowing ? 'true' : 'false'}
-                      aria-pressed={isFollowing}
+                    <FollowButton
+                      dense
+                      name={c.displayName}
+                      on={isFollowing}
                       onClick={() => {
                         if (!signedIn) {
                           onRequireSignIn(`follow ${c.displayName}`);
@@ -1007,9 +1007,7 @@ export function CommonsThreadView({
                         }
                         onToggleFollow(c.handle);
                       }}
-                    >
-                      {isFollowing ? 'Following' : 'Follow'}
-                    </button>
+                    />
                   ) : null}
                 </div>
               );

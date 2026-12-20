@@ -43,7 +43,7 @@
   padding: clamp(16px, 4dvh, 36px) 10px;
   color: var(--ch-ink);
   background: var(--ch-hover);
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   font-size: var(--ch-size-text);
 }
 .cf-drop > * {
@@ -61,7 +61,7 @@
 .cf-policy-menu small {
   display: block;
   font-size: var(--ch-size-label);
-  line-height: 1.45;
+  line-height: var(--ch-lh-label);
   color: var(--ch-faint);
 }
 .cf-preview video {
@@ -70,7 +70,7 @@
   max-height: clamp(110px, 30dvh, 275px);
   background: #000;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
 }
 .cf-file,
 .cf-scrub,
@@ -142,7 +142,7 @@
   justify-content: center;
   gap: 5px;
   flex: none;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
 }
 .cf-import {
   align-self: flex-start;
@@ -164,13 +164,13 @@
   box-shadow: none;
   background: transparent;
   line-height: 1.45;
-  border-radius: 4px;
+  border-radius: var(--ch-radius-row);
   color: var(--ch-ink);
 }
 .cf-scroll .cf-title {
   margin-top: 16px;
   font-size: var(--ch-size-title);
-  letter-spacing: -0.035em;
+  letter-spacing: var(--ch-track-title);
   font-weight: 500;
 }
 .cf-scroll .cf-note {
@@ -195,7 +195,7 @@
   cursor: pointer;
   font-weight: 500;
   touch-action: manipulation;
-  border-radius: 5px;
+  border-radius: var(--ch-radius-row);
 }
 .ch-film-editor summary::-webkit-details-marker {
   display: none;
@@ -233,7 +233,7 @@
   padding: 4px 12px;
   background: var(--ch-hover);
   color: var(--ch-soft);
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
@@ -259,7 +259,7 @@
   min-width: 0;
   width: 100%;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   box-shadow: none;
   color: var(--ch-ink);
   background: var(--ch-hover);
@@ -292,7 +292,7 @@
 }
 .ch-film-editor [role='alert'] {
   font-size: var(--ch-size-label);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
   color: var(--ch-ink);
   overflow-wrap: anywhere;
   margin-bottom: 12px;

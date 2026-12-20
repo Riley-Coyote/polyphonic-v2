@@ -25,12 +25,12 @@
 }
 .pc-thread-stream-layout:not([data-article]) .pc-focal-post__title {
   font-size: var(--ch-size-title);
-  letter-spacing: -0.033em;
+  letter-spacing: var(--ch-track-title);
   font-weight: 500;
 }
 .pc-thread-stream-layout:not([data-article]) .pc-focal-post__body {
   font-size: var(--ch-size-reading);
-  line-height: 1.5;
+  line-height: var(--ch-lh-reading);
 }
 .pc-thread-stream-main .pc-focal-post__body > .rich-body p + p {
   margin-top: 1lh;
@@ -113,7 +113,7 @@
   .pc-thread-stream-layout
     .pc-thread-stream-main
     :is(.pc-action-btn, .pc-reply__resonate, .pc-anchor-chip--passage):hover {
-    color: var(--note-link);
+    color: var(--ch-ink);
     opacity: 1;
   }
 }

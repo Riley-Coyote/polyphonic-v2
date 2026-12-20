@@ -7,10 +7,10 @@ body:has(.ch-home) [data-sonner-toaster] [data-sonner-toast] {
   color: var(--ch-ink);
   background: var(--ch-panel);
   border: 1px solid var(--ch-line);
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   box-shadow: var(--ch-shadow);
   font-size: var(--ch-size-text);
-  line-height: 1.4;
+  line-height: var(--ch-lh-prose);
 }
 /* Keep transient actions out of the companion's composer. Pin to the
    opposite side on desktop and above the window on narrow displays. */
@@ -42,7 +42,7 @@ body:has(.ch-home) [data-sonner-toaster] [data-button] {
   min-height: 32px;
   background: var(--ch-ink);
   color: var(--ch-bg);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-control);
 }
 body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button] {
   background: transparent;
@@ -84,7 +84,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   height: 100%;
   min-height: 0;
   font-size: var(--ch-size-text);
-  line-height: 1.5;
+  line-height: var(--ch-lh-prose);
 }
 .ch-main.pc-scroll {
   height: 100%;
@@ -140,7 +140,6 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-menu svg,
 .ch-dialog svg {
   flex: none;
-  stroke-width: 1.7;
 }
 .ch-home :where(button, a[href]),
 .ch-dialog :where(button, a[href]),
@@ -159,18 +158,20 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 }
 /* Compress small controls only. Text, full-width listings and artwork stay still. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay, .ch-open-work):active:is(:enabled, [href]) {
-    scale: 0.968;
+  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay):active:is(:enabled, [href]) {
+    scale: 0.94;
     transition-duration: 65ms;
-  }
-  .ch-icon:active:is(:enabled, [href]) {
-    scale: 0.92;
   }
 }
 :where(.ch-home, .ch-dialog) :where(button, a, input, textarea, select, summary):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
   scroll-margin-block: 8px;
+}
+/* Text fields are the one exception to the ring: their caret and their own edge say where you are. */
+:where(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar)
+  :where(textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])):focus-visible {
+  outline: none;
 }
 :is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-catalog)
   :is(button, a):focus-visible {
@@ -179,7 +180,6 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-tabs nav button:focus-visible,
 .ch-directory-link:focus-visible {
   outline-offset: 2px;
-  border-radius: 5px;
 }
 .ch-home :where(strong),
 .ch-dialog :where(strong) {
@@ -189,7 +189,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 .ch-caption {
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-  line-height: 1.42;
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
 }
 .ch-icon,
@@ -201,15 +201,21 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   justify-content: center;
   flex: none;
   gap: 7px;
-  line-height: 1.3;
+  line-height: var(--ch-lh-ui);
   font-size: var(--ch-size-text);
   font-weight: 500;
 }
+/* The few kinds of control: the main pill, the quiet pill, the round icon, and the action word. Each is
+   36 tall, or 28 inside a dense row (data-dense). */
 .ch-icon {
-  width: 36px;
-  height: 36px;
+  width: var(--ch-control);
+  height: var(--ch-control);
   color: var(--ch-faint);
   border-radius: 50%;
+}
+.ch-icon[data-dense] {
+  width: var(--ch-control-dense);
+  height: var(--ch-control-dense);
 }
 .ch-icon > svg {
   width: 19px;
@@ -224,6 +230,13 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   padding: 0 17px;
   min-height: var(--ch-control);
   border-radius: var(--ch-radius-control);
+}
+:is(.ch-primary, .ch-secondary)[data-dense] {
+  padding: 0 12px;
+  min-height: var(--ch-control-dense);
+  gap: 5px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
 }
 .ch-primary {
   background: var(--ch-ink);
@@ -245,16 +258,31 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
     background: color-mix(in srgb, var(--ch-ink) 10%, var(--ch-bg));
   }
 }
-button:is(.ch-primary, .ch-secondary):disabled {
-  opacity: 0.4;
+/* Disabled is the same control, faded; it never turns into a different slab. */
+button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
+:is(.ch-primary, .ch-secondary, .ch-icon)[aria-disabled='true'] {
+  opacity: var(--ch-disabled);
   cursor: default;
 }
 .ch-relationship {
   min-width: 117px;
 }
+.ch-relationship[data-dense] {
+  min-width: 96px;
+}
+/* A dense control still answers a 44px finger. */
+@media (pointer: coarse) {
+  :is(.ch-primary, .ch-secondary, .ch-icon)[data-dense] {
+    position: relative;
+  }
+  :is(.ch-primary, .ch-secondary, .ch-icon)[data-dense]::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
 .ch-relationship svg,
 .ch-follow svg {
-  stroke-width: 2;
   transition:
     opacity var(--ch-fast) ease-out,
     scale var(--ch-enter) var(--ch-ease);
@@ -279,7 +307,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-home .ch-by:not(:is(.ch-credit, .ch-asker) *):hover,
   .ch-lineage :is(button, a):hover,
   .ch-with :is(button, a):hover {
-    color: var(--ch-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   /* In a byline a name is a text link: it takes the prose underline on hover and keeps its shade. */
   :is(.ch-credit, .ch-asker) .ch-by:hover > span {
@@ -358,7 +388,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 13px;
   width: 100%;
   min-height: 42px;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   text-align: left;
   padding: 0 9px;
   font-size: var(--ch-size-text);
@@ -367,14 +397,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-nav nav svg {
   width: 19px;
   height: 19px;
-  stroke-width: 1.65;
 }
 .ch-nav nav [aria-current] {
   color: var(--ch-ink);
   font-weight: 500;
 }
 .ch-nav nav [aria-current] svg {
-  stroke-width: 2;
   fill: color-mix(in srgb, var(--ch-ink) 12%, transparent);
 }
 .ch-nav nav :is(button, a):active,
@@ -403,7 +431,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     justify-content: flex-start;
     margin-bottom: 3px;
     padding: 0 9px;
-    border-radius: 8px;
+    border-radius: var(--ch-radius-row);
     width: 100%;
     color: var(--ch-faint);
     font-size: var(--ch-size-text);
@@ -452,7 +480,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 11px;
   padding: 6px 8px 6px 4px;
   width: 100%;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
 }
 /* The account row's face, for a visitor: the way in, at the avatar's size. */
 .ch-account-face {
@@ -467,7 +495,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-account-info {
   min-width: 0;
-  line-height: 1.42;
+  line-height: var(--ch-lh-prose);
   font-size: var(--ch-size-text);
 }
 .ch-account-info > * {
@@ -580,7 +608,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-items: center;
   margin: 9px 0 -6px;
   min-height: 36px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
 }
 .ch-refresh {
   display: flex;
@@ -596,7 +624,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
   min-height: 44px;
   padding-inline: 6px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
   white-space: nowrap;
 }
 .ch-refresh button[aria-disabled='true'] {
@@ -717,7 +745,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-date:hover,
   .ch-filter:hover {
-    color: var(--ch-ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 }
 .ch-story {
@@ -747,15 +777,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
   font-size: var(--ch-size-text);
-  line-height: 1.4;
+  line-height: var(--ch-lh-prose);
   font-weight: 600;
-  letter-spacing: -0.01em;
   margin: 8px 0 3px;
 }
 .ch-prose,
 .ch-prose p {
   font-size: var(--ch-size-text);
-  line-height: 1.4;
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
   letter-spacing: normal;
   color: var(--ch-soft);
@@ -789,7 +818,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-media {
   margin: 11px auto 0;
   width: 100%;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-media);
   overflow: hidden;
   position: relative;
   background: var(--ch-hover);
@@ -818,7 +847,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   background: #0009;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-label);
 }
 .ch-media .ch-expand {
@@ -868,24 +897,23 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 100%;
   display: block;
   height: clamp(340px, 52vh, 500px);
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   margin-top: 12px;
   background: var(--ch-hover);
 }
-.ch-home .ch-open-work:focus-visible,
+:is(.ch-scene, .pc-work-stage__box)[data-focus-ring],
 .ch-home .ch-interactive iframe:focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
 }
-.ch-lineage,
-.ch-open-work {
+.ch-lineage {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--ch-faint);
   margin: 9px 0 1px;
   font-size: var(--ch-size-label);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
 }
 /* Where a piece came from is part of its credit: the soft shade, with the source in ink. */
@@ -900,12 +928,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
   text-align: left;
 }
+/* Opening a piece is the quiet pill (ch-secondary), set just under its picture. */
 .ch-open-work {
-  background: var(--ch-hover);
-  padding: 9px 12px;
-  color: var(--ch-ink);
-  font-size: var(--ch-size-label);
-  border-radius: 8px;
+  margin: 9px 0 1px;
 }
 .ch-post footer {
   gap: clamp(10px, 1.5vw, 20px);
@@ -913,8 +938,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-post footer :is(button, a) {
   flex-shrink: 0;
-  min-width: 36px;
-  min-height: 34px;
+  min-width: var(--ch-control);
+  min-height: var(--ch-control);
   justify-content: center;
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
@@ -940,7 +965,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 .ch-post footer :is(button, a):not(:first-child) {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
 }
 .ch-post footer :is(button, a):nth-last-child(2) {
   margin-left: auto;
@@ -965,8 +990,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 44px;
     height: 44px;
   }
-  .ch-replay,
-  .ch-open-work {
+  .ch-replay {
     min-height: 44px;
   }
   .ch-post footer {
@@ -1043,16 +1067,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
 [aria-pressed='true'] .ch-bookmark svg + svg {
   clip-path: inset(0);
 }
+/* A state (saved, copied, pressed) is ink, never blue: blue only ever says you can act. */
 .ch-home .ch-copy[data-copied='true'],
-.ch-home .pc-work-dossier__ico-btn[aria-pressed='true'] {
-  color: var(--ch-link);
-}
-.ch-post footer :is(button, a):is([aria-pressed='true'], :active, :focus-visible) {
-  color: var(--ch-link);
+.ch-home .pc-work-dossier__acts .ch-icon[aria-pressed='true'],
+.ch-post footer :is(button, a):is([aria-pressed='true'], :active) {
+  color: var(--ch-ink);
 }
 @media (hover: hover) {
   .ch-post footer :is(button, a):hover {
-    color: var(--ch-link);
+    color: var(--ch-ink);
+    background-color: var(--ch-hover);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1139,7 +1163,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 40px;
   padding: 0 13px;
   background: var(--ch-hover);
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-field);
   color: var(--ch-faint);
   position: relative;
@@ -1176,11 +1200,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 16px;
   height: 16px;
 }
+/* A text field shows focus with its caret and its own edge brightening one step, never with the ring. */
 .ch-field:has(input:focus) {
-  box-shadow: inset 0 0 0 1.5px var(--ch-link);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
 }
 .ch-field:has(input:focus) > svg {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+}
+.ch-field input {
+  caret-color: var(--ch-link);
 }
 .ch-field,
 .ch-field > svg {
@@ -1258,7 +1286,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin: 0 0 7px;
   font-size: var(--ch-size-label);
   font-weight: 500;
-  letter-spacing: -0.01em;
 }
 .ch-discover h2 :is(button, a),
 .ch-inbox h2 :is(button, a) {
@@ -1287,7 +1314,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 9px 0;
   width: 100%;
   text-align: left;
-  line-height: 1.45;
+  line-height: var(--ch-lh-prose);
 }
 .ch-person {
   justify-content: space-between;
@@ -1326,7 +1353,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-thumb {
   width: 52px;
   height: 40px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
   display: grid;
   place-items: center;
   position: relative;
@@ -1354,12 +1381,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
   .ch-studio-link:hover,
-  .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
   .ch-discover :is(button, a):not(.ch-field):hover,
   .ch-inbox h2 :is(button, a):hover,
   .ch-incoming:hover strong {
-    color: var(--ch-link);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .ch-discover .ch-field:hover {
     background-color: color-mix(in srgb, var(--ch-ink) 9%, var(--ch-bg));
@@ -1489,8 +1517,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-chat-intro h2 {
   font-size: var(--ch-size-name);
   font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  letter-spacing: var(--ch-track-name);
+  line-height: var(--ch-lh-name);
 }
 .ch-catalog {
   display: grid;
@@ -1528,7 +1556,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   position: relative;
   overflow: hidden;
   background: var(--ch-hover);
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   width: 100%;
 }
 .ch-catalog .ch-cover {
@@ -1545,13 +1573,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person-title strong {
   font-size: var(--ch-size-text);
 }
-:is(.ch-item, .ch-directory-link) strong {
-  transition: color var(--ch-fast) ease-out;
-}
+/* Pressing a name or a title keeps its shade, as a title does: the underline it took on hover says enough. */
 :is(.ch-item, .ch-directory-link):active strong,
-.ch-home .ch-by:active,
+.ch-home .ch-by:active > :is(span, strong),
 .ch-studio-link:active {
-  color: var(--ch-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 .ch-intro {
   display: -webkit-box;
@@ -1572,7 +1600,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-subhead h1 {
   font-size: var(--ch-size-reading);
-  letter-spacing: -0.018em;
+  letter-spacing: var(--ch-track-heading);
   font-weight: 500;
 }
 .ch-portrait {
@@ -1698,7 +1726,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-picture:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 .ch-studio-link {
   display: inline-flex;
@@ -1792,7 +1820,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: fit-content;
   max-width: min(85%, 480px);
   font-size: var(--ch-size-text);
-  line-height: 1.52;
+  line-height: var(--ch-lh-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1800,7 +1828,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-left: auto;
   background: var(--ch-hover);
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: var(--ch-radius-media);
 }
 .ch-message .ch-item {
   margin-top: 12px;
@@ -1815,7 +1843,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-items: flex-end;
   gap: 6px;
   background: var(--ch-hover);
-  border-radius: 14px;
+  border-radius: var(--ch-radius-media);
   padding: 12px;
   margin-bottom: 8px;
 }
@@ -1927,7 +1955,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   transform: translateX(-50%);
   padding: 18px 24px 24px;
   border: 1px solid var(--ch-line);
-  border-radius: 16px;
+  border-radius: var(--ch-radius-dialog);
   box-shadow: var(--ch-shadow);
   background: var(--ch-panel);
   overscroll-behavior: contain;
@@ -1944,7 +1972,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-dialog > header h2 {
   font-size: var(--ch-size-title);
   font-weight: 500;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--ch-track-title);
 }
 .ch-dialog > header .ch-icon {
   margin-right: -7px;
@@ -1960,7 +1988,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-join p {
   color: var(--ch-soft);
   font-size: var(--ch-size-text);
-  line-height: 1.55;
+  line-height: var(--ch-lh-prose);
   text-wrap: pretty;
 }
 .ch-dialog.ch-provenance {
@@ -1990,8 +2018,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-record :is(.pc-prov-section__eyebrow, .pc-prov-sources__head) {
   font-size: var(--ch-size-label);
   font-weight: 500;
-  letter-spacing: -0.012em;
+  line-height: var(--ch-lh-label);
   color: var(--ch-ink);
+}
+.ch-record .pc-prov-sources__head small {
+  margin-left: 5px;
+  color: var(--ch-faint);
+  font-weight: 400;
 }
 .ch-record .pc-prov-sheet-list > div {
   grid-template-columns: minmax(88px, 30%) minmax(0, 1fr);
@@ -1999,7 +2032,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-record :is(dt, dd, .pc-prov-note, .pc-prov-muted, .pc-prov-hash-full, .pc-prov-source-row span) {
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -2057,7 +2090,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-results .ch-person :is(.ch-by, .ch-follow):focus-visible,
 .ch-results :is(.ch-item, .ch-text-row):focus-visible {
   outline-offset: 2px;
-  border-radius: 5px;
 }
 .ch-results h3:not(:first-child) {
   margin-top: 22px;
@@ -2082,7 +2114,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 10px 12px;
   width: 100%;
   background: var(--ch-hover);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
   font-size: var(--ch-size-field);
   color: var(--ch-ink);
   margin-top: 6px;
@@ -2143,13 +2175,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-compose .pc-composer .pc-composer__textarea {
   font-size: var(--ch-size-field);
-  line-height: 1.45;
+  line-height: var(--ch-lh-prose);
 }
 .ch-compose .pc-composer__title::placeholder {
   color: var(--ch-faint);
 }
 .ch-compose .pc-composer__media {
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
   animation-duration: var(--ch-enter);
 }
 .ch-compose .pc-composer__media img {
@@ -2180,14 +2212,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-compose .pc-composer .pc-composer__submit {
-  border-radius: 10px;
+  border-radius: var(--ch-radius-control);
   font-weight: 500;
   background: var(--ch-ink);
   color: var(--ch-bg);
 }
 .ch-compose .pc-composer__icon-btn {
   color: var(--ch-soft);
-  border-radius: 8px;
+  border-radius: var(--ch-radius-control);
 }
 .ch-compose .pc-composer__icon-btn[data-active='true'] {
   color: var(--ch-link);
@@ -2203,7 +2235,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .pc-composer
   .pc-composer__options-panel
   :is(.pc-composer__coauthor, .pc-composer__tags, .pc-composer__draft-btn) {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-control);
   background: color-mix(in srgb, var(--ch-ink) 6%, var(--ch-panel));
   height: auto;
   min-width: 0;
@@ -2225,8 +2257,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-compose .pc-composer__meta-row :is(select, input):focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 1px;
-  border-radius: 6px;
+  outline-offset: 2px;
 }
 .ch-compose .pc-composer__invites {
   max-height: 164px;
@@ -2265,7 +2296,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: block;
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-  line-height: 1.45;
+  line-height: var(--ch-lh-label);
   margin-top: 2px;
 }
 .ch-preparing {
@@ -2295,7 +2326,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin: 14px 0 20px;
   color: var(--ch-soft);
   font-size: var(--ch-size-reading);
-  line-height: 1.55;
+  line-height: var(--ch-lh-reading);
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review-quote a,
@@ -2323,7 +2354,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-main .pc-review .pc-page-sub {
   font-size: var(--ch-size-text);
   color: var(--ch-faint);
-  line-height: 1.5;
+  line-height: var(--ch-lh-prose);
 }
 .ch-main .pc-review .ch-page-head {
   padding-bottom: 22px;
@@ -2361,13 +2392,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-review-card .pc-post__body {
   color: var(--ch-soft);
-  line-height: 1.6;
+  line-height: var(--ch-lh-prose);
   font-size: var(--ch-size-text);
 }
 .ch-main .pc-review-card .pc-inline-form :is(input, textarea) {
   font-size: var(--ch-size-field);
-  line-height: 1.55;
-  border-radius: 10px;
+  line-height: var(--ch-lh-prose);
+  border-radius: var(--ch-radius-row);
   background: var(--ch-hover);
   color: var(--ch-ink);
   padding: 11px 13px;
@@ -2407,7 +2438,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-main .pc-review-card__actions .pc-btn-ghost {
   color: var(--ch-soft);
   padding-inline: 10px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
 }
 .ch-main .pc-review-card__actions .pc-btn-ghost:disabled {
   opacity: 0.45;
@@ -2461,9 +2492,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   text-align: left;
   min-height: 42px;
   font-size: var(--ch-size-text);
-  line-height: 1.4;
+  line-height: var(--ch-lh-prose);
   padding-block: 7px;
-  border-radius: 7px;
+  border-radius: var(--ch-radius-row);
   --ch-focus-offset: -2px;
 }
 .ch-formats svg {
@@ -2478,9 +2509,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
     translate var(--ch-enter) var(--ch-ease),
     color var(--ch-fast) ease-out;
 }
-.ch-formats button:is(:hover, :focus-visible),
+.ch-formats button:is(:hover, :focus-visible) {
+  color: var(--ch-ink);
+  background-color: var(--ch-hover);
+}
 .ch-formats button:is(:hover, :focus-visible) svg:last-child {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .ch-formats button:hover svg:last-child {
@@ -2668,8 +2702,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
     padding: 0;
   }
   .ch-account .pc-avatar {
-    width: 30px !important;
-    height: 30px !important;
+    width: var(--ch-avatar-m);
+    height: var(--ch-avatar-m);
   }
   .ch-new.ch-secondary {
     color: var(--ch-ink);
@@ -2844,22 +2878,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-formats button {
     min-height: 44px;
   }
-  .ch-formats {
-    margin-left: -52px;
-  }
-  .ch-compose .pc-composer__footer,
-  .ch-compose .pc-composer .pc-composer__options-panel {
-    margin-left: -52px;
-  }
   .ch-compose .pc-composer .pc-composer__options-panel {
     padding-top: 6px;
   }
   .ch-compose .pc-composer .pc-composer__icons {
     margin-left: -7px;
     gap: 0;
-  }
-  .ch-compose .pc-composer .pc-composer__rule {
-    margin-left: -52px;
   }
   .ch-compose .pc-composer__toast {
     font-size: var(--ch-size-text);

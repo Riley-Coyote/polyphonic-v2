@@ -361,7 +361,7 @@ function Line({
     <div className="ci-line" data-own={own} data-group={grouped}>
       {showName && event.by && (
         <Writer known={profiles.has(event.by.handle)} handle={event.by.handle}>
-          <Portrait p={event.by} size={26} />
+          <Portrait p={event.by} size="m" />
           {author}
         </Writer>
       )}
@@ -583,7 +583,7 @@ function RoomHeader({ thread }: { thread: Thread }) {
       actions={
         <>
           <button type="button" className="ci-members" aria-label="Room members" onClick={details}>
-            <Faces people={members} size={30} />
+            <Faces people={members} size="m" />
           </button>
           <button
             type="button"

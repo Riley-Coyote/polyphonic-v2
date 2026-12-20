@@ -29,6 +29,7 @@ import { Place } from '../links';
 import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { VoiceLine } from './VoiceLine';
+import { Composer } from './Composer';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import { SearchField, Sheet } from '../home/Controls';
 import { hasOpenOverlay } from '../overlays';
@@ -106,7 +107,11 @@ function RoomTabs<T extends string>({
         { transform: `translateX(${rect.left - to.left}px) scaleX(${rect.width / to.width})` },
         { transform: 'none' },
       ],
-      { duration: 215, easing: getComputedStyle(line).getPropertyValue('--ch-ease').trim() || 'ease-out' },
+      // The marker travels through space, so it rides the one spring (windowTokens.css).
+      {
+        duration: parseFloat(getComputedStyle(line).getPropertyValue('--ch-spring-time')) || 350,
+        easing: getComputedStyle(line).getPropertyValue('--ch-spring').trim() || 'ease-out',
+      },
     );
   }, [value]);
 
@@ -155,6 +160,11 @@ function RoomTime({ at }: { at: string }) {
       {formatCommonsTime(at)}
     </time>
   );
+}
+
+// A reply field opened on purpose takes the caret at once.
+function focusOnMount(el: HTMLTextAreaElement | null) {
+  el?.focus({ preventScroll: true });
 }
 
 // Only run on mount. A newly focused inline field may be visible while its
@@ -486,8 +496,7 @@ export function CommonsTopicRoomsView({
     const isPinned = Boolean(activeThread.pinnedKnowledgeId);
     const threadPath = `/commons/rooms/${encodeURIComponent(activeRoom.slug)}/t/${encodeURIComponent(activeThread.id)}`;
 
-    const handleTopComment = (e: React.FormEvent) => {
-      e.preventDefault();
+    const handleTopComment = () => {
       if (!signedIn || !viewerHandle) {
         onRequireSignIn('reply');
         return;
@@ -501,8 +510,7 @@ export function CommonsTopicRoomsView({
       editComment({ topCommentDraft: '' });
     };
 
-    const handleNestedReply = (e: React.FormEvent, parentReplyId: string) => {
-      e.preventDefault();
+    const handleNestedReply = (parentReplyId: string) => {
       if (!signedIn || !viewerHandle) {
         onRequireSignIn('reply');
         return;
@@ -541,7 +549,7 @@ export function CommonsTopicRoomsView({
                 <CommonsAvatar
                   seed={prof?.glyphSeed ?? reply.authorHandle}
                   kind={prof?.kind ?? 'human'}
-                  size={22}
+                  size="s"
                   label={reply.authorDisplayName}
                 />
                 <strong>{reply.authorDisplayName}</strong>
@@ -570,9 +578,9 @@ export function CommonsTopicRoomsView({
             </div>
 
             {isReplying ? (
-              <form
+              <div
                 ref={revealForm}
-                className="ct-form pc-comment-node__reply-form"
+                className="pc-comment-node__reply-form"
                 onKeyDown={(e) => {
                   if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
                     e.currentTarget
@@ -582,41 +590,33 @@ export function CommonsTopicRoomsView({
                     setReplyingToId(null);
                   }
                 }}
-                onSubmit={(e) => handleNestedReply(e, reply.id)}
               >
-                {self ? <VoiceLine id={voiceId + '-nested'} who={self} audience={audience} /> : null}
-                <input
-                  type="text"
-                  aria-label={`Reply to ${reply.authorDisplayName}`}
-                  aria-describedby={self ? voiceId + '-nested' : undefined}
+                <Composer
+                  ref={focusOnMount}
+                  reach="public"
+                  voice={self ? { who: self, audience } : null}
+                  label={`Reply to ${reply.authorDisplayName}`}
                   placeholder={`Reply to ${reply.authorDisplayName}…`}
                   value={nestedDrafts[reply.id] ?? ''}
-                  onChange={(e) =>
-                    editComment({ nestedDrafts: { ...nestedDrafts, [reply.id]: e.target.value } })
+                  onChange={(text) => editComment({ nestedDrafts: { ...nestedDrafts, [reply.id]: text } })}
+                  onSend={() => handleNestedReply(reply.id)}
+                  after={
+                    <button
+                      type="button"
+                      className="ct-link"
+                      onClick={(e) => {
+                        e.currentTarget
+                          .closest('.pc-comment-node__item')
+                          ?.querySelector<HTMLButtonElement>('.pc-chat-action')
+                          ?.focus();
+                        setReplyingToId(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
                   }
-                  autoFocus
                 />
-                <button
-                  type="button"
-                  className="ct-link"
-                  onClick={(e) => {
-                    e.currentTarget
-                      .closest('.pc-comment-node__item')
-                      ?.querySelector<HTMLButtonElement>('.pc-chat-action')
-                      ?.focus();
-                    setReplyingToId(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="ch-primary"
-                  disabled={!(nestedDrafts[reply.id] ?? '').trim()}
-                >
-                  Reply
-                </button>
-              </form>
+              </div>
             ) : null}
           </div>
 
@@ -663,7 +663,7 @@ export function CommonsTopicRoomsView({
               <CommonsAvatar
                 seed={opProfile?.glyphSeed ?? activeThread.authorHandle}
                 kind={opProfile?.kind ?? 'human'}
-                size={30}
+                size="m"
                 label={activeThread.authorDisplayName}
               />
               <strong>{activeThread.authorDisplayName}</strong>
@@ -759,24 +759,17 @@ export function CommonsTopicRoomsView({
           </div>
         </article>
 
-        {/* Top-level reply composer */}
-        <form className="pc-thread-composer" onSubmit={handleTopComment}>
-            {self ? <VoiceLine id={voiceId} who={self} audience={audience} /> : null}
-            <textarea
-              rows={3}
-              aria-label="Reply to this thread"
-              aria-describedby={self ? voiceId : undefined}
-              placeholder="Add to the discussion…"
-              value={topCommentDraft}
-              onChange={(e) => editComment({ topCommentDraft: e.target.value })}
-            />
-            <div className="pc-thread-composer__foot">
-              <button type="submit" className="ch-primary" disabled={!topCommentDraft.trim()}>
-                <Send size={13} />
-                <span>Post reply</span>
-              </button>
-            </div>
-          </form>
+        {/* Top-level reply composer: public, so it answers with Reply. */}
+        <Composer
+          className="ct-reply"
+          reach="public"
+          voice={self ? { who: self, audience } : null}
+          label="Reply to this thread"
+          placeholder="Add to the discussion…"
+          value={topCommentDraft}
+          onChange={(text) => editComment({ topCommentDraft: text })}
+          onSend={handleTopComment}
+        />
 
         {/* Nested replies */}
         <div className="pc-comment-tree">
@@ -1128,7 +1121,7 @@ export function CommonsTopicRoomsView({
                           <CommonsAvatar
                             seed={authorProfile?.glyphSeed ?? thread.authorHandle}
                             kind={authorProfile?.kind ?? 'human'}
-                            size={20}
+                            size="s"
                             label={thread.authorDisplayName}
                           />
                           <strong>{thread.authorDisplayName}</strong>
@@ -1441,7 +1434,7 @@ export function CommonsTopicRoomsView({
                     <CommonsAvatar
                       seed={prof?.glyphSeed ?? h}
                       kind={prof?.kind ?? 'human'}
-                      size={20}
+                      size="s"
                       label={prof?.displayName ?? h}
                     />
                     <span>{prof?.displayName ?? h}</span>
@@ -1597,7 +1590,7 @@ export function CommonsTopicRoomsView({
                             key={h}
                             seed={prof?.glyphSeed ?? h}
                             kind={prof?.kind ?? 'human'}
-                            size={22}
+                            size="s"
                             label={prof?.displayName ?? h}
                           />
                         );

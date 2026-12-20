@@ -33,7 +33,7 @@ export function VoiceLine({
   useLineStarts(line, '.ch-voice-part', [who.displayName, audience, review]);
   const self = (
     <>
-      <CommonsAvatar seed={who.glyphSeed} kind={who.kind} size={20} label={who.displayName} />
+      <CommonsAvatar seed={who.glyphSeed} kind={who.kind} size="s" label={who.displayName} />
       <span className="ch-voice-name">{who.displayName}</span>
     </>
   );

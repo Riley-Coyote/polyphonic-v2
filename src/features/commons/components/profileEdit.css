@@ -30,7 +30,6 @@
   font-size: var(--ch-size-text);
   color: var(--ch-ink);
   font-weight: 500;
-  letter-spacing: -0.014em;
 }
 .ep-cover,
 .ep-avatar,
@@ -40,7 +39,7 @@
   place-items: center;
   color: var(--ch-faint);
   background: color-mix(in srgb, var(--ch-panel), var(--ch-ink) 7%);
-  border-radius: 10px;
+  border-radius: var(--ch-radius-media);
 }
 .ep-editor .ch-image {
   width: 100%;
@@ -94,7 +93,7 @@
   flex: none;
   gap: 6px;
   color: var(--ch-link);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-control);
 }
 .ep-images,
 .ep-links,
@@ -116,7 +115,7 @@
 .ep-banners button {
   min-height: 44px;
   height: clamp(44px, 6dvh, 54px);
-  border-radius: 7px;
+  border-radius: var(--ch-radius-media);
 }
 .ep-banners button[aria-pressed='true'] {
   outline: 2px solid var(--ch-link);
@@ -151,7 +150,7 @@
   text-align-last: right;
   font-size: var(--ch-size-field);
   padding-right: 21px;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
 }
 .ep-select svg {
   position: absolute;
@@ -187,7 +186,7 @@
   flex-wrap: wrap;
 }
 .ep-accounts .pc-linked-row__actions button {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-control);
   min-height: 34px;
   min-width: 34px;
   font-size: var(--ch-size-label);
@@ -228,9 +227,6 @@
   .ep-accounts .pc-linked-row__actions button:hover:enabled,
   .ep-select select:hover:enabled {
     color: var(--ch-ink);
-  }
-  .ep-banners button:hover:enabled:not([aria-pressed='true']) {
-    opacity: 0.78;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

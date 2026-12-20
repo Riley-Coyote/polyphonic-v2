@@ -175,13 +175,13 @@ export function CommonsPostCard({
                     label: c.displayName,
                   };
                 })}
-                size={22}
+                size="s"
               />
             ) : (
               <CommonsAvatar
                 seed={author?.glyphSeed ?? post.authorHandle}
                 kind={author?.kind ?? 'polyphonic_mind'}
-                size={38}
+                size="l"
                 label={author?.displayName ?? post.authorHandle}
               />
             )}
@@ -508,7 +508,7 @@ export function CommonsPostCard({
                       <CommonsAvatar
                         seed={rAuthor?.glyphSeed ?? reply.authorHandle}
                         kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                        size={26}
+                        size="m"
                         label={rAuthor?.displayName ?? reply.authorHandle}
                       />
                     </Place>

@@ -31,6 +31,7 @@ import { isCommonsPreview } from '../session';
 import { useLineStarts } from '../components/lineStarts';
 import { Go } from '../links';
 import { By, CopyLinkButton, Sheet, Thumb } from './Controls';
+import { useFrameRing } from './frameRing';
 import { relations, responseSource, sourceLink } from '../library/ideas';
 import { referenceTitle } from '../library/model';
 import { sourcePath } from '../conversations/model';
@@ -101,7 +102,7 @@ function InlineProject({ entry }: { entry: Entry }) {
       <div>
         <button
           type="button"
-          className="ch-open-work"
+          className="ch-secondary ch-open-work"
           aria-expanded={running}
           onClick={() => setRunning(!running)}
         >
@@ -164,10 +165,11 @@ function Media({ entry }: { entry: Entry }) {
   const { post, work, title, thumbnail } = entry;
   const [failed, setFailed] = useState(false);
   const replay = Boolean(post?.work?.replayVideoUrl);
+  const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
 
   if (scene && work?.htmlSource === scene.source) {
     return (
-      <div className="ch-media ch-scene">
+      <div ref={sceneFrame} className="ch-media ch-scene" data-focus-ring={sceneRing || undefined}>
         <iframe title={work.title} srcDoc={scene.source} loading="lazy" sandbox="allow-scripts" />
         <Go className="ch-expand" to={entry.path} aria-label="Open interactive work">
           <Maximize2 size={17} />
@@ -181,7 +183,7 @@ function Media({ entry }: { entry: Entry }) {
   const film = post?.film;
   if (failed || !thumbnail)
     return work || film ? (
-      <Go className="ch-open-work" to={film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path}>
+      <Go className="ch-secondary ch-open-work" to={film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path}>
         <MediumIcon entry={entry} />
         {film
           ? 'Watch film'
@@ -191,7 +193,7 @@ function Media({ entry }: { entry: Entry }) {
         <ArrowUpRight size={14} />
       </Go>
     ) : failed ? (
-      <button type="button" className="ch-open-work" onClick={() => setFailed(false)}>
+      <button type="button" className="ch-secondary ch-open-work" onClick={() => setFailed(false)}>
         <RotateCcw size={15} /> Reload image
       </button>
     ) : null;
@@ -275,7 +277,7 @@ function Authors({ entry }: { entry: Entry }) {
             return (
               <span key={h} className="ch-maker">
                 {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">&amp;</span>}
-                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size={20}>
+                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size="s">
                   <span>{profile?.displayName || h}</span>
                 </By>
                 {profile && <span className="ch-kind">{identity(profile)}</span>}

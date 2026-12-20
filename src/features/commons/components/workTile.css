@@ -24,7 +24,7 @@
 }
 .ch-tile:focus-visible {
   outline: 2px solid var(--ch-link);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 .ch-tile-frame {
   position: relative;

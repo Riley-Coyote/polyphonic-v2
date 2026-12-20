@@ -54,7 +54,7 @@
 .ci-subdued {
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-  line-height: 1.5;
+  line-height: var(--ch-lh-label);
 }
 .ci-help,
 .ci-placeholder,
@@ -145,9 +145,8 @@
 .ci-link strong,
 .ci-revision strong {
   font-size: var(--ch-size-text);
-  letter-spacing: -0.019em;
   font-weight: 500;
-  line-height: 1.46;
+  line-height: var(--ch-lh-prose);
 }
 .ci-person small,
 .ci-link small,
@@ -157,7 +156,7 @@
   margin-top: 2px;
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
-  line-height: 1.42;
+  line-height: var(--ch-lh-label);
 }
 :is(button, a).ci-person:hover strong,
 a.ci-writer:hover {
@@ -184,7 +183,7 @@ a.ci-writer:hover {
   display: flex;
   align-items: center;
   max-width: 100%;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
   overflow: hidden;
 }
@@ -201,7 +200,6 @@ a.ci-writer:hover {
   background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-bg));
 }
 .ci-link :is(button, a):first-child:focus-visible {
-  border-radius: inherit;
   outline-offset: -2px;
 }
 .ci-link > :is(button, a).ch-icon {
@@ -232,7 +230,7 @@ a.ci-writer:hover {
   width: 61px;
   height: 45px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
 }
 .ci-link[data-large='true']:has(img) > :is(button, a) {
   display: grid;
@@ -316,9 +314,9 @@ a.ci-writer:hover {
 .ci-shelf > header h2,
 .ci-quiet h2 {
   font-weight: 400;
-  letter-spacing: -0.036em;
+  letter-spacing: var(--ch-track-title);
   font-size: var(--ch-size-title);
-  line-height: 1.2;
+  line-height: var(--ch-lh-title);
   margin: 0;
   color: var(--ch-ink);
 }
@@ -352,13 +350,16 @@ a.ci-writer:hover {
 .ci-mobile-tabs button[aria-current] {
   color: var(--ch-ink);
 }
-.ci-mailbox > nav button > small,
 .ci-invited {
   color: var(--ch-link);
   font-size: var(--ch-size-label);
 }
+/* A count reads one way everywhere: after its word, in the label size and the faint shade, at rest weight. */
 .ci-mailbox > nav button > small {
   margin-left: 5px;
+  color: var(--ch-faint);
+  font-size: var(--ch-size-label);
+  font-weight: 400;
 }
 .ci-letters {
   padding: 10px 4px;
@@ -371,7 +372,7 @@ a.ci-writer:hover {
 .ci-letter {
   padding: 11px 10px;
   align-items: flex-start;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-row);
   width: 100%;
   margin-bottom: 3px;
 }
@@ -387,7 +388,6 @@ a.ci-writer:hover {
 }
 .ci-letter:focus-visible {
   outline-offset: -2px;
-  border-radius: 10px;
 }
 .ci-letter[aria-current] .ci-indicator,
 .ci-letter:hover .ci-indicator {
@@ -417,7 +417,7 @@ a.ci-writer:hover {
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  line-height: 1.48;
+  line-height: var(--ch-lh-label);
 }
 .ci-letter:has(.ci-indicator) small {
   color: var(--ch-soft);
@@ -550,9 +550,8 @@ a.ci-writer:hover {
   margin: 0;
 }
 .ci-scroll:focus-visible {
-  outline: 1px solid var(--ch-link);
+  outline: 2px solid var(--ch-link);
   outline-offset: -2px;
-  border-radius: 5px;
 }
 .ci-end {
   height: 1px;
@@ -604,9 +603,8 @@ a.ci-writer:hover {
 }
 .ci-line > p {
   font-size: var(--ch-size-text);
-  line-height: 1.53;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
-  letter-spacing: -0.009em;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   max-width: 100%;
@@ -614,7 +612,7 @@ a.ci-writer:hover {
 .ci-line[data-own='true'] > p {
   padding: 10px 15px;
   background: var(--ch-hover);
-  border-radius: 17px 17px 5px 17px;
+  border-radius: var(--ch-radius-media);
 }
 .ci-stamp {
   font-size: var(--ch-size-label);
@@ -635,7 +633,7 @@ a.ci-writer:hover {
   margin-block: -3px;
 }
 .ci-add:hover {
-  color: var(--ch-link);
+  color: var(--ch-ink);
 }
 @media (hover: hover) and (pointer: fine) {
   .ci-line:not(:hover):not(:focus-within) .ci-add {
@@ -663,8 +661,7 @@ a.ci-writer:hover {
   resize: none;
   border-radius: 0;
   padding: 0;
-  line-height: 1.5;
-  letter-spacing: -0.008em;
+  line-height: var(--ch-lh-prose);
 }
 .ci-sheet .ci-search input:focus-visible {
   outline: none;
@@ -674,7 +671,7 @@ a.ci-writer:hover {
   margin: 0 8px;
   color: var(--ch-faint);
   font-size: var(--ch-size-label);
-  line-height: 18px;
+  line-height: var(--ch-lh-label);
 }
 .ci-remaining[data-limit],
 .ci-help.ci-draft-limit[data-limit] {
@@ -755,7 +752,7 @@ a.ci-writer:hover {
   color: var(--ch-soft);
   margin: 7px auto 17px;
   font-size: var(--ch-size-label);
-  line-height: 1.55;
+  line-height: var(--ch-lh-label);
   overflow-wrap: anywhere;
 }
 .ci-conversation-origin {
@@ -789,7 +786,7 @@ a.ci-writer:hover {
   padding: 13px 15px;
   margin: 15px 0 19px;
   width: min(100%, 360px);
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
 }
 .ci-revision > svg:first-child {
@@ -866,7 +863,7 @@ a.ci-writer:hover {
 .ci-paper form > input:focus-visible,
 .ci-paper textarea:focus-visible {
   outline: none;
-  box-shadow: 0 1px var(--ch-link);
+  box-shadow: 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
   border-radius: 0;
 }
 .ci-paper .ci-draft-limit {
@@ -958,7 +955,7 @@ a.ci-writer:hover {
 .ci-room-picture {
   width: 46px;
   height: 44px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -998,7 +995,7 @@ a.ci-writer:hover {
 .ci-sheet.ch-dialog {
   width: min(485px, calc(100% - 28px));
   font-size: var(--ch-size-text);
-  line-height: 1.5;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
   scrollbar-width: thin;
   overscroll-behavior: contain;
@@ -1025,7 +1022,7 @@ a.ci-writer:hover {
   margin-left: 6px;
   letter-spacing: 0;
 }
-.ci-sheet form > .ci-person {
+.ci-sheet :is(form, .ci-intro) > .ci-person {
   margin: 0 0 12px;
 }
 .ci-intro > .ci-interest {
@@ -1042,7 +1039,6 @@ a.ci-writer:hover {
 .ci-sheet .ci-link {
   margin: 0 0 12px;
 }
-.ci-sheet .ci-intro textarea,
 .ci-sheet .ci-create textarea,
 .ci-sheet .ci-title {
   width: 100%;
@@ -1052,18 +1048,13 @@ a.ci-writer:hover {
 }
 .ci-sheet .ci-title {
   font-size: var(--ch-size-title);
-  letter-spacing: -0.032em;
+  letter-spacing: var(--ch-track-title);
   padding: 4px 0;
 }
-.ci-sheet .ci-intro textarea {
-  resize: vertical;
-  min-height: 96px;
-}
-.ci-sheet .ci-intro textarea:focus-visible,
 .ci-sheet .ci-create textarea:focus-visible,
 .ci-sheet .ci-title:focus-visible {
   outline: none;
-  box-shadow: 0 1px var(--ch-link);
+  box-shadow: 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
   border-radius: 0;
 }
 .ci-sheet textarea::placeholder {
@@ -1098,7 +1089,7 @@ a.ci-writer:hover {
 .ci-list .ci-person {
   width: 100%;
   padding: 9px;
-  border-radius: 9px;
+  border-radius: var(--ch-radius-row);
 }
 .ci-list :is(button:enabled, a[href]):hover,
 .ci-sheet .ci-option:enabled:hover {
@@ -1145,7 +1136,7 @@ a.ci-writer:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 100px;
+  border-radius: var(--ch-radius-control);
   padding: 5px 9px 5px 5px;
   font-size: var(--ch-size-label);
   max-width: 100%;
@@ -1167,7 +1158,7 @@ a.ci-writer:hover {
   gap: 12px;
 }
 .ci-sheet .ci-option {
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row);
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -1203,7 +1194,6 @@ a.ci-writer:hover {
 }
 .ci-manage fieldset legend {
   font-size: var(--ch-size-text);
-  letter-spacing: -0.017em;
   margin-bottom: 8px;
   font-weight: 500;
 }
@@ -1382,7 +1372,7 @@ a.ci-writer:hover {
   }
   .ci-snippet small {
     font-size: var(--ch-size-label);
-    line-height: 1.45;
+    line-height: var(--ch-lh-label);
   }
   .ci-preview {
     font-size: var(--ch-size-label);
@@ -1514,7 +1504,7 @@ a.ci-writer:hover {
   .ci-sheet.ch-dialog {
     top: auto;
     bottom: 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
     width: 100%;
     max-height: 92dvh;
     padding: 16px 19px max(24px, env(safe-area-inset-bottom));
@@ -1577,8 +1567,9 @@ a.ci-writer:hover {
   text-align: left;
 }
 .ci-in-common :is(button, a):hover {
-  color: var(--ch-link);
-  text-decoration: underline;
+  text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
 }
 
 .ci-link-settings {
@@ -1591,7 +1582,7 @@ a.ci-writer:hover {
   padding: 9px;
   font-size: var(--ch-size-label);
   background: var(--ch-hover);
-  border-radius: 6px;
+  border-radius: var(--ch-radius-control);
   margin-top: 7px;
 }
 .ci-link-settings footer {
@@ -1622,8 +1613,8 @@ a.ci-writer:hover {
 .ci-guest h1 {
   margin: 26px 0 9px;
   font-size: var(--ch-size-name);
-  letter-spacing: -0.043em;
-  line-height: 1.16;
+  letter-spacing: var(--ch-track-name);
+  line-height: var(--ch-lh-name);
   font-weight: 400;
 }
 .ci-guest p {
@@ -1645,7 +1636,7 @@ a.ci-writer:hover {
   background: #17171a;
   color: white;
   padding: 0 19px;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-control);
   margin-right: 20px;
 }
 .dark .ci-guest a:first-child {

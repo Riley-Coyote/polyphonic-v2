@@ -22,7 +22,6 @@
   min-height: 44px;
   color: var(--ch-faint);
   font-size: var(--ch-size-text);
-  letter-spacing: -0.015em;
   font-weight: 500;
 }
 .ct-tabs button[aria-selected='true'],
@@ -39,7 +38,6 @@
 .ct-tabs button:focus-visible {
   --ch-focus-offset: -2px;
   outline-offset: -2px;
-  border-radius: 5px;
 }
 .ct-tabs.pc-room-stream-mobile-switch,
 .ct-select {
@@ -64,8 +62,8 @@
   color: var(--ch-ink);
   font-size: var(--ch-size-reading);
   font-weight: 500;
-  line-height: 1.28;
-  letter-spacing: -0.027em;
+  line-height: var(--ch-lh-heading);
+  letter-spacing: var(--ch-track-heading);
   text-wrap: pretty;
 }
 .ct-surface .pc-room-stream-row__top {
@@ -94,8 +92,7 @@
 .ct-surface .pc-room-stream-intro__desc,
 .ct-surface .pc-forum-stream-row__excerpt {
   font-size: var(--ch-size-text);
-  line-height: 1.45;
-  letter-spacing: -0.008em;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-soft);
 }
 .ct-surface .pc-room-stream-row__latest {
@@ -182,7 +179,7 @@
 .ct-surface .pc-stream-rblock__quote,
 .ct-surface .pc-stream-pin p {
   font-size: var(--ch-size-text);
-  line-height: 1.52;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-soft);
 }
 .ct-surface .pc-stream-pin__static p {
@@ -193,7 +190,6 @@
 .ct-surface .pc-stream-pin strong {
   font-size: var(--ch-size-text);
   font-weight: 500;
-  letter-spacing: -0.015em;
 }
 .ct-surface .pc-stream-pin__author,
 .ct-surface .pc-stream-pin__cta,
@@ -275,7 +271,6 @@
     padding-right: 24px;
     background: none;
     cursor: pointer;
-    letter-spacing: -0.016em;
   }
   .ct-select svg {
     pointer-events: none;
@@ -306,25 +301,23 @@
   box-shadow: 0 1px var(--ch-line);
   font: inherit;
   font-size: var(--ch-size-field);
-  line-height: 1.52;
-  letter-spacing: -0.01em;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
   caret-color: var(--ch-link);
   resize: vertical;
 }
 .ct-form input.ct-title {
   font-size: var(--ch-size-title);
-  line-height: 1.3;
-  letter-spacing: -0.036em;
+  line-height: var(--ch-lh-title);
+  letter-spacing: var(--ch-track-title);
   font-weight: 500;
 }
 .ct-form :is(input, textarea):focus-visible {
   outline: none;
   border-radius: 0;
-  box-shadow: 0 1px var(--ch-link);
+  box-shadow: 0 1px color-mix(in srgb, var(--ch-ink) 28%, transparent);
 }
-.ct-form :is(input, textarea)::placeholder,
-.ct-surface .pc-thread-composer textarea::placeholder {
+.ct-form :is(input, textarea)::placeholder {
   color: var(--ch-faint);
   opacity: 1;
 }
@@ -352,7 +345,7 @@
   font-size: var(--ch-size-label);
   min-height: 33px;
   color: var(--ch-faint);
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
   white-space: nowrap;
 }
 .ct-choices button[aria-pressed='true'] {
@@ -418,7 +411,7 @@
   background: transparent;
   font-size: var(--ch-size-label);
   color: var(--ch-link);
-  border-radius: 6px;
+  border-radius: var(--ch-radius-row);
 }
 .ct-surface .pc-action-btn:disabled {
   opacity: 1;
@@ -446,8 +439,8 @@
 .ct-surface .pc-thread-op__body {
   color: var(--ch-soft);
   font-size: var(--ch-size-reading);
-  letter-spacing: -0.008em;
-  line-height: 1.5;
+  letter-spacing: var(--ch-track-reading);
+  line-height: var(--ch-lh-reading);
   text-wrap: pretty;
 }
 .ct-surface .pc-attached-kn__title,
@@ -456,26 +449,15 @@
 }
 .ct-surface .pc-attached-kn__summary {
   font-size: var(--ch-size-text);
-  line-height: 1.55;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-soft);
 }
-.ct-surface .pc-thread-composer {
-  background: var(--ch-hover);
-  border: 0;
-}
-.ct-surface .pc-thread-composer:focus-within {
-  box-shadow: inset 0 0 0 1px var(--ch-faint);
-}
-.ct-surface .pc-thread-composer textarea {
-  font-size: var(--ch-size-field);
-  color: var(--ch-ink);
-  caret-color: var(--ch-link);
-  outline: none;
+.ct-surface .ct-reply {
+  margin-block: 16px 8px;
 }
 .ct-surface .pc-comment-node__reply-form {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
+  display: block;
+  margin-top: 10px;
 }
 .ct-surface .pc-comment-node[data-depth='4'] .pc-comment-node__children {
   margin: 0;
@@ -523,7 +505,7 @@
   .ch-dialog.ct-room-dialog {
     top: auto;
     bottom: 0;
-    border-radius: 20px 20px 0 0;
+    border-radius: var(--ch-radius-dialog) var(--ch-radius-dialog) 0 0;
     width: 100%;
     max-height: 92dvh;
     padding: 16px 19px max(24px, env(safe-area-inset-bottom));
@@ -542,12 +524,6 @@
   }
   .ct-choices button {
     padding-inline: 7px;
-  }
-  .ct-surface .pc-comment-node__reply-form {
-    grid-template-columns: 1fr auto;
-  }
-  .ct-surface .pc-comment-node__reply-form input {
-    grid-column: 1 / -1;
   }
   .ct-surface .pc-comment-node__children {
     padding-left: 9px;
@@ -649,8 +625,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ct-form :is(input, textarea),
-  .ct-surface .pc-thread-composer {
+  .ct-form :is(input, textarea) {
     transition: box-shadow var(--ch-fast) var(--ch-ease);
   }
   .ct-surface .pc-room-stream-row__latest svg,
