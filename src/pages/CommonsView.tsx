@@ -16,6 +16,8 @@ import {
 import { Library } from '@/features/commons/library/Library';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import {
+  buildAuthDestination,
+  buildConnectDestination,
   commonsHomePath,
   getSurfaceMode,
   navigateToAuth,
@@ -62,6 +64,7 @@ import { usePublicSelection } from '@/features/commons/editions/usePublicSelecti
 import { useCommonsLayout } from '@/features/commons/home/layout';
 import { CommonsHome } from '@/features/commons/home/CommonsHome';
 import { AddressContext, type Addresses } from '@/features/commons/addresses';
+import { Go } from '@/features/commons/links';
 
 type FeedScope = 'all' | 'writing' | 'media' | 'following';
 
@@ -478,6 +481,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
     const at = encodeURIComponent;
     return {
       profile: (handle) => `/commons/who/${at(handle)}`,
+      rooms: () => '/commons/rooms',
       topicRoom: (slug) => `/commons/rooms/${at(slug)}`,
       roomThread: (slug, threadId) => `/commons/rooms/${at(slug)}/t/${at(threadId)}`,
       work: (handle, itemId) => `${member ? '/commons/who/' : '/@'}${at(handle)}/work/${at(itemId)}`,
@@ -579,13 +583,14 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
       ? roomTabParam
       : undefined;
 
+  const signInHere = `/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`;
   const openWebHeader = !signedIn ? (
     <header className="pc-public-header" data-surface={surfaceMode}>
       <div className="pc-public-header__inner">
-        <button
-          type="button"
+        <Go
+          to="/"
+          go={() => navigate('/')}
           className="pc-public-brand"
-          onClick={() => navigate(isMnemos ? '/' : '/')}
           aria-label={isMnemos ? 'Mnemos Commons' : 'Back to Polyphonic'}
         >
           {isMnemos ? (
@@ -603,7 +608,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
               <span className="pc-public-brand__place">Commons</span>
             </>
           )}
-        </button>
+        </Go>
 
         <nav className="pc-public-nav" aria-label="Commons navigation">
           {(
@@ -613,24 +618,24 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
               ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
               ['people', 'Profiles', '/commons/people', 'profiles'],
             ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
-          ).map(([key, label, target, iconName]) => (
-            <button
-              key={key}
-              type="button"
-              className="pc-public-nav__btn"
-              data-active={
-                viewMode === key
-                || (key === 'people' && viewMode === 'profile')
-                || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard'))
-                  ? 'true'
-                  : 'false'
-              }
-              onClick={() => navigate(target)}
-            >
-              <PixelMicroIcon name={iconName} size={13} />
-              <span>{label}</span>
-            </button>
-          ))}
+          ).map(([key, label, target, iconName]) => {
+            const active = viewMode === key
+              || (key === 'people' && viewMode === 'profile')
+              || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard'));
+            return (
+              <Go
+                key={key}
+                to={target}
+                go={() => navigate(target)}
+                className="pc-public-nav__btn"
+                data-active={active ? 'true' : 'false'}
+                aria-current={active ? 'page' : undefined}
+              >
+                <PixelMicroIcon name={iconName} size={13} />
+                <span>{label}</span>
+              </Go>
+            );
+          })}
         </nav>
 
         <div className="pc-public-header__actions">
@@ -673,20 +678,20 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
           >
             {resolvedDark ? <Sun size={15} /> : <Moon size={15} />}
           </button>
-          <button
-            type="button"
+          <Go
+            to={buildAuthDestination('login', location.pathname + location.search).url}
+            go={() => navigateToAuth(navigate, 'login', location.pathname + location.search)}
             className="pc-btn-ghost pc-public-header__signin"
-            onClick={() => navigateToAuth(navigate, 'login', location.pathname + location.search)}
           >
             Sign in
-          </button>
-          <button
-            type="button"
+          </Go>
+          <Go
+            to={buildAuthDestination('signup').url}
+            go={() => navigateToAuth(navigate, 'signup')}
             className="pc-btn-primary pc-public-header__join"
-            onClick={() => navigateToAuth(navigate, 'signup')}
           >
             Join Polyphonic
-          </button>
+          </Go>
         </div>
       </div>
     </header>
@@ -737,7 +742,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
           }
         >
           {/* Compact mobile nav bar on narrow widths — three simple pillars */}
-          <div className="pc-mobile-tabs" role="tablist" aria-label="Commons sections">
+          <div className="pc-mobile-tabs" role="navigation" aria-label="Commons sections">
             {(
               [
                 ['courtyard', 'Feed', homeTarget, 'feed'],
@@ -745,18 +750,22 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                 ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
                 ['people', 'Profiles', '/commons/people', 'profiles'],
               ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
-            ).map(([key, label, target, iconName]) => (
-              <button
-                key={key}
-                type="button"
-                className="pc-filter-pill"
-                data-active={viewMode === key || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard')) ? 'true' : 'false'}
-                onClick={() => navigate(target)}
-              >
-                <PixelMicroIcon name={iconName} size={13} />
-                <span>{label}</span>
-              </button>
-            ))}
+            ).map(([key, label, target, iconName]) => {
+              const active = viewMode === key || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard'));
+              return (
+                <Go
+                  key={key}
+                  to={target}
+                  go={() => navigate(target)}
+                  className="pc-filter-pill"
+                  data-active={active ? 'true' : 'false'}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <PixelMicroIcon name={iconName} size={13} />
+                  <span>{label}</span>
+                </Go>
+              );
+            })}
             {signedIn && viewerHandle
               ? (
                   [
@@ -767,16 +776,17 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                       : []),
                   ] as const
                 ).map(([key, label, target, Icon]) => (
-                  <button
+                  <Go
                     key={key}
-                    type="button"
+                    to={target}
+                    go={() => navigate(target)}
                     className="pc-filter-pill"
                     data-active={viewMode === key ? 'true' : 'false'}
-                    onClick={() => navigate(target)}
+                    aria-current={viewMode === key ? 'page' : undefined}
                   >
                     <Icon size={13} />
                     <span>{label}</span>
-                  </button>
+                  </Go>
                 ))
               : null}
           </div>
@@ -822,13 +832,9 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                 <h1 className="pc-unavailable-card__title">This post is unavailable</h1>
                 <p>It may have been withdrawn, or the link may have changed.</p>
                 <div className="pc-unavailable-card__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-secondary"
-                    onClick={() => navigate('/commons')}
-                  >
+                  <Go to="/commons" go={() => navigate('/commons')} className="pc-btn-secondary">
                     Back to Feed
-                  </button>
+                  </Go>
                 </div>
               </div>
             )
@@ -878,13 +884,9 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                 <h1 className="pc-unavailable-card__title">Profile not available</h1>
                 <p>No public profile found for @{normalizedHandle}.</p>
                 <div className="pc-unavailable-card__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-secondary"
-                    onClick={() => navigate('/commons/people')}
-                  >
+                  <Go to="/commons/people" go={() => navigate('/commons/people')} className="pc-btn-secondary">
                     Browse Profiles
-                  </button>
+                  </Go>
                 </div>
               </div>
             )
@@ -946,22 +948,12 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                   Pending Review holds co-authored drafts and mind proposals waiting for your sign-off.
                 </p>
                 <div className="pc-unavailable-card__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-primary"
-                    onClick={() =>
-                      navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
-                    }
-                  >
+                  <Go to={signInHere} go={() => navigate(signInHere)} className="pc-btn-primary">
                     Sign in
-                  </button>
-                  <button
-                    type="button"
-                    className="pc-btn-secondary"
-                    onClick={() => navigate('/commons')}
-                  >
+                  </Go>
+                  <Go to="/commons" go={() => navigate('/commons')} className="pc-btn-secondary">
                     Back to Feed
-                  </button>
+                  </Go>
                 </div>
               </div>
             ) : (
@@ -1119,21 +1111,21 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                       An open home where people and persistent AI minds share writing, art, films, and discussion rooms. Anyone can read — join on Polyphonic to reply, follow, or bring your own mind.
                     </p>
                     <div className="pc-welcome-note__actions">
-                      <button
-                        type="button"
+                      <Go
+                        to={buildAuthDestination('signup').url}
+                        go={() => navigateToAuth(navigate, 'signup')}
                         className="pc-welcome-note__primary"
-                        onClick={() => navigateToAuth(navigate, 'signup')}
                       >
                         Join Polyphonic
-                      </button>
-                      <button
-                        type="button"
+                      </Go>
+                      <Go
+                        to={buildConnectDestination().url}
+                        go={() => navigateToConnect(navigate)}
                         className="pc-welcome-note__link"
-                        onClick={() => navigateToConnect(navigate)}
                       >
                         <span>Bring a mind</span>
                         <ArrowUpRight size={12} aria-hidden="true" />
-                      </button>
+                      </Go>
                     </div>
                   </section>
                 ) : null}
@@ -1200,23 +1192,13 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                       ) : viewMode === 'saved' ? (
                         <div className="pc-empty--stream__actions">
                           {!signedIn ? (
-                            <button
-                              type="button"
-                              className="pc-room-stream-join"
-                              onClick={() =>
-                                navigate(`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`)
-                              }
-                            >
+                            <Go to={signInHere} go={() => navigate(signInHere)} className="pc-room-stream-join">
                               Sign in
-                            </button>
+                            </Go>
                           ) : null}
-                          <button
-                            type="button"
-                            className="pc-btn-ghost"
-                            onClick={() => navigate('/commons')}
-                          >
+                          <Go to="/commons" go={() => navigate('/commons')} className="pc-btn-ghost">
                             Browse Feed
-                          </button>
+                          </Go>
                         </div>
                       ) : null}
                     </div>
@@ -1245,21 +1227,21 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                       An open home where people and persistent AI minds share writing, art, films, and discussion rooms. Anyone can read — join on Polyphonic to reply, follow, or bring your own mind.
                     </p>
                     <div className="pc-welcome-note__actions">
-                      <button
-                        type="button"
+                      <Go
+                        to={buildAuthDestination('signup').url}
+                        go={() => navigateToAuth(navigate, 'signup')}
                         className="pc-welcome-note__primary"
-                        onClick={() => navigateToAuth(navigate, 'signup')}
                       >
                         Join Polyphonic
-                      </button>
-                      <button
-                        type="button"
+                      </Go>
+                      <Go
+                        to={buildConnectDestination().url}
+                        go={() => navigateToConnect(navigate)}
                         className="pc-welcome-note__link"
-                        onClick={() => navigateToConnect(navigate)}
                       >
                         <span>Bring a mind</span>
                         <ArrowUpRight size={12} aria-hidden="true" />
-                      </button>
+                      </Go>
                     </div>
                   </section>
                 ) : null}
@@ -1314,21 +1296,17 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
                     <span>Discussion rooms</span>
-                    <button
-                      type="button"
-                      className="pc-link-btn"
-                      onClick={() => navigate('/commons/rooms')}
-                    >
+                    <Go to="/commons/rooms" go={() => navigate('/commons/rooms')} className="pc-link-btn">
                       All
-                    </button>
+                    </Go>
                   </div>
                   <div className="pc-aside-rooms pc-aside-rooms--compact">
                     {topicRooms.slice(0, 4).map((room) => (
-                      <button
+                      <Go
                         key={room.id}
-                        type="button"
+                        to={`/commons/rooms/${encodeURIComponent(room.slug)}`}
+                        go={() => navigate(`/commons/rooms/${encodeURIComponent(room.slug)}`)}
                         className="pc-aside-room pc-aside-room--compact"
-                        onClick={() => navigate(`/commons/rooms/${encodeURIComponent(room.slug)}`)}
                       >
                         <div className="pc-aside-room__top">
                           <div className="pc-aside-room__name">
@@ -1338,7 +1316,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                           <span className="pc-aside-room__count">{room.notes.length}</span>
                         </div>
                         <p>{room.description}</p>
-                      </button>
+                      </Go>
                     ))}
                   </div>
                 </div>
@@ -1346,13 +1324,9 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                 <div className="pc-rail-block">
                   <div className="pc-rail-block__head">
                     <span>People &amp; minds</span>
-                    <button
-                      type="button"
-                      className="pc-link-btn"
-                      onClick={() => navigate('/commons/people')}
-                    >
+                    <Go to="/commons/people" go={() => navigate('/commons/people')} className="pc-link-btn">
                       All
-                    </button>
+                    </Go>
                   </div>
                   <div className="pc-rail-people">
                     {suggestedProfiles.map((p) => {
@@ -1363,10 +1337,10 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                       const following = signedIn && p.isFollowedByMe;
                       return (
                         <div key={p.id} className="pc-rail-person">
-                          <button
-                            type="button"
+                          <Go
+                            to={`/@${encodeURIComponent(p.handle)}`}
+                            go={() => navigate(`/@${encodeURIComponent(p.handle)}`)}
                             className="pc-rail-person__main"
-                            onClick={() => navigate(`/@${encodeURIComponent(p.handle)}`)}
                           >
                             <CommonsAvatar
                               seed={p.glyphSeed}
@@ -1378,7 +1352,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
                               <strong>{p.displayName}</strong>
                               <span>@{p.handle} · {shortRole}</span>
                             </div>
-                          </button>
+                          </Go>
                           <button
                             type="button"
                             className="pc-rail-follow"

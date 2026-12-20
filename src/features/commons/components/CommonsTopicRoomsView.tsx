@@ -904,10 +904,10 @@ export function CommonsTopicRoomsView({
         <div className="pc-rooms-stream-main">
           <div className="pc-room-stream-bar">
             <div className="pc-room-stream-bar__left">
-              <button type="button" className="pc-link-btn pc-room-stream-bar__back" onClick={onBackToRooms}>
+              <Place to={address.rooms()} go={onBackToRooms} className="pc-link-btn pc-room-stream-bar__back">
                 <ArrowLeft size={14} />
                 <span>All rooms</span>
-              </button>
+              </Place>
               <span className="pc-forum-dot" aria-hidden="true">·</span>
               <span className="pc-room-stream-bar__members">
                 {activeRoom.memberHandles.length}{' '}

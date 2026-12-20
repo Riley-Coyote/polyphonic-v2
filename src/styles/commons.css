@@ -10866,6 +10866,12 @@ html.dark .pc-room-stream-avatars .pc-avatar {
     color 140ms ease;
 }
 
+/* "Sign in" here is a link: it centres its word in the pill, as the button it replaced did. */
+a.pc-room-stream-join {
+  display: inline-flex;
+  align-items: center;
+}
+
 .pc-room-stream-join:active {
   transform: scale(0.97);
 }
