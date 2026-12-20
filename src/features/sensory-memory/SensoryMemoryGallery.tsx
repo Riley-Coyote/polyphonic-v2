@@ -69,7 +69,7 @@ function LazySensoryThumbnail({ item }: { item: SensoryMemoryItem }) {
   useEffect(() => {
     if (!isVisual || !visible) return;
     let active = true;
-    const variant = item.thumbnail_path ? 'thumbnail' : 'original';
+    const variant = item.has_thumbnail ?? Boolean(item.thumbnail_path) ? 'thumbnail' : 'original';
     void signSensoryMemoryUrl(item.id, variant)
       .then((res) => {
         if (active) setUrl(res.url);
@@ -80,7 +80,7 @@ function LazySensoryThumbnail({ item }: { item: SensoryMemoryItem }) {
     return () => {
       active = false;
     };
-  }, [isVisual, item.id, item.thumbnail_path, visible]);
+  }, [isVisual, item.has_thumbnail, item.id, item.thumbnail_path, visible]);
 
   return (
     <div
@@ -123,6 +123,7 @@ function LazySensoryThumbnail({ item }: { item: SensoryMemoryItem }) {
 export interface SensoryMemoryGalleryProps {
   agentId: string;
   agentName?: string;
+  isPreview?: boolean;
   searchQuery?: string;
   onOpenEngram?: (engramId: string) => void;
 }
@@ -130,16 +131,18 @@ export interface SensoryMemoryGalleryProps {
 export function SensoryMemoryGallery({
   agentId,
   agentName,
+  isPreview = false,
   searchQuery = '',
   onOpenEngram,
 }: SensoryMemoryGalleryProps) {
   const [category, setCategory] = useState<SensoryFilterCategory>('all');
   const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
   const [items, setItems] = useState<SensoryMemoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isPreview);
   const [error, setError] = useState<string | null>(null);
   const [macMode, setMacMode] = useState(false);
   const [activeItem, setActiveItem] = useState<SensoryMemoryItem | null>(null);
+  const loadSeqRef = useRef(0);
 
   useEffect(() => {
     if (!searchQuery.trim()) {
@@ -151,6 +154,13 @@ export function SensoryMemoryGallery({
   }, [searchQuery]);
 
   const loadItems = useCallback(async () => {
+    if (isPreview) {
+      setLoading(false);
+      setError(null);
+      setItems([]);
+      return;
+    }
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -160,14 +170,16 @@ export function SensoryMemoryGallery({
         search: debouncedSearch,
         limit: 48,
       });
+      if (seq !== loadSeqRef.current) return;
       setItems(res.items);
       setMacMode(res.macMemoryMode);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not load visual & audio memories');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [agentId, category, debouncedSearch]);
+  }, [agentId, category, debouncedSearch, isPreview]);
 
   useEffect(() => {
     void loadItems();
@@ -224,9 +236,11 @@ export function SensoryMemoryGallery({
         </div>
       ) : items.length === 0 ? (
         <p className="poly-sensory-empty">
-          {searchQuery.trim()
-            ? 'No visual or audio memories match that search.'
-            : 'No visual or audio memories kept yet. Photos, sketches, and voice notes shared in chat appear here.'}
+          {isPreview
+            ? 'Sign in to browse photos, sketches, and voice notes remembered here.'
+            : searchQuery.trim()
+              ? 'No visual or audio memories match that search.'
+              : 'No visual or audio memories kept yet. Photos, sketches, and voice notes shared in chat appear here.'}
         </p>
       ) : (
         <div className="poly-sensory-grid">

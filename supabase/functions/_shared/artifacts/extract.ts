@@ -84,17 +84,22 @@ function titleFor(kind: ArtifactKind, body: string): string {
  * and drives the canvas auto-open. Shared by the classic chat path and the
  * OpenRouter agent runtime. Best-effort — never throws into the turn.
  */
+export interface PersistedArtifactRef {
+  id: string;
+  kind: ArtifactKind;
+}
+
 export async function persistArtifactsFromContent(
   // deno-lint-ignore no-explicit-any
   supabase: any,
   params: { threadId: string; userId: string; messageId: string | null; content: string },
-): Promise<void> {
+): Promise<PersistedArtifactRef[]> {
   const { threadId, userId, messageId, content } = params;
-  if (!messageId || !threadId || !userId || !content) return;
+  if (!messageId || !threadId || !userId || !content) return [];
   const artifacts = extractArtifactsFromContent(content);
-  if (artifacts.length === 0) return;
+  if (artifacts.length === 0) return [];
   try {
-    const { error } = await supabase.from("artifacts").insert(
+    const query = supabase.from("artifacts").insert(
       artifacts.map((a) => ({
         user_id: userId,
         thread_id: threadId,
@@ -105,8 +110,21 @@ export async function persistArtifactsFromContent(
         version: 1,
       })),
     );
-    if (error) console.warn("[artifacts] persist failed:", error.message);
+    const res = typeof query?.select === "function"
+      ? await query.select("id, kind")
+      : await query;
+    if (res?.error) {
+      console.warn("[artifacts] persist failed:", res.error.message);
+      return [];
+    }
+    const rows = Array.isArray(res?.data) ? (res.data as unknown[]) : [];
+    return rows
+      .filter((r): r is PersistedArtifactRef =>
+        Boolean(r && typeof r === "object" && typeof (r as { id?: unknown }).id === "string"),
+      )
+      .map((r: PersistedArtifactRef) => ({ id: r.id, kind: r.kind }));
   } catch (e) {
     console.warn("[artifacts] persist threw:", e);
+    return [];
   }
 }

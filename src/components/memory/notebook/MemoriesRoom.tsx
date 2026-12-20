@@ -190,7 +190,7 @@ export function MemoriesRoom({
         searchRef.current?.select();
         return;
       }
-      if (isTypingTarget(e.target)) return;
+      if (isTypingTarget(e.target) || showSensoryGallery) return;
       if (e.key === 'ArrowDown' && ordered.length > 0) {
         e.preventDefault();
         const next = activeIndex < 0 ? 0 : Math.min(ordered.length - 1, activeIndex + 1);
@@ -207,7 +207,7 @@ export function MemoriesRoom({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeIndex, activeMemory, isWide, onSelectMemory, openByIndex, ordered.length]);
+  }, [activeIndex, activeMemory, isWide, onSelectMemory, openByIndex, ordered.length, showSensoryGallery]);
 
   // Incremental infinite scroll sentinel
   useEffect(() => {
@@ -241,7 +241,7 @@ export function MemoriesRoom({
     <div
       ref={splitRef}
       className="poly-mnemos-split"
-      data-open={activeMemory ? 'true' : undefined}
+      data-open={activeMemory && !showSensoryGallery ? 'true' : undefined}
       data-testid="mnemos-memories-room"
     >
       <div className="poly-mnemos-split-grid poly-mnemos-split-grid--memories">
@@ -271,26 +271,28 @@ export function MemoriesRoom({
                 />
               </label>
 
-              <span className="poly-mnemos-sort-wrap">
-                <select
-                  aria-label="Sort memories"
-                  className="poly-mnemos-sort"
-                  value={sort}
-                  onChange={(e) => setSort(e.target.value as MemorySort)}
-                  data-testid="mnemos-memory-sort"
-                >
-                  {MEMORY_SORTS.map(([id, label]) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={13}
-                  className="poly-mnemos-sort-chev"
-                  aria-hidden="true"
-                />
-              </span>
+              {!showSensoryGallery ? (
+                <span className="poly-mnemos-sort-wrap">
+                  <select
+                    aria-label="Sort memories"
+                    className="poly-mnemos-sort"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as MemorySort)}
+                    data-testid="mnemos-memory-sort"
+                  >
+                    {MEMORY_SORTS.map(([id, label]) => (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={13}
+                    className="poly-mnemos-sort-chev"
+                    aria-hidden="true"
+                  />
+                </span>
+              ) : null}
             </div>
 
             <div className="poly-mnemos-chips" role="group" aria-label="Filter memories">

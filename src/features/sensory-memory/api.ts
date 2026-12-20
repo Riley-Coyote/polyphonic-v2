@@ -126,7 +126,7 @@ export async function recordVoiceNoteMemory(params: {
   threadId?: string | null;
   durationSeconds?: number | null;
   caption?: string | null;
-}): Promise<{ ok: boolean; skipped?: boolean; skip_reason?: string; sensory_memory_id?: string | null }> {
+}): Promise<{ ok: boolean; skipped?: boolean; skip_reason?: string; sensory_memory_id?: string | null; error?: string }> {
   const { data, error } = await supabase.functions.invoke('sensory-memory-manage', {
     body: {
       action: 'record_voice_note_memory',

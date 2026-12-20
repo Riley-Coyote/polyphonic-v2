@@ -17,6 +17,16 @@ export interface VoiceNoteRecorderProps {
 const MAX_RECORDING_SECONDS = 300;
 const WAVE_BAR_COUNT = 24;
 
+function extensionForAudioMime(mime: string, fallbackExt: string): string {
+  const base = mime.toLowerCase().split(';')[0].trim();
+  if (base === 'audio/mp4' || base === 'audio/m4a' || base === 'audio/x-m4a') return 'm4a';
+  if (base === 'audio/ogg') return 'ogg';
+  if (base === 'audio/wav' || base === 'audio/x-wav') return 'wav';
+  if (base === 'audio/mpeg' || base === 'audio/mp3') return 'mp3';
+  if (base === 'audio/webm') return 'webm';
+  return fallbackExt;
+}
+
 function pickRecorderMime(): { mimeType: string; ext: string; cleanMime: string } {
   if (typeof MediaRecorder === 'undefined') {
     return { mimeType: '', ext: 'webm', cleanMime: 'audio/webm' };
@@ -64,6 +74,10 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
   const setAttachmentStatus = useAttachmentStore((s) => s.setStatus);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
   const currentThreadId = useThreadStore((s) => s.currentThreadId);
+  const isCreditChatThread = useThreadStore((s) => {
+    const active = s.threads.find((t) => t.id === s.currentThreadId);
+    return active?.funding_mode === 'account_credits';
+  });
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -217,6 +231,9 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== 'inactive') {
       try {
+        if (!discard && recorder.state === 'recording' && typeof recorder.requestData === 'function') {
+          recorder.requestData();
+        }
         recorder.stop();
       } catch {
         stopMediaCapture();
@@ -230,6 +247,18 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
 
   const startRecording = useCallback(async () => {
     if (!supported || disabled || phase === 'recording') return;
+    // Clean up any previous un-sent voice note before starting a fresh recording
+    // so we never orphan stale attachments in `useAttachmentStore`.
+    if (storeAttachmentId) {
+      abortRef.current?.abort();
+      removeAttachment(storeAttachmentId);
+    }
+    if (remoteAttachmentId) {
+      void cancelChatAttachment(remoteAttachmentId).catch(() => {});
+    }
+    if (phase !== 'idle') {
+      resetLocalPreview();
+    }
     setErrorText(null);
     setSavedToMnemos(false);
     discardOnStopRef.current = false;
@@ -298,7 +327,10 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
           resetLocalPreview();
           return;
         }
-        const blob = new Blob(chunksRef.current, { type: format.cleanMime });
+        const actualCleanMime = (recorder.mimeType || format.cleanMime).split(';')[0].trim() || format.cleanMime;
+        const actualExt = extensionForAudioMime(actualCleanMime, format.ext);
+        recordedFormatRef.current = { ext: actualExt, cleanMime: actualCleanMime };
+        const blob = new Blob(chunksRef.current, { type: actualCleanMime });
         void uploadRecordedBlob(blob, durationSec);
       };
 
@@ -309,7 +341,7 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
       setErrorText(err instanceof Error ? err.message : 'Microphone access was denied');
       setPhase('error');
     }
-  }, [disabled, phase, resetLocalPreview, stopMediaCapture, stopRecording, supported, uploadRecordedBlob]);
+  }, [disabled, phase, remoteAttachmentId, removeAttachment, resetLocalPreview, stopMediaCapture, stopRecording, storeAttachmentId, supported, uploadRecordedBlob]);
 
   const discardVoiceNote = useCallback(() => {
     if (phase === 'recording') {
@@ -337,8 +369,16 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
         threadId: currentThreadId,
         durationSeconds: recordedDurationRef.current || elapsedSeconds,
       });
-      if (res.skipped && res.skip_reason === 'mac_memory_mode') {
-        setErrorText('Mac Memory Mode is active; cloud voice memory skipped.');
+      if (!res.ok) {
+        setErrorText(res.error || 'Could not save voice memory');
+      } else if (res.skipped) {
+        if (res.skip_reason === 'mac_memory_mode') {
+          setErrorText('Mac Memory Mode is active; cloud voice memory skipped.');
+        } else if (res.skip_reason === 'credit_chat_isolated') {
+          setErrorText('Credit chats stay isolated from cloud voice memory.');
+        } else {
+          setErrorText('Voice memory was skipped.');
+        }
       } else {
         setSavedToMnemos(true);
       }
@@ -386,7 +426,7 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
             type="button"
             className="poly-voice-note-ctl"
             onClick={() => stopRecording(false)}
-            aria-label="Stop recording voice note"
+            aria-label="Finish recording voice note"
           >
             <Square size={10} fill="currentColor" aria-hidden="true" />
             Done
@@ -428,16 +468,18 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
           ) : phase === 'ready' ? (
             <>
               <span className="poly-voice-note-status">Ready to send</span>
-              <button
-                type="button"
-                className="poly-voice-note-ctl"
-                disabled={savingToMnemos || savedToMnemos}
-                onClick={() => void handleSaveDirectlyToMnemos()}
-                title="Remember this voice note directly in Mnemos"
-              >
-                <BookmarkCheck size={11} aria-hidden="true" />
-                {savedToMnemos ? 'Kept' : savingToMnemos ? 'Keeping…' : 'Keep'}
-              </button>
+              {!isCreditChatThread ? (
+                <button
+                  type="button"
+                  className="poly-voice-note-ctl"
+                  disabled={savingToMnemos || savedToMnemos}
+                  onClick={() => void handleSaveDirectlyToMnemos()}
+                  title="Remember this voice note directly in Mnemos"
+                >
+                  <BookmarkCheck size={11} aria-hidden="true" />
+                  {savedToMnemos ? 'Kept' : savingToMnemos ? 'Keeping…' : 'Keep'}
+                </button>
+              ) : null}
             </>
           ) : null}
 
@@ -458,7 +500,13 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
 
   return (
     <>
-      {trayContent && trayHostRef?.current ? createPortal(trayContent, trayHostRef.current) : null}
+      {trayContent
+        ? trayHostRef
+          ? trayHostRef.current
+            ? createPortal(trayContent, trayHostRef.current)
+            : null
+          : trayContent
+        : null}
       <button
         type="button"
         className="poly-voice-note-btn"

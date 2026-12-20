@@ -338,7 +338,6 @@ export function formatSensoryMemoryBlock(items: readonly RecalledSensoryMemory[]
     const date = item.created_at ? item.created_at.slice(0, 10) : "";
     const tags = item.sensory_tags.length > 0 ? `tags: ${item.sensory_tags.slice(0, 5).join(", ")}` : "";
     const tone = item.emotional_tone ? `tone: ${item.emotional_tone}` : "";
-    const meta = [item.modality.replace("_", " "), tags, tone, date].filter(Boolean).join(" · ");
 
     const rawBodyParts: string[] = [];
     if (item.perceptual_summary) {
@@ -351,12 +350,19 @@ export function formatSensoryMemoryBlock(items: readonly RecalledSensoryMemory[]
     if (!body) continue;
 
     if (item.untrusted_origin === true) {
-      const wrapped = wrapUntrustedExternal(item.source_kind || "external", body, {
+      // Keep ALL content derived from untrusted media (summary, transcript, tags, tone)
+      // strictly inside `<untrusted_external>` so nothing can escape into system instructions.
+      const untrustedHeader = [item.modality.replace("_", " "), date, "untrusted external origin"]
+        .filter(Boolean)
+        .join(" · ");
+      const untrustedPayload = [tags, tone, body].filter(Boolean).join(" · ");
+      const wrapped = wrapUntrustedExternal(item.source_kind || "external", untrustedPayload, {
         modality: item.modality,
         sensory_id: item.id,
       });
-      lines.push(`- [${meta} · untrusted external origin]\n${wrapped}`);
+      lines.push(`- [${untrustedHeader}]\n${wrapped}`);
     } else {
+      const meta = [item.modality.replace("_", " "), tags, tone, date].filter(Boolean).join(" · ");
       lines.push(`- [${meta}] ${body}`);
     }
   }
@@ -399,6 +405,21 @@ export async function buildSensoryMultimodalParts(
 ): Promise<BuildSensoryMultimodalResult> {
   const maxImages = Math.min(Math.max(1, Math.round(opts.maxImages ?? MAX_MULTIMODAL_SENSORY_IMAGES)), MAX_MULTIMODAL_SENSORY_IMAGES);
 
+  // Audio transcript cues are text-based and useful regardless of model vision support.
+  const audioCues = opts.items
+    .filter((item) => item.user_id === opts.userId && isAudioModality(item.modality) && item.transcript)
+    .slice(0, 2)
+    .map((item) => {
+      const snippet = compactLine(item.transcript, 220);
+      if (item.untrusted_origin) {
+        return `- ${wrapUntrustedExternal(item.source_kind || "external", snippet, { sensory_id: item.id, modality: item.modality })}`;
+      }
+      return `- ${item.modality.replace("_", " ")} (${item.created_at.slice(0, 10)}): "${snippet}"`;
+    });
+  const audioCueSection = audioCues.length > 0
+    ? "[Recalled audio memory excerpts:]\n" + audioCues.join("\n")
+    : "";
+
   const visualCandidates = opts.items
     .filter((item) => {
       if (item.user_id !== opts.userId) return false;
@@ -413,7 +434,7 @@ export async function buildSensoryMultimodalParts(
     .slice(0, maxImages);
 
   if (visualCandidates.length === 0) {
-    return { imageParts: [], attachedIds: [], cueText: "", skippedReason: "no_visual_memories" };
+    return { imageParts: [], attachedIds: [], cueText: audioCueSection, skippedReason: "no_visual_memories" };
   }
 
   const capabilities = await (opts.getCapabilitiesFn ?? getModelCapabilities)(
@@ -421,7 +442,7 @@ export async function buildSensoryMultimodalParts(
     opts.apiKey || undefined,
   );
   if (!capabilities.image) {
-    return { imageParts: [], attachedIds: [], cueText: "", skippedReason: "model_lacks_vision" };
+    return { imageParts: [], attachedIds: [], cueText: audioCueSection, skippedReason: "model_lacks_vision" };
   }
 
   const ttlSeconds = ROOM_ATTACHMENT_URL_TTL_SECONDS; // 600s short-lived signed URLs for model turns
@@ -465,17 +486,6 @@ export async function buildSensoryMultimodalParts(
     cueLines.push(`- ${label}`);
   }
 
-  const audioCues = opts.items
-    .filter((item) => item.user_id === opts.userId && isAudioModality(item.modality) && item.transcript)
-    .slice(0, 2)
-    .map((item) => {
-      const snippet = compactLine(item.transcript, 220);
-      if (item.untrusted_origin) {
-        return `- ${wrapUntrustedExternal(item.source_kind || "external", snippet, { sensory_id: item.id, modality: item.modality })}`;
-      }
-      return `- ${item.modality.replace("_", " ")} (${item.created_at.slice(0, 10)}): "${snippet}"`;
-    });
-
   const cueParts: string[] = [];
   if (cueLines.length > 0) {
     cueParts.push(
@@ -483,8 +493,8 @@ export async function buildSensoryMultimodalParts(
         cueLines.join("\n"),
     );
   }
-  if (audioCues.length > 0) {
-    cueParts.push("[Recalled audio memory excerpts:]\n" + audioCues.join("\n"));
+  if (audioCueSection) {
+    cueParts.push(audioCueSection);
   }
 
   return {

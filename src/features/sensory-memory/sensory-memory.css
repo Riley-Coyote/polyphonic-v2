@@ -11,7 +11,8 @@
  * - Respects prefers-reduced-motion.
  * ========================================================================== */
 
-.poly-sensory {
+.poly-sensory,
+.poly-sensory-backdrop {
   --sm-surface: var(--pane, var(--surface-1, rgb(255 255 255 / 0.03)));
   --sm-surface-hover: var(--pane-hover, var(--surface-2, rgb(255 255 255 / 0.06)));
   --sm-surface-active: var(--pane-selected, rgb(255 255 255 / 0.095));
@@ -27,7 +28,9 @@
   --sm-r: var(--r-card, 12px);
   --sm-r-sm: var(--r-control, 8px);
   --sm-r-pill: 999px;
+}
 
+.poly-sensory {
   color: var(--sm-ink-1);
   font-family: var(--sm-sans);
   display: flex;
@@ -38,11 +41,16 @@
 
 /* Light-mode neutral steps when outside .poly-mnemos dark scope */
 [data-luca-shell]:not(.dark) .poly-sensory,
-html:not(.dark) .poly-sensory {
+html:not(.dark) .poly-sensory,
+[data-luca-shell]:not(.dark) .poly-sensory-backdrop,
+html:not(.dark) .poly-sensory-backdrop {
   --sm-surface: var(--pane, rgb(0 0 0 / 0.04));
   --sm-surface-hover: var(--pane-hover, rgb(0 0 0 / 0.068));
   --sm-surface-active: var(--pane-selected, rgb(0 0 0 / 0.1));
   --sm-well: var(--field, rgb(0 0 0 / 0.05));
+  --sm-ink-1: var(--ink-1, #111111);
+  --sm-ink-2: var(--ink-2, #525252);
+  --sm-ink-3: var(--ink-3, #737373);
   --sm-btn-main-bg: var(--main-bg, #0a0a0a);
   --sm-btn-main-ink: var(--main-ink, #ffffff);
 }
@@ -576,6 +584,14 @@ html:not(.dark) .poly-sensory-stage {
   background: var(--sm-surface-hover);
 }
 
+.poly-sensory-linked-item--static {
+  cursor: default;
+}
+
+.poly-sensory-linked-item--static:hover {
+  background: var(--sm-surface);
+}
+
 .poly-sensory-actions {
   margin-top: auto;
   padding-top: 8px;
@@ -632,11 +648,21 @@ html:not(.dark) .poly-sensory-stage {
   height: 32px;
 }
 
+/* Override `.cmp-bar button` horizontal padding so the circular voice note icon stays centered in Classic shell */
+.cmp-bar .poly-voice-note-btn {
+  width: var(--cmp-ctl-size, 30px);
+  height: var(--cmp-ctl-size, 30px);
+  padding: 0;
+  border: none;
+  justify-content: center;
+}
+
 .poly-voice-note-btn:hover:not(:disabled) {
   background: var(--cmp-plate-hover, rgb(255 255 255 / 0.08));
   color: var(--cmp-ink, var(--text-primary, #f4f4f4));
 }
 
+.cmp-bar .poly-voice-note-btn[data-recording='true'],
 .poly-voice-note-btn[data-recording='true'] {
   background: var(--cmp-ink, #f4f4f4);
   color: var(--cmp-fill, #0a0a0a);

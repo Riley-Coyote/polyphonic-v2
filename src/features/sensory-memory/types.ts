@@ -29,9 +29,10 @@ export interface SensoryMemoryItem {
   agent_id: string;
   modality: SensoryModality;
   attachment_id: string | null;
-  storage_bucket: string;
-  storage_path: string;
-  thumbnail_path: string | null;
+  storage_bucket?: string;
+  storage_path?: string;
+  thumbnail_path?: string | null;
+  has_thumbnail?: boolean;
   mime_type: string;
   byte_size: number | null;
   width: number | null;

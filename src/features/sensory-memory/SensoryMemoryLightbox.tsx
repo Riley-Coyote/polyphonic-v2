@@ -1,5 +1,6 @@
 import './sensory-memory.css';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, Trash2, X } from 'lucide-react';
 import { deleteSensoryMemory, signSensoryMemoryUrl } from './api';
 import { SensoryAudioPlayer } from './SensoryAudioPlayer';
@@ -47,6 +48,9 @@ export function SensoryMemoryLightbox({
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    setConfirmDelete(false);
+    setDeleting(false);
+    setDeleteError(null);
     closeBtnRef.current?.focus();
   }, [item.id]);
 
@@ -58,11 +62,12 @@ export function SensoryMemoryLightbox({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
 
   useEffect(() => {
@@ -100,9 +105,9 @@ export function SensoryMemoryLightbox({
     }
   };
 
-  return (
+  const dialogNode = (
     <div
-      className="poly-sensory-backdrop"
+      className="poly-sensory poly-sensory-backdrop"
       role="presentation"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -193,22 +198,31 @@ export function SensoryMemoryLightbox({
             <div>
               <span className="poly-sensory-transcript-label">Linked memories</span>
               <ul className="poly-sensory-linked-list" style={{ marginTop: 6 }}>
-                {item.linked_engrams.map((linked) => (
-                  <li key={linked.engram_id}>
-                    <button
-                      type="button"
-                      className="poly-sensory-linked-item"
-                      onClick={() => {
-                        onOpenEngram?.(linked.engram_id);
-                        onClose();
-                      }}
-                    >
-                      {linked.content.length > 140
-                        ? `${linked.content.slice(0, 139).trimEnd()}…`
-                        : linked.content}
-                    </button>
-                  </li>
-                ))}
+                {item.linked_engrams.map((linked) => {
+                  const preview = linked.content.length > 140
+                    ? `${linked.content.slice(0, 139).trimEnd()}…`
+                    : linked.content;
+                  return (
+                    <li key={linked.engram_id}>
+                      {onOpenEngram ? (
+                        <button
+                          type="button"
+                          className="poly-sensory-linked-item"
+                          onClick={() => {
+                            onOpenEngram(linked.engram_id);
+                            onClose();
+                          }}
+                        >
+                          {preview}
+                        </button>
+                      ) : (
+                        <div className="poly-sensory-linked-item poly-sensory-linked-item--static">
+                          {preview}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ) : null}
@@ -254,6 +268,11 @@ export function SensoryMemoryLightbox({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(dialogNode, document.body);
+  }
+  return dialogNode;
 }
 
 export default SensoryMemoryLightbox;

@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
     if (action === "list") {
       const macMode = await isMacMemoryMode(admin as unknown as MemoryLocationClient, userId);
       const agentId = typeof body?.agent_id === "string" && body.agent_id.trim()
-        ? body.agent_id.trim()
+        ? body.agent_id.trim().slice(0, 128)
         : null;
       const rawModality = typeof body?.modality === "string" ? body.modality.trim() : "";
       const rawModalities = Array.isArray(body?.modalities)
@@ -118,7 +118,8 @@ Deno.serve(async (req) => {
       let query = admin
         .from("sensory_memories")
         .select(
-          "id,user_id,agent_id,modality,attachment_id,storage_bucket,storage_path,thumbnail_path,mime_type,byte_size,width,height,duration_seconds,sha256,perceptual_summary,transcript,sensory_tags,emotional_tone,source_kind,source_thread_id,source_message_id,source_ref,untrusted_origin,metadata,strength,accessibility,last_accessed_at,created_at,updated_at",
+          "id,user_id,agent_id,modality,attachment_id,thumbnail_path,mime_type,byte_size,width,height,duration_seconds,sha256,perceptual_summary,transcript,sensory_tags,emotional_tone,source_kind,source_thread_id,source_message_id,source_ref,untrusted_origin,metadata,strength,accessibility,last_accessed_at,created_at,updated_at",
+          search ? undefined : { count: "exact" },
         )
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
@@ -128,15 +129,17 @@ Deno.serve(async (req) => {
       else if (modalityFilter.length > 1) query = query.in("modality", modalityFilter);
       if (linkedSensoryIds) query = query.in("id", linkedSensoryIds);
 
-      const fetchWindow = search ? Math.min(200, Math.max(limit * 3, 60)) : limit;
-      const { data: rows, error: listErr } = await query.range(offset, offset + fetchWindow - 1);
+      const { data: rows, count: exactCount, error: listErr } = search
+        ? await query.range(0, 249)
+        : await query.range(offset, offset + limit - 1);
       if (listErr) {
         return json(req, { ok: false, error: "Could not load sensory memories" }, 503);
       }
 
       let filtered = (rows ?? []) as Array<Record<string, unknown>>;
+      let total = typeof exactCount === "number" ? exactCount : filtered.length;
       if (search) {
-        filtered = filtered.filter((row) => {
+        const matched = filtered.filter((row) => {
           const summary = String(row.perceptual_summary || "").toLowerCase();
           const transcript = String(row.transcript || "").toLowerCase();
           const tone = String(row.emotional_tone || "").toLowerCase();
@@ -144,7 +147,9 @@ Deno.serve(async (req) => {
             ? (row.sensory_tags as string[]).join(" ").toLowerCase()
             : "";
           return summary.includes(search) || transcript.includes(search) || tone.includes(search) || tags.includes(search);
-        }).slice(0, limit);
+        });
+        total = matched.length;
+        filtered = matched.slice(offset, offset + limit);
       }
 
       const itemIds = filtered
@@ -189,17 +194,26 @@ Deno.serve(async (req) => {
         }
       }
 
-      const items = filtered.map((row) => ({
-        ...row,
-        // Never expose raw storage bucket/path details unnecessarily; clients request
+      const items = filtered.map((row) => {
+        // Never expose raw storage bucket/path details to clients; clients request
         // short-lived signed URLs via `sign_url`.
-        linked_engrams: linkedBySensory.get(String(row.id)) ?? [],
-      }));
+        const {
+          storage_bucket: _sb,
+          storage_path: _sp,
+          thumbnail_path: thumbPath,
+          ...publicRow
+        } = row;
+        return {
+          ...publicRow,
+          has_thumbnail: typeof thumbPath === "string" && thumbPath.trim().length > 0,
+          linked_engrams: linkedBySensory.get(String(row.id)) ?? [],
+        };
+      });
 
       return json(req, {
         ok: true,
         items,
-        total: items.length,
+        total,
         mac_memory_mode: macMode,
       });
     }
@@ -247,7 +261,7 @@ Deno.serve(async (req) => {
         return json(req, { ok: false, error: "Valid attachment_id is required" }, 400);
       }
       const agentId = typeof body?.agent_id === "string" && body.agent_id.trim()
-        ? body.agent_id.trim()
+        ? body.agent_id.trim().slice(0, 128)
         : "luca";
       const attachmentId = body.attachment_id.trim();
 
@@ -276,16 +290,29 @@ Deno.serve(async (req) => {
         : typeof attachment.duration_seconds === "number"
           ? Number(attachment.duration_seconds)
           : null;
-      const threadId = isValidUuid(body?.thread_id)
-        ? body.thread_id.trim()
-        : typeof attachment.thread_id === "string"
-          ? attachment.thread_id
-          : null;
-      const sourceMessageId = isValidUuid(body?.source_message_id)
-        ? body.source_message_id.trim()
-        : typeof attachment.message_id === "string"
-          ? attachment.message_id
-          : null;
+      const requestedThreadId = isValidUuid(body?.thread_id) ? body.thread_id.trim() : null;
+      const attachmentThreadId = typeof attachment.thread_id === "string" ? attachment.thread_id : null;
+      const threadId = requestedThreadId ?? attachmentThreadId;
+
+      // Verify ownership of any user-supplied thread_id so callers cannot attach foreign threads.
+      if (requestedThreadId && requestedThreadId !== attachmentThreadId) {
+        const { data: ownedThread, error: threadErr } = await admin
+          .from("threads")
+          .select("id")
+          .eq("id", requestedThreadId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (threadErr) {
+          return json(req, { ok: false, error: "Could not verify thread access" }, 503);
+        }
+        if (!ownedThread) {
+          return json(req, { ok: false, error: "Not authorized to reference this thread" }, 403);
+        }
+      }
+
+      const sourceMessageId = typeof attachment.message_id === "string"
+        ? attachment.message_id
+        : null;
 
       const result = await ingestSensoryMemory(admin as unknown as SensorySupabaseClient, {
         user_id: userId,

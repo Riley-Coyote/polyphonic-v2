@@ -41,6 +41,7 @@ export function SensoryAudioPlayer({
 }: SensoryAudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [srcUrl, setSrcUrl] = useState<string | null>(directUrl ?? null);
+  const [srcExpiresAtMs, setSrcExpiresAtMs] = useState<number>(directUrl ? Number.POSITIVE_INFINITY : 0);
   const [loadingUrl, setLoadingUrl] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -54,6 +55,7 @@ export function SensoryAudioPlayer({
 
   useEffect(() => {
     setSrcUrl(directUrl ?? null);
+    setSrcExpiresAtMs(directUrl ? Number.POSITIVE_INFINITY : 0);
     setPlaying(false);
     setCurrentTime(0);
     setDuration(durationSeconds ?? 0);
@@ -61,13 +63,14 @@ export function SensoryAudioPlayer({
   }, [directUrl, durationSeconds, sensoryMemoryId]);
 
   const ensureAudioSource = useCallback(async (): Promise<string | null> => {
-    if (srcUrl) return srcUrl;
+    if (srcUrl && srcExpiresAtMs - 30_000 > Date.now()) return srcUrl;
     if (!sensoryMemoryId) return null;
     setLoadingUrl(true);
     setError(null);
     try {
       const signed = await signSensoryMemoryUrl(sensoryMemoryId, 'original');
       setSrcUrl(signed.url);
+      setSrcExpiresAtMs(Date.parse(signed.expiresAt) || Date.now() + 300_000);
       return signed.url;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Audio preview unavailable');
@@ -75,7 +78,7 @@ export function SensoryAudioPlayer({
     } finally {
       setLoadingUrl(false);
     }
-  }, [sensoryMemoryId, srcUrl]);
+  }, [sensoryMemoryId, srcExpiresAtMs, srcUrl]);
 
   const togglePlay = useCallback(async () => {
     const audio = audioRef.current;
@@ -129,6 +132,14 @@ export function SensoryAudioPlayer({
         }}
         onPause={() => setPlaying(false)}
         onPlay={() => setPlaying(true)}
+        onError={() => {
+          setPlaying(false);
+          if (!directUrl) {
+            setSrcUrl(null);
+            setSrcExpiresAtMs(0);
+          }
+          setError('Audio playback interrupted. Tap play to retry.');
+        }}
       />
 
       <div className="poly-sensory-audio-row">

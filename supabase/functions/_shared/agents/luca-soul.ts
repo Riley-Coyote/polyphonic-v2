@@ -131,6 +131,7 @@ export function buildLucaSystemPrompt(parts: {
   beliefsBlock?: string;
   functionalMemoryBlock?: string;
   memoryContext?: string;
+  sensoryMemoryBlock?: string;
   autonomousMemoryBlock?: string;
   soulMd?: string;
   selfModel?: string;
@@ -151,6 +152,7 @@ export function buildLucaSystemPrompt(parts: {
     parts.hypomnemaBlock ||
     parts.functionalMemoryBlock ||
     parts.memoryContext ||
+    parts.sensoryMemoryBlock ||
     parts.autonomousMemoryBlock ||
     parts.skillsBlock ||
     parts.emotionalBlock ||
@@ -185,6 +187,7 @@ export function buildLucaSystemPrompt(parts: {
     parts.hypomnemaBlock || "",
     parts.functionalMemoryBlock || "",
     parts.memoryContext || "",
+    parts.sensoryMemoryBlock || "",
     parts.autonomousMemoryBlock || "",
     parts.skillsBlock ? `\n## Relevant skills you've developed\n${parts.skillsBlock}` : "",
     parts.emotionalBlock ? `\n${parts.emotionalBlock}` : "",

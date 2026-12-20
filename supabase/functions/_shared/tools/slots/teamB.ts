@@ -150,14 +150,29 @@ const recallSensoryMemoryTool: ToolPluginDefinition = {
               })
             : item.transcript
           : null;
+        const safeTone = item.emotional_tone
+          ? item.untrusted_origin
+            ? wrapUntrustedExternal(item.source_kind || "external", item.emotional_tone, {
+                sensory_id: item.id,
+                modality: item.modality,
+                field: "emotional_tone",
+              })
+            : item.emotional_tone
+          : null;
+        const safeTags = item.untrusted_origin
+          ? (item.sensory_tags || [])
+              .map((t) => t.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24))
+              .filter(Boolean)
+              .slice(0, 8)
+          : item.sensory_tags;
         return {
           id: item.id,
           modality: item.modality,
           created_at: item.created_at,
           perceptual_summary: safeSummary,
           transcript: safeTranscript,
-          sensory_tags: item.sensory_tags,
-          emotional_tone: item.emotional_tone,
+          sensory_tags: safeTags,
+          emotional_tone: safeTone,
           duration_seconds: item.duration_seconds,
           width: item.width,
           height: item.height,

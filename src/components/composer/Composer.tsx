@@ -155,6 +155,8 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
       />
     </Suspense>
   ) : null;
+  const mountVoiceInTrail = Boolean(trailing) || (isDesktopShell && Boolean(voiceNoteNode));
+  const hasTrailing = Boolean(trailing) || mountVoiceInTrail;
 
   return (
     <div
@@ -177,7 +179,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
         data-disabled={disabled ? 'true' : undefined}
         data-collapsed={collapsed ? 'true' : undefined}
         data-has-leading={leading ? 'true' : undefined}
-        data-has-trailing={trailing ? 'true' : undefined}
+        data-has-trailing={hasTrailing ? 'true' : undefined}
         data-composer-open={isDesktopShell && shape.open ? 'true' : undefined}
       >
         {leading && <div className="cmp-lead">{leading}</div>}
@@ -203,7 +205,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
           onFocus={() => onFocusChange?.(true)}
           onBlur={() => onFocusChange?.(false)}
         />
-        {trailing && (
+        {mountVoiceInTrail && (
           <div className="cmp-trail">
             {trailing}
             {voiceNoteNode}
@@ -240,7 +242,7 @@ export const Composer = forwardRef<HTMLDivElement, ComposerProps>(function Compo
       {(!isDesktopShell || barLeft || barRight) && (
         <div className="cmp-bar" onMouseDown={onBarMouseDown}>
           {barLeft}
-          {!trailing && barRight ? (
+          {!mountVoiceInTrail && barRight ? (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {barRight}
               {voiceNoteNode}

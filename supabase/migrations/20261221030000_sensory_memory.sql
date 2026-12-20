@@ -8,8 +8,9 @@
 -- 3. RLS grants owner SELECT and DELETE only; all writes happen through service_role
 --    Edge Functions (`sensory-memory-ingest`, `sensory-memory-manage`).
 -- 4. `public.match_sensory_memories_vector` uses `SECURITY DEFINER` with
---    `SET search_path = public, pg_temp` and same-file REVOKE EXECUTE from
---    PUBLIC, anon, authenticated.
+--    `SET search_path = public, extensions, pg_temp` (allowing pgvector's `<=>`
+--    operator in Supabase's `extensions` schema while locking `pg_temp` last)
+--    and same-file REVOKE EXECUTE from PUBLIC, anon, authenticated.
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -62,7 +63,7 @@ CREATE INDEX IF NOT EXISTS sensory_memories_attachment_idx
   ON public.sensory_memories (attachment_id)
   WHERE attachment_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS sensory_memories_storage_lookup_idx
+CREATE UNIQUE INDEX IF NOT EXISTS sensory_memories_storage_lookup_idx
   ON public.sensory_memories (user_id, agent_id, storage_bucket, storage_path);
 
 CREATE INDEX IF NOT EXISTS sensory_memories_tags_idx
@@ -183,7 +184,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role' THEN
