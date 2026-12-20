@@ -926,6 +926,35 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 44px;
   }
 }
+/* A finger needs 44px. On touch, each face and name that leads to a maker, and every small link
+   in a card, reaches 44px through an invisible area of its own, so nothing on the page moves. An
+   area never reaches over a neighbour's words: later controls sit above earlier areas, a title
+   grows only downward into its own story, and links in the story stay above it. */
+@media (pointer: coarse) {
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-post footer) :where(button, a),
+  :where(.ch-story h2, .ch-prose) :where(a, button) {
+    position: relative;
+  }
+  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-story h2) :where(a, button)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+  /* A face also reaches into the free margin on its left. The second face of a pair reaches
+     out and down, never over the first one's portrait. */
+  .ch-faces .ch-by::after {
+    inset: min(0px, 50% - 22px);
+    left: min(-16px, 50% - 22px);
+  }
+  .ch-faces .ch-by + .ch-by::after {
+    left: 0;
+  }
+  .ch-story h2 :is(a, button)::after {
+    inset: 0 0 min(0px, 100% - 44px);
+  }
+}
 .ch-bookmark {
   display: inline-grid;
 }

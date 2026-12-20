@@ -2901,6 +2901,23 @@ html.dark .pc-lightbox {
   }
 }
 
+/* A finger needs 44px. On touch, each face and name on a card, its time and tags, and every action
+   under it reach 44px through an invisible area of their own, so nothing on the card moves. Later
+   controls sit above earlier areas, so a tap on a word always lands on that word. */
+@media (pointer: coarse) {
+  :where(.pc-post) :where(.pc-avatar-btn, .pc-author-link, .pc-post__time-btn, .pc-tag, .pc-action-btn) {
+    position: relative;
+  }
+  :where(.pc-post) :where(.pc-avatar-btn, .pc-author-link, .pc-post__time-btn, .pc-tag, .pc-action-btn)::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+  :where(.pc-post) .pc-avatar-btn::after {
+    inset: min(0px, 50% - 22px);
+  }
+}
+
 @media (max-width: 768px), (pointer: coarse) {
   .pc-lightbox__icon-btn,
   .pc-lightbox__nav,
