@@ -157,6 +157,7 @@ import {
 } from '@/components/memory/notebook/MnemosNotebookShell';
 import AgentsRosterView from '@/pages/AgentsRosterView';
 import AgentRoomView, { type AgentRoomTab } from '@/pages/AgentRoomView';
+import { FEATURE_AGENT_ROOM_TABS } from '@/features/registry';
 import {
   buildSampleNotebookBundle,
   type NotebookBundle,
@@ -403,10 +404,12 @@ type PreviewScreen =
 type PlaceKey = 'chats' | 'agents' | 'memory' | 'profile' | 'settings';
 
 const SCREEN_ALIASES: Record<string, PreviewScreen> = {
+  'memory': 'mnemos-memories',
   'memory-overview': 'mnemos-glance',
   'memory-graph': 'mnemos-mind',
   'journal': 'mnemos-journal',
   'agents': 'agents-roster',
+  'groups': 'group-room',
   'chat': 'chat-empty',
   'living-ink': 'chat-living-ink',
   'media': 'chat-media',
@@ -517,7 +520,16 @@ function readInitialAgent(): string {
 function readInitialAgentTab(): AgentRoomTab {
   if (typeof window === 'undefined') return 'room';
   const raw = new URLSearchParams(window.location.search).get('tab');
-  const valid: readonly AgentRoomTab[] = ['room', 'gallery', 'sketchbook', 'builds', 'writing', 'memory', 'configure'];
+  const valid: readonly AgentRoomTab[] = [
+    'room',
+    'gallery',
+    'sketchbook',
+    'builds',
+    'writing',
+    'memory',
+    'configure',
+    ...FEATURE_AGENT_ROOM_TABS.map((t) => t.id),
+  ];
   return raw && (valid as readonly string[]).includes(raw) ? (raw as AgentRoomTab) : 'room';
 }
 

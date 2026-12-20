@@ -126,7 +126,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
     });
   });
 
-  it('GithubBuilderSettingsSection uses Section 05, supports scope-tier selection, PAT connect, scope switching while connected, and disconnect', async () => {
+  it('GithubBuilderSettingsSection uses Section 10, supports scope-tier selection, PAT connect, scope switching while connected, and disconnect', async () => {
     mockGetGithubBuilderStatus.mockResolvedValueOnce({
       oauthConfigured: true,
       connection: null,
@@ -161,7 +161,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Connect GitHub Builder' })).toBeTruthy();
     });
-    expect(screen.getByText('05')).toBeTruthy();
+    expect(screen.getByText('10')).toBeTruthy();
 
     // Open PAT form and connect
     fireEvent.click(screen.getByRole('button', { name: 'Use personal access token' }));
@@ -188,7 +188,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
     });
   });
 
-  it('CaptureTokensSettingsSection uses Section 06, creates a one-time key, lists without token_hash, and revokes cleanly', async () => {
+  it('CaptureTokensSettingsSection uses Section 11, creates a one-time key, lists without token_hash, and revokes cleanly', async () => {
     useAuthStore.setState({
       user: { id: 'u-1', email: 'riley@example.com', is_anonymous: false } as never,
     });
@@ -271,7 +271,7 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
     await waitFor(() => {
       expect(screen.getByText('Existing iPhone')).toBeTruthy();
     });
-    expect(screen.getByText('06')).toBeTruthy();
+    expect(screen.getByText('11')).toBeTruthy();
 
     // Create a new capture key and see one-time reveal
     fireEvent.change(screen.getByLabelText('Key label'), { target: { value: 'Action Button' } });

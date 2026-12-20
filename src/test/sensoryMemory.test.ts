@@ -1315,11 +1315,12 @@ describe('Sensory Memory — migration, function.toml, and lazy UI isolation gat
     expect(manageSrc).toContain('Not authorized to reference this thread');
   });
 
-  it('drops function.toml snippets next to new Edge Functions without touching config.toml', () => {
-    expect(existsSync(join(process.cwd(), 'supabase/functions/sensory-memory-ingest/function.toml'))).toBe(true);
-    expect(existsSync(join(process.cwd(), 'supabase/functions/sensory-memory-manage/function.toml'))).toBe(true);
-    expect(readRepoFile('supabase/functions/sensory-memory-ingest/function.toml')).toContain('[functions.sensory-memory-ingest]');
-    expect(readRepoFile('supabase/functions/sensory-memory-manage/function.toml')).toContain('[functions.sensory-memory-manage]');
+  it('registers new Edge Functions with verify_jwt = false in supabase/config.toml', () => {
+    const configToml = readRepoFile('supabase/config.toml');
+    expect(configToml).toMatch(/\[functions\.sensory-memory-ingest\]\s*\n\s*verify_jwt\s*=\s*false/);
+    expect(configToml).toMatch(/\[functions\.sensory-memory-manage\]\s*\n\s*verify_jwt\s*=\s*false/);
+    expect(existsSync(join(process.cwd(), 'supabase/functions/sensory-memory-ingest/function.toml'))).toBe(false);
+    expect(existsSync(join(process.cwd(), 'supabase/functions/sensory-memory-manage/function.toml'))).toBe(false);
   });
 
   it('mounts all new UI surfaces strictly behind React.lazy()', () => {

@@ -6,6 +6,8 @@ import '@/styles/shell-groups.css';
 import '@/styles/shell-overlays.css';
 
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -137,6 +139,9 @@ import { useSubAgentStore, type SubAgent } from '@/stores/subAgentStore';
 import type { PaletteResult, Scope } from '@/stores/paletteStore';
 import coastDawnUrl from '@/dev/preview-assets/coast-dawn.jpg';
 import sunlitLinenUrl from '@/dev/preview-assets/sunlit-linen.jpg';
+import type { GroupMessage, GroupRoomAgent } from '@/lib/groupRooms';
+
+const LazyCirclePanels = lazy(() => import('@/features/circles/CirclePanels'));
 
 export type AuditScreenId =
   | 'account-billing'
@@ -159,7 +164,7 @@ export type AuditScreenId =
   | 'legal-trust';
 
 export type AccountSubTab = 'overview' | 'plans' | 'activity' | 'account';
-export type GroupSideTab = 'members' | 'agents' | 'memory' | 'settings';
+export type GroupSideTab = 'members' | 'agents' | 'cast' | 'sessions' | 'board' | 'memory' | 'settings';
 export type SettingsSuiteSub =
   | 'general'
   | 'models'
@@ -196,7 +201,7 @@ export const AUDIT_MENU_ITEMS: ReadonlyArray<{ id: AuditScreenId; label: string;
 ];
 
 const ACCOUNT_TABS: readonly AccountSubTab[] = ['overview', 'plans', 'activity', 'account'];
-const GROUP_TABS: readonly GroupSideTab[] = ['members', 'agents', 'memory', 'settings'];
+const GROUP_TABS: readonly GroupSideTab[] = ['members', 'agents', 'cast', 'sessions', 'board', 'memory', 'settings'];
 const SETTINGS_SUITE_TABS: ReadonlyArray<{ id: SettingsSuiteSub; label: string }> = [
   { id: 'general', label: 'General' },
   { id: 'models', label: 'Models & keys' },
@@ -1535,9 +1540,53 @@ export function GroupRoomAuditScreen({
   const panelLabels: Record<GroupSideTab, string> = {
     members: 'Members',
     agents: 'Agents',
+    cast: 'Cast',
+    sessions: 'Sessions',
+    board: 'Board',
     memory: 'Memory',
     settings: 'Settings',
   };
+
+  const circleRoomAgents: GroupRoomAgent[] = useMemo(
+    () =>
+      roomAgents.map((a) => ({
+        id: `preview-ra-${a.id}`,
+        room_id: 'preview-group-room',
+        owner_user_id: 'preview-user',
+        agent_id: a.id,
+        display_name: a.name,
+        avatar_color: a.color,
+        mention_policy: 'members_may_mention',
+        state: 'active',
+        added_by_user_id: 'preview-user',
+        added_at: '2026-12-19T10:00:00.000Z',
+        removed_at: null,
+        updated_at: '2026-12-19T10:00:00.000Z',
+      })),
+    [roomAgents],
+  );
+
+  const circleRoomMessages: GroupMessage[] = useMemo(
+    () =>
+      messages.map((m) => ({
+        id: m.id,
+        room_id: 'preview-group-room',
+        role: m.kind === 'agent' ? 'assistant' : 'user',
+        sender_user_id: m.kind === 'member' ? 'preview-user' : null,
+        sender_agent_id: m.kind === 'agent' ? m.sender.toLowerCase() : null,
+        sender_agent_owner_user_id: m.kind === 'agent' ? 'preview-user' : null,
+        content: m.body,
+        attachments: [],
+        attachment_ids: [],
+        reply_to_id: null,
+        metadata: null,
+        state: 'visible',
+        created_at: '2026-12-20T09:15:00.000Z',
+        updated_at: '2026-12-20T09:15:00.000Z',
+        deleted_at: null,
+      })),
+    [messages],
+  );
 
   return (
     <div className="groups-page">
@@ -1851,6 +1900,19 @@ export function GroupRoomAuditScreen({
               </div>
             ))}
           </div>
+        ) : null}
+
+        {rightPanel === 'cast' || rightPanel === 'sessions' || rightPanel === 'board' ? (
+          <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
+            <LazyCirclePanels
+              mode={rightPanel}
+              roomId="preview-group-room"
+              isManager
+              selfUserId="preview-user"
+              roomAgents={circleRoomAgents}
+              messages={circleRoomMessages}
+            />
+          </Suspense>
         ) : null}
 
         {rightPanel === 'memory' ? (

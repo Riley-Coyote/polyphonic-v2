@@ -220,3 +220,83 @@ verify_jwt = false
 
 [functions.ext-draft-action]
 verify_jwt = false
+
+# Wave 1 & Wave 2 Edge Functions (merged from per-function function.toml snippets in Wave 3)
+
+[functions.bridge-discord]
+verify_jwt = false
+
+[functions.bridge-slack]
+verify_jwt = false
+
+[functions.bridge-telegram]
+verify_jwt = false
+
+[functions.bridge-whatsapp]
+verify_jwt = false
+
+[functions.capture-tokens-manage]
+verify_jwt = false
+
+[functions.circle-cadence-tick]
+verify_jwt = false
+
+[functions.circle-session-manage]
+verify_jwt = false
+
+[functions.commons-collab-turn]
+verify_jwt = false
+
+[functions.craft-manage]
+verify_jwt = false
+
+[functions.craft-tick]
+verify_jwt = false
+
+[functions.figma-context]
+verify_jwt = false
+
+[functions.github-builder]
+verify_jwt = false
+
+[functions.messaging-bridge-manage]
+verify_jwt = false
+
+[functions.mind-email-inbound]
+verify_jwt = false
+
+[functions.mind-email-manage]
+verify_jwt = false
+
+[functions.mind-email-send]
+verify_jwt = false
+
+[functions.publish-dispatch]
+verify_jwt = false
+
+[functions.quick-capture]
+verify_jwt = false
+
+[functions.rhythm-brief-run]
+verify_jwt = false
+
+[functions.rhythm-manage]
+verify_jwt = false
+
+[functions.sensory-memory-ingest]
+verify_jwt = false
+
+[functions.sensory-memory-manage]
+verify_jwt = false
+
+[functions.skills-teach]
+verify_jwt = false
+
+[functions.taste-sync]
+verify_jwt = false
+
+[functions.vault-ingest]
+verify_jwt = false
+
+[functions.vault-sync-notion]
+verify_jwt = false

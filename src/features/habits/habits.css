@@ -93,7 +93,7 @@
   width: 100%;
   border-radius: 8px;
   border: 1px solid var(--border-subtle, hsl(var(--mn-ink, 0 0% 95%) / 0.14));
-  background: var(--canvas, hsl(var(--mn-base, 0 0% 5%)));
+  background: var(--canvas, hsl(var(--mn-surface, 0 0% 5%)));
   color: var(--text-primary, #f2f2f2);
   font-family: var(--font-sans, inherit);
   font-size: 13px;
@@ -181,7 +181,7 @@
   margin: 0;
   padding: 12px;
   border-radius: 8px;
-  background: var(--canvas, hsl(var(--mn-base, 0 0% 4%)));
+  background: var(--canvas, hsl(var(--mn-surface, 0 0% 4%)));
   border: 1px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 95%) / 0.08));
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 12px;

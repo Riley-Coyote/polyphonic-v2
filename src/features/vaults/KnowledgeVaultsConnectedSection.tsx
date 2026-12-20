@@ -8,7 +8,7 @@ import KnowledgeVaultsPanel from './KnowledgeVaultsPanel';
 export default function KnowledgeVaultsConnectedSection() {
   return (
     <Section
-      number="05"
+      number="06"
       name="Knowledge Vaults"
       title="Notes & Knowledge Vaults"
       desc="Calmly index Notion, Obsidian, and Apple Notes into Mnemos with SHA-256 deduplication and one-click forget-on-disconnect."

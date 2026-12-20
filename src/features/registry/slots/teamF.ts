@@ -36,12 +36,14 @@ export const teamFSlot: FeatureSlotBundle = {
   connectedAppsSections: [
     {
       id: 'knowledge-vaults',
-      order: 20,
+      order: 30,
+      sectionNumber: '06',
       component: KnowledgeVaultsConnectedSection,
     },
     {
       id: 'daily-rhythm',
-      order: 30,
+      order: 40,
+      sectionNumber: '07',
       component: DailyRhythmConnectedSection,
     },
   ],

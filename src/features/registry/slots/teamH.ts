@@ -14,12 +14,14 @@ export const teamHSlot: FeatureSlotBundle = {
   connectedAppsSections: [
     {
       id: 'teamH-github-builder',
-      order: 40,
+      order: 70,
+      sectionNumber: '10',
       component: GithubBuilderSettingsSection,
     },
     {
       id: 'teamH-capture-tokens',
-      order: 50,
+      order: 80,
+      sectionNumber: '11',
       component: CaptureTokensSettingsSection,
     },
   ],

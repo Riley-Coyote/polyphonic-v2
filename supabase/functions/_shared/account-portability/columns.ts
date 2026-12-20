@@ -56,3 +56,58 @@ export const PORTABLE_TABLE_COLUMNS: Record<string, readonly string[]> = {
   checkpoints: ["agent", "annotation", "created_at", "files_added", "files_removed", "id", "milestone", "snapshot_ref", "summary", "user_id"],
   crisis_events: ["created_at", "crisis_level", "flags", "followup_completed_at", "followup_due_at", "followup_queued", "id", "message_id", "region", "resources_surfaced", "thread_id", "user_id"],
 };
+
+/**
+ * Secret, hashed-token, private-schema, Commons service-only, and ephemeral
+ * operational tables introduced in Wave 0–2 migrations (20261221010000–20261221110000).
+ * These MUST NEVER be exported or imported by account portability.
+ */
+export const EXCLUDED_WAVE_SECRET_AND_OPERATIONAL_TABLES = [
+  "external_connections",
+  "private.external_credentials",
+  "private.external_oauth_states",
+  "external_drafts",
+  "untrusted_session_taints",
+  "private.mind_mail_webhook_nonces",
+  "commons_skill_packages",
+  "messaging_channel_links",
+  "private.messaging_channel_credentials",
+  "messaging_pair_codes",
+  "messaging_event_receipts",
+  "messaging_thread_bindings",
+  "personal_capture_tokens",
+] as const;
+
+/**
+ * Additive non-secret user tables introduced in Wave 1–2 migrations that are
+ * intentionally held out of `PORTABLE_TABLES` until `src/integrations/supabase/types.ts`
+ * is regenerated against the applied production/staging schema (`supabase gen types`),
+ * keeping `PORTABLE_TABLE_COLUMNS` strictly synchronized with generated schema types.
+ */
+export const DEFERRED_WAVE_USER_TABLES = [
+  "mind_mailboxes",
+  "mind_mail_allowlist",
+  "mind_mail_threads",
+  "mind_mail_messages",
+  "sensory_memories",
+  "engram_sensory_links",
+  "craft_projects",
+  "craft_milestones",
+  "craft_work_logs",
+  "circle_profiles",
+  "circle_cast_roles",
+  "circle_sessions",
+  "circle_peer_impressions",
+  "circle_pinned_artifacts",
+  "agent_skill_examples",
+  "agent_skill_versions",
+  "agent_skill_provenance",
+  "agent_skill_candidate_provenance",
+  "knowledge_vaults",
+  "vault_documents",
+  "rhythm_preferences",
+  "taste_sources",
+  "taste_items",
+  "publishing_destinations",
+  "quick_capture_items",
+] as const;

@@ -1,4 +1,7 @@
-import { PORTABLE_TABLE_COLUMNS } from "./columns.ts";
+import {
+  EXCLUDED_WAVE_SECRET_AND_OPERATIONAL_TABLES,
+  PORTABLE_TABLE_COLUMNS,
+} from "./columns.ts";
 export const ACCOUNT_EXPORT_FORMAT = "polyphonic-account-export";
 export const ACCOUNT_EXPORT_VERSION = 1;
 export const ACCOUNT_PORTABILITY_BUCKET = "account-portability";
@@ -157,6 +160,7 @@ export const EXCLUDED_PORTABILITY_TABLES = [
   "daily_usage",
   "idempotency_keys",
   "client_error_log",
+  ...EXCLUDED_WAVE_SECRET_AND_OPERATIONAL_TABLES,
 ] as const;
 
 export const PORTABLE_TABLES: PortableTableConfig[] = [

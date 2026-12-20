@@ -259,7 +259,7 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--ch-bg, hsl(var(--mn-base, 0 0% 4%)));
+  background: var(--ch-bg, hsl(var(--mn-surface, 0 0% 4%)));
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 11.5px;
   line-height: 1.5;

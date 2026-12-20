@@ -1116,9 +1116,12 @@ describe('Habits Learned by Example & SKILL.md roundtrip', () => {
     expect(String(newestSkill.content)).toContain('[redacted-api-key]');
   });
 
-  it('ships function.toml snippets and enforces fail-closed taint + BYOK boundary in Edge Functions', () => {
-    expect(existsSync(join(process.cwd(), 'supabase/functions/commons-collab-turn/function.toml'))).toBe(true);
-    expect(existsSync(join(process.cwd(), 'supabase/functions/skills-teach/function.toml'))).toBe(true);
+  it('registers Edge Functions in supabase/config.toml and enforces fail-closed taint + BYOK boundary', () => {
+    const configToml = readSql('supabase/config.toml');
+    expect(configToml).toMatch(/\[functions\.commons-collab-turn\]\s*\n\s*verify_jwt\s*=\s*false/);
+    expect(configToml).toMatch(/\[functions\.skills-teach\]\s*\n\s*verify_jwt\s*=\s*false/);
+    expect(existsSync(join(process.cwd(), 'supabase/functions/commons-collab-turn/function.toml'))).toBe(false);
+    expect(existsSync(join(process.cwd(), 'supabase/functions/skills-teach/function.toml'))).toBe(false);
     const collabFn = readSql('supabase/functions/commons-collab-turn/index.ts');
     const teachFn = readSql('supabase/functions/skills-teach/index.ts');
     expect(collabFn).toContain('recordUntrustedTaint');

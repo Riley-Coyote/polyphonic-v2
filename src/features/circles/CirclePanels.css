@@ -214,7 +214,7 @@
 
 .circle-panel__btn--primary {
   background: var(--text-primary, hsl(var(--mn-ink)));
-  color: var(--bg-base, hsl(var(--mn-bg)));
+  color: var(--canvas, hsl(var(--mn-surface)));
 }
 
 .circle-panel__btn--primary:hover:not(:disabled) {

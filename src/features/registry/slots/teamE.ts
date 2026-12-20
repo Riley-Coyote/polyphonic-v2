@@ -35,6 +35,7 @@ export const teamESlot: FeatureSlotBundle = {
     {
       id: 'messaging-channels-summary',
       order: 20,
+      sectionNumber: '05',
       component: MessagingChannelsConnectedSection,
     },
   ],

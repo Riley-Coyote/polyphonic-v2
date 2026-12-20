@@ -125,7 +125,7 @@ export default function GithubBuilderSettingsSection() {
 
   return (
     <Section
-      number="05"
+      number="10"
       name="GitHub Builder"
       title="Deeper GitHub presence"
       desc="Let companions inspect repositories, file trees, pull requests, diffs (64 KiB cap), and releases — and prepare draft issues or PR review comments for your approval. Separate from your public profile GitHub identity badge."

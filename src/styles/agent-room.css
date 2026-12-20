@@ -301,6 +301,7 @@
 [data-luca-shell] .poly-agent-room__tab {
   appearance: none;
   position: relative;
+  flex: none;
   border: none;
   background: transparent;
   padding: 9px 0 10px;

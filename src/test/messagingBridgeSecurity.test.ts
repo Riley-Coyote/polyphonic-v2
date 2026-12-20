@@ -1484,7 +1484,7 @@ describe('messaging bridge runtime isolation, pairing, Mac mode, and security gu
     warnSpy.mockRestore();
   });
 
-  it('ships valid function.toml snippets and recognized launchReadiness auth markers for all 5 Team E functions', () => {
+  it('registers all 5 Team E functions in supabase/config.toml with recognized launchReadiness auth markers', () => {
     const expectedFunctions: Array<{ name: string; authMarker: string }> = [
       { name: 'bridge-telegram', authMarker: 'verifyTelegramSecret' },
       { name: 'bridge-discord', authMarker: 'verifyEd25519' },
@@ -1493,9 +1493,9 @@ describe('messaging bridge runtime isolation, pairing, Mac mode, and security gu
       { name: 'messaging-bridge-manage', authMarker: 'auth.getUser' },
     ];
 
+    const configToml = readSql('supabase/config.toml');
     for (const fn of expectedFunctions) {
-      const toml = readSql(`supabase/functions/${fn.name}/function.toml`);
-      expect(toml).toMatch(new RegExp(`\\[functions\\.${fn.name}\\]\\s*\\nverify_jwt\\s*=\\s*false`));
+      expect(configToml).toMatch(new RegExp(`\\[functions\\.${fn.name}\\]\\s*\\n\\s*verify_jwt\\s*=\\s*false`));
       const src = readSql(`supabase/functions/${fn.name}/index.ts`);
       expect(src).toContain('handleCorsPreflightIfNeeded(req)');
       expect(src).toContain('getCorsHeaders(req)');

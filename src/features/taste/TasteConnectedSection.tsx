@@ -246,7 +246,7 @@ export default function TasteConnectedSection() {
 
   return (
     <Section
-      number="05"
+      number="08"
       name={`Taste & Culture · ${sources.length} ${sources.length === 1 ? 'source' : 'sources'}`}
       title="Music, YouTube & Podcasts"
       desc="Read-only cultural context for your companions. Synced into a quiet taste shelf without flooding Mnemos with individual plays."

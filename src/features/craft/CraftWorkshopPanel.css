@@ -79,7 +79,7 @@
 
 .craft-ws__btn--primary {
   background: var(--text-primary, hsl(var(--mn-ink)));
-  color: var(--bg-base, hsl(var(--mn-bg)));
+  color: var(--canvas, hsl(var(--mn-surface)));
 }
 
 .craft-ws__btn--primary:hover:not(:disabled) {

@@ -76,6 +76,8 @@ export interface SettingsRailLinkSlot {
 export interface ConnectedAppsSectionSlot {
   id: string;
   order?: number;
+  /** Sequential section number rendered on Settings -> Connected apps (after native 01..03). */
+  sectionNumber?: string;
   component: LazyExoticComponent<ComponentType<Record<string, unknown>>>;
 }
 

@@ -1637,8 +1637,10 @@ describe('Daily Rhythm tools, untrusted read tainting, draft-only writes, and ex
       expect(enqueueSrc).toContain(`"${kind}"`);
     }
 
+    const configToml = readRepoFile('supabase/config.toml');
     for (const fn of ['vault-ingest', 'vault-sync-notion', 'rhythm-brief-run', 'rhythm-manage']) {
-      expect(existsSync(join(process.cwd(), `supabase/functions/${fn}/function.toml`))).toBe(true);
+      expect(configToml).toMatch(new RegExp(`\\[functions\\.${fn}\\]\\s*\\n\\s*verify_jwt\\s*=\\s*false`));
+      expect(existsSync(join(process.cwd(), `supabase/functions/${fn}/function.toml`))).toBe(false);
       expect(existsSync(join(process.cwd(), `supabase/functions/${fn}/index.ts`))).toBe(true);
     }
   });

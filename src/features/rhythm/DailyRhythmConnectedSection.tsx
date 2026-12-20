@@ -8,7 +8,7 @@ import DailyRhythmPanel from './DailyRhythmPanel';
 export default function DailyRhythmConnectedSection() {
   return (
     <Section
-      number="06"
+      number="07"
       name="Daily Rhythm"
       title="Daily Rhythm & Follow-Through"
       desc="Read-only calendar, inbox, and task context with version-locked draft-first actions for Google, Microsoft, Linear, Todoist, and Apple."

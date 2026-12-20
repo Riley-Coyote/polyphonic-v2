@@ -23,6 +23,7 @@ export const teamASlot: FeatureSlotBundle = {
     {
       id: 'mind-mail-summary',
       order: 10,
+      sectionNumber: '04',
       component: MindMailConnectedSection,
     },
   ],

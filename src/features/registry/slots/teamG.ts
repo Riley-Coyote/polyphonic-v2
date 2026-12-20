@@ -29,12 +29,14 @@ export const teamGSlot: FeatureSlotBundle = {
   connectedAppsSections: [
     {
       id: 'taste-culture-sources',
-      order: 30,
+      order: 50,
+      sectionNumber: '08',
       component: TasteConnectedSection,
     },
     {
       id: 'figma-and-publishing',
-      order: 35,
+      order: 60,
+      sectionNumber: '09',
       component: FigmaAndPublishingConnectedSection,
     },
   ],

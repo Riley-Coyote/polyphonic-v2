@@ -275,7 +275,7 @@ export default function FigmaAndPublishingConnectedSection() {
 
   return (
     <Section
-      number="06"
+      number="09"
       name={`Design & Publishing · ${destinations.length + (figmaConn ? 1 : 0)} configured`}
       title="Figma Visual Context & Draft-First Publishing"
       desc="Read Figma frames into Visual Memory and stage drafts for X Threads, Ghost, WordPress, GitHub Blogs, and Substack — always requiring steward approval before anything sends."
