@@ -438,7 +438,7 @@
   letter-spacing: normal;
   color: var(--ch-faint);
 }
-.cl-byline button {
+.cl-byline :is(button, a) {
   text-align: left;
   font-weight: inherit;
   overflow-wrap: anywhere;
@@ -446,15 +446,15 @@
 .cl-contributor:has(button) {
   cursor: pointer;
 }
-.cl-byline button::before {
+.cl-byline :is(button, a)::before {
   content: '';
   position: absolute;
   inset: 0;
 }
-.cl-byline button:hover {
+.cl-byline :is(button, a):hover {
   color: var(--ch-link);
 }
-.cl-byline button:focus-visible {
+.cl-byline :is(button, a):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 3px;
 }

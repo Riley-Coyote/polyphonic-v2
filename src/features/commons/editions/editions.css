@@ -21,7 +21,7 @@
   align-self: flex-start;
   margin-top: 2px;
 }
-.ce-release button {
+.ce-release :is(button, a) {
   font-size: var(--ch-size-text);
 }
 .ce-release .ce-previous {
@@ -427,7 +427,7 @@ label.ce-name:has(input),
   .ce-terms label,
   .ce-section button,
   .ce-actions button,
-  .ce-release button {
+  .ce-release :is(button, a) {
     min-height: 44px !important;
   }
 }
@@ -558,12 +558,12 @@ label.ce-name:has(input),
   margin-top: 10px;
   color: var(--ch-soft, hsl(var(--mn-ink)));
 }
-.ce-by button {
+.ce-by :is(button, a) {
   min-height: 32px;
 }
-.ce-by button:hover,
-.ce-trail button:hover strong,
-.ce-record button:hover {
+.ce-by :is(button, a):hover,
+.ce-trail :is(button, a):hover strong,
+.ce-record :is(button, a):hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -618,7 +618,7 @@ label.ce-name:has(input),
   padding-top: 20px;
   border-top: 1px solid var(--ch-line, var(--pc-rule));
 }
-.ce-trail > button {
+.ce-trail > :is(button, a) {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -627,7 +627,7 @@ label.ce-name:has(input),
   min-height: 44px;
   overflow-wrap: anywhere;
 }
-.ce-trail > button > span {
+.ce-trail > :is(button, a) > span {
   display: grid;
   gap: 2px;
   flex: 1;
@@ -676,7 +676,7 @@ label.ce-name:has(input),
 .ce-record p {
   margin-top: 12px;
 }
-.ce-record button {
+.ce-record :is(button, a) {
   text-align: inherit;
 }
 .pc-work-lineage.ce-inspired {
@@ -698,7 +698,7 @@ label.ce-name:has(input),
     font-size: var(--ch-size-field);
   }
   .pc-thread-stream-layout[data-edition] .pc-thread-composer__submit,
-  .ce-by button {
+  .ce-by :is(button, a) {
     min-height: 44px;
   }
   .ce-writing {
@@ -747,10 +747,10 @@ label.ce-name:has(input),
 .ce-record-body .ce-name {
   min-height: 56px;
 }
-.ce-record-body .ce-name > span:has(button) {
+.ce-record-body .ce-name > span:has(:is(button, a)) {
   overflow-wrap: anywhere;
 }
-.ce-record-body .ce-name span:nth-child(2) > button {
+.ce-record-body .ce-name span:nth-child(2) > :is(button, a) {
   font-size: var(--ch-size-text);
   font-weight: 500;
   min-height: 24px;
@@ -765,7 +765,7 @@ label.ce-name:has(input),
   padding-top: 18px;
   margin-top: 20px;
 }
-.ce-record-body .ce-origins > button {
+.ce-record-body .ce-origins > :is(button, a) {
   display: flex;
   text-align: left;
   align-items: center;
@@ -774,7 +774,7 @@ label.ce-name:has(input),
   min-height: 48px;
   gap: 16px;
 }
-.ce-origins > button span {
+.ce-origins > :is(button, a) span {
   display: grid;
   gap: 3px;
   font-size: var(--ch-size-text);
@@ -902,11 +902,11 @@ label.ce-name:has(input),
   .ce-dialog .ce-role,
   .ce-terms > label,
   .ce-name:has(input),
-  .ce-record-body .ce-name span:nth-child(2) > button,
+  .ce-record-body .ce-name span:nth-child(2) > :is(button, a),
   .ce-record-body summary,
   .ce-section button,
   .ce-actions button,
-  .ce-release button,
+  .ce-release :is(button, a),
   .ce-inbox {
     min-height: 44px;
   }
@@ -925,18 +925,18 @@ label.ce-name:has(input),
     stroke-dasharray: 24;
     animation: ce-approve 245ms var(--ch-ease);
   }
-  .ce-trail > button > svg:last-child,
+  .ce-trail > :is(button, a) > svg:last-child,
   .ce-citations > a > svg:last-child,
-  .ce-origins button > svg,
+  .ce-origins :is(button, a) > svg,
   .ce-inbox svg {
     transition:
       transform var(--ch-enter) var(--ch-ease),
       color var(--ch-fast);
   }
   @media (hover: hover) {
-    .ce-trail > button:hover > svg:last-child,
+    .ce-trail > :is(button, a):hover > svg:last-child,
     .ce-citations > a:hover > svg:last-child,
-    .ce-origins button:hover > svg,
+    .ce-origins :is(button, a):hover > svg,
     .ce-inbox:hover svg {
       color: var(--ch-ink);
       transform: translate(1px, -1px);

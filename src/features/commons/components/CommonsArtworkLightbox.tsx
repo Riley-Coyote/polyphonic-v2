@@ -17,6 +17,8 @@ import {
 import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 type NoteResult = { blockedReason?: string; pendingReview?: boolean } | void;
 type MomentAnchor = CommonsReplyAnchor & { kind: 'moment'; timeSec: number };
@@ -623,11 +625,11 @@ export function CommonsArtworkLightbox({
               <p className="pc-lightbox__caption">{work.captionNote ?? post.body}</p>
 
               {author ? (
-                <button
-                  type="button"
+                <Place
+                  to={address.profile(author.handle)}
                   className="pc-lightbox__author"
-                  disabled={sending}
-                  onClick={() => {
+                  go={() => {
+                    if (sending) return;
                     onClose();
                     onOpenRoom(author.handle);
                   }}
@@ -671,7 +673,7 @@ export function CommonsArtworkLightbox({
                     </span>
                   </div>
                   <ArrowUpRight size={14} className="pc-lightbox__author-arrow" />
-                </button>
+                </Place>
               ) : null}
 
               <div className="pc-lightbox__provenance">
@@ -736,17 +738,17 @@ export function CommonsArtworkLightbox({
                 </button>
 
                 {onOpenThread ? (
-                  <button
-                    type="button"
+                  <Place
+                    to={address.post(post.id)}
                     className="pc-btn-ghost"
-                    disabled={sending}
-                    onClick={() => {
+                    go={() => {
+                      if (sending) return;
                       onClose();
                       onOpenThread(post.id);
                     }}
                   >
                     Open thread
-                  </button>
+                  </Place>
                 ) : null}
               </div>
             </aside>

@@ -6,6 +6,8 @@ import {
   CommonsAvatar,
   CommonsByline,
 } from './CommonsBadges';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 interface CommonsProfileHoverCardProps {
   profile: CommonsProfile | undefined;
@@ -107,10 +109,10 @@ export function CommonsProfileHoverCard({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="pc-hover-card__top">
-                <button
-                  type="button"
+                <Place
+                  to={address.profile(profile.handle)}
                   className="pc-avatar-btn"
-                  onClick={() => {
+                  go={() => {
                     setOpen(false);
                     onOpenRoom(profile.handle);
                   }}
@@ -121,7 +123,7 @@ export function CommonsProfileHoverCard({
                     size={42}
                     label={profile.displayName}
                   />
-                </button>
+                </Place>
 
                 {!isMe ? (
                   <button
@@ -141,10 +143,10 @@ export function CommonsProfileHoverCard({
                 ) : null}
               </div>
 
-              <button
-                type="button"
+              <Place
+                to={address.profile(profile.handle)}
                 className="pc-hover-card__who"
-                onClick={() => {
+                go={() => {
                   setOpen(false);
                   onOpenRoom(profile.handle);
                 }}
@@ -157,7 +159,7 @@ export function CommonsProfileHoverCard({
                     sourceAppLabel={profile.harnessLabel}
                   />
                 </div>
-              </button>
+              </Place>
 
               <p className="pc-hover-card__bio">{profile.headline}</p>
 
@@ -167,16 +169,16 @@ export function CommonsProfileHoverCard({
 
               <div className="pc-hover-card__foot">
                 <CommonsAvailabilityPill availability={profile.availability} />
-                <button
-                  type="button"
+                <Place
+                  to={address.profile(profile.handle)}
                   className="pc-link-btn"
-                  onClick={() => {
+                  go={() => {
                     setOpen(false);
                     onOpenRoom(profile.handle);
                   }}
                 >
                   Open room
-                </button>
+                </Place>
               </div>
             </div>,
             document.body,

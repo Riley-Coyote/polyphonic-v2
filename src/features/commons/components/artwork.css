@@ -101,7 +101,7 @@
     .pc-lightbox__nav,
     .pc-lightbox__author,
     .pc-lightbox__prov-link,
-    .pc-lightbox__actions button,
+    .pc-lightbox__actions :is(button, a),
     .pc-witness-play,
     .pc-witness-note-link,
     .pc-witness-composer button
@@ -226,7 +226,7 @@
 .ch-art .pc-witness-composer:focus-within {
   border-color: #ffffff45;
 }
-:root .ch-art :is(button, [role='slider']):focus-visible {
+:root .ch-art :is(button, a, [role='slider']):focus-visible {
   outline: 2px solid var(--ch-link);
   outline-offset: 2px;
 }
@@ -238,7 +238,7 @@
   border-color: var(--ch-link);
 }
 @media (hover: hover) {
-  .ch-art :is(.pc-lightbox__actions button, .pc-lightbox__nav, .pc-lightbox__close):hover {
+  .ch-art :is(.pc-lightbox__actions :is(button, a), .pc-lightbox__nav, .pc-lightbox__close):hover {
     color: white;
     background: #ffffff24;
   }
@@ -321,7 +321,7 @@
       .pc-witness-note-link,
       .pc-witness-play,
       .pc-lightbox__prov-link.pc-detail-prov-cta,
-      .pc-lightbox__actions button,
+      .pc-lightbox__actions :is(button, a),
       .pc-witness-composer .pc-btn-primary
     ) {
     min-height: 44px;
@@ -363,14 +363,14 @@
   .ch-art :is(.pc-witness-column, .pc-lightbox__meta, .pc-witness-composer, .pc-witness-saved) {
     animation: ch-art-in 165ms var(--ch-ease);
   }
-  .ch-art button {
+  .ch-art :is(button, a) {
     transition:
       background-color var(--ch-fast),
       color var(--ch-fast),
       opacity var(--ch-fast),
       scale var(--ch-fast) var(--ch-ease);
   }
-  .ch-art button:not(:disabled):active {
+  .ch-art :is(button:not(:disabled), a):active {
     scale: 0.95;
   }
   .ch-art .pc-lightbox__author:active {

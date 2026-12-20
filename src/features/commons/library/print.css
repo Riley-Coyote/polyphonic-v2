@@ -139,7 +139,7 @@
     line-height: 1.48;
     margin-top: 4mm;
   }
-  .cl-byline button::before {
+  .cl-byline :is(button, a)::before {
     display: none;
   }
   .cl-byline {

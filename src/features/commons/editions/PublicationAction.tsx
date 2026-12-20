@@ -3,6 +3,7 @@ import type { Publication, RoomEvent } from '../conversations/model';
 import { useConversations } from '../conversations/inboxContext';
 import { useMember } from '../home/context';
 import { usePublicSelection } from './usePublicSelection';
+import { Go } from '../links';
 
 export function EditionEvent({
   event,
@@ -54,7 +55,6 @@ export function PublicationAction({
   openReview: () => void;
 }) {
   const { proposal: p, previous } = publishing;
-  const { open } = useMember();
   const { data } = useConversations();
   const published = p?.stage === 'published';
   const review = p?.stage === 'review';
@@ -71,9 +71,9 @@ export function PublicationAction({
               <CircleCheck size={15} />
               Edition {p.number} published
             </p>
-            <button className="ch-secondary" onClick={() => open('/commons/post/' + p.id)}>
+            <Go className="ch-secondary" to={'/commons/post/' + p.id}>
               View published work <ArrowUpRight size={15} />
-            </button>
+            </Go>
           </>
         ) : (
           <p>Edition {p.number} is no longer public.</p>
@@ -121,10 +121,10 @@ export function PublicationAction({
         </>
       )}
       {previous && (
-        <button className="ci-text ce-previous" onClick={() => open('/commons/post/' + previous.post)}>
+        <Go className="ci-text ce-previous" to={'/commons/post/' + previous.post}>
           Read edition {previous.number}
           <ArrowUpRight size={14} />
-        </button>
+        </Go>
       )}
     </div>
   );

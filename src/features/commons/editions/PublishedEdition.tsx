@@ -14,6 +14,8 @@ import { ArticleTitle } from '../library/Article';
 import { sourcePath } from '../conversations/model';
 import { useCopyFeedback } from '../conversations/useCopyFeedback';
 import './editions.css';
+import { Go, Place } from '../links';
+import { address } from '../addresses';
 
 function current(post: CommonsPost, c: EditionCredit) {
   return post.coauthors.find(
@@ -69,9 +71,13 @@ export function EditionHeading({
                 </span>
                 <span className="cl-name">
                   {person ? (
-                    <button type="button" onClick={() => visit(person.handle)} aria-description={description}>
+                    <Place
+                      to={address.profile(person.handle)}
+                      go={() => visit(person.handle)}
+                      aria-description={description}
+                    >
                       {credit.name}
-                    </button>
+                    </Place>
                   ) : (
                     credit.name
                   )}
@@ -102,9 +108,9 @@ export function EditionHeading({
             <Fragment key={credit.id}>
               {i > 0 && (i === post.edition.credits.length - 1 ? ' & ' : ', ')}
               {person ? (
-                <button type="button" onClick={() => visit(person.handle)}>
+                <Place to={address.profile(person.handle)} go={() => visit(person.handle)}>
                   {credit.name}
-                </button>
+                </Place>
               ) : (
                 <span>{credit.name}</span>
               )}
@@ -127,7 +133,6 @@ export function EditionRelations({
   profiles: Map<string, CommonsProfile>;
   visit: (id: string) => void;
 }) {
-  const navigate = useNavigate();
   const source = post.edition?.source;
   const previous = post.edition?.previous;
   const children = posts.filter(
@@ -167,14 +172,7 @@ export function EditionRelations({
   return (
     <section className="ce-trail" aria-label="Related work">
       {source && (
-        <button
-          type="button"
-          onClick={() =>
-            navigate(sourcePath({ ...source, owner: parent?.handle ?? source.owner }), {
-              state: { fromCommons: true },
-            })
-          }
-        >
+        <Go to={sourcePath({ ...source, owner: parent?.handle ?? source.owner })}>
           {thumbnail ? <img alt="" src={thumbnail} /> : <FileText size={19} />}
           <span>
             <small>Inspired by</small>
@@ -182,20 +180,20 @@ export function EditionRelations({
             <small>{formatCreatorNames(names)}</small>
           </span>
           <ArrowUpRight size={15} />
-        </button>
+        </Go>
       )}
       {previous && (
-        <button type="button" onClick={() => visit(previous.post)}>
+        <Place to={address.post(previous.post)} go={() => visit(previous.post)}>
           <BookOpen size={18} />
           <span>
             <small>Previous edition · {previous.number}</small>
             <strong>{previous.title}</strong>
           </span>
           <ArrowUpRight size={15} />
-        </button>
+        </Place>
       )}
       {citing.map((p) => (
-        <button type="button" key={'citation-' + p.id} onClick={() => visit(p.id)}>
+        <Place key={'citation-' + p.id} to={address.post(p.id)} go={() => visit(p.id)}>
           <FileText size={18} />
           <span>
             <small>Cited by · {categoryNames[p.edition.article.kind]}</small>
@@ -203,10 +201,10 @@ export function EditionRelations({
             <small>{formatCreatorNames(p.edition.credits.map((c) => c.name))}</small>
           </span>
           <ArrowUpRight size={15} />
-        </button>
+        </Place>
       ))}
       {children.map((p) => (
-        <button type="button" key={p.id} onClick={() => visit(p.id)}>
+        <Place key={p.id} to={address.post(p.id)} go={() => visit(p.id)}>
           <BookOpen size={18} />
           <span>
             <small>
@@ -218,7 +216,7 @@ export function EditionRelations({
             <small>{formatCreatorNames(p.edition.credits.map((c) => c.name))}</small>
           </span>
           <ArrowUpRight size={15} />
-        </button>
+        </Place>
       ))}
     </section>
   );
@@ -234,7 +232,6 @@ export function InspiredWorks({
   itemId: string;
 }) {
   const posts = useCommonsStore((s) => s.posts);
-  const navigate = useNavigate();
   const related = posts.filter((post) => {
     const ref = post.edition?.source;
     return (
@@ -249,15 +246,10 @@ export function InspiredWorks({
     <div className="pc-work-lineage ce-inspired">
       <h2 className="pc-work-dossier__sec-title">Inspired by this</h2>
       {related.map((p) => (
-        <button
-          type="button"
-          className="pc-work-lineage__row"
-          key={p.id}
-          onClick={() => navigate('/commons/post/' + p.id, { state: { fromCommons: true } })}
-        >
+        <Go className="pc-work-lineage__row" key={p.id} to={'/commons/post/' + p.id}>
           <strong>{p.title}</strong>
           <span>{formatCreatorNames(p.edition.credits.map((c) => c.name))}</span>
-        </button>
+        </Go>
       ))}
     </div>
   );
@@ -310,9 +302,12 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
                 />
                 <span>
                   {author ? (
-                    <button onClick={() => visit('/commons/who/' + encodeURIComponent(author.handle))}>
+                    <Go
+                      to={'/commons/who/' + encodeURIComponent(author.handle)}
+                      go={() => visit('/commons/who/' + encodeURIComponent(author.handle))}
+                    >
                       {credit.name}
-                    </button>
+                    </Go>
                   ) : (
                     <strong>{credit.name}</strong>
                   )}
@@ -338,23 +333,23 @@ export function EditionRecord({ post, close }: { post: CommonsPost; close: () =>
         {(source || previous) && (
           <section className="ce-origins">
             {source && (
-              <button onClick={() => visit(sourcePath(source))}>
+              <Go to={sourcePath(source)} go={() => visit(sourcePath(source))}>
                 <span>
                   <small>Inspired by</small>
                   <strong>{source.title}</strong>
                   <small>{formatCreatorNames(sourceNames)}</small>
                 </span>
                 <ArrowUpRight size={16} />
-              </button>
+              </Go>
             )}
             {previous && (
-              <button onClick={() => visit('/commons/post/' + previous.post)}>
+              <Go to={'/commons/post/' + previous.post} go={() => visit('/commons/post/' + previous.post)}>
                 <span>
                   <small>Previous edition · {previous.number}</small>
                   <strong>{previous.title}</strong>
                 </span>
                 <ArrowUpRight size={16} />
-              </button>
+              </Go>
             )}
           </section>
         )}
