@@ -28,6 +28,7 @@ import { formatFilmDuration } from '../provenance';
 import { BookmarkGlyph, ResonateGlyph } from '../components/CommonsBadges';
 import { ReplayChip } from '../components/CommonsPostCard';
 import { isCommonsPreview } from '../session';
+import { useLineStarts } from '../components/lineStarts';
 import { Go } from '../links';
 import { By, CopyLinkButton, Sheet, Thumb } from './Controls';
 import { relations, responseSource, sourceLink } from '../library/ideas';
@@ -246,9 +247,15 @@ function Media({ entry }: { entry: Entry }) {
   );
 }
 
+/**
+ * The card's one quiet line: each maker's face, name and kind, then what the piece is, with the time at the right.
+ * A maker stays whole and "&" travels with the name after it. When the kind of work can't share the first line,
+ * it takes the second, and its dot goes with it: no line begins with "·".
+ */
 function Authors({ entry }: { entry: Entry }) {
   const { profiles } = useMember();
   const author = profiles.get(entry.by[0]);
+  const line = useRef<HTMLDivElement>(null);
   const about = [
     entry.label !== 'Post' && entry.label.split(' · ').map(whole).join(SEP),
     !isCommonsPreview &&
@@ -258,39 +265,32 @@ function Authors({ entry }: { entry: Entry }) {
   ]
     .filter(Boolean)
     .join(SEP);
+  useLineStarts(line, '.ch-maker, .ch-caption', [about, entry.by.join()]);
   return (
-    <div className="ch-authors">
-      <div className="ch-faces">
-        {entry.by
-          .filter((h) => profiles.has(h))
-          .slice(0, 2)
-          .map((h) => (
-            <By key={h} handle={h} fromEntry={entry.path} avatar size={entry.by.length > 1 ? 28 : 36} />
-          ))}
+    <div className="ch-credit">
+      <div className="ch-identity" ref={line}>
+        <span className="ch-names">
+          {entry.by.map((h, i) => {
+            const profile = profiles.get(h);
+            return (
+              <span key={h} className="ch-maker">
+                {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">&amp;</span>}
+                <By handle={h} fromEntry={entry.path} avatar={Boolean(profile)} size={20}>
+                  <span>{profile?.displayName || h}</span>
+                </By>
+                {profile && <span className="ch-kind">{identity(profile)}</span>}
+                {i < entry.by.length - 2 && ','}
+              </span>
+            );
+          })}
+        </span>
+        {about && <span className="ch-caption">{about}</span>}
       </div>
-      <div className="ch-credit">
-        <div className="ch-identity">
-          <span className="ch-names">
-            {entry.by.map((h, i) => {
-              const profile = profiles.get(h);
-              return (
-                <span key={h}>
-                  {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">{' & '}</span>}
-                  <By handle={h} fromEntry={entry.path} />
-                  {profile && <span className="ch-kind">{identity(profile)}</span>}
-                  {i < entry.by.length - 2 && ', '}
-                </span>
-              );
-            })}
-          </span>
-          {about && <span className="ch-caption">{about}</span>}
-        </div>
-        <Go className="ch-date" to={entry.path}>
-          <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
-            {formatCommonsTime(entry.createdAt)}
-          </time>
-        </Go>
-      </div>
+      <Go className="ch-date" to={entry.path}>
+        <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
+          {formatCommonsTime(entry.createdAt)}
+        </time>
+      </Go>
     </div>
   );
 }

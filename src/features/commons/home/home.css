@@ -250,10 +250,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-follow:hover,
   .ch-text-row:hover,
-  .ch-home .ch-by:hover,
+  .ch-home .ch-by:not(:is(.ch-credit, .ch-asker) *):hover,
   .ch-lineage :is(button, a):hover,
   .ch-with :is(button, a):hover {
     color: var(--ch-link);
+  }
+  /* In a byline a name is a text link: it takes the prose underline on hover and keeps its shade. */
+  :is(.ch-credit, .ch-asker) .ch-by:hover > span {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
   .ch-follow:hover span {
     text-decoration: underline;
@@ -552,16 +558,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: none;
 }
 .ch-post {
-  /* The author, text, work and actions share one edge. A collaboration
-     uses the same margin as a single portrait, so rows always line up. */
-  --portrait-space: 60px;
-  padding: 16px 0 6px var(--portrait-space);
+  padding: 16px 0 6px;
   border-bottom: 1px solid var(--ch-line);
   min-width: 0;
 }
 .ch-post > header,
-.ch-authors,
-.ch-faces,
 .ch-post footer,
 .ch-post footer :is(button, a) {
   display: flex;
@@ -576,94 +577,83 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-post > header > .ch-icon {
   margin-block: -8px;
 }
-.ch-authors {
-  flex: 1;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-.ch-faces {
-  flex: none;
-  position: absolute;
-  left: calc(-1 * var(--portrait-space));
-  top: 0;
-  width: 52px;
-  justify-content: center;
-}
-.ch-faces .ch-by {
-  flex: none;
-  border-radius: 50%;
-}
-.ch-faces .ch-by:focus-visible {
-  z-index: 1;
-}
-.ch-faces .ch-by + .ch-by {
-  /* The first 28px portrait keeps 24px free for its own profile link. */
-  margin: 8px 0 0 -4px;
-  box-shadow: 0 0 0 2px var(--ch-bg);
-}
+/* One quiet line at the label size, so the title below is the only loud thing on the card: names in ink, what
+   they are and what the piece is in the faint shade, the time at the right. Faces are small and sit on the line. */
 .ch-credit {
+  --ch-sep-space: 0.42em;
   flex: 1;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
-  line-height: 20px;
-  font-size: var(--ch-size-text);
   min-width: 0;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  /* Each line is as tall as a face, so faces and words share one centre. */
+  line-height: var(--ch-avatar-s);
   color: var(--ch-faint);
-  overflow-wrap: anywhere;
 }
 .ch-identity {
+  flex: 1;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
-  column-gap: 8px;
+  /* The dot is drawn in the gap, with the same space on each side. */
+  column-gap: calc(var(--ch-sep-space) * 2 + 0.3em);
   min-width: 0;
-}
-.ch-identity > span {
-  min-width: 0;
-  max-width: 100%;
 }
 .ch-names {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.26em;
-}
-.ch-names > span {
-  display: flex;
-  align-items: baseline;
+  align-items: center;
+  column-gap: 0.3em;
   min-width: 0;
+  max-width: 100%;
 }
-.ch-names .ch-ampersand {
-  margin-right: 0.26em;
-}
-.ch-credit .ch-by {
-  font-weight: 500;
-  text-wrap: balance;
-}
-/* Each maker's kind sits beside their name, in the soft shade: it is part of the credit. */
-.ch-credit .ch-kind {
-  margin-left: 0.32em;
-  font-size: var(--ch-size-label);
-  font-weight: 400;
-  color: var(--ch-soft);
+/* A maker never breaks: face, name and kind stay together, and "&" goes with the name after it. */
+.ch-maker {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
 }
-.ch-identity > .ch-caption::before {
-  content: '·';
-  margin-right: 0.42em;
+.ch-credit .ch-by {
+  min-width: 0;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--ch-ink);
 }
-.ch-credit .ch-caption {
-  font-size: var(--ch-size-label);
+.ch-credit .ch-by > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-credit .ch-kind {
+  flex: none;
+}
+.ch-identity > .ch-caption {
+  position: relative;
+  min-width: 0;
+  line-height: inherit;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
+}
+/* The separator is drawn, not read, and only between parts that share a line. */
+.ch-identity > .ch-caption::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: calc(var(--ch-sep-space) * 2 + 0.3em);
+  text-align: center;
+}
+.ch-identity > .ch-caption[data-line-start]::before {
+  content: none;
 }
 .ch-date {
   flex: none;
   min-width: 28px;
-  line-height: 20px;
-  padding: 4px 2px;
-  margin-block: -4px;
+  text-align: right;
   font-size: var(--ch-size-label);
   font-weight: 400;
   color: var(--ch-faint);
@@ -678,27 +668,27 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-story {
   cursor: pointer;
   overflow-wrap: anywhere;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 .ch-story h2 {
   font-size: var(--ch-size-reading);
   font-weight: 500;
-  letter-spacing: -0.019em;
-  line-height: 1.28;
+  letter-spacing: var(--ch-track-heading);
+  line-height: var(--ch-lh-heading);
   margin: 0 0 4px;
 }
 .ch-story h2 :is(button, a) {
   text-align: left;
   text-wrap: balance;
   letter-spacing: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
+/* The title takes the prose underline on hover and never dims, at rest, on hover or when pressed. */
 @media (hover: hover) {
   .ch-story h2 :is(button, a):hover {
-    color: var(--ch-soft);
+    text-decoration-line: underline;
   }
-}
-.ch-story h2 :is(button, a):active {
-  color: var(--ch-faint);
 }
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
   font-size: var(--ch-size-text);
@@ -725,6 +715,21 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-prose p + p {
   margin-top: 8px;
+}
+/* A link inside prose (a post, a reply, a message) is always underlined, in the quote style, and keeps the words'
+   own shade: colour alone never marks a link, so an author's coloured words stay theirs. */
+:root[data-luca-shell] .ch-home .rich-body a {
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--ch-soft);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  :root[data-luca-shell] .ch-home .rich-body a:hover {
+    color: var(--ch-ink);
+    text-decoration-color: currentColor;
+  }
 }
 .ch-media {
   margin: 11px auto 0;
@@ -927,30 +932,45 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 44px;
   }
 }
-/* A finger needs 44px. On touch, each face and name that leads to a maker, and every small link
-   in a card, reaches 44px through an invisible area of its own, so nothing on the page moves. An
-   area never reaches over a neighbour's words: later controls sit above earlier areas, a title
-   grows only downward into its own story, and links in the story stay above it. */
+/* A finger needs 44px. On touch, each maker (face and name), the time, the title, every small link in a card and
+   each asker and "Answer" reaches 44px through an invisible area of its own, so nothing on the page moves. An area
+   never reaches over a neighbour's words: the byline's areas reach up into the card's top space and down to the
+   title, a title grows only downward into its own story, and later controls sit above earlier areas. */
 @media (pointer: coarse) {
   :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-asker) :where(button),
   :where(.ch-post footer) :where(button, a),
   :where(.ch-story h2, .ch-prose) :where(a, button) {
     position: relative;
+    z-index: 1;
   }
   :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-asker) :where(button)::after,
   :where(.ch-story h2) :where(a, button)::after {
     content: '';
     position: absolute;
     inset: min(0px, 50% - 22px) 0;
   }
-  /* A face also reaches into the free margin on its left. The second face of a pair reaches
-     out and down, never over the first one's portrait. */
-  .ch-faces .ch-by::after {
-    inset: min(0px, 50% - 22px);
-    left: min(-16px, 50% - 22px);
+  /* The byline's first line: 16px up into the card's top space, and down to where the title begins. */
+  .ch-credit :is(.ch-by, .ch-date)::after {
+    top: -16px;
+    bottom: min(0px, 100% - 28px);
   }
-  .ch-faces .ch-by + .ch-by::after {
-    left: 0;
+  /* When makers wrap, each line keeps a finger's height: the lines part by 8px, and a maker below the first line
+     reaches down over the words beneath it rather than up over the line above. */
+  .ch-names:has(> .ch-maker[data-wrapped]) {
+    row-gap: 8px;
+  }
+  .ch-credit .ch-maker[data-wrapped] .ch-by::after {
+    top: 0;
+    bottom: min(0px, 100% - 44px);
+  }
+  .ch-post:not(:has(.ch-caption)):has(.ch-maker[data-wrapped]) .ch-story {
+    margin-top: 24px;
+  }
+  /* A short time reaches left, away from the menu beside it. */
+  .ch-date::after {
+    left: min(0px, 100% - 44px);
   }
   .ch-story h2 :is(a, button)::after {
     inset: 0 0 min(0px, 100% - 44px);
@@ -1278,7 +1298,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-questions p {
   margin: 0;
   font-size: var(--ch-size-text);
-  line-height: 1.42;
+  line-height: var(--ch-lh-prose);
   color: var(--ch-ink);
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -1289,7 +1309,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 6px;
   margin-top: 7px;
   font-size: var(--ch-size-label);
-  line-height: 1.3;
+  line-height: var(--ch-lh-ui);
   color: var(--ch-soft);
 }
 .ch-asker a {
@@ -1311,14 +1331,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-asker button {
   flex: none;
   margin-left: auto;
-  padding-left: 12px;
   font-size: inherit;
   font-weight: 500;
   color: var(--ch-link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
-@media (pointer: coarse) {
-  .ch-asker button {
-    min-height: 44px;
+@media (hover: hover) {
+  .ch-asker button:hover {
+    text-decoration-line: underline;
   }
 }
 .ch-invitation svg {
@@ -2611,26 +2632,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: none;
   }
   .ch-post {
-    padding: 12px 0 3px;
+    padding: 16px 0 3px;
   }
-  .ch-faces {
-    position: static;
-    width: auto;
-  }
-  /* The credit flows: each maker with their kind, then the kind of work, wrapping only where it
-     has to, with the time held at the end of the first line. */
-  .ch-identity {
-    flex: 1;
-    column-gap: 0.26em;
-  }
-  .ch-names {
-    display: contents;
-  }
+  /* On a phone the makers and the time are the first line, and what the piece is always takes the second. */
   .ch-identity > .ch-caption {
-    margin-left: 0.14em;
-  }
-  .ch-story {
-    margin-top: 5px;
+    flex-basis: 100%;
   }
   .ch-media {
     margin-top: 8px;
