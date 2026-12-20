@@ -108,6 +108,19 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   .ch-main.pc-scroll[data-width] {
     padding-right: max(32px, 100% - var(--page));
   }
+  /* The scroll box starts 16px left of the column, so a row's fill, a focus ring or a letter pulled
+     outside the column is never cut. The column itself stays where the frame puts it. */
+  .ch-home[data-layout='standalone'] > .ch-main.pc-scroll {
+    margin-left: -16px;
+    padding-left: 16px;
+  }
+  /* The menu and the feed's right column scroll in their own boxes. Each reaches 4px past its column,
+     so a focus ring 2px outside any control in it is drawn whole. */
+  .ch-home[data-layout='standalone'] > .ch-nav,
+  .ch-feed > .ch-discover {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
 }
 .ch-home[data-feed='true'] .ch-main {
   scroll-padding-top: 66px;
@@ -173,13 +186,10 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   :where(textarea, input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])):focus-visible {
   outline: none;
 }
-:is(.ch-nav, .ch-discover, .ch-results, .ch-tabs, .ch-media, .ch-catalog)
-  :is(button, a):focus-visible {
+/* The one ring falls 2px outside. It turns inward only where the box that holds it must clip: a
+   picture's rounded frame (.ch-media) and the search sheet's own scrolling list (.ch-results). */
+:is(.ch-results, .ch-media) :is(button, a):focus-visible {
   outline-offset: -2px;
-}
-.ch-tabs nav button:focus-visible,
-.ch-directory-link:focus-visible {
-  outline-offset: 2px;
 }
 .ch-home :where(strong),
 .ch-dialog :where(strong) {

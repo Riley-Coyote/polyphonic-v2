@@ -191,7 +191,9 @@
   outline: 2px solid var(--ch-link);
   outline-offset: var(--ch-focus-offset, 2px);
 }
-:where(.ch-nav, .ch-discover, .ch-sidebar, .ch-media, .ch-phone-head, .ch-feed-head) {
+/* Only a picture's rounded frame, and a tab strip that scrolls sideways on a narrow window, must clip
+   what they hold; every other box leaves the ring room. */
+:where(.ch-media, .pc-feed-tabs) {
   --ch-focus-offset: -2px;
 }
 /* One icon stroke. Every Lucide icon on a Commons surface draws at the same weight, whatever its

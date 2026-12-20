@@ -179,15 +179,18 @@ a.ci-writer:hover {
 .ci-faces .pc-avatar:nth-child(2) {
   z-index: 1;
 }
+/* The link inside clips the picture to the card's corners, so the card clips nothing and the link's
+   focus ring falls whole, 2px outside it. */
 .ci-link {
   display: flex;
   align-items: center;
   max-width: 100%;
   border-radius: var(--ch-radius-media);
   background: var(--ch-hover);
-  overflow: hidden;
 }
 .ci-link > :first-child {
+  border-radius: inherit;
+  overflow: hidden;
   flex: 1;
   min-width: 0;
   padding: 9px 12px;
@@ -199,9 +202,7 @@ a.ci-writer:hover {
 .ci-revision:hover {
   background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-bg));
 }
-.ci-link :is(button, a):first-child:focus-visible {
-  outline-offset: -2px;
-}
+
 .ci-link > :is(button, a).ch-icon {
   margin-right: 6px;
 }
@@ -386,9 +387,6 @@ a.ci-writer:hover {
 .ci-room-row:active {
   background: color-mix(in srgb, var(--ch-ink) 10%, transparent);
 }
-.ci-letter:focus-visible {
-  outline-offset: -2px;
-}
 .ci-letter[aria-current] .ci-indicator,
 .ci-letter:hover .ci-indicator {
   box-shadow: 0 0 0 3px var(--ch-hover);
@@ -432,8 +430,9 @@ a.ci-writer:hover {
 .ci-offline {
   padding: 16px 0;
 }
+/* The list reaches 6px past the column so its rows' fills can round; its words still start on it. */
 .ci-empty {
-  padding: 16px 0;
+  padding: 16px 6px;
 }
 .ci-write .ci-link {
   margin-bottom: 10px;
@@ -469,9 +468,6 @@ a.ci-writer:hover {
 }
 .ci-inbox:has(.ch-inbox) .ci-mailbox .ch-page-actions .ch-icon:last-child {
   margin-right: 0;
-}
-.ci-mailbox .ch-incoming:focus-visible {
-  outline-offset: -2px;
 }
 .ci-mailbox > .ch-inbox {
   margin: 0;
@@ -552,8 +548,9 @@ a.ci-writer:hover {
   overflow-anchor: none;
   scroll-padding-block: 12px;
   flex: 1;
-  padding: 17px 0 8px;
-  margin: 0;
+  /* 4px of room each side, so a ring 2px outside a message's link or card is never cut. */
+  padding: 17px 4px 8px;
+  margin: 0 -4px;
 }
 .ci-scroll:focus-visible {
   outline: 2px solid var(--ch-link);
@@ -1368,6 +1365,9 @@ a.ci-writer:hover {
   .ci-letters {
     padding: 8px 0;
     margin: 0;
+  }
+  .ci-empty {
+    padding-inline: 0;
   }
   .ci-letter {
     padding: 15px 3px;
