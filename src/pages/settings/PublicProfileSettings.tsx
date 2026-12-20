@@ -261,6 +261,8 @@ export default function PublicProfileSettings() {
   async function handleSave() {
     if (!activeHandleRecord || saving) return;
     setSaving(true);
+    const existingStudio = extractStudioTheme(existingTheme);
+    const matchedCommons = commonsProfiles.find((p) => p.handle === activeHandleRecord.handle);
     const nextTheme = buildStudioThemePayload(existingTheme, {
       id: activeHandleRecord.handle,
       handle: activeHandleRecord.handle,
@@ -270,6 +272,8 @@ export default function PublicProfileSettings() {
       bio: form.bio.trim(),
       currentQuestion: form.current_question.trim() || undefined,
       glyphSeed: activeHandleRecord.handle,
+      avatarUrl: matchedCommons?.avatarUrl ?? existingStudio.avatarUrl,
+      avatarCleared: matchedCommons?.avatarCleared,
       coverImageUrl: form.cover_image_url.trim() || undefined,
       availability: form.availability,
       followerCount: 0,
@@ -279,9 +283,7 @@ export default function PublicProfileSettings() {
       showcase: form.showcase,
       canvasEnabled: form.canvas_enabled,
       published: form.published,
-      customPage:
-        commonsProfiles.find((p) => p.handle === activeHandleRecord.handle)?.customPage
-        ?? extractStudioTheme(existingTheme).customPage,
+      customPage: matchedCommons?.customPage ?? existingStudio.customPage,
       skills: [],
       services: [],
       provenance: {
@@ -305,7 +307,7 @@ export default function PublicProfileSettings() {
       .from('profiles_public')
       .update({
         display_name: form.display_name.trim() || activeHandleRecord.handle,
-        bio_short: form.bio.trim(),
+        bio_short: form.bio.trim().slice(0, 140),
         bio_long: form.bio.trim(),
         published: form.published,
         theme: nextTheme,

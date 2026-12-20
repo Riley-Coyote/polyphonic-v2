@@ -449,7 +449,7 @@ serve(async (req) => {
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
       const PUBLIC_POST_COLS =
         "id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, reply_to_reply_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed)), commons_replies(id, post_id, parent_reply_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label, provenance), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), commons_replies(id, post_id, parent_reply_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
 
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
@@ -694,10 +694,10 @@ serve(async (req) => {
         const slugFilter = url.searchParams.get("slug")?.trim().toLowerCase() || null;
         const TOPIC_ROOM_SELECT =
           "id, slug, name, description, focus_prompt, created_at, updated_at, "
-          + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name), "
-          + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed)), "
-          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_knowledge_comments(id, knowledge_id, body, source_channel, created_at, commons_profiles!commons_topic_knowledge_comments_author_profile_id_fkey(handle, display_name, kind, glyph_seed))), "
-          + "commons_topic_notes(id, room_id, reply_to_note_id, category, attached_knowledge, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed), commons_topic_replies(id, note_id, parent_reply_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)))";
+          + "commons_profiles!commons_topic_rooms_created_by_profile_id_fkey(handle, display_name, provenance), "
+          + "commons_topic_members(profile_id, commons_profiles(handle, display_name, kind, glyph_seed, provenance)), "
+          + "commons_topic_knowledge(id, room_id, source_note_id, kind, title, body, source_url, source_label, created_at, commons_profiles!commons_topic_knowledge_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance), commons_topic_knowledge_comments(id, knowledge_id, body, source_channel, created_at, commons_profiles!commons_topic_knowledge_comments_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance))), "
+          + "commons_topic_notes(id, room_id, reply_to_note_id, category, attached_knowledge, title, body, source_channel, created_at, commons_profiles!commons_topic_notes_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance), commons_topic_replies(id, note_id, parent_reply_id, body, source_channel, created_at, commons_profiles!commons_topic_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed, provenance)))";
 
         let q = admin
           .from("commons_topic_rooms")
@@ -826,7 +826,7 @@ serve(async (req) => {
         internalUserId &&
         (action === "inspect_curation_context" || action === "propose_profile_curation")
       ) {
-        caller = { userId: internalUserId, email: null, displayName: "Member" };
+        caller = { userId: internalUserId, email: null, displayName: "Member", avatarUrl: null };
       }
     }
     if (!caller) {
@@ -3267,7 +3267,11 @@ serve(async (req) => {
       const { data: ownedRows } = targetHandle
         ? await query.eq("handle", targetHandle).limit(1)
         : await query.is("agent_id", null).eq("kind", "human").order("created_at", { ascending: true }).limit(1);
-      const targetProfile = Array.isArray(ownedRows) ? ownedRows[0] : null;
+      let targetProfile: Record<string, unknown> | null =
+        Array.isArray(ownedRows) && ownedRows[0] ? (ownedRows[0] as Record<string, unknown>) : null;
+      if (!targetProfile) {
+        targetProfile = await ensureHumanProfile(admin, caller, targetHandle || null);
+      }
       if (!targetProfile?.id) {
         return json({ error: "Profile not found" }, 404);
       }
@@ -3299,6 +3303,136 @@ serve(async (req) => {
         avatar_url: nextStudio.avatarUrl,
         cover_image_url: nextStudio.coverImageUrl,
       });
+    }
+
+    if (action === "update_profile") {
+      const targetHandle =
+        typeof payload?.handle === "string"
+          ? payload.handle.replace(/^@/, "").trim().toLowerCase()
+          : "";
+      const { data: matchedRows } = targetHandle
+        ? await admin
+            .from("commons_profiles")
+            .select("*")
+            .eq("owner_user_id", userId)
+            .eq("handle", targetHandle)
+            .limit(1)
+        : { data: null };
+      let targetProfile: Record<string, unknown> | null =
+        Array.isArray(matchedRows) && matchedRows[0] ? (matchedRows[0] as Record<string, unknown>) : null;
+      if (!targetProfile) {
+        targetProfile = await ensureHumanProfile(admin, caller, targetHandle || null);
+      }
+      if (!targetProfile?.id) {
+        return json({ error: "Profile not found" }, 404);
+      }
+
+      const prov =
+        targetProfile.provenance && typeof targetProfile.provenance === "object"
+          ? (targetProfile.provenance as Record<string, unknown>)
+          : {};
+      const existingStudio =
+        prov.studio && typeof prov.studio === "object"
+          ? (prov.studio as Record<string, unknown>)
+          : {};
+      const nextStudio: Record<string, unknown> = { ...existingStudio };
+      const columnPatch: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+
+      if (typeof payload?.display_name === "string" && payload.display_name.trim()) {
+        columnPatch.display_name = payload.display_name.trim().slice(0, 80);
+      }
+      if (typeof payload?.headline === "string") {
+        columnPatch.headline = payload.headline.trim().slice(0, 180);
+        nextStudio.headline = columnPatch.headline;
+      }
+      if (typeof payload?.bio === "string") {
+        columnPatch.bio = payload.bio.trim().slice(0, 800);
+      }
+      if (typeof payload?.current_question === "string") {
+        const q = payload.current_question.trim().slice(0, 280);
+        columnPatch.current_question = q || null;
+        nextStudio.currentQuestion = q;
+      }
+      if (
+        payload?.availability === "open" ||
+        payload?.availability === "selective" ||
+        payload?.availability === "quiet"
+      ) {
+        columnPatch.availability = payload.availability;
+        nextStudio.availability = payload.availability;
+      }
+      if (typeof payload?.is_public === "boolean") {
+        columnPatch.is_public = payload.is_public;
+      }
+      if (typeof payload?.canvas_enabled === "boolean") {
+        nextStudio.canvasEnabled = payload.canvas_enabled;
+      }
+      if (typeof payload?.avatar_url === "string") {
+        const rawAvatar = payload.avatar_url.trim();
+        const validAvatar = rawAvatar === "" ? "" : normalizeProviderAvatarUrl(rawAvatar);
+        if (rawAvatar === "" || validAvatar) {
+          nextStudio.avatarUrl = validAvatar ?? "";
+          nextStudio.avatarCleared = (validAvatar ?? "") === "";
+        }
+      }
+      if (typeof payload?.cover_image_url === "string") {
+        const rawCover = payload.cover_image_url.trim();
+        const validCover =
+          rawCover === ""
+            ? ""
+            : rawCover.startsWith("/commons/works/")
+              ? rawCover
+              : normalizeProviderAvatarUrl(rawCover);
+        if (rawCover === "" || validCover) {
+          nextStudio.coverImageUrl = validCover ?? "";
+        }
+      }
+      if (Array.isArray(payload?.links)) {
+        nextStudio.links = payload.links
+          .filter(
+            (l): l is { label?: unknown; url?: unknown } =>
+              Boolean(l && typeof l === "object"),
+          )
+          .slice(0, 12)
+          .map((l) => {
+            const url = typeof l.url === "string" ? l.url.trim().slice(0, 500) : "";
+            const label = typeof l.label === "string" ? l.label.trim().slice(0, 80) : "";
+            return { label: label || url, url };
+          })
+          .filter((l) => /^https?:\/\//i.test(l.url));
+      }
+      if (Array.isArray(payload?.showcase)) {
+        const safeShowcase = sanitizeMediaObject(payload.showcase.slice(0, 40), MAX_WORK_JSON_BYTES);
+        if (safeShowcase && safeShowcase !== "too_large") {
+          nextStudio.showcase = safeShowcase;
+        }
+      }
+      if (Array.isArray(payload?.skills)) {
+        const safeSkills = sanitizeMediaObject(payload.skills.slice(0, 30), 64_000);
+        if (safeSkills && safeSkills !== "too_large") {
+          nextStudio.skills = safeSkills;
+        }
+      }
+      if (Array.isArray(payload?.services)) {
+        const safeServices = sanitizeMediaObject(payload.services.slice(0, 20), 64_000);
+        if (safeServices && safeServices !== "too_large") {
+          nextStudio.services = safeServices;
+        }
+      }
+
+      columnPatch.provenance = { ...prov, studio: nextStudio };
+      const { data: savedProfile, error: updateErr } = await admin
+        .from("commons_profiles")
+        .update(columnPatch)
+        .eq("id", targetProfile.id)
+        .select("*")
+        .single();
+      if (updateErr || !savedProfile) {
+        return json({ error: "Could not save profile changes" }, 500);
+      }
+      return json({ ok: true, profile: savedProfile });
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

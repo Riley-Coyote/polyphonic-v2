@@ -300,3 +300,12 @@ verify_jwt = false
 
 [functions.vault-sync-notion]
 verify_jwt = false
+
+[functions.linked-accounts]
+verify_jwt = false
+
+[functions.app-user-oauth-start]
+verify_jwt = false
+
+[functions.app-user-oauth-complete]
+verify_jwt = false

@@ -44,15 +44,27 @@ Deno.serve(async (req) => {
     // Anyone may ask what a published profile shows. Nothing else is public.
     if (input.action === "public") {
       const handle = input.handle.replace(/^@/, "").trim().toLowerCase();
-      const [{ data: owner }, { data: profile }] = await Promise.all([
+      const [{ data: owner }, { data: profile }, { data: commonsProf }] = await Promise.all([
         db.from("handles").select("owner_user_id").eq("handle", handle).eq("owner_kind", "user").maybeSingle(),
         db.from("profiles_public").select("published").eq("handle", handle).maybeSingle(),
+        db
+          .from("commons_profiles")
+          .select("owner_user_id, is_public")
+          .eq("handle", handle)
+          .eq("kind", "human")
+          .maybeSingle(),
       ]);
-      if (!owner?.owner_user_id || profile?.published !== true) return json({ accounts: [] });
+      const publicOwnerId =
+        owner?.owner_user_id && profile?.published === true
+          ? owner.owner_user_id
+          : commonsProf?.owner_user_id && commonsProf.is_public === true
+            ? commonsProf.owner_user_id
+            : null;
+      if (!publicOwnerId) return json({ accounts: [] });
       const { data, error } = await db
         .from("linked_accounts")
         .select(PUBLIC_COLUMNS)
-        .eq("user_id", owner.owner_user_id)
+        .eq("user_id", publicOwnerId)
         .eq("show_on_profile", true)
         .order("connector_id");
       if (error) throw error;

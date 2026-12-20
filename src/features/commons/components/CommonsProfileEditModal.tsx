@@ -110,6 +110,7 @@ export function CommonsProfileEditModal({
   const [invalidLink, setInvalidLink] = useState<number>();
   const [invalidBanner, setInvalidBanner] = useState(false);
   const [leaving, setLeaving] = useState<'close' | 'mind'>();
+  const [failedSourceUrls, setFailedSourceUrls] = useState<Record<string, boolean>>({});
   const authUser = useAuthStore((s) => s.user);
   const linkedAccounts = useLinkedAccountsStore((s) => s.accounts);
   const loadLinkedAccounts = useLinkedAccountsStore((s) => s.load);
@@ -137,10 +138,21 @@ export function CommonsProfileEditModal({
     }
     const authAvatar = extractAuthUserAvatarUrl(authUser?.user_metadata);
     if (authAvatar) {
-      push('google', 'Google', authAvatar);
+      const rawProvider = String(authUser?.app_metadata?.provider ?? '').toLowerCase();
+      const providerLabel =
+        rawProvider === 'google'
+          ? 'Google'
+          : rawProvider === 'github'
+            ? 'GitHub'
+            : rawProvider === 'twitter' || rawProvider === 'x'
+              ? 'X'
+              : rawProvider === 'apple'
+                ? 'Apple'
+                : 'Account';
+      push(`auth:${rawProvider || 'account'}`, providerLabel, authAvatar);
     }
-    return list;
-  }, [authUser?.user_metadata, linkedAccounts, profile.kind]);
+    return list.filter((src) => !failedSourceUrls[src.url]);
+  }, [authUser?.app_metadata?.provider, authUser?.user_metadata, failedSourceUrls, linkedAccounts, profile.kind]);
   const form = useRef<HTMLFormElement>(null);
   const bannerLink = useRef<HTMLInputElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -365,7 +377,14 @@ export function CommonsProfileEditModal({
                                   setIssue('');
                                 }}
                               >
-                                <img src={src.url} alt="" referrerPolicy="no-referrer" />
+                                <img
+                                  src={src.url}
+                                  alt=""
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setFailedSourceUrls((cur) => ({ ...cur, [src.url]: true }))
+                                  }
+                                />
                                 <span>{src.label}</span>
                               </button>
                             ))}

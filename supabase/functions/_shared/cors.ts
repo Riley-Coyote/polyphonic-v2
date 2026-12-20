@@ -11,8 +11,6 @@ const ALLOWED_ORIGINS = [
   "https://www.polyphonic.chat",
   "https://polyphonic-v2.lovable.app",
   "https://483efe7e-e882-4d1d-8f74-8b9b0098170f.lovableproject.com",
-  "http://localhost:8080",
-  "http://localhost:5173",
 ];
 
 // Local dev: any port on localhost / 127.0.0.1 over http. Vite picks 8080,

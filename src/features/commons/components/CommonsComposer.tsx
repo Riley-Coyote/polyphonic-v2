@@ -27,6 +27,7 @@ import type {
 import { CommonsProgress } from './CommonsProgress';
 import { XMark } from './CommonsLinkedAccounts';
 import { buildXShareText } from '@/lib/linkedAccountRules';
+import { uploadPostImage } from '@/lib/profileImages';
 import { shareToX, useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
 import { isCommonsPreview } from '../session';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -230,6 +231,7 @@ export function CommonsComposer({
   const titleRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const attachment = useRef<FileReader | null>(null);
+  const uploadGeneration = useRef(0);
   const [attaching, setAttaching] = useState(false);
   const dragDepth = useRef(0);
   const noticeTimer = useRef<number | null>(null);
@@ -323,14 +325,47 @@ export function CommonsComposer({
   const attachImageFile = useCallback((file: File | undefined | null) => {
     if (!file || !file.type.startsWith('image/')) return false;
     attachment.current?.abort();
+    attachment.current = null;
+    const gen = ++uploadGeneration.current;
+    setAttaching(true);
+
+    const applyImageUrl = (imageUrl: string) => {
+      if (uploadGeneration.current !== gen) return;
+      setAttaching(false);
+      setNotice(null);
+      setAttachedWork({
+        mediaType: 'image',
+        imageUrl,
+        medium: 'Uploaded study',
+        declaredMethod: 'Creator-uploaded image study.',
+        volumeLabel: 'Commons attachment',
+      });
+      setKind('work');
+      setPlatePickerOpen(false);
+      setExpanded(true);
+    };
+
+    const failWith = (message: string) => {
+      if (uploadGeneration.current !== gen) return;
+      setAttaching(false);
+      showNotice('error', message);
+    };
+
+    if (!isCommonsPreview) {
+      void uploadPostImage(file).then(
+        (publicUrl) => applyImageUrl(publicUrl),
+        (err: unknown) =>
+          failWith(err instanceof Error ? err.message : 'Couldn’t upload this image. Try another file.'),
+      );
+      return true;
+    }
+
     const reader = new FileReader();
     attachment.current = reader;
-    setAttaching(true);
     const failed = () => {
       if (attachment.current !== reader) return;
       attachment.current = null;
-      setAttaching(false);
-      showNotice('error', 'Couldn’t open this image. Try another file.');
+      failWith('Couldn’t open this image. Try another file.');
     };
     reader.onerror = failed;
     reader.onload = () => {
@@ -341,18 +376,7 @@ export function CommonsComposer({
       image.onload = () => {
         if (attachment.current !== reader) return;
         attachment.current = null;
-        setAttaching(false);
-        setNotice(null);
-        setAttachedWork({
-          mediaType: 'image',
-          imageUrl,
-          medium: 'Uploaded study',
-          declaredMethod: 'Creator-uploaded image study.',
-          volumeLabel: 'Commons attachment',
-        });
-        setKind('work');
-        setPlatePickerOpen(false);
-        setExpanded(true);
+        applyImageUrl(imageUrl);
       };
       image.src = imageUrl;
     };
@@ -397,6 +421,7 @@ export function CommonsComposer({
   };
 
   const removeAttachment = () => {
+    uploadGeneration.current += 1;
     attachment.current?.abort();
     attachment.current = null;
     setAttaching(false);

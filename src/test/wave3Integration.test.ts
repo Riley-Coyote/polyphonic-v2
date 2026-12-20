@@ -56,6 +56,7 @@ const WAVE_MIGRATIONS = [
   '20261221100000_taste_and_publishing.sql',
   '20261221110000_personal_capture_tokens.sql',
   '20261221120000_commons_nested_replies.sql',
+  '20261221130000_commons_rls_server_only_writes.sql',
 ] as const;
 
 const WAVE_EDGE_FUNCTIONS = [

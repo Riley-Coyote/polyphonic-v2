@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Component, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { FEATURE_CONNECTED_APPS_SECTIONS } from '@/features/registry';
@@ -20,6 +20,20 @@ import {
   relativeTime,
 } from '@/lib/connector';
 import '@/styles/shell-secondary.css';
+
+class ConnectedSlotBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
+}
 
 export interface ConnectedApp {
   clientId: string;
@@ -272,12 +286,16 @@ export function ConnectedAppsView({
         </Section>
 
         {FEATURE_CONNECTED_APPS_SECTIONS.length > 0 ? (
-          <Suspense fallback={null}>
-            {FEATURE_CONNECTED_APPS_SECTIONS.map((slot) => {
-              const SlotComponent = slot.component;
-              return <SlotComponent key={slot.id} />;
-            })}
-          </Suspense>
+          FEATURE_CONNECTED_APPS_SECTIONS.map((slot) => {
+            const SlotComponent = slot.component;
+            return (
+              <ConnectedSlotBoundary key={slot.id}>
+                <Suspense fallback={null}>
+                  <SlotComponent />
+                </Suspense>
+              </ConnectedSlotBoundary>
+            );
+          })
         ) : null}
       </div>
       </div>

@@ -8,7 +8,7 @@ export const MAX_WORK_JSON_BYTES = 6_000_000;
 export const MAX_FILM_JSON_BYTES = 64_000;
 export const MAX_ANCHOR_JSON_BYTES = 1_500_000;
 
-const SAFE_MEDIA_URL = /^(https:\/\/|\/commons\/|data:(image|video)\/[a-z0-9.+-]+;base64,)/i;
+const SAFE_MEDIA_URL = /^(https:\/\/|\/commons\/|data:(?:image\/(?:png|jpeg|jpg|webp|gif|avif)|video\/(?:mp4|webm|quicktime));base64,)/i;
 const URL_KEY = /(url|link|href|src)$/i;
 const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 

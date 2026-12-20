@@ -1742,6 +1742,7 @@ function SignUpCard({
 }) {
   const emailId = useId();
   const passwordId = useId();
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -1785,7 +1786,7 @@ function SignUpCard({
     else goTo('sent');
   };
 
-  const oauth = useOAuthHandlers({ setError, setLoading, authNextPath });
+  const oauth = useOAuthHandlers({ setError, setLoading, navigate, authNextPath });
 
   const subtitle = stashedPrompt
     ? `We saved your message — finish setup to continue with Luca.`

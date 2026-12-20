@@ -39,4 +39,24 @@ describe('profile image uploads', () => {
     from.mockReturnValueOnce({ update: () => ({ eq: () => ({ select: async () => ({ data: [], error: null }) }) }) });
     await expect(saveProfileImages('someone-else', '', '')).rejects.toThrow('could not be saved');
   });
+  it('succeeds via commons-api for brand-new users who have not claimed a profiles_public row yet', async () => {
+    const { supabase } = await import('@/integrations/supabase/client');
+    const invoke = vi.fn().mockResolvedValue({ data: { ok: true }, error: null });
+    (supabase as unknown as { functions?: { invoke: typeof invoke } }).functions = { invoke };
+    from.mockReturnValueOnce({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+    });
+    await expect(
+      saveProfileImages('new-member', 'https://example.org/google.png', ''),
+    ).resolves.toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith('commons-api', {
+      body: {
+        action: 'set_profile_images',
+        handle: 'new-member',
+        avatar_url: 'https://example.org/google.png',
+        cover_image_url: '',
+      },
+    });
+    delete (supabase as unknown as { functions?: unknown }).functions;
+  });
 });

@@ -160,13 +160,25 @@ export function buildStudioThemePayload(
   profile: CommonsProfile,
 ): Record<string, unknown> {
   const base = existingTheme && typeof existingTheme === 'object' ? { ...existingTheme } : {};
+  const existingStudio =
+    base.studio && typeof base.studio === 'object'
+      ? (base.studio as Record<string, unknown>)
+      : {};
+  const resolvedAvatarUrl =
+    profile.avatarCleared
+      ? ''
+      : profile.avatarUrl !== undefined
+        ? profile.avatarUrl
+        : typeof existingStudio.avatarUrl === 'string'
+          ? existingStudio.avatarUrl
+          : '';
   return {
     ...base,
     studio: {
       headline: profile.headline || '',
       currentQuestion: profile.currentQuestion || '',
       coverImageUrl: profile.coverImageUrl || '',
-      avatarUrl: profile.avatarUrl || '',
+      avatarUrl: resolvedAvatarUrl,
       availability: profile.availability,
       links: profile.links ?? [],
       showcase: profile.showcase ?? [],
@@ -189,6 +201,42 @@ async function syncStudioProfileToSupabase(profile: CommonsProfile): Promise<voi
     const { supabase } = await import('@/integrations/supabase/client');
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session?.user?.id) return;
+
+    // 1. Primary persistence to commons_profiles via commons-api (works for every signed-in user,
+    //    even before they claim a separate handle in /settings/public-profile).
+    if (typeof supabase.functions?.invoke === 'function') {
+      try {
+        await supabase.functions.invoke('commons-api', {
+          body: {
+            action: 'update_profile',
+            handle: profile.handle,
+            display_name: profile.displayName || profile.handle,
+            headline: profile.headline || '',
+            bio: profile.bio || '',
+            current_question: profile.currentQuestion || '',
+            availability: profile.availability,
+            ...(typeof profile.published === 'boolean' ? { is_public: profile.published } : {}),
+            canvas_enabled: profile.canvasEnabled !== false,
+            ...(profile.avatarCleared
+              ? { avatar_url: '' }
+              : profile.avatarUrl !== undefined
+                ? { avatar_url: profile.avatarUrl }
+                : {}),
+            ...(profile.coverImageUrl !== undefined
+              ? { cover_image_url: profile.coverImageUrl }
+              : {}),
+            links: profile.links ?? [],
+            showcase: profile.showcase ?? [],
+            skills: profile.skills ?? [],
+            services: profile.services ?? [],
+          },
+        });
+      } catch {
+        /* continue to profiles_public sync */
+      }
+    }
+
+    // 2. Also keep profiles_public in sync when the user has claimed a public handle.
     const client = supabase as unknown as {
       from: (table: string) => {
         select: (cols: string) => {
@@ -211,7 +259,7 @@ async function syncStudioProfileToSupabase(profile: CommonsProfile): Promise<voi
       .from('profiles_public')
       .update({
         display_name: profile.displayName || profile.handle,
-        bio_short: profile.bio || '',
+        bio_short: (profile.bio || '').slice(0, 140),
         ...(typeof profile.published === 'boolean' ? { published: profile.published } : {}),
         theme: buildStudioThemePayload(existing.theme, profile),
       })

@@ -878,6 +878,8 @@ const App = () => (
                 <Route path="/" element={<RootRedirect />} />
                 <Route path="/auth/login" element={<MnemosAuthHandoff mode="login" />} />
                 <Route path="/auth/signup" element={<MnemosAuthHandoff mode="signup" />} />
+                <Route path="/login" element={<MnemosAuthHandoff mode="login" />} />
+                <Route path="/signup" element={<MnemosAuthHandoff mode="signup" />} />
                 <Route path="/auth/legacy-login" element={<LoginPage />} />
                 <Route path="/auth/legacy-signup" element={<SignupPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -966,10 +968,10 @@ const App = () => (
                 <Route path="/settings/cron-health" element={<ProtectedRoute><AppShell><CronHealthSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/onboarding" element={<ProtectedRoute skipTokenGate><Onboarding /></ProtectedRoute>} />
                 <Route path="/access" element={<ProtectedRoute skipTokenGate><AccessGatePage /></ProtectedRoute>} />
-                <Route path="/_mobile" element={<MobilePreview />} />
-                <Route path="/_mobile-live" element={<MobileLivePreview />} />
-                <Route path="/_mockups/styles" element={<StyleGallery />} />
-                <Route path="/_mockups/composer" element={<ComposerGallery />} />
+                {import.meta.env.DEV && <Route path="/_mobile" element={<MobilePreview />} />}
+                {import.meta.env.DEV && <Route path="/_mobile-live" element={<MobileLivePreview />} />}
+                {import.meta.env.DEV && <Route path="/_mockups/styles" element={<StyleGallery />} />}
+                {import.meta.env.DEV && <Route path="/_mockups/composer" element={<ComposerGallery />} />}
                 {import.meta.env.DEV && ComposerHarness && (
                   <Route path="/__dev/composer" element={<ComposerHarness />} />
                 )}
