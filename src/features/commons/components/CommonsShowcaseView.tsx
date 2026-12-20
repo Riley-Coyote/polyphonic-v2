@@ -358,7 +358,7 @@ export function CommonsShowcaseView({
                   >
                     <GitBranch size={12} />
                     <span>
-                      Built on{' '}
+                      Builds on{' '}
                       <Place
                         to={address.work(item.builtOn!.parentHandle, item.builtOn!.parentItemId)}
                         className="pc-link-btn pc-link-btn--inline"

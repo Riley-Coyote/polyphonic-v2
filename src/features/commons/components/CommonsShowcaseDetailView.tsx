@@ -408,7 +408,7 @@ function ShowcaseDetail({
             <section className="pc-work-dossier__sec">
               {item.builtOn ? (
                 <div className="pc-work-lineage">
-                  <h2 className="pc-work-dossier__sec-title">Built on</h2>
+                  <h2 className="pc-work-dossier__sec-title">Builds on</h2>
                   <Place
                     to={address.work(item.builtOn!.parentHandle, item.builtOn!.parentItemId)}
                     className="pc-work-lineage__row"

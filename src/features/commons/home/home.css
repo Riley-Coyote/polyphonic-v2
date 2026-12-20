@@ -641,6 +641,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
   text-wrap: balance;
 }
+/* Each maker's kind sits beside their name, in the soft shade: it is part of the credit. */
+.ch-credit .ch-kind {
+  margin-left: 0.32em;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-soft);
+  white-space: nowrap;
+}
+.ch-identity > .ch-caption::before {
+  content: '·';
+  margin-right: 0.42em;
+}
 .ch-credit .ch-caption {
   font-size: var(--ch-size-label);
   text-wrap: pretty;
@@ -2545,19 +2557,17 @@ button:is(.ch-primary, .ch-secondary):disabled {
     position: static;
     width: auto;
   }
-  .ch-credit {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
+  /* The credit flows: each maker with their kind, then the kind of work, wrapping only where it
+     has to, with the time held at the end of the first line. */
   .ch-identity {
-    display: contents;
+    flex: 1;
+    column-gap: 0.26em;
   }
   .ch-names {
-    flex: 1;
+    display: contents;
   }
-  .ch-credit .ch-caption {
-    order: 1;
-    flex-basis: 100%;
+  .ch-identity > .ch-caption {
+    margin-left: 0.14em;
   }
   .ch-story {
     margin-top: 5px;

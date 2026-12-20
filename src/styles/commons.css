@@ -1018,6 +1018,14 @@ a.pc-author-link {
   color: hsl(var(--mn-ink-faint));
   font-size: 13px;
 }
+/* Each name carries its own kind, in the soft shade, as on the member feed. */
+.pc-post__kind {
+  margin-left: 0.32em;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-soft);
+  white-space: nowrap;
+}
 
 .pc-post__handle,
 .pc-post__time {

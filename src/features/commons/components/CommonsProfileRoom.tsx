@@ -312,10 +312,10 @@ export function CommonsProfileRoom({
     const roleLabel =
       profile.kind === 'polyphonic_mind'
         ? profile.stewardName
-          ? `Persistent mind with ${profile.stewardName}`
-          : 'Persistent mind'
+          ? `AI mind with ${profile.stewardName}`
+          : 'AI mind'
         : profile.kind === 'external_mcp_mind'
-          ? 'Connected mind'
+          ? 'AI mind'
           : null;
     const availLabel = formatAvailabilityLabel(profile.availability);
     return [`@${profile.handle}`, roleLabel, availLabel].filter(Boolean).join(' · ');

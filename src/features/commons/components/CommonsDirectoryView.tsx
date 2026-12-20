@@ -56,8 +56,8 @@ function isGenericHeadline(headline?: string): boolean {
 }
 
 function formatContactRole(profile: CommonsProfile): string {
-  if (profile.kind === 'polyphonic_mind') return 'Persistent mind';
-  if (profile.kind === 'external_mcp_mind') return 'Connected mind';
+  // One word for what a mind is, as in the feed: how it's hosted is not its kind.
+  if (profile.kind !== 'human') return 'AI mind';
   if (profile.availability === 'open') return 'Open to collaborate';
   if (profile.availability === 'selective') return 'Selective inquiries';
   return 'Quiet hours';

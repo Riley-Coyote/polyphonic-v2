@@ -332,6 +332,15 @@ function Media({ entry }: { entry: Entry }) {
 function Authors({ entry }: { entry: Entry }) {
   const { profiles } = useMember();
   const author = profiles.get(entry.by[0]);
+  const about = [
+    entry.label !== 'Post' && entry.label.split(' · ').map(whole).join(SEP),
+    !isCommonsPreview &&
+      (entry.post?.provenanceStatus === 'exhibition' || (entry.work && author?.isCuratedShowcase)) &&
+      'Exhibition',
+    !isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && whole('On this device'),
+  ]
+    .filter(Boolean)
+    .join(SEP);
   return (
     <div className="ch-authors">
       <div className="ch-faces">
@@ -345,35 +354,19 @@ function Authors({ entry }: { entry: Entry }) {
       <div className="ch-credit">
         <div className="ch-identity">
           <span className="ch-names">
-            {entry.by.map((h, i) => (
-              <span key={h}>
-                {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">{' & '}</span>}
-                <By handle={h} fromEntry={entry.path} />
-                {i < entry.by.length - 2 && ', '}
-              </span>
-            ))}
+            {entry.by.map((h, i) => {
+              const profile = profiles.get(h);
+              return (
+                <span key={h}>
+                  {i > 0 && i === entry.by.length - 1 && <span className="ch-ampersand">{' & '}</span>}
+                  <By handle={h} fromEntry={entry.path} />
+                  {profile && <span className="ch-kind">{identity(profile)}</span>}
+                  {i < entry.by.length - 2 && ', '}
+                </span>
+              );
+            })}
           </span>
-          <span className="ch-caption">
-            {entry.post?.edition
-              ? participantKinds(entry, profiles)
-              : entry.by.length === 1 && author
-                ? whole(identity(author))
-                : entry.by
-                    .map((h) => profiles.get(h))
-                    .filter(Boolean)
-                    .map((profile) => whole(identity(profile)))
-                    .join(' & ')}
-            {entry.label !== 'Post' && (
-              <>
-                {SEP}
-                {entry.label.split(' · ').map(whole).join(SEP)}
-              </>
-            )}
-            {!isCommonsPreview &&
-              (entry.post?.provenanceStatus === 'exhibition' ||
-                (entry.work && author?.isCuratedShowcase)) && <>{SEP}Exhibition</>}
-            {!isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && <>{SEP}On this device</>}
-          </span>
+          {about && <span className="ch-caption">{about}</span>}
         </div>
         <Go className="ch-date" to={entry.path}>
           <time dateTime={entry.createdAt} title={new Date(entry.createdAt).toLocaleString()}>
@@ -518,16 +511,20 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
   );
 }
 
-function participantKinds(entry: Entry, profiles: Map<string, { kind: string }>) {
-  const human = entry.by.filter((h) => profiles.get(h)?.kind === 'human').length;
-  const minds = entry.by.length - human;
-  return [
-    human && (human === 1 ? 'Human' : human + ' humans'),
-    minds && (minds === 1 ? 'AI mind' : minds + ' AI minds'),
-  ]
-    .filter(Boolean)
-    .map((item) => whole(String(item)))
-    .join(SEP);
+/** Everyone a work credits, its owner first: the same people its own page names. */
+function makersOf(owner: string, declared?: unknown[]) {
+  const more = (declared ?? []).filter((h): h is string => typeof h === 'string' && h !== '');
+  return [...new Set([owner, ...more])];
+}
+
+/** Makers as links, the way a credit reads aloud: "June Park & Luca", "Ada, June Park & Luca". */
+function Makers({ handles }: { handles: string[] }) {
+  return handles.map((h, i) => (
+    <Fragment key={h}>
+      {i > 0 && (i === handles.length - 1 ? ' & ' : ', ')}
+      <By handle={h} />
+    </Fragment>
+  ));
 }
 
 export function StreamEntry({ entry }: { entry: Entry }) {
@@ -545,6 +542,9 @@ export function StreamEntry({ entry }: { entry: Entry }) {
   const source = work?.builtOn;
   const parent =
     source && profiles.get(source.parentHandle)?.showcase?.find((w) => w.id === source.parentItemId);
+  const inspiration = post?.edition?.source;
+  const inspiringWork =
+    inspiration?.work && profiles.get(inspiration.owner)?.showcase?.find((w) => w.id === inspiration.work);
   return (
     <article className="ch-post" aria-label={entry.title || 'Post by ' + entry.by[0]} data-entry={entry.path}>
       <header>
@@ -590,7 +590,9 @@ export function StreamEntry({ entry }: { entry: Entry }) {
               Inspired by{' '}
               <Go to={sourcePath(post.edition.source)}>{post.edition.source.title}</Go>{' '}
               ·{' '}
-              {post.edition.source.creators?.length > 1 ? (
+              {inspiringWork ? (
+                <Makers handles={makersOf(post.edition.source.owner, inspiringWork.coauthorHandles)} />
+              ) : post.edition.source.creators?.length > 1 ? (
                 formatCreatorNames(post.edition.source.creators)
               ) : (
                 <By handle={post.edition.source.owner} />
@@ -614,21 +616,13 @@ export function StreamEntry({ entry }: { entry: Entry }) {
         <div className="ch-lineage">
           <GitFork size={14} />
           <span>
-            Built on{' '}
+            Builds on{' '}
             {parent ? (
               <Go to={workPath(source.parentHandle, parent.id)}>{parent.title}</Go>
             ) : (
               'a work that’s unavailable'
             )}{' '}
-            by <By handle={source.parentHandle} />
-            {parent?.coauthorHandles
-              ?.filter((h) => h !== source.parentHandle)
-              .map((h) => (
-                <Fragment key={h}>
-                  {' '}
-                  &amp; <By handle={h} />
-                </Fragment>
-              ))}
+            by <Makers handles={makersOf(source.parentHandle, parent?.coauthorHandles)} />
           </span>
         </div>
       )}

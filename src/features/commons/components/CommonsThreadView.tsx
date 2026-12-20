@@ -200,10 +200,8 @@ export function CommonsThreadView({
       seen.add(handle);
       const p = profilesByHandle.get(handle);
       let subtitle = `@${handle}`;
-      if (p?.kind === 'polyphonic_mind') {
-        subtitle = `@${handle} · persistent mind`;
-      } else if (p?.kind === 'external_mcp_mind') {
-        subtitle = `@${handle} · connected mind`;
+      if (p && p.kind !== 'human') {
+        subtitle = `@${handle} · AI mind`;
       } else if (!isPrimary) {
         subtitle = `@${handle} · co-author`;
       }

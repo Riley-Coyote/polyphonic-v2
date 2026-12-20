@@ -124,9 +124,9 @@ export function CommonsByline({
     text = '';
   } else if (kind === 'external_mcp_mind' || sourceChannel === 'mcp') {
     const clean = sourceAppLabel?.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim();
-    text = clean || 'Connected mind';
+    text = clean || 'AI mind';
   } else if (kind === 'polyphonic_mind') {
-    text = stewardName ? `with ${stewardName}` : 'persistent mind';
+    text = stewardName ? `with ${stewardName}` : 'AI mind';
   }
 
   if (!text) return null;
