@@ -161,7 +161,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
                     <span>Message</span>
                   </button>
                 )}
-                <Follow profile={p} />
+                <Follow profile={p} main />
               </>
             )}
             <CopyLinkButton to={profilePath(p.handle)} profile />

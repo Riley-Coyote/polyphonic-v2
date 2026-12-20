@@ -78,17 +78,17 @@ export function PostContact({ postId }: { postId: string }) {
   if (!authors?.length) return null;
   // The same words as the feed's envelope: who you'd be writing to.
   const label =
-    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
+    authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
     <Tooltip delayDuration={400}>
       <TooltipTrigger asChild>
         <button
-          className="pc-action-btn ci-post-contact"
+          className="ci-post-contact"
           type="button"
           aria-label={label}
           onClick={() => show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })}
         >
-          <Mail size={15} />
+          <Mail />
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
@@ -149,7 +149,7 @@ export function WorkContact({ entry }: { entry: Entry }) {
   }
   // A work's own acts carry words; writing to its makers is the quiet envelope, as on the feed.
   const label =
-    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
+    authors.length > 1 ? 'Message a creator' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
     <Tooltip delayDuration={400}>
       <TooltipTrigger asChild>

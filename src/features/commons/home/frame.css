@@ -243,8 +243,6 @@
   gap: 16px;
 }
 .ch-sidebar-tools :is(.ch-secondary, .ch-primary) {
-  font-size: var(--ch-size-label);
-  min-height: 38px;
   margin-inline: 6px;
 }
 @media (max-height: 518px) {
@@ -511,9 +509,9 @@
     margin-left: 10.5px;
   }
   .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new {
-    width: 42px;
-    min-height: 42px;
-    margin-left: 3px;
+    width: var(--ch-control);
+    min-height: var(--ch-control);
+    margin-left: 6px;
     padding: 0;
     gap: 0;
     border-radius: var(--ch-radius-control);
@@ -750,9 +748,18 @@
   color: var(--ch-ink);
   white-space: nowrap;
 }
-/* While paired, the word says it can stop: an action, so blue. */
+/* While paired it is a state: ink on the pressed plate, never blue. The plate is 36 tall inside the 44px
+   button, and its room is there at rest too, so nothing moves. */
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together {
+  padding-inline: 12px;
+  margin-inline: -12px;
+  border-block: 4px solid transparent;
+  border-radius: var(--ch-radius-control);
+  background-clip: padding-box;
+}
 .ch-home .cl-reading-bar .cl-reading-tools .cl-together[aria-pressed='true'] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+  background-color: var(--ch-hover);
 }
 /* The window can cover links in the margin. Keep the outline accessible
    from the existing reading toolbar without reflowing the article. */

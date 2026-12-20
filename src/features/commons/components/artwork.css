@@ -67,7 +67,6 @@
   color: var(--ch-faint);
 }
 .ch-art .pc-lightbox__prov-link.pc-detail-prov-cta {
-  color: var(--ch-soft);
   min-height: 34px;
 }
 .ch-art .pc-lightbox__actions {

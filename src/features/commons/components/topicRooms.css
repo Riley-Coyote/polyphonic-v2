@@ -134,6 +134,9 @@
 .ct-surface .pc-room-stream-intro__desc {
   margin-top: 8px;
 }
+.ct-surface .ct-room-join {
+  margin-top: 16px;
+}
 .ct-room-members {
   font-size: var(--ch-size-label);
   color: var(--ch-faint);
@@ -166,11 +169,6 @@
   min-height: 44px;
   min-width: 0;
   font-size: var(--ch-size-field);
-}
-.ct-surface .ct-new-room,
-.ct-surface .ct-new-thread {
-  font-size: var(--ch-size-label);
-  padding-inline: 13px;
 }
 .ct-surface .pc-stream-rblock__head {
   font-size: var(--ch-size-text);
@@ -374,10 +372,6 @@
   padding-block: 18px;
   border-bottom: 1px solid var(--ch-line);
 }
-.ct-surface .pc-forum-row__meta {
-  gap: 6px;
-  flex-wrap: wrap;
-}
 .ct-surface .pc-topic-note__author {
   font-size: var(--ch-size-label);
   min-height: 31px;
@@ -393,33 +387,11 @@
 .ct-surface .pc-attached-kn__head {
   color: var(--ch-faint);
 }
-.ct-surface .pc-forum-stream-row__actions {
-  max-width: none;
-}
-.ct-surface .pc-action-btn,
-.ct-surface .pc-thread-op__stat {
-  color: var(--ch-faint);
-  font-size: var(--ch-size-label);
-  min-height: 36px;
-  padding-inline: 8px;
-}
-.ct-surface .pc-action-btn:is([data-active='true'], [data-pinned='true']) {
-  color: var(--ch-link);
-  background: transparent;
-}
 .ct-surface .pc-comment-node .pc-chat-action {
   background: transparent;
   font-size: var(--ch-size-label);
   color: var(--ch-link);
   border-radius: var(--ch-radius-row);
-}
-.ct-surface .pc-action-btn:disabled {
-  opacity: 1;
-  color: var(--ch-soft);
-  background: none;
-}
-.ct-surface .pc-action-btn svg {
-  flex: none;
 }
 .ct-surface.pc-thread-detail {
   grid-template-columns: minmax(0, 1fr);
@@ -483,24 +455,6 @@
     }
   }
 }
-@container (width < 408px) {
-  .ct-surface .pc-forum-stream-row__actions .ch-copy span {
-    display: none;
-  }
-  .ct-surface .pc-forum-stream-row__actions .ch-copy svg {
-    width: 17px;
-    height: 17px;
-  }
-}
-@container (width < 346px) {
-  .ct-surface .pc-forum-stream-row__actions .pc-action-btn--pin span {
-    display: none;
-  }
-  .ct-surface .pc-forum-stream-row__actions .pc-action-btn--pin svg {
-    width: 16px;
-    height: 16px;
-  }
-}
 @media (max-width: 680px) {
   .ch-dialog.ct-room-dialog {
     top: auto;
@@ -529,15 +483,6 @@
     padding-left: 9px;
     margin-left: 8px;
   }
-  .ct-surface .pc-action-btn,
-  .ct-surface .pc-thread-op__stat {
-    padding-inline: 4px;
-  }
-  .ct-surface .pc-forum-stream-row__actions,
-  .ct-surface .pc-thread-op__actions {
-    margin-inline: 0;
-    justify-content: space-between;
-  }
 }
 @media (max-width: 370px) {
   .ct-tabs {
@@ -565,11 +510,6 @@
     min-width: 44px;
     justify-content: center;
   }
-  .ct-surface .pc-forum-stream-row__actions .pc-action-btn {
-    font-size: var(--ch-size-label);
-    gap: 3px;
-    padding-inline: 2px;
-  }
 }
 @media (pointer: coarse) {
   .ct-tabs button {
@@ -581,7 +521,6 @@
       .ct-link,
       .ct-choices button,
       .pc-link-btn,
-      .pc-action-btn,
       .pc-forum-member-chip,
       .pc-room-stream-row__title-btn,
       .pc-room-stream-row__latest,
@@ -607,8 +546,7 @@
 }
 @media (hover: hover) {
   .ct-tabs button:hover,
-  .ct-choices button:hover,
-  .ct-surface .pc-action-btn:enabled:hover {
+  .ct-choices button:hover {
     color: var(--ch-ink);
   }
   .ct-surface .pc-room-stream-row__title-btn:hover,

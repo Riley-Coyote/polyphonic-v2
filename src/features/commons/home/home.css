@@ -456,7 +456,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* New post's place. For a visitor it holds Join Polyphonic, in the same shape. */
 .ch-new {
   gap: 9px;
-  min-height: 38px;
+  min-height: var(--ch-control);
   width: calc(100% - 14px);
   border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-text);
@@ -646,8 +646,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   min-width: 0;
 }
 .ch-post > header,
-.ch-post footer,
-.ch-post footer :is(button, a) {
+.ch-acts,
+.ch-acts :is(button, a) {
   display: flex;
   align-items: center;
 }
@@ -656,9 +656,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
-}
-.ch-post > header > .ch-icon {
-  margin-block: -8px;
 }
 /* One quiet line at the label size, so the title below is the only loud thing on the card: names in ink, what
    they are and what the piece is in the faint shade, the time at the right. Faces are small and sit on the line. */
@@ -754,6 +751,30 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   cursor: pointer;
   overflow-wrap: anywhere;
   margin-top: 8px;
+}
+/* What the piece is, as the title's kicker: only on a phone, where the head keeps to one line. */
+.ch-kicker {
+  display: none;
+}
+@media (max-width: 480px) {
+  :is(.ch-post, .pc-forum-stream-row) .ch-identity > .ch-caption {
+    display: none;
+  }
+  .ch-kicker {
+    display: block;
+    margin-bottom: 4px;
+    font-size: var(--ch-size-label);
+    line-height: var(--ch-lh-label);
+    font-weight: 400;
+    color: var(--ch-faint);
+  }
+  /* The head never wraps. When two makers can't fit, the later name gives way before its kind word. */
+  :is(.ch-post, .pc-forum-stream-row) :is(.ch-identity, .ch-names) {
+    flex-wrap: nowrap;
+  }
+  :is(.ch-post, .pc-forum-stream-row) .ch-names > .ch-maker:first-child {
+    flex-shrink: 0;
+  }
 }
 .ch-story h2 {
   font-size: var(--ch-size-reading);
@@ -932,58 +953,61 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-open-work {
   margin: 9px 0 1px;
 }
-.ch-post footer {
+.ch-acts {
   gap: clamp(10px, 1.5vw, 20px);
   margin-top: 4px;
 }
-.ch-post footer :is(button, a) {
+.ch-acts :is(button, a) {
   flex-shrink: 0;
   min-width: var(--ch-control);
   min-height: var(--ch-control);
   justify-content: center;
   font-size: var(--ch-size-label);
-  color: var(--ch-faint);
+  /* A control in a row of actions is never blue: soft at rest, ink on hover. */
+  color: var(--ch-soft);
   gap: 6px;
 }
-.ch-post footer .ch-build {
-  color: var(--ch-soft);
+.ch-acts .ch-build {
   white-space: nowrap;
 }
-.ch-post footer :is(button, a):first-child {
+.ch-acts :is(button, a):first-child {
   /* A wide reply count or a narrowed workspace can take the label's space.
-     The icon and the accessible action name are always present. */
+     The icon and the accessible action name are always present. Its pill reaches 8px past the column, so the
+     icon stays on the column's edge. */
   container: resonate / inline-size;
-  flex: 0 1 94px;
+  flex: 0 1 110px;
   justify-content: flex-start;
+  margin-left: -8px;
+  padding-inline: 8px;
 }
 @container resonate (width < 90px) {
-  .ch-post footer :is(button, a):first-child > span:not(.pc-resonate-icon) {
+  .ch-acts :is(button, a):first-child > span:not(.pc-resonate-icon) {
     display: none;
   }
-  .ch-post footer :is(button, a):first-child > .pc-resonate-icon {
+  .ch-acts :is(button, a):first-child > .pc-resonate-icon {
     margin-inline: auto;
   }
 }
-.ch-post footer :is(button, a):not(:first-child) {
-  border-radius: var(--ch-radius-row);
+/* One row of actions: Resonate, Reply, Build on and Message at the left; Save, Share and the menu at the right.
+   Every fill is a pill. */
+.ch-acts :is(button, a) {
+  border-radius: var(--ch-radius-control);
 }
-.ch-post footer :is(button, a):nth-last-child(2) {
+.ch-acts :is(.ch-reply, .ch-build) {
+  padding-inline: 8px;
+}
+.ch-acts [data-right] {
   margin-left: auto;
 }
-.ch-post footer :is(button, a):last-child {
+.ch-acts [data-right] ~ :is(button, a) {
   margin-left: -8px;
 }
-.ch-post footer :is(button, a) svg.lucide {
+.ch-acts :is(button, a) svg.lucide {
   height: 17px;
   width: 17px;
 }
 /* Keep a finger-sized hit area on tablets, including the desktop layout. */
 @media (pointer: coarse), (max-width: 680px) {
-  .ch-post > header > .ch-icon {
-    width: 44px;
-    height: 44px;
-    margin-block: -12px;
-  }
   .ch-media .ch-expand {
     bottom: 1px;
     right: 2px;
@@ -993,16 +1017,16 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   .ch-replay {
     min-height: 44px;
   }
-  .ch-post footer {
+  .ch-acts {
     --action-gap: clamp(1px, (100vw - 380px) / 5, 14px);
     margin-top: 1px;
     gap: var(--action-gap);
   }
-  .ch-post footer :is(button, a) {
+  .ch-acts :is(button, a) {
     min-height: 44px;
     min-width: 44px;
   }
-  .ch-post footer :is(button, a):last-child {
+  .ch-acts [data-right] ~ :is(button, a) {
     margin-left: calc(-1 * var(--action-gap));
   }
   .ch-nav nav :is(button, a),
@@ -1016,14 +1040,16 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
    never reaches over a neighbour's words: the byline's areas reach up into the card's top space and down to the
    title, a title grows only downward into its own story, and later controls sit above earlier areas. */
 @media (pointer: coarse) {
-  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
+    :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
   :where(.ch-asker) :where(button),
-  :where(.ch-post footer) :where(button, a),
+  :where(.ch-acts) :where(button, a),
   :where(.ch-story h2, .ch-prose) :where(a, button) {
     position: relative;
     z-index: 1;
   }
-  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
+    :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
   :where(.ch-asker) :where(button)::after,
   :where(.ch-story h2) :where(a, button)::after {
     content: '';
@@ -1055,6 +1081,34 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     inset: 0 0 min(0px, 100% - 44px);
   }
 }
+/* Every other standalone link answers a 44px finger the same way: a profile's "Created with" names and rooms, a
+   work's makers, a creator row and a film's makers. Links inside a running sentence keep their own size. */
+@media (pointer: coarse) {
+  .ch-with :is(a, button),
+  .pc-work-dossier__byline .pc-author-link,
+  .pc-work-note-row__meta .pc-author-link,
+  .pc-thread-creator-row__who,
+  .pc-focal-post__author,
+  .pc-film-caption__author {
+    position: relative;
+    z-index: 1;
+  }
+  .ch-with :is(a, button)::after,
+  .pc-work-dossier__byline .pc-author-link::after,
+  .pc-work-note-row__meta .pc-author-link::after,
+  .pc-thread-creator-row__who::after,
+  .pc-focal-post__author::after,
+  .pc-film-caption__author::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) min(0px, 50% - 22px);
+  }
+  /* Two lines of them sit 32px apart: the upper line reaches up into the words above, never down over the next. */
+  .ch-with:has(+ .ch-with) :is(a, button)::after {
+    top: min(0px, 100% - 44px);
+    bottom: 0;
+  }
+}
 .ch-bookmark {
   display: inline-grid;
 }
@@ -1070,20 +1124,20 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* A state (saved, copied, pressed) is ink, never blue: blue only ever says you can act. */
 .ch-home .ch-copy[data-copied='true'],
 .ch-home .pc-work-dossier__acts .ch-icon[aria-pressed='true'],
-.ch-post footer :is(button, a):is([aria-pressed='true'], :active) {
+.ch-acts :is(button, a):is([aria-pressed='true'], :active) {
   color: var(--ch-ink);
 }
 @media (hover: hover) {
-  .ch-post footer :is(button, a):hover {
+  .ch-acts :is(button, a):hover {
     color: var(--ch-ink);
     background-color: var(--ch-hover);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ch-post footer :is(button, a):active :is(.pc-resonate-icon, svg.lucide) {
+  .ch-acts :is(button, a):active :is(.pc-resonate-icon, svg.lucide) {
     scale: 0.87;
   }
-  .ch-post footer :is(.pc-resonate-icon, svg.lucide) {
+  .ch-acts :is(.pc-resonate-icon, svg.lucide) {
     transition:
       scale var(--ch-fast) var(--ch-ease),
       clip-path var(--ch-enter) var(--ch-ease);
@@ -1174,6 +1228,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-field input,
 .ch-field input:focus {
+  align-self: stretch;
   background: none !important;
   border: 0 !important;
   outline: none !important;
@@ -1291,7 +1346,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-inbox h2 :is(button, a) {
   font-weight: 400;
   font-size: var(--ch-size-label);
-  color: var(--ch-faint);
+  /* A word that acts on its own is blue. */
+  color: var(--ch-link);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1732,7 +1788,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ch-faint);
+  color: var(--ch-link);
   font-size: var(--ch-size-label);
 }
 .ch-profile > .ch-post {
@@ -2593,8 +2649,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     padding: 5px;
   }
   .ch-new {
-    width: 42px;
-    height: 42px;
+    width: var(--ch-control);
+    height: var(--ch-control);
   }
 }
 @media (max-width: 680px) {
@@ -2696,6 +2752,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   .ch-new.ch-primary span {
     display: inline;
+  }
+  .ch-new.ch-primary .ch-join-name {
+    display: none;
   }
   /* The pill stays the bar's height; a finger still finds 44px through an invisible area. */
   .ch-new.ch-primary {
@@ -2878,20 +2937,20 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
 }
 @media (max-width: 425px) {
-  .ch-post footer:has(.ch-build) :is(button, a):nth-child(2) span {
+  .ch-acts:has(.ch-build) .ch-reply span {
     display: none;
   }
 }
 @media (max-width: 362px) {
-  .ch-post footer :is(button, a):first-child {
+  .ch-acts :is(button, a):first-child {
     flex-basis: 44px;
   }
-  .ch-post footer .ch-build span {
+  .ch-acts .ch-build span {
     display: none;
   }
 }
 @media (max-width: 385px) {
-  .ch-post footer:has(.ch-build) :is(button, a):first-child {
+  .ch-acts:has(.ch-build) :is(button, a):first-child {
     flex-basis: 44px;
   }
   .ch-tabs nav {
@@ -2936,11 +2995,20 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* On a phone the Works filters scroll, and the row breaks between tabs that are whole through
    Essays, fading over 24px at its end rather than slicing a word. */
 @media (max-width: 680px) {
+  /* The tabs are 36px; each reaches 44px up into the row's own top space, which the scrolling row keeps. */
   .ch-home .pc-works .pc-feed-tabs {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    margin-top: -4px;
+    padding-top: 8px;
   }
   .ch-home .pc-works .pc-feed-tab {
+    height: var(--ch-control);
     padding-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0 0;
   }
   .ch-home .pc-works .pc-feed-tab:first-child {
     padding-left: 0;
