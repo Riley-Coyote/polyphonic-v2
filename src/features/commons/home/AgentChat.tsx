@@ -1,4 +1,16 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { ArrowUpRight, Check, ChevronDown, FileText, Plus, X } from 'lucide-react';
@@ -24,9 +36,10 @@ import { useThreadStore, type Message, type Thread } from '@/stores/threadStore'
 import { commonsLink } from '../session';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { readingAnchor } from '../library/sharedReading';
-import { ReadingChat, usePaper } from '../library/readingContext';
+import { ReadingChat, ReadingDock, sheetShare, usePaper, type SheetHeight } from '../library/readingContext';
 import { signInToRead } from './layout';
 import { ReadingPresence, ReadingTurn, ReadingPrompts, type Paper } from './ChatReading';
+import { VoiceLine } from '../components/VoiceLine';
 import { ExampleScene, useMember } from './context';
 import type { Entry } from './entries';
 import {
@@ -448,7 +461,9 @@ function Compose({
   preview: boolean;
   connected?: { title: string; open: () => void };
 }) {
-  const { profiles } = useMember();
+  const { profiles, viewer } = useMember();
+  const me = viewer && profiles.get(viewer.handle);
+  const voice = useId();
   const location = useLocation();
   const [placeError, setPlaceError] = useState(false);
   const mobile = useIsMobile();
@@ -550,9 +565,12 @@ function Compose({
           <button onClick={paper.room.stop}>stop reading together</button>.
         </div>
       )}
+      {/* A chat with a mind is private to the two of you. */}
+      {me && <VoiceLine id={voice} who={me} audience={'only you and ' + agent.name} />}
       <WindowInput
         ref={textarea}
         visible={visible}
+        describedBy={me ? voice : undefined}
         label={'Message ' + agent.name}
         submitLabel="Send chat message"
         value={text}
@@ -602,6 +620,8 @@ function ChatSurface({
   // the name and is never silently replaced by a newly opened paper.
   const draft = splitCitation(turn.input, root);
   const { guide, visible, minimize, onUnread } = windowProps;
+  const dock = useContext(ReadingDock);
+  useDockedPage(dock?.mode, visible);
   const connected = chats.find((t) => isConnectedChat(t) && t.selected_model);
   const identity = (
     <ChatSelector
@@ -620,6 +640,9 @@ function ChatSurface({
   // draft and scroll position never enter the Guide conversation.
   return (
     <>
+      {dock?.mode === 'sheet' && !guide && (
+        <SheetHandle sheet={dock.sheet} setSheet={dock.setSheet} close={minimize} />
+      )}
       {guide ? (
         <GuideChat controls={windowProps} identity={identity} />
       ) : (
@@ -664,7 +687,177 @@ function ChatSurface({
   );
 }
 
+const wideQuery = '(min-width: 1024px)';
+function subscribeWide(change: () => void) {
+  const query = window.matchMedia(wideQuery);
+  query.addEventListener('change', change);
+  return () => query.removeEventListener('change', change);
+}
+const isWide = () => window.matchMedia(wideQuery).matches;
+
+// Reading together, the chat stops floating. From 1024 wide it takes the column where "In this paper"
+// sits, and the page makes room for it; below that it is a sheet under the paper. The page's own
+// layout answers to these attributes (reading.css), and the window gives up its corner while docked.
+function useReadingDock({ visible }: WindowProps) {
+  const paired = useContext(ReadingChat)?.paired ?? false;
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => true);
+  const mode: 'column' | 'sheet' | undefined = paired ? (wide ? 'column' : 'sheet') : undefined;
+  const [sheet, setSheet] = useState<SheetHeight>('rest');
+  useLayoutEffect(() => {
+    if (!visible) return;
+    // Every opening rests at the same height, whatever the last one was dragged to.
+    setSheet('rest');
+    document.getElementById('commons-agent-chat')?.style.removeProperty('--cl-sheet-drag');
+  }, [visible]);
+  useLayoutEffect(() => {
+    const panel = document.getElementById('commons-agent-chat');
+    if (!panel || !mode) return;
+    panel.dataset.docked = mode;
+    return () => {
+      delete panel.dataset.docked;
+    };
+  }, [mode]);
+  useLayoutEffect(() => {
+    const panel = document.getElementById('commons-agent-chat');
+    if (!panel || mode !== 'sheet') return;
+    panel.dataset.sheet = sheet;
+    return () => {
+      delete panel.dataset.sheet;
+    };
+  }, [mode, sheet]);
+  return useMemo(() => ({ mode, sheet, setSheet }), [mode, sheet]);
+}
+
+// The page makes room only once the conversation is there to fill it, so the column and the outline
+// it replaces change places in one frame.
+function useDockedPage(mode: 'column' | 'sheet' | undefined, visible: boolean) {
+  useLayoutEffect(() => {
+    if (mode !== 'column' || !visible) return;
+    const root = document.documentElement;
+    root.dataset.readingTogether = 'true';
+    return () => {
+      delete root.dataset.readingTogether;
+    };
+  }, [mode, visible]);
+}
+
+const sheetOrder: SheetHeight[] = ['low', 'rest', 'full'];
+
+// The sheet's handle: drag it up to read more of the conversation, down to put it away. A tap raises
+// a resting sheet and returns any other to rest; the arrow keys step through the same heights.
+function SheetHandle({
+  sheet,
+  setSheet,
+  close,
+}: {
+  sheet: SheetHeight;
+  setSheet: (height: SheetHeight) => void;
+  close: () => void;
+}) {
+  const drag = useRef<{
+    pointer: number;
+    y: number;
+    height: number;
+    moved: boolean;
+    done: boolean;
+    v: number;
+    t: number;
+    at: number;
+  }>();
+  const panelOf = (el: Element) => el.closest<HTMLElement>('.ch-agent-chat');
+  function finish(el: HTMLElement, cancel: boolean) {
+    const gesture = drag.current;
+    const panel = panelOf(el);
+    if (!gesture || gesture.done || !panel) return;
+    gesture.done = true;
+    if (el.hasPointerCapture(gesture.pointer)) el.releasePointerCapture(gesture.pointer);
+    delete panel.dataset.dragging;
+    if (!gesture.moved || cancel) {
+      panel.style.removeProperty('--cl-sheet-drag');
+      return;
+    }
+    // Where the sheet would come to rest if let go with this speed.
+    const height = panel.getBoundingClientRect().height - gesture.v * 160;
+    const share = height / innerHeight;
+    if (share < (sheet === 'low' ? sheetShare.low - 0.08 : sheetShare.low + 0.03)) {
+      close();
+      return;
+    }
+    panel.style.removeProperty('--cl-sheet-drag');
+    const choices = sheetOrder.filter((h) => h !== 'low' || sheet === 'low');
+    setSheet(
+      choices.reduce((near, h) =>
+        Math.abs(sheetShare[h] - share) < Math.abs(sheetShare[near] - share) ? h : near,
+      ),
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="cl-sheet-handle"
+      aria-label={sheet === 'full' ? 'Lower the chat' : 'Raise the chat'}
+      aria-description="Drag to resize the chat, or down to close it. Arrow keys step through its heights."
+      onClick={() => {
+        if (drag.current?.moved) return;
+        setSheet(sheet === 'rest' ? 'full' : 'rest');
+      }}
+      onKeyDown={(event: KeyboardEvent) => {
+        const step = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0;
+        if (!step) return;
+        event.preventDefault();
+        const next = sheetOrder[sheetOrder.indexOf(sheet) + step];
+        if (next) setSheet(next);
+      }}
+      onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
+        const panel = panelOf(event.currentTarget);
+        if (!panel || !event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = {
+          pointer: event.pointerId,
+          y: event.clientY,
+          height: panel.getBoundingClientRect().height,
+          moved: false,
+          done: false,
+          v: 0,
+          t: event.timeStamp,
+          at: event.clientY,
+        };
+      }}
+      onPointerMove={(event: PointerEvent<HTMLButtonElement>) => {
+        const gesture = drag.current;
+        const panel = panelOf(event.currentTarget);
+        if (!gesture || gesture.done || !panel || event.pointerId !== gesture.pointer) return;
+        const dy = event.clientY - gesture.y;
+        if (!gesture.moved && Math.abs(dy) < 4) return;
+        gesture.moved = true;
+        panel.dataset.dragging = '';
+        const elapsed = Math.max(1, event.timeStamp - gesture.t);
+        gesture.v = (event.clientY - gesture.at) / elapsed;
+        gesture.t = event.timeStamp;
+        gesture.at = event.clientY;
+        const room = panel.parentElement?.clientHeight ?? innerHeight;
+        const height = Math.min(room, Math.max(72, gesture.height - dy));
+        panel.style.setProperty('--cl-sheet-drag', height + 'px');
+      }}
+      onPointerUp={(event) => finish(event.currentTarget, false)}
+      onPointerCancel={(event) => finish(event.currentTarget, true)}
+      onLostPointerCapture={(event) => finish(event.currentTarget, false)}
+    >
+      <span aria-hidden="true" />
+    </button>
+  );
+}
+
 export default function AgentChat(props: WindowProps) {
+  const dock = useReadingDock(props);
+  return (
+    <ReadingDock.Provider value={dock}>
+      <ChatWindow {...props} />
+    </ReadingDock.Provider>
+  );
+}
+
+function ChatWindow(props: WindowProps) {
   const navigate = useNavigate();
   const local = useContext(ExampleScene)?.chat;
   const returningTo = useRef(useLocation().state?.readingThread);

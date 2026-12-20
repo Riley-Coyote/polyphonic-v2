@@ -13,10 +13,7 @@ import { flushSync } from 'react-dom';
 import { ChevronDown, Download, MessageCircle } from 'lucide-react';
 import { Reading, ReadingChat, type FigurePoint } from './readingContext';
 import type { ArticleFigure } from '../types';
-import { numberLabel, tableText } from './model';
-
-const axisLabel = (n: number) => (numberLabel(n).length > 8 ? n.toExponential(2) : numberLabel(n));
-const displayValue = (n: number) => (numberLabel(n).length > 12 ? n.toExponential(4) : numberLabel(n));
+import { readout, tableText, tickLabels } from './model';
 
 function geometry(f: ArticleFigure, compact: boolean) {
   const { rows, columns } = f;
@@ -28,7 +25,8 @@ function geometry(f: ArticleFigure, compact: boolean) {
   const floor = low === high ? low - (Math.abs(low) * 0.1 || 1) : low;
   const ceiling = low === high ? high + (Math.abs(high) * 0.1 || 1) : high;
   const ticks = [floor, (ceiling + floor) / 2, ceiling];
-  const wide = ticks.some((v) => axisLabel(v).length > 5);
+  const tickText = tickLabels(ticks);
+  const wide = tickText.some((label) => label.length > 5);
   const width = compact ? 400 : 672;
   const height = compact ? 198 : 246;
   const left = wide ? 97 : 49,
@@ -41,7 +39,9 @@ function geometry(f: ArticleFigure, compact: boolean) {
     .slice(1)
     .map((_, i) => rows.map((r) => x(r[0]).toFixed(2) + ',' + y(r[i + 1]).toFixed(2)).join(' '));
   const divisions = [1, 2, 3].map((n) => start + (n / 4) * (end - start));
-  const split = [start, ...divisions, end].every((n) => axisLabel(n).length <= (compact ? 4 : 8));
+  const quarters = tickLabels([start, ...divisions, end]);
+  const split = quarters.every((label) => label.length <= (compact ? 4 : 8));
+  const horizontal = split ? [start, ...divisions, end] : [start, end];
   return {
     x,
     y,
@@ -53,7 +53,9 @@ function geometry(f: ArticleFigure, compact: boolean) {
     top,
     bottom,
     ticks,
-    horizontal: split ? [start, ...divisions, end] : [start, end],
+    tickText,
+    horizontal,
+    horizontalText: split ? quarters : tickLabels(horizontal),
   };
 }
 
@@ -99,7 +101,7 @@ export function Plot({
       window.removeEventListener('afterprint', afterPrint);
     };
   }, [interactive]);
-  const { x, y, lines, width, height, left, right, top, bottom, ticks, horizontal } = useMemo(
+  const { x, y, lines, width, height, left, right, top, bottom, ticks, tickText, horizontal, horizontalText } = useMemo(
     () => geometry(figure, compact),
     [figure, compact],
   );
@@ -108,8 +110,8 @@ export function Plot({
   const row = rows[pos];
   const focus = point?.column ?? 1;
   const current = x(row[0]);
-  const horizontalValue = displayValue(row[0]);
-  const verticalValue = displayValue(row[focus]);
+  const horizontalValue = readout(row[0]);
+  const verticalValue = readout(row[focus]);
   // The graph is the control. Pointer positions follow actual x values, while
   // a native slider steps through observations, even when samples are uneven.
   function trace(event: PointerEvent<SVGSVGElement>) {
@@ -152,7 +154,7 @@ export function Plot({
             strokeDasharray={i ? '3 5' : undefined}
           />
           <text x={left - 14} y={y(n) + 4} textAnchor="end">
-            {axisLabel(n)}
+            {tickText[i]}
           </text>
         </g>
       ))}
@@ -168,7 +170,7 @@ export function Plot({
           y={bottom + 25}
           textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}
         >
-          {axisLabel(n)}
+          {interactive || i === 0 ? horizontalText[i] : horizontalText[horizontalText.length - 1]}
         </text>
       ))}
       {lines.map((points, i) => i + 1 !== focus && <polyline points={points} key={i} />)}

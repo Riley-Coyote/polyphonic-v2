@@ -33,13 +33,17 @@ export function scrollView(el: HTMLElement) {
 // Following an inline citation is an explicit request to see the source.
 // Leave the pinned window alone when the page can do the moving. A tall
 // data table may follow the chart, but only the plot needs to fit at once.
-export function revealCitation(target: HTMLElement, minimize: () => void) {
+// A sheet on its way to a new height passes the top it will settle at.
+export function revealCitation(target: HTMLElement, minimize: () => void, sheetTop?: number) {
   const view = scrollView(target);
   const panel = document.getElementById('commons-agent-chat');
   if (!view || !panel || panel.hidden || panel.inert) return;
   const frame = view.getBoundingClientRect();
   const bar = view.querySelector('.cl-reading-bar')?.getBoundingClientRect().bottom ?? frame.top;
-  const chat = panel.getBoundingClientRect();
+  const chat =
+    sheetTop === undefined
+      ? panel.getBoundingClientRect()
+      : { left: frame.left, right: frame.right, top: sheetTop, bottom: frame.bottom };
   const content = target.querySelector('.cl-chart') ?? target;
   const source = content.getBoundingClientRect();
   const gap = 10;
@@ -69,6 +73,33 @@ export function revealCitation(target: HTMLElement, minimize: () => void) {
   // until the reader scrolls, including when the chat gets focus again.
   const box = content.getBoundingClientRect();
   view.dispatchEvent(new CustomEvent('readingcitation', { detail: box.top - frame.top + box.height / 2 }));
+}
+
+// The figure a reply sends you to catches the light for a moment, so you can tell where you were
+// sent. The light itself lives in reading.css; this only lets it play again.
+const litFigures = new WeakMap<HTMLElement, () => void>();
+export function lightFigure(destination: HTMLElement) {
+  const figure = destination.querySelector<HTMLElement>('.cl-figure');
+  if (!figure) return;
+  litFigures.get(figure)?.();
+  delete figure.dataset.lit;
+  void figure.offsetWidth;
+  figure.dataset.lit = '';
+  // With reduced motion the mark is a still outline, held for a second.
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const timer = still ? window.setTimeout(() => settle(), 1000) : undefined;
+  function settle(event?: AnimationEvent) {
+    if (event && event.target !== figure) return;
+    window.clearTimeout(timer);
+    delete figure.dataset.lit;
+    figure.removeEventListener('animationend', settle);
+    litFigures.delete(figure);
+  }
+  if (!still) figure.addEventListener('animationend', settle);
+  litFigures.set(figure, () => {
+    window.clearTimeout(timer);
+    figure.removeEventListener('animationend', settle);
+  });
 }
 
 // Like the Library, retain only reading coordinates for a bounded set of

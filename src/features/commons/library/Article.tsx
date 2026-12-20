@@ -4,7 +4,8 @@ import { ArrowUp, BookOpen, Link2, PenLine } from 'lucide-react';
 import { toast } from 'sonner';
 import { commonsLink, isCommonsPreview } from '../session';
 import { AbstractText, PassageMarker } from './Passages';
-import { useReadingHighlight } from './readingContext';
+import { markText } from './marks';
+import { useQuotedPassage, useReadingHighlight } from './readingContext';
 import { ResponseOrigin } from './ResponseOrigin';
 import { writingLink } from './ideas';
 import { Reference } from './Reference';
@@ -48,29 +49,22 @@ export function ArticleBody({
 }) {
   const active = useReadingHighlight();
   const lit = !preview && active && active.field !== 'abstract' ? active : undefined;
+  const sentence = useQuotedPassage();
+  const quoted = !preview && sentence && sentence.field !== 'abstract' ? sentence : undefined;
+  const marked = { first: true };
   const root = useRef<HTMLDivElement>(null);
   const lastRef = useRef(new Map<number, { marker: HTMLElement; offset: number }>());
   const sections = useMemo(() => paperSections(body), [body]);
   const refs = article.references;
-  const highlight = lit?.start ?? -1;
+  const litRange = lit?.start != null ? { start: lit.start, end: lit.start + lit.text.length } : undefined;
   let equations = 0;
   const id = (key: string) => (preview ? 'proof-' : '') + key;
 
   function inline(text: string, offset: number, heading = false) {
     const result: ReactNode[] = [];
-    const split = (part: string, start: number) => {
-      const from = Math.max(0, highlight - start);
-      const stop = Math.min(part.length, highlight + (lit?.text.length || 0) - start);
-      return highlight >= 0 && stop > from ? (
-        <Fragment key={start}>
-          {part.slice(0, from)}
-          <mark>{part.slice(from, stop)}</mark>
-          {part.slice(stop)}
-        </Fragment>
-      ) : (
-        part
-      );
-    };
+    const split = (part: string, start: number) => (
+      <Fragment key={start}>{markText(part, start, litRange, quoted, marked)}</Fragment>
+    );
     let cursor = 0;
     if (!heading)
       for (const match of text.matchAll(/\[([1-9]\d?)\]/g)) {
@@ -118,8 +112,18 @@ export function ArticleBody({
         const formula = <Equation source={value.slice(2, -2).trim()} />;
         if (preview) return <Fragment key={start}>{formula}</Fragment>;
         const selected = lit && lit.start < start + value.length && lit.end > start;
+        const asked = quoted && quoted.start < start + value.length && quoted.end > start;
+        const lead = asked && marked.first;
+        if (lead) marked.first = false;
         return (
-          <div key={start} className="cl-formula" data-start={start} data-lit-equation={selected || undefined}>
+          <div
+            key={start}
+            className="cl-formula"
+            data-start={start}
+            data-lit-equation={selected || undefined}
+            data-quoted={asked ? (lead ? 'first' : 'more') : undefined}
+            tabIndex={lead ? -1 : undefined}
+          >
             {formula}
             <PassageMarker start={start} end={start + value.length} formula={value} />
           </div>
