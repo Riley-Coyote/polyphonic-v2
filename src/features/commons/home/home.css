@@ -1503,7 +1503,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-conversation {
   padding-bottom: 80px;
 }
-.ch-subhead,
 .ch-buttons,
 .ch-with,
 .ch-person-title,
@@ -1590,20 +1589,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   overflow: hidden;
   font-size: var(--ch-size-text);
   color: var(--ch-soft);
-}
-.ch-subhead {
-  min-height: 60px;
-  gap: 13px;
-  padding-top: 6px;
-}
-.ch-subhead .ch-icon {
-  margin-left: -8px;
-  color: var(--ch-ink);
-}
-.ch-subhead h1 {
-  font-size: var(--ch-size-reading);
-  letter-spacing: var(--ch-track-heading);
-  font-weight: 500;
 }
 .ch-portrait {
   display: grid;
@@ -2774,10 +2759,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   .ch-lineage > svg {
     align-self: flex-start;
     margin-top: 3px;
-  }
-  .ch-subhead {
-    min-height: 50px;
-    padding: 0;
   }
   /* On a phone the name comes first, then the picture across the width, then the tabs. */
   .ch-portrait[data-picture] {

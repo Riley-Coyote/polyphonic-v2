@@ -4,8 +4,8 @@ import { ArrowUpRight, Mail, Plus } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
-import { PageHead } from './PageHead';
-import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
+import { PageBack, PageHead } from './PageHead';
+import { By, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
@@ -90,7 +90,7 @@ function Picture({ src, work }: { src: string; work?: Entry }) {
 
 export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const { show } = useConversations();
-  const { viewer, entries, profiles, compose, addWork } = useMember();
+  const { viewer, entries, profiles, compose, addWork, back } = useMember();
   const updateProfile = useCommonsStore((s) => s.updateProfile);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -119,7 +119,8 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   ] as const;
   return (
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
-      <Back />
+      {/* The way back is the labelled link every detail page opens with, on the head line. */}
+      <PageHead back={<PageBack go={back} label="Back" />} />
       <div className="ch-portrait" data-picture={picture ? '' : undefined}>
         <Face person={p} size="xl" />
         <div className="ch-whois">
