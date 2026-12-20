@@ -113,6 +113,7 @@ describe('owner-rights database functions stay scoped to the caller', () => {
   });
 
   it('revokes every new SECURITY DEFINER function from anon and authenticated', () => {
+    const WAVE0_CUTOFF = '20261221010000_wave0_external_platform.sql';
     const files = migrationsAfterFix();
     const sqlByFile = files.map((file) => ({
       file,
@@ -131,26 +132,34 @@ describe('owner-rights database functions stay scoped to the caller', () => {
           `grant\\s+(?:execute|all)[^;]*function\\s+(?:public\\.)?${name}\\b[^;]*\\bto\\b[^;]*\\b(?:public|anon|authenticated)\\b`,
           'i',
         );
-        let revokedAnon = false;
-        let revokedAuth = false;
-        let lastRevokeIdx = -1;
+
+        // From Wave 0 onward, every migration defining a SECURITY DEFINER
+        // function MUST include same-file REVOKE from PUBLIC, anon, authenticated.
+        if (file >= WAVE0_CUTOFF) {
+          const sameFileStmts = [...sql.matchAll(revokeRe)].map((m) => m[0]);
+          const combined = sameFileStmts.join('\n');
+          expect(combined, `${file} leaves ${name} callable by PUBLIC in the same migration`).toMatch(/\bpublic\b/i);
+          expect(combined, `${file} leaves ${name} callable by anon in the same migration`).toMatch(/\banon\b/i);
+          expect(combined, `${file} leaves ${name} callable by authenticated in the same migration`).toMatch(/\bauthenticated\b/i);
+        }
+
+        let lastAnonRevokeIdx = -1;
+        let lastAuthRevokeIdx = -1;
 
         for (let j = i; j < sqlByFile.length; j += 1) {
           for (const match of sqlByFile[j].sql.matchAll(revokeRe)) {
             const stmt = match[0];
-            if (/\banon\b/i.test(stmt)) revokedAnon = true;
-            if (/\bauthenticated\b/i.test(stmt)) revokedAuth = true;
-            if (/\banon\b/i.test(stmt) && /\bauthenticated\b/i.test(stmt)) {
-              lastRevokeIdx = j;
-            }
+            if (/\banon\b/i.test(stmt)) lastAnonRevokeIdx = j;
+            if (/\bauthenticated\b/i.test(stmt)) lastAuthRevokeIdx = j;
           }
         }
 
-        expect(revokedAnon, `${file} leaves ${name} callable by anon across migrations`).toBe(true);
-        expect(revokedAuth, `${file} leaves ${name} callable by authenticated across migrations`).toBe(true);
+        expect(lastAnonRevokeIdx, `${file} leaves ${name} callable by anon across migrations`).toBeGreaterThanOrEqual(i);
+        expect(lastAuthRevokeIdx, `${file} leaves ${name} callable by authenticated across migrations`).toBeGreaterThanOrEqual(i);
 
         // Ensure no later migration after the final revoke re-opens the function.
-        for (let k = lastRevokeIdx + 1; k < sqlByFile.length; k += 1) {
+        const effectiveRevokeIdx = Math.max(lastAnonRevokeIdx, lastAuthRevokeIdx);
+        for (let k = effectiveRevokeIdx + 1; k < sqlByFile.length; k += 1) {
           expect(
             sqlByFile[k].sql,
             `${sqlByFile[k].file} re-grants ${name} after revoke`,

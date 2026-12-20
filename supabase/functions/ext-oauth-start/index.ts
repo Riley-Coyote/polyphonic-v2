@@ -30,6 +30,8 @@ function json(req: Request, body: unknown, status = 200): Response {
       ...getCorsHeaders(req),
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

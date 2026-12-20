@@ -109,13 +109,14 @@ export async function generatePkcePair(): Promise<{
 /**
  * Resolves the 32-byte AES-GCM vault master key from Edge Function env vars.
  * Supports dedicated `EXTERNAL_VAULT_ENCRYPTION_KEY` with fallback to
- * `CONNECTED_PROVIDER_ENCRYPTION_KEY` so existing deployments work seamlessly.
+ * `PROVIDER_CREDENTIAL_ENCRYPTION_KEY` (the repo's existing AES-GCM vault key
+ * used by `ProviderCipher`) so existing deployments work seamlessly.
  */
 export function resolveVaultKeyFromEnv(): string {
   const denoEnv = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
   const key = (
     denoEnv?.get("EXTERNAL_VAULT_ENCRYPTION_KEY") ||
-    denoEnv?.get("CONNECTED_PROVIDER_ENCRYPTION_KEY") ||
+    denoEnv?.get("PROVIDER_CREDENTIAL_ENCRYPTION_KEY") ||
     ""
   ).trim();
   if (!key) {

@@ -46,11 +46,20 @@ function byOrder<T extends { order?: number }>(items: T[]): T[] {
 export const FEATURE_ROUTES: readonly FeatureRouteSlot[] =
   FEATURE_SLOT_BUNDLES.flatMap((b) => b.routes ?? []);
 
+export function normalizeShellRoutePrefix(routePath: string): string {
+  const staticPart = routePath.split(/\/[:*]/)[0].replace(/\/+$/, '');
+  return staticPart;
+}
+
 export const FEATURE_SHELL_PLACES: readonly ShellPlaceMatchSlot[] = [
-  ...FEATURE_SLOT_BUNDLES.flatMap((b) => b.shellPlaces ?? []),
+  ...FEATURE_SLOT_BUNDLES.flatMap((b) => b.shellPlaces ?? []).map((entry) => ({
+    ...entry,
+    prefix: entry.prefix.replace(/\/+$/, ''),
+  })),
   ...FEATURE_ROUTES
     .filter((r): r is FeatureRouteSlot & { shellPlace: NonNullable<FeatureRouteSlot['shellPlace']> } => Boolean(r.shellPlace))
-    .map((r) => ({ prefix: r.path.split('/:')[0], place: r.shellPlace })),
+    .map((r) => ({ prefix: normalizeShellRoutePrefix(r.path), place: r.shellPlace }))
+    .filter((entry) => entry.prefix.length > 0),
 ];
 
 export const FEATURE_AGENT_ROOM_TABS: readonly AgentRoomTabSlot[] = byOrder(

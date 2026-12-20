@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS public.external_drafts (
   title text NOT NULL CHECK (length(title) BETWEEN 1 AND 240),
   summary text,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
-  version_hash text NOT NULL CHECK (length(version_hash) = 64),
+  version_hash text NOT NULL CHECK (version_hash ~ '^[0-9a-f]{64}$'),
   untrusted_origin boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'approved', 'executing', 'executed', 'failed', 'dismissed', 'expired')),
@@ -136,6 +136,33 @@ CREATE POLICY external_drafts_owner_select
   FOR SELECT
   TO authenticated
   USING (user_id = auth.uid());
+
+CREATE OR REPLACE FUNCTION public.guard_external_draft_connection_owner()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.connection_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.external_connections
+      WHERE id = NEW.connection_id
+        AND user_id = NEW.user_id
+    ) THEN
+      RAISE EXCEPTION 'Not authorized';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS external_drafts_guard_connection_owner ON public.external_drafts;
+CREATE TRIGGER external_drafts_guard_connection_owner
+  BEFORE INSERT OR UPDATE OF connection_id, user_id
+  ON public.external_drafts
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_external_draft_connection_owner();
 
 -- 7. 24-hour rolling untrusted external input taint store
 CREATE TABLE IF NOT EXISTS public.untrusted_session_taints (
@@ -219,7 +246,7 @@ BEGIN
     IF p_lease IS NOT NULL AND (s.lease_id IS DISTINCT FROM p_lease OR s.lease_until IS NULL OR s.lease_until <= now()) THEN
       RAISE EXCEPTION 'Refresh lease expired';
     END IF;
-    IF c.id IS NOT NULL AND c.provider <> (p_metadata->>'provider') THEN
+    IF c.id IS NOT NULL AND c.provider IS DISTINCT FROM (p_metadata->>'provider') THEN
       RAISE EXCEPTION 'Provider changed';
     END IF;
 
@@ -372,11 +399,17 @@ BEGIN
     )
     RETURNING * INTO t;
   ELSIF p_action = 'bind' THEN
+    IF p_ticket_hash IS NULL OR length(p_ticket_hash) = 0 OR p_binding_hash IS NULL OR length(p_binding_hash) = 0 THEN
+      RAISE EXCEPTION 'Missing OAuth binding';
+    END IF;
     UPDATE private.external_oauth_states
       SET ticket_hash = NULL, binding_hash = p_binding_hash
       WHERE ticket_hash = p_ticket_hash AND expires_at > now()
       RETURNING * INTO t;
   ELSIF p_action = 'consume' THEN
+    IF p_state_hash IS NULL OR length(p_state_hash) = 0 OR p_binding_hash IS NULL OR length(p_binding_hash) = 0 THEN
+      RETURN NULL;
+    END IF;
     DELETE FROM private.external_oauth_states
       WHERE state_hash = p_state_hash
         AND binding_hash = p_binding_hash

@@ -13,7 +13,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
-import { ExternalVaultError } from "../_shared/external-vault/cipher.ts";
+import { assertUuid, ExternalVaultError } from "../_shared/external-vault/cipher.ts";
 import {
   approveAndExecuteExternalDraft,
   dismissExternalDraft,
@@ -85,20 +85,21 @@ Deno.serve(async (req) => {
         query = query.eq("provider", body.provider.trim().toLowerCase());
       }
       if (typeof body?.thread_id === "string" && body.thread_id.trim()) {
-        query = query.eq("thread_id", body.thread_id.trim());
+        query = query.eq("thread_id", assertUuid(body.thread_id.trim()));
       }
 
-      const rawLimit = typeof body?.limit === "number" ? body.limit : 40;
+      const rawLimit = typeof body?.limit === "number" && Number.isFinite(body.limit) ? body.limit : 40;
       const limit = Math.max(1, Math.min(100, Math.round(rawLimit)));
       const { data, error } = await query.limit(limit);
       if (error) return json(req, { error: "Could not load drafts" }, 503);
       return json(req, { ok: true, drafts: data ?? [] });
     }
 
-    const draftId = typeof body?.draft_id === "string" ? body.draft_id.trim() : "";
-    if (!draftId) {
+    const rawDraftId = typeof body?.draft_id === "string" ? body.draft_id.trim() : "";
+    if (!rawDraftId) {
       return json(req, { error: "draft_id is required" }, 400);
     }
+    const draftId = assertUuid(rawDraftId);
 
     if (action === "edit") {
       const payload = body?.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
@@ -110,6 +111,9 @@ Deno.serve(async (req) => {
           ? (body.summary as string | null)
           : undefined,
         payload,
+        expectedVersionHash: typeof body?.version_hash === "string" && body.version_hash.trim()
+          ? body.version_hash.trim()
+          : undefined,
       });
       return json(req, { ok: true, draft: updated });
     }

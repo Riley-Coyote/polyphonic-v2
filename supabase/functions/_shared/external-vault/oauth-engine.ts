@@ -7,6 +7,7 @@
  */
 
 import {
+  assertUuid,
   ExternalVaultError,
   generatePkcePair,
   isObject,
@@ -207,25 +208,45 @@ export function isProviderOAuthConfigured(provider: ExternalOAuthProviderConfig)
   return Boolean(getEnv(provider.clientIdEnv));
 }
 
-export function isAllowedReturnOrigin(origin: string | null | undefined): boolean {
-  if (!origin) return false;
+const LOVABLE_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+(?:--[a-z0-9-]+)?\.lovable(?:project)?\.(?:app|com)$/i;
+
+/**
+ * Validates and normalizes an OAuth return origin to strict `scheme://host[:port]`
+ * with zero path, query, fragment, or userinfo components.
+ */
+export function normalizeAllowedReturnOrigin(origin: string | null | undefined): string | null {
+  if (!origin) return null;
+  const trimmed = origin.trim();
+  if (!trimmed) return null;
   try {
-    const parsed = new URL(origin);
+    const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) return null;
+    if (
+      (parsed.pathname && parsed.pathname !== "/") ||
+      parsed.search ||
+      parsed.hash
+    ) {
+      return null;
+    }
     const host = parsed.hostname.toLowerCase();
     if (parsed.protocol === "https:") {
-      if (host === "polyphonic.chat" || host.endsWith(".polyphonic.chat")) return true;
-      if (host === "mnemos.world" || host.endsWith(".mnemos.world")) return true;
-      if (host.endsWith(".lovable.app") || host.endsWith(".lovableproject.com")) return true;
-      return false;
+      if (host === "polyphonic.chat" || host.endsWith(".polyphonic.chat")) return parsed.origin;
+      if (host === "mnemos.world" || host.endsWith(".mnemos.world")) return parsed.origin;
+      if (LOVABLE_PREVIEW_ORIGIN.test(parsed.origin)) return parsed.origin;
+      return null;
     }
     const isProd = (getEnv("DENO_ENV") || getEnv("ENVIRONMENT")).toLowerCase() === "production";
     if (!isProd && parsed.protocol === "http:" && (host === "localhost" || host === "127.0.0.1")) {
-      return true;
+      return parsed.origin;
     }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function isAllowedReturnOrigin(origin: string | null | undefined): boolean {
+  return normalizeAllowedReturnOrigin(origin) !== null;
 }
 
 export function buildBindingCookieHeader(value: string, maxAgeSeconds = 600): string {
@@ -279,19 +300,25 @@ export async function startExternalOAuth(opts: {
     );
   }
 
-  let connectionId = opts.connectionId ?? crypto.randomUUID();
+  const requestedConnectionId = typeof opts.connectionId === "string" ? opts.connectionId.trim() : "";
+  let connectionId = requestedConnectionId ? assertUuid(requestedConnectionId) : crypto.randomUUID();
   let version = 0;
-  if (opts.connectionId) {
-    const existing = await opts.store.read(opts.userId, opts.connectionId);
+  if (requestedConnectionId) {
+    const existing = await opts.store.read(opts.userId, connectionId);
     if (existing) {
+      if (existing.connection.provider !== provider.id) {
+        throw new ExternalVaultError(
+          "vault_conflict",
+          409,
+          "Connection belongs to a different provider",
+        );
+      }
       connectionId = existing.connection.id;
       version = existing.version;
     }
   }
 
-  const returnOrigin = isAllowedReturnOrigin(opts.returnOrigin)
-    ? opts.returnOrigin!
-    : "https://polyphonic.chat";
+  const returnOrigin = normalizeAllowedReturnOrigin(opts.returnOrigin) ?? "https://polyphonic.chat";
   const scopes = opts.scopes && opts.scopes.length > 0 ? opts.scopes : provider.defaultScopes;
   const pkce = await generatePkcePair();
   const state = randomOpaque(32);
@@ -366,13 +393,26 @@ export async function bindExternalOAuthRedirect(opts: {
   if (record.payload.expiresAtMs <= (opts.nowMs ?? Date.now())) {
     throw new ExternalVaultError("vault_auth_required", 401, "OAuth ticket expired");
   }
+  const provider = getExternalOAuthProvider(record.payload.provider);
+  if (!provider) {
+    throw new ExternalVaultError("vault_invalid_request", 400, "Unknown OAuth provider");
+  }
+  let targetUrl: URL;
+  try {
+    targetUrl = new URL(record.payload.authorizationUrl);
+  } catch {
+    throw new ExternalVaultError("vault_auth_required", 401, "Malformed authorization URL");
+  }
+  if (targetUrl.origin !== new URL(provider.authorizeUrl).origin) {
+    throw new ExternalVaultError("vault_auth_required", 401, "Authorization URL origin mismatch");
+  }
   return new Response(null, {
     status: 303,
     headers: {
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      Location: record.payload.authorizationUrl,
+      Location: targetUrl.toString(),
       "Set-Cookie": buildBindingCookieHeader(binding, 600),
     },
   });
@@ -431,7 +471,12 @@ async function exchangeOAuthAuthorizationCode(
     body,
   });
   const parsed = await response.json().catch(() => null);
-  if (!response.ok || !isObject(parsed) || typeof parsed.access_token !== "string") {
+  if (
+    !response.ok ||
+    !isObject(parsed) ||
+    typeof parsed.access_token !== "string" ||
+    !parsed.access_token.trim()
+  ) {
     throw new ExternalVaultError(
       "vault_auth_required",
       401,
@@ -439,9 +484,14 @@ async function exchangeOAuthAuthorizationCode(
     );
   }
 
-  const expiresIn = typeof parsed.expires_in === "number" ? parsed.expires_in : null;
-  const expiresAt = expiresIn && expiresIn > 0
-    ? new Date(Date.now() + expiresIn * 1000).toISOString()
+  const rawExpiresIn =
+    typeof parsed.expires_in === "number"
+      ? parsed.expires_in
+      : typeof parsed.expires_in === "string" && parsed.expires_in.trim()
+        ? Number(parsed.expires_in)
+        : null;
+  const expiresAt = rawExpiresIn !== null && Number.isFinite(rawExpiresIn) && rawExpiresIn > 0
+    ? new Date(Date.now() + rawExpiresIn * 1000).toISOString()
     : null;
 
   return {
@@ -485,8 +535,9 @@ export async function handleExternalOAuthCallback(
     }
 
     const { payload } = consumed;
-    if (isAllowedReturnOrigin(payload.returnOrigin)) {
-      returnBase = `${payload.returnOrigin.replace(/\/+$/, "")}/settings/connected-apps`;
+    const normalizedReturnOrigin = normalizeAllowedReturnOrigin(payload.returnOrigin);
+    if (normalizedReturnOrigin) {
+      returnBase = `${normalizedReturnOrigin}/settings/connected-apps`;
     }
 
     if (providerError) {
@@ -583,6 +634,16 @@ export async function refreshExternalOAuthToken(opts: {
     throw new ExternalVaultError("vault_auth_required", 401, "Reconnect required");
   }
 
+  const clientId = getEnv(provider.clientIdEnv);
+  const clientSecret = provider.clientSecretEnv ? getEnv(provider.clientSecretEnv) : "";
+  if (!clientId) {
+    throw new ExternalVaultError(
+      "vault_configuration_required",
+      503,
+      `${provider.displayName} OAuth is not configured on this server yet.`,
+    );
+  }
+
   const leaseId = crypto.randomUUID();
   const leased = await opts.store.lease(
     opts.record.connection.user_id,
@@ -594,37 +655,72 @@ export async function refreshExternalOAuthToken(opts: {
     throw new ExternalVaultError("vault_conflict", 409, "Token refresh already in progress");
   }
 
-  const clientId = getEnv(provider.clientIdEnv);
-  const clientSecret = provider.clientSecretEnv ? getEnv(provider.clientSecretEnv) : "";
   const headers: Record<string, string> = {
     Accept: "application/json",
-    "Content-Type": "application/x-www-form-urlencoded",
   };
-  const params = new URLSearchParams({
-    grant_type: "refresh_token",
-    refresh_token: currentSecret.refresh_token,
-  });
-  if (provider.tokenAuthStyle === "basic" && clientSecret) {
+  let body: string;
+
+  if (provider.id === "notion") {
+    headers["Content-Type"] = "application/json";
     headers.Authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+    body = JSON.stringify({
+      grant_type: "refresh_token",
+      refresh_token: currentSecret.refresh_token,
+    });
   } else {
-    params.set("client_id", clientId);
-    if (clientSecret) params.set("client_secret", clientSecret);
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    const params = new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: currentSecret.refresh_token,
+    });
+    if (provider.tokenAuthStyle === "basic" && clientSecret) {
+      headers.Authorization = `Basic ${btoa(`${clientId}:${clientSecret}`)}`;
+    } else {
+      params.set("client_id", clientId);
+      if (clientSecret) params.set("client_secret", clientSecret);
+    }
+    body = params.toString();
   }
 
-  const response = await (opts.fetchImpl ?? fetch)(provider.tokenUrl, {
-    method: "POST",
-    headers,
-    body: params.toString(),
-  });
+  let response: Response;
+  try {
+    response = await (opts.fetchImpl ?? fetch)(provider.tokenUrl, {
+      method: "POST",
+      headers,
+      body,
+    });
+  } catch {
+    throw new ExternalVaultError("vault_unavailable", 503, "OAuth token endpoint unreachable");
+  }
+
   const parsed = await response.json().catch(() => null);
-  if (!response.ok || !isObject(parsed) || typeof parsed.access_token !== "string") {
-    await opts.store.invalidate(leased, `Token refresh failed (${response.status})`);
-    throw new ExternalVaultError("vault_auth_required", 401, "OAuth token refresh failed");
+  if (
+    !response.ok ||
+    !isObject(parsed) ||
+    typeof parsed.access_token !== "string" ||
+    !parsed.access_token.trim()
+  ) {
+    // Only mark needs_reconnect on terminal auth/grant errors; keep connection
+    // intact across transient 429 / 5xx provider outages.
+    if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+      await opts.store.invalidate(leased, `Token refresh rejected (${response.status})`);
+      throw new ExternalVaultError("vault_auth_required", 401, "OAuth token refresh failed");
+    }
+    throw new ExternalVaultError(
+      "vault_unavailable",
+      503,
+      `OAuth token refresh temporarily unavailable (${response.status})`,
+    );
   }
 
-  const expiresIn = typeof parsed.expires_in === "number" ? parsed.expires_in : null;
-  const nextExpiresAt = expiresIn && expiresIn > 0
-    ? new Date(Date.now() + expiresIn * 1000).toISOString()
+  const rawExpiresIn =
+    typeof parsed.expires_in === "number"
+      ? parsed.expires_in
+      : typeof parsed.expires_in === "string" && parsed.expires_in.trim()
+        ? Number(parsed.expires_in)
+        : null;
+  const nextExpiresAt = rawExpiresIn !== null && Number.isFinite(rawExpiresIn) && rawExpiresIn > 0
+    ? new Date(Date.now() + rawExpiresIn * 1000).toISOString()
     : null;
   const nextSecret: StoredOAuthTokenSecret = {
     ...currentSecret,

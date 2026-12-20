@@ -22,6 +22,7 @@ import {
   getPluginPromptRules,
   type ToolPluginDefinition,
 } from "../_shared/tools/registry.ts";
+import { stripUntrustedBlocksForPlanner } from "../_shared/untrusted-input.ts";
 
 const FORGE_AGENT_BLUEPRINT_SCHEMA = {
   type: "object",
@@ -960,10 +961,31 @@ serve(async (req) => {
 
     // K3 receives the capability-budgeted history from chat-multi intact so
     // reasoning/tool blocks are never split. The legacy fast planner keeps its
-    // short context window for latency.
-    const plannerHistory = planningModel === "moonshotai/kimi-k3"
+    // short context window for latency. Untrusted external blocks are always
+    // redacted before tool selection so external content cannot hijack tools.
+    const rawPlannerHistory = planningModel === "moonshotai/kimi-k3"
       ? messages
       : messages.slice(-6);
+    const plannerHistory = rawPlannerHistory.map((msg: any) => {
+      if (!msg || typeof msg !== "object") return msg;
+      if (typeof msg.content === "string") {
+        return { ...msg, content: stripUntrustedBlocksForPlanner(msg.content) };
+      }
+      if (Array.isArray(msg.content)) {
+        return {
+          ...msg,
+          content: msg.content.map((part: any) =>
+            part && typeof part === "object" && part.type === "text" && typeof part.text === "string"
+              ? { ...part, text: stripUntrustedBlocksForPlanner(part.text) }
+              : part
+          ),
+        };
+      }
+      return msg;
+    });
+    const safeCustomInstructions = typeof custom_instructions === "string"
+      ? stripUntrustedBlocksForPlanner(custom_instructions)
+      : "";
     const planningMessages = [
       {
         role: "system",
@@ -977,8 +999,8 @@ serve(async (req) => {
           (likelyResearchTeamRequest
             ? "\n\nRouting hint: this is a deep research request. Combine web_search, read_url, browse, or dispatch_subagent and never call forge_agent."
             : "") +
-          (custom_instructions
-            ? `\n\nAdditional context about the user's preferences:\n${custom_instructions}`
+          (safeCustomInstructions
+            ? `\n\nAdditional context about the user's preferences:\n${safeCustomInstructions}`
             : ""),
       },
       ...plannerHistory,

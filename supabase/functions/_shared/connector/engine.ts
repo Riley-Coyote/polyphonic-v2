@@ -111,6 +111,7 @@ function loadPacket(
       includeHistory: false,
       includePendingRevisions: false,
       includeIdentity: true,
+      includeHypomnema: !macMode,
       includeFunctionalMemory: !macMode,
       includeMnemos: !macMode,
       includeSkills: companion.kind === "luca",
@@ -243,6 +244,7 @@ export async function recentConversations(deps: EngineDeps, userId: string, agen
 }
 
 export async function recentVisits(deps: EngineDeps, userId: string, agentId: string) {
+  if (await isMacMemoryMode(deps.admin, userId)) return { items: [], degraded: false };
   const { data, error } = await deps.admin
     .from("entity_activity_log")
     .select("summary, content, created_at")

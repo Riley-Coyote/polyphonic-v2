@@ -14,8 +14,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import {
+  assertUuid,
   ExternalVaultCipher,
   ExternalVaultError,
+  isObject,
   resolveVaultKeyFromEnv,
   safeLabel,
 } from "../_shared/external-vault/cipher.ts";
@@ -102,8 +104,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === "status") {
-      const connectionId = typeof body?.connection_id === "string" ? body.connection_id.trim() : "";
-      if (!connectionId) return json(req, { error: "connection_id is required" }, 400);
+      const rawId = typeof body?.connection_id === "string" ? body.connection_id.trim() : "";
+      if (!rawId) return json(req, { error: "connection_id is required" }, 400);
+      const connectionId = assertUuid(rawId);
       const { data, error } = await admin
         .from("external_connections")
         .select(
@@ -124,14 +127,17 @@ Deno.serve(async (req) => {
     if (action === "save_token") {
       const provider = typeof body?.provider === "string" ? body.provider.trim().toLowerCase() : "";
       const secret = body?.secret;
-      if (!provider || !secret || (typeof secret !== "string" && typeof secret !== "object")) {
-        return json(req, { error: "provider and secret are required" }, 400);
+      const validSecret =
+        (typeof secret === "string" && secret.trim().length > 0) ||
+        (isObject(secret) && Object.keys(secret).length > 0);
+      if (!provider || !validSecret) {
+        return json(req, { error: "provider and non-empty secret are required" }, 400);
       }
       const existingId = typeof body?.connection_id === "string" ? body.connection_id.trim() : null;
-      let connectionId = existingId || crypto.randomUUID();
+      let connectionId = existingId ? assertUuid(existingId) : crypto.randomUUID();
       let version = 0;
       if (existingId) {
-        const existing = await store.read(userId, existingId);
+        const existing = await store.read(userId, connectionId);
         if (existing) {
           connectionId = existing.connection.id;
           version = existing.version;

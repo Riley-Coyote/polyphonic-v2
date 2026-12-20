@@ -92,14 +92,19 @@ export function wrapUntrustedExternal(
 }
 
 /**
- * Strips `<untrusted_external>...</untrusted_external>` blocks before passing
- * conversation text into tool-planning prompts so untrusted external content
- * cannot hijack tool selection.
+ * Strips `<untrusted_external>...</untrusted_external>` blocks (including
+ * truncated/unclosed trailing blocks) before passing conversation text into
+ * tool-planning prompts so untrusted external content cannot hijack tool selection.
  */
 export function stripUntrustedBlocksForPlanner(text: string): string {
   if (typeof text !== "string" || !text) return "";
-  return text.replace(
-    /<untrusted_external\b[^>]*>[\s\S]*?<\/untrusted_external>/gi,
+  const redactedPaired = text.replace(
+    /<\s*untrusted_external\b[^>]*>[\s\S]*?<\/\s*untrusted_external\s*>/gi,
+    "[untrusted external content redacted for tool planning]",
+  );
+  // Fail closed on truncated/unclosed blocks (e.g. context-window slicing).
+  return redactedPaired.replace(
+    /<\s*untrusted_external\b[^>]*>[\s\S]*$/gi,
     "[untrusted external content redacted for tool planning]",
   );
 }
@@ -172,21 +177,29 @@ export async function isSessionTainted(
   const now = input.now ?? new Date();
   const nowIso = now.toISOString();
   const agentId = (input.agentId ?? "luca").trim() || "luca";
-  const sessionKeys = input.sessionKey && input.sessionKey !== "global"
-    ? [input.sessionKey, "global"]
-    : ["global"];
+  const specificSession = typeof input.sessionKey === "string" && input.sessionKey.trim() && input.sessionKey.trim() !== "global"
+    ? input.sessionKey.trim()
+    : null;
 
   try {
-    const query = supabase
+    let query = supabase
       .from("untrusted_session_taints")
       .select("source_kind, expires_at")
       .eq("user_id", input.userId)
-      .eq("agent_id", agentId)
-      .in("session_key", sessionKeys)
-      .gt("expires_at", nowIso)
-      .order("expires_at", { ascending: false });
+      .eq("agent_id", agentId);
 
-    const { data, error } = await query.limit(1);
+    // When checking a specific session, honor both that session's taints and any
+    // global taint. When checking globally (e.g. background autonomous jobs like
+    // Mind Mail auto-send, Craft tick, or Commons auto-publish), ANY unexpired
+    // taint on this (user_id, agent_id) across any session downgrades autonomy.
+    if (specificSession) {
+      query = query.in("session_key", [specificSession, "global"]);
+    }
+
+    const { data, error } = await query
+      .gt("expires_at", nowIso)
+      .order("expires_at", { ascending: false })
+      .limit(1);
     if (error) {
       console.warn("[untrusted-input] taint lookup failed; failing closed:", error);
       return { tainted: true, latestSourceKind: null, expiresAt: null, failClosed: true };

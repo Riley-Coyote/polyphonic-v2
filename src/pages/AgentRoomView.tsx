@@ -854,10 +854,11 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
   const rawTab = useMemo<AgentRoomTab>(() => {
     if (isPreview) return localTab;
     const raw = (searchParams.get('tab') || 'room').toLowerCase();
-    if (VALID_BUILTIN_TABS.includes(raw) || FEATURE_AGENT_ROOM_TABS.some((t) => t.id === raw)) {
+    if (VALID_BUILTIN_TABS.includes(raw)) {
       return raw;
     }
-    return 'room';
+    const matchedPlugin = FEATURE_AGENT_ROOM_TABS.find((t) => t.id.toLowerCase() === raw);
+    return matchedPlugin ? matchedPlugin.id : 'room';
   }, [isPreview, localTab, searchParams]);
 
   const activeTab: string =

@@ -11,8 +11,10 @@
  */
 
 import {
+  assertUuid,
   constantTimeEqualStrings,
   ExternalVaultError,
+  isObject,
   sha256Hex,
 } from "./cipher.ts";
 import { isSessionTainted, type TaintDbClient } from "../untrusted-input.ts";
@@ -213,6 +215,26 @@ export async function createExternalDraft(
   if (!provider || !actionKind || !title) {
     throw new ExternalVaultError("vault_invalid_request", 400, "provider, actionKind, and title are required");
   }
+  if (!isObject(input.payload)) {
+    throw new ExternalVaultError("vault_invalid_request", 400, "payload must be a JSON object");
+  }
+
+  let connectionId: string | null = null;
+  if (input.connectionId) {
+    connectionId = assertUuid(input.connectionId);
+    const { data: connRow, error: connErr } = await db
+      .from("external_connections")
+      .select("id, user_id")
+      .eq("id", connectionId)
+      .eq("user_id", input.userId)
+      .maybeSingle();
+    if (connErr) {
+      throw new ExternalVaultError("vault_unavailable", 503, "Could not verify connection ownership");
+    }
+    if (!connRow) {
+      throw new ExternalVaultError("vault_permission_required", 403, "Connection not owned by user");
+    }
+  }
 
   let untrustedOrigin = input.untrustedOrigin === true;
   if (!untrustedOrigin) {
@@ -227,7 +249,7 @@ export async function createExternalDraft(
   const versionHash = await computeDraftVersionHash({
     provider,
     action_kind: actionKind,
-    connection_id: input.connectionId ?? null,
+    connection_id: connectionId,
     title,
     summary,
     payload: input.payload,
@@ -238,7 +260,7 @@ export async function createExternalDraft(
     .insert({
       user_id: input.userId,
       agent_id: input.agentId ?? "luca",
-      connection_id: input.connectionId ?? null,
+      connection_id: connectionId,
       thread_id: input.threadId ?? null,
       source_message_id: input.sourceMessageId ?? null,
       provider,
@@ -268,6 +290,8 @@ export async function editExternalDraft(
     title?: string;
     summary?: string | null;
     payload?: Record<string, unknown>;
+    expectedVersionHash?: string;
+    now?: Date;
   },
 ): Promise<ExternalDraftRecord> {
   const { data: existing, error: fetchErr } = await db
@@ -285,7 +309,35 @@ export async function editExternalDraft(
     throw new ExternalVaultError("vault_conflict", 409, "Only pending drafts can be edited");
   }
 
-  const nextTitle = typeof patch.title === "string" && patch.title.trim()
+  const now = patch.now ?? new Date();
+  if (draft.expires_at && Date.parse(draft.expires_at) <= now.getTime()) {
+    await db
+      .from("external_drafts")
+      .update({ status: "expired", updated_at: now.toISOString() })
+      .eq("id", draft.id)
+      .eq("user_id", userId);
+    throw new ExternalVaultError("vault_conflict", 409, "Draft has expired");
+  }
+
+  if (patch.expectedVersionHash !== undefined) {
+    const verification = await verifyDraftVersionHash(draft, patch.expectedVersionHash);
+    if (!verification.valid) {
+      throw new ExternalVaultError(
+        "draft_version_mismatch",
+        409,
+        "Draft changed before your edit could be saved. Reload and review the latest version.",
+      );
+    }
+  }
+
+  if (patch.title !== undefined && (!patch.title || !patch.title.trim())) {
+    throw new ExternalVaultError("vault_invalid_request", 400, "Title cannot be empty");
+  }
+  if (patch.payload !== undefined && !isObject(patch.payload)) {
+    throw new ExternalVaultError("vault_invalid_request", 400, "Payload must be a JSON object");
+  }
+
+  const nextTitle = patch.title !== undefined
     ? patch.title.trim().slice(0, 240)
     : draft.title;
   const nextSummary = patch.summary !== undefined
@@ -309,11 +361,12 @@ export async function editExternalDraft(
       summary: nextSummary,
       payload: nextPayload,
       version_hash: nextHash,
-      updated_at: new Date().toISOString(),
+      updated_at: now.toISOString(),
     })
     .eq("id", draftId)
     .eq("user_id", userId)
     .eq("status", "pending")
+    .eq("version_hash", draft.version_hash)
     .select("*")
     .maybeSingle();
 

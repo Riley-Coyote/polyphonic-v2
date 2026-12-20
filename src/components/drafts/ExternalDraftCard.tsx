@@ -118,12 +118,21 @@ export default function ExternalDraftCard({
   const [busyAction, setBusyAction] = useState<'approve' | 'edit' | 'dismiss' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync only when the parent prop itself changes (never clobber local saves)
+  // Sync only when the parent prop itself changes (never clobber local saves).
+  // Reset editor state whenever the draft identity changes or leaves `pending`
+  // so edits from a prior draft can never be saved onto a different draft.
   const propSignature = `${draft.id}:${draft.version_hash}:${draft.status}`;
   if (propSignature !== lastPropSignature) {
+    const idOrPendingChanged = draft.id !== current.id || draft.status !== 'pending';
     setLastPropSignature(propSignature);
     setCurrent(draft);
-    if (!editing) {
+    if (idOrPendingChanged) {
+      setEditing(false);
+      setError(null);
+      setEditTitle(draft.title);
+      setEditSummary(draft.summary ?? '');
+      setEditPayloadText(JSON.stringify(draft.payload ?? {}, null, 2));
+    } else if (!editing) {
       setEditTitle(draft.title);
       setEditSummary(draft.summary ?? '');
       setEditPayloadText(JSON.stringify(draft.payload ?? {}, null, 2));
@@ -180,6 +189,7 @@ export default function ExternalDraftCard({
         : await invokeDraftAction({
             action: 'edit',
             draft_id: current.id,
+            version_hash: current.version_hash,
             title: cleanTitle,
             summary: editSummary.trim() || null,
             payload: parsedPayload,

@@ -6,7 +6,7 @@
   position: relative;
   border-radius: 14px;
   padding: 18px 20px;
-  background: var(--surface-1, hsl(var(--mn-raised)));
+  background: var(--bg-elevated, hsl(var(--mn-raised)));
   color: var(--text-primary, hsl(var(--mn-ink)));
   display: flex;
   flex-direction: column;
@@ -63,7 +63,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-soft, hsl(var(--mn-ink-muted)));
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate, hsl(var(--mn-ink) / 0.05));
   padding: 4px 9px;
   border-radius: 999px;
   line-height: 1;
@@ -85,7 +85,7 @@
 }
 
 .ext-draft-card__caution {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate, hsl(var(--mn-ink) / 0.04));
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 12px;
@@ -123,7 +123,7 @@
 }
 
 .ext-draft-card__payload {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate, hsl(var(--mn-ink) / 0.04));
   border-radius: 10px;
   padding: 12px 14px;
   margin: 0;
@@ -138,7 +138,7 @@
 }
 
 .ext-draft-card__editor {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate, hsl(var(--mn-ink) / 0.04));
   border-radius: 10px;
   padding: 14px;
   display: flex;
@@ -165,7 +165,7 @@
   width: 100%;
   border: 0;
   border-radius: 8px;
-  background: var(--surface-1, hsl(var(--mn-bg)));
+  background: var(--canvas, hsl(var(--mn-surface)));
   color: var(--text-primary, hsl(var(--mn-ink)));
   font-size: 13px;
   line-height: 1.45;
@@ -185,7 +185,7 @@
 }
 
 .ext-draft-card__error {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate, hsl(var(--mn-ink) / 0.04));
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 12px;
@@ -246,7 +246,7 @@
 
 .ext-draft-card__btn--primary {
   background: var(--text-primary, hsl(var(--mn-ink)));
-  color: var(--surface-1, hsl(var(--mn-bg)));
+  color: var(--canvas, hsl(var(--mn-surface)));
 }
 
 .ext-draft-card__btn--primary:hover:not(:disabled) {
@@ -254,12 +254,12 @@
 }
 
 .ext-draft-card__btn--subtle {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate-strong, hsl(var(--mn-ink) / 0.07));
   color: var(--text-primary, hsl(var(--mn-ink)));
 }
 
 .ext-draft-card__btn--subtle:hover:not(:disabled) {
-  opacity: 0.84;
+  background: var(--mn-plate-strong-hover, hsl(var(--mn-ink) / 0.11));
 }
 
 .ext-draft-card__btn--ghost {
@@ -268,7 +268,7 @@
 }
 
 .ext-draft-card__btn--ghost:hover:not(:disabled) {
-  background: var(--surface-2, hsl(var(--mn-hover)));
+  background: var(--mn-plate-hover, hsl(var(--mn-ink) / 0.06));
   color: var(--text-primary, hsl(var(--mn-ink)));
 }
 
