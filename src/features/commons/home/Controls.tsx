@@ -5,22 +5,30 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsAvatar } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
 import { Go } from '../links';
-import { libraryPath } from '../library/model';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useMember } from './context';
 import { profilePath, type Viewer } from './entries';
 import type { CommonsProfile } from '../types';
 
-const places = [
+// The feed has two views. Library and Saved are places of their own in the Commons menu.
+const views = [
   ['/commons', 'Explore'],
   ['/commons/following', 'Following'],
-  [libraryPath, 'Library'],
-  ['/commons/saved', 'Saved'],
 ] as const;
 
 export function FeedPlaces({ path }: { path: string }) {
   const { open } = useMember();
-  return <SectionNav label="What to read" items={places} current={path} select={open} />;
+  const view = views.find(([key]) => key === path)?.[0];
+  if (view) return <SectionNav label="What to read" items={views} current={view} select={open} />;
+  // Saved shares the feed's column; its row shows the page's name (the page's h1 already says it to
+  // assistive technology). The Library sets its own title below.
+  if (path === '/commons/saved')
+    return (
+      <p className="ch-feed-name" aria-hidden="true">
+        Saved
+      </p>
+    );
+  return null;
 }
 
 export function SectionNav<Key extends string>({
@@ -213,14 +221,15 @@ export function SearchField({
   );
 }
 
-export function Back({ title }: { title: string }) {
+/** The way back. A page that names itself elsewhere (a profile's name) passes no title. */
+export function Back({ title }: { title?: string }) {
   const { back } = useMember();
   return (
     <div className="ch-subhead">
       <button type="button" onClick={back} aria-label="Go back" className="ch-icon">
         <ArrowLeft />
       </button>
-      <h1>{title}</h1>
+      {title && <h1>{title}</h1>}
     </div>
   );
 }

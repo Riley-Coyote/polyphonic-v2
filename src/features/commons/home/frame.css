@@ -152,6 +152,10 @@
 .luca-lip-actions .ch-frame-switch svg {
   width: 14px;
 }
+/* The workspace switch reads as on while the workspace shows. */
+.luca-lip-actions .ch-frame-switch[aria-pressed='true'] {
+  color: var(--luca-frame-ink, var(--ch-ink));
+}
 .ch-nav .ch-frame-switch {
   order: 2;
   margin: auto 0 11px;
@@ -360,10 +364,16 @@
   margin: 0;
 }
 .ch-home[data-layout='app'] .ch-feed {
-  --gap: clamp(32px, 5cqi, 68px);
   --aside: clamp(215px, 24cqi, 264px);
   grid-template-columns: minmax(0, var(--stream)) var(--aside);
-  justify-content: center;
+  justify-content: start;
+}
+/* No dead strip: beside the Commons menu the feed keeps the standalone layout's gutters, the
+   same gap after the menu and between the stream and its side column. */
+@container commons-stage (min-width: 853px) {
+  .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll:has(> .ch-feed) {
+    padding-inline: var(--gap) clamp(20px, 3vw, 48px);
+  }
 }
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
@@ -508,13 +518,126 @@
     display: none;
   }
 }
-@media (min-width: 681px) {
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch {
-    width: 42px;
-    padding: 0;
+/* Reading folds the standalone menu into a rail of its own icons. Every mark keeps its left edge
+   and settles on the rail's centre line (48px wide), so the fold is one motion: the column
+   narrows over 260ms and the labels fade in its first half. Leaving reverses it. */
+@media screen and (min-width: 681px) {
+  .ch-home:has(.cl-reading-bar, .cl-writing) {
+    --nav: 48px;
+    --gap: clamp(24px, 4.6vw, 68px);
+    --edge: clamp(16px, 2.5vw, 44px);
   }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch span {
-    display: none;
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav nav :is(button, a),
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-nav-search {
+    padding-inline: 14.5px 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-brand {
+    margin-left: 10.5px;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-new {
+    width: 42px;
+    min-height: 42px;
+    margin-left: 3px;
+    padding: 0;
+    gap: 0;
+    border-radius: 21px;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-frame-switch {
+    padding-inline: 16px;
+    gap: 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ch-account {
+    padding-inline: 6px 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing)
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    max-width: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+/* Labels keep their place in the row and fold to no width, so nothing shifts or scrolls. */
+.ch-nav
+  :is(
+    .ch-brand span,
+    .ch-new span,
+    .ch-account-info,
+    .ch-account > svg,
+    .ch-nav-search span,
+    nav span,
+    .ch-frame-switch span
+  ) {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The places' new-activity dots belong to their own row. */
+.ch-nav nav :is(button, a) {
+  position: relative;
+}
+@media screen and (min-width: 681px) and (prefers-reduced-motion: no-preference) {
+  .ch-home[data-layout='standalone'] {
+    transition:
+      grid-template-columns var(--ch-fold) var(--ch-smooth),
+      padding-left var(--ch-fold) var(--ch-smooth),
+      column-gap var(--ch-fold) var(--ch-smooth);
+  }
+  .ch-home[data-layout='standalone'] > .ch-main {
+    transition: padding-right var(--ch-fold) var(--ch-smooth);
+  }
+  .ch-home[data-layout='standalone']
+    .ch-nav
+    :is(nav :is(button, a), .ch-nav-search, .ch-brand, .ch-new, .ch-frame-switch, .ch-account) {
+    transition:
+      padding var(--ch-fold) var(--ch-smooth),
+      margin-left var(--ch-fold) var(--ch-smooth),
+      width var(--ch-fold) var(--ch-smooth),
+      gap var(--ch-fold) var(--ch-smooth),
+      border-radius var(--ch-fold) var(--ch-smooth),
+      background-color var(--ch-fast) var(--ch-ease),
+      color var(--ch-fast) var(--ch-ease);
+  }
+  /* Labels return in the second half, once there is room for them. */
+  .ch-home[data-layout='standalone']
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    transition:
+      opacity calc(var(--ch-fold) / 2) ease-out calc(var(--ch-fold) / 2),
+      max-width var(--ch-fold) var(--ch-smooth),
+      visibility 0s;
+  }
+  .ch-home[data-layout='standalone']:has(.cl-reading-bar, .cl-writing)
+    .ch-nav
+    :is(
+      .ch-brand span,
+      .ch-new span,
+      .ch-account-info,
+      .ch-account > svg,
+      .ch-nav-search span,
+      nav span,
+      .ch-frame-switch span
+    ) {
+    transition:
+      opacity calc(var(--ch-fold) / 2) ease-out,
+      max-width var(--ch-fold) var(--ch-smooth),
+      visibility 0s linear var(--ch-fold);
   }
 }
 @media (max-width: 767px) {
@@ -755,4 +878,29 @@
   .ch-home[data-layout='app'] .pc-container:has(.cl-reading-bar) {
     padding-inline: 0;
   }
+}
+
+/* The feed's two views. Saved shares the column and shows its own name in the row instead;
+   the Library names itself, so its row stays empty and is not drawn. */
+.ch-feed-name {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
+  color: var(--ch-ink);
+}
+.ch-feed-head:empty {
+  display: none;
+}
+/* Chat is the app's own chat. The arrow says it leads out of the Commons. */
+.ch-nav nav .ch-out {
+  display: inline;
+  width: 13px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -1px;
+  stroke-width: 1.8;
+  fill: none;
 }

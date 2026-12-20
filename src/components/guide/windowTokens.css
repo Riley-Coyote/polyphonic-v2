@@ -31,6 +31,7 @@
   --ch-fast: 120ms;
   --ch-enter: 190ms;
   --ch-exit: 130ms;
+  --ch-fold: 260ms;
   --ch-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
   --ch-smooth: cubic-bezier(0.45, 0, 0.2, 1);
 }

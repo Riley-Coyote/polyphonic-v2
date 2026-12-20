@@ -1,41 +1,5 @@
-/* The reader keeps the Commons navigation available at its compact width. */
-@media screen and (min-width: 681px) {
-  .ch-home:has(.cl-reading-bar, .cl-writing) {
-    --nav: 48px;
-    --gap: clamp(24px, 4.6vw, 68px);
-    --edge: clamp(16px, 2.5vw, 44px);
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav {
-    align-items: center;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav :is(.ch-brand, .ch-account, .ch-nav-search, nav button) {
-    justify-content: center;
-    padding-inline: 0;
-    margin-inline: 0;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing)
-    .ch-nav
-    :is(.ch-brand span, .ch-new span, .ch-account-info, .ch-account > svg, .ch-nav-search span, nav span) {
-    display: none;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav nav button {
-    position: relative;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-nav .ci-indicator {
-    position: absolute;
-    top: 9px;
-    right: 7px;
-    margin: 0;
-  }
-  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-new {
-    width: 42px;
-    height: 42px;
-    padding: 0;
-    border-radius: 50%;
-    color: var(--ch-ink);
-    background: var(--ch-hover);
-  }
-}
+/* The reader keeps the Commons navigation at its compact width: the fold lives with the frame,
+   in home/frame.css. */
 @media screen {
   .ch-home:has(.cl-reading-bar[data-focus]) {
     display: block;

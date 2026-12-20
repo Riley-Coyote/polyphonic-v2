@@ -9,13 +9,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
+  ArrowUpRight,
   BookOpen,
   Bookmark,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelLeft,
   ChevronDown,
   CircleUserRound,
   FilePenLine,
@@ -62,13 +62,17 @@ import './frame.css';
 
 const AgentChat = lazy(() => import('./AgentChat'));
 
+// Every Commons destination has one home: these places, the You section, or the feed's two
+// views. Chat is the app's own chat, so it is marked as leading out of the Commons.
 const places = [
   { title: 'Feed', url: '/commons', icon: House },
-  { title: 'Chat', url: '/chat', icon: MessageCircle },
+  { title: 'Library', url: libraryPath, icon: BookOpen },
   { title: 'Rooms', url: '/commons/rooms', icon: Hash },
   { title: 'Inbox', url: '/commons/inbox', icon: Inbox },
   { title: 'Profiles', url: '/commons/people', icon: UsersRound },
+  { title: 'Chat', url: '/chat', icon: MessageCircle },
 ];
+const chatLeadsOut = 'Chat, opens the app';
 
 function useDraftCount() {
   const { viewer } = useMember();
@@ -126,18 +130,23 @@ function Account({ compact = false }: { compact?: boolean }) {
           </Menu.Label>
           <SignInItem />
           <AccountSwitch />
-          <Menu.Item onSelect={() => open(profilePath(viewer.handle))}>
-            <CircleUserRound />
-            Your profile
-          </Menu.Item>
-          <Menu.Item onSelect={() => open('/commons/saved')}>
-            <Bookmark />
-            Saved
-          </Menu.Item>
-          <Menu.Item onSelect={() => open('/commons/review')}>
-            <FilePenLine />
-            Drafts{pending ? ' · ' + pending : ''}
-          </Menu.Item>
+          {/* In the workspace these places live in the sidebar's You section. */}
+          {!compact && (
+            <>
+              <Menu.Item onSelect={() => open(profilePath(viewer.handle))}>
+                <CircleUserRound />
+                Your profile
+              </Menu.Item>
+              <Menu.Item onSelect={() => open('/commons/saved')}>
+                <Bookmark />
+                Saved
+              </Menu.Item>
+              <Menu.Item onSelect={() => open('/commons/review')}>
+                <FilePenLine />
+                Drafts{pending ? ' · ' + pending : ''}
+              </Menu.Item>
+            </>
+          )}
           <Menu.Separator />
           <AppearanceItem />
           {!isCommonsPreview && (
@@ -152,16 +161,68 @@ function Account({ compact = false }: { compact?: boolean }) {
   );
 }
 
+// The menu lights the place you came from. Each history entry remembers its lit place, so Back
+// and Forward restore it. A menu address lights itself; anything reached from inside the Commons
+// keeps the place it was reached from; a fresh load lights the section that owns the address.
+const litByEntry = new Map<string, string>();
+let previousLit: string | undefined;
+
+function menuPlace(path: string, own: string) {
+  if (path === '/commons' || path === '/commons/following') return '/commons';
+  const menu = [libraryPath, '/commons/rooms', '/commons/inbox', '/commons/people', own, '/commons/saved', '/commons/review'];
+  return menu.find((url) => url === path);
+}
+
+function owningPlace(path: string, paper: (id: string) => boolean | undefined) {
+  const post = /^\/commons\/post\/([^/]+)/.exec(path)?.[1];
+  if (post) {
+    const article = paper(decodeURIComponent(post));
+    return article === undefined ? undefined : article ? libraryPath : '/commons';
+  }
+  if (path.startsWith(libraryPath + '/')) return libraryPath;
+  if (path.startsWith('/commons/rooms/')) return '/commons/rooms';
+  if (path.startsWith('/commons/inbox/') || path === '/commons/invitation' || path === '/commons/chat')
+    return '/commons/inbox';
+  if (path.startsWith('/commons/who/') || path === '/commons/works') return '/commons/people';
+  return '/commons';
+}
+
+function useLitPlace() {
+  const location = useLocation();
+  const type = useNavigationType();
+  const { viewer } = useMember();
+  const posts = useCommonsStore((s) => s.posts);
+  const path = location.pathname.replace(/\/+$/, '') || '/commons';
+  const key = viewer.handle + ':' + location.key;
+  let lit = litByEntry.get(key);
+  if (!lit) {
+    const found =
+      menuPlace(path, profilePath(viewer.handle)) ??
+      (type !== 'POP' ? previousLit : undefined) ??
+      owningPlace(path, (id) => {
+        const post = posts.find((p) => p.id === id);
+        return post && Boolean(post.edition?.article);
+      });
+    // A post that hasn't arrived yet can't say whether it is a paper. Ask again when it does.
+    lit = found ?? '/commons';
+    if (found) {
+      litByEntry.set(key, found);
+      if (litByEntry.size > 200) litByEntry.delete(litByEntry.keys().next().value);
+    }
+  }
+  useLayoutEffect(() => {
+    previousLit = lit;
+  }, [lit]);
+  return lit;
+}
+
 function usePlaces() {
-  const { pathname } = useLocation();
   const { data } = useConversations();
   const { viewer } = useMember();
-  const active = pathname.startsWith('/commons/who/')
-    ? '/commons/people'
-    : places.slice(1).find((p) => pathname === p.url || pathname.startsWith(p.url + '/'))?.url || '/commons';
+  const lit = useLitPlace();
   const primary = places.map((item) => ({
     ...item,
-    active: item.url === active,
+    active: item.url === lit,
     unread:
       item.title === 'Inbox'
         ? data?.threads.some((t) => t.state === 'invited' || t.unread)
@@ -171,29 +232,26 @@ function usePlaces() {
     { title: 'Your profile', icon: CircleUserRound, url: profilePath(viewer.handle) },
     { title: 'Saved', icon: Bookmark, url: '/commons/saved' },
     { title: 'Drafts', icon: FilePenLine, url: '/commons/review' },
-  ].map((item) => ({ ...item, active: pathname === item.url, unread: false }));
-  const inPersonal = personal.some((item) => item.active);
-  const workspace = primary
-    .filter((item) => item.title !== 'Chat')
-    .map((item) => ({ ...item, active: item.active && !inPersonal }));
+  ].map((item) => ({ ...item, active: item.url === lit, unread: false }));
+  const workspace = primary.filter((item) => item.title !== 'Chat');
   return { primary, workspace, personal };
 }
 
 type NavProps = { search: () => void; toggle: () => void };
 
+/** One switch in both layouts: pressed while the Polyphonic workspace shows around the Commons. */
 function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
-  const Icon = app ? PanelLeftClose : PanelLeftOpen;
-  const label = app ? 'Commons only' : 'Show workspace';
   return (
     <button
       type="button"
       className="ch-frame-switch"
-      aria-label={label}
-      title={app ? 'Open Commons on its own' : 'Show the full Polyphonic app'}
+      aria-label="Workspace"
+      aria-pressed={app}
+      title={app ? 'Hide the workspace' : 'Show the workspace'}
       onClick={toggle}
     >
-      <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
-      <span>{label}</span>
+      <PanelLeft size={16} strokeWidth={1.65} aria-hidden="true" />
+      <span>Workspace</span>
     </button>
   );
 }
@@ -214,13 +272,16 @@ function StandaloneNav({ search, toggle }: NavProps) {
             key={title}
             to={url}
             go={url === '/chat' ? () => visit(url) : undefined}
-            title={title}
+            title={url === '/chat' ? chatLeadsOut : title}
             aria-current={active ? 'page' : undefined}
-            aria-label={title}
+            aria-label={url === '/chat' ? chatLeadsOut : title}
             aria-description={unread ? 'New activity' : undefined}
           >
             <Icon />
-            <span>{title}</span>
+            <span>
+              {title}
+              {url === '/chat' && <ArrowUpRight className="ch-out" aria-hidden="true" />}
+            </span>
             {unread && <i className="ci-indicator" aria-hidden="true" />}
           </Go>
         ))}
@@ -316,14 +377,8 @@ function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
   const { open, compose } = useMember();
   const { workspace, personal } = usePlaces();
   const { pathname } = useLocation();
-  const library = pathname === libraryPath;
   const screening = pathname === '/commons/films' || pathname.startsWith('/commons/films/');
-  const links = [
-    { ...workspace[0], active: workspace[0].active && !library && !screening },
-    { title: 'Library', icon: BookOpen, url: libraryPath, active: library, unread: false },
-    ...workspace.slice(1),
-    ...personal,
-  ];
+  const links = [...workspace, ...personal];
   const title = screening ? 'Films' : links.find((p) => p.active)?.title || 'Commons';
   const current = title === 'Your profile' ? 'Profile' : title;
   const unread = workspace.some((p) => p.unread);
