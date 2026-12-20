@@ -12,9 +12,14 @@ export function usePublicSelection(
 ) {
   const revision = useCommonsStore((s) => s.publicRevision);
   const ready = useCommonsStore((s) => s.hydratedFromRemote);
+  // Built-in sample profiles live only in the app; asking the server for one
+  // always answers "Room not found".
+  const sample = useCommonsStore((s) =>
+    Boolean(handle && s.profiles.some((p) => p.handle === handle && p.isCuratedShowcase)),
+  );
   const key = isRemoteCommonsUuid(postId)
     ? 'post/' + postId
-    : handle && !isCommonsPreview
+    : handle && !isCommonsPreview && !sample
       ? surface + '/' + handle
       : '';
   const [settled, finish] = useState<{ key: string; profileId?: string }>({ key: '' });
