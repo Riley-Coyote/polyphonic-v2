@@ -153,6 +153,13 @@
   color: var(--ch-link);
 }
 
+/* Beside the work's head, the picture starts at the top of the back link's line: the band's
+   baseline less where a 13px label's baseline falls in its line (14.5px), never at the window's top. */
+@media (min-width: 981px) {
+  .ch-home .pc-work-split .pc-work-stage {
+    margin-top: calc(var(--page-band-baseline, 60px) - 14.5px);
+  }
+}
 /* Member and public works share the same stage. Public profiles own their
    own theme and scroll area. */
 .pc-work-split {

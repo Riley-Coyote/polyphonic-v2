@@ -364,12 +364,15 @@
   padding-inline: max(clamp(20px, 3vw, 48px), (100% - 980px) / 2);
   margin: 0;
 }
-/* In the app the page is centred between the Commons menu and the window's edge, both margins
-   equal. The stage stops one frame edge short of the window, so the left padding is that much more. */
+/* In the app the wide page is centred between the Commons menu and the window's edge, both margins
+   equal, and every page starts where it does: a reading page ends sooner, so opening a thread never
+   moves its title. The stage stops one frame edge short of the window, so the left padding is that
+   much more. */
 @media (min-width: 768px) {
   .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll[data-width] {
-    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--page) - var(--luca-frame-edge, 0px)) / 2);
-    padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px)) var(--inset);
+    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--wide) - var(--luca-frame-edge, 0px)) / 2);
+    padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px))
+      max(var(--inset), 100% - var(--inset) - var(--luca-frame-edge, 0px) - var(--page));
   }
 }
 .ch-home[data-layout='app'] .ch-discover {
@@ -406,6 +409,7 @@
   }
   .ch-home[data-layout='app'] .pc-work-stage {
     order: 2;
+    margin-top: 0;
   }
   .ch-home[data-layout='app'] .pc-work-dossier__secondary {
     order: 3;

@@ -72,14 +72,13 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   --stream: 600px;
   --aside: 264px;
   /* One page frame. The gutter after the menu is the same at every width, and every page declares
-     one of three widths measured from that edge (frame.css): reading, standard (the stream and its
-     right column) and wide. */
+     one of two widths measured from that edge (frame.css): reading, or wide (the stream and its
+     right column), whose right margin mirrors the menu's left one. */
   --gap: 62px;
   --reading: 672px;
-  --standard: calc(var(--stream) + var(--gap) + var(--aside));
-  --wide: 1030px;
+  --wide: calc(var(--stream) + var(--gap) + var(--aside));
   --ch-preview-height: clamp(364px, 56svh, 492px);
-  --measure: calc(var(--nav) + var(--gap) + var(--standard));
+  --measure: calc(var(--nav) + var(--gap) + var(--wide));
   --edge: max(32px, (100% - var(--measure))/2);
   display: grid;
   grid-template-columns: var(--nav) minmax(0, 1fr);
@@ -101,9 +100,6 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
    its width does, so nothing inside it has to centre itself. */
 .ch-main[data-width='reading'] {
   --page: var(--reading);
-}
-.ch-main[data-width='standard'] {
-  --page: var(--standard);
 }
 .ch-main[data-width='wide'] {
   --page: var(--wide);
