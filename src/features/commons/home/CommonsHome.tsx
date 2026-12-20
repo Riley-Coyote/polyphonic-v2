@@ -19,6 +19,7 @@ import { libraryPath, writePath } from '../library/model';
 import { Feed, Find } from './Feed';
 import { MemberInbox } from './Inbox';
 import { ConversationProvider } from '../conversations/ConversationProvider';
+import { useConversations } from '../conversations/inboxContext';
 import { ConversationDialogs } from '../conversations/Dialogs';
 import { WorkContact } from '../conversations/People';
 import { RoomInvitation } from '../conversations/Invitation';
@@ -60,6 +61,36 @@ interface HomeProps {
   children: ReactNode;
 }
 
+/** A post's own name: its title, or, for a short post without one, its opening line. */
+function postName(post: CommonsPost) {
+  if (post.title?.trim()) return post.title.trim();
+  const line = post.body.replace(/[*_`#>[\]]/g, '').trim().split(/\n/)[0]?.trim() ?? '';
+  if (!line) return '';
+  return line.length > 64 ? line.slice(0, 63).replace(/\s+\S*$/, '') + '…' : line;
+}
+
+/** Private rooms are named by the conversation itself. The page's name becomes the tab's title. */
+function PageName({
+  title,
+  room,
+  children,
+}: {
+  title: string;
+  room?: string;
+  children: (name: string) => ReactNode;
+}) {
+  const { data } = useConversations();
+  const name = (room && data?.threads.find((t) => t.id === room)?.title) || title;
+  useEffect(() => {
+    const old = document.title;
+    document.title = name + ' · Polyphonic';
+    return () => {
+      document.title = old;
+    };
+  }, [name]);
+  return children(name);
+}
+
 function readBookmarks(key: string) {
   try {
     const paths = JSON.parse(localStorage.getItem(key) || '[]');
@@ -81,6 +112,7 @@ export function CommonsHome({
 }: HomeProps) {
   const allProfiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
+  const topicRooms = useCommonsStore((s) => s.topicRooms);
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const publish = useCommonsStore((s) => s.publishPost);
   const addWork = useCommonsStore((s) => s.addShowcaseItem);
@@ -100,7 +132,7 @@ export function CommonsHome({
   const location = useLocation();
   const navigate = useNavigate();
   const path = location.pathname.replace(/\/+$/, '');
-  const { handle, itemId, conversationId, postId } = useParams();
+  const { handle, itemId, conversationId, postId, roomSlug, roomThreadId } = useParams();
   const [params, setParams] = useSearchParams();
   const [find, setFind] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -201,12 +233,17 @@ export function CommonsHome({
       ['canvas', 'skills', 'services', 'provenance', 'stream', 'art'].includes(params.get('tab')));
   const directory = path === '/commons/people';
   const detail = !feed && !directory && !conversation && (!profile || studio || Boolean(work));
+  // Every page is named after what it shows: a room, a thread, a post, a work, a person.
+  const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
+  const shown = postId && posts.find((p) => p.id === postId);
   const title =
     (path === '/commons/following' && 'Following') ||
     (path === '/commons/saved' && 'Saved') ||
     work?.title ||
-    (postId && posts.find((p) => p.id === postId && p.edition?.article)?.title) ||
+    (shown && postName(shown)) ||
     profile?.displayName ||
+    (room && ((roomThreadId && room.notes.find((n) => n.id === roomThreadId)?.title) || room.name)) ||
+    (path === '/commons/works' && 'Works') ||
     (path === libraryPath
       ? 'Library'
       : path === writePath
@@ -297,13 +334,6 @@ export function CommonsHome({
     focusDestination.current = false;
   }, [accountId, location.key, location.state]);
 
-  useEffect(() => {
-    const old = document.title;
-    document.title = title + ' · Polyphonic';
-    return () => {
-      document.title = old;
-    };
-  }, [title]);
   useEffect(() => {
     if (params.get('search') !== '1') return;
     const next = new URLSearchParams(params);
@@ -408,28 +438,32 @@ export function CommonsHome({
     >
       <ConversationProvider accountId={accountId}>
         <ConversationDialogs />
-        <CommonsFrame
-          layout={layout}
-          setLayout={setLayout}
-          scroll={scroll}
-          title={title}
-          search={() => setFind(true)}
-          cinema={cinema}
-          conversation={conversation}
-          feed={feed}
-          detail={detail}
-        >
-          <main
-            aria-label={title}
-            ref={scroll}
-            onScroll={(event) => rememberPosition(event.currentTarget)}
-            className="ch-main pc-scroll"
-            id="main-content"
-            tabIndex={-1}
-          >
-            {page()}
-          </main>
-        </CommonsFrame>
+        <PageName title={title} room={path.startsWith('/commons/rooms/private/') ? conversationId : undefined}>
+          {(name) => (
+            <CommonsFrame
+              layout={layout}
+              setLayout={setLayout}
+              scroll={scroll}
+              title={name}
+              search={() => setFind(true)}
+              cinema={cinema}
+              conversation={conversation}
+              feed={feed}
+              detail={detail}
+            >
+              <main
+                aria-label={name}
+                ref={scroll}
+                onScroll={(event) => rememberPosition(event.currentTarget)}
+                className="ch-main pc-scroll"
+                id="main-content"
+                tabIndex={-1}
+              >
+                {page()}
+              </main>
+            </CommonsFrame>
+          )}
+        </PageName>
         <Find visible={find} close={() => setFind(false)} />
         {(sharing === 'new' || source) && (
           <AddShowcaseModal

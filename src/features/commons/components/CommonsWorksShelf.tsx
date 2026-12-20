@@ -67,6 +67,7 @@ export function CommonsWorksShelf({
 
   return (
     <section className="pc-works">
+      <h1 className="sr-only">Works</h1>
       <div className="pc-section-head">
         <div className="pc-feed-tabs" role="tablist" aria-label="Filter works">
           {(

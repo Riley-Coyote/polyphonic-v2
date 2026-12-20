@@ -758,7 +758,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   if (!room)
     return (
       <section className="ci-direct" aria-label={'Conversation with ' + peer.name}>
-        <h1 className="sr-only">Conversation with {peer.name}</h1>
+        <h2 className="sr-only">Conversation with {peer.name}</h2>
         <DirectHeader thread={thread} peer={peer} source={source} />
         {talk}
       </section>

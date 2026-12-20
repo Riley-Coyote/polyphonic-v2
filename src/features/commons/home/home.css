@@ -1469,7 +1469,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-confirm {
   margin-top: 24px;
 }
-.ch-portrait h2 {
+.ch-portrait h1 {
   font-size: var(--ch-size-name);
   font-weight: 400;
   line-height: 1.16;
