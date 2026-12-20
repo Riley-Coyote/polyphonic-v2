@@ -1,0 +1,226 @@
+/* Scoped lazy styles for GitHub Builder settings section (Desktop + Classic shell fallbacks) */
+
+.ghb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--r-card, 12px);
+  background: hsl(var(--mn-raised, 0 0% 10%));
+  background: var(--surface-1, hsl(var(--mn-raised)));
+  border: 0.5px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.12));
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+:root[data-luca-shell] .ghb-card {
+  background: hsl(var(--mn-raised));
+  border-color: hsl(var(--mn-ink) / 0.1);
+}
+
+.ghb-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ghb-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ghb-handle {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+.ghb-meta {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+}
+
+.ghb-mono {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 0.75rem;
+}
+
+.ghb-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.ghb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+  background: var(--surface-2, hsl(var(--mn-ink, 0 0% 92%) / 0.06));
+  border: 0.5px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.12));
+}
+
+.ghb-tier-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .ghb-tier-group {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ghb-tier-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: var(--r-control, 8px);
+  background: var(--canvas, hsl(var(--mn-surface)));
+  border: 1px solid var(--border-faint, hsl(var(--mn-ink, 0 0% 92%) / 0.12));
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ghb-tier-option:hover {
+  border-color: var(--border, hsl(var(--mn-ink, 0 0% 92%) / 0.28));
+}
+
+.ghb-tier-option[aria-pressed='true'] {
+  border-color: var(--text-primary, hsl(var(--mn-ink)));
+  background: var(--surface-2, hsl(var(--mn-ink, 0 0% 92%) / 0.08));
+}
+
+.ghb-tier-option:focus-visible {
+  outline: 1.5px solid var(--text-primary, hsl(var(--mn-ink)));
+  outline-offset: 2px;
+}
+
+.ghb-tier-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+.ghb-tier-desc {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-tertiary, hsl(var(--mn-ink-muted)));
+}
+
+.ghb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ghb-pat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--hairline, hsl(var(--mn-ink, 0 0% 92%) / 0.1));
+}
+
+.ghb-pat-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ghb-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-control, 8px);
+  background: var(--canvas, hsl(var(--mn-surface)));
+  border: 0.5px solid var(--border, hsl(var(--mn-ink, 0 0% 92%) / 0.18));
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 0.8rem;
+}
+
+.ghb-input:focus-visible {
+  outline: 1.5px solid var(--text-primary, hsl(var(--mn-ink)));
+  outline-offset: 1px;
+}
+
+.ghb-note {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-tertiary, hsl(var(--mn-ink-faint)));
+}
+
+.ghb-error {
+  margin: 0;
+  font-size: 0.8rem;
+  color: hsl(var(--destructive, 0 70% 62%));
+}
+
+/* Hydrated release / PR badges inside CommonsGithubRepoPicker */
+.pc-repo-row__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 0.68rem;
+  color: hsl(var(--mn-ink, 0 0% 92%) / 0.78);
+  background: hsl(var(--mn-ink, 0 0% 92%) / 0.06);
+  border: 0.5px solid hsl(var(--mn-ink, 0 0% 92%) / 0.14);
+}
+
+.pc-repo-hydrated {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--pc-fill-soft, hsl(var(--mn-ink, 0 0% 92%) / 0.04));
+  border: 0.5px solid hsl(var(--mn-ink, 0 0% 92%) / 0.12);
+  font-size: 0.75rem;
+  color: hsl(var(--mn-ink, 0 0% 92%) / 0.72);
+}
+
+.pc-repo-hydrated__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-repo-hydrated__pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: hsl(var(--mn-ink, 0 0% 92%) / 0.64);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghb-tier-option {
+    transition: none;
+  }
+}

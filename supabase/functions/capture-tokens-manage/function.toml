@@ -1,0 +1,2 @@
+[functions.capture-tokens-manage]
+verify_jwt = false
