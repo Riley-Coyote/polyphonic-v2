@@ -888,16 +888,17 @@
   }
 }
 
-/* Our web glass for the phone's bars (the liquid-glass skill's DOM route, at its Sep 29 calibration,
-   the look Riley approved). Dark is Smoked: the page blurred 10px (a large piece) × 0.30 + 20/255.
-   Light is Clear, the page blurred 2px + 8% white, under the skill's bright-page veil (0.6 of the
-   white ground, since the page's lightness is past 0.85), so text behind never fights the bar's
-   own. Each is one backdrop-filter and one layer of white, solved so filtered × (1 − a) + white × a
-   = gain × page + lift. Its rim is a hairline lit from above (the engine's rim alphas: Smoked 0.11
-   + 0.07 along the top, Clear 0.17 + 0.10). */
+/* Our web glass for the phone's bars (the liquid-glass skill's DOM route). Bars sit over text, so
+   both are the regular material, never Clear: Clear is only for rich media under bold controls, and
+   over a page of words its 2px blur leaves the words beneath readable behind the bar's own.
+   Dark is Smoked at the skill's Sep 29 calibration (the look Riley approved): the page blurred
+   10px (a large piece) × 0.30 + 20/255. Light is the same 10px blur with a little saturation, so
+   what passes beneath arrives as soft coloured light and never as letters, under a 0.72 white veil.
+   Each is one backdrop-filter and one layer of white. Its rim is a hairline lit from above (the
+   engine's rim alphas: Smoked 0.11 + 0.07 along the top, light 0.17 + 0.10). */
 :where(.ch-home, .ch-phone-head, .poly-mobile-tabbar) {
-  --glass-filter: blur(2px) brightness(1.087);
-  --glass-white: rgb(255 255 255 / 0.632);
+  --glass-filter: blur(10px) saturate(1.6);
+  --glass-white: rgb(255 255 255 / 0.72);
   --glass-rim: rgb(255 255 255 / 0.17);
   --glass-light: rgb(255 255 255 / 0.27);
   --glass-line: rgb(0 0 0 / 0.08);
