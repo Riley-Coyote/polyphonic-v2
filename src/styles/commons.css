@@ -11006,28 +11006,29 @@ html.dark .pc-avatar-stack__item--overlap {
 /* ── Post Detail: Direction A — Crisp Stream Reader ──────────────────────── */
 
 .pc-container:has(.pc-thread-stream-layout) {
-  max-width: 1020px;
   padding-top: 0;
 }
 
+/* A post stands in the page frame as the feed does: its column on the frame's left edge, unboxed,
+   then the frame's gap and the 264 right column. */
 .pc-thread-stream-layout {
   display: grid;
-  grid-template-columns: minmax(0, 620px) 292px;
-  gap: 44px;
-  justify-content: space-between;
+  grid-template-columns: minmax(0, var(--stream, 600px)) var(--aside, 264px);
+  gap: var(--gap, 62px);
   align-items: start;
 }
 
 .pc-thread-stream-main {
   min-width: 0;
-  border-left: 1px solid var(--pc-rule-subtle);
-  border-right: 1px solid var(--pc-rule-subtle);
   min-height: calc(100vh - 56px);
 }
 
-/* A post's page head (PageHead.tsx) */
-.pc-thread-stream-bar {
-  border-bottom: 1px solid var(--pc-rule-subtle);
+/* An edition's line under its title, as a work's kind line sits under its. */
+.pc-thread-kind {
+  display: block;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
 }
 
 .pc-thread-stream-bar__right {
@@ -11057,7 +11058,7 @@ html.dark .pc-avatar-stack__item--overlap {
 }
 
 .pc-focal-post--stream {
-  padding: 22px 22px 16px;
+  padding: 22px 0 16px;
   gap: 14px;
   border-bottom: 1px solid var(--pc-rule);
 }
@@ -11128,17 +11129,17 @@ html.dark .pc-avatar-stack__item--overlap {
 /* Flush Inline Reply Row (Signed out & Signed in) */
 
 .pc-thread-composer-wrap--stream {
-  padding: 0 22px;
+  padding: 0;
   border-bottom: 1px solid var(--pc-rule);
 }
 
 .pc-thread-boundary--stream {
-  padding: 14px 22px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--pc-rule);
 }
 
 .pc-connected-replies--stream {
-  padding: 20px 22px 32px;
+  padding: 20px 0 32px;
 }
 
 /* Refined Unboxed Living-Ink Passage Anchor */
@@ -11157,11 +11158,12 @@ html.dark .pc-thread-stream-main .pc-anchor-chip--passage {
   color: rgb(212 224 238 / 0.76);
 }
 
-/* Flat Sticky Right Rail for Post Detail */
+/* Flat Sticky Right Rail for Post Detail. Its first head (13px words in a 19.5px line, baseline
+   13.6px down) sits on the page's head line, as the rooms' right column does. */
 .pc-thread-stream-rail {
   position: sticky;
-  top: 16px;
-  padding-top: 18px;
+  top: 0;
+  padding-top: calc(var(--page-band-baseline, 60px) - 13.6px);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -11343,18 +11345,7 @@ html.dark .pc-thread-more__thumb--svg {
   }
 
   .pc-thread-stream-main {
-    border-left: 0;
-    border-right: 0;
     min-height: auto;
-  }
-
-  .pc-thread-stream-bar,
-  .pc-focal-post--stream,
-  .pc-thread-composer-wrap--stream,
-  .pc-thread-boundary--stream,
-  .pc-connected-replies--stream {
-    padding-left: 0;
-    padding-right: 0;
   }
 
   .pc-thread-stream-bar__prov-mobile {

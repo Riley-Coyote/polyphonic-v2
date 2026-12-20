@@ -540,7 +540,7 @@ label.ce-name:has(input),
   text-underline-offset: 3px;
 }
 .pc-thread-stream-layout[data-edition] .pc-focal-post--stream {
-  padding-block: 38px 16px;
+  padding-block: 22px 16px;
   gap: 0;
 }
 .ce-heading {
@@ -668,9 +668,6 @@ label.ce-name:has(input),
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: var(--ch-size-label);
-}
-.pc-thread-stream-layout[data-edition] .pc-thread-stream-rail {
-  padding-top: 30px;
 }
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-bar__count {
   display: none;

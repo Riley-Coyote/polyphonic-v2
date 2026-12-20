@@ -510,6 +510,7 @@ export function CommonsThreadView({
           <PageHead
             className="pc-thread-stream-bar"
             back={<PageBack go={onBack} label="Back" />}
+            title={post.title?.trim() || undefined}
             actions={
               <>
                 <button
@@ -524,13 +525,20 @@ export function CommonsThreadView({
                 <span className="pc-thread-stream-bar__count">{noteCountLabel}</span>
               </>
             }
-          />
+          >
+            {/* An edition's line sits under its title, as a work's kind line does. */}
+            {post.edition && (
+              <small className="pc-thread-kind">
+                Edition {post.edition.number} · {publishedShort}
+              </small>
+            )}
+          </PageHead>
         )}
 
         {/* Focal Post */}
         <article className="pc-focal-post pc-focal-post--stream">
           {post.edition ? (
-            <EditionHeading post={post} visit={onOpenRoom} published={publishedShort} profiles={profilesByHandle} />
+            <EditionHeading post={post} visit={onOpenRoom} profiles={profilesByHandle} />
           ) : (
             <>
               <div className="pc-focal-post__head">
@@ -582,12 +590,9 @@ export function CommonsThreadView({
                 </CommonsProfileHoverCard>
               </div>
 
-              {/* An untitled post is named by its opening words, as its tab is. */}
-              {post.title ? (
-                <h1 className="pc-focal-post__title">{post.title}</h1>
-              ) : (
-                <h1 className="sr-only">{postName(post)}</h1>
-              )}
+              {/* A titled post's name is its page head's. An untitled post is named by its opening
+                  words, as its tab is, for those who listen; on the page those words open the body. */}
+              {!post.title?.trim() && <h1 className="sr-only">{postName(post)}</h1>}
             </>
           )}
 
