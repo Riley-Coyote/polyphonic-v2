@@ -1,0 +1,1872 @@
+/* Private conversations stay on the member shell's paper, using the same
+   type, controls and identities as the public work that led here. */
+.ch-home[data-conversation='true'] .ch-main {
+  overflow: hidden;
+}
+.ch-nav nav button,
+.ci-envelope {
+  position: relative;
+}
+.ci-indicator {
+  display: inline-block;
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--ch-link);
+  flex: none;
+}
+.ch-nav .ci-indicator {
+  margin-left: auto;
+  margin-right: 3px;
+}
+.ci-envelope {
+  display: flex;
+  flex: none;
+}
+.ci-envelope .ci-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-shadow: 0 0 0 3px var(--ch-bg);
+}
+.ci-text,
+.ci-preview,
+.ci-help,
+.ci-lock,
+.ci-between,
+.ci-faces,
+.ci-writer,
+.ci-already,
+.ci-add,
+.ci-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ci-help,
+.ci-preview,
+.ci-placeholder,
+.ci-offline,
+.ci-stamp,
+.ci-milestone,
+.ci-day,
+.ci-inbox time,
+.ci-subdued {
+  color: var(--ch-faint);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ci-help,
+.ci-placeholder,
+.ci-offline {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ci-lock {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ci-lock > svg {
+  margin-top: 3px;
+}
+.ci-text,
+.ci-preview {
+  text-align: left;
+  color: var(--ch-link);
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 30px;
+  overflow-wrap: anywhere;
+}
+.ci-text.ci-subdued,
+.ci-preview {
+  color: var(--ch-faint);
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .ci-text:enabled:hover,
+  .ci-preview:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ci-text.ci-subdued:hover,
+  .ci-preview:hover {
+    color: var(--ch-ink);
+  }
+}
+.ci-preview {
+  gap: 3px;
+  min-height: 25px;
+  max-width: 100%;
+}
+.ci-between {
+  display: flex;
+  justify-content: space-between;
+}
+.ci-preview > span,
+.ci-mailbox header h1,
+.ci-snippet strong,
+.ci-person strong,
+.ci-person small,
+.ci-link strong,
+.ci-link small,
+.ci-room-name strong,
+.ci-chips button span,
+.ci-revision strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ci-person,
+.ci-letter,
+.ci-room-row,
+.ci-link > *,
+.ci-revision {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+.ci-person .pc-avatar,
+.ci-faces .pc-avatar {
+  flex: none;
+}
+.ci-person > span:last-of-type,
+.ci-snippet,
+.ci-link span,
+.ci-revision span {
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+.ci-person strong,
+.ci-snippet strong,
+.ci-link strong,
+.ci-room-name strong,
+.ci-revision strong {
+  font-size: 15px;
+  letter-spacing: -0.019em;
+  font-weight: 535;
+  line-height: 1.46;
+}
+.ci-person small,
+.ci-link small,
+.ci-revision small,
+.ci-snippet small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ch-faint);
+  line-height: 1.42;
+}
+button.ci-person:hover strong,
+.ci-writer:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ci-faces {
+  flex: none;
+  gap: 0;
+  margin-left: 8px;
+}
+.ci-faces .pc-avatar {
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--ch-bg);
+  border-radius: 50%;
+}
+.ci-faces .pc-avatar:first-child {
+  z-index: 2;
+}
+.ci-faces .pc-avatar:nth-child(2) {
+  z-index: 1;
+}
+.ci-link {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  border-radius: 12px;
+  background: var(--ch-hover);
+  overflow: hidden;
+}
+.ci-link > :first-child {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  gap: 11px;
+}
+.ci-link > button:first-child:hover {
+  background: color-mix(in srgb, var(--ch-ink) 6%, transparent);
+}
+.ci-revision:hover {
+  background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-bg));
+}
+.ci-link button:first-child:focus-visible {
+  border-radius: inherit;
+  outline-offset: -2px;
+}
+.ci-link > button.ch-icon {
+  margin-right: 6px;
+}
+.ci-link > button svg,
+.ci-revision > svg,
+.ci-sheet .ci-work-pick > svg {
+  color: var(--ch-faint);
+}
+.ci-link > button:is(:hover, :focus-visible) > svg,
+.ci-revision:is(:hover, :focus-visible) > svg:last-child,
+.ci-sheet .ci-work-pick:is(:hover, :focus-visible) > svg,
+.ci-room-row:is(:hover, :focus-visible) > svg {
+  color: var(--ch-ink);
+}
+.ci-link strong,
+.ci-revision strong {
+  font-size: 14px;
+}
+.ci-link small,
+.ci-revision small {
+  font-size: 12px;
+}
+.ci-link img,
+.ci-work-pick img {
+  flex: none;
+  width: 61px;
+  height: 45px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.ci-link[data-large='true']:has(img) > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0 0 12px;
+  gap: 10px 8px;
+}
+.ci-link[data-large='true'] img {
+  grid-column: 1/-1;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.2;
+  object-fit: cover;
+  border-radius: 0;
+}
+.ci-link[data-large='true'] span {
+  padding-left: 14px;
+}
+.ci-link[data-large='true'] svg {
+  margin-right: 14px;
+}
+.ci-sheet [role='alert'],
+.ci-write [role='alert'],
+.ci-paper [role='alert'],
+.ci-talk [role='alert'] {
+  color: var(--ch-soft);
+  font-size: 14px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.ci-sheet :disabled,
+.ci-text:disabled,
+.ci-mailbox .ch-icon:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Mailbox */
+.ci-inbox,
+.ci-room,
+.ci-direct,
+.ci-talk,
+.ci-mailbox,
+.ci-quiet,
+.ci-scroll,
+.ci-paper,
+.ci-room-content {
+  min-width: 0;
+  min-height: 0;
+}
+.ci-inbox {
+  height: 100%;
+  display: grid;
+  grid-template-columns: clamp(274px, 24vw, 318px) minmax(0, 1fr);
+  column-gap: clamp(24px, 3vw, 52px);
+}
+.ci-mailbox {
+  display: flex;
+  flex-direction: column;
+  padding: 0 clamp(14px, 1.7vw, 25px) 24px 10px;
+  border-right: 1px solid var(--ch-line);
+}
+.ci-mailbox > header,
+.ci-shelf > header,
+.ci-direct-bar,
+.ci-room-bar,
+.ci-paper > header,
+.ci-mobile-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.ci-mailbox > header,
+.ci-shelf > header,
+.ci-direct-bar,
+.ci-room-bar {
+  min-height: 78px;
+  padding: 13px 0 11px;
+}
+.ci-mailbox > header > div,
+.ci-shelf > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.ci-mailbox > header h1,
+.ci-shelf > header h2,
+.ci-quiet h2 {
+  font-weight: 430;
+  letter-spacing: -0.036em;
+  font-size: var(--ch-heading, 26px);
+  line-height: 1.2;
+  margin: 0;
+  color: var(--ch-ink);
+}
+.ci-mailbox > header .ch-icon:last-child {
+  margin-right: -7px;
+  color: var(--ch-ink);
+}
+.ci-mailbox > nav,
+.ci-mobile-tabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--ch-line);
+}
+.ci-mailbox > nav button,
+.ci-mobile-tabs button {
+  font-size: 13px;
+  color: var(--ch-faint);
+  height: 41px;
+  white-space: nowrap;
+  font-weight: 480;
+  letter-spacing: -0.012em;
+  position: relative;
+}
+.ci-mailbox > nav button[aria-current],
+.ci-mailbox > nav button:hover,
+.ci-mobile-tabs button:hover,
+.ci-mobile-tabs button[aria-current] {
+  color: var(--ch-ink);
+}
+.ci-mailbox > nav button > small,
+.ci-invited {
+  color: var(--ch-link);
+  font-size: 13px;
+}
+.ci-mailbox > nav button > small {
+  margin-left: 5px;
+}
+.ci-letters {
+  padding: 10px 4px;
+  margin: 0 -10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ci-letter {
+  padding: 11px 10px;
+  align-items: flex-start;
+  border-radius: 10px;
+  width: 100%;
+  margin-bottom: 3px;
+}
+.ci-letter:hover {
+  background: color-mix(in srgb, var(--ch-ink) 4%, transparent);
+}
+.ci-letter[aria-current] {
+  background: var(--ch-hover);
+}
+.ci-letter:active,
+.ci-room-row:active {
+  background: color-mix(in srgb, var(--ch-ink) 10%, transparent);
+}
+.ci-letter:focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.ci-letter[aria-current] .ci-indicator,
+.ci-letter:hover .ci-indicator {
+  box-shadow: 0 0 0 3px var(--ch-hover);
+}
+.ci-snippet > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ci-snippet > span > svg {
+  color: var(--ch-faint);
+}
+.ci-snippet time {
+  margin-left: auto;
+  padding-left: 5px;
+  font-size: 12px;
+}
+.ci-snippet time,
+.ci-mailbox .ch-incoming time {
+  white-space: nowrap;
+  flex: none;
+}
+.ci-snippet small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.48;
+}
+.ci-letter:has(.ci-indicator) small {
+  color: var(--ch-soft);
+}
+.ci-mail-foot {
+  padding: 8px 0 0;
+}
+.ci-mail-foot .ci-text {
+  color: var(--ch-faint);
+}
+.ci-placeholder,
+.ci-offline {
+  padding: 16px 0;
+}
+.ci-load {
+  display: flex;
+  justify-content: center;
+  margin: 7px auto;
+  flex: none;
+}
+.ci-quiet {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 13px;
+}
+.ci-quiet h2 {
+  font-size: 23px;
+}
+.ci-quiet p {
+  color: var(--ch-faint);
+  font-size: 15px;
+  max-width: 36ch;
+}
+.ci-inbox:has(.ch-inbox) {
+  display: block;
+  overflow: auto;
+}
+.ci-inbox:has(.ch-inbox) .ci-mailbox {
+  border-right: none;
+  max-width: 668px;
+  padding-right: 0;
+}
+.ci-inbox:has(.ch-inbox) .ci-mailbox > header .ch-icon:last-child {
+  margin-right: 0;
+}
+.ci-mailbox .ch-incoming:focus-visible {
+  outline-offset: -2px;
+}
+.ci-mailbox > .ch-inbox {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+}
+.ci-mailbox > .ch-inbox section {
+  margin-top: 28px;
+}
+
+/* Direct messages and the conversation side of a room */
+.ci-direct,
+.ci-talk,
+.ci-room {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.ci-direct-bar,
+.ci-room-bar {
+  border-bottom: 1px solid var(--ch-line);
+  gap: 10px;
+  min-height: 84px;
+}
+.ci-direct-bar > .ci-person,
+.ci-room-name {
+  flex: 1;
+  margin-right: auto;
+}
+.ci-direct-bar > .ci-person {
+  padding: 3px 0;
+}
+.ci-direct-bar > .ci-back,
+.ci-mobile-tabs {
+  display: none;
+}
+.ci-inbox[data-single] {
+  display: block;
+}
+.ci-inbox[data-single] .ci-mailbox {
+  height: 100%;
+  border: 0;
+  padding-inline: 0;
+}
+.ci-inbox[data-single] .ci-direct-bar > .ci-back {
+  display: inline-flex;
+}
+.ci-direct-bar > .ch-icon:last-child,
+.ci-room-bar > .ch-icon:last-child {
+  margin-right: 0;
+}
+.ci-direct-bar .ch-secondary,
+.ci-room-bar .ch-secondary,
+.ci-shelf .ch-secondary {
+  font-size: 13px;
+  padding: 0 13px;
+}
+.ci-talk {
+  position: relative;
+  flex: 1;
+  height: auto;
+}
+.ci-log {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ci-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  scroll-padding-block: 12px;
+  flex: 1;
+  padding: 17px 0 8px;
+  margin: 0;
+}
+.ci-scroll:focus-visible {
+  outline: 1px solid var(--ch-link);
+  outline-offset: -2px;
+  border-radius: 5px;
+}
+.ci-end {
+  height: 1px;
+}
+.ci-jump {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  translate: -50% 0;
+  box-shadow: var(--ch-shadow);
+  border: 1px solid var(--ch-line);
+  white-space: nowrap;
+  font-size: 13px;
+}
+.ci-day,
+.ci-milestone {
+  font-size: 12px;
+  text-align: center;
+  padding: 5px 0 18px;
+}
+.ci-day:not(:first-child) {
+  margin-top: 5px;
+}
+.ci-milestone {
+  padding: 7px 0 13px;
+}
+.ci-line {
+  width: fit-content;
+  max-width: min(84%, 445px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 0 17px;
+  position: relative;
+}
+.ci-line[data-own='true'] {
+  align-items: flex-end;
+  margin-left: auto;
+}
+.ci-line[data-group='true'] {
+  margin-top: -9px;
+}
+.ci-line > .ci-link {
+  width: min(333px, 100%);
+  margin-bottom: 11px;
+}
+.ci-line:has(.ci-link) {
+  width: 100%;
+}
+.ci-line > p {
+  font-size: 15.5px;
+  line-height: 1.53;
+  color: var(--ch-ink);
+  letter-spacing: -0.009em;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-width: 100%;
+}
+.ci-line[data-own='true'] > p {
+  padding: 10px 15px;
+  background: var(--ch-hover);
+  border-radius: 17px 17px 5px 17px;
+}
+.ci-stamp {
+  font-size: 12px;
+  min-height: 18px;
+  margin-top: 5px;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.ci-stamp time {
+  color: var(--ch-faint);
+  font-size: 12px;
+}
+.ci-add {
+  order: -1;
+  font-size: 12px;
+  min-height: 24px;
+  margin-block: -3px;
+}
+.ci-add:hover {
+  color: var(--ch-link);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ci-line:not(:hover):not(:focus-within) .ci-add {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.ci-write {
+  flex: none;
+  padding: 14px 0 24px;
+}
+.ci-write form {
+  border-radius: 19px;
+  padding: 6px;
+  background: var(--ch-hover);
+}
+.ci-write form:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ink) 24%, transparent);
+}
+.ci-write form:has(textarea:focus-visible) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 74%, var(--ch-line));
+}
+.dark .ci-write form:has(textarea:focus-visible) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-faint) 59%, var(--ch-line));
+}
+.ci-write .ci-link {
+  margin: 4px 5px 8px;
+  background: var(--ch-bg);
+}
+.ci-write-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+}
+.ci-write-row textarea,
+.ci-paper input,
+.ci-paper textarea,
+.ci-sheet input,
+.ci-sheet textarea {
+  min-width: 0;
+  box-shadow: none;
+  outline: none;
+  color: var(--ch-ink);
+  caret-color: var(--ch-link);
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 16px;
+  resize: none;
+  border-radius: 0;
+  padding: 0;
+  line-height: 1.5;
+  letter-spacing: -0.008em;
+}
+.ci-write-row textarea {
+  flex: 1;
+  max-height: min(21dvh, 180px);
+  margin: 6px 0;
+  overflow: auto;
+}
+.ci-write .ci-write-row textarea:focus-visible,
+.ci-sheet .ci-search input:focus-visible {
+  outline: none;
+}
+.ci-write-row .ch-primary {
+  position: relative;
+  padding: 0;
+  width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+}
+.ci-write-row .ch-progress {
+  position: absolute;
+}
+.ci-write-row [aria-busy='true'] > svg {
+  opacity: 0;
+}
+.ci-remaining {
+  align-self: flex-end;
+  margin: 0 6px 9px;
+  color: var(--ch-faint);
+  font-size: 12px;
+  line-height: 18px;
+}
+.ci-remaining[data-limit],
+.ci-help.ci-draft-limit[data-limit] {
+  color: var(--ch-ink);
+  font-weight: 500;
+}
+.ci-write-row .ch-icon:hover {
+  color: var(--ch-ink);
+}
+.ci-write textarea::placeholder,
+.ci-paper :is(input, textarea)::placeholder,
+.ci-sheet :is(input, textarea)::placeholder {
+  color: var(--ch-faint);
+}
+.ci-decision {
+  margin: 14px 0 26px;
+  padding-top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  justify-content: space-between;
+  border-top: 1px solid var(--ch-line);
+  flex-wrap: wrap;
+}
+.ci-decision p {
+  color: var(--ch-faint);
+  font-size: 14px;
+  flex: 1;
+  min-width: min(190px, 100%);
+  overflow-wrap: anywhere;
+}
+.ci-decision > div {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* The room and the page everyone can work on. */
+.ci-room-bar .ci-back,
+.ci-invitation .ci-back {
+  margin-left: 0;
+}
+.ci-room-name {
+  text-align: left;
+  min-width: 0;
+}
+.ci-room-name strong {
+  font-size: 19px;
+  letter-spacing: -0.034em;
+}
+.ci-room-name small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+.ci-room-name small > span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ci-room-name:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ci-room-bar .ci-members {
+  margin-right: 8px;
+  display: inline-flex;
+}
+.ci-room-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(285px, 36%);
+  flex: 1;
+  gap: clamp(26px, 3vw, 48px);
+}
+.ci-started {
+  color: var(--ch-soft);
+  margin: 7px auto 17px;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ci-conversation-origin {
+  display: none;
+}
+.ci-started > p:first-of-type:not(.ci-help) {
+  font-size: 16px;
+  color: var(--ch-ink);
+  margin-bottom: 6px;
+  white-space: pre-wrap;
+}
+.ci-waiting {
+  display: flex;
+  align-items: center;
+  gap: 3px 18px;
+  flex-wrap: wrap;
+  margin: 13px 0;
+}
+.ci-waiting .ci-text:has(.ci-faces) {
+  color: var(--ch-soft);
+}
+.ci-writer {
+  font-weight: 530;
+  font-size: 13px;
+  margin-bottom: 7px;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ci-revision {
+  padding: 13px 15px;
+  margin: 15px 0 19px;
+  width: min(100%, 360px);
+  border-radius: 12px;
+  background: var(--ch-hover);
+}
+.ci-revision > svg:first-child {
+  color: var(--ch-ink);
+}
+.ci-paper {
+  padding: 26px 0 48px clamp(20px, 2.4vw, 40px);
+  border-left: 1px solid var(--ch-line);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.ci-paper > header {
+  justify-content: space-between;
+  min-height: 30px;
+  margin-bottom: 19px;
+}
+.ci-paper > header h2,
+.ci-origin > h3,
+.ci-sheet h3 {
+  font-weight: 525;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+}
+.ci-paper article h3,
+.ci-blank-page h3,
+.ci-paper form > input {
+  font-weight: 440;
+  line-height: 1.23;
+  font-size: 25px;
+  letter-spacing: -0.04em;
+  margin-bottom: 7px;
+}
+.ci-paper article > p,
+.ci-blank-page p,
+.ci-paper textarea {
+  font-size: 15.5px;
+  line-height: 1.64;
+  letter-spacing: -0.008em;
+  margin-top: 17px;
+  white-space: pre-wrap;
+}
+.ci-paper article small {
+  display: block;
+}
+.ci-paper article > p {
+  color: var(--ch-soft);
+  overflow-wrap: anywhere;
+}
+.ci-blank-page p {
+  color: var(--ch-soft);
+  margin: 10px 0 20px;
+}
+.ci-blank-page button {
+  font-size: 13px;
+}
+.ci-paper > .ci-help {
+  padding-top: 24px;
+  font-size: 12px;
+}
+.ci-paper form > input,
+.ci-paper textarea {
+  display: block;
+  width: calc(100% - 6px);
+  margin: 0 3px 12px;
+}
+.ci-paper textarea {
+  resize: vertical;
+  height: clamp(200px, 36dvh, 500px);
+  margin-top: 20px;
+}
+.ci-paper form > input:focus-visible,
+.ci-paper textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 1px var(--ch-link);
+  border-radius: 0;
+}
+.ci-paper .ci-draft-limit {
+  font-size: 12px;
+  text-align: right;
+}
+.ci-paper form {
+  padding-top: 7px;
+}
+.ci-paper footer,
+.ci-sheet footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+}
+.ci-paper footer button.ch-primary,
+.ci-paper footer button.ch-secondary,
+.ci-sheet footer button.ch-primary {
+  font-size: 14px;
+}
+.ci-compare > article {
+  margin: 14px 0;
+}
+.ci-origin {
+  margin-top: 30px;
+  border-top: 1px solid var(--ch-line);
+  padding-top: 19px;
+}
+.ci-origin h3 {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.ci-origin .ci-link[data-large='false'] img {
+  width: 49px;
+  height: 45px;
+}
+.ci-invitation {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 26px 10px;
+}
+.ci-invitation section {
+  max-width: 450px;
+  margin: 4vh auto 20px;
+}
+.ci-invitation h1 {
+  font-size: 32px;
+  font-weight: 420;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  margin: 12px 0 24px;
+  overflow-wrap: anywhere;
+}
+.ci-invitation .ci-note {
+  font-size: 16px;
+  margin: 20px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ci-already {
+  margin-top: 14px;
+}
+.ci-invitation .ci-decision {
+  display: block;
+  margin-top: 21px;
+}
+.ci-invitation .ci-decision > div {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+.ci-invitation .ci-person {
+  max-width: 100%;
+}
+.ci-invitation .ci-link {
+  margin-top: 20px;
+}
+.ci-shelf {
+  padding: 0 24px 18px;
+  border-bottom: 1px solid var(--ch-line);
+  margin-bottom: 6px;
+  letter-spacing: normal;
+}
+.ci-shelf > header {
+  justify-content: space-between;
+}
+.ci-shelf .ci-room-row {
+  width: 100%;
+  padding: 11px 4px;
+  gap: 12px;
+}
+.ci-room-picture {
+  width: 46px;
+  height: 44px;
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ch-hover);
+}
+.ci-letter .ci-room-picture {
+  width: 39px;
+  height: 39px;
+}
+.ci-room-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ci-room-row:hover .ci-snippet strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ci-room-row > svg {
+  color: var(--ch-faint);
+}
+.ci-room-row .ci-snippet strong {
+  font-size: var(--ch-body, 15px);
+}
+.ci-room-row .ci-snippet small {
+  -webkit-line-clamp: 1;
+}
+.ci-room-row .ci-snippet {
+  display: block;
+}
+
+/* Invitation and boundary sheets. */
+.ci-sheet.ch-dialog {
+  width: min(485px, calc(100% - 28px));
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ch-ink);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.ci-sheet > header h2 {
+  overflow-wrap: anywhere;
+}
+.ci-sheet fieldset {
+  min-width: 0;
+}
+.ci-sheet .ci-person {
+  max-width: 100%;
+}
+.ci-sheet .ci-person strong {
+  font-weight: 530;
+}
+.ci-sheet .ci-person small {
+  margin-top: 1px;
+}
+.ci-sheet .ci-person strong small {
+  display: inline;
+  font-size: 12px;
+  font-weight: 410;
+  margin-left: 6px;
+  letter-spacing: 0;
+}
+.ci-sheet form > .ci-person {
+  margin: 0 0 12px;
+}
+.ci-intro > .ci-interest {
+  font-size: 14px;
+  color: var(--ch-soft);
+  margin: 0 0 17px;
+  overflow-wrap: anywhere;
+}
+.ci-sheet .ci-link,
+.ci-sheet .ci-chips button,
+.ci-sheet .ci-search {
+  background: color-mix(in srgb, var(--ch-ink) 5%, var(--ch-panel));
+}
+.ci-sheet .ci-link {
+  margin: 0 0 12px;
+}
+.ci-sheet .ci-intro textarea,
+.ci-sheet .ci-create textarea,
+.ci-sheet .ci-title {
+  width: 100%;
+  display: block;
+  margin: 0 0 10px;
+  padding: 8px 0;
+}
+.ci-sheet .ci-title {
+  font-size: 21px;
+  letter-spacing: -0.032em;
+  padding: 4px 0;
+}
+.ci-sheet .ci-intro textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+.ci-sheet .ci-intro textarea:focus-visible,
+.ci-sheet .ci-create textarea:focus-visible,
+.ci-sheet .ci-title:focus-visible {
+  outline: none;
+  box-shadow: 0 1px var(--ch-link);
+  border-radius: 0;
+}
+.ci-sheet textarea::placeholder {
+  font-size: 15px;
+}
+.ci-sheet footer {
+  padding-top: 10px;
+}
+.ci-sheet footer small {
+  line-height: 1.45;
+  max-width: 24ch;
+}
+.ci-sheet .ci-lock {
+  margin-bottom: 16px;
+}
+.ci-sheet .ci-search input {
+  height: 44px;
+}
+.ci-list {
+  margin: 12px -12px 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  max-height: 45dvh;
+  padding: 3px;
+}
+/* The bottom sheet and its search field should stay put when six
+   matches become one, while the query changes, or during a retry. */
+.ci-search + .ci-list {
+  height: min(45dvh, 368px);
+  scroll-padding-block: 3px;
+}
+.ci-list .ci-person {
+  width: 100%;
+  padding: 9px;
+  border-radius: 9px;
+}
+.ci-list button:enabled:hover,
+.ci-sheet .ci-option:enabled:hover {
+  background: color-mix(in srgb, var(--ch-ink) 5%, transparent);
+}
+.ci-sheet .ci-chips button:enabled:hover {
+  background: color-mix(in srgb, var(--ch-ink) 10%, var(--ch-panel));
+}
+.ci-sheet .ci-chips button:enabled:hover > svg {
+  color: var(--ch-ink);
+}
+.ci-list .ci-person:hover strong {
+  text-decoration: none;
+}
+.ci-list .ci-person:focus-visible {
+  outline-offset: 0;
+}
+.ci-list .ci-person svg {
+  color: var(--ch-faint);
+}
+.ci-list button[aria-pressed='true'] > svg {
+  color: var(--ch-link);
+}
+.ci-list > p {
+  padding: 10px;
+  font-size: 14px;
+  color: var(--ch-faint);
+}
+.ci-search + .ci-list > p {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  min-height: 80%;
+  text-wrap: balance;
+}
+.ci-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.ci-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 100px;
+  padding: 5px 9px 5px 5px;
+  font-size: 13px;
+  max-width: 100%;
+}
+.ci-chips button > svg {
+  color: var(--ch-faint);
+}
+.ci-create .ci-list {
+  max-height: clamp(120px, 21dvh, 225px);
+  margin-top: 5px;
+}
+.ci-create footer {
+  margin-top: 3px;
+}
+.ci-sheet .ci-manage {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.ci-sheet .ci-option {
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 36px;
+  text-align: left;
+  margin: 0 -8px;
+  padding: 3px 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ci-roster {
+  display: grid;
+  gap: 14px;
+}
+.ci-roster > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  min-width: 0;
+}
+.ci-roster > div > div:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+  max-width: 43%;
+}
+.ci-roster > div > div:last-child button {
+  font-size: 12px;
+  text-align: right;
+}
+.ci-manage fieldset legend {
+  font-size: 15px;
+  letter-spacing: -0.017em;
+  margin-bottom: 8px;
+  font-weight: 520;
+}
+.ci-manage fieldset .ci-option {
+  width: calc(100% + 16px);
+  min-height: 42px;
+  justify-content: space-between;
+}
+.ci-option > svg {
+  color: var(--ch-link);
+}
+.ci-manage .ci-between .ci-text {
+  flex: none;
+}
+.ci-sheet footer {
+  position: sticky;
+  bottom: -24px;
+  background: var(--ch-panel);
+  padding-bottom: 16px;
+  margin-bottom: -16px;
+}
+.ci-sheet .ci-copy {
+  min-width: 115px;
+}
+
+@media (max-width: 1120px) {
+  .ci-inbox {
+    grid-template-columns: 255px minmax(0, 1fr);
+    column-gap: 22px;
+  }
+  .ci-mailbox {
+    padding-right: 14px;
+  }
+  .ci-mailbox > nav {
+    gap: 11px;
+  }
+  .ci-letter {
+    gap: 9px;
+  }
+  .ci-direct-bar {
+    gap: 6px;
+  }
+  .ci-preview,
+  .ci-snippet small {
+    font-size: 12.5px;
+  }
+  .ci-room-content {
+    grid-template-columns: minmax(0, 1fr) 282px;
+    gap: 22px;
+  }
+  .ci-paper {
+    padding-left: 19px;
+  }
+  .ci-paper > header h2 {
+    font-size: 14px;
+  }
+  .ci-paper article h3 {
+    font-size: 23px;
+  }
+}
+@media (max-width: 979px) {
+  .ci-conversation-origin {
+    display: block;
+    max-width: 352px;
+    margin-bottom: 16px;
+  }
+  .ci-inbox {
+    grid-template-columns: 234px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .ci-mailbox > nav {
+    gap: 9px;
+  }
+  .ci-mailbox > nav button {
+    font-size: 12px;
+  }
+  .ci-letter {
+    padding-right: 6px;
+  }
+  .ci-mailbox > header {
+    gap: 1px;
+  }
+  .ci-room-content {
+    display: flex;
+  }
+  .ci-room-bar {
+    min-height: 74px;
+  }
+  .ci-room[data-panel='chat'] .ci-paper,
+  .ci-room[data-panel='draft'] .ci-talk {
+    display: none;
+  }
+  .ci-paper {
+    border: 0;
+    padding: 20px 4px 32px;
+    width: 100%;
+  }
+  .ci-paper > header:not(:has(button)) {
+    display: none;
+  }
+  .ci-mobile-tabs {
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+  }
+  .ci-mobile-tabs button {
+    font-size: 14px;
+    min-height: 44px;
+  }
+  .ci-room-bar {
+    border-bottom: none;
+  }
+  .ci-shelf {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .ci-direct-bar .ci-start span {
+    display: none;
+  }
+  .ci-direct-bar .ci-start {
+    width: 38px;
+    padding: 0;
+  }
+}
+@media (max-width: 829px) {
+  .ci-inbox {
+    display: block;
+  }
+  .ci-mailbox {
+    height: 100%;
+    border: 0;
+    padding-inline: 0;
+  }
+  .ci-mailbox > header {
+    gap: 5px;
+  }
+  .ci-mailbox > header .ch-icon:last-child {
+    margin-right: 0;
+  }
+  .ci-mailbox > nav {
+    gap: 21px;
+  }
+  .ci-mailbox > nav button {
+    font-size: 14px;
+  }
+  .ci-letters {
+    padding: 8px 0;
+    margin: 0;
+  }
+  .ci-letter {
+    padding: 15px 3px;
+    gap: 13px;
+  }
+  .ci-letter[aria-current] {
+    background: none;
+  }
+  .ci-snippet small {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .ci-preview {
+    font-size: 13px;
+  }
+  .ci-direct-bar > .ci-back {
+    display: inline-flex;
+  }
+  .ci-direct-bar .ci-start span {
+    display: inline;
+  }
+  .ci-direct-bar .ci-start {
+    width: auto;
+    padding: 0 12px;
+  }
+  .ci-write {
+    padding-bottom: 18px;
+  }
+  .ci-room .ci-write {
+    padding-bottom: 10px;
+  }
+  .ci-mailbox .ci-person {
+    max-width: 100%;
+  }
+  .ci-shelf .ci-room-row {
+    padding-inline: 0;
+  }
+  .ci-decision {
+    margin-bottom: 14px;
+  }
+}
+@media (max-width: 800px) {
+  .ch-nav .ci-indicator {
+    position: absolute;
+    top: 9px;
+    right: 8px;
+    margin: 0;
+  }
+}
+@media (max-width: 680px) {
+  .ch-nav .ci-indicator {
+    top: 8px;
+    right: calc(50% - 18px);
+  }
+  .ci-mailbox > header,
+  .ci-shelf > header {
+    padding: 13px 0 6px;
+    min-height: 67px;
+  }
+  .ci-mailbox > header h1,
+  .ci-shelf > header h2 {
+    font-size: 24px;
+  }
+  .ci-room-bar,
+  .ci-direct-bar {
+    min-height: 62px;
+    padding: 6px 0;
+    gap: 4px;
+  }
+  .ci-person {
+    gap: 9px;
+  }
+  .ci-direct-bar .ci-person small {
+    font-size: 12px;
+  }
+  .ci-direct-bar .ci-start span {
+    display: none;
+  }
+  .ci-direct-bar .ci-start {
+    padding: 0;
+    width: 44px;
+    background: transparent;
+  }
+  .ci-direct-bar .ci-start svg {
+    width: 18px;
+    height: 18px;
+  }
+  .ci-direct-bar .ci-back,
+  .ci-room-bar .ci-back {
+    margin-left: -8px;
+  }
+  .ci-direct-bar > .ch-icon:last-child,
+  .ci-room-bar > .ch-icon:last-child {
+    margin-right: 0;
+  }
+  .ci-write {
+    padding: 9px 0 11px;
+  }
+  .ci-write form {
+    padding: 3px;
+    border-radius: 20px;
+  }
+  .ci-write-row {
+    gap: 0;
+  }
+  .ci-write-row textarea {
+    margin: 10px 3px;
+  }
+  .ci-write-row .ch-primary {
+    width: 36px;
+    min-height: 36px;
+    margin: 4px;
+  }
+  .ci-decision {
+    gap: 12px;
+    margin: 8px 0 12px;
+    padding-top: 12px;
+  }
+  .ci-decision p {
+    font-size: 13px;
+  }
+  .ci-decision > div {
+    gap: 13px;
+  }
+  .ci-decision > div button {
+    min-height: 42px;
+  }
+  .ci-paper article > p {
+    font-size: 16px;
+  }
+  .ci-stamp .ci-add {
+    min-height: 30px;
+  }
+  .ci-line {
+    max-width: 88%;
+    margin-bottom: 15px;
+  }
+  .ci-line > p {
+    font-size: 16px;
+  }
+  .ci-room-bar .ci-members {
+    display: none;
+  }
+  .ci-room-bar .ch-secondary {
+    font-size: 13px;
+    min-height: 39px;
+  }
+  .ci-room-bar .ci-room-name strong {
+    font-size: 17px;
+  }
+  .ci-room-name small {
+    font-size: 12px;
+  }
+  .ci-invitation {
+    padding: 5px 3px;
+  }
+  .ci-invitation section {
+    margin: 4px auto 16px;
+  }
+  .ci-invitation h1 {
+    font-size: 27px;
+    margin: 10px 0 16px;
+  }
+  .ci-invitation .ci-link[data-large='true'] img {
+    aspect-ratio: 2.6;
+  }
+  .ci-shelf {
+    padding-inline: var(--edge);
+  }
+  .ci-shelf .ci-room-row {
+    gap: 11px;
+    padding: 13px 0;
+  }
+  .ci-room-row .ci-snippet small {
+    font-size: 13px;
+  }
+  .ci-shelf .ci-invited,
+  .ci-room-row .ci-faces {
+    display: none;
+  }
+  .ci-shelf .ci-room-picture {
+    width: 45px;
+    height: 45px;
+  }
+  .ci-shelf > header .ch-secondary {
+    min-height: 39px;
+  }
+  .ci-sheet.ch-dialog {
+    top: auto;
+    bottom: 0;
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    max-height: 92dvh;
+    padding: 16px 19px max(24px, env(safe-area-inset-bottom));
+  }
+  .ci-sheet .ci-search input {
+    font-size: 16px;
+  }
+  .ci-sheet .ci-create .ci-list {
+    max-height: 23dvh;
+  }
+  .ci-sheet footer {
+    bottom: -24px;
+  }
+  .ci-sheet .ci-option,
+  .ci-sheet .ci-text {
+    min-height: 42px;
+  }
+}
+@media (max-width: 440px) {
+  .ci-room-name .ci-private-label {
+    display: none;
+  }
+  .ci-started {
+    margin-bottom: 10px;
+  }
+  .ci-waiting {
+    gap: 0 16px;
+    margin: 8px 0;
+  }
+  .ci-waiting:has(> :nth-child(3)) > .ci-text:first-child {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 360px) {
+  .ci-mailbox > nav {
+    gap: 15px;
+  }
+  .ci-shelf h2 {
+    font-size: 21px;
+  }
+  .ci-room-bar .ch-secondary {
+    font-size: 0;
+    gap: 0;
+    width: 38px;
+  }
+  .ci-preview {
+    font-size: 12px;
+  }
+}
+
+.ch-with.ci-in-common {
+  gap: 6px 14px;
+}
+.ci-in-common > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ci-in-common button {
+  font-weight: 470;
+  color: var(--ch-soft);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.ci-in-common button:hover {
+  color: var(--ch-link);
+  text-decoration: underline;
+}
+
+.ci-link-settings {
+  display: grid;
+  gap: 15px;
+  overflow-wrap: anywhere;
+}
+.ci-link-settings input {
+  width: 100%;
+  padding: 9px;
+  font-size: 13px;
+  background: var(--ch-hover);
+  border-radius: 6px;
+  margin-top: 7px;
+}
+.ci-link-settings footer {
+  margin: 0;
+  position: static;
+  padding-bottom: 0;
+}
+.ci-by-link section {
+  margin-top: clamp(40px, 17dvh, 200px);
+}
+.ci-guest {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  background: white;
+  color: #17171a;
+  line-height: 1.55;
+  font-family: var(--font-reading, sans-serif);
+}
+.dark .ci-guest {
+  background: black;
+  color: #f0f0f2;
+}
+.ci-guest section {
+  max-width: 385px;
+}
+.ci-guest h1 {
+  margin: 26px 0 9px;
+  font-size: 30px;
+  letter-spacing: -0.043em;
+  line-height: 1.16;
+  font-weight: 440;
+}
+.ci-guest p {
+  font-size: 16px;
+  color: #414246;
+  margin-bottom: 26px;
+}
+.dark .ci-guest p {
+  color: #d2d2d6;
+}
+.ci-guest a {
+  font-size: 15px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+}
+.ci-guest a:first-child {
+  background: #17171a;
+  color: white;
+  padding: 0 19px;
+  border-radius: 10px;
+  margin-right: 20px;
+}
+.dark .ci-guest a:first-child {
+  background: #f0f0f2;
+  color: black;
+}
+.ci-guest a:hover {
+  text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .ci-sheet .ci-search .ch-clear {
+    width: 44px;
+    height: 44px;
+  }
+  .ci-preview,
+  .ci-text,
+  .ci-paper .cl-open-room-article,
+  .ci-mailbox > nav button,
+  .ci-direct-bar > button,
+  .ci-room-bar > button,
+  .ci-room-bar button.ch-secondary,
+  .ci-shelf > header button.ch-secondary,
+  .ci-decision > div button,
+  .ci-stamp .ci-add,
+  .ci-chips button,
+  .ci-sheet .ci-option,
+  .ci-sheet .ci-text,
+  .ci-sheet .ci-manage .ci-option,
+  .ci-guest a {
+    min-height: 44px;
+  }
+  .ci-preview {
+    margin-block: -6px;
+  }
+  .ci-sheet .ci-chips button {
+    padding: 4px 12px 4px 6px;
+    border-block: 6px solid transparent;
+    background-clip: padding-box;
+  }
+  .ci-chips button > svg {
+    width: 15px;
+    height: 15px;
+  }
+  .ci-write-row .ch-primary {
+    width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 4px;
+    background-clip: content-box;
+  }
+  .ci-remaining {
+    margin-bottom: 13px;
+  }
+  .ci-paper textarea,
+  .ci-sheet .ci-search input,
+  .ci-link-settings input {
+    font-size: 16px;
+  }
+  .ci-direct-bar .ci-start,
+  .ci-room-bar button.ch-secondary {
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ci-write form,
+  .ci-sheet :is(input, textarea),
+  .ci-paper :is(input, textarea) {
+    transition: box-shadow var(--ch-fast) var(--ch-ease);
+  }
+  .ci-direct .ci-scroll,
+  .ci-invitation section,
+  .ci-letters,
+  .ci-mailbox .ch-inbox,
+  .ci-paper > :is(form, article, .ci-blank-page),
+  .ci-discard,
+  .ci-intro {
+    animation: ci-reveal var(--ch-enter) var(--ch-ease);
+  }
+  .ci-scroll .ci-arrival,
+  .ci-jump {
+    animation: ci-arrive var(--ch-enter) var(--ch-ease);
+  }
+  .ci-write-row .ch-primary > svg {
+    transition:
+      transform var(--ch-fast) var(--ch-ease),
+      opacity var(--ch-fast);
+  }
+  .ci-write-row .ch-primary:disabled:not([aria-busy='true']) > svg {
+    transform: scale(0.92);
+  }
+  .ci-write-row [aria-busy='true'] > svg {
+    transition-delay: 140ms;
+  }
+  .ci-chips button,
+  .ci-copy > svg,
+  .ci-list button[aria-pressed='true'] > svg,
+  .ci-option[aria-pressed='true'] > svg {
+    animation: ci-confirm var(--ch-enter) var(--ch-ease);
+  }
+  .ci-add {
+    transition:
+      opacity var(--ch-fast),
+      color var(--ch-fast);
+  }
+  .ci-revision > svg:last-child,
+  .ci-link > button > svg:last-child,
+  .ci-room-row > svg {
+    transition:
+      transform var(--ch-enter) var(--ch-ease),
+      color var(--ch-fast);
+  }
+  @media (hover: hover) {
+    .ci-revision:hover > svg:last-child,
+    .ci-link > button:first-child:hover > svg:last-child {
+      transform: translate(1px, -1px);
+    }
+    .ci-room-row:hover > svg {
+      transform: translateX(2px);
+    }
+  }
+}
+@keyframes ci-reveal {
+  from {
+    opacity: 0.52;
+  }
+}
+@keyframes ci-arrive {
+  from {
+    opacity: 0.32;
+    transform: translateY(5px);
+  }
+}
+@keyframes ci-confirm {
+  from {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+}

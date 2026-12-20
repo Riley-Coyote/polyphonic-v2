@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import {
   useViewTabStore,
   type MemoryTab,
@@ -49,6 +49,7 @@ const PROFILE_MAP: Record<string, ProfileTab> = {
  */
 export function useShellTabSync() {
   const location = useLocation();
+  const action = useNavigationType();
   const setMemoryTab = useViewTabStore((s) => s.setMemoryTab);
   const setMnemosMode = useViewTabStore((s) => s.setMnemosMode);
   const setMindTab = useViewTabStore((s) => s.setMindTab);
@@ -57,10 +58,11 @@ export function useShellTabSync() {
   const clearLip = useShellStore((s) => s.clearLip);
 
   useEffect(() => {
-    const key = `${location.pathname}${location.search}`;
-    recordRoute(key);
-
     const params = new URLSearchParams(location.search);
+    // Each browser entry has its own key, even on Chat → Commons → Chat.
+    // Changing just the frame retains the key and never adds a history step.
+    recordRoute(location.key, action);
+
     const rawTab = (params.get('tab') || '').toLowerCase();
     const rawMode = (params.get('mode') || '').toLowerCase();
 
@@ -82,14 +84,14 @@ export function useShellTabSync() {
         setProfileTab(PROFILE_MAP[rawTab]);
       }
     }
-  }, [location.pathname, location.search, recordRoute, setMemoryTab, setMnemosMode, setMindTab, setProfileTab]);
+  }, [location.key, location.pathname, location.search, action, recordRoute, setMemoryTab, setMnemosMode, setMindTab, setProfileTab]);
 
   // Clear stale route-level lip overrides only when they belong to a previous route.
   // Because React flushes child effects before parent effects, checking `ownerPath`
   // prevents wiping a newly mounted route's `setLip(...)` override.
   useEffect(() => {
     const currentOwner = useShellStore.getState().lip.ownerPath;
-    if (currentOwner && currentOwner !== location.pathname) {
+    if (currentOwner && currentOwner !== location.pathname && currentOwner !== window.location.pathname) {
       clearLip();
     }
   }, [location.pathname, clearLip]);

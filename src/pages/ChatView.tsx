@@ -1,8 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { arrivalRef, useMessageArrivals } from '@/hooks/useMessageArrival';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { splitCitation, splitReading, withCitation, type CompactChat, type PreviewChat } from '@/components/chat/compactChat';
 import { useQuery } from '@tanstack/react-query';
-import { fetchBillingSummary } from '@/lib/billingAccount';
 import { useThreadStore } from '@/stores/threadStore';
 import { ChatTargetPicker, type ChatTarget } from '@/components/composer/ChatTargetPicker';
 import { ObserverEyeChip } from '@/components/composer/ObserverEyeChip';
@@ -575,6 +575,8 @@ type ChatRetryTarget = {
 
 type SendMessageOptions = {
   text?: string;
+  reading?: string;
+  onSaved?: () => void;
   attachments?: PersistedAttachment[];
   hiddenHandoff?: boolean;
   target?: ChatRetryTarget;
@@ -587,22 +589,34 @@ type SendMessageOptions = {
   replyTo?: QuotedReplyRef | null;
 };
 
-export default function ChatView() {
-  const { threadId } = useParams();
+interface ChatViewProps {
+  preview?: PreviewChat;
+  compact?: CompactChat;
+}
+
+export default function ChatView({ preview, compact }: ChatViewProps = {}) {
+  const local = import.meta.env.DEV ? preview : undefined;
+  const { threadId: routeThreadId } = useParams();
+  const threadId = compact ? compact.threadId : routeThreadId;
+  const embedded = Boolean(compact);
+  const onCreate = compact?.onCreate;
+  const routeState = useLocation().state;
+  const draftAgent = compact?.agentId ?? (!threadId && typeof routeState?.commonsChatAgent === 'string'
+    ? routeState.commonsChatAgent as string : undefined);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const sidebarVisible = useSidebarStore((s) => s.visible);
 
-  const [landingThreadEnter] = useState(() => readLandingChatTransitionFlag());
+  const [landingThreadEnter] = useState(() => !draftAgent && !local && readLandingChatTransitionFlag());
 
   // iOS Safari keyboard handling: with `interactive-widget=resizes-content`
   // in the viewport meta + `100dvh` on the shell, the layout reflows
   // automatically when the keyboard opens. We just nudge the scroller
   // back to the bottom on resize so the latest message stays visible.
   React.useEffect(() => {
-    if (!isMobile) return;
+    if (!isMobile || embedded) return;
     const vv = window.visualViewport;
     if (!vv) return;
     const onResize = () => {
@@ -616,7 +630,7 @@ export default function ChatView() {
     };
     vv.addEventListener('resize', onResize);
     return () => { vv.removeEventListener('resize', onResize); };
-  }, [isMobile]);
+  }, [isMobile, embedded]);
 
   React.useLayoutEffect(() => {
     if (landingThreadEnter && !isMobile) {
@@ -711,8 +725,8 @@ export default function ChatView() {
     [threads, currentThreadId],
   );
   useEffect(() => {
-    if (currentThread?.funding_mode === 'account_credits') navigate(`/chat/credits/${currentThread.id}`, { replace: true });
-  }, [currentThread?.id, currentThread?.funding_mode, navigate]);
+    if (!embedded && currentThread?.funding_mode === 'account_credits') navigate(`/chat/credits/${currentThread.id}`, { replace: true });
+  }, [currentThread?.id, currentThread?.funding_mode, navigate, embedded]);
   const connectedChatActive = isConnectedChat(currentThread);
   const threadMetadataPending = !!currentThreadId && !currentThread;
   const showThinking = useSettingsStore((s) => s.show_thinking);
@@ -724,7 +738,12 @@ export default function ChatView() {
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   const persistedLastTargetKind = useSettingsStore((s) => s.last_chat_target_kind);
   const persistedLastTargetId = useSettingsStore((s) => s.last_chat_target_id);
-  const initialTarget = normalizeChatTargetPreference(
+  const draftMind = draftAgent && !threadId
+    ? agents.find((a) => a.id === draftAgent && isModelMindConfig(a))
+    : undefined;
+  const initialTarget = draftMind?.model
+    ? { kind: 'model' as const, id: draftMind.model }
+    : draftAgent ? { kind: 'agent' as const, id: draftAgent } : normalizeChatTargetPreference(
     useSettingsStore.getState().last_chat_target_kind,
     useSettingsStore.getState().last_chat_target_id || useSettingsStore.getState().landing_agent_id,
     useSettingsStore.getState().default_model || DEFAULT_CHAT_MODEL,
@@ -732,6 +751,7 @@ export default function ChatView() {
   const [pendingTargetKind, setPendingTargetKind] = useState<'agent' | 'model'>(initialTarget.kind);
   const [pendingAgentId, setPendingAgentId] = useState<string>(() => {
     if (initialTarget.kind !== 'agent') return 'luca';
+    if (draftAgent) return draftAgent;
     if (initialTarget.id === 'luca' || initialTarget.id === 'anima' || initialTarget.id === 'vektor') {
       return initialTarget.id;
     }
@@ -743,7 +763,7 @@ export default function ChatView() {
   ));
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
   const [agentSettingsLoadedForUser, setAgentSettingsLoadedForUser] = useState<string | null>(null);
-  const activeAgentId = currentThread?.agent_id || pendingAgentId;
+  const activeAgentId = currentThread?.agent_id || compact?.agentId || pendingAgentId;
 
   const persistChatTarget = useCallback((target: ChatTarget) => {
     void setLastChatTarget(target);
@@ -754,6 +774,9 @@ export default function ChatView() {
   // Honor `/chat?agent=<id>`, `/chat?project=<id>`, and `/chat?prompt=<text>`
   // draft deep links without eagerly creating empty "New conversation" DB rows.
   useEffect(() => {
+    // Commons URLs are untrusted chat input. Even a prompt/agent/autosend
+    // query on a shared post must have no effect on the private composer.
+    if (embedded) return;
     if (threadId) {
       setPendingProjectId(null);
       return;
@@ -801,16 +824,18 @@ export default function ChatView() {
     // Keep project ownership in the draft URL until the first message creates
     // its thread, so a later agent-only or plain draft can explicitly clear it.
     setSearchParams(next, { replace: true });
-  }, [threadId, searchParams, setSearchParams, agents, persistChatTarget]);
+  }, [embedded, threadId, searchParams, setSearchParams, agents, persistChatTarget]);
   // NOTE: ensemble is intentionally NOT read from settings here. The composer
   // toggle (⌘E / shift-click) is the sole source of truth so the visual state
   // always matches reality. The Settings page's `multi_model_enabled` row is
   // preserved for future use but does not auto-arm the composer.
 
-  const [landingHiddenHandoff] = useState(() => consumeLandingHiddenHandoffFlag());
-  const [landingInitialPrompt] = useState(() => readLandingPrompt());
+  const [landingHiddenHandoff] = useState(() => !draftAgent && !local && consumeLandingHiddenHandoffFlag());
+  const [landingInitialPrompt] = useState(() => local || draftAgent ? '' : readLandingPrompt());
   const hiddenLandingPromptRef = useRef(landingHiddenHandoff ? landingInitialPrompt : '');
-  const activeDraftKey = chatDraftKey(threadId ?? null);
+  const activeDraftKey = (local ? 'preview:' + local.actor + ':' : '') + (
+    !threadId && draftAgent ? `chat:commons:${user?.id ?? 'local'}:${draftAgent}` : chatDraftKey(threadId ?? null)
+  );
   const [input, setInput] = useState(() => {
     if (landingHiddenHandoff) return '';
     if (landingInitialPrompt) return landingInitialPrompt;
@@ -821,7 +846,7 @@ export default function ChatView() {
   const [forgeErrorById, setForgeErrorById] = useState<Record<string, string | null>>({});
   const [curationBusyById, setCurationBusyById] = useState<Record<string, boolean>>({});
   const [curationErrorById, setCurationErrorById] = useState<Record<string, string | null>>({});
-  const [landingAutosend] = useState(() => consumeLandingAutosendFlag());
+  const [landingAutosend] = useState(() => !draftAgent && !local && consumeLandingAutosendFlag());
   const [focused, setFocused] = useState(false);
   const [replyTarget, setReplyTarget] = useState<QuotedReplyRef | null>(null);
   const replyTargetRef = useRef<QuotedReplyRef | null>(null);
@@ -843,7 +868,7 @@ export default function ChatView() {
   const pendingTriggerFocusRef = useRef<number | null>(null);
   const paletteListboxId = 'poly-composer-token-palette';
   const paletteEnabled = isDesktopShell && !alcoveOpen && !connectedChatActive;
-  const agentSkills = useAgentSkills(isDesktopShell && !alcoveOpen);
+  const agentSkills = useAgentSkills(!embedded && isDesktopShell && !alcoveOpen);
   const [thinkingEffort, setThinkingEffort] = useState<'low' | 'medium' | 'high'>(defaultEffort || 'medium');
   // Ensemble skill: armed = next message only; locked = persistent until toggled off
   const [ensembleArmed, setEnsembleArmed] = useState(false);
@@ -913,6 +938,7 @@ export default function ChatView() {
   // from MediaLightbox/ImageCard.
   const sendMessageRef = useRef<((opts?: SendMessageOptions) => void) | null>(null);
   useEffect(() => {
+    if (embedded) return;
     const queued = consumeQueuedChatPrefill();
     if (queued) setInput(queued);
     const onPrefill = (e: Event) => {
@@ -950,7 +976,7 @@ export default function ChatView() {
       window.removeEventListener('polyphonic:insert-prompt', onInsertPrompt as EventListener);
       window.removeEventListener('polyphonic:jump-message', onJumpMessage as EventListener);
     };
-  }, []);
+  }, [embedded]);
   // Observer enclave state. DB rows keep the legacy agent tag "guardian".
   const [guardianMessages, setGuardianMessages] = useState<Array<{ role: string; content: string; created_at?: string }>>([]);
   const [guardianStreaming, setGuardianStreaming] = useState(false);
@@ -1000,7 +1026,9 @@ export default function ChatView() {
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [desktopToolsOpen, setDesktopToolsOpen] = useState(false);
   const landingHandoffStartedAtRef = useRef(new Date().toISOString());
-  const pendingAttachments = useAttachmentStore((s) => s.pending);
+  // The full composer's file tray may still contain an unsent upload.
+  const fullAttachments = useAttachmentStore((s) => s.pending);
+  const pendingAttachments = useMemo(() => embedded ? [] : fullAttachments, [embedded, fullAttachments]);
   const addAttachments = useAttachmentStore((s) => s.add);
   const removeAttachment = useAttachmentStore((s) => s.remove);
   const clearAttachments = useAttachmentStore((s) => s.clear);
@@ -1010,7 +1038,7 @@ export default function ChatView() {
   const unsupportedConnectedAttachments = connectedChatActive && pendingAttachments.length > 0;
   const attachmentSendBlocked = unsupportedConnectedAttachments || pendingAttachments.some((attachment) => attachment.status !== 'ready');
   // Unbound chats keep the OpenRouter requirement; connected threads use their saved account.
-  const modelKeyMissing = threadMetadataPending || requiresOpenRouterKey(currentThread, modelKeyStatus);
+  const modelKeyMissing = threadMetadataPending || (!local && requiresOpenRouterKey(currentThread, modelKeyStatus));
   const showFreeTierUpsell = !connectedChatActive && !threadMetadataPending && modelKeyMissing;
 
   useEffect(() => {
@@ -1023,6 +1051,13 @@ export default function ChatView() {
   }, [connectedChatActive]);
 
   useEffect(() => {
+    // The explicit choice on a fresh Commons draft takes precedence over
+    // the last open thread and the account's default model.
+    if (draftMind?.model) {
+      setPendingTargetKind('model');
+      setPendingChatModelId(draftMind.model);
+      return;
+    }
     if (currentThread?.selected_model) {
       setPendingChatModelId(currentThread.selected_model);
       return;
@@ -1030,7 +1065,7 @@ export default function ChatView() {
     if (!currentThread && defaultModel) {
       setPendingChatModelId(defaultModel);
     }
-  }, [currentThread?.id, currentThread?.selected_model, currentThread, defaultModel]);
+  }, [draftMind?.model, currentThread?.id, currentThread?.selected_model, currentThread, defaultModel]);
 
   const openPolyphonicGuide = useCallback(() => {
     setGuideOpen(true);
@@ -1047,6 +1082,7 @@ export default function ChatView() {
   }, [modelKeyStatus, byokEnabled, ensembleArmed, ensembleLocked]);
 
   useEffect(() => {
+    if (embedded) return; // The host already loaded the roster to resolve this thread.
     if (!user?.id) {
       setAgentSettingsLoadedForUser(null);
       return;
@@ -1057,12 +1093,12 @@ export default function ChatView() {
       if (!canceled) setAgentSettingsLoadedForUser(user.id);
     });
     return () => { canceled = true; };
-  }, [user?.id, loadAgentSettings]);
+  }, [embedded, user?.id, loadAgentSettings]);
 
   // Keep bare /chat in lockstep with the last chat target. Scoped to the empty
   // landing only: existing thread routes always win from their persisted row.
   useEffect(() => {
-    if (threadId || currentThreadId) return; // empty landing only
+    if (draftAgent || threadId || currentThreadId) return; // empty landing only
     if (!settingsLoaded) return;
     const target = normalizeChatTargetPreference(persistedLastTargetKind, persistedLastTargetId, defaultModel || DEFAULT_CHAT_MODEL);
     if (target.kind === 'model') {
@@ -1082,7 +1118,7 @@ export default function ChatView() {
     }
     setPendingTargetKind('agent');
     setPendingAgentId((prev) => (prev === agentId ? prev : agentId));
-  }, [settingsLoaded, persistedLastTargetKind, persistedLastTargetId, defaultModel, threadId, currentThreadId, agents, agentsLoading, agentSettingsLoadedForUser, user?.id, persistChatTarget]);
+  }, [draftAgent, settingsLoaded, persistedLastTargetKind, persistedLastTargetId, defaultModel, threadId, currentThreadId, agents, agentsLoading, agentSettingsLoadedForUser, user?.id, persistChatTarget]);
 
   useEffect(() => {
     if (!user) {
@@ -1118,6 +1154,7 @@ export default function ChatView() {
   // navigate). Prevents the layered fade-out/fade-in jumpiness when the user
   // sends the very first message in a brand-new thread.
   const [skipMountFade] = useState(() => {
+    if (local || embedded) return false;
     try {
       const flag = sessionStorage.getItem('luca:freshSendNav');
       if (flag) {
@@ -1310,7 +1347,7 @@ export default function ChatView() {
   const voiceAutospeak = useSettingsStore((s) => s.voice_autospeak);
   const defaultVoiceId = useSettingsStore((s) => s.default_voice_id);
   useEffect(() => {
-    if (!voiceAutospeak || isStreaming) return;
+    if (embedded || !voiceAutospeak || isStreaming) return;
     const last = [...messages].reverse().find((m) => m.role === 'assistant');
     if (!last || !last.content?.trim()) return;
     if (lastSpokenIdRef.current === last.id) return;
@@ -1326,10 +1363,10 @@ export default function ChatView() {
       .replace(/\[(.+?)\]\(.+?\)/g, '$1')
       .trim();
     if (spoken) void speak(spoken, defaultVoiceId).catch((e) => console.error('autospeak failed', e));
-  }, [messages, isStreaming, voiceAutospeak, defaultVoiceId]);
+  }, [embedded, messages, isStreaming, voiceAutospeak, defaultVoiceId]);
 
   // Stop any in-flight speech when leaving the chat view.
-  useEffect(() => () => { stopSpeaking(); }, []);
+  useEffect(() => () => { if (!embedded) stopSpeaking(); }, [embedded]);
 
 
   // User-scroll-aware auto-scroll. We follow the bottom of the stream as
@@ -1510,7 +1547,7 @@ export default function ChatView() {
   // Reload-mid-stream recovery — persist in-progress streamed content to
   // localStorage so a refresh during streaming surfaces the partial reply
   // as a recovered assistant message instead of vanishing.
-  const STREAM_KEY = currentThreadId ? `luca:stream:${currentThreadId}` : null;
+  const STREAM_KEY = currentThreadId && !local ? `luca:stream:${currentThreadId}` : null;
   const activeSnapshotKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!STREAM_KEY) return;
@@ -1589,7 +1626,7 @@ export default function ChatView() {
   // Load guardian messages when alcove opens or thread changes.
   // Skip while streaming so we don't clobber an in-flight reply with stale DB state.
   useEffect(() => {
-    if (!alcoveOpen || !currentThreadId || guardianStreaming) return;
+    if (local || !alcoveOpen || !currentThreadId || guardianStreaming) return;
     let cancelled = false;
     (async () => {
       const { supabase } = await import('@/integrations/supabase/client');
@@ -1603,7 +1640,7 @@ export default function ChatView() {
       setGuardianMessages(data as Array<{ role: string; content: string; created_at?: string }>);
     })();
     return () => { cancelled = true; };
-  }, [alcoveOpen, currentThreadId, guardianStreaming]);
+  }, [local, alcoveOpen, currentThreadId, guardianStreaming]);
 
   // Auto-scroll guardian messages
   useEffect(() => {
@@ -1612,6 +1649,8 @@ export default function ChatView() {
     }
   }, [guardianMessages, guardianStreamingContent]);
 
+  const [historyState, setHistoryState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   useEffect(() => {
     if (!threadId) {
       // Bare `/chat` is the empty state, not "whatever was last open". The
@@ -1635,11 +1674,21 @@ export default function ChatView() {
     setShowScrollDown(false);
     setUnseenWhileScrolled(0);
     setCurrentThread(threadId);
-    loadMessages(threadId);
-    loadArtifacts(threadId);
+    let active = true;
+    if (embedded) {
+      setHistoryState('loading');
+      let failed = false;
+      const fail = () => { failed = true; };
+      void loadMessages(threadId, fail).catch(fail).finally(() => {
+        if (active) setHistoryState(failed ? 'failed' : 'ready');
+      });
+    } else {
+      loadMessages(threadId);
+      if (!local) loadArtifacts(threadId);
+    }
     const unsub = subscribeMessages(threadId);
-    return unsub;
-  }, [threadId, loadMessages, loadArtifacts, setCurrentThread, subscribeMessages]);
+    return () => { active = false; unsub(); };
+  }, [embedded, historyAttempt, local, threadId, loadMessages, loadArtifacts, setCurrentThread, subscribeMessages]);
 
   // Auto-open the canvas when a NEW artifact is created in this thread after a
   // finished turn — like Claude/ChatGPT. Existing artifacts are seeded as "seen"
@@ -1648,6 +1697,7 @@ export default function ChatView() {
   // canvas auto-open — the user gets them right in the transcript and can
   // still click "Open in canvas" to escalate.
   useEffect(() => {
+    if (embedded) return;
     const tid = currentThreadId;
     if (!tid) return;
     const list = artifactsByThread[tid] || [];
@@ -1660,28 +1710,29 @@ export default function ChatView() {
       if (newest.kind === 'svg' || newest.kind === 'simulation') return;
       openCanvas(newest.id);
     }
-  }, [artifactsByThread, currentThreadId, markCanvasSeen, openCanvas]);
+  }, [embedded, artifactsByThread, currentThreadId, markCanvasSeen, openCanvas]);
 
   // Live agent-to-agent consultations & Live Mind synaptic activity (unified
   // across companions AND Model-Minds so every frontier model lights up its own
   // Mnemos graph in real time).
-  useAgentConsultRealtime(threadId);
-  useLiveMindSync(activeMindAgentId, currentThreadId, isDesktopShell && Boolean(currentThreadId));
+  useAgentConsultRealtime(local || embedded ? undefined : threadId);
+  useLiveMindSync(activeMindAgentId, currentThreadId, !embedded && isDesktopShell && Boolean(currentThreadId));
 
   // Keep the right Live Mind drawer (and browser tab title) in live lockstep
   // with whichever companion or Model-Mind is currently active in this chat —
   // including empty new-chat target switches before the first message is sent.
   useEffect(() => {
+    if (embedded) return;
     useLiveMindStore.getState().setActiveContext({
       agentId: activeMindAgentId,
       agentName: currentResponderLabel,
       threadId: currentThreadId ?? null,
     });
-  }, [activeMindAgentId, currentResponderLabel, currentThreadId]);
+  }, [embedded, activeMindAgentId, currentResponderLabel, currentThreadId]);
 
   // Welcome back awareness (never mutates composer placeholder text)
   useEffect(() => {
-    if (!user) return;
+    if (!user || embedded) return;
     if (classicChatActive) {
       setWelcomeBack(null);
       return;
@@ -1805,7 +1856,7 @@ export default function ChatView() {
       }
     })();
     return () => { canceled = true; };
-  }, [user, activeAgentId, classicChatActive]);
+  }, [embedded, user, activeAgentId, classicChatActive]);
 
   const handleTextareaInput = () => {
     // `field-sizing: content` does this natively and keeps the height off the
@@ -2015,8 +2066,8 @@ export default function ChatView() {
 
   const { data: freeCreditSummary } = useQuery({
     queryKey: ['billing-summary', 'free-chat-offer'],
-    queryFn: fetchBillingSummary,
-    enabled: showFreeTierUpsell,
+    queryFn: async () => (await import('@/lib/billingAccount')).fetchBillingSummary(),
+    enabled: showFreeTierUpsell && !embedded,
     staleTime: 60_000,
     retry: false,
   });
@@ -2445,6 +2496,35 @@ export default function ChatView() {
       ? messages.find((message) => message.id === options.connectedUserMessageId && message.role === 'user' && message.thread_id === currentThreadId)
       : null;
     const sourceText = connectedRetryMessage?.content ?? (typeof options?.text === 'string' ? options.text : input);
+    // The manuscript joins this one turn only when the reader presses Send.
+    // Keep the editable draft (including on failure) to the author's own words.
+    const submitted = withCitation(sourceText.trim(), embedded ? options?.reading : undefined);
+    if (embedded && submitted.length > 32000) {
+      setAttachmentError('The message and reading are too long. Select a shorter passage or shorten your question.');
+      return;
+    }
+    if (local) {
+      if (pendingAttachments.length) {
+        setAttachmentError('File uploads require a signed-in chat.');
+        return;
+      }
+      if (!sourceText.trim()) return;
+      const id = local.send(threadId, submitted, activeAgentId, pendingProjectId, embedded);
+      options?.onSaved?.();
+      clearConversationDraft(draftKeyRef.current);
+      setInput('');
+      setReplyTarget(null);
+      setAttachedTokens([]);
+      if (id !== threadId) {
+        if (onCreate) onCreate(id);
+        else navigate('/chat/' + id);
+      }
+      if (embedded && local.sampleReply) {
+        setComposerSending(true);
+        try { await local.sampleReply(id); } finally { setComposerSending(false); }
+      }
+      return;
+    }
     const replayAttachments = options?.attachments ?? null;
     const hiddenHandoff = options?.hiddenHandoff === true;
     if (modelKeyMissing) return;
@@ -2470,7 +2550,7 @@ export default function ChatView() {
     const connectedAbort = connectedChatActive ? new AbortController() : null;
     if (connectedAbort) abortRef.current = connectedAbort;
     cancelRequestedTurnIdRef.current = null;
-    const rawTrimmed = sourceText.trim();
+    const rawTrimmed = submitted;
     const isComposerTextSend = !connectedRetryMessage
       && !hiddenHandoff
       && (typeof options?.text !== 'string' || options.text === input);
@@ -2489,9 +2569,10 @@ export default function ChatView() {
     // Resolve inline `@model` / `@companion` tags when the user tags another
     // voice directly inside a regular chat (e.g. `@GPT-6.3 Astra` or `@Anima`).
     let resolvedMentionTargets: ResolvedInlineChatMention[] = [];
-    if (!connectedChatActive && !hiddenHandoff && !options?.target && !options?.existingUserMessageId && byokEnabled) {
+    if (!embedded && !connectedChatActive && !hiddenHandoff && !options?.target && !options?.existingUserMessageId && byokEnabled) {
       const candidateCompanions = agents.map((a) => ({ id: a.id, name: a.name }));
-      resolvedMentionTargets = resolveInlineChatMentions(messageText, sentTokens, candidateCompanions);
+      const authoredText = splitReading(messageText)?.text ?? splitCitation(messageText, window.location.origin).text;
+      resolvedMentionTargets = resolveInlineChatMentions(authoredText, sentTokens, candidateCompanions);
     }
     const primaryInlineMention = resolvedMentionTargets[0] ?? null;
     const isDifferentFromThreadDefault = primaryInlineMention
@@ -2597,7 +2678,7 @@ export default function ChatView() {
       setAttachedTokens([]);
       setReplyTarget(null);
       setPaletteDismissedAt(null);
-      clearAttachments();
+      if (!embedded) clearAttachments();
       uploadBatchIdRef.current = crypto.randomUUID();
       setAttachmentError(null);
       if (textareaRef.current) textareaRef.current.style.height = 'auto';
@@ -2806,12 +2887,24 @@ export default function ChatView() {
           setInput(sourceText);
           if (sentTokens.length > 0) setAttachedTokens(sentTokens);
         }
+        const authExpired = isMessagePersistenceAuthError(insertUserError);
+        // The compact composer has no retry card. Keep the unsent draft on
+        // the allocated thread, so a retry won't create a second chat.
+        if (onCreate) {
+          if (useOptimisticRow) removeMessage(optimisticId);
+          writeConversationDraft(chatDraftKey(tid), sourceText);
+          if (createdThread) onCreate(tid);
+          else setInput(sourceText);
+          setAttachmentError(authExpired
+            ? 'Couldn’t save this message. Sign in again to retry.'
+            : 'Couldn’t save this message. Your draft is here.');
+          return;
+        }
         const detail = insertUserError instanceof Error ? insertUserError.message : String(insertUserError);
         // The row stays where it is, marked — the retry card below carries
         // `retry_text`, so nothing the person wrote is ever lost. The composer
         // is NOT refilled: a half-restored box is worse than an honest failure.
         markOptimisticRowFailed(detail);
-        const authExpired = isMessagePersistenceAuthError(insertUserError);
         addMessage({
           thread_id: tid, user_id: user.id, role: 'assistant',
           content: authExpired ? 'Could not save your message. Please sign in again, then retry.' : 'Could not save your message. Please try again.',
@@ -2845,6 +2938,7 @@ export default function ChatView() {
         } as Message);
       }
     }
+    if (persistedUserMessage) options?.onSaved?.();
     if (connectedChatActive) activeConnectedUserMessageRef.current = persistedUserMessage?.id ?? null;
     setFirstTurnHandoff(null);
     setComposerSending(false);
@@ -2853,7 +2947,9 @@ export default function ChatView() {
       clearComposer();
     }
 
-    if (createdThread) {
+    if (createdThread && onCreate) {
+      onCreate(tid);
+    } else if (createdThread) {
       // Signal to the next mount that this is a continuation of an in-flight
       // send, not a fresh navigation — skip the route-level viewFadeIn so the
       // first message animates seamlessly with the rest of the message list.
@@ -2883,7 +2979,8 @@ export default function ChatView() {
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const session = (await supabase.auth.getSession()).data.session;
       const edgeMessageTextRaw =
-        !connectedChatActive && requestAgentId === 'luca' && requestRuntimeMode === 'agent' && looksLikeSimulationTurnRequest(messageText)
+        !connectedChatActive && requestAgentId === 'luca' && requestRuntimeMode === 'agent' &&
+        !splitReading(messageText) && looksLikeSimulationTurnRequest(messageText)
           ? withClientSimulationTurnDirective(messageText)
           : messageText;
       const edgeMessageText = quotedReplyForSend
@@ -2912,7 +3009,7 @@ export default function ChatView() {
             ensemble: !turnOverride && byokEnabled && ensembleActive,
             agent_mode: requestRuntimeMode === 'agent' ? 'agent' : 'chat',
             client_context: {
-              route: window.location.pathname,
+              route: embedded ? '/chat/' + tid : window.location.pathname,
               view: 'chat',
               thread_id: tid,
               active_agent_id: requestAgentId,
@@ -3403,7 +3500,19 @@ export default function ChatView() {
         }, 40);
       }
     }
-  }, [isDesktopShell, attachedTokens, connectedChatActive, currentThread, input, modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId, messages, isStreaming, firstTurnHandoff, currentResponderLabel, createThread, navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel, memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById, agents, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen, loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage, patchMessage, clearAttachments, loadThreads]);
+  }, [
+    embedded, onCreate, local, threadId, pendingProjectId, removeMessage,
+    isDesktopShell, attachedTokens, connectedChatActive, currentThread, input,
+    modelKeyMissing, pendingAttachments.length, attachmentSendBlocked, user, currentThreadId,
+    messages, isStreaming, firstTurnHandoff, createThread,
+    navigate, thinkingEffort, ensembleActive, effectiveRuntimeMode, selectedChatModel,
+    memoryEnabled, byokEnabled, accessTier, activeAgentId, agentNameById,
+    agents, persistChatTarget, landingAutosend, sidebarVisible, alcoveOpen,
+    loadMessages, loadArtifacts, addLocalArtifacts, uploadPendingAttachments, addMessage,
+    patchMessage, clearAttachments, loadThreads, activeMindAgentId, councilPhase,
+    currentAgentLabel, isMobile, setStreaming, setStreamingContent, setStreamingThinking,
+    welcomeBack,
+  ]);
   // Keep the prefill listener pointed at the latest sendMessage closure.
   useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
 
@@ -3474,6 +3583,7 @@ export default function ChatView() {
 
   // ⌘E / Ctrl+E toggles ensemble arm
   useEffect(() => {
+    if (embedded) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault();
@@ -3487,10 +3597,11 @@ export default function ChatView() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [byokEnabled, connectedChatActive, threadMetadataPending]);
+  }, [embedded, byokEnabled, connectedChatActive, threadMetadataPending]);
 
   // ⌘J / Ctrl+J opens the Observer enclave.
   useEffect(() => {
+    if (embedded) return;
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
         e.preventDefault();
@@ -3502,7 +3613,7 @@ export default function ChatView() {
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [connectedChatActive, threadMetadataPending]);
+  }, [embedded, connectedChatActive, threadMetadataPending]);
 
   const toggleEnsemble = (e: React.MouseEvent) => {
     if (!byokEnabled || connectedChatActive || threadMetadataPending) return;
@@ -3599,7 +3710,8 @@ export default function ChatView() {
     if (!findOpen || !q) return [];
     const ids: string[] = [];
     for (const m of messages) {
-      if (m.content && m.content.toLowerCase().includes(q)) {
+      const visible = m.role === 'user' && m.content ? splitReading(m.content)?.text ?? m.content : m.content;
+      if (visible?.toLowerCase().includes(q)) {
         ids.push(m.id);
       }
     }
@@ -3620,6 +3732,7 @@ export default function ChatView() {
 
   // ⌘F / Ctrl+F opens in-conversation Find while viewing a thread.
   useEffect(() => {
+    if (embedded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && currentThreadId && messages.length > 0) {
         e.preventDefault();
@@ -3628,10 +3741,10 @@ export default function ChatView() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentThreadId, messages.length]);
+  }, [embedded, currentThreadId, messages.length]);
 
   // Deep-link jump from global search (`?highlight=<messageId>`).
-  const highlightParam = searchParams.get('highlight');
+  const highlightParam = embedded ? null : searchParams.get('highlight');
   useEffect(() => {
     if (!highlightParam || messages.length === 0) return;
     if (!messages.some((m) => m.id === highlightParam)) return;
@@ -3656,13 +3769,14 @@ export default function ChatView() {
     if (targetMsg.role !== 'user') return;
     setReplyTarget(null);
     setEditingMessage({ id: targetMsg.id, original: targetMsg.content });
-    setInput(targetMsg.content);
-    setComposerCaret(targetMsg.content.length);
+    const text = splitReading(targetMsg.content)?.text ?? targetMsg.content;
+    setInput(text);
+    setComposerCaret(text.length);
     requestAnimationFrame(() => {
       const ta = textareaRef.current;
       if (ta) {
         ta.focus({ preventScroll: true });
-        ta.setSelectionRange(targetMsg.content.length, targetMsg.content.length);
+        ta.setSelectionRange(text.length, text.length);
         handleTextareaInput();
       }
     });
@@ -3692,8 +3806,11 @@ export default function ChatView() {
     setEditingMessage(null);
     setInput(readConversationDraft(draftKeyRef.current));
     if (textareaRef.current) textareaRef.current.style.height = 'auto';
-    if (trimmed !== editingMessage.original.trim()) {
-      await editMessage(targetId, trimmed, user.id);
+    // Editing a past question must keep its original reading position, even if
+    // the reader has since scrolled, closed the paper or opened a different one.
+    const next = withCitation(trimmed, splitReading(editingMessage.original)?.quote);
+    if (next !== editingMessage.original.trim()) {
+      await editMessage(targetId, next, user.id);
     }
   }, [editMessage, editingMessage, handleCancelEdit, input, user?.id]);
 
@@ -4592,7 +4709,7 @@ export default function ChatView() {
   const closeDrawer = useDrawerStore((s) => s.close);
 
   useEffect(() => {
-    if (isMobile || !isDesktopShell) return;
+    if (embedded || isMobile || !isDesktopShell) return;
     const observerShortcut = formatShortcut('⌘⇧O', 'Ctrl+Shift+O');
     const detailsShortcut = formatShortcut('⌘⌥I', 'Ctrl+Alt+I');
     const detailsDisabled = isEmpty || !currentThreadId;
@@ -4694,6 +4811,32 @@ export default function ChatView() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile, isDesktopShell, isEmpty, pendingProjectId, projects, byokEnabled, connectedChatActive, threadMetadataPending, currentThreadId, currentResponderLabel, threadTitle, activeAgentId, activeMindAgentId, classicChatActive, selectedChatModel, splitEnabled, activeDrawer, toggleSplit, setLip, openDrawer, closeDrawer]);
+
+  if (compact) {
+    const changing = currentThreadId !== (threadId ?? null);
+    const failed = Boolean(threadId) && historyState === 'failed';
+    const loading = changing || (!!threadId && historyState === 'loading') ||
+      (!local && !connectedChatActive && modelKeyStatus === 'checking');
+    return compact.render({
+      messages: changing || !threadId ? [] : messages.filter((m) => m.thread_id === threadId),
+      pendingText: firstTurnHandoff?.text,
+      saving: composerSending && !local,
+      streaming: isStreaming || composerSending,
+      response: isStreaming && !changing ? streamingContent : '',
+      input,
+      edit: (text) => { setAttachmentError(null); setInput(text); },
+      send: (reading, onSaved) => {
+        if (!changing && !loading && !failed && !composerSending && !isStreaming) {
+          void sendMessage({ reading, onSaved });
+        }
+      },
+      stop: isStreaming && abortRef.current ? stopStreaming : undefined,
+      error: failed ? 'Couldn’t load this conversation.' : attachmentError,
+      retryLoad: failed ? () => setHistoryAttempt((n) => n + 1) : undefined,
+      loading,
+      needsKey: !loading && !failed && modelKeyMissing,
+    });
+  }
 
   const activeStreamingHarness = harnessIdFromRuntimeId(selectedChatModel || currentResponderLabel);
   const showDesktopThreadChrome = isDesktopShell;
@@ -5141,7 +5284,7 @@ export default function ChatView() {
                 <div className="msg-author user">You</div>
               </div>
               <div className="msg-body first-turn-handoff-body">
-                <RichBody source={displayFirstTurnHandoff.text} />
+                <RichBody source={splitReading(displayFirstTurnHandoff.text)?.text ?? displayFirstTurnHandoff.text} />
                 {displayFirstTurnHandoff.attachmentCount > 0 && (
                   <div className="first-turn-attachment-note">
                     {displayFirstTurnHandoff.attachmentCount} attachment{displayFirstTurnHandoff.attachmentCount === 1 ? '' : 's'} preparing
@@ -5729,7 +5872,7 @@ export default function ChatView() {
             <>
               {!alcoveOpen && editingMessage && (
                 <ComposerEditStrip
-                  excerpt={makeReplyExcerpt(editingMessage.original)}
+                  excerpt={makeReplyExcerpt(splitReading(editingMessage.original)?.text ?? editingMessage.original)}
                   onCancel={handleCancelEdit}
                 />
               )}

@@ -79,9 +79,9 @@ interface ThreadState {
   hasOlderMessages: boolean;
   loadingOlderMessages: boolean;
   realtimeDegraded: boolean;
-  loadThreads: () => Promise<void>;
+  loadThreads: (onFailure?: () => void) => Promise<void>;
   setCurrentThread: (id: string | null) => void;
-  loadMessages: (threadId: string) => Promise<void>;
+  loadMessages: (threadId: string, onFailure?: () => void) => Promise<void>;
   loadOlderMessages: (threadId: string) => Promise<void>;
   syncLatestMessages: (threadId: string) => Promise<void>;
   subscribeMessages: (threadId: string) => () => void;
@@ -128,6 +128,16 @@ const messageTime = (message: Pick<Message, 'created_at'>) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+// Realtime can deliver the saved reply on either side of the local stream
+// finishing. The previous turn's reply is never a mirror of this one, even
+// when both are from the same agent only a few seconds apart.
+function latestTurnStart(rows: Message[]) {
+  for (let i = rows.length - 1; i >= 0; --i) {
+    if (rows[i].role === 'user') return i + 1;
+  }
+  return 0;
+}
+
 export const dedupeThreadsById = (threads: Thread[]): Thread[] => {
   const seen = new Set<string>();
   return threads.filter((thread) => {
@@ -140,13 +150,19 @@ export const dedupeThreadsById = (threads: Thread[]): Thread[] => {
 export const dedupeMessagesForDisplay = (messages: Message[]): Message[] => {
   const seenIds = new Set<string>();
   const out: Message[] = [];
+  let turnStart = 0;
 
   for (const row of messages) {
     if (!row?.id || seenIds.has(row.id)) continue;
     seenIds.add(row.id);
+    if (row.role === 'user') {
+      turnStart = out.push(row);
+      continue;
+    }
 
     const rowTime = messageTime(row);
-    const duplicateIndex = out.findIndex((existing) => {
+    const duplicateIndex = out.findIndex((existing, index) => {
+      if (index < turnStart || existing.thread_id !== row.thread_id) return false;
       if (isConnectedProviderMessage(existing) || isConnectedProviderMessage(row)) return false;
       if (existing.role !== row.role) return false;
       if ((existing.agent ?? null) !== (row.agent ?? null)) return false;
@@ -186,7 +202,9 @@ export const mergeRealtimeMessage = (existing: Message[], row: Message): Message
   }
 
   const rowTime = new Date(row.created_at).getTime();
-  const stubIndex = existing.findIndex((m) => {
+  const turnStart = latestTurnStart(existing);
+  const stubIndex = existing.findIndex((m, index) => {
+    if (index < turnStart || m.thread_id !== row.thread_id) return false;
     if (isConnectedProviderMessage(m) || isConnectedProviderMessage(row)) return false;
     if (m.id === row.id) return false;
     if (m.role !== row.role) return false;
@@ -219,13 +237,14 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   loadingOlderMessages: false,
   realtimeDegraded: false,
 
-  loadThreads: async () => {
+  loadThreads: async (onFailure) => {
     const { data } = await supabase
       .from('threads')
       .select('*')
       .eq('archived', false)
       .order('updated_at', { ascending: false });
     if (data) set({ threads: dedupeThreadsById(data as Thread[]) });
+    else onFailure?.();
   },
 
   setCurrentThread: (id) => set((state) => (
@@ -239,7 +258,7 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         }
   )),
 
-  loadMessages: async (threadId) => {
+  loadMessages: async (threadId, onFailure) => {
     const requestId = ++activeMessageLoadRequest;
     set({ loadingOlderMessages: false });
     const { data } = await supabase
@@ -249,7 +268,8 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
       .or('agent.is.null,and(agent.neq.guardian,agent.neq.observer)')
       .order('created_at', { ascending: false })
       .limit(MESSAGE_PAGE_SIZE + 1);
-    if (!data || requestId !== activeMessageLoadRequest || get().currentThreadId !== threadId) return;
+    if (requestId !== activeMessageLoadRequest || get().currentThreadId !== threadId) return;
+    if (!data) return onFailure?.();
     const page = normalizeMessagePage(data as Message[]);
     set({ messages: page.messages, hasOlderMessages: page.hasOlder });
   },
@@ -338,7 +358,7 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
         { event: 'INSERT', schema: 'public', table: 'messages', filter: `thread_id=eq.${threadId}` },
         (payload) => {
           const row = payload.new as Message;
-          if (!row?.id) return;
+          if (!row?.id || row.thread_id !== threadId || get().currentThreadId !== threadId) return;
           if (row.agent === 'guardian' || row.agent === 'observer') return;
           const existing = get().messages;
           const next = mergeRealtimeMessage(existing, row);
@@ -422,7 +442,9 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
     // skip the local stub. Normal messages require a normalized content match;
     // local stream stubs may use role/agent/recency only because persisted
     // Council content can be revised after the buffered stream completes.
-    const realtimeAlreadyHere = existing.some((m) => {
+    const turnStart = latestTurnStart(existing);
+    const realtimeAlreadyHere = existing.some((m, index) => {
+      if (index < turnStart || m.thread_id !== msg.thread_id) return false;
       if (isConnectedProviderMessage(m) || isConnectedProviderMessage(msg)) return false;
       if (m.role !== msg.role) return false;
       if ((m.agent ?? null) !== (msg.agent ?? null)) return false;

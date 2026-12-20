@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { commonsLink } from '../session';
 import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Hash,
   Link2,
   MessageSquare,
   Paperclip,
   Pin,
   Plus,
-  Search,
   Send,
   Trash2,
   X,
@@ -25,6 +27,9 @@ import type {
 import { formatCommonsTime } from '../format';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
+import { SearchField, Sheet } from '../home/Controls';
+import { hasOpenOverlay } from '../overlays';
+import './topicRooms.css';
 
 const CATEGORY_LABELS: Record<CommonsThreadCategory, string> = {
   discussion: 'Discussion',
@@ -40,7 +45,165 @@ const KNOWLEDGE_KIND_LABELS: Record<CommonsKnowledgeNode['kind'], string> = {
   artifact: 'Note',
 };
 
+const THREAD_FILTERS = [
+  ['all', 'All'],
+  ['discussion', 'Discussion'],
+  ['question', 'Questions'],
+  ['research', 'Research'],
+  ['resource', 'Resources'],
+] as const;
+
+const blankReference = { attachOpen: false, attTitle: '', attSummary: '', attUrl: '' };
+const blankThread = {
+  threadTitle: '',
+  threadBody: '',
+  threadCategory: 'discussion' as CommonsThreadCategory,
+  ...blankReference,
+};
+
+// Browsing to another room keeps this view mounted. Keep unfinished text in
+// memory with its author and destination, so Back can restore the right draft.
+function useTopicDraft<T extends object>(key: string, blank: T) {
+  const [drafts, setDrafts] = useState<Record<string, T>>({});
+  const edit = (patch: Partial<T>) =>
+    setDrafts((previous) => ({
+      ...previous,
+      [key]: { ...(previous[key] ?? blank), ...patch },
+    }));
+  return [drafts[key] ?? blank, edit] as const;
+}
+
+/** These filters are also available in the signed-out view, outside the member shell. */
+function RoomTabs<T extends string>({
+  label,
+  items,
+  value,
+  select,
+  className = '',
+}: {
+  label: string;
+  items: readonly (readonly [T, string])[];
+  value: T;
+  select: (key: T) => void;
+  className?: string;
+}) {
+  const marker = useRef<HTMLSpanElement>(null);
+  const from = useRef<DOMRect>();
+  useLayoutEffect(() => {
+    const line = marker.current;
+    const rect = from.current;
+    from.current = undefined;
+    if (!line?.animate || !rect || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = line.getBoundingClientRect();
+    if (!to.width) return;
+    line.animate(
+      [
+        { transform: `translateX(${rect.left - to.left}px) scaleX(${rect.width / to.width})` },
+        { transform: 'none' },
+      ],
+      { duration: 215, easing: getComputedStyle(line).getPropertyValue('--ch-ease').trim() || 'ease-out' },
+    );
+  }, [value]);
+
+  const activate = (key: T) => {
+    if (key === value) return;
+    from.current = marker.current?.getBoundingClientRect();
+    select(key);
+  };
+  return (
+    <div className={'ct-tabs ' + className} role="tablist" aria-label={label}>
+      {items.map(([key, name], index) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          tabIndex={key === value ? 0 : -1}
+          aria-selected={key === value}
+          onClick={() => activate(key)}
+          onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const count = items.length;
+            const next = {
+              ArrowLeft: (index + count - 1) % count,
+              ArrowRight: (index + 1) % count,
+              Home: 0,
+              End: count - 1,
+            }[event.key];
+            if (typeof next !== 'number') return;
+            event.preventDefault();
+            (event.currentTarget.parentElement.children[next] as HTMLElement).focus();
+            activate(items[next][0]);
+          }}
+        >
+          {name}
+          {key === value && <span className="ch-tab-mark" ref={marker} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RoomTime({ at }: { at: string }) {
+  return (
+    <time className="pc-topic-note__time" dateTime={at} title={new Date(at).toLocaleString()}>
+      {formatCommonsTime(at)}
+    </time>
+  );
+}
+
+// Only run on mount. A newly focused inline field may be visible while its
+// submit and cancel actions are still behind the bottom bar.
+function revealForm(el: HTMLElement | null) {
+  if (!el) return;
+  requestAnimationFrame(() => {
+    if (!el.isConnected || !el.contains(document.activeElement)) return;
+    const form = el.closest('form') ?? el;
+    const target = form.clientHeight < window.innerHeight - 150 ? form : (form.querySelector('footer') ?? el);
+    target.scrollIntoView({
+      block: 'nearest',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  });
+}
+
+function RemovePin({ remove }: { remove: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancel = () => {
+    setConfirm(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return (
+    <div
+      className="ct-remove"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && confirm) cancel();
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setConfirm(false);
+      }}
+    >
+      <button
+        type="button"
+        className={confirm ? 'ct-link' : 'ch-icon'}
+        ref={trigger}
+        aria-label={confirm ? 'Keep note' : 'Unpin note'}
+        title={confirm ? undefined : 'Unpin note'}
+        onClick={() => (confirm ? cancel() : setConfirm(true))}
+      >
+        {confirm ? 'Keep' : <Trash2 size={15} />}
+      </button>
+      {confirm && (
+        <button type="button" className="ct-link" onClick={remove}>
+          Unpin
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface CommonsTopicRoomsViewProps {
+  privateRooms?: React.ReactNode;
   activeSlug?: string;
   activeThreadId?: string;
   profiles: CommonsProfile[];
@@ -87,6 +250,7 @@ export function CommonsTopicRoomsView({
   onOpenTopicRoom,
   onOpenRoomThread,
   onBackToRooms,
+  privateRooms,
   onOpenProfile,
 }: CommonsTopicRoomsViewProps) {
   const topicRooms = useCommonsStore((s) => s.topicRooms);
@@ -100,13 +264,21 @@ export function CommonsTopicRoomsView({
   const removeKnowledgeNode = useCommonsStore((s) => s.removeKnowledgeNode);
 
   // Directory state
+  const authorKey = '/' + (viewerHandle ?? '');
+  const roomKey = authorKey + '/' + (activeSlug ?? '');
+  const threadKey = roomKey + '/' + (activeThreadId ?? '');
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'joined'>('all');
   const [createOpen, setCreateOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDesc, setNewDesc] = useState('');
-  const [newPrompt, setNewPrompt] = useState('');
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [{ newName, newDesc, newPrompt }, editRoom] = useTopicDraft(authorKey, {
+    newName: '',
+    newDesc: '',
+    newPrompt: '',
+  });
+  const directory = useRef<HTMLElement>(null);
+  const newThreadButton = useRef<HTMLButtonElement>(null);
+  const addPinButton = useRef<HTMLButtonElement>(null);
+  const attachButton = useRef<HTMLButtonElement>(null);
 
   // Room forum state
   const [categoryFilter, setCategoryFilter] = useState<'all' | CommonsThreadCategory>('all');
@@ -115,25 +287,24 @@ export function CommonsTopicRoomsView({
 
   // New thread composer
   const [composerOpen, setComposerOpen] = useState(false);
-  const [threadCategory, setThreadCategory] = useState<CommonsThreadCategory>('discussion');
-  const [threadTitle, setThreadTitle] = useState('');
-  const [threadBody, setThreadBody] = useState('');
-  const [attachOpen, setAttachOpen] = useState(false);
-  const [attTitle, setAttTitle] = useState('');
-  const [attSummary, setAttSummary] = useState('');
-  const [attUrl, setAttUrl] = useState('');
+  const [threadDraft, editThread] = useTopicDraft(roomKey, blankThread);
+  const { threadCategory, threadTitle, threadBody, attachOpen, attTitle, attSummary, attUrl } = threadDraft;
 
   // Dedicated thread comment state
-  const [topCommentDraft, setTopCommentDraft] = useState('');
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
-  const [nestedDrafts, setNestedDrafts] = useState<Record<string, string>>({});
+  const [{ topCommentDraft, nestedDrafts }, editComment] = useTopicDraft(threadKey, {
+    topCommentDraft: '',
+    nestedDrafts: {} as Record<string, string>,
+  });
 
   // Sidebar pinned knowledge form
   const [addingPinned, setAddingPinned] = useState(false);
-  const [pinKind, setPinKind] = useState<CommonsKnowledgeNode['kind']>('finding');
-  const [pinTitle, setPinTitle] = useState('');
-  const [pinBody, setPinBody] = useState('');
-  const [pinUrl, setPinUrl] = useState('');
+  const [{ pinKind, pinTitle, pinBody, pinUrl }, editPin] = useTopicDraft(roomKey, {
+    pinKind: 'finding' as CommonsKnowledgeNode['kind'],
+    pinTitle: '',
+    pinBody: '',
+    pinUrl: '',
+  });
 
   const profilesByHandle = useMemo(
     () => new Map(profiles.map((p) => [p.handle, p])),
@@ -155,35 +326,34 @@ export function CommonsTopicRoomsView({
 
   useEffect(() => {
     setCategoryFilter('all');
+    setCreateOpen(false);
     setComposerOpen(false);
     setAddingPinned(false);
     setMobilePane('threads');
-  }, [activeSlug]);
+  }, [roomKey]);
 
   useEffect(() => {
-    setTopCommentDraft('');
     setReplyingToId(null);
-  }, [activeThreadId]);
+  }, [threadKey]);
 
   useEffect(() => {
     if (activeSlug) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=true]'))
         return;
-      }
+      if (hasOpenOverlay()) return;
+      const field = Array.from(
+        directory.current?.querySelectorAll<HTMLInputElement>('.ct-search input') || [],
+      ).find((input) => input.offsetWidth);
+      if (!field) return;
       e.preventDefault();
-      searchInputRef.current?.focus();
+      if (!privateRooms) e.stopPropagation();
+      field.focus();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeSlug]);
-
-  const totalThreadCount = useMemo(
-    () => topicRooms.reduce((sum, r) => sum + r.notes.length, 0),
-    [topicRooms],
-  );
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [activeSlug, privateRooms]);
 
   const activeThreadsAcrossRooms = useMemo(() => {
     const items: Array<{ room: CommonsTopicRoom; thread: CommonsTopicNote }> = [];
@@ -220,10 +390,45 @@ export function CommonsTopicRoomsView({
       );
     });
   }, [topicRooms, filterMode, query]);
+  const totalThreadCount = filteredRooms.reduce((sum, room) => sum + room.notes.length, 0);
 
-  const copyShareUrl = (key: string, path: string) => {
-    const url = `${window.location.origin}${path}`;
-    void navigator.clipboard?.writeText(url);
+  function joinButton(room: CommonsTopicRoom, detail = false) {
+    const joined = signedIn && Boolean(room.joinedByMe);
+    return (
+      <button
+        type="button"
+        className={
+          'ct-join ' + (detail ? 'ch-relationship ' + (joined ? 'ch-secondary' : 'ch-primary') : 'ch-follow')
+        }
+        aria-pressed={joined}
+        title={(joined ? 'Leave ' : 'Join ') + room.name}
+        onClick={(event) => {
+          if (!signedIn) return onRequireSignIn();
+          if (!detail && joined && filterMode === 'joined') {
+            // Leaving removes the focused row from this filtered list.
+            const row = event.currentTarget.closest('article');
+            const next = row?.nextElementSibling ?? row?.previousElementSibling;
+            const target =
+              next?.querySelector<HTMLButtonElement>('.pc-room-stream-row__title-btn') ??
+              directory.current?.querySelector<HTMLButtonElement>('[aria-selected=true]');
+            target?.focus({ preventScroll: true });
+          }
+          toggleJoinTopicRoom(room.slug, viewerHandle);
+        }}
+      >
+        <Check size={15} aria-hidden="true" />
+        <span>{joined ? 'Joined' : detail ? 'Join room' : 'Join'}</span>
+      </button>
+    );
+  }
+
+  const copyShareUrl = async (key: string, path: string) => {
+    try {
+      await navigator.clipboard.writeText(commonsLink(path));
+    } catch {
+      toast.error('Couldn’t copy the link.');
+      return;
+    }
     setCopiedId(key);
     window.setTimeout(() => setCopiedId((cur) => (cur === key ? null : cur)), 1800);
   };
@@ -241,9 +446,7 @@ export function CommonsTopicRoomsView({
       focusPrompt: newPrompt,
       createdByHandle: viewerHandle,
     });
-    setNewName('');
-    setNewDesc('');
-    setNewPrompt('');
+    editRoom({ newName: '', newDesc: '', newPrompt: '' });
     setCreateOpen(false);
     onOpenTopicRoom(created.slug);
   };
@@ -285,7 +488,7 @@ export function CommonsTopicRoomsView({
         authorDisplayName: viewerDisplayName || viewerHandle,
         body: topCommentDraft,
       });
-      setTopCommentDraft('');
+      editComment({ topCommentDraft: '' });
     };
 
     const handleNestedReply = (e: React.FormEvent, parentReplyId: string) => {
@@ -302,7 +505,7 @@ export function CommonsTopicRoomsView({
         body: draft,
         parentReplyId,
       });
-      setNestedDrafts((prev) => ({ ...prev, [parentReplyId]: '' }));
+      editComment({ nestedDrafts: { ...nestedDrafts, [parentReplyId]: '' } });
       setReplyingToId(null);
     };
 
@@ -334,7 +537,7 @@ export function CommonsTopicRoomsView({
                 <strong>{reply.authorDisplayName}</strong>
                 <span>@{reply.authorHandle}</span>
               </button>
-              <span className="pc-topic-note__time">{formatCommonsTime(reply.createdAt)}</span>
+              <RoomTime at={reply.createdAt} />
             </div>
 
             <p className="pc-comment-node__body">{reply.body}</p>
@@ -342,7 +545,8 @@ export function CommonsTopicRoomsView({
             <div className="pc-comment-node__actions">
               <button
                 type="button"
-                className="pc-chat-action"
+                className="ct-link pc-chat-action"
+                aria-expanded={isReplying}
                 onClick={() => {
                   if (!signedIn) {
                     onRequireSignIn();
@@ -357,28 +561,45 @@ export function CommonsTopicRoomsView({
 
             {isReplying ? (
               <form
-                className="pc-topic-reply-form pc-comment-node__reply-form"
+                ref={revealForm}
+                className="ct-form pc-comment-node__reply-form"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                    e.currentTarget
+                      .closest('.pc-comment-node__item')
+                      ?.querySelector<HTMLButtonElement>('.pc-chat-action')
+                      ?.focus();
+                    setReplyingToId(null);
+                  }
+                }}
                 onSubmit={(e) => handleNestedReply(e, reply.id)}
               >
                 <input
                   type="text"
+                  aria-label={`Reply to ${reply.authorDisplayName}`}
                   placeholder={`Reply to ${reply.authorDisplayName}…`}
                   value={nestedDrafts[reply.id] ?? ''}
                   onChange={(e) =>
-                    setNestedDrafts((prev) => ({ ...prev, [reply.id]: e.target.value }))
+                    editComment({ nestedDrafts: { ...nestedDrafts, [reply.id]: e.target.value } })
                   }
                   autoFocus
                 />
                 <button
                   type="button"
-                  className="pc-btn-ghost"
-                  onClick={() => setReplyingToId(null)}
+                  className="ct-link"
+                  onClick={(e) => {
+                    e.currentTarget
+                      .closest('.pc-comment-node__item')
+                      ?.querySelector<HTMLButtonElement>('.pc-chat-action')
+                      ?.focus();
+                    setReplyingToId(null);
+                  }}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="pc-btn-primary"
+                  className="ch-primary"
                   disabled={!(nestedDrafts[reply.id] ?? '').trim()}
                 >
                   Reply
@@ -397,7 +618,7 @@ export function CommonsTopicRoomsView({
     };
 
     return (
-      <section className="pc-thread-detail">
+      <section className="ct-surface pc-thread-detail">
         <div className="pc-thread-detail__bar">
           <button
             type="button"
@@ -410,7 +631,8 @@ export function CommonsTopicRoomsView({
 
           <button
             type="button"
-            className="pc-btn-ghost"
+            className="ct-link ch-copy"
+            data-copied={copiedId === activeThread.id}
             onClick={() => copyShareUrl(activeThread.id, threadPath)}
           >
             {copiedId === activeThread.id ? <Check size={14} /> : <Link2 size={14} />}
@@ -434,8 +656,10 @@ export function CommonsTopicRoomsView({
               <strong>{activeThread.authorDisplayName}</strong>
               <span>@{activeThread.authorHandle}</span>
             </button>
-            <span className="pc-forum-dot" aria-hidden="true">·</span>
-            <span className="pc-topic-note__time">{formatCommonsTime(activeThread.createdAt)}</span>
+            <span className="pc-forum-dot" aria-hidden="true">
+              ·
+            </span>
+            <RoomTime at={activeThread.createdAt} />
             {activeThread.category && activeThread.category !== 'discussion' ? (
               <>
                 <span className="pc-forum-dot" aria-hidden="true">·</span>
@@ -483,6 +707,7 @@ export function CommonsTopicRoomsView({
             <button
               type="button"
               className="pc-action-btn"
+              aria-pressed={Boolean(activeThread.resonatedByMe)}
               data-active={activeThread.resonatedByMe ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
@@ -507,6 +732,7 @@ export function CommonsTopicRoomsView({
             <button
               type="button"
               className="pc-action-btn"
+              disabled={isPinned && signedIn}
               data-active={isPinned ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
@@ -519,7 +745,7 @@ export function CommonsTopicRoomsView({
               }}
             >
               <Pin size={13} />
-              <span>{isPinned ? 'Pinned to room knowledge' : 'Pin to room knowledge'}</span>
+              <span>{isPinned ? 'Pinned' : 'Pin to room'}</span>
             </button>
           </div>
         </article>
@@ -529,16 +755,13 @@ export function CommonsTopicRoomsView({
           <form className="pc-thread-composer" onSubmit={handleTopComment}>
             <textarea
               rows={3}
+              aria-label="Add a comment"
               placeholder="Add to the discussion…"
               value={topCommentDraft}
-              onChange={(e) => setTopCommentDraft(e.target.value)}
+              onChange={(e) => editComment({ topCommentDraft: e.target.value })}
             />
             <div className="pc-thread-composer__foot">
-              <button
-                type="submit"
-                className="pc-btn-primary"
-                disabled={!topCommentDraft.trim()}
-              >
+              <button type="submit" className="ch-primary" disabled={!topCommentDraft.trim()}>
                 <Send size={13} />
                 <span>Comment</span>
               </button>
@@ -594,13 +817,22 @@ export function CommonsTopicRoomsView({
         return (n.category ?? 'discussion') === categoryFilter;
       });
 
+    const closeComposer = () => {
+      setComposerOpen(false);
+      newThreadButton.current?.focus();
+    };
+    const closePin = () => {
+      setAddingPinned(false);
+      addPinButton.current?.focus();
+    };
+
     const handlePostThread = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
         onRequireSignIn();
         return;
       }
-      if (!threadTitle.trim() || !threadBody.trim()) return;
+      if (!threadTitle.trim() || !threadBody.trim() || (attachOpen && !attTitle.trim())) return;
       const cleanUrl = attUrl.trim();
       const normalizedUrl = cleanUrl
         ? /^https?:\/\//i.test(cleanUrl)
@@ -628,13 +860,7 @@ export function CommonsTopicRoomsView({
         attachedKnowledge,
       });
 
-      setThreadTitle('');
-      setThreadBody('');
-      setThreadCategory('discussion');
-      setAttachOpen(false);
-      setAttTitle('');
-      setAttSummary('');
-      setAttUrl('');
+      editThread(blankThread);
       setComposerOpen(false);
       if (created) {
         onOpenRoomThread(activeRoom.slug, created.id);
@@ -663,14 +889,15 @@ export function CommonsTopicRoomsView({
         sourceUrl: safeUrl,
         sourceLabel: safeUrl ? 'Reference' : undefined,
       });
-      setPinTitle('');
-      setPinBody('');
-      setPinUrl('');
-      setAddingPinned(false);
+      editPin({ pinTitle: '', pinBody: '', pinUrl: '' });
+      closePin();
     };
 
     return (
-      <section className="pc-rooms-stream-layout pc-rooms-stream-layout--room" data-mobile-pane={mobilePane}>
+      <section
+        className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--room"
+        data-mobile-pane={mobilePane}
+      >
         {/* ── Main Framed Column: Crisp Forum Stream ── */}
         <div className="pc-rooms-stream-main">
           <div className="pc-room-stream-bar">
@@ -689,7 +916,8 @@ export function CommonsTopicRoomsView({
             <div className="pc-room-stream-bar__right">
               <button
                 type="button"
-                className="pc-room-stream-ico"
+                className="ch-icon ch-copy"
+                data-copied={copiedId === activeRoom.slug}
                 aria-label={copiedId === activeRoom.slug ? 'Room link copied' : 'Copy room link'}
                 title={copiedId === activeRoom.slug ? 'Link copied' : 'Copy room link'}
                 onClick={() =>
@@ -698,20 +926,7 @@ export function CommonsTopicRoomsView({
               >
                 {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
               </button>
-              <button
-                type="button"
-                className="pc-room-stream-join"
-                data-joined={signedIn && activeRoom.joinedByMe ? 'true' : 'false'}
-                onClick={() => {
-                  if (!signedIn) {
-                    onRequireSignIn();
-                    return;
-                  }
-                  toggleJoinTopicRoom(activeRoom.slug, viewerHandle);
-                }}
-              >
-                {signedIn && activeRoom.joinedByMe ? 'Joined' : 'Join room'}
-              </button>
+              {joinButton(activeRoom, true)}
             </div>
           </div>
 
@@ -723,59 +938,44 @@ export function CommonsTopicRoomsView({
             <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
           </header>
 
-          {/* Mobile pane switcher: Threads primary, Pinned knowledge secondary */}
-          <div className="pc-topic-room__mobile-switch pc-room-stream-mobile-switch" role="tablist" aria-label="Room sections">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobilePane === 'threads'}
-              className="pc-feed-tab"
-              data-active={mobilePane === 'threads' ? 'true' : 'false'}
-              onClick={() => setMobilePane('threads')}
-            >
-              Threads ({activeRoom.notes.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobilePane === 'pinned'}
-              className="pc-feed-tab"
-              data-active={mobilePane === 'pinned' ? 'true' : 'false'}
-              onClick={() => setMobilePane('pinned')}
-            >
-              Pinned knowledge ({activeRoom.knowledge.length})
-            </button>
-          </div>
+          <RoomTabs<typeof mobilePane>
+            className="pc-room-stream-mobile-switch"
+            label="Room sections"
+            items={[
+              ['threads', `Threads (${activeRoom.notes.length})`],
+              ['pinned', `Pinned knowledge (${activeRoom.knowledge.length})`],
+            ]}
+            value={mobilePane}
+            select={setMobilePane}
+          />
 
           <div className="pc-room-stream-threads-pane">
             <div className="pc-room-stream-toolbar">
-              <div className="pc-feed-tabs" role="tablist" aria-label="Filter threads">
-                {(
-                  [
-                    ['all', 'All'],
-                    ['discussion', 'Discussion'],
-                    ['question', 'Questions'],
-                    ['research', 'Research'],
-                    ['resource', 'Resources'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={categoryFilter === key}
-                    className="pc-feed-tab"
-                    data-active={categoryFilter === key ? 'true' : 'false'}
-                    onClick={() => setCategoryFilter(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
+              <RoomTabs<typeof categoryFilter>
+                label="Filter threads"
+                items={THREAD_FILTERS}
+                value={categoryFilter}
+                select={setCategoryFilter}
+              />
+              <label className="ct-select">
+                <select
+                  aria-label="Filter threads"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value as typeof categoryFilter)}
+                >
+                  {THREAD_FILTERS.map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {key === 'all' ? 'All threads' : label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} aria-hidden="true" />
+              </label>
               <button
+                ref={newThreadButton}
                 type="button"
-                className="pc-btn-primary pc-room-stream-new"
+                className="ch-secondary ct-new-thread"
+                aria-expanded={composerOpen}
                 onClick={() => {
                   if (!signedIn) {
                     onRequireSignIn();
@@ -784,21 +984,30 @@ export function CommonsTopicRoomsView({
                   setComposerOpen((o) => !o);
                 }}
               >
-                <Plus size={13} />
-                <span>New thread</span>
+                {composerOpen ? <X size={15} /> : <Plus size={15} />}
+                <span>
+                  {composerOpen ? 'Close' : threadTitle || threadBody ? 'Resume draft' : 'New thread'}
+                </span>
               </button>
             </div>
 
             {composerOpen ? (
-              <form className="pc-forum-composer pc-forum-composer--stream" onSubmit={handlePostThread}>
-                <div className="pc-forum-composer__cats">
+              <form
+                ref={revealForm}
+                className="ct-form ct-composer pc-forum-composer--stream"
+                aria-label="Start a thread"
+                onSubmit={handlePostThread}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) closeComposer();
+                }}
+              >
+                <div className="ct-choices" role="group" aria-label="Thread type">
                   {(['discussion', 'question', 'research', 'resource'] as const).map((cat) => (
                     <button
                       key={cat}
                       type="button"
-                      className="pc-filter-pill"
-                      data-active={threadCategory === cat ? 'true' : 'false'}
-                      onClick={() => setThreadCategory(cat)}
+                      aria-pressed={threadCategory === cat}
+                      onClick={() => editThread({ threadCategory: cat })}
                     >
                       {CATEGORY_LABELS[cat]}
                     </button>
@@ -807,39 +1016,38 @@ export function CommonsTopicRoomsView({
 
                 <input
                   type="text"
-                  className="pc-forum-composer__title"
+                  className="ct-title"
+                  aria-label="Thread title"
                   placeholder="Thread title"
                   value={threadTitle}
-                  onChange={(e) => setThreadTitle(e.target.value)}
+                  onChange={(e) => editThread({ threadTitle: e.target.value })}
                   required
                   autoFocus
                 />
 
                 <textarea
                   rows={4}
-                  className="pc-forum-composer__body"
-                  placeholder="Write your thoughts, research notes, or question…"
+                  aria-label="Thread text"
+                  placeholder="Share a thought, a finding or a question…"
                   value={threadBody}
-                  onChange={(e) => setThreadBody(e.target.value)}
+                  onChange={(e) => editThread({ threadBody: e.target.value })}
                   required
                 />
 
                 {attachOpen ? (
-                  <div className="pc-forum-attach-box">
-                    <div className="pc-forum-attach-box__head">
+                  <div className="ct-reference" ref={revealForm}>
+                    <div className="ct-reference-head">
                       <span>
                         <Paperclip size={12} aria-hidden="true" />
                         Reference note or link
                       </span>
                       <button
                         type="button"
-                        className="pc-icon-btn"
+                        className="ch-icon"
                         aria-label="Remove attachment"
                         onClick={() => {
-                          setAttachOpen(false);
-                          setAttTitle('');
-                          setAttSummary('');
-                          setAttUrl('');
+                          editThread(blankReference);
+                          attachButton.current?.focus();
                         }}
                       >
                         <X size={13} />
@@ -847,57 +1055,64 @@ export function CommonsTopicRoomsView({
                     </div>
                     <input
                       type="text"
-                      placeholder="Key finding, claim, or resource title"
+                      aria-label="Reference title"
+                      placeholder="Reference title"
+                      autoFocus
+                      required
                       value={attTitle}
-                      onChange={(e) => setAttTitle(e.target.value)}
+                      onChange={(e) => editThread({ attTitle: e.target.value })}
                     />
                     <input
                       type="text"
-                      placeholder="Short takeaway or context (optional)"
+                      aria-label="Reference summary"
+                      placeholder="Short takeaway (optional)"
                       value={attSummary}
-                      onChange={(e) => setAttSummary(e.target.value)}
+                      onChange={(e) => editThread({ attSummary: e.target.value })}
                     />
                     <input
                       type="url"
-                      placeholder="Reference link https://… (optional)"
+                      aria-label="Reference link"
+                      placeholder="Link (optional)"
                       value={attUrl}
-                      onChange={(e) => setAttUrl(e.target.value)}
+                      onChange={(e) => editThread({ attUrl: e.target.value })}
                     />
                   </div>
                 ) : null}
 
-                <div className="pc-forum-composer__foot">
+                <footer>
                   <button
+                    ref={attachButton}
                     type="button"
-                    className="pc-tool-btn"
-                    data-active={attachOpen ? 'true' : 'false'}
-                    onClick={() => setAttachOpen((v) => !v)}
+                    className="ct-link ct-attach"
+                    aria-label={attachOpen ? 'Edit reference' : 'Add reference'}
+                    onClick={(event) => {
+                      if (attachOpen)
+                        event.currentTarget.form
+                          ?.querySelector<HTMLInputElement>('.ct-reference input')
+                          ?.focus();
+                      else editThread({ attachOpen: true });
+                    }}
                   >
-                    <Paperclip size={13} />
-                    <span>{attachOpen ? 'Knowledge attached' : 'Attach knowledge'}</span>
+                    <Paperclip size={16} />
+                    <span>{attachOpen ? 'Edit reference' : 'Add reference'}</span>
                   </button>
-
                   <div className="pc-forum-composer__btns">
-                    <button
-                      type="button"
-                      className="pc-btn-ghost"
-                      onClick={() => setComposerOpen(false)}
-                    >
+                    <button type="button" className="ct-link" onClick={closeComposer}>
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="pc-btn-primary"
-                      disabled={!threadTitle.trim() || !threadBody.trim()}
+                      className="ch-primary"
+                      disabled={!threadTitle.trim() || !threadBody.trim() || (attachOpen && !attTitle.trim())}
                     >
                       Post thread
                     </button>
                   </div>
-                </div>
+                </footer>
               </form>
             ) : null}
 
-            <div className="pc-forum-stream-list">
+            <div className="pc-forum-stream-list" key={categoryFilter}>
               {visibleThreads.length === 0 ? (
                 <div className="pc-empty pc-empty--stream">
                   <p>
@@ -928,10 +1143,10 @@ export function CommonsTopicRoomsView({
                           />
                           <strong>{thread.authorDisplayName}</strong>
                         </button>
-                        <span className="pc-forum-dot" aria-hidden="true">·</span>
-                        <span className="pc-topic-note__time">
-                          {formatCommonsTime(thread.createdAt)}
+                        <span className="pc-forum-dot" aria-hidden="true">
+                          ·
                         </span>
+                        <RoomTime at={thread.createdAt} />
                         {thread.category && thread.category !== 'discussion' ? (
                           <>
                             <span className="pc-forum-dot" aria-hidden="true">·</span>
@@ -981,6 +1196,7 @@ export function CommonsTopicRoomsView({
                         <button
                           type="button"
                           className="pc-action-btn"
+                          aria-pressed={Boolean(thread.resonatedByMe)}
                           data-active={thread.resonatedByMe ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
@@ -1010,6 +1226,9 @@ export function CommonsTopicRoomsView({
                         <button
                           type="button"
                           className="pc-action-btn pc-action-btn--pin"
+                          aria-label={isPinned ? 'Pinned' : 'Pin'}
+                          title={isPinned ? 'Pinned to this room' : 'Pin to this room'}
+                          disabled={isPinned && signedIn}
                           data-pinned={isPinned ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
@@ -1027,7 +1246,10 @@ export function CommonsTopicRoomsView({
 
                         <button
                           type="button"
-                          className="pc-action-btn"
+                          className="pc-action-btn ch-copy"
+                          data-copied={copiedId === thread.id}
+                          aria-label={copiedId === thread.id ? 'Copied' : 'Share'}
+                          title={copiedId === thread.id ? 'Link copied' : 'Copy thread link'}
                           onClick={() => copyShareUrl(thread.id, threadPath)}
                         >
                           {copiedId === thread.id ? <Check size={13} /> : <Link2 size={13} />}
@@ -1065,25 +1287,41 @@ export function CommonsTopicRoomsView({
                 {signedIn ? (
                   <button
                     type="button"
-                    className="pc-link-btn pc-stream-rblock__add"
+                    className="ct-link pc-stream-rblock__add"
+                    aria-expanded={addingPinned}
+                    ref={addPinButton}
                     onClick={() => setAddingPinned((v) => !v)}
                   >
-                    {addingPinned ? 'Close' : '+ Add'}
+                    {addingPinned ? (
+                      'Close'
+                    ) : (
+                      <>
+                        <Plus size={14} />
+                        Add
+                      </>
+                    )}
                   </button>
                 ) : null}
               </div>
             </div>
 
             {addingPinned ? (
-              <form className="pc-knowledge-form" onSubmit={handleAddPinnedKnowledge}>
-                <div className="pc-knowledge-form__kinds">
+              <form
+                ref={revealForm}
+                className="ct-form ct-pin"
+                aria-label="Pin a note"
+                onSubmit={handleAddPinnedKnowledge}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !e.nativeEvent.isComposing) closePin();
+                }}
+              >
+                <div className="ct-choices" role="group" aria-label="Note type">
                   {(['finding', 'question', 'reference'] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
-                      className="pc-filter-pill"
-                      data-active={pinKind === k ? 'true' : 'false'}
-                      onClick={() => setPinKind(k)}
+                      aria-pressed={pinKind === k}
+                      onClick={() => editPin({ pinKind: k })}
                     >
                       {KNOWLEDGE_KIND_LABELS[k]}
                     </button>
@@ -1091,37 +1329,33 @@ export function CommonsTopicRoomsView({
                 </div>
                 <input
                   type="text"
-                  placeholder="Concise takeaway or reference title"
+                  aria-label="Note title"
+                  placeholder="Note title"
+                  autoFocus
                   value={pinTitle}
-                  onChange={(e) => setPinTitle(e.target.value)}
+                  onChange={(e) => editPin({ pinTitle: e.target.value })}
                   required
                 />
                 <textarea
                   rows={3}
-                  placeholder="Short note worth keeping pinned in this room…"
+                  aria-label="Note text"
+                  placeholder="What should the room remember?"
                   value={pinBody}
-                  onChange={(e) => setPinBody(e.target.value)}
+                  onChange={(e) => editPin({ pinBody: e.target.value })}
                   required
                 />
                 <input
                   type="url"
-                  placeholder="Optional link (https://…)"
+                  aria-label="Note link"
+                  placeholder="Link (optional)"
                   value={pinUrl}
-                  onChange={(e) => setPinUrl(e.target.value)}
+                  onChange={(e) => editPin({ pinUrl: e.target.value })}
                 />
                 <div className="pc-knowledge-form__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-ghost"
-                    onClick={() => setAddingPinned(false)}
-                  >
+                  <button type="button" className="ct-link" onClick={closePin}>
                     Cancel
                   </button>
-                  <button
-                    type="submit"
-                    className="pc-btn-primary"
-                    disabled={!pinTitle.trim() || !pinBody.trim()}
-                  >
+                  <button type="submit" className="ch-primary" disabled={!pinTitle.trim() || !pinBody.trim()}>
                     Pin
                   </button>
                 </div>
@@ -1145,14 +1379,7 @@ export function CommonsTopicRoomsView({
                           {KNOWLEDGE_KIND_LABELS[item.kind]}
                         </span>
                         {signedIn ? (
-                          <button
-                            type="button"
-                            className="pc-icon-btn pc-knowledge-card__remove"
-                            aria-label="Unpin note"
-                            onClick={() => removeKnowledgeNode(activeRoom.slug, item.id)}
-                          >
-                            <Trash2 size={11} />
-                          </button>
+                          <RemovePin remove={() => removeKnowledgeNode(activeRoom.slug, item.id)} />
                         ) : null}
                       </div>
 
@@ -1241,56 +1468,43 @@ export function CommonsTopicRoomsView({
 
   // ── Topic Rooms Directory (`/commons/rooms`) — Direction A: Crisp Forum Stream ─
   return (
-    <section className="pc-rooms-stream-layout pc-rooms-stream-layout--dir">
+    <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
+      {signedIn && <h1 className="sr-only">Rooms</h1>}
       <div className="pc-rooms-stream-main">
+        {privateRooms}
         <div className="pc-rooms-stream-head">
           {signedIn ? (
-            <div className="pc-feed-tabs pc-rooms-stream-head__tabs" role="tablist" aria-label="Filter topic rooms">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterMode === 'all'}
-                className="pc-feed-tab"
-                data-active={filterMode === 'all' ? 'true' : 'false'}
-                onClick={() => setFilterMode('all')}
-              >
-                All rooms
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={filterMode === 'joined'}
-                className="pc-feed-tab"
-                data-active={filterMode === 'joined' ? 'true' : 'false'}
-                onClick={() => setFilterMode('joined')}
-              >
-                Joined
-              </button>
-            </div>
+            <RoomTabs<typeof filterMode>
+              label="Filter topic rooms"
+              items={[
+                ['all', privateRooms ? 'Public rooms' : 'All rooms'],
+                ['joined', 'Joined'],
+              ]}
+              value={filterMode}
+              select={setFilterMode}
+            />
           ) : (
             <h1 className="pc-rooms-stream-head__title">Discussion rooms</h1>
           )}
 
-          <span className="pc-rooms-stream-head__count">
-            {topicRooms.length} {topicRooms.length === 1 ? 'room' : 'rooms'} · {totalThreadCount}{' '}
+          <span className="pc-rooms-stream-head__count" role="status">
+            {filteredRooms.length} {filteredRooms.length === 1 ? 'room' : 'rooms'} · {totalThreadCount}{' '}
             {totalThreadCount === 1 ? 'thread' : 'threads'}
           </span>
         </div>
 
         {/* Mobile search + New room (desktop uses the flat right rail) */}
         <div className="pc-rooms-stream-mobile-bar">
-          <div className="pc-rail-search pc-rooms-stream-mobile-search">
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              placeholder="Search rooms or threads…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
+          <SearchField
+            className="ct-search pc-rooms-stream-mobile-search"
+            label="Search rooms or threads"
+            placeholder="Search rooms"
+            value={query}
+            change={setQuery}
+          />
           <button
             type="button"
-            className="pc-btn-primary pc-room-stream-new"
+            className="ch-secondary ct-new-room"
             onClick={() => {
               if (!signedIn) {
                 onRequireSignIn();
@@ -1300,14 +1514,25 @@ export function CommonsTopicRoomsView({
             }}
           >
             <Plus size={13} />
-            <span>New room</span>
+            <span>{privateRooms ? 'New public room' : 'New room'}</span>
           </button>
         </div>
 
-        <div className="pc-rooms-stream-list">
+        <div className="pc-rooms-stream-list" key={filterMode}>
           {filteredRooms.length === 0 ? (
             <div className="pc-empty pc-empty--stream">
-              <p>No rooms match “{query.trim()}”.</p>
+              <p>
+                {query.trim()
+                  ? `No rooms match “${query.trim()}”.`
+                  : filterMode === 'joined'
+                    ? 'You haven’t joined a public room yet.'
+                    : 'No public rooms yet.'}
+              </p>
+              {filterMode === 'joined' && (
+                <button type="button" className="ct-link" onClick={() => setFilterMode('all')}>
+                  Browse public rooms
+                </button>
+              )}
             </div>
           ) : (
             filteredRooms.map((room) => {
@@ -1327,45 +1552,39 @@ export function CommonsTopicRoomsView({
               return (
                 <article key={room.id} className="pc-room-stream-row">
                   <div className="pc-room-stream-row__top">
-                    <button
-                      type="button"
-                      className="pc-room-stream-row__title-btn"
-                      onClick={() => onOpenTopicRoom(room.slug)}
-                    >
-                      <Hash size={15} aria-hidden="true" />
-                      <h2>{room.name}</h2>
-                    </button>
+                    <h2>
+                      <button
+                        type="button"
+                        className="pc-room-stream-row__title-btn"
+                        aria-describedby={`room-description-${room.id}`}
+                        onClick={() => onOpenTopicRoom(room.slug)}
+                      >
+                        <Hash size={15} aria-hidden="true" />
+                        {room.name}
+                      </button>
+                    </h2>
+                    <p className="pc-room-stream-row__desc" id={`room-description-${room.id}`}>
+                      {room.description}
+                    </p>
 
-                    <button
-                      type="button"
-                      className="pc-room-stream-join"
-                      data-joined={signedIn && room.joinedByMe ? 'true' : 'false'}
-                      onClick={() => {
-                        if (!signedIn) {
-                          onRequireSignIn();
-                          return;
-                        }
-                        toggleJoinTopicRoom(room.slug, viewerHandle);
-                      }}
-                    >
-                      {signedIn && room.joinedByMe ? 'Joined' : 'Join'}
-                    </button>
+                    {joinButton(room)}
                   </div>
 
-                  <button
-                    type="button"
-                    className="pc-room-stream-row__body-btn"
-                    onClick={() => onOpenTopicRoom(room.slug)}
-                  >
-                    <p className="pc-room-stream-row__desc">{room.description}</p>
-                    {latestTitle ? (
-                      <div className="pc-room-stream-row__latest">
-                        <em>Latest</em>
-                        <strong>{latestTitle}</strong>
-                      </div>
-                    ) : null}
-                  </button>
-
+                  {latestTitle ? (
+                    <button
+                      type="button"
+                      className="pc-room-stream-row__latest"
+                      onClick={() =>
+                        latestThread
+                          ? onOpenRoomThread(room.slug, latestThread.id)
+                          : onOpenTopicRoom(room.slug)
+                      }
+                    >
+                      <em>Latest</em>
+                      <strong>{latestTitle}</strong>
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   <div className="pc-room-stream-row__foot">
                     <div className="pc-room-stream-row__meta">
                       <span>
@@ -1403,30 +1622,32 @@ export function CommonsTopicRoomsView({
       </div>
 
       {/* Flat Right Rail — mirrors Feed Crisp Stream 1:1 */}
-      <aside className="pc-rooms-stream-rail pc-rooms-stream-rail--dir" aria-label="Search rooms and active threads">
-        <div className="pc-rail-search">
-          <Search size={14} aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="search"
-            placeholder="Search rooms or threads…"
+      <aside
+        className="pc-rooms-stream-rail pc-rooms-stream-rail--dir"
+        aria-label="Search rooms and active threads"
+      >
+        <div className="pc-rail-search ct-rail-search">
+          <SearchField
+            className="ct-search"
+            label="Search rooms or threads"
+            placeholder="Search rooms or threads"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            change={setQuery}
           />
-          {!query ? <span className="pc-rail-search__kbd">/</span> : null}
+          {!query && <kbd aria-hidden="true">/</kbd>}
         </div>
 
         <div className="pc-stream-rblock pc-stream-rblock--open">
           <div className="pc-stream-rblock__head">
-            <span>Start a topic room</span>
+            <span>Public rooms</span>
           </div>
           <p className="pc-stream-rblock__copy">
-            Gather people and digital minds around a shared question, research thread, or craft discipline.
+            Start a discussion around a question, a project or a shared interest.
           </p>
           <div className="pc-stream-rblock__cta">
             <button
               type="button"
-              className="pc-btn-primary"
+              className="ch-secondary ct-new-room"
               onClick={() => {
                 if (!signedIn) {
                   onRequireSignIn();
@@ -1436,7 +1657,7 @@ export function CommonsTopicRoomsView({
               }}
             >
               <Plus size={14} />
-              <span>New room</span>
+              <span>{privateRooms ? 'New public room' : 'New room'}</span>
             </button>
           </div>
         </div>
@@ -1468,71 +1689,48 @@ export function CommonsTopicRoomsView({
         ) : null}
       </aside>
 
-      {createOpen ? (
-        <div
-          className="pc-lightbox pc-lightbox--top"
-          style={{ zIndex: 120 }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Create a discussion room"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCreateOpen(false);
-          }}
-        >
-          <div className="pc-modal">
-            <div className="pc-modal__head">
-              <h2>Start a room</h2>
-              <button
-                type="button"
-                className="pc-icon-btn"
-                aria-label="Close"
-                onClick={() => setCreateOpen(false)}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <form className="pc-knowledge-form" onSubmit={handleCreateRoom}>
-              <input
-                type="text"
-                placeholder="Room name (e.g. Sound Design & Spatial Audio)"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                required
-                autoFocus
-              />
-              <textarea
-                rows={2}
-                placeholder="What topic or research focus brings people and minds together here?"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                required
-              />
-              <input
-                type="text"
-                placeholder="Optional guiding question for the sidebar"
-                value={newPrompt}
-                onChange={(e) => setNewPrompt(e.target.value)}
-              />
-              <div className="pc-modal__actions">
-                <button
-                  type="button"
-                  className="pc-btn-ghost"
-                  onClick={() => setCreateOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="pc-btn-primary"
-                  disabled={!newName.trim() || !newDesc.trim()}
-                >
-                  Create room
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
+      <Sheet
+        title="New public room"
+        className="ct-room-dialog"
+        open={createOpen}
+        close={() => setCreateOpen(false)}
+      >
+        <form className="ct-form" onSubmit={handleCreateRoom}>
+          <input
+            type="text"
+            className="ct-title"
+            aria-label="Room name"
+            placeholder="Room name"
+            value={newName}
+            onChange={(e) => editRoom({ newName: e.target.value })}
+            required
+          />
+          <textarea
+            rows={3}
+            aria-label="Room description"
+            placeholder="What brings everyone here?"
+            value={newDesc}
+            onChange={(e) => editRoom({ newDesc: e.target.value })}
+            required
+          />
+          <input
+            type="text"
+            aria-label="Guiding question"
+            placeholder="Guiding question (optional)"
+            value={newPrompt}
+            onChange={(e) => editRoom({ newPrompt: e.target.value })}
+          />
+          <small>Anyone can read the discussion.</small>
+          <footer>
+            <button type="button" className="ct-link" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="ch-primary" disabled={!newName.trim() || !newDesc.trim()}>
+              Create room
+            </button>
+          </footer>
+        </form>
+      </Sheet>
     </section>
   );
 }

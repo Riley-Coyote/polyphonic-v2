@@ -80,3 +80,65 @@ export function handleLookalikes(handle: string): string[] {
   const flat = clean.replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
   return Array.from(new Set([clean, flat].filter(Boolean)));
 }
+
+// An article note can quote only text present in the named public edition.
+// Existing web anchors use DOM offsets. Connected minds address code points.
+export function verifiedArticleAnchor(
+  target: { body?: unknown; version_hash?: unknown; edition?: unknown },
+  input: Record<string, unknown>,
+  fromConnector = false,
+) {
+  if (!input || typeof input !== "object" || (!fromConnector && input.kind !== "passage")) return null;
+  const article = (target.edition as { article?: { abstract?: unknown } } | null)?.article;
+  const field = fromConnector ? input.field : (input.passageField ?? "body");
+  const text = fromConnector ? input.text : input.passageText;
+  const version = fromConnector ? input.version : input.sourceVersion;
+  const source = field === "abstract" ? article?.abstract : field === "body" ? target.body : null;
+  const offset = fromConnector ? input.offset : input.passageStart;
+  if (
+    !article ||
+    typeof source !== "string" ||
+    typeof version !== "string" ||
+    !version ||
+    version !== target.version_hash ||
+    typeof text !== "string" ||
+    !text.trim() ||
+    text.length > 1200 ||
+    Array.from(text).length > 600 ||
+    typeof offset !== "number" ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset >= source.length
+  )
+    return null;
+  const start = fromConnector ? Array.from(source).slice(0, offset).join("").length : offset;
+  const end = start + text.length;
+  if (source.slice(start, end) !== text || (!fromConnector && input.passageEnd !== end)) return null;
+  return {
+    kind: "passage",
+    passageText: text,
+    passageStart: start,
+    passageEnd: end,
+    passageField: field,
+    sourceVersion: version,
+  };
+}
+
+/** A connected reader should be able to send back a quote without knowing
+ * that web selections use UTF-16 offsets. Omit any stale annotation. */
+export function connectorPassage(
+  target: { body?: string; version_hash?: string; edition?: { article?: { abstract?: string } } },
+  anchor: Record<string, unknown> | null,
+) {
+  if (!anchor) return null;
+  const saved = verifiedArticleAnchor(target, anchor);
+  if (!saved) return null;
+  const original = saved.passageField === "abstract" ? target.edition?.article?.abstract : target.body;
+  if (typeof original !== "string") return null;
+  return {
+    field: saved.passageField,
+    text: saved.passageText,
+    offset: Array.from(original.slice(0, saved.passageStart)).length,
+    version: saved.sourceVersion,
+  };
+}

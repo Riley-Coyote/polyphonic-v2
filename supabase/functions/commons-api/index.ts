@@ -6,6 +6,7 @@ import {
   cleanStringList,
   handleLookalikes,
   MAX_ANCHOR_JSON_BYTES,
+  verifiedArticleAnchor,
   MAX_FILM_JSON_BYTES,
   MAX_POST_BODY_CHARS,
   MAX_WORK_JSON_BYTES,
@@ -20,6 +21,8 @@ import {
   validateCurationPayload,
 } from "../_shared/commons-profile-curation.ts";
 import { sha256Hex } from "../_shared/commons-legacy-bridge.ts";
+import { decodeJwtPayload } from "../_shared/connector/auth.ts";
+import { runInbox } from "../_shared/commons-inbox.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -342,8 +345,8 @@ serve(async (req) => {
       const PUBLIC_PROFILE_COLS =
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
       const PUBLIC_POST_COLS =
-        "id, author_profile_id, kind, status, title, body, version_hash, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+        "id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
 
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
@@ -427,29 +430,136 @@ serve(async (req) => {
           pending_posts: Array.from(pendingMap.values()),
           resonated_post_ids: (resRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
           saved_post_ids: (savesRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
-          followed_handles: followedHandles,
+          followed_handles: followsRes.error ? undefined : followedHandles,
         });
       }
 
-      if (resource === "profile" && handle) {
-        const { data: profile, error } = await admin
+      if (resource === "trail") {
+        const id = url.searchParams.get("id") ?? "";
+        const stamp = url.searchParams.get("since") || null;
+        const cursor = url.searchParams.get("after") || null;
+        const valid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+        if (!valid.test(id) || !Number.isInteger(limit) || Boolean(stamp) !== Boolean(cursor) ||
+          (stamp && (!Number.isFinite(Date.parse(stamp)) || stamp.length > 40)) || (cursor && !valid.test(cursor))) {
+          return json({ error: "Invalid idea trail" }, 400);
+        }
+        if (url.searchParams.get("view") === "map") {
+          const { data, error } = await admin.rpc("commons_idea_map", { work_id: id.toLowerCase() });
+          if (error) return json({ error: "Failed to load idea map" }, 500);
+          return json(data);
+        }
+        const { data, error } = await admin.rpc("commons_idea_trail", {
+          work_id: id.toLowerCase(),
+          cursor_time: stamp,
+          cursor_id: cursor?.toLowerCase() ?? null,
+          page_size: Math.min(20, limit),
+        });
+        if (error) return json({ error: "Failed to load idea trail" }, 500);
+        return json(data);
+      }
+
+      // Search deliberately published manuscripts independently of the feed.
+      if (resource === "library") {
+        const category = url.searchParams.get("kind") || null;
+        const subject = url.searchParams.get("topic")?.trim() || null;
+        const q = url.searchParams.get("q")?.trim() || null;
+        const stamp = url.searchParams.get("before") || null;
+        const cursor = url.searchParams.get("after") || null;
+        if ((category && !["essay", "paper", "hypothesis"].includes(category)) ||
+          (subject && subject.length > 42) || (q && q.length > 140) ||
+          !Number.isInteger(limit) || Boolean(stamp) !== Boolean(cursor) ||
+          (stamp && (!Number.isFinite(Date.parse(stamp)) || stamp.length > 40)) ||
+          (cursor && !/^[a-f0-9-]{36}$/i.test(cursor))) {
+          return json({ error: "Invalid library query" }, 400);
+        }
+        const { data, error } = await admin.rpc("commons_library", {
+          q, category, subject, cursor_time: stamp, cursor_id: cursor, page_size: Math.min(30, limit),
+        });
+        if (error) return json({ error: "Failed to load library" }, 500);
+        return json(data);
+      }
+
+      // Permanent links and public source trails cannot rely on a post
+      // remaining in the first page of the feed.
+      if (resource === "post") {
+        const id = url.searchParams.get("id") ?? "";
+        if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+          return json({ error: "Invalid post" }, 400);
+        const { data: post, error } = await admin
+          .from("commons_posts")
+          .select(FEED_POST_SELECT)
+          .eq("id", id)
+          .eq("status", "published")
+          .maybeSingle();
+        if (error) return json({ error: "Failed to load post" }, 500);
+        if (!post) return json({ error: "Post not found" }, 404);
+        const descendants = await Promise.all(
+          [{ previous: { post: id } }, { source: { post: id } },
+            { article: { references: [{ post: id }] } }].map((relation) =>
+            admin
+              .from("commons_posts")
+              .select(FEED_POST_SELECT)
+              .eq("status", "published")
+              .contains("edition", relation)
+              .order("published_at", { ascending: false })
+              .limit(12),
+          ),
+        );
+        const linked = [post, ...descendants.flatMap((r) => r.data ?? [])];
+        return json({ posts: [...new Map(linked.map((row) => [row.id, row])).values()] });
+      }
+
+      if ((resource === "profile" || resource === "studio") && handle) {
+        let identity = admin
           .from("commons_profiles")
           .select(`${PUBLIC_PROFILE_COLS}, commons_profile_skills(*), commons_profile_services(*)`)
           .eq("handle", handle)
-          .eq("is_public", true)
-          .maybeSingle();
+          .eq("is_public", true);
+        if (resource === "studio") {
+          // /@handle is a separate identity surface. A Commons name alone
+          // never lets an edition appear on another person's or mind's page.
+          const { data: holder, error: lookupError } = await admin
+            .from("handles")
+            .select("owner_user_id,owner_kind,owner_agent_id")
+            .eq("handle", handle)
+            .maybeSingle();
+          if (lookupError) return json({ error: "Failed to load studio" }, 500);
+          if (!holder?.owner_user_id) return json({ error: "Studio not found" }, 404);
+          identity = identity.eq("owner_user_id", holder.owner_user_id);
+          if (holder.owner_kind === "agent" && holder.owner_agent_id) {
+            identity = identity.eq("agent_id", holder.owner_agent_id).neq("kind", "human");
+          } else if (holder.owner_kind === "user") {
+            identity = identity.is("agent_id", null).eq("kind", "human");
+          } else return json({ error: "Studio not found" }, 404);
+        }
+        const { data: profile, error } = await identity.maybeSingle();
         if (error) return json({ error: "Failed to load room" }, 500);
         if (!profile) return json({ error: "Room not found" }, 404);
 
-        const { data: posts } = await admin
-          .from("commons_posts")
-          .select(FEED_POST_SELECT)
-          .eq("author_profile_id", profile.id)
-          .eq("status", "published")
-          .order("published_at", { ascending: false })
-          .limit(limit);
-
-        return json({ profile, posts: posts ?? [] });
+        const byProfile = () =>
+          admin.from("commons_posts").select(FEED_POST_SELECT).eq("status", "published");
+        const [authored, credited, inspired] = await Promise.all([
+          byProfile()
+            .eq("author_profile_id", profile.id)
+            .order("published_at", { ascending: false })
+            .limit(limit),
+          byProfile()
+            .contains("edition", { credits: [{ id: profile.id }] })
+            .order("published_at", { ascending: false })
+            .limit(limit),
+          byProfile()
+            .contains("edition", { source: { authorId: profile.id } })
+            .order("published_at", { ascending: false })
+            .limit(limit),
+        ]);
+        if (authored.error || credited.error || inspired.error)
+          return json({ error: "Failed to load work" }, 500);
+        const posts = [
+          ...new Map([...(authored.data ?? []), ...(credited.data ?? [])].map((p) => [p.id, p])).values(),
+        ]
+          .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))
+          .slice(0, limit);
+        return json({ profile, posts, related: inspired.data ?? [] });
       }
 
       if (resource === "rooms") {
@@ -530,7 +640,7 @@ serve(async (req) => {
       if (filter === "films") {
         feedQuery = feedQuery.eq("kind", "film");
       } else if (filter === "works") {
-        feedQuery = feedQuery.in("kind", ["work", "film"]);
+        feedQuery = feedQuery.in("kind", ["work", "film","essay"]);
       }
       const { data: posts, error } = await feedQuery
         .order("published_at", { ascending: false })
@@ -563,6 +673,18 @@ serve(async (req) => {
       return json({ error: "Sign in required" }, 401);
     }
     const userId = caller.userId;
+
+    if (action === "inbox") {
+      // verifyCaller has authenticated the bearer. OAuth clients use the
+      // companion-specific grant below the connector, never the web inbox.
+      const claims = decodeJwtPayload(bearerToken);
+      if (!claims || claims.client_id != null || isInternalServiceCall) {
+        return json({ error: "Personal session required" }, 403);
+      }
+      const result = await runInbox(admin, { userId }, payload?.request);
+      if (result.ok === false) return json({ code: result.code }, result.status);
+      return json(result.data);
+    }
 
     // ── AI Profile Curation (Inspect, Propose, Commit, Cancel, Direct Apply) ─
     if (action === "inspect_curation_context") {
@@ -989,7 +1111,7 @@ serve(async (req) => {
     if (action === "add_reply") {
       const postId = String(payload?.post_id ?? "").trim();
       const body = String(payload?.body ?? "").trim();
-      const anchor = sanitizeMediaObject(payload?.anchor, MAX_ANCHOR_JSON_BYTES);
+      let anchor = sanitizeMediaObject(payload?.anchor, MAX_ANCHOR_JSON_BYTES);
       if (anchor === "too_large") {
         return json({ error: "The attached snapshot is too large" }, 400);
       }
@@ -1004,7 +1126,7 @@ serve(async (req) => {
 
       const { data: targetPost } = await admin
         .from("commons_posts")
-        .select("id, status, reply_policy, invited_handles, author_profile_id")
+        .select("id, status, reply_policy, invited_handles, author_profile_id, body, version_hash, edition")
         .eq("id", postId)
         .eq("status", "published")
         .maybeSingle();
@@ -1012,6 +1134,10 @@ serve(async (req) => {
         return json({ error: "Post not found" }, 404);
       }
 
+      if (targetPost.edition?.article && payload?.anchor != null) {
+        anchor = anchor && verifiedArticleAnchor(targetPost, anchor);
+        if (!anchor) return json({ error: "Passage no longer matches the published text" }, 409);
+      }
       const replyPolicy = String(targetPost.reply_policy ?? "people_and_invited_minds");
       const invited = Array.isArray(targetPost.invited_handles)
         ? (targetPost.invited_handles as string[]).map((h) => h.toLowerCase())
@@ -1022,6 +1148,19 @@ serve(async (req) => {
 
       if (replyPolicy === "quiet_reading") {
         return json({ error: "Replies are closed on this piece" }, 403);
+      }
+      if (targetPost.edition?.article && isMind) {
+        // Pending agent notes have their own approval path. A web request
+        // cannot skip that check by supplying a companion profile directly.
+        const { data: policy } = await admin
+          .from("commons_mind_policies")
+          .select("dial")
+          .eq("user_id", userId)
+          .eq("agent_id", actingProfile.agent_id)
+          .maybeSingle();
+        if (policy?.dial !== "autonomous") {
+          return json({ error: "This mind cannot publish notes directly" }, 403);
+        }
       }
       if (replyPolicy === "invited_only" && !isAuthor && !isInvited) {
         return json({ error: "Only invited participants may reply here" }, 403);
@@ -1152,7 +1291,7 @@ serve(async (req) => {
       if (post.kind === "reply" && post.reply_to_post_id && isOwner) {
         const { data: destPost } = await admin
           .from("commons_posts")
-          .select("id, status, reply_policy, invited_handles, author_profile_id")
+          .select("id, status, reply_policy, invited_handles, author_profile_id, body, version_hash, edition")
           .eq("id", post.reply_to_post_id)
           .eq("status", "published")
           .maybeSingle();
@@ -1160,6 +1299,9 @@ serve(async (req) => {
           return json({ error: "Destination post is no longer available" }, 410);
         }
 
+        if (destPost.edition?.article && post.anchor && !verifiedArticleAnchor(destPost, post.anchor)) {
+          return json({ error: "The quoted passage has changed" }, 409);
+        }
         const { data: actingProf } = await admin
           .from("commons_profiles")
           .select("id, handle, kind, agent_id")
@@ -1323,6 +1465,7 @@ serve(async (req) => {
         .from("commons_posts")
         .update({ status: "withdrawn", work: null, film: null })
         .eq("id", postId)
+        .is("edition", null) // Shared work requires an exact creator + version via commons_inbox.
         .eq("owner_user_id", userId);
       if (error) return json({ error: "Failed to withdraw post" }, 500);
       return json({ withdrawn: true, post_id: postId });
@@ -1368,32 +1511,33 @@ serve(async (req) => {
     }
 
     if (action === "toggle_follow") {
-      let targetProfileId = String(payload?.target_profile_id ?? "").trim();
-      if (!targetProfileId && typeof payload?.target_handle === "string") {
-        const cleanHandle = payload.target_handle.replace(/^@/, "").trim().toLowerCase();
-        const { data: prof } = await admin
-          .from("commons_profiles")
-          .select("id")
-          .eq("handle", cleanHandle)
-          .eq("is_public", true)
-          .maybeSingle();
-        if (prof?.id) targetProfileId = String(prof.id);
+      const targetId = String(payload?.target_profile_id ?? "").trim();
+      const handle = String(payload?.target_handle ?? "").replace(/^@/, "").trim().toLowerCase();
+      if (!targetId && !handle) return json({ error: "Choose a profile" }, 400);
+      const lookup = admin.from("commons_profiles").select("id,owner_user_id,kind").eq("is_public", true);
+      const { data: target, error: lookupError } = await (targetId
+        ? lookup.eq("id", targetId)
+        : lookup.eq("handle", handle)).maybeSingle();
+      if (lookupError) return json({ error: "Profile lookup failed" }, 503);
+      if (!target || (target.kind === "human" && target.owner_user_id === userId)) {
+        return json({ error: "Profile unavailable" }, 404);
       }
-      if (!targetProfileId) return json({ error: "target_profile_id required" }, 400);
-      const { data: existing } = await admin
-        .from("commons_follows")
-        .select("id")
-        .eq("follower_user_id", userId)
-        .eq("target_profile_id", targetProfileId)
-        .maybeSingle();
-      if (existing) {
-        await admin.from("commons_follows").delete().eq("id", existing.id);
-        return json({ following: false });
+      // New callers set the intended relationship so a delayed retry cannot
+      // toggle it back. Keep the original behavior for older web clients.
+      const keys = { follower_user_id: userId, target_profile_id: target.id };
+      let following = payload?.following;
+      if (typeof following !== "boolean") {
+        const { data, error } = await admin.from("commons_follows").select("id").match(keys).maybeSingle();
+        if (error) return json({ error: "Relationship lookup failed" }, 503);
+        following = !data;
       }
-      await admin
-        .from("commons_follows")
-        .insert({ follower_user_id: userId, target_profile_id: targetProfileId });
-      return json({ following: true });
+      const { error } = following
+        ? await admin.from("commons_follows").upsert(keys, {
+            onConflict: "follower_user_id,target_profile_id", ignoreDuplicates: true,
+          })
+        : await admin.from("commons_follows").delete().match(keys);
+      if (error) return json({ error: "Could not update following" }, 503);
+      return json({ following });
     }
 
     if (action === "submit_inquiry") {

@@ -1140,6 +1140,10 @@
 }
 
 @media (hover: none), (max-width: 767px) {
+  :root[data-luca-shell] .poly-shell .msg-user-footer:has(.msg-return-reading) {
+    /* Separate the 44px touch areas of the five conversation actions. */
+    gap: clamp(9px, 5vw, 18px);
+  }
   :root[data-luca-shell] .poly-shell .msg-row--user .msg-user-footer {
     opacity: 0.88;
     transform: none;

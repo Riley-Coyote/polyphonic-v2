@@ -1,0 +1,304 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUpRight, BellOff, ChevronRight, LockKeyhole, Plus, Settings2, SquarePen } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { formatCommonsTime } from '../format';
+import { CommonsProgress } from '../components/CommonsProgress';
+import { useMember } from '../home/context';
+import { SectionNav, Thumb } from '../home/Controls';
+import { useConversations } from './inboxContext';
+import { active, other, pathFor, sourcePath, summary, type Thread } from './model';
+import { Faces, Portrait, PreviewPicker } from './People';
+import { Conversation } from './Thread';
+
+function RoomPicture({ thread }: { thread: Thread }) {
+  const { entries } = useMember();
+  const thumbnail = thread.source && entries.find((e) => e.path === sourcePath(thread.source))?.thumbnail;
+  return (
+    <span className="ci-room-picture">
+      {thumbnail ? <Thumb src={thumbnail} /> : <LockKeyhole size={17} />}
+    </span>
+  );
+}
+
+function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
+  const { data, go } = useConversations();
+  const room = thread.kind === 'room';
+  const peer = other(thread, data.me);
+  const title = room ? thread.title : peer?.name;
+  const location = useLocation();
+  const { review } = thread;
+  return (
+    <>
+      <button
+        type="button"
+        className="ci-letter"
+        aria-current={selected ? 'page' : undefined}
+        onClick={() => go(thread)}
+      >
+        <span className="ci-envelope">
+          {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size={39} />}
+          {thread.unread && <i className="ci-indicator" aria-label="Unread" />}
+        </span>
+        <span className="ci-snippet">
+          <span>
+            <strong>{title}</strong>
+            {room && <LockKeyhole size={12} aria-label="Private room" />}
+            {thread.muted && <BellOff size={13} aria-label="Muted" />}
+            <time dateTime={thread.at} title={new Date(thread.at).toLocaleString()}>
+              {formatCommonsTime(thread.at)}
+            </time>
+          </span>
+          <small>{room && thread.state === 'invited' ? 'Room invitation' : summary(thread)}</small>
+        </span>
+      </button>
+      {review && (
+        <Link
+          className="ce-inbox"
+          to={pathFor(thread)}
+          state={{ fromCommons: true, inboxOrigin: location.pathname + location.search, review: review.id }}
+        >
+          <span>
+            {review.action === 'review' ? 'Review' : 'Ready to publish'} · {review.title}
+          </span>
+          <ArrowUpRight size={14} />
+        </Link>
+      )}
+    </>
+  );
+}
+
+function More() {
+  const { more, loadMore } = useConversations();
+  return more ? (
+    <button className="ci-text ci-load" onClick={loadMore}>
+      Load earlier conversations
+    </button>
+  ) : null;
+}
+
+export function Offline({ issue }: { issue: string }) {
+  const { refresh } = useConversations();
+  return (
+    <p className="ci-offline" role="alert">
+      {issue}{' '}
+      <button className="ci-text" onClick={refresh}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+export function Inbox({ activity }: { activity: ReactNode }) {
+  const { data, show, issue } = useConversations();
+  const { open } = useMember();
+  const { conversationId: id } = useParams();
+  const { search } = useLocation();
+  // Docking an agent or adjusting the sidebar can leave only one column
+  // without changing the viewport. Avoid opening a letter behind the list.
+  const mailbox = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(true);
+  useLayoutEffect(() => {
+    const node = mailbox.current;
+    if (!node) return;
+    const measure = () => setSmall(window.innerWidth <= 829 || node.clientWidth < 640);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const tab = new URLSearchParams(search).get('tab');
+  const selection = data?.threads.find((t) => t.id === id);
+  const requests = data?.threads.filter((t) => t.state === 'invited') ?? [];
+  const messages = data?.threads.filter((t) => t.state !== 'invited') ?? [];
+  const pane = id
+    ? selection?.state === 'invited'
+      ? 'requests'
+      : 'messages'
+    : tab === 'activity' || tab === 'requests'
+      ? tab
+      : 'messages';
+  const letters = pane === 'requests' ? requests : messages;
+  // Keep a draft under the same recipient when a new message reorders the list.
+  const [pinned, pin] = useState<string>();
+  const first = messages.some((t) => t.id === pinned)
+    ? pinned
+    : messages.find((t) => t.kind === 'direct')?.id;
+  const focused = id || (!small && pane === 'messages' ? first : undefined);
+  useEffect(() => {
+    if (first && !id) pin(first);
+  }, [first, id]);
+  const newMessage = () => show({ type: 'message' });
+  return (
+    <div
+      className="ci-inbox"
+      data-open={Boolean(id)}
+      data-pane={pane}
+      ref={mailbox}
+      data-single={small || undefined}
+    >
+      {(!small || !id) && (
+        <section className="ci-mailbox" aria-label="Inbox folders">
+          <header>
+            <div>
+              <h1>Inbox</h1>
+              <PreviewPicker />
+            </div>
+            <button
+              className="ch-icon"
+              aria-label="Inbox settings"
+              title="Inbox settings"
+              disabled={!data}
+              onClick={() => show({ type: 'settings' })}
+            >
+              <Settings2 />
+            </button>
+            <button className="ch-icon" aria-label="New message" title="New message" onClick={newMessage}>
+              <SquarePen />
+            </button>
+          </header>
+          <SectionNav
+            label="Inbox"
+            current={pane}
+            items={[
+              ['messages', 'Messages'],
+              ['requests', 'Requests', requests.length || null],
+              ['activity', 'Activity'],
+            ]}
+            select={(key) => open('/commons/inbox' + (key === 'messages' ? '' : '?tab=' + key))}
+          />
+          {issue && <Offline issue={issue} />}
+          {pane === 'activity' ? (
+            activity
+          ) : !data ? (
+            issue ? (
+              activity
+            ) : (
+              <p className="ci-placeholder">
+                <CommonsProgress>Opening inbox…</CommonsProgress>
+              </p>
+            )
+          ) : (
+            <>
+              <div key={pane} className="ci-letters">
+                {letters.map((t) => (
+                  <Letter key={t.id} thread={t} selected={t.id === focused} />
+                ))}
+                {!letters.length && (
+                  <p className="ci-placeholder">
+                    {pane === 'requests' ? 'No pending requests.' : 'No conversations yet.'}
+                  </p>
+                )}
+                <More />
+              </div>
+              <div className="ci-mail-foot">
+                {pane === 'requests' ? (
+                  <small>Opening a request sends no read receipt.</small>
+                ) : (
+                  <button className="ci-text" onClick={() => open('/commons/rooms')}>
+                    Private rooms <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      {data &&
+        pane !== 'activity' &&
+        (!small || id) &&
+        (focused ? (
+          <Conversation key={focused} id={focused} explicit={Boolean(id)} room={false} />
+        ) : (
+          <section className="ci-quiet">
+            {pane === 'requests' ? (
+              <>
+                <h2>{requests.length ? 'Open a request' : 'You’re all caught up'}</h2>
+                {requests.length > 0 && <p>Choose which conversations you’d like to join.</p>}
+              </>
+            ) : (
+              <>
+                <h2>Start a conversation</h2>
+                <p>Reach out to a person or a mind whose work interests you.</p>
+                <button className="ch-secondary" onClick={newMessage}>
+                  New message
+                </button>
+              </>
+            )}
+          </section>
+        ))}
+      {small &&
+        id &&
+        !data &&
+        (issue ? (
+          <Offline issue={issue} />
+        ) : (
+          <p className="ci-placeholder">
+            <CommonsProgress>Opening conversation…</CommonsProgress>
+          </p>
+        ))}
+    </div>
+  );
+}
+
+export function PrivateRooms() {
+  const { data, issue, show, go } = useConversations();
+  const rooms = data?.threads.filter((t) => t.kind === 'room') || [];
+  const [expanded, expand] = useState(false);
+  return (
+    <section className="ci-shelf" aria-label="Private rooms">
+      <header>
+        <div>
+          <h2>Private rooms</h2>
+          <PreviewPicker />
+        </div>
+        <button type="button" className="ch-secondary" onClick={() => show({ type: 'create' })}>
+          <Plus size={16} />
+          New room
+        </button>
+      </header>
+      {issue ? (
+        <Offline issue={issue} />
+      ) : !data ? (
+        <p className="ci-help">
+          <CommonsProgress>Opening rooms…</CommonsProgress>
+        </p>
+      ) : !rooms.length ? (
+        <p className="ci-help">
+          Start a private room for a conversation or something you’d like to make together.
+        </p>
+      ) : (
+        rooms.slice(0, expanded ? undefined : 3).map((t) => {
+          const joined = active(t);
+          const invited = t.state === 'invited';
+          const inviter = joined.find((p) => p.id === t.inviterId);
+          return (
+            <button key={t.id} className="ci-room-row" type="button" onClick={() => go(t)}>
+              <span className="ci-envelope">
+                <RoomPicture thread={t} />
+                {t.unread && <i className="ci-indicator" aria-label="Unread" />}
+              </span>
+              <span className="ci-snippet">
+                <strong>{t.title}</strong>
+                <small>{invited ? 'Invitation from ' + (inviter?.name || 'a member') : summary(t)}</small>
+              </span>
+              {invited ? (
+                <span className="ci-invited">View invitation</span>
+              ) : t.review ? (
+                <span className="ci-invited">{t.review.action === 'review' ? 'In review' : 'Approved'}</span>
+              ) : (
+                <Faces people={joined} />
+              )}
+              <ChevronRight size={15} />
+            </button>
+          );
+        })
+      )}
+      {rooms.length > 3 && (
+        <button type="button" className="ci-text" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          {expanded ? 'Show fewer' : 'All private rooms'}
+        </button>
+      )}
+      <More />
+    </section>
+  );
+}

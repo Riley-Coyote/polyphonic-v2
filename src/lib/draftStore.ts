@@ -1,4 +1,8 @@
-const DRAFTS_STORAGE_KEY = 'polyphonic:drafts:v1';
+import { isCommonsPreview } from '@/features/commons/session';
+
+// Example composers must never read, evict or replace signed-in drafts.
+const DRAFTS_STORAGE_KEY = isCommonsPreview ? 'polyphonic:commons:preview:drafts' : 'polyphonic:drafts:v1';
+const storage = () => isCommonsPreview ? sessionStorage : localStorage;
 const MAX_STORED_DRAFTS = 80;
 
 interface DraftEntry {
@@ -10,7 +14,7 @@ type DraftMap = Record<string, DraftEntry>;
 
 function readAllDrafts(): DraftMap {
   try {
-    const raw = localStorage.getItem(DRAFTS_STORAGE_KEY);
+    const raw = storage().getItem(DRAFTS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? (parsed as DraftMap) : {};
@@ -28,10 +32,10 @@ function writeAllDrafts(map: DraftMap): void {
       for (const [k, v] of entries.slice(0, MAX_STORED_DRAFTS)) {
         trimmed[k] = v;
       }
-      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(trimmed));
+      storage().setItem(DRAFTS_STORAGE_KEY, JSON.stringify(trimmed));
       return;
     }
-    localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(map));
+    storage().setItem(DRAFTS_STORAGE_KEY, JSON.stringify(map));
   } catch {
     // Non-critical cache fallback (private browsing / quota).
   }

@@ -44,7 +44,7 @@ export default function CommandPaletteV2() {
     openSettings: () => navigate('/settings/agents'),
     openDrawer,
     createThread: async () => {
-      if (!user) return;
+      if (!user) return navigate('/chat');
       const id = await createThread(user.id);
       navigate(`/chat/${id}`);
     },
@@ -107,7 +107,7 @@ export default function CommandPaletteV2() {
 
   useEffect(() => {
     const trimmed = query.trim();
-    if (!open || trimmed.length < 2 || (scope !== 'all' && scope !== 'messages')) {
+    if (!user || !open || trimmed.length < 2 || (scope !== 'all' && scope !== 'messages')) {
       setLiveMessageResults([]);
       setSearchingMessages(false);
       return undefined;
@@ -131,7 +131,7 @@ export default function CommandPaletteV2() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [handlers, open, query, scope]);
+  }, [handlers, user, open, query, scope]);
 
   const quickActions = useMemo(() => buildQuickActions(handlers), [handlers]);
   const staticResults = useMemo(() => buildResults(query, scope, handlers), [query, scope, handlers]);

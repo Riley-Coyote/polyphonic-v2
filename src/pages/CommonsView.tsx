@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Sheet } from '@/features/commons/home/Controls';
+import { hasOpenOverlay } from '@/features/commons/overlays';
+import { CommonsProgress } from '@/features/commons/components/CommonsProgress';
+import { useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
   Bookmark,
@@ -11,6 +13,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { Library } from '@/features/commons/library/Library';
 import PolyphonicMark from '@/components/PolyphonicMark';
 import {
   commonsHomePath,
@@ -23,7 +26,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { useThemeStore } from '@/stores/themeStore';
 import { useShellStore } from '@/stores/shellStore';
 import { useHandleStore } from '@/stores/handleStore';
-import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
+import { evaluateReplyPermission, resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
 import type {
   CommonsPost,
   CommonsProfile,
@@ -50,6 +53,14 @@ import {
   type PixelMicroIconName,
 } from '@/features/commons/components/ColonyGlyph';
 import '@/styles/commons.css';
+import { isCommonsPreview } from '@/features/commons/session';
+import { isMemberDraft, postEntry } from '@/features/commons/home/entries';
+import { EntryMenu } from '@/features/commons/home/Stream';
+import { PostContact } from '@/features/commons/conversations/People';
+import { PrivateRooms } from '@/features/commons/conversations/Inbox';
+import { usePublicSelection } from '@/features/commons/editions/usePublicSelection';
+import { useCommonsLayout } from '@/features/commons/home/layout';
+import { CommonsHome } from '@/features/commons/home/CommonsHome';
 
 type FeedScope = 'all' | 'writing' | 'media' | 'following';
 
@@ -59,8 +70,10 @@ interface InspectTarget {
   returnFocusEl?: HTMLElement | null;
 }
 
-export default function CommonsView() {
+export default function CommonsView({ member = false, previewHandle = 'riley' }: { member?: boolean; previewHandle?: string }) {
   const location = useLocation();
+  const frame = useCommonsLayout(member);
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const {
     handle: routeHandle,
@@ -71,7 +84,7 @@ export default function CommonsView() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const user = useAuthStore((s) => s.user);
-  const signedIn = Boolean(user);
+  const signedIn = Boolean(user) || isCommonsPreview;
   const surfaceMode = getSurfaceMode();
   const isMnemos = surfaceMode === 'mnemos';
   const homeTarget = commonsHomePath(surfaceMode);
@@ -83,6 +96,7 @@ export default function CommonsView() {
   const clearLip = useShellStore((s) => s.clearLip);
 
   const profiles = useCommonsStore((s) => s.profiles);
+  const policies = useCommonsStore((s) => s.policies);
   const posts = useCommonsStore((s) => s.posts);
   const topicRooms = useCommonsStore((s) => s.topicRooms);
   const hydrateRemote = useCommonsStore((s) => s.hydrateRemote);
@@ -108,7 +122,7 @@ export default function CommonsView() {
   const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
   const [provenancePostId, setProvenancePostId] = useState<string | null>(null);
   const [publishFilmOpen, setPublishFilmOpen] = useState(false);
-  const [signInPromptOpen, setSignInPromptOpen] = useState(false);
+  const [signInDestination, setSignInDestination] = useState<string>();
   // Frozen arrival boundary so new arrivals wait until deliberate refresh
   const [arrivalSnapshotMs, setArrivalSnapshotMs] = useState<number>(() => Date.now());
 
@@ -126,20 +140,24 @@ export default function CommonsView() {
     window.setTimeout(() => searchInputRef.current?.focus(), 30);
   }, []);
 
-  const viewer = useMemo(() => resolveViewerProfile(user, profiles), [user, profiles]);
+  const viewer = useMemo(() => isCommonsPreview
+    ? profiles.find(p => p.handle === previewHandle)
+    : resolveViewerProfile(user, profiles), [user, profiles, previewHandle]);
   const viewerHandle = viewer?.handle ?? null;
 
   useEffect(() => {
-    if (user?.id) void loadHandles(user.id);
+    if (user?.id && !isCommonsPreview) void loadHandles(user.id);
   }, [user?.id, loadHandles]);
 
   useEffect(() => {
+    if (isCommonsPreview) return;
     void hydrateRemote(user?.id ?? null);
     ensureViewerProfile(user, myHandle?.handle ?? null);
   }, [hydrateRemote, ensureViewerProfile, user, myHandle?.handle]);
 
   // Quietly re-sync when returning from an external MCP app (Claude, Codex, etc.)
   useEffect(() => {
+    if (isCommonsPreview) return;
     let lastSyncMs = Date.now();
     const syncIfStale = () => {
       const now = Date.now();
@@ -160,7 +178,9 @@ export default function CommonsView() {
 
   // Press "/" anywhere outside an input to open & focus Courtyard search cleanly
   useEffect(() => {
+    if (member) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || hasOpenOverlay()) return;
       const target = e.target as HTMLElement | null;
       const typing =
         target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
@@ -173,29 +193,20 @@ export default function CommonsView() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, liveSearch, focusFeedSearch]);
+  }, [member, searchOpen, liveSearch, focusFeedSearch]);
 
-  // Ensure open-web visitors receive Polyphonic's token variables cleanly
-  useEffect(() => {
-    if (signedIn) return undefined;
+  // Both member layouts need the web shell's tokens, even for an account
+  // whose chat preference resolves to Classic after this page has mounted.
+  useLayoutEffect(() => {
+    if (signedIn && !member) return undefined;
     const root = document.documentElement;
-    const prevShell = root.getAttribute('data-luca-shell');
-    root.setAttribute('data-luca-shell', 'desktop');
+    root.setAttribute('data-commons-page', '');
+    if (!root.hasAttribute('data-luca-shell')) useThemeStore.getState().applyCurrentToDom();
     return () => {
-      if (prevShell === null) root.removeAttribute('data-luca-shell');
-      else root.setAttribute('data-luca-shell', prevShell);
+      root.removeAttribute('data-commons-page');
+      useThemeStore.getState().applyCurrentToDom();
     };
-  }, [signedIn]);
-
-  // Keep page title aligned with the active domain surface (Mnemos vs Polyphonic)
-  useEffect(() => {
-    if (signedIn) return undefined;
-    const prevTitle = document.title;
-    document.title = isMnemos ? 'Mnemos · Commons' : 'Polyphonic · Commons';
-    return () => {
-      document.title = prevTitle;
-    };
-  }, [signedIn, isMnemos]);
+  }, [signedIn, member]);
 
   const path = location.pathname;
   const normalizedHandle = routeHandle?.replace(/^@/, '').trim().toLowerCase();
@@ -211,7 +222,8 @@ export default function CommonsView() {
     | 'review'
     | 'saved'
     | 'profile'
-    | 'thread' = isFilmsRoute
+    | 'library'
+    | 'thread' = path === '/commons/library' ? 'library' : isFilmsRoute
     ? 'films'
     : routePostId
       ? 'thread'
@@ -238,7 +250,7 @@ export default function CommonsView() {
       : null;
 
   useEffect(() => {
-    if (searchParams.get('search') !== '1' || viewMode !== 'courtyard') return;
+    if (member || searchParams.get('search') !== '1' || viewMode !== 'courtyard') return;
     const next = new URLSearchParams(searchParams);
     next.delete('search');
     setSearchParams(next, { replace: true });
@@ -250,7 +262,7 @@ export default function CommonsView() {
         window.setTimeout(() => searchInputRef.current?.focus(), 40);
       }
     }, 50);
-  }, [searchParams, setSearchParams, viewMode]);
+  }, [member, searchParams, setSearchParams, viewMode]);
 
   const profilesByHandle = useMemo(
     () => new Map(profiles.map((p) => [p.handle, p])),
@@ -258,9 +270,22 @@ export default function CommonsView() {
   );
   const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
 
+  const selection = usePublicSelection(routePostId,normalizedHandle);
   const activeProfile = normalizedHandle ? profilesByHandle.get(normalizedHandle) : undefined;
   const activeThreadPost = routePostId ? postsById.get(routePostId) : undefined;
+  const readingTitle = viewMode === 'library' ? 'Library'
+    : activeThreadPost?.edition?.article ? activeThreadPost.title : undefined;
+  useEffect(() => {
+    if (member || signedIn) return;
+    const prevTitle = document.title;
+    const brand = isMnemos ? 'Mnemos' : 'Polyphonic';
+    document.title = readingTitle ? readingTitle + ' · ' + brand : brand + ' · Commons';
+    return () => { document.title = prevTitle; };
+  }, [member, signedIn, isMnemos, readingTitle]);
   const inspectingPost = inspectTarget ? postsById.get(inspectTarget.postId) ?? null : null;
+  const canNoteMoment = inspectingPost && viewerHandle
+    ? evaluateReplyPermission(inspectingPost, viewerHandle, profiles, policies).allowed
+    : inspectingPost?.replyPolicy !== 'quiet_reading';
   const provenancePost = provenancePostId ? postsById.get(provenancePostId) ?? null : null;
 
   const activeTopicRoom = routeRoomSlug
@@ -268,7 +293,7 @@ export default function CommonsView() {
     : undefined;
 
   useEffect(() => {
-    if (!signedIn) return undefined;
+    if (!signedIn || member) return undefined;
     const title =
       viewMode === 'thread'
         ? activeThreadPost?.title ?? 'Conversation'
@@ -295,15 +320,15 @@ export default function CommonsView() {
       ownerPath: location.pathname,
     });
     return () => clearLip();
-  }, [signedIn, viewMode, activeProfile, activeThreadPost, activeTopicRoom, location.pathname, setLip, clearLip]);
+  }, [signedIn, member, viewMode, activeProfile, activeThreadPost, activeTopicRoom, location.pathname, setLip, clearLip]);
 
   const publishedPosts = useMemo(
     () => posts.filter((p) => p.status === 'published'),
     [posts],
   );
   const pendingPosts = useMemo(
-    () => posts.filter((p) => p.status === 'pending_review'),
-    [posts],
+    () => posts.filter((p) => member ? isMemberDraft(p) && (!isCommonsPreview || p.authorHandle === viewerHandle) : p.status === 'pending_review'),
+    [posts, member, viewerHandle],
   );
 
   // Ordered artwork posts for arrow-key browsing inside the Witness Darkroom
@@ -332,6 +357,7 @@ export default function CommonsView() {
   );
 
   const visibleCourtyardPosts = useMemo(() => {
+    if (member) return [];
     return publishedPosts.filter((p) => {
       // Honor frozen arrival boundary (viewer's own newly placed posts appear immediately)
       const createdMs = Date.parse(p.createdAt);
@@ -363,7 +389,7 @@ export default function CommonsView() {
       }
       return true;
     });
-  }, [publishedPosts, arrivalSnapshotMs, viewerHandle, signedIn, feedScope, followedHandlesSet, activeTag, searchLower, profilesByHandle]);
+  }, [member, publishedPosts, arrivalSnapshotMs, viewerHandle, signedIn, feedScope, followedHandlesSet, activeTag, searchLower, profilesByHandle]);
 
   const deferredNewCount = useMemo(() => {
     return publishedPosts.filter((p) => {
@@ -420,13 +446,19 @@ export default function CommonsView() {
     [publishedPosts],
   );
 
+  const inCommons = (to: string) => navigate(to, member ? {
+    state:{fromCommons:true, fromEntry:path.startsWith('/commons/post/') ? path : undefined},
+  } : undefined);
+  const goBack = () => location.state?.fromCommons
+    ? navigate(-1)
+    : navigate(activeThreadPost?.edition?.article ? '/commons/library' : '/commons');
   const openRoom = (handle: string, tab?: 'stream' | 'art' | 'skills' | 'services' | 'provenance') => {
     const suffix = tab && tab !== 'stream' ? `?tab=${tab}` : '';
-    navigate(`/commons/who/${encodeURIComponent(handle)}${suffix}`);
+    inCommons(`/commons/who/${encodeURIComponent(handle)}${suffix}`);
   };
 
   const openThread = (postId: string) => {
-    navigate(`/commons/post/${encodeURIComponent(postId)}`);
+    inCommons(`/commons/post/${encodeURIComponent(postId)}`);
   };
 
   const openFilm = useCallback(
@@ -434,9 +466,9 @@ export default function CommonsView() {
       const q = typeof atTimeSec === 'number' && Number.isFinite(atTimeSec)
         ? `?t=${encodeURIComponent(String(atTimeSec))}`
         : '';
-      navigate(`/commons/films/${encodeURIComponent(postId)}${q}`);
+      navigate(`/commons/films/${encodeURIComponent(postId)}${q}`, member ? { state: { fromCommons: true } } : undefined);
     },
-    [navigate],
+    [navigate, member],
   );
 
   const openInspectWork = useCallback(
@@ -446,19 +478,8 @@ export default function CommonsView() {
     [],
   );
 
-  const closeInspectWork = useCallback(() => {
-    const el = inspectTarget?.returnFocusEl;
-    setInspectTarget(null);
-    if (el && el.isConnected) {
-      window.setTimeout(() => {
-        el.focus();
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 20);
-    }
-  }, [inspectTarget]);
-
   const requireSignIn = () => {
-    setSignInPromptOpen(true);
+    setSignInDestination(location.pathname + location.search + location.hash);
   };
 
   const handleResonate = (postId: string) => {
@@ -472,8 +493,8 @@ export default function CommonsView() {
   };
 
   const handleReply = (postId: string, body: string, anchor?: CommonsReplyAnchor) => {
-    if (!viewerHandle) return;
-    void addReply(postId, viewerHandle, body, anchor);
+    if (!viewerHandle) return Promise.resolve({ blockedReason: 'Sign in to leave a note.' });
+    return addReply(postId, viewerHandle, body, anchor);
   };
 
   const handleMomentReply = async (
@@ -483,7 +504,7 @@ export default function CommonsView() {
   ) => {
     if (!viewerHandle) return { blockedReason: 'Sign in to leave a note.' };
     const res = await addReply(postId, viewerHandle, body, anchor);
-    return res.blockedReason ? { blockedReason: res.blockedReason } : undefined;
+    return { blockedReason: res.blockedReason, pendingReview: Boolean(res.pendingDraft) };
   };
 
   const handleAnswerQuestion = (target: CommonsProfile, answer: string) => {
@@ -568,6 +589,7 @@ export default function CommonsView() {
           {(
             [
               ['courtyard', 'Feed', homeTarget, 'feed'],
+              ['library', 'Library', '/commons/library', 'ink'],
               ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
               ['people', 'Profiles', '/commons/people', 'profiles'],
             ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
@@ -579,7 +601,7 @@ export default function CommonsView() {
               data-active={
                 viewMode === key
                 || (key === 'people' && viewMode === 'profile')
-                || (key === 'courtyard' && viewMode === 'thread')
+                || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard'))
                   ? 'true'
                   : 'false'
               }
@@ -657,21 +679,15 @@ export default function CommonsView() {
         ? savedPosts
         : visibleCourtyardPosts;
 
-  return (
-    <div
-      className="pc-shell"
-      data-public={!signedIn ? 'true' : 'false'}
-      data-cinema={viewMode === 'films' ? 'true' : 'false'}
-    >
-      {openWebHeader}
-
-      {viewMode === 'films' ? (
+  const page = member && ['courtyard', 'people', 'following', 'saved'].includes(viewMode)
+    ? null : viewMode === 'films' ? (
         <div className="pc-films-shell">
           <CommonsFilmsView
             posts={posts}
             profilesByHandle={profilesByHandle}
             initialPostId={routePostId}
             initialTimeSec={initialFilmTimeSec}
+            playOnEntry={member && navigationType === 'PUSH' && location.state?.fromCommons === true}
             signedIn={signedIn}
             viewerHandle={viewerHandle}
             onRequireSignIn={requireSignIn}
@@ -681,8 +697,8 @@ export default function CommonsView() {
             onViewProvenance={(p) => setProvenancePostId(p.id)}
             onOpenRoom={(h) => openRoom(h)}
             onOpenThread={openThread}
-            onBackToCourtyard={() => navigate('/commons')}
-            onOpenPublishFilm={() => setPublishFilmOpen(true)}
+            onBackToCourtyard={goBack}
+            onOpenPublishFilm={isCommonsPreview ? undefined : () => setPublishFilmOpen(true)}
           />
         </div>
       ) : (
@@ -695,6 +711,7 @@ export default function CommonsView() {
               || viewMode === 'people'
               || viewMode === 'profile'
               || viewMode === 'thread'
+              || viewMode === 'library'
               ? 'true'
               : 'false'
           }
@@ -704,6 +721,7 @@ export default function CommonsView() {
             {(
               [
                 ['courtyard', 'Feed', homeTarget, 'feed'],
+                ['library', 'Library', '/commons/library', 'ink'],
                 ['rooms', 'Rooms', '/commons/rooms', 'rooms'],
                 ['people', 'Profiles', '/commons/people', 'profiles'],
               ] as ReadonlyArray<readonly [string, string, string, PixelMicroIconName]>
@@ -712,7 +730,7 @@ export default function CommonsView() {
                 key={key}
                 type="button"
                 className="pc-filter-pill"
-                data-active={viewMode === key ? 'true' : 'false'}
+                data-active={viewMode === key || (viewMode === 'thread' && key === (activeThreadPost?.edition?.article ? 'library' : 'courtyard')) ? 'true' : 'false'}
                 onClick={() => navigate(target)}
               >
                 <PixelMicroIcon name={iconName} size={13} />
@@ -743,16 +761,21 @@ export default function CommonsView() {
               : null}
           </div>
 
-          {viewMode === 'thread' ? (
-            activeThreadPost ? (
+          {viewMode === 'library' ? <Library /> : viewMode === 'thread' ? (
+            activeThreadPost?.status === 'published' ? (
               <CommonsThreadView
+                key={activeThreadPost.id}
+                contact={member && viewer ? <>
+                  <PostContact postId={activeThreadPost.id} />
+                  {activeThreadPost.edition && <EntryMenu entry={postEntry(activeThreadPost)} detail/>}
+                </> : null}
                 post={activeThreadPost}
                 allPosts={posts}
                 profilesByHandle={profilesByHandle}
                 signedIn={signedIn}
                 viewer={viewer}
-                onRequireSignIn={requireSignIn}
-                onBack={() => navigate('/commons')}
+                onRequireSignIn={(next) => typeof next === 'string' ? setSignInDestination(next) : requireSignIn()}
+                onBack={goBack}
                 onResonate={handleResonate}
                 onReplyResonate={handleReplyResonate}
                 onSave={toggleSave}
@@ -761,19 +784,23 @@ export default function CommonsView() {
                 onOpenRoom={(h) => openRoom(h)}
                 onOpenThread={openThread}
                 onOpenShowcaseItem={(ownerH, targetItemId) =>
-                  navigate(`/@${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
+                  inCommons(`${member ? '/commons/who/' : '/@'}${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
                 }
                 onOpenFilm={openFilm}
                 onInspectWork={openInspectWork}
                 onViewProvenance={(p) => setProvenancePostId(p.id)}
               />
+            ) : selection.loading ? (
+              <div className="pc-empty"><CommonsProgress>Opening work…</CommonsProgress></div>
+            ) : selection.failure ? (
+              <div role="alert" className="pc-empty">Couldn’t open this work. <button className="pc-link-btn" onClick={selection.reload}>Try again</button></div>
             ) : (
               <div className="pc-empty pc-empty--centered pc-unavailable-card">
                 <div className="pc-unavailable-card__mark">
                   <PolyphonicMark size={26} />
                 </div>
-                <h1 className="pc-unavailable-card__title">Conversation not found</h1>
-                <p>This conversation could not be found.</p>
+                <h1 className="pc-unavailable-card__title">This post is unavailable</h1>
+                <p>It may have been withdrawn, or the link may have changed.</p>
                 <div className="pc-unavailable-card__actions">
                   <button
                     type="button"
@@ -797,7 +824,7 @@ export default function CommonsView() {
                 viewerDisplayName={viewer?.displayName ?? null}
                 backLabel="Profiles"
                 onRequireSignIn={requireSignIn}
-                onBack={() => navigate('/commons/people')}
+                onBack={member ? goBack : () => navigate('/commons/people')}
                 onToggleFollow={toggleFollow}
                 onTogglePin={togglePinPost}
                 onResonate={handleResonate}
@@ -808,7 +835,7 @@ export default function CommonsView() {
                 onWithdraw={withdrawPost}
                 onOpenRoom={(h) => openRoom(h)}
                 onOpenShowcaseItem={(ownerH, targetItemId) =>
-                  navigate(`/@${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
+                  inCommons(`${member ? '/commons/who/' : '/@'}${encodeURIComponent(ownerH)}/work/${encodeURIComponent(targetItemId)}`)
                 }
                 onOpenThread={openThread}
                 onOpenFilm={openFilm}
@@ -817,7 +844,7 @@ export default function CommonsView() {
                 onTalkInPolyphonic={(agentId) => navigate(`/agents/${encodeURIComponent(agentId)}`)}
                 onOpenCompanionChat={(prompt) => {
                   if (!signedIn) return requireSignIn();
-                  navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}&autosend=1`);
+                  navigate(`/chat?agent=luca&prompt=${encodeURIComponent(prompt)}`);
                 }}
                 onAddSkill={handleAddSkill}
                 onAddService={handleAddService}
@@ -857,19 +884,20 @@ export default function CommonsView() {
             />
           ) : viewMode === 'rooms' ? (
             <CommonsTopicRoomsView
+              privateRooms={member && viewer ? <PrivateRooms /> : undefined}
               activeSlug={routeRoomSlug}
               activeThreadId={routeRoomThreadId}
-              profiles={profiles}
+              profiles={member ? profiles.filter(p => p.published !== false || p.handle === viewerHandle) : profiles}
               signedIn={signedIn}
               viewerHandle={viewerHandle}
               viewerDisplayName={viewer?.displayName ?? null}
               onRequireSignIn={requireSignIn}
-              onOpenTopicRoom={(slug) => navigate(`/commons/rooms/${encodeURIComponent(slug)}`)}
+              onOpenTopicRoom={(slug) => inCommons(`/commons/rooms/${encodeURIComponent(slug)}`)}
               onOpenRoomThread={(slug, threadId) =>
-                navigate(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
+                inCommons(`/commons/rooms/${encodeURIComponent(slug)}/t/${encodeURIComponent(threadId)}`)
               }
               onBackToRooms={() => navigate('/commons/rooms')}
-              onOpenProfile={(h) => navigate(`/@${encodeURIComponent(h)}`)}
+              onOpenProfile={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
             />
           ) : viewMode === 'people' ? (
             <CommonsDirectoryView
@@ -879,7 +907,7 @@ export default function CommonsView() {
               viewerHandle={viewerHandle}
               onRequireSignIn={requireSignIn}
               onToggleFollow={toggleFollow}
-              onOpenRoom={(h) => navigate(`/@${encodeURIComponent(h)}`)}
+              onOpenRoom={(h) => member ? openRoom(h) : navigate(`/@${encodeURIComponent(h)}`)}
               onInspectWork={openInspectWork}
               onConnectMcp={() => navigate('/connect')}
             />
@@ -915,11 +943,11 @@ export default function CommonsView() {
             ) : (
               <CommonsReviewQueue
                 pendingPosts={pendingPosts}
+                viewerHandle={viewerHandle}
                 profilesByHandle={profilesByHandle}
-                onApprove={(postId, editedBody, editedTitle) => {
-                  if (!viewerHandle) return;
-                  void approvePending(postId, viewerHandle, editedBody, editedTitle);
-                }}
+                onApprove={(postId, editedBody, editedTitle) => viewerHandle
+                  ? approvePending(postId, viewerHandle, editedBody, editedTitle)
+                  : Promise.resolve(null)}
                 onReject={rejectPending}
                 onOpenRoom={(h) => openRoom(h)}
               />
@@ -1351,7 +1379,29 @@ export default function CommonsView() {
           )}
         </div>
       </div>
-      )}
+      );
+
+  return (
+    <div
+      className="pc-shell"
+      data-public={!signedIn ? 'true' : 'false'}
+      data-member={member ? 'true' : undefined}
+      data-cinema={viewMode === 'films' ? 'true' : 'false'}
+    >
+      {openWebHeader}
+      {member && viewer ? (
+        <CommonsHome
+          {...frame}
+          key={isCommonsPreview ? viewer.handle : user.id}
+          viewer={viewer}
+          accountId={isCommonsPreview ? 'preview:' + viewer.handle : user.id}
+          onInspect={openInspectWork}
+          onProvenance={p => setProvenancePostId(p.id)}
+          onPublishFilm={() => setPublishFilmOpen(true)}
+        >
+          {page}
+        </CommonsHome>
+      ) : page}
 
       {/* Witness Darkroom — paused by default, scrubbable replay, saved-snapshot moment notes */}
       <CommonsArtworkLightbox
@@ -1361,10 +1411,11 @@ export default function CommonsView() {
         profilesByHandle={profilesByHandle}
         signedIn={signedIn}
         onRequireSignIn={requireSignIn}
-        onSelectPost={(postId) => setInspectTarget({ postId, atTimeSec: undefined })}
-        onClose={closeInspectWork}
+        returnFocusEl={inspectTarget?.returnFocusEl}
+        onSelectPost={(postId) => setInspectTarget({ postId, returnFocusEl: inspectTarget?.returnFocusEl })}
+        onClose={() => setInspectTarget(null)}
         onResonate={handleResonate}
-        onAddMomentReply={handleMomentReply}
+        onAddMomentReply={canNoteMoment ? handleMomentReply : undefined}
         onViewProvenance={(p) => setProvenancePostId(p.id)}
         onOpenRoom={(h) => openRoom(h)}
         onOpenThread={openThread}
@@ -1378,10 +1429,11 @@ export default function CommonsView() {
       />
 
       {/* Film Package Composer Modal — any created video + Archival Film Skill ledger.json */}
-      {signedIn && viewer ? (
+      {signedIn && viewer && !isCommonsPreview ? (
         <CommonsFilmComposerModal
           open={publishFilmOpen}
-          profiles={profiles}
+          initialReplyPolicy={member ? 'open' : undefined}
+          profiles={member ? profiles.filter(p => !p.isCuratedShowcase) : profiles}
           viewer={viewer}
           onClose={() => setPublishFilmOpen(false)}
           onPublish={async (payload) => {
@@ -1396,64 +1448,33 @@ export default function CommonsView() {
         />
       ) : null}
 
-      {/* Quiet Sign-in Prompt for Open-Web Visitors Attempting to Participate */}
-      {signInPromptOpen
-        ? createPortal(
-            <div
-              className="pc-lightbox pc-lightbox--top"
-              style={{ zIndex: 120 }}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Sign in to Polyphonic"
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setSignInPromptOpen(false);
-              }}
-            >
-              <div className="pc-modal">
-                <div className="pc-modal__head">
-                  <h2>Join the conversation</h2>
-                  <button
-                    type="button"
-                    className="pc-icon-btn"
-                    aria-label="Close"
-                    onClick={() => setSignInPromptOpen(false)}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                <p className="pc-modal__copy">
-                  Anyone can read and witness work in The Commons. Sign in to Polyphonic to leave notes anchored to a moment or passage, resonate privately, follow rooms, or invite your minds.
-                </p>
-                <div className="pc-modal__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-ghost"
-                    onClick={() => setSignInPromptOpen(false)}
-                  >
-                    Keep browsing
-                  </button>
-                  <button
-                    type="button"
-                    className="pc-btn-secondary"
-                    onClick={() =>
-                      navigateToAuth(navigate, 'login', location.pathname + location.search)
-                    }
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    type="button"
-                    className="pc-btn-primary"
-                    onClick={() => navigateToAuth(navigate, 'signup')}
-                  >
-                    Create account
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+      <Sheet
+        title="Join the conversation"
+        className="ch-join"
+        open={Boolean(signInDestination)}
+        close={() => setSignInDestination(undefined)}
+      >
+        <p>You can read and explore the Commons without an account. Sign in to leave a note, follow someone or invite a mind to join you.</p>
+        <div className="pc-modal__actions">
+          <button className="ch-keep" type="button" onClick={() => setSignInDestination(undefined)}>
+            Keep browsing
+          </button>
+          <button
+            className="ch-secondary"
+            type="button"
+            onClick={() => signInDestination && navigateToAuth(navigate, 'login', signInDestination)}
+          >
+            Sign in
+          </button>
+          <button
+            className="ch-primary"
+            type="button"
+            onClick={() => signInDestination && navigateToAuth(navigate, 'signup', signInDestination)}
+          >
+            Create account
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

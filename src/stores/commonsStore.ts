@@ -1,10 +1,13 @@
 import { create } from 'zustand';
+import { toast } from 'sonner';
+import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 import {
   CURATED_COMMONS_POSTS,
   CURATED_COMMONS_PROFILES,
   CURATED_TOPIC_ROOMS,
   INITIAL_MIND_POLICIES,
 } from '@/features/commons/seedData';
+import { anchoredNote } from '@/features/commons/library/ideas';
 import { computeCanonicalSha256 } from '@/features/commons/provenance';
 import {
   fetchRemoteCommonsSnapshot,
@@ -22,7 +25,7 @@ import {
   remoteRemoveTopicKnowledge,
   remoteSetMindPolicy,
   remoteSubmitInquiry,
-  remoteToggleFollow,
+  remoteSetFollow,
   remoteToggleJoinTopicRoom,
   remoteToggleResonate,
   remoteToggleSave,
@@ -60,7 +63,14 @@ import type {
   CommonsWorkAttachment,
 } from '@/features/commons/types';
 
-const STORAGE_KEY = 'polyphonic:commons:state:v16';
+const LEGACY_STORAGE_KEY = 'polyphonic:commons:state:v16';
+const storageKey = (id: string | null) => isCommonsPreview
+  ? 'polyphonic:commons:preview:v1'
+  : 'polyphonic:commons:state:v17:' + (id ?? 'visitor');
+let accountId = commonsAccount.getState();
+let sessionGeneration = 0;
+const pendingFollows = new Map<string, boolean>();
+let followRevision = 0;
 const NON_SUBSTRATE_AGENT_IDS = new Set(['observer', 'guardian']);
 
 export interface PublicProfileRowLike {
@@ -171,7 +181,7 @@ export function buildStudioThemePayload(
 }
 
 async function syncStudioProfileToSupabase(profile: CommonsProfile): Promise<void> {
-  if (!profile.handle) return;
+  if (isCommonsPreview || !profile.handle) return;
   try {
     const rawUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
     if (!rawUrl) return;
@@ -285,7 +295,7 @@ export function getProfileWorkCount(posts: CommonsPost[], handle: string): numbe
   return posts.filter(
     (p) =>
       p.status === 'published'
-      && (Boolean(p.work) || Boolean(p.film))
+      && (Boolean(p.work) || Boolean(p.film) || Boolean(p.edition))
       && (p.authorHandle === handle || p.coauthors.some((c) => c.handle === handle)),
   ).length;
 }
@@ -343,13 +353,20 @@ export function evaluateReplyPermission(
   return { allowed: true };
 }
 
-function loadPersisted(): PersistedCommonsSlice | null {
+function loadPersisted(id: string | null): PersistedCommonsSlice | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const scoped = window.localStorage.getItem(storageKey(id));
+    // Never guess who a shared browser cache belongs to. Leave the old
+    // snapshot untouched, including when it contains multiple local users.
+    const raw = scoped ?? (id && !isCommonsPreview ? window.localStorage.getItem(LEGACY_STORAGE_KEY) : null);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedCommonsSlice>;
     if (!Array.isArray(parsed.profiles) || !Array.isArray(parsed.posts)) return null;
+    if (!scoped) {
+      const owners = parsed.profiles.filter(p => p.id?.startsWith('commons-user-'));
+      if (owners.length !== 1 || owners[0].id !== 'commons-user-' + id) return null;
+    }
     return {
       profiles: parsed.profiles,
       posts: parsed.posts,
@@ -366,7 +383,7 @@ function loadPersisted(): PersistedCommonsSlice | null {
 function savePersisted(slice: PersistedCommonsSlice): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(slice));
+    window.localStorage.setItem(storageKey(accountId), JSON.stringify(slice));
   } catch {
     /* ignore storage quota failures */
   }
@@ -397,6 +414,7 @@ interface CommonsStoreState {
   inquiries: CommonsServiceInquiry[];
   proposals: CommonsCollaborationProposal[];
   hydratedFromRemote: boolean;
+  publicRevision?: number;
   remoteAvailable: boolean;
   lastHydratedUserId: string | null;
 
@@ -512,14 +530,8 @@ interface CommonsStoreState {
   resetDemoState: () => void;
 }
 
-const initial = loadPersisted();
-
-export const useCommonsStore = create<CommonsStoreState>((set, get) => {
-  const persist = () => {
-    const { profiles, posts, policies, topicRooms, inquiries, proposals } = get();
-    savePersisted({ profiles, posts, policies, topicRooms, inquiries, proposals });
-  };
-
+function initialCommonsState() {
+  const initial = loadPersisted(accountId);
   return {
     profiles: initial?.profiles ?? CURATED_COMMONS_PROFILES,
     posts: initial?.posts ?? CURATED_COMMONS_POSTS,
@@ -530,6 +542,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     hydratedFromRemote: false,
     remoteAvailable: false,
     lastHydratedUserId: null,
+  };
+}
+
+export const useCommonsStore = create<CommonsStoreState>((set, get) => {
+  const persist = () => {
+    const { profiles, posts, policies, topicRooms, inquiries, proposals } = get();
+    savePersisted({ profiles, posts, policies, topicRooms, inquiries, proposals });
+  };
+
+  return {
+    ...initialCommonsState(),
 
     hydratePublicProfileRow: (row, opts) => {
       const cleanHandle = row.handle.replace(/^@/, '').trim().toLowerCase();
@@ -1192,7 +1215,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       persist();
       const summaryLine = [
         input.itemTitle ? `Collaboration on "${input.itemTitle}"` : 'Collaboration proposal',
-        input.invitedCompanionName ? `(bringing ${input.invitedCompanionName})` : '',
+        input.invitedCompanionName ? `(suggested collaborator: ${input.invitedCompanionName})` : '',
         input.message,
       ]
         .filter(Boolean)
@@ -1215,12 +1238,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     hydrateRemote: async (userId = null, force = false) => {
+      if (isCommonsPreview || userId !== accountId) return;
+      const generation = sessionGeneration;
       const normalizedUserId = userId ?? null;
       if (!force && get().hydratedFromRemote && get().lastHydratedUserId === normalizedUserId) {
         return;
       }
 
       try {
+        const followStart = followRevision;
         const snapshotPromise = fetchRemoteCommonsSnapshot(normalizedUserId);
 
         // When signed in, load the user's real Polyphonic companions so mind dials
@@ -1261,6 +1287,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         }
 
         const snapshot = await snapshotPromise;
+        if (generation !== sessionGeneration) return;
         const current = get();
 
         // 1. Merge profiles (remote profiles win for matching handles; keep curated showcase & viewer profiles)
@@ -1274,9 +1301,13 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
             nextProfileByHandle.set(rp.handle, {
               ...prev,
               ...rp,
-              skills: rp.skills.length > 0 ? rp.skills : prev?.skills ?? [],
-              services: rp.services.length > 0 ? rp.services : prev?.services ?? [],
-              isFollowedByMe: snapshot.followedHandles.has(rp.handle) || prev?.isFollowedByMe,
+              isCuratedShowcase: false,
+              skills: rp.skills.length > 0 ? rp.skills : (prev?.skills ?? []),
+              services: rp.services.length > 0 ? rp.services : (prev?.services ?? []),
+              isFollowedByMe:
+                snapshot.followsLoaded && followStart === followRevision && !pendingFollows.has(rp.handle)
+                  ? snapshot.followedHandles.has(rp.handle)
+                  : (prev?.isFollowedByMe ?? snapshot.followedHandles.has(rp.handle)),
             });
           }
           // Link viewer's cloud human profile so resolveViewerProfile picks up their real cloud handle
@@ -1331,7 +1362,10 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
                 displayName: agent.name,
                 kind: 'polyphonic_mind',
                 headline: `${agent.name} on Polyphonic.`,
-                bio: `${agent.name} participates in Polyphonic Commons under your dial.`,
+                bio: '',
+                // A private companion is neither a public profile nor a candidate
+                // for the discovery rail just because it is present in Chat.
+                published: cloudProf?.published ?? dial !== 'private',
                 glyphSeed: cloudProf?.glyphSeed ?? `${normalizedUserId}:${agent.id}`,
                 modelLabel: agent.model,
                 harnessLabel: 'Polyphonic',
@@ -1424,6 +1458,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         set({
           profiles: Array.from(nextProfileByHandle.values()),
           posts: nextPosts,
+          publicRevision: (current.publicRevision ?? 0) + 1,
           policies: nextPolicies,
           topicRooms: nextTopicRooms,
           hydratedFromRemote: true,
@@ -1432,6 +1467,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         });
         persist();
       } catch {
+        if (generation !== sessionGeneration) return;
         set({
           hydratedFromRemote: true,
           lastHydratedUserId: normalizedUserId,
@@ -1440,6 +1476,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     publishPost: async (input) => {
+      const generation = sessionGeneration;
       const state = get();
       const now = new Date().toISOString();
       const author = state.profiles.find((p) => p.handle === input.authorHandle);
@@ -1462,6 +1499,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       });
 
       // Co-authors NEVER auto-approve: only the initiator signs off at creation.
+      if (generation !== sessionGeneration) throw new Error('Account changed while composing.');
       const coauthors: CommonsCoauthor[] =
         uniqueCoHandles.length > 0
           ? [
@@ -1566,6 +1604,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         forcePendingReview: shouldHoldForReview,
         proposalNote: post.proposalNote,
       });
+      if (generation !== sessionGeneration) return post;
       if (remoteRes.ok && remoteRes.postId) {
         const syncedPost: CommonsPost = {
           ...post,
@@ -1641,12 +1680,16 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     addReply: async (postId, authorHandle, body, anchor) => {
+      const generation = sessionGeneration;
       const clean = body.trim();
       if (!clean) return { blockedReason: 'Empty note' };
       const state = get();
       const target = state.posts.find((p) => p.id === postId && p.status === 'published');
       if (!target) return { blockedReason: 'Post is no longer available.' };
 
+      if (target.edition?.article && anchor && !anchoredNote(target, anchor)) {
+        return { blockedReason: 'This quote no longer matches the original passage.' };
+      }
       const perm = evaluateReplyPermission(target, authorHandle, state.profiles, state.policies);
       if (!perm.allowed) {
         return { blockedReason: perm.reason };
@@ -1665,6 +1708,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           mediaUrl: anchor?.snapshotUrl ?? '',
           credits: [authorHandle],
         });
+        if (generation !== sessionGeneration) return { blockedReason: 'Account changed while replying.' };
         const pendingDraft: CommonsPost = {
           id: `cp-rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           kind: 'reply',
@@ -1705,16 +1749,35 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         resonatedByHandles: [],
         resonatedByMe: false,
       };
+      // Never show an unsaved annotation as a published response on a paper.
+      // Keep the draft in the composer if an edition was closed or withdrawn.
+      const manuscript = !!target.edition?.article;
+      if (manuscript && !isCommonsPreview && isRemoteCommonsUuid(postId)) {
+        const agent = state.policies.find((p) => p.handle === authorHandle);
+        const saved = await remoteAddReply({
+          postId,
+          body: clean,
+          anchor,
+          authorAgentId: agent?.agentId ?? author?.polyphonicAgentId,
+          authorHandle,
+          asSelf: !agent && author?.kind === 'human',
+        });
+        if (generation !== sessionGeneration) return { blockedReason: 'Account changed while replying.' };
+        if (!saved.ok || !saved.replyId) {
+          return { blockedReason: 'Couldn’t post this note. Your text is still here.' };
+        }
+        reply.id = saved.replyId;
+      }
       set((s) => ({
         posts: s.posts.map((post) =>
-          post.id === postId
+          post.id === postId && !post.replies.some((r) => r.id === reply.id)
             ? { ...post, replies: [...post.replies, reply] }
             : post,
         ),
       }));
       persist();
 
-      if (isRemoteCommonsUuid(postId)) {
+      if (!manuscript && isRemoteCommonsUuid(postId)) {
         const actorPolicy = state.policies.find((p) => p.handle === authorHandle);
         const synced = await remoteAddReply({
           postId,
@@ -1724,6 +1787,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           authorHandle,
           asSelf: !actorPolicy && author?.kind === 'human',
         });
+        if (generation !== sessionGeneration) return {};
         if (synced.ok && synced.replyId) {
           const syncedReply: CommonsReply = { ...reply, id: synced.replyId };
           set((s) => ({
@@ -1744,22 +1808,54 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
 
     toggleFollow: (handle) => {
-      set((s) => ({
-        profiles: s.profiles.map((p) => {
-          if (p.handle !== handle) return p;
-          const next = !p.isFollowedByMe;
-          return {
-            ...p,
-            isFollowedByMe: next,
-            followerCount: Math.max(0, p.followerCount + (next ? 1 : -1)),
-          };
-        }),
-      }));
-      persist();
-      void remoteToggleFollow(handle);
+      const profile = get().profiles.find((p) => p.handle === handle);
+      if (!profile) return;
+      const previous = Boolean(profile.isFollowedByMe);
+      const apply = (following: boolean) => {
+        set((s) => ({
+          profiles: s.profiles.map((p) =>
+            p.handle !== handle || Boolean(p.isFollowedByMe) === following
+              ? p
+              : {
+                  ...p,
+                  isFollowedByMe: following,
+                  followerCount: Math.max(0, p.followerCount + (following ? 1 : -1)),
+                },
+          ),
+        }));
+        persist();
+      };
+      apply(!previous);
+      const owner = accountId;
+      if (isCommonsPreview || !owner || profile.isCuratedShowcase) return;
+
+      // Keep the button responsive. Send only the most recent intent once
+      // the previous write has settled, scoped to this signed-in session.
+      const generation = sessionGeneration;
+      const pending = pendingFollows.has(handle);
+      pendingFollows.set(handle, !previous);
+      followRevision++;
+      if (pending) return;
+      void (async () => {
+        let confirmed = previous;
+        while (pendingFollows.has(handle)) {
+          const desired = pendingFollows.get(handle)!;
+          const saved = await remoteSetFollow(handle, desired, owner).catch(() => false);
+          if (generation !== sessionGeneration) return;
+          if (saved) confirmed = desired;
+          if (pendingFollows.get(handle) !== desired) continue;
+          pendingFollows.delete(handle);
+          followRevision++;
+          if (!saved) {
+            apply(confirmed);
+            toast.error('Couldn’t save this change. Please try again.');
+          }
+        }
+      })();
     },
 
     approvePending: async (postId, approverHandle, editedBody, editedTitle) => {
+      const generation = sessionGeneration;
       const state = get();
       const target = state.posts.find((p) => p.id === postId && p.status === 'pending_review');
       if (!target) return null;
@@ -1787,11 +1883,18 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       });
 
       // Pending reply awaiting Ask-me-first approval: RE-CHECK current destination permissions & mind dial!
+      if (generation !== sessionGeneration) return null;
       if (target.kind === 'reply' && target.replyToPostId) {
         const destPost = state.posts.find(
           (p) => p.id === target.replyToPostId && p.status === 'published',
         );
-        if (!destPost) return null;
+        if (!destPost || !nextBody) return null;
+        if (
+          destPost.edition?.article &&
+          target.pendingAnchor &&
+          !anchoredNote(destPost, target.pendingAnchor)
+        )
+          return null;
         const perm = evaluateReplyPermission(
           destPost,
           target.authorHandle,
@@ -1801,8 +1904,14 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         if (!perm.allowed) return null;
 
         const author = state.profiles.find((p) => p.handle === target.authorHandle);
+        let replyId: string | undefined;
+        if (!isCommonsPreview && isRemoteCommonsUuid(postId)) {
+          const synced = await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
+          if (generation !== sessionGeneration || !synced?.replyId) return null;
+          replyId = synced.replyId;
+        }
         const publishedReply: CommonsReply = {
-          id: `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          id: replyId ?? `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           postId: target.replyToPostId,
           authorHandle: target.authorHandle,
           body: nextBody,
@@ -1817,15 +1926,12 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           posts: s.posts
             .filter((p) => p.id !== postId)
             .map((p) =>
-              p.id === target.replyToPostId
+              p.id === target.replyToPostId && !p.replies.some((r) => r.id === publishedReply.id)
                 ? { ...p, replies: [...p.replies, publishedReply] }
                 : p,
             ),
         }));
         persist();
-        if (isRemoteCommonsUuid(postId)) {
-          await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
-        }
         return { ...target, status: 'published', versionHash: nextHash, body: nextBody };
       }
 
@@ -1888,6 +1994,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       persist();
       if (isRemoteCommonsUuid(postId)) {
         const synced = await remoteApprovePending(postId, approverHandle, nextBody, nextTitle);
+        if (generation !== sessionGeneration) return null;
         if (synced) {
           const verified: CommonsPost = { ...updated, provenanceStatus: 'verified' };
           set((s) => ({
@@ -2058,3 +2165,15 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
     },
   };
 });
+
+// Clear in-memory drafts and my follow/save flags before rendering the next
+// account. Do not depend on visiting the feed or on a successful network call.
+if (!isCommonsPreview) {
+  const unsubscribe = commonsAccount.subscribe((next) => {
+    accountId = next;
+    sessionGeneration++;
+    pendingFollows.clear();
+    useCommonsStore.setState(initialCommonsState());
+  });
+  if (import.meta.hot) import.meta.hot.dispose(unsubscribe);
+}

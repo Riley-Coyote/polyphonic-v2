@@ -9,24 +9,30 @@ import '@/styles/shell-overlays.css';
 import '@/styles/shell-motion.css';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSidebarStore } from '@/stores/sidebarStore';
-import { useShellStore } from '@/stores/shellStore';
+import { useShellStore, type LipOverride } from '@/stores/shellStore';
 import { usePaletteStore } from '@/stores/paletteStore';
 import { useDrawerStore } from '@/stores/drawerStore';
 import { useLiveMindStore } from '@/stores/liveMindStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useViewTabStore } from '@/stores/viewTabStore';
 import { ShellLip, fallbackTitleForRoute } from './ShellLip';
-import { ShellPlaces } from './ShellPlaces';
+import { ShellPlaces, type ShellNavigation } from './ShellPlaces';
 import { ShellContextRail } from './ShellContextRail';
 import { useShellTabSync } from './useShellTabSync';
 
-interface DesktopShellFrameProps {
+export interface DesktopShellFrameProps {
   children: React.ReactNode;
   isMobile: boolean;
   interfaceMode: string;
   mobileHeader?: React.ReactNode;
   mobileFooter?: React.ReactNode;
   overlays?: React.ReactNode;
+  /** Hide just the frame without moving the stage or remounting its contents. */
+  frameless?: boolean;
+  sidebar?: React.ReactNode;
+  minStageWidth?: number;
+  heading?: LipOverride;
+  navigation?: ShellNavigation;
 }
 
 /**
@@ -43,6 +49,11 @@ export function DesktopShellFrame({
   mobileHeader,
   mobileFooter,
   overlays,
+  frameless = false,
+  sidebar,
+  minStageWidth,
+  heading,
+  navigation,
 }: DesktopShellFrameProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -69,6 +80,7 @@ export function DesktopShellFrame({
 
   // Keep browser document.title aligned with the active route / lip title.
   useEffect(() => {
+    if (heading || frameless) return;
     const isSplitRoute =
       splitEnabled
       && (location.pathname.startsWith('/chat') || location.pathname.startsWith('/groups'));
@@ -88,24 +100,24 @@ export function DesktopShellFrame({
         : lipTitle
     )?.trim() || chatFallback;
     document.title = raw && raw !== 'Polyphonic' ? `${raw} — Polyphonic` : 'Polyphonic';
-  }, [location.pathname, lipTitle, activeMindName, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab]);
+  }, [location.pathname, lipTitle, activeMindName, splitEnabled, splitFocusedPane, splitSecondaryTitle, memoryTab, mnemosMode, mindTab, profileTab, heading, frameless]);
 
   // Auto-collapse the 220px context rail when entering desktop split view so
   // both conversation panes keep full reading measure (matching Mac beta.14).
   useEffect(() => {
     const wasSplit = prevSplitRef.current;
     prevSplitRef.current = splitEnabled;
-    if (!isMobile && !wasSplit && splitEnabled) {
+    if (!frameless && !isMobile && !wasSplit && splitEnabled) {
       setRailVisible(false);
     }
-  }, [isMobile, splitEnabled, setRailVisible]);
+  }, [isMobile, splitEnabled, setRailVisible, frameless]);
 
   // Track iOS Safari visualViewport while the software keyboard is open so the
   // composer stays docked directly above the keys without stacking the tab bar.
   useEffect(() => {
     const el = shellRef.current;
     if (!el) return;
-    if (!isMobile || typeof window === 'undefined' || !window.visualViewport) {
+    if (frameless || !isMobile || typeof window === 'undefined' || !window.visualViewport) {
       el.style.removeProperty('--poly-vvh');
       el.style.removeProperty('--poly-vv-top');
       setKeyboardOpen(false);
@@ -138,10 +150,11 @@ export function DesktopShellFrame({
       el.style.removeProperty('--poly-vvh');
       el.style.removeProperty('--poly-vv-top');
     };
-  }, [isMobile]);
+  }, [isMobile, frameless]);
 
   // Global shell shortcuts matching desktop (adapted cleanly for browser)
   useEffect(() => {
+    if (frameless) return;
     const focusLandmark = (el: HTMLElement) => {
       if (el.id === 'poly-main-stage') {
         const preferred = el.querySelector<HTMLElement>('textarea.cmp-input, input.cmp-input');
@@ -273,45 +286,48 @@ export function DesktopShellFrame({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [toggleRail, navigate, location.pathname, stepHistory, historyIndex, historyLen]);
+  }, [toggleRail, navigate, location.pathname, stepHistory, historyIndex, historyLen, frameless]);
 
+  const desktop = !frameless && !isMobile;
+  // A page supplying a responsive sidebar owns its own main landmark.
+  const Stage = sidebar ? 'div' : 'main';
   return (
     <TooltipProvider delayDuration={500} skipDelayDuration={300}>
       <div
         ref={shellRef}
-        className="poly-shell app-shell"
-        data-desktop-shell="true"
+        className={frameless ? 'contents' : 'poly-shell app-shell'}
+        data-desktop-shell={frameless ? undefined : 'true'}
         data-rail-open={railOpen ? 'true' : 'false'}
         data-mobile={isMobile ? 'true' : undefined}
         data-keyboard-open={isMobile && keyboardOpen ? 'true' : undefined}
         data-interface-mode={interfaceMode}
       >
-        <a href="#poly-main-stage" className="poly-skip-link">
-          Skip to conversation
-        </a>
+        {!frameless && <a href="#poly-main-stage" className="poly-skip-link">
+          {sidebar ? 'Skip to content' : 'Skip to conversation'}
+        </a>}
 
-        {!isMobile ? (
+        {desktop ? (
           <div className="poly-shell-shadows" aria-hidden="true">
             <div className="poly-shell-shadow-main" />
           </div>
         ) : null}
 
-        {!isMobile ? <ShellLip /> : mobileHeader}
+        {desktop ? <ShellLip override={heading} /> : !frameless && mobileHeader}
 
-        <div className="poly-shell-row">
-          {!isMobile ? <ShellPlaces /> : null}
-          <div className="poly-one-card" data-luca-one-card="">
-            {!isMobile ? <ShellContextRail /> : null}
-            <main id="poly-main-stage" tabIndex={-1} className="poly-stage app-main">
+        <div className={frameless ? 'contents' : 'poly-shell-row'}>
+          {desktop ? <ShellPlaces navigation={navigation} /> : null}
+          <div className={frameless ? 'contents' : 'poly-one-card'} data-luca-one-card={frameless ? undefined : ''}>
+            {desktop ? <ShellContextRail minStageWidth={minStageWidth}>{sidebar}</ShellContextRail> : null}
+            <Stage id={frameless ? undefined : 'poly-main-stage'} tabIndex={-1} className={frameless ? 'contents' : 'poly-stage app-main'}>
               {children}
-            </main>
+            </Stage>
           </div>
-          {!isMobile ? (
+          {desktop ? (
             <div id="poly-right-inspector-slot" className="poly-right-inspector-slot" />
           ) : null}
         </div>
 
-        {isMobile ? mobileFooter : null}
+        {isMobile && !frameless ? mobileFooter : null}
         {overlays}
       </div>
     </TooltipProvider>

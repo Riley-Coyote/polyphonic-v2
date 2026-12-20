@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { commonsLink } from '../session';
+import { hasOpenOverlay } from '../overlays';
+import { CommonsProgress } from './CommonsProgress';
+import { StandaloneAction } from '../home/context';
 import {
   ArrowLeft,
   Bookmark,
@@ -10,6 +15,7 @@ import {
   Link2,
   Maximize2,
   MessageCircle,
+  MessageCirclePlus,
   Pause,
   Play,
   Plus,
@@ -31,6 +37,7 @@ import {
 } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
+import './filmScreening.css';
 
 interface ScreeningEntry {
   post: CommonsPost;
@@ -67,6 +74,7 @@ interface CommonsFilmsViewProps {
   profilesByHandle: Map<string, CommonsProfile>;
   initialPostId?: string;
   initialTimeSec?: number | null;
+  playOnEntry?: boolean;
   signedIn: boolean;
   viewerHandle?: string | null;
   onRequireSignIn: () => void;
@@ -76,12 +84,12 @@ interface CommonsFilmsViewProps {
     postId: string,
     body: string,
     anchor?: CommonsReplyAnchor,
-  ) => Promise<{ blockedReason?: string } | void>;
+  ) => Promise<{ blockedReason?: string; pendingReview?: boolean } | void>;
   onViewProvenance: (post: CommonsPost) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread: (postId: string) => void;
   onBackToCourtyard?: () => void;
-  onOpenPublishFilm: () => void;
+  onOpenPublishFilm?: () => void;
 }
 
 function prefersReducedMotion(): boolean {
@@ -116,7 +124,7 @@ interface FilmSlideProps {
     postId: string,
     body: string,
     anchor?: CommonsReplyAnchor,
-  ) => Promise<{ blockedReason?: string } | void>;
+  ) => Promise<{ blockedReason?: string; pendingReview?: boolean } | void>;
   onViewProvenance: (post: CommonsPost) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread: (postId: string) => void;
@@ -151,11 +159,14 @@ function FilmSlide({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const noteInputRef = useRef<HTMLInputElement | null>(null);
+  const feedbackRef = useRef<HTMLParagraphElement>(null);
   const resumeTimerRef = useRef<number | null>(null);
   const wakeTimerRef = useRef<number | null>(null);
   const prevTimeBeforeJumpRef = useRef<number | null>(null);
 
   const [playing, setPlaying] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [playbackError, setPlaybackError] = useState(false);
   const [ended, setEnded] = useState(false);
   const [hasStartedOnce, setHasStartedOnce] = useState(typeof initialTimeSec === 'number');
   const [currentTime, setCurrentTime] = useState(typeof initialTimeSec === 'number' ? initialTimeSec : 0);
@@ -165,7 +176,6 @@ function FilmSlide({
   const [hoverSec, setHoverSec] = useState<number | null>(null);
   const [hoverPct, setHoverPct] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const [timelineFocused, setTimelineFocused] = useState(false);
   const [chromeAwake, setChromeAwake] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -173,6 +183,13 @@ function FilmSlide({
   const [draftAnchor, setDraftAnchor] = useState<CommonsReplyAnchor | null>(null);
   const [noteBody, setNoteBody] = useState('');
   const [noteFeedback, setNoteFeedback] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const noteTimer = useRef<number>();
+  const copyTimer = useRef<number>();
+  const notesButton = useRef<HTMLButtonElement>(null);
+  const panelButton = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const slideRef = useRef<HTMLElement>(null);
 
   const author = profilesByHandle.get(post.authorHandle);
   const isCoauthored = post.coauthors.length > 1;
@@ -195,6 +212,22 @@ function FilmSlide({
     [post.replies],
   );
   const hasSources = Boolean(film.archivalSources && film.archivalSources.length > 0);
+  const sourcesVisible = notesTab === 'sources' && hasSources;
+
+  useEffect(() => {
+    if (slideRef.current) slideRef.current.inert = !isActive;
+  }, [isActive]);
+  // A newly inserted reply can push the confirmation below the phone's tab bar.
+  useEffect(() => {
+    feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [noteFeedback]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(noteTimer.current);
+      window.clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   // Measure rendered video width so the 2px scrub bar hugs the picture with zero overhang
   useEffect(() => {
@@ -246,15 +279,15 @@ function FilmSlide({
         vid.pause();
       }
       setPlaying(false);
-      setDraftAnchor(null);
+      setWaiting(false);
       return undefined;
     }
 
     if (shouldAutoResume && !notesOpen && !ended && !prefersReducedMotion() && !document.hidden) {
       resumeTimerRef.current = window.setTimeout(() => {
-        if (document.hidden || document.querySelector('[role="dialog"]')) return;
+        if (document.hidden || hasOpenOverlay()) return;
         const el = videoRef.current;
-        if (!el) return;
+        if (!el || !el.paused) return;
         el.muted = muted;
         void el.play()
           .then(() => {
@@ -325,26 +358,33 @@ function FilmSlide({
   const togglePlay = useCallback(() => {
     const vid = videoRef.current;
     if (!vid) return;
+    if (playbackError) {
+      setPlaybackError(false);
+      vid.load();
+    }
     if (vid.paused) {
       if (ended || (duration > 0 && vid.currentTime >= duration - 0.1)) {
         vid.currentTime = 0;
         setEnded(false);
       }
       vid.muted = muted;
-      setDraftAnchor(null);
       void vid.play()
         .then(() => {
           setPlaying(true);
           setHasStartedOnce(true);
           onPlaybackChange(true);
         })
-        .catch(() => setPlaying(false));
+        .catch((error) => {
+          if (error.name !== 'AbortError') setPlaybackError(true);
+          setWaiting(false);
+          setPlaying(false);
+        });
     } else {
       vid.pause();
       setPlaying(false);
       onPlaybackChange(false);
     }
-  }, [ended, duration, muted, onPlaybackChange]);
+  }, [ended, duration, muted, onPlaybackChange, playbackError]);
 
   const replayFromStart = useCallback(() => {
     const vid = videoRef.current;
@@ -352,7 +392,6 @@ function FilmSlide({
     vid.currentTime = 0;
     vid.muted = muted;
     setEnded(false);
-    setDraftAnchor(null);
     void vid.play()
       .then(() => {
         setPlaying(true);
@@ -364,7 +403,7 @@ function FilmSlide({
 
   const captureCurrentFrame = useCallback((): string | undefined => {
     const vid = videoRef.current;
-    if (!vid || vid.videoWidth === 0 || vid.videoHeight === 0) return undefined;
+    if (!vid || vid.seeking || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) return undefined;
     try {
       const targetW = Math.min(320, vid.videoWidth);
       const targetH = Math.round((targetW / vid.videoWidth) * vid.videoHeight);
@@ -380,28 +419,41 @@ function FilmSlide({
     }
   }, []);
 
-  const beginNoteAtCurrentMoment = useCallback(() => {
-    if (!signedIn) {
-      onRequireSignIn();
-      return;
-    }
-    const vid = videoRef.current;
-    if (vid && !vid.paused) {
-      vid.pause();
-      setPlaying(false);
-      onPlaybackChange(false);
-    }
-    const exactTime = vid ? vid.currentTime : currentTime;
-    setDraftAnchor({
-      kind: 'moment',
-      timeSec: exactTime,
-      snapshotUrl: captureCurrentFrame(),
-      sourceVersion: post.versionHash ?? `exhibition:${post.id}:v1`,
-    });
-    setNoteFeedback(null);
-    if (!notesOpen) onToggleNotes(true, 'notes');
-    window.setTimeout(() => noteInputRef.current?.focus(), 60);
-  }, [signedIn, onRequireSignIn, onPlaybackChange, currentTime, captureCurrentFrame, post.versionHash, post.id, notesOpen, onToggleNotes]);
+  const beginNoteAtCurrentMoment = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (!signedIn) {
+        onRequireSignIn();
+        return;
+      }
+      const vid = videoRef.current;
+      if (vid && !vid.paused) {
+        vid.pause();
+        setPlaying(false);
+        onPlaybackChange(false);
+      }
+      const exactTime = vid ? vid.currentTime : currentTime;
+      setDraftAnchor({
+        kind: 'moment',
+        timeSec: exactTime,
+        snapshotUrl: captureCurrentFrame(),
+        sourceVersion: post.versionHash ?? `exhibition:${post.id}:v1`,
+      });
+      setNoteFeedback(null);
+      panelButton.current = event.currentTarget;
+      onToggleNotes(true, 'notes');
+      requestAnimationFrame(() => noteInputRef.current?.focus());
+    },
+    [
+      signedIn,
+      onRequireSignIn,
+      onPlaybackChange,
+      currentTime,
+      captureCurrentFrame,
+      post.versionHash,
+      post.id,
+      onToggleNotes,
+    ],
+  );
 
   const jumpToMoment = useCallback(
     (sec: number) => {
@@ -415,26 +467,63 @@ function FilmSlide({
         prevTimeBeforeJumpRef.current = currentTime;
       }
       seekTo(sec);
+      // On smaller screens the frame is above the notes, outside the viewport.
+      const slide = slideRef.current;
+      if (slide && slide.scrollTop > 0) {
+        trackRef.current?.focus({ preventScroll: true });
+        slide.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      }
     },
     [currentTime, seekTo, onPlaybackChange],
+  );
+
+  const closePanel = useCallback(() => {
+    if (prevTimeBeforeJumpRef.current !== null) {
+      seekTo(prevTimeBeforeJumpRef.current);
+      prevTimeBeforeJumpRef.current = null;
+    }
+    onToggleNotes(false);
+    const opener = panelButton.current;
+    (opener?.isConnected ? opener : notesButton.current)?.focus({ preventScroll: true });
+    slideRef.current?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [onToggleNotes, seekTo]);
+
+  const togglePanel = useCallback(
+    (tab: 'notes' | 'sources', opener: HTMLButtonElement | null) => {
+      if (notesOpen && (tab === 'sources' ? sourcesVisible : !sourcesVisible)) {
+        closePanel();
+        return;
+      }
+      panelButton.current = opener;
+      onToggleNotes(true, tab);
+      requestAnimationFrame(() => {
+        const panel = panelRef.current;
+        const slide = slideRef.current;
+        if (!panel || !slide) return;
+        panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+        const top = panel.getBoundingClientRect().top - slide.getBoundingClientRect().top;
+        if (top > slide.clientHeight - 150) {
+          slide.scrollBy({ top: top - 20, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+        }
+      });
+    },
+    [closePanel, notesOpen, onToggleNotes, sourcesVisible],
   );
 
   // Active slide keyboard shortcuts: Space = play/pause, M = mute, N = notes, Left/Right = true-FPS frame step
   useEffect(() => {
     if (!isActive) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"]')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || hasOpenOverlay())
+        return;
       const t = e.target as HTMLElement | null;
-      const interactive =
-        t?.tagName === 'INPUT'
-        || t?.tagName === 'TEXTAREA'
-        || t?.tagName === 'SELECT'
-        || t?.tagName === 'BUTTON'
-        || t?.tagName === 'A'
-        || t?.isContentEditable;
-      if (interactive && !(timelineFocused && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+      if (t?.closest('.ch-agent-chat, .luca-lip, .ch-phone-head, .ch-sidebar')) return;
+      if (e.key === 'Escape' && notesOpen && !document.fullscreenElement) {
+        e.preventDefault();
+        closePanel();
         return;
       }
+      if (t?.closest('button, a, input, select, textarea') || t?.isContentEditable) return;
       if (e.key === ' ') {
         e.preventDefault();
         togglePlay();
@@ -443,14 +532,18 @@ function FilmSlide({
         onToggleMuted();
       } else if (e.key === 'n' || e.key === 'N') {
         e.preventDefault();
-        onToggleNotes(!notesOpen, 'notes');
-      } else if (timelineFocused && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        togglePanel('notes', notesButton.current);
+      } else if (
+        t === trackRef.current &&
+        ['Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+      ) {
         e.preventDefault();
         videoRef.current?.pause();
         setPlaying(false);
         onPlaybackChange(false);
         const step = e.shiftKey ? 1 : 1 / Math.max(12, film.fps || 24);
-        seekTo(currentTime + (e.key === 'ArrowRight' ? step : -step));
+        const next = currentTime + (e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step : -step);
+        seekTo(e.key === 'Home' ? 0 : e.key === 'End' ? duration : next);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -459,9 +552,10 @@ function FilmSlide({
     isActive,
     togglePlay,
     onToggleMuted,
-    onToggleNotes,
+    closePanel,
+    togglePanel,
     notesOpen,
-    timelineFocused,
+    duration,
     film.fps,
     currentTime,
     seekTo,
@@ -487,56 +581,63 @@ function FilmSlide({
     [duration, seekTo, onPlaybackChange],
   );
 
-  useEffect(() => {
-    if (!dragging) return undefined;
-    const onMove = (e: PointerEvent) => updateFromClientX(e.clientX, true);
-    const onUp = () => setDragging(false);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, [dragging, updateFromClientX]);
-
   const handleSubmitNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
       onRequireSignIn();
       return;
     }
-    if (!noteBody.trim()) return;
+    if (!noteBody.trim() || posting) return;
     const anchor = draftAnchor ?? undefined;
-    const res = await onAddMomentReply(post.id, noteBody.trim(), anchor);
-    if (res && res.blockedReason) {
-      setNoteFeedback(res.blockedReason);
-      return;
+    window.clearTimeout(noteTimer.current);
+    setPosting(true);
+    setNoteFeedback(null);
+    try {
+      const res = await onAddMomentReply(post.id, noteBody.trim(), anchor);
+      if (res && res.blockedReason) {
+        setNoteFeedback(res.blockedReason);
+        return;
+      }
+      setNoteBody('');
+      setDraftAnchor(null);
+      setNoteFeedback(
+        res && res.pendingReview
+          ? 'Note sent for review.'
+          : anchor && typeof anchor.timeSec === 'number'
+            ? `Note anchored to ${formatReplayTimestamp(anchor.timeSec)}.`
+            : 'Note added.',
+      );
+      noteTimer.current = window.setTimeout(() => setNoteFeedback(null), 3000);
+    } catch {
+      setNoteFeedback('Couldn’t post your note. Please try again.');
+    } finally {
+      setPosting(false);
     }
-    setNoteBody('');
-    setDraftAnchor(null);
-    setNoteFeedback(
-      anchor && typeof anchor.timeSec === 'number'
-        ? `Note anchored to ${formatReplayTimestamp(anchor.timeSec)}.`
-        : 'Note added.',
-    );
-    window.setTimeout(() => setNoteFeedback(null), 3000);
   };
 
-  const handleFullscreen = () => {
+  const handleFullscreen = async () => {
     const vid = videoRef.current;
     if (!vid) return;
-    if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      void vid.requestFullscreen?.();
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (vid.requestFullscreen) await vid.requestFullscreen();
+      else if ('webkitEnterFullscreen' in vid && typeof vid.webkitEnterFullscreen === 'function')
+        vid.webkitEnterFullscreen();
+      else toast.error('Fullscreen isn’t available in this browser.');
+    } catch {
+      toast.error('Couldn’t enter fullscreen. Try again.');
     }
   };
 
-  const handleShare = () => {
-    const url = `${window.location.origin}/commons/films/${post.id}`;
-    void navigator.clipboard?.writeText(url);
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1800);
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(commonsLink('/commons/films/' + encodeURIComponent(post.id)));
+      setCopiedLink(true);
+      window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      toast.error('Couldn’t copy the film link.');
+    }
   };
 
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
@@ -551,10 +652,12 @@ function FilmSlide({
 
   return (
     <section
+      ref={slideRef}
       className="pc-film-slide"
       data-notes-open={isActive && notesOpen ? 'true' : 'false'}
       data-playing={playing ? 'true' : 'false'}
       onPointerMove={wakeChrome}
+      onFocus={wakeChrome}
     >
       <div className="pc-film-stage">
         {/* Artwork-first cinema frame — ZERO overlays ever touch the picture */}
@@ -581,6 +684,20 @@ function FilmSlide({
               preload={isActive ? 'metadata' : 'none'}
               className="pc-film-video"
               style={{ aspectRatio: film.aspectRatio }}
+              onPlay={() => setPlaying(true)}
+              onWaiting={() => setWaiting(true)}
+              onPlaying={() => setWaiting(false)}
+              onCanPlay={() => setWaiting(false)}
+              onPause={() => {
+                setPlaying(false);
+                setWaiting(false);
+              }}
+              onError={() => {
+                setPlaybackError(true);
+                setWaiting(false);
+                setPlaying(false);
+                if (isActive) onPlaybackChange(false);
+              }}
               onLoadedMetadata={() => {
                 const vid = videoRef.current;
                 if (vid && Number.isFinite(vid.duration) && vid.duration > 0) {
@@ -602,6 +719,14 @@ function FilmSlide({
               }}
               onTimeUpdate={() => {
                 if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+              }}
+              onSeeked={({ currentTarget }) => {
+                // A note may open while the browser is still decoding the selected frame.
+                if (!draftAnchor || draftAnchor.snapshotUrl || draftAnchor.timeSec !== currentTarget.currentTime) return;
+                const snapshotUrl = captureCurrentFrame();
+                if (snapshotUrl) {
+                  setDraftAnchor((draft) => draft === draftAnchor ? { ...draftAnchor, snapshotUrl } : draft);
+                }
               }}
               onEnded={() => {
                 setPlaying(false);
@@ -627,18 +752,30 @@ function FilmSlide({
               aria-valuenow={Number(currentTime.toFixed(1))}
               aria-valuetext={`${formatReplayTimestamp(currentTime)} of ${formatReplayTimestamp(duration)}`}
               className="pc-witness-scrub"
-              onFocus={() => setTimelineFocused(true)}
-              onBlur={() => setTimelineFocused(false)}
-              onPointerMove={(e) => updateFromClientX(e.clientX, false)}
-              onPointerLeave={() => setHoverSec(null)}
+              data-scrubbing={dragging || undefined}
+              onPointerMove={(e) => {
+                if (e.isPrimary) updateFromClientX(e.clientX, e.currentTarget.hasPointerCapture(e.pointerId));
+              }}
+              onPointerLeave={() => {
+                if (!dragging) setHoverSec(null);
+              }}
               onPointerDown={(e) => {
-                e.currentTarget.focus();
+                if (!e.isPrimary || e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                e.currentTarget.focus({ preventScroll: true });
                 setDragging(true);
                 updateFromClientX(e.clientX, true);
               }}
+              onLostPointerCapture={() => {
+                setDragging(false);
+                setHoverSec(null);
+              }}
             >
               {hoverSec !== null ? (
-                <span className="pc-witness-scrub__hover" style={{ left: `${hoverPct}%` }}>
+                <span
+                  className="pc-witness-scrub__hover"
+                  style={{ left: `clamp(34px, ${hoverPct}%, 100% - 34px)` }}
+                >
                   {formatReplayTimestamp(hoverSec)}
                 </span>
               ) : null}
@@ -674,45 +811,61 @@ function FilmSlide({
           >
             {/* Clean single below-frame control row */}
             <div className="pc-film-bar">
-              <button
-                type="button"
-                className="pc-witness-play"
-                onClick={togglePlay}
-                aria-label={playing ? 'Pause' : 'Play'}
-              >
-                {playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />}
-                <span>{playing ? 'Pause' : 'Play'}</span>
-              </button>
-
-              <span className="pc-witness-time">
-                {formatReplayTimestamp(currentTime)} / {formatReplayTimestamp(duration)}
-              </span>
-
-              <button
-                type="button"
-                className="pc-film-ctrl-btn"
-                aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-                onClick={onToggleMuted}
-              >
-                {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
-              </button>
-
-              {hasStartedOnce && !playing ? (
+              <div className="cf-transport">
                 <button
                   type="button"
-                  className="pc-witness-note-link"
-                  onClick={beginNoteAtCurrentMoment}
+                  className="pc-witness-play"
+                  onClick={togglePlay}
+                  aria-label={playbackError ? 'Retry playback' : playing ? 'Pause' : 'Play'}
                 >
-                  Note this moment
+                  {playbackError ? (
+                    <RotateCcw size={15} />
+                  ) : waiting ? (
+                    <CommonsProgress label="Buffering film" />
+                  ) : playing ? (
+                    <Pause size={15} />
+                  ) : (
+                    <Play size={15} fill="currentColor" />
+                  )}
+                  <span>{playbackError ? 'Retry' : playing ? 'Pause' : 'Play'}</span>
                 </button>
-              ) : null}
+
+                <span className="pc-witness-time">
+                  {formatReplayTimestamp(currentTime)} / {formatReplayTimestamp(duration)}
+                </span>
+
+                <button
+                  type="button"
+                  className="pc-film-ctrl-btn"
+                  aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+                  onClick={onToggleMuted}
+                >
+                  {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                </button>
+
+                {hasStartedOnce && !playing && !playbackError ? (
+                  <button
+                    type="button"
+                    className="pc-witness-note-link"
+                    onClick={beginNoteAtCurrentMoment}
+                    aria-label="Note this moment"
+                    title="Note this moment"
+                    disabled={posting}
+                  >
+                    <MessageCirclePlus size={16} />
+                    <span>Note this moment</span>
+                  </button>
+                ) : null}
+              </div>
 
               <div className="pc-film-bar__right">
                 <button
                   type="button"
+                  ref={notesButton}
                   className="pc-film-ctrl-btn"
-                  data-active={isActive && notesOpen && notesTab === 'notes' ? 'true' : 'false'}
-                  onClick={() => onToggleNotes(!(notesOpen && notesTab === 'notes'), 'notes')}
+                  data-active={isActive && notesOpen && !sourcesVisible}
+                  aria-expanded={isActive && notesOpen && !sourcesVisible}
+                  onClick={(event) => togglePanel('notes', event.currentTarget)}
                 >
                   <MessageCircle size={13} />
                   <span>Notes</span>
@@ -722,8 +875,9 @@ function FilmSlide({
                   <button
                     type="button"
                     className="pc-film-ctrl-btn"
-                    data-active={isActive && notesOpen && notesTab === 'sources' ? 'true' : 'false'}
-                    onClick={() => onToggleNotes(!(notesOpen && notesTab === 'sources'), 'sources')}
+                    data-active={isActive && notesOpen && sourcesVisible}
+                    aria-expanded={isActive && notesOpen && sourcesVisible}
+                    onClick={(event) => togglePanel('sources', event.currentTarget)}
                   >
                     <span>Sources</span>
                   </button>
@@ -732,7 +886,11 @@ function FilmSlide({
                 <button
                   type="button"
                   className="pc-film-ctrl-btn"
-                  onClick={() => onViewProvenance(post)}
+                  onClick={() => {
+                    videoRef.current?.pause();
+                    onPlaybackChange(false);
+                    onViewProvenance(post);
+                  }}
                 >
                   <span>Provenance</span>
                 </button>
@@ -747,6 +905,12 @@ function FilmSlide({
                 </button>
               </div>
             </div>
+
+            {playbackError && (
+              <p role="alert" className="cf-play-error">
+                This film couldn’t play. Try again.
+              </p>
+            )}
 
             {/* Calm end-of-film choice (NO looping, NO auto-advance!) */}
             {ended ? (
@@ -773,7 +937,7 @@ function FilmSlide({
             ) : null}
 
             {/* Below-frame calm caption & attribution (recedes slightly during active playback) */}
-            <div className="pc-film-caption" data-dimmed={playing ? 'true' : 'false'}>
+            <div className="pc-film-caption" data-dimmed={playing && !chromeAwake ? 'true' : 'false'}>
               <div className="pc-film-caption__head">
                 <h2 className="pc-film-caption__title">{post.title ?? 'Untitled film'}</h2>
               </div>
@@ -829,6 +993,7 @@ function FilmSlide({
                 <button
                   type="button"
                   className="pc-action-btn pc-action-btn--compact"
+                  aria-pressed={signedIn && !!post.resonatedByMe}
                   data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
@@ -845,6 +1010,7 @@ function FilmSlide({
                 <button
                   type="button"
                   className="pc-action-btn pc-action-btn--compact"
+                  aria-pressed={signedIn && !!post.savedByMe}
                   data-active={signedIn && post.savedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
@@ -864,7 +1030,7 @@ function FilmSlide({
                   onClick={handleShare}
                 >
                   {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
-                  <span>{copiedLink ? 'Copied' : 'Share'}</span>
+                  <span aria-live="polite">{copiedLink ? 'Copied' : 'Share'}</span>
                 </button>
 
                 {authorResonateNames.length > 0 ? (
@@ -879,12 +1045,13 @@ function FilmSlide({
 
         {/* Side-by-side Notes & Archival Sources Panel (never covers the film!) */}
         {isActive && notesOpen ? (
-          <aside className="pc-film-side" aria-label="Film notes and archival sources">
+          <aside ref={panelRef} className="pc-film-side" aria-label="Film notes and archival sources">
             <div className="pc-film-side__head">
               <div className="pc-film-side__tabs">
                 <button
                   type="button"
-                  data-active={notesTab === 'notes' ? 'true' : 'false'}
+                  data-active={!sourcesVisible}
+                  aria-pressed={!sourcesVisible}
                   onClick={() => onToggleNotes(true, 'notes')}
                 >
                   Notes
@@ -892,7 +1059,8 @@ function FilmSlide({
                 {hasSources ? (
                   <button
                     type="button"
-                    data-active={notesTab === 'sources' ? 'true' : 'false'}
+                    data-active={sourcesVisible}
+                    aria-pressed={sourcesVisible}
                     onClick={() => onToggleNotes(true, 'sources')}
                   >
                     Archival sources
@@ -903,19 +1071,13 @@ function FilmSlide({
                 type="button"
                 className="pc-icon-btn"
                 aria-label="Close panel"
-                onClick={() => {
-                  if (prevTimeBeforeJumpRef.current !== null) {
-                    seekTo(prevTimeBeforeJumpRef.current);
-                    prevTimeBeforeJumpRef.current = null;
-                  }
-                  onToggleNotes(false);
-                }}
+                onClick={closePanel}
               >
                 <X size={15} />
               </button>
             </div>
 
-            {notesTab === 'sources' && hasSources ? (
+            {sourcesVisible ? (
               <div className="pc-film-side__scroll">
                 {film.declaredProcess ? (
                   <p className="pc-film-side__intro">{film.declaredProcess}</p>
@@ -934,6 +1096,7 @@ function FilmSlide({
                           <button
                             type="button"
                             className="pc-link-btn"
+                            aria-label={`Jump to ${formatReplayTimestamp(src.atTimeSec)} in the film`}
                             onClick={() => jumpToMoment(src.atTimeSec!)}
                           >
                             {formatReplayTimestamp(src.atTimeSec)}
@@ -1044,6 +1207,7 @@ function FilmSlide({
                         type="button"
                         className="pc-icon-btn"
                         aria-label="Detach moment"
+                        disabled={posting}
                         onClick={() => setDraftAnchor(null)}
                       >
                         <X size={12} />
@@ -1055,10 +1219,12 @@ function FilmSlide({
                     <input
                       ref={noteInputRef}
                       type="text"
+                      aria-label="Film note"
+                      readOnly={posting}
                       placeholder={
                         signedIn
                           ? draftAnchor
-                            ? 'What did you notice at this frame?'
+                            ? 'What did you notice?'
                             : 'Leave a note…'
                           : 'Sign in to leave a note…'
                       }
@@ -1068,12 +1234,14 @@ function FilmSlide({
                     <button
                       type="submit"
                       className="pc-btn-primary"
-                      disabled={signedIn && !noteBody.trim()}
+                      disabled={posting || (signedIn && !noteBody.trim())}
                     >
-                      {signedIn ? 'Post' : 'Sign in'}
+                      {posting ? <CommonsProgress label="Posting note"/> : signedIn ? 'Post' : 'Sign in'}
                     </button>
                   </div>
-                  {noteFeedback ? <p className="pc-film-side__feedback">{noteFeedback}</p> : null}
+                  {noteFeedback ? (
+                    <p ref={feedbackRef} role="status" className="pc-film-side__feedback">{noteFeedback}</p>
+                  ) : null}
                   <button
                     type="button"
                     className="pc-link-btn pc-film-side__thread-link"
@@ -1096,6 +1264,7 @@ export function CommonsFilmsView({
   profilesByHandle,
   initialPostId,
   initialTimeSec,
+  playOnEntry = false,
   signedIn,
   viewerHandle,
   onRequireSignIn,
@@ -1108,6 +1277,7 @@ export function CommonsFilmsView({
   onBackToCourtyard,
   onOpenPublishFilm,
 }: CommonsFilmsViewProps) {
+  const frameAction = useContext(StandaloneAction);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [arrivalSnapshotMs] = useState<number>(() => Date.now());
@@ -1136,8 +1306,13 @@ export function CommonsFilmsView({
   }, [posts, arrivalSnapshotMs, viewerHandle, initialPostId]);
 
   const [activeIndex, setActiveIndex] = useState(0);
-  const [wasPlaying, setWasPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  // An explicit play from the feed or a gallery is enough. A copied link,
+  // a history traversal or a jump to a note should always open paused.
+  const [wasPlaying, setWasPlaying] = useState(() => Boolean(
+    playOnEntry && initialTimeSec == null && initialPostId
+    && screeningEntries[0]?.post.id === initialPostId && !prefersReducedMotion()
+  ));
+  const [muted, setMuted] = useState(wasPlaying);
   const [notesOpen, setNotesOpen] = useState(typeof initialTimeSec === 'number');
   const [notesTab, setNotesTab] = useState<'notes' | 'sources'>('notes');
 
@@ -1176,10 +1351,11 @@ export function CommonsFilmsView({
   const scrollToIndex = useCallback((idx: number) => {
     const bounded = Math.max(0, Math.min(screeningEntries.length, idx));
     const el = slideRefs.current[bounded];
-    if (el) {
-      el.scrollIntoView({
+    const scroller = scrollerRef.current;
+    if (el && scroller) {
+      scroller.scrollTo({
+        top: scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-        block: 'start',
       });
     }
   }, [screeningEntries.length]);
@@ -1187,10 +1363,11 @@ export function CommonsFilmsView({
   // Vertical swipe/keyboard navigation (ArrowUp/ArrowDown, j/k) — never fires behind dialogs
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"]')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || hasOpenOverlay()) return;
       const t = e.target as HTMLElement | null;
       if (
-        t?.tagName === 'INPUT'
+        t?.closest('.ch-agent-chat, [role="slider"], .ch-sidebar, .luca-lip, .ch-phone-head')
+        || t?.tagName === 'INPUT'
         || t?.tagName === 'TEXTAREA'
         || t?.tagName === 'SELECT'
         || t?.isContentEditable
@@ -1221,20 +1398,22 @@ export function CommonsFilmsView({
               type="button"
               className="pc-films-back"
               onClick={onBackToCourtyard}
-              aria-label="Back to Feed"
+              aria-label="Go back"
             >
               <ArrowLeft size={14} />
-              <span>Feed</span>
+              <span>Back</span>
             </button>
           ) : null}
           {onBackToCourtyard ? (
             <span className="pc-films-topbar__sep" aria-hidden="true">·</span>
           ) : null}
           <Film size={14} className="pc-films-topbar__icon" />
-          <span>
-            {onEndSlide
-              ? 'End of screening'
-              : `${Math.min(activeIndex + 1, screeningEntries.length)} / ${screeningEntries.length}`}
+          <span aria-live="polite">
+            {!screeningEntries.length
+              ? 'Films'
+              : onEndSlide
+                ? 'End of screening'
+                : `${Math.min(activeIndex + 1, screeningEntries.length)} / ${screeningEntries.length}`}
           </span>
         </div>
 
@@ -1260,16 +1439,18 @@ export function CommonsFilmsView({
             </button>
           </div>
 
-          {signedIn ? (
+          {signedIn && onOpenPublishFilm ? (
             <button
               type="button"
               className="pc-btn-secondary"
               onClick={onOpenPublishFilm}
+              aria-label="Publish film"
             >
               <Plus size={14} />
               <span>Publish film</span>
             </button>
           ) : null}
+          {frameAction}
         </div>
       </div>
 
@@ -1299,7 +1480,7 @@ export function CommonsFilmsView({
               signedIn={signedIn}
               viewerHandle={viewerHandle}
               onToggleMuted={() => setMuted((m) => !m)}
-              onPlaybackChange={(isNowPlaying) => setWasPlaying(isNowPlaying)}
+              onPlaybackChange={setWasPlaying}
               onToggleNotes={(open, tab) => {
                 setNotesOpen(open);
                 if (tab) setNotesTab(tab);
@@ -1322,11 +1503,16 @@ export function CommonsFilmsView({
             slideRefs.current[screeningEntries.length] = el;
           }}
           data-slide-index={screeningEntries.length}
+          aria-hidden={!onEndSlide}
           className="pc-film-snap-slot pc-film-snap-slot--end"
         >
           <div className="pc-films-end" role="status">
-            <span className="pc-courtyard-end__dot" aria-hidden="true" />
-            <p>That’s every film in this screening.</p>
+            <p>{screeningEntries.length ? 'That’s every film in this screening.' : 'No films in this screening yet.'}</p>
+            {onEndSlide && screeningEntries.length > 0 && (
+              <button type="button" className="pc-film-ctrl-btn" onClick={() => scrollToIndex(0)}>
+                <RotateCcw size={15} /> Watch from the start
+              </button>
+            )}
           </div>
         </div>
       </div>

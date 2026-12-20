@@ -1,0 +1,362 @@
+.ch-dialog.ch-film-editor {
+  top: max(12px, 50dvh);
+  transform: translate(-50%, -50%);
+  max-height: min(900px, 100dvh - 32px);
+  padding-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 14px;
+}
+.ch-film-editor > header {
+  flex: none;
+}
+.ch-film-editor form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cf-scroll {
+  margin-inline: -8px;
+  padding: 5px 8px;
+  min-inline-size: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+}
+.cf-scroll fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+.ch-film-editor :where(button, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+}
+.cf-drop {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: clamp(16px, 4dvh, 36px) 10px;
+  color: var(--ch-ink);
+  background: var(--ch-hover);
+  border-radius: 12px;
+  font-size: 15px;
+}
+.cf-drop > * {
+  pointer-events: none;
+}
+.cf-drop > svg {
+  margin-bottom: 5px;
+  color: var(--ch-soft);
+}
+.cf-drop:is([data-dragging], :active) {
+  color: var(--ch-link);
+  background: color-mix(in srgb, var(--ch-link) 10%, var(--ch-panel));
+}
+.ch-film-editor :is(small, footer > div > span),
+.cf-policy-menu small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ch-faint);
+}
+.cf-preview video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  max-height: clamp(110px, 30dvh, 275px);
+  background: #000;
+  object-fit: contain;
+  border-radius: 10px;
+}
+.cf-file,
+.cf-scrub,
+.cf-source,
+.ch-film-editor footer > div,
+.cf-policy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cf-file,
+.cf-scrub {
+  font-size: 13px;
+  color: var(--ch-soft);
+}
+.cf-file span,
+.ch-film-editor summary span,
+.ch-film-editor footer > div > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-scrub .ch-icon {
+  margin-left: -7px;
+  color: var(--ch-ink);
+}
+.cf-scrub input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  accent-color: var(--ch-ink);
+  touch-action: pan-y;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.cf-scrub input::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ch-ink) 22%, transparent);
+}
+.cf-scrub input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  background: var(--ch-ink);
+  border-radius: 50%;
+}
+.cf-scrub input::-moz-range-track {
+  height: 3px;
+  background: color-mix(in srgb, var(--ch-ink) 22%, transparent);
+}
+.cf-scrub input::-moz-range-thumb {
+  background: var(--ch-ink);
+  border: 0;
+}
+.cf-scrub input:active {
+  cursor: grabbing;
+}
+.cf-scrub button:last-child,
+.cf-file button,
+.cf-import {
+  min-height: 34px;
+  color: var(--ch-link);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  border-radius: 6px;
+}
+.cf-import {
+  align-self: flex-start;
+}
+.cf-scrub button:last-child {
+  min-width: 80px;
+  justify-content: flex-end;
+}
+.cf-scrub button:disabled {
+  color: var(--ch-soft);
+}
+.cf-scroll :is(.cf-title, .cf-note) {
+  font-family: inherit;
+  display: block;
+  width: 100%;
+  padding: 5px 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  line-height: 1.45;
+  border-radius: 4px;
+  color: var(--ch-ink);
+}
+.cf-scroll .cf-title {
+  margin-top: 16px;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+}
+.cf-scroll .cf-note {
+  font-size: 15px;
+  margin-block: 3px 13px;
+  resize: vertical;
+}
+.ch-film-editor :is(input, textarea)::placeholder {
+  color: var(--ch-faint);
+  opacity: 1;
+}
+.ch-film-editor details {
+  border-top: 1px solid var(--ch-line);
+}
+.ch-film-editor summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 480;
+  touch-action: manipulation;
+  border-radius: 5px;
+}
+.ch-film-editor summary::-webkit-details-marker {
+  display: none;
+}
+.ch-film-editor summary span {
+  font-size: 13px;
+  font-weight: 400;
+  margin-left: auto;
+  color: var(--ch-faint);
+}
+.ch-film-editor summary svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ch-faint);
+}
+.ch-film-editor details[open] summary svg,
+.cf-policy[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.cf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+.cf-methods,
+.cf-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cf-methods button {
+  min-height: 34px;
+  padding: 4px 12px;
+  background: var(--ch-hover);
+  color: var(--ch-soft);
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cf-methods button[aria-pressed='true'] {
+  color: var(--ch-bg);
+  background: var(--ch-ink);
+}
+.cf-checks label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin-right: 12px;
+}
+.cf-checks input {
+  accent-color: var(--ch-link);
+  width: 16px;
+  height: 16px;
+}
+.cf-section :is(input[type='text'], input[type='url'], select, textarea, .cf-policy) {
+  padding: 10px 12px;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--ch-ink);
+  background: var(--ch-hover);
+  font: inherit;
+}
+.cf-add-source {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cf-source {
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--ch-line);
+}
+.cf-policy-menu [role='menuitemradio'] {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cf-policy-menu [role='menuitemradio'][data-state='checked'] {
+  color: var(--ch-link);
+}
+.cf-policy-menu small {
+  margin-top: 3px;
+}
+.ch-film-editor footer {
+  flex: none;
+  border-top: 1px solid var(--ch-line);
+  padding-top: 14px;
+}
+.ch-film-editor [role='alert'] {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ch-ink);
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+.cf-upload {
+  width: min(60%, 290px);
+  font-size: 13px;
+  color: var(--ch-soft);
+}
+.cf-upload progress {
+  width: 100%;
+  display: block;
+  height: 6px;
+  accent-color: var(--ch-link);
+}
+@media (hover: hover) {
+  .cf-drop:not([data-dragging]):hover,
+  .cf-methods button[aria-pressed='false']:hover {
+    background: color-mix(in srgb, var(--ch-ink) 9%, var(--ch-panel));
+  }
+  .cf-import:hover,
+  .cf-file button:hover,
+  .cf-scrub button:last-child:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .ch-film-editor summary:hover :is(span, svg) {
+    color: var(--ch-ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-film-editor summary svg,
+  .cf-policy svg {
+    transition: transform var(--ch-enter) var(--ch-ease);
+  }
+  .cf-preview,
+  .cf-section,
+  .cf-source {
+    animation: cf-enter var(--ch-enter) var(--ch-ease);
+  }
+}
+@keyframes cf-enter {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (max-width: 560px), (pointer: coarse) {
+  .ch-film-editor .cf-section :is(input[type='text'], input[type='url'], select, textarea),
+  .cf-scroll .cf-note {
+    font-size: 16px;
+  }
+  .cf-methods button,
+  .cf-checks label,
+  .cf-scrub button,
+  .cf-file button,
+  .cf-import,
+  .cf-policy {
+    min-height: 44px;
+  }
+  .cf-add-source {
+    grid-template-columns: 1fr;
+  }
+  .cf-scrub {
+    gap: 6px;
+  }
+}

@@ -1,0 +1,61 @@
+.ch-progress,
+.ch-progress > [aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 9px;
+}
+.ch-progress > [aria-hidden] {
+  height: 16px;
+  gap: 2px;
+  flex: none;
+}
+.ch-progress i {
+  width: 1.5px;
+  height: 5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.ch-progress :is(i:nth-child(2), i:nth-child(4)) {
+  height: 10px;
+}
+.ch-progress i:nth-child(3) {
+  height: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-progress {
+    animation: ch-progress-appear 140ms ease-out 160ms backwards;
+  }
+  .ch-progress i {
+    animation: ch-note 1.2s ease-in-out 160ms infinite;
+  }
+  .ch-progress i:nth-child(2) {
+    animation-delay: 245ms;
+  }
+  .ch-progress i:nth-child(3) {
+    animation-delay: 330ms;
+  }
+  .ch-progress i:nth-child(4) {
+    animation-delay: 415ms;
+  }
+  .ch-progress i:nth-child(5) {
+    animation-delay: 500ms;
+  }
+}
+@keyframes ch-progress-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ch-note {
+  0%,
+  62%,
+  100% {
+    transform: scaleY(0.48);
+    opacity: 0.58;
+  }
+  31% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}

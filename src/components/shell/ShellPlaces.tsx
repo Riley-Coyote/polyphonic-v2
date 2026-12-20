@@ -35,6 +35,7 @@ import { formatShortcut, resolveShellPlace, type ShellPlaceId } from '@/stores/s
 import { prefetchRoute } from '@/lib/routePrefetch';
 import { INTERFACE_MODE_LABELS, type InterfaceMode } from '@/lib/interfaceMode';
 import { ShellMarksLayer } from './ShellMarks';
+import { usePlaceNavigation } from './usePlaceNavigation';
 
 interface PlaceDef {
   id: ShellPlaceId;
@@ -60,7 +61,14 @@ const PROFILE_PLACE: PlaceDef = {
   guideId: 'rail-profile',
 };
 
-export function ShellPlaces() {
+/** The offline workspace uses normal routing with an example identity. */
+export interface ShellNavigation {
+  scope: string;
+  account: React.ReactNode;
+}
+
+export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
+  const visit = usePlaceNavigation(navigation?.scope);
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -87,7 +95,7 @@ export function ShellPlaces() {
   const setShellVersion = useShellVersionStore((s) => s.setVersion);
   const portraitUnlocked = usePortraitGateStore((s) => s.unlocked);
 
-  const visiblePlaces = portraitUnlocked
+  const visiblePlaces = portraitUnlocked || navigation
     ? [...PRIMARY_PLACES, PROFILE_PLACE]
     : PRIMARY_PLACES;
 
@@ -111,7 +119,7 @@ export function ShellPlaces() {
       if (!railOpen) setRailOpen(true);
       return;
     }
-    navigate(place.path);
+    visit(place.path);
   };
 
   return (
@@ -165,8 +173,8 @@ export function ShellPlaces() {
                   aria-current={current ? 'page' : undefined}
                   aria-label={badge > 0 ? `${place.label}, ${badge} pending` : place.label}
                   onClick={() => handlePlaceClick(place)}
-                  onPointerEnter={() => prefetchRoute(place.path)}
-                  onFocus={() => prefetchRoute(place.path)}
+                  onPointerEnter={navigation ? undefined : () => prefetchRoute(place.path)}
+                  onFocus={navigation ? undefined : () => prefetchRoute(place.path)}
                 >
                   <Icon aria-hidden="true" />
                   {badge > 0 ? (
@@ -225,7 +233,7 @@ export function ShellPlaces() {
               aria-current={activePlace === 'settings' ? 'page' : undefined}
               aria-label="Settings"
               onClick={() => navigate('/settings/appearance')}
-              onPointerEnter={() => prefetchRoute('/settings/general')}
+              onPointerEnter={navigation ? undefined : () => prefetchRoute('/settings/general')}
             >
               <Settings aria-hidden="true" />
             </button>
@@ -233,7 +241,7 @@ export function ShellPlaces() {
           <TooltipContent side="right">Settings {settingsShortcut}</TooltipContent>
         </Tooltip>
 
-        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+        {navigation ? navigation.account : <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
             <button
               type="button"
@@ -371,7 +379,7 @@ export function ShellPlaces() {
               </>
             ) : null}
           </PopoverContent>
-        </Popover>
+        </Popover>}
       </div>
     </nav>
   );

@@ -2,6 +2,7 @@ import type { DrawerKey } from '@/stores/drawerStore';
 import { isInterfaceMode, type InterfaceMode } from '@/lib/interfaceMode';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import { commonsDestinations } from '@/features/commons/home/layout';
 
 function isPortraitGuideTargetVisible(): boolean {
   return (
@@ -49,6 +50,7 @@ export interface LucaGuideContext {
 
 export const GUIDE_NAV_TARGETS: LucaGuideTarget[] = [
   { id: '/chat', label: 'Chat', description: 'Open the main conversation surface.' },
+  commonsDestinations[0],
   { id: '/settings/agents', label: 'Agents', description: 'Open the custom-agent list and editor.' },
   { id: '/settings/models', label: 'Models', description: 'Open model and OpenRouter key setup.' },
   { id: '/settings/appearance', label: 'Appearance', description: 'Open interface mode, density, and display controls.' },
@@ -67,6 +69,7 @@ export const GUIDE_NAV_TARGETS: LucaGuideTarget[] = [
   { id: '/profile', label: 'Profile', description: 'Open the psychological profile.' },
   { id: '/import', label: 'Import', description: 'Open conversation import.' },
   { id: '/settings/help', label: 'Guide', description: 'Open the app guide.' },
+  ...commonsDestinations.slice(1),
 ];
 
 export const GUIDE_DRAWER_TARGETS: LucaGuideTarget[] = [
@@ -76,6 +79,7 @@ export const GUIDE_DRAWER_TARGETS: LucaGuideTarget[] = [
 
 const GLOBAL_HIGHLIGHT_TARGETS: LucaGuideTarget[] = [
   { id: 'rail-chat', label: 'Chat rail button', description: 'The left rail shortcut for Chat.' },
+  { id: 'rail-commons', label: 'Commons', description: 'The compass opens Commons.' },
   { id: 'rail-memory', label: 'Memory rail button', description: 'The left rail shortcut for Memory.' },
   { id: 'rail-mind', label: 'Mind rail button', description: 'The left rail shortcut for Mind.' },
   { id: 'rail-journal', label: 'Journal rail button', description: 'The left rail shortcut for Journal.' },
@@ -83,7 +87,7 @@ const GLOBAL_HIGHLIGHT_TARGETS: LucaGuideTarget[] = [
   { id: 'rail-profile', label: 'Profile rail button', description: 'The left rail shortcut for Profile.' },
   { id: 'rail-help', label: 'Help rail button', description: 'The persistent guide button near Settings.' },
   { id: 'rail-settings', label: 'Settings rail button', description: 'The left rail shortcut for Settings.' },
-  { id: 'luca-guide-launcher', label: 'Polyphonic Guide button', description: 'The floating app helper for questions about Polyphonic.' },
+  { id: 'luca-guide-launcher', label: 'Polyphonic Guide', description: 'Open Chat in Commons or the Guide button elsewhere in the app.' },
 ];
 
 const HELP_TARGETS: LucaGuideTarget[] = [
@@ -92,7 +96,18 @@ const HELP_TARGETS: LucaGuideTarget[] = [
   { id: 'help-memory-section', label: 'Memory guide', description: 'The help section about Journal, Memory, and Mind.' },
 ];
 
+export function guidePath(path: string) {
+  if (path === '/commons' || !path.startsWith('/commons/')) return path;
+  if (path.startsWith('/commons/post/')) return '/commons/library';
+  if (path.startsWith('/commons/who/')) return '/commons/people';
+  return commonsDestinations.slice(1).find(({ id }) => path === id || path.startsWith(id + '/'))?.id ?? '/commons';
+}
+
 export function routeInfo(path: string): Pick<LucaGuideContext, 'pageTitle' | 'routeFamily' | 'summary'> {
+  if (path === '/commons' || path.startsWith('/commons/')) {
+    const page = commonsDestinations.find(item => item.id === path) ?? commonsDestinations[0];
+    return { pageTitle: page.label, routeFamily: 'commons', summary: page.description };
+  }
   if (path.startsWith('/settings/models')) {
     return {
       pageTitle: 'Models',
@@ -100,11 +115,11 @@ export function routeInfo(path: string): Pick<LucaGuideContext, 'pageTitle' | 'r
       summary: 'OpenRouter key and default model setup.',
     };
   }
-  if (path.startsWith('/settings/agents')) {
+  if (path === '/agents' || path.startsWith('/agents/') || path.startsWith('/settings/agents')) {
     return {
       pageTitle: 'Agents',
       routeFamily: 'settings',
-      summary: 'Create, edit, and inspect Luca or custom-agent configuration.',
+      summary: 'Find your companions, create an agent or edit their settings.',
     };
   }
   if (path.startsWith('/settings/appearance')) {

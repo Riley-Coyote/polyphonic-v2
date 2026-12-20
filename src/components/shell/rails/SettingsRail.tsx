@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { prefetchCoreSettingsRoutes, prefetchRoute } from '@/lib/routePrefetch';
+import { isCommonsPreview } from '@/features/commons/session';
 import { ShellMarksLayer } from '../ShellMarks';
 import '@/styles/shell-secondary.css';
 
@@ -80,7 +81,7 @@ export function SettingsRail() {
   const path = useLocation().pathname;
 
   useEffect(() => {
-    prefetchCoreSettingsRoutes();
+    if (!isCommonsPreview) prefetchCoreSettingsRoutes();
   }, []);
 
   const isActive = (item: SettingItem) => {
@@ -118,8 +119,8 @@ export function SettingsRail() {
                   data-mark-id={`set-${item.id}`}
                   data-active={active ? 'true' : undefined}
                   onClick={() => navigate(item.path)}
-                  onPointerEnter={() => prefetchRoute(item.path)}
-                  onFocus={() => prefetchRoute(item.path)}
+                  onPointerEnter={isCommonsPreview ? undefined : () => prefetchRoute(item.path)}
+                  onFocus={isCommonsPreview ? undefined : () => prefetchRoute(item.path)}
                 >
                   <span className="luca-rail-face"><Icon size={14} strokeWidth={1.6} aria-hidden="true" /></span>
                   <span className="luca-rail-label">{item.label}</span>

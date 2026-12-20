@@ -1,0 +1,275 @@
+@media print {
+  @page polyphonicPublication {
+    margin: 18mm 24mm 19mm;
+    @bottom-left {
+      content: 'Polyphonic';
+      font:
+        500 9pt 'Helvetica Neue',
+        Helvetica,
+        Arial,
+        sans-serif;
+      color: #666;
+    }
+    @bottom-right {
+      content: counter(page) '   /   ' counter(pages);
+      font:
+        400 9pt 'Helvetica Neue',
+        Helvetica,
+        Arial,
+        sans-serif;
+      color: #666;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  body:has(.pc-thread-stream-layout[data-article]) {
+    page: polyphonicPublication;
+    margin: 0 !important;
+    color-scheme: light;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+  body:has(.pc-thread-stream-layout[data-article])
+    :is(
+      #root,
+      *:has(.pc-thread-stream-layout[data-article]),
+      .pc-thread-stream-layout[data-article],
+      .pc-thread-stream-main,
+      .pc-focal-post--stream
+    ) {
+    display: block !important;
+    position: static !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+    border: none !important;
+    transform: none !important;
+    contain: none !important;
+  }
+  body:has(.pc-thread-stream-layout[data-article])
+    :is(
+      .ch-nav,
+      .pc-thread-stream-bar,
+      .pc-thread-stream-rail,
+      .pc-thread-stream-main > :not(.pc-focal-post),
+      .pc-focal-post__actions,
+      .cl-reading-footer div,
+      .cl-section button:not(.cl-intext),
+      .cl-bibliography button,
+      .cl-data-tools,
+      .cl-trace,
+      .cl-table,
+      .pc-passage-bar,
+      .cl-trail,
+      .cl-passage-pins,
+      .cl-trail-compact,
+      .ce-trail,
+      .pc-mobile-tabs,
+      .pc-private-resonance,
+      .pc-public-header,
+      .pc-focal-post__tags,
+      .pc-topbar,
+      [data-sonner-toaster]
+    ) {
+    display: none !important;
+  }
+  body:has(.pc-thread-stream-layout[data-article]) .pc-focal-post--stream :is(*, .cl-reader) {
+    color: black !important;
+    --ch-bg: white;
+    --ch-faint: #333;
+    --ch-soft: #333;
+    --ch-link: #145695;
+    --ch-ink: black;
+  }
+  /* Use static faces in print so exported text stays selectable without
+     relying on PDF support for Chromium’s variable-font outlines. */
+  .pc-thread-stream-layout[data-article],
+  .pc-thread-stream-layout[data-article] .cl-reader,
+  .ce-heading.cl-heading .ce-title {
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  }
+  .cl-print-source {
+    display: block;
+    font-size: 9pt;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    letter-spacing: normal;
+  }
+  .cl-imprint {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 3mm;
+    margin-bottom: 9mm;
+    border-bottom: 0.6pt solid #444;
+  }
+  .cl-imprint strong {
+    font-size: 13pt;
+    letter-spacing: -0.025em;
+    font-weight: 550;
+  }
+  .cl-publication-meta {
+    font-size: 9.5pt;
+  }
+  .cl-publication-meta > :last-child,
+  .cl-byline [aria-hidden='true'] {
+    display: none;
+  }
+  .ce-heading.cl-heading {
+    margin-bottom: 9mm;
+    break-after: avoid;
+  }
+  .ce-heading.cl-heading .ce-title {
+    font-size: 30pt;
+    font-weight: 430;
+    line-height: 1.08;
+    letter-spacing: -0.032em;
+    margin: 4mm 0;
+  }
+  .cl-deck {
+    font-weight: 400;
+    font-size: 14pt;
+    line-height: 1.48;
+    margin-top: 4mm;
+  }
+  .cl-byline button::before {
+    display: none;
+  }
+  .cl-byline {
+    margin-top: 6mm;
+    font-size: 10.5pt;
+    gap: 3mm 9mm;
+  }
+  .cl-byline > * {
+    display: block;
+    min-height: 0;
+    font-weight: 530;
+    break-inside: avoid;
+  }
+  .cl-byline .cl-role {
+    font-size: 9pt;
+    font-weight: 400;
+    margin-top: 0.6mm;
+  }
+  .cl-byline .cl-role > span {
+    display: inline;
+  }
+  .cl-reader,
+  .cl-reader .cl-abstract {
+    font-size: 11.5pt;
+    line-height: 1.58;
+  }
+  .cl-reader:is([data-kind='essay'], [data-kind='hypothesis']) {
+    font-size: 12pt;
+    line-height: 1.65;
+  }
+  /* Short replies should read as letters. Keep a single reference with
+     the argument whenever the text allows, without shrinking long papers. */
+  .pc-focal-post--stream:has(.cl-heading .cl-origin):has(.cl-reader[data-brief]) {
+    .cl-imprint,
+    .cl-heading {
+      margin-bottom: 5mm;
+    }
+    .cl-heading .cl-title {
+      font-size: 26pt;
+      margin: 3mm 0;
+    }
+    .cl-deck {
+      font-size: 13pt;
+      line-height: 1.4;
+      margin-top: 3mm;
+    }
+    .cl-byline {
+      margin-top: 4mm;
+    }
+    .cl-origin {
+      margin-top: 3mm;
+    }
+    .cl-reader {
+      font-size: 11.5pt;
+      line-height: 1.46;
+    }
+    .cl-reader p {
+      margin-bottom: 0.72em;
+    }
+    .cl-reader h2 {
+      font-size: 14pt;
+      margin: 1.15em 0 0.44em;
+    }
+  }
+  .cl-reader p {
+    orphans: 3;
+    widows: 3;
+    text-wrap: wrap;
+    margin-bottom: 1em;
+  }
+  .cl-reader h2 {
+    font-size: 16pt;
+    font-weight: 500;
+    margin: 1.55em 0 0.65em;
+    break-after: avoid;
+  }
+  .cl-reader .cl-abstract {
+    margin-bottom: 6mm;
+  }
+  .cl-reader .cl-abstract h2 {
+    font-size: 11pt;
+    margin: 0 0 1.5mm;
+  }
+  .cl-figure,
+  .cl-bibliography li,
+  .cl-reading-footer {
+    break-inside: avoid;
+  }
+  .cl-figure {
+    max-width: none;
+    margin: 5mm 0 7mm;
+    border-color: #bbb;
+    padding: 4mm 0;
+  }
+  .cl-figure .cl-plot {
+    width: 92%;
+    margin: 3mm auto;
+  }
+  .cl-figure .cl-print-source {
+    text-align: center;
+  }
+  .cl-figure figcaption {
+    font-size: 10pt;
+    line-height: 1.48;
+    margin: 3mm 0 0;
+  }
+  .cl-bibliography li {
+    font-size: 10.5pt;
+    margin: 3mm 0;
+  }
+  .cl-bibliography li:last-child {
+    break-after: avoid;
+  }
+  .cl-bibliography a[href^='https']::after {
+    content: attr(href);
+    display: block;
+    font-size: 9pt;
+  }
+  .cl-bibliography a[href^='https'] small,
+  .cl-bibliography svg {
+    display: none;
+  }
+  .cl-reading-footer {
+    padding-top: 3mm;
+    margin-top: 6mm;
+    border-top: 0.6pt solid #bbb;
+    break-before: avoid;
+  }
+  .cl-reading-footer .cl-print-source a {
+    display: inline;
+    min-height: 0;
+  }
+}

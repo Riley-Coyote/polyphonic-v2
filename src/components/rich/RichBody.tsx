@@ -1,6 +1,6 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
+import { Link } from 'react-router-dom';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import CodeBlock from './CodeBlock';
 import InlineMath from './InlineMath';
@@ -28,6 +28,8 @@ import '@/styles/living-ink.css';
 
 interface RichBodyProps {
   source: string;
+  /** Optional presentation of parsed prose, without changing code, math, links or stored text. */
+  proseComponents?: Pick<Components, 'p' | 'li'>;
   className?: string;
   streaming?: boolean;
   /** Hide fenced blocks that were promoted to an artifact (rendered in the
@@ -208,6 +210,7 @@ function InkFadeSpan({
 
 function RichBody({
   source,
+  proseComponents,
   className,
   streaming = false,
   suppressArtifactFences = false,
@@ -221,7 +224,6 @@ function RichBody({
   freshFade = false,
   livingInkModeOverride,
 }: RichBodyProps) {
-  const navigate = useNavigate();
   const isDesktopShell = useShellVersionStore((s) => s.version === 'desktop');
   const storeLivingInkMode = useThemeStore((s) => s.livingInkMode);
   const livingInkMode = livingInkModeOverride ?? storeLivingInkMode;
@@ -313,6 +315,7 @@ function RichBody({
     React.ComponentProps<typeof ReactMarkdown>['components']
   >(
     () => ({
+      ...proseComponents,
       span({ node: _node, children, ...props }) {
         const p = props as Record<string, unknown>;
         if (p['data-expression-fade'] !== undefined) {
@@ -328,14 +331,16 @@ function RichBody({
         if (isInkHref(href) || isInkHref(rawHref)) {
           return <span>{children}</span>;
         }
-        const isExternal = href && /^https?:\/\//i.test(href);
-        const isInternal = href && href.startsWith('/');
+        const isExternal = href && /^(?:https?:)?\/[/\\]/i.test(href);
+        if (href?.startsWith('/') && !isExternal) {
+          // Keep the router basename when a conversation link is copied or opened in a new tab.
+          return <Link to={href} {...props}>{children}</Link>;
+        }
         return (
           <a
             href={href}
             target={isExternal ? '_blank' : undefined}
             rel={isExternal ? 'noopener noreferrer' : undefined}
-            onClick={isInternal ? (e) => { e.preventDefault(); navigate(href!); } : undefined}
             {...props}
           >
             {children}
@@ -396,7 +401,7 @@ function RichBody({
         );
       },
     }),
-    [navigate, isDesktopShell],
+    [isDesktopShell, proseComponents],
   );
 
   return (
@@ -427,6 +432,7 @@ const MemoRichBody = React.memo(
   RichBody,
   (prev, next) =>
     prev.source === next.source &&
+    prev.proseComponents === next.proseComponents &&
     prev.className === next.className &&
     prev.streaming === next.streaming &&
     prev.suppressArtifactFences === next.suppressArtifactFences &&

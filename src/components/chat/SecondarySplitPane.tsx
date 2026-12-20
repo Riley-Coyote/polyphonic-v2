@@ -3,10 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeftRight, ArrowUp, ArrowUpRight, Hash, MessageSquare, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/stores/authStore';
-import { useThreadStore } from '@/stores/threadStore';
+import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useShellStore } from '@/stores/shellStore';
 import RichBody from '@/components/rich/RichBody';
+import { splitReading } from './compactChat';
 import { HarnessLogo, harnessIdFromRuntimeId, harnessHasLogo } from '@/components/shell/HarnessLogo';
 import { inkAnnotations, plainExpressionTail, plainExpressionText } from '@/lib/ink';
 
@@ -57,7 +58,9 @@ function formatSplitDayLabel(iso?: string | null): string | null {
  *   (zero duplicate title).
  * - Transfers lip focus on both pointer down and keyboard Tab (`onFocusCapture`).
  */
-export function SecondarySplitPane() {
+export function SecondarySplitPane({ previewMessages }: {
+  previewMessages?: (id: string) => Message[];
+} = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
@@ -89,12 +92,14 @@ export function SecondarySplitPane() {
       setLoading(true);
       void (async () => {
         try {
-          const { data } = await supabase
-            .from('messages')
-            .select('id, role, content, created_at, agent_id, model')
-            .eq('thread_id', split.secondaryId!)
-            .order('created_at', { ascending: true })
-            .limit(80);
+          const data = previewMessages
+            ? previewMessages(split.secondaryId!).map((m) => ({ ...m, agent_id: m.agent }))
+            : (await supabase
+                .from('messages')
+                .select('id, role, content, created_at, agent_id, model')
+                .eq('thread_id', split.secondaryId!)
+                .order('created_at', { ascending: true })
+                .limit(80)).data;
           if (!cancelled && Array.isArray(data)) {
             setThreadMessages(
               data.map((m) => ({
@@ -130,7 +135,7 @@ export function SecondarySplitPane() {
 
     setThreadMessages([]);
     return undefined;
-  }, [split.secondaryKind, split.secondaryId, loadRoom, subscribeRoom]);
+  }, [split.secondaryKind, split.secondaryId, loadRoom, subscribeRoom, previewMessages]);
 
   const groupMsgs: SimpleMessage[] = useMemo(
     () =>
@@ -397,6 +402,7 @@ export function SecondarySplitPane() {
                   const harness = harnessIdFromRuntimeId(m.model || m.agentId || m.author);
                   const showHarness = m.role !== 'user' && harnessHasLogo(harness);
                   const isAnswered = m.role !== 'user' && splitInk.answered.has(m.id);
+                  const userText = m.role === 'user' ? splitReading(m.content)?.text ?? m.content : '';
                   const heard = m.role === 'user' ? splitInk.heard.get(m.id) : undefined;
                   return (
                     <div
@@ -419,13 +425,13 @@ export function SecondarySplitPane() {
                           <div className="poly-user-bubble luca-reading">
                             {heard?.length ? (
                               <RichBody
-                                source={m.content}
+                                source={userText}
                                 messageId={m.id}
                                 livingInk={false}
                                 inkHeard={heard}
                               />
                             ) : (
-                              plainExpressionText(m.content)
+                              plainExpressionText(userText)
                             )}
                           </div>
                         </>

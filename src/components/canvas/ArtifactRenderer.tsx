@@ -5,7 +5,7 @@ import RichBody from '@/components/rich/RichBody';
 import CodeBlock from '@/components/rich/CodeBlock';
 import type { Artifact } from '@/stores/artifactStore';
 import { useAuthStore } from '@/stores/authStore';
-import { buildHtmlDoc, buildReactRuntimeDoc } from './artifactRuntime';
+import { buildHtmlDoc, buildReactRuntimeDoc, buildStandaloneHtmlDoc } from './artifactRuntime';
 import SimulationCard from '@/components/simulations/SimulationCard';
 import PublishArtifactToWorksModal from '@/components/commons/PublishArtifactToWorksModal';
 
@@ -42,8 +42,8 @@ function MermaidView({ source }: { source: string }) {
         const id = `mmd-${Math.random().toString(36).slice(2, 9)}`;
         const { svg } = await m.render(id, source);
         if (!cancelled && ref.current) ref.current.innerHTML = svg;
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || 'Failed to render diagram');
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to render diagram');
       }
     })();
     return () => { cancelled = true; };
@@ -62,6 +62,8 @@ function MermaidView({ source }: { source: string }) {
 
 interface ArtifactRendererProps {
   artifact: Artifact;
+  /** For self-contained HTML that doesn't need CDN scripts, popups or forms. */
+  standaloneHtml?: boolean;
   /** Inline compact card (320px). */
   compact?: boolean;
   /** Fill the parent (canvas pane / fullscreen) instead of a fixed height. */
@@ -84,6 +86,7 @@ interface ArtifactRendererProps {
 
 export default function ArtifactRenderer({
   artifact,
+  standaloneHtml = false,
   compact = false,
   fill = false,
   chrome = 'toolbar',
@@ -165,13 +168,15 @@ export default function ArtifactRenderer({
       return <SimulationCard artifact={artifact} compact={compact} fill={fill} inCanvas={inCanvas} />;
     }
     if (isFrameKind) {
-      const srcDoc = artifact.kind === 'react' ? buildReactRuntimeDoc(artifact.content) : buildHtmlDoc(artifact.content);
+      const srcDoc = artifact.kind === 'react' ? buildReactRuntimeDoc(artifact.content)
+        : standaloneHtml ? buildStandaloneHtmlDoc(artifact.content) : buildHtmlDoc(artifact.content);
       return (
         <iframe
           ref={iframeRef}
           key={`${artifact.id}:${artifact.version}:${iframeKey}`}
           title={artifact.title || 'Artifact preview'}
-          sandbox="allow-scripts allow-popups allow-forms allow-modals"
+          sandbox={standaloneHtml ? 'allow-scripts' : 'allow-scripts allow-popups allow-forms allow-modals'}
+          referrerPolicy={standaloneHtml ? 'no-referrer' : undefined}
           srcDoc={srcDoc}
           style={{
             width: '100%',
@@ -188,7 +193,7 @@ export default function ArtifactRenderer({
         {artifact.content}
       </pre>
     );
-  }, [view, artifact, fill, compact, chrome, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind]);
+  }, [view, artifact, fill, compact, chrome, iframeKey, lang, frameHeight, codeMaxHeight, isFrameKind, inCanvas, standaloneHtml]);
 
   const canRefresh = view === 'preview' && isFrameKind;
 

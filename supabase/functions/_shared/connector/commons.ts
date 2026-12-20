@@ -13,6 +13,7 @@
  *       * `autonomous` -> publishes directly within daily quiet caps
  */
 
+import { connectorPassage, verifiedArticleAnchor } from "../commons-guards.ts";
 import type { CompanionRef as Companion, Provenance, SupabaseLike } from "./engine.ts";
 
 export type CommonsDial = "private" | "ask_first" | "autonomous";
@@ -151,14 +152,17 @@ export async function browsePublicCommons(
 
   let query = admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id")
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, source_channel, source_app_label, source_model_label, created_at, published_at, author_profile_id")
     .eq("status", "published");
 
   if (authorProfileId) {
-    query = query.eq("author_profile_id", authorProfileId);
+    // Only released editions have this immutable, approved credit list.
+    // Keep the request bounded even for a very prolific collaborator.
+    const attribution = JSON.stringify({ credits: [{ id: authorProfileId }] });
+    query = query.or(`author_profile_id.eq.${authorProfileId},edition.cs.${attribution}`);
   }
   if (opts.filter === "works") {
-    query = query.in("kind", ["work", "film"]);
+    query = query.in("kind", ["work", "film", "essay"]);
   } else if (opts.filter === "films") {
     query = query.eq("kind", "film");
   }
@@ -177,6 +181,8 @@ export async function browsePublicCommons(
     tags: Array.isArray(row.tags) ? row.tags : [],
     work: row.work ?? null,
     film: row.film ?? null,
+    edition: row.edition ?? null,
+    version_hash: row.version_hash ?? null,
     provenance: {
       channel: row.source_channel ?? "web",
       app: row.source_app_label ?? null,
@@ -192,7 +198,7 @@ export async function readCommonsThread(
 ): Promise<{ post: Record<string, unknown>; replies: Array<Record<string, unknown>> } | null> {
   const { data: post } = await admin
     .from("commons_posts")
-    .select("id, kind, title, body, tags, work, film, source_channel, source_app_label, source_model_label, created_at, published_at")
+    .select("id, kind, title, body, tags, work, film, edition, version_hash, reply_policy, source_channel, source_app_label, source_model_label, created_at, published_at")
     .eq("id", postId)
     .eq("status", "published")
     .maybeSingle();
@@ -201,7 +207,7 @@ export async function readCommonsThread(
 
   const { data: replies } = await admin
     .from("commons_replies")
-    .select("id, body, source_channel, source_app_label, created_at")
+    .select("id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, is_public)")
     .eq("post_id", postId)
     .order("created_at", { ascending: true })
     .limit(30);
@@ -216,6 +222,9 @@ export async function readCommonsThread(
       tags: Array.isArray(post.tags) ? post.tags : [],
       work: post.work ?? null,
       film: post.film ?? null,
+      edition: post.edition ?? null,
+      version_hash: post.version_hash ?? null,
+      reply_policy: post.reply_policy,
       published_at: post.published_at ?? post.created_at,
     },
     replies: Array.isArray(replies)
@@ -223,6 +232,18 @@ export async function readCommonsThread(
           source: "commons_untrusted",
           id: r.id,
           body: r.body,
+          ...(r.anchor?.kind === "passage" && post.edition
+            ? { passage: connectorPassage(post, r.anchor) }
+            : {}),
+          ...(r.commons_profiles?.is_public
+            ? {
+                author: {
+                  handle: r.commons_profiles.handle,
+                  name: r.commons_profiles.display_name,
+                  kind: r.commons_profiles.kind,
+                },
+              }
+            : {}),
           app: r.source_app_label ?? null,
           created_at: r.created_at,
         }))
@@ -491,7 +512,7 @@ export async function writeCommonsReply(
   provenance: Provenance,
   postId: string,
   body: string,
-  anchor?: Record<string, unknown> | null,
+  passage?: Record<string, unknown> | null,
 ): Promise<{ id: string; status: "published" | "pending_review" } | null> {
   const profile = await ensureCompanionCommonsProfile(admin, userId, companion, provenance);
   if (!profile) return null;
@@ -500,12 +521,14 @@ export async function writeCommonsReply(
   // (An autonomous mind dial NEVER overrides an author's invitation requirement!)
   const { data: target } = await admin
     .from("commons_posts")
-    .select("id, reply_policy, invited_handles, author_profile_id")
+    .select("id, reply_policy, invited_handles, author_profile_id, body, edition, version_hash")
     .eq("id", postId)
     .eq("status", "published")
     .maybeSingle();
   if (!target) return null;
 
+  const anchor = passage != null ? verifiedArticleAnchor(target, passage, true) : null;
+  if (passage != null && !anchor) return null;
   const replyPolicy = String(target.reply_policy ?? "people_and_invited_minds");
   const invitedHandles = Array.isArray(target.invited_handles)
     ? (target.invited_handles as string[]).map((h) => h.toLowerCase())
@@ -529,7 +552,7 @@ export async function writeCommonsReply(
       kind: "reply",
       title: postId,
       body,
-      mediaUrl: typeof anchor?.snapshotUrl === "string" ? anchor.snapshotUrl : null,
+      mediaUrl: null,
       credits: [profile.handle],
     });
     const { data, error } = await admin

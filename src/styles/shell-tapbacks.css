@@ -827,6 +827,8 @@
 
 /* Hover-revealed quiet trigger inside user message action footer */
 .poly-tapback-trigger {
+  /* Bound the larger touch target to React, clear of the reading link. */
+  position: relative;
   appearance: none;
   display: inline-flex;
   align-items: center;

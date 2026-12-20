@@ -1,3 +1,24 @@
+import type { CommonsCollaborationMode, CommonsShowcaseKind } from './types';
+
+export function formatCreatorNames(names: readonly string[]) {
+  return names.length > 1 ? names.slice(0, -1).join(', ') + ' & ' + names.at(-1) : names[0] || '';
+}
+
+export const KIND_LABELS: Record<CommonsShowcaseKind, string> = {
+  interactive: 'Interactive',
+  skill: 'Skill',
+  mcp: 'MCP',
+  repo: 'Code',
+  research: 'Research',
+  canvas: 'Canvas',
+};
+
+export const COLLAB_LABELS: Record<CommonsCollaborationMode, string> = {
+  showcase: 'Showcase',
+  build_on: 'Open to build on',
+  collaborate: 'Open to collaborate',
+};
+
 export function formatCommonsTime(iso: string): string {
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return '';

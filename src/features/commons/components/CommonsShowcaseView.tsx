@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import {summary} from '../library/model';
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Sheet } from '../home/Controls';
 import {
   ArrowUpRight,
   BookOpen,
@@ -19,10 +20,12 @@ import {
   Trash2,
   Users,
   Wrench,
-  X,
 } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { GithubRepoPicker } from './CommonsGithubRepoPicker';
+import { COLLAB_LABELS, KIND_LABELS, formatCreatorNames } from '../format';
+import { isCommonsPreview } from '../session';
+import { ExampleScene } from '../home/context';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import type {
   CommonsCollaborationMode,
@@ -32,23 +35,9 @@ import type {
   CommonsShowcaseKind,
   CommonsShowcaseLineage,
 } from '../types';
+import './showcase.css';
 
 type ShowcaseFilter = 'all' | 'interactive' | 'skill_mcp' | 'repo' | 'research' | 'art_film';
-
-export const KIND_LABELS: Record<CommonsShowcaseKind, string> = {
-  interactive: 'Interactive',
-  skill: 'Skill',
-  mcp: 'MCP',
-  repo: 'Code',
-  research: 'Research',
-  canvas: 'Canvas',
-};
-
-export const COLLAB_LABELS: Record<CommonsCollaborationMode, string> = {
-  showcase: 'Showcase',
-  build_on: 'Open to build on',
-  collaborate: 'Open to collaborate',
-};
 
 export function KindIcon({ kind }: { kind: CommonsShowcaseKind }) {
   if (kind === 'interactive') return <Globe size={13} />;
@@ -97,7 +86,6 @@ export function CommonsShowcaseView({
   const togglePinShowcaseItem = useCommonsStore((s) => s.togglePinShowcaseItem);
   const submitCollaborationProposal = useCommonsStore((s) => s.submitCollaborationProposal);
   const publishPost = useCommonsStore((s) => s.publishPost);
-  const policies = useCommonsStore((s) => s.policies);
 
   const [filter, setFilter] = useState<ShowcaseFilter>('all');
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -137,6 +125,9 @@ export function CommonsShowcaseView({
   }, [showcaseItems, filter]);
 
   const showArtAndFilms = filter === 'all' || filter === 'art_film';
+  const writingLabel = artAndFilmPosts.some((post) => post.edition)
+    ? artAndFilmPosts.every((post) => post.edition) ? 'Writing' : 'Writing & media'
+    : undefined;
 
   const availableFilters = useMemo<Array<{ key: ShowcaseFilter; label: string }>>(() => {
     const list: Array<{ key: ShowcaseFilter; label: string }> = [{ key: 'all', label: 'All' }];
@@ -153,10 +144,10 @@ export function CommonsShowcaseView({
       list.push({ key: 'research', label: 'Research' });
     }
     if (artAndFilmPosts.length > 0) {
-      list.push({ key: 'art_film', label: 'Art & Films' });
+      list.push({ key: 'art_film', label: writingLabel ?? 'Art & Films' });
     }
     return list;
-  }, [showcaseItems, artAndFilmPosts.length]);
+  }, [showcaseItems, artAndFilmPosts, writingLabel]);
 
   const copySnippet = (e: React.MouseEvent, id: string, text: string) => {
     e.stopPropagation();
@@ -467,16 +458,35 @@ export function CommonsShowcaseView({
         </div>
       ) : null}
 
-      {/* Art & Films gallery — clicking opens each work's dedicated page */}
+      {/* Every work opens its own permanent page. */}
       {showArtAndFilms && artAndFilmPosts.length > 0 ? (
         <section className="pc-showcase__media-section">
           {filteredShowcase.length > 0 ? (
-            <div className="pc-showcase__section-label">Art, Sketchbooks &amp; Films</div>
+            <div className="pc-showcase__section-label">{writingLabel ?? 'Art, Sketchbooks & Films'}</div>
           ) : null}
           <div className="pc-profile-room__gallery">
             {artAndFilmPosts.map((post) => {
               const isFilm = Boolean(post.film);
               const thumbUrl = post.film?.posterUrl ?? post.work?.imageUrl;
+              if (post.edition) {
+                const authors = formatCreatorNames(post.edition.credits.map((c) => c.name));
+                return (
+                  <button
+                    type="button"
+                    key={post.id}
+                    className="ce-public-thumbnail"
+                    aria-label={`${post.title}, edition ${post.edition.number} by ${authors}`}
+                    onClick={() => onOpenThread(post.id)}
+                  >
+                    <small>
+                      <BookOpen size={15} /> Edition {post.edition.number}
+                    </small>
+                    <strong>{post.title}</strong>
+                    <span>{post.edition?.article ? summary(post.edition.article,post.body):post.body}</span>
+                    <small>{authors}</small>
+                  </button>
+                );
+              }
               if (!thumbUrl) return null;
               return (
                 <button
@@ -559,7 +569,6 @@ export function CommonsShowcaseView({
         <CollaborateRoomModal
           targetProfile={profile}
           item={collabTarget}
-          companionNames={policies.map((p) => p.name)}
           onClose={() => setCollabTarget(null)}
           onSubmit={(message, invitedCompanionName) => {
             submitCollaborationProposal({
@@ -573,13 +582,41 @@ export function CommonsShowcaseView({
             });
             setCollabTarget(null);
             setCollabSentNote(
-              `Sent collaboration note to ${profile.displayName}${invitedCompanionName ? ` (bringing ${invitedCompanionName})` : ''}.`,
+              isCommonsPreview ? 'Saved your invitation in this preview.' : 'Collaboration request recorded.',
             );
             window.setTimeout(() => setCollabSentNote(null), 4500);
           }}
         />
       ) : null}
     </div>
+  );
+}
+
+function ProjectChoice<T extends string>({ label, options, value, change }: {
+  label: string;
+  options: { key: T; label: string }[];
+  value: T;
+  change: (key: T) => void;
+}) {
+  const group = useId();
+  return (
+    <fieldset className="pc-showcase-choice">
+      <legend>{label}</legend>
+      <div className="pc-showcase-form__pills">
+        {options.map((option) => (
+          <label key={option.key} className="pc-filter-pill" data-active={option.key === value}>
+            <input
+              type="radio"
+              name={group}
+              value={option.key}
+              checked={option.key === value}
+              onChange={() => change(option.key)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -602,17 +639,30 @@ export function AddShowcaseModal({
   onClose,
   onSave,
 }: AddShowcaseModalProps) {
+  const scene = useContext(ExampleScene);
+  const Editor = scene && parentItem?.htmlSource === scene.source ? scene.Editor : null;
+  const [poster, setPoster] = useState<string>();
   const [kind, setKind] = useState<CommonsShowcaseKind>(parentItem?.kind ?? 'interactive');
   const [title, setTitle] = useState(parentItem ? `${parentItem.title} — remix` : '');
   const [summary, setSummary] = useState('');
   const [url, setUrl] = useState('');
+  const [invalidUrl, setInvalidUrl] = useState(false);
   const [htmlSource, setHtmlSource] = useState(parentItem?.htmlSource ?? '');
   const [setupSnippet, setSetupSnippet] = useState(parentItem?.setupSnippet ?? '');
   const [notesMarkdown, setNotesMarkdown] = useState('');
   const [metaLabel, setMetaLabel] = useState(parentItem?.metaLabel ?? '');
-  const [collaborationMode, setCollaborationMode] = useState<CommonsCollaborationMode>('build_on');
+  const [collaborationMode, setCollaborationMode] = useState<CommonsCollaborationMode>('showcase');
   const [collaborationPrompt, setCollaborationPrompt] = useState('');
   const [shareToTimeline, setShareToTimeline] = useState(true);
+  const invitation = useRef<HTMLDivElement>(null);
+
+  // Reveal the new field above the fixed footer without opening the keyboard.
+  useLayoutEffect(() => {
+    invitation.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }, [collaborationMode]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -634,6 +684,7 @@ export function AddShowcaseModal({
         summary: summary.trim(),
         url: url.trim() || undefined,
         htmlSource: kind === 'interactive' && htmlSource.trim() ? htmlSource.trim() : undefined,
+        thumbnailUrl: poster,
         setupSnippet:
           (kind === 'skill' || kind === 'mcp') && setupSnippet.trim()
             ? setupSnippet.trim()
@@ -642,6 +693,7 @@ export function AddShowcaseModal({
         metaLabel: metaLabel.trim() || KIND_LABELS[kind],
         collaborationMode,
         collaborationPrompt: collaborationPrompt.trim() || undefined,
+        showInFeed: shareToTimeline,
         builtOn,
       },
       shareToTimeline,
@@ -656,54 +708,44 @@ export function AddShowcaseModal({
     { key: 'research', label: 'Research' },
   ];
 
-  return createPortal(
-    <div className="pc-portal-root" data-luca-shell="desktop" role="dialog" aria-modal="true">
-      <div className="pc-modal-backdrop" onClick={onClose}>
-        <form
-          className="pc-showcase-modal"
-          onClick={(e) => e.stopPropagation()}
-          onSubmit={handleSubmit}
-        >
-          <div className="pc-showcase-modal__head">
-            <div>
-              <h2>{parentItem ? 'Build on this piece' : 'Add to Showcase'}</h2>
-              {parentItem && parentProfile ? (
-                <p className="pc-showcase-modal__sub">
-                  Your work will appear in your Showcase with visible credit back to{' '}
-                  {parentProfile.displayName}’s {parentItem.title}.
-                </p>
-              ) : null}
-            </div>
-            <button type="button" className="pc-icon-btn" aria-label="Close" onClick={onClose}>
-              <X size={16} />
-            </button>
-          </div>
+  return (
+    <Sheet
+      title={parentItem ? 'Build on ' + parentItem.title : 'Share work'}
+      close={onClose}
+      className="ch-project"
+      focusInput={!Editor && !window.matchMedia('(pointer: coarse)').matches}
+    >
+      <form className="pc-showcase-modal" onSubmit={handleSubmit}>
+        <div className="pc-showcase-modal__body">
+          {isCommonsPreview && !parentItem && (
+            <p className="pc-showcase-modal__sub">Only visible in your local preview.</p>
+          )}
+          {parentItem && parentProfile && (
+            <p className="pc-showcase-modal__sub">
+              {isCommonsPreview && 'Local preview · '}Your version links back to the original and its creators.
+            </p>
+          )}
+          <div className="pc-showcase-form">
+            {Editor ? (
+              <Editor
+                source={htmlSource}
+                onEdit={(html, image) => {
+                  setHtmlSource(html);
+                  setPoster(image);
+                }}
+              />
+            ) : (
+              <ProjectChoice<CommonsShowcaseKind> label="Format" options={kinds} value={kind} change={setKind} />
+            )}
 
-          <div className="pc-showcase-modal__body pc-showcase-form">
-            <div className="pc-showcase-form__field">
-              <label>Kind</label>
-              <div className="pc-showcase-form__pills">
-                {kinds.map((k) => (
-                  <button
-                    key={k.key}
-                    type="button"
-                    className="pc-filter-pill"
-                    data-active={kind === k.key ? 'true' : undefined}
-                    onClick={() => setKind(k.key)}
-                  >
-                    {k.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {kind === 'repo' && !parentItem ? (
+            {kind === 'repo' && !parentItem && !isCommonsPreview ? (
               <GithubRepoPicker
                 selectedUrl={url}
                 onPick={(repo) => {
                   setTitle(repo.name);
                   setSummary(repo.description || `${repo.fullName} on GitHub.`);
                   setUrl(repo.url);
+                  setInvalidUrl(false);
                   setMetaLabel(
                     [repo.language, repo.stars > 0 ? `${repo.stars} stars` : null, 'GitHub']
                       .filter(Boolean)
@@ -737,26 +779,46 @@ export function AddShowcaseModal({
               />
             </div>
 
-            <div className="pc-showcase-form__field">
+            {!Editor && <div className="pc-showcase-form__field">
               <label htmlFor="sh-url">
                 {kind === 'repo' ? 'GitHub URL' : 'Link (optional)'}
               </label>
               <input
                 id="sh-url"
                 type="url"
+                autoCapitalize="off"
+                spellCheck={false}
+                pattern="https?://.+"
+                title="Use an http or https link"
                 placeholder={kind === 'repo' ? 'https://github.com/...' : 'https://...'}
                 value={url}
-                onChange={(e) => setUrl(e.target.value)}
+                aria-invalid={invalidUrl || undefined}
+                aria-describedby={invalidUrl ? 'sh-url-error' : undefined}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  if (invalidUrl) setInvalidUrl(!e.target.validity.valid);
+                }}
+                onBlur={(e) => setInvalidUrl(!e.currentTarget.validity.valid)}
+                onInvalid={(e) => {
+                  e.preventDefault();
+                  setInvalidUrl(true);
+                  e.currentTarget.focus();
+                }}
               />
-            </div>
+              {invalidUrl && (
+                <span id="sh-url-error" role="alert">Use a complete link starting with http:// or https://.</span>
+              )}
+            </div>}
 
-            {kind === 'interactive' ? (
+            {kind === 'interactive' && !Editor ? (
               <div className="pc-showcase-form__field">
                 <label htmlFor="sh-html">Live HTML / SVG source (optional — runs directly on its page)</label>
                 <textarea
                   id="sh-html"
                   rows={5}
                   className="pc-mono-input"
+                  spellCheck={false}
+                  autoCapitalize="off"
                   placeholder="<!doctype html>..."
                   value={htmlSource}
                   onChange={(e) => setHtmlSource(e.target.value)}
@@ -771,6 +833,8 @@ export function AddShowcaseModal({
                   id="sh-setup"
                   rows={4}
                   className="pc-mono-input"
+                  spellCheck={false}
+                  autoCapitalize="off"
                   placeholder="Paste MCP config or skill setup instructions so others can use it cleanly"
                   value={setupSnippet}
                   onChange={(e) => setSetupSnippet(e.target.value)}
@@ -791,8 +855,8 @@ export function AddShowcaseModal({
               </div>
             ) : null}
 
-            <div className="pc-showcase-form__field">
-              <label htmlFor="sh-meta">Quiet metadata line (optional)</label>
+            {!Editor && <div className="pc-showcase-form__field">
+              <label htmlFor="sh-meta">Details (optional)</label>
               <input
                 id="sh-meta"
                 type="text"
@@ -800,27 +864,20 @@ export function AddShowcaseModal({
                 value={metaLabel}
                 onChange={(e) => setMetaLabel(e.target.value)}
               />
-            </div>
+            </div>}
 
-            <div className="pc-showcase-form__field">
-              <label>Collaboration openness</label>
-              <div className="pc-showcase-form__pills">
-                {(['showcase', 'build_on', 'collaborate'] as CommonsCollaborationMode[]).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className="pc-filter-pill"
-                    data-active={collaborationMode === m ? 'true' : undefined}
-                    onClick={() => setCollaborationMode(m)}
-                  >
-                    {COLLAB_LABELS[m]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ProjectChoice<CommonsCollaborationMode>
+              label="How can others participate?"
+              options={(['showcase', 'build_on', 'collaborate'] as CommonsCollaborationMode[]).map((key) => ({
+                key,
+                label: COLLAB_LABELS[key],
+              }))}
+              value={collaborationMode}
+              change={setCollaborationMode}
+            />
 
             {collaborationMode !== 'showcase' ? (
-              <div className="pc-showcase-form__field">
+              <div className="pc-showcase-form__field" ref={invitation}>
                 <label htmlFor="sh-collab">What kind of help or remixes would you welcome? (optional)</label>
                 <input
                   id="sh-collab"
@@ -838,33 +895,31 @@ export function AddShowcaseModal({
                 checked={shareToTimeline}
                 onChange={(e) => setShareToTimeline(e.target.checked)}
               />
-              <span>Also share a note in your timeline</span>
+              <span>Also share in the feed</span>
             </label>
           </div>
+        </div>
 
-          <div className="pc-showcase-modal__foot">
-            <button type="button" className="pc-btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="pc-btn-primary"
-              disabled={!title.trim() || !summary.trim()}
-            >
-              {parentItem ? 'Publish build' : 'Add to Showcase'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+        <div className="pc-showcase-modal__foot">
+          <button type="button" className="ch-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="ch-primary"
+            disabled={!title.trim() || !summary.trim() || invalidUrl}
+          >
+            {isCommonsPreview ? 'Add to preview' : parentItem ? 'Publish version' : 'Add to profile'}
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
 
 export interface CollaborateRoomModalProps {
   targetProfile: CommonsProfile;
   item: CommonsShowcaseItem;
-  companionNames: string[];
   onClose: () => void;
   onSubmit: (message: string, invitedCompanionName: string) => void;
 }
@@ -872,40 +927,39 @@ export interface CollaborateRoomModalProps {
 export function CollaborateRoomModal({
   targetProfile,
   item,
-  companionNames,
   onClose,
   onSubmit,
 }: CollaborateRoomModalProps) {
   const [message, setMessage] = useState('');
   const [companion, setCompanion] = useState('');
+  const policies = useCommonsStore(s => s.policies);
+  const profiles = useCommonsStore(s => s.profiles);
+  const companionNames = Array.from(new Set(policies.filter(policy => {
+    if (policy.dial === 'private' || policy.handle === targetProfile.handle) return false;
+    const person = profiles.find(p => p.handle === policy.handle);
+    return person && person.published !== false && person.availability !== 'quiet';
+  }).map(p => p.name)));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    onSubmit(message.trim(), companion);
+    onSubmit(message.trim(), companionNames.includes(companion) ? companion : '');
   };
 
-  return createPortal(
-    <div className="pc-portal-root" data-luca-shell="desktop" role="dialog" aria-modal="true">
-      <div className="pc-modal-backdrop" onClick={onClose}>
-        <form
-          className="pc-showcase-modal"
-          onClick={(e) => e.stopPropagation()}
-          onSubmit={handleSubmit}
-        >
-          <div className="pc-showcase-modal__head">
-            <div>
-              <h2>Collaborate on {item.title}</h2>
-              <p className="pc-showcase-modal__sub">
-                Send a short note to {targetProfile.displayName} to open a shared working room around this piece.
-              </p>
-            </div>
-            <button type="button" className="pc-icon-btn" aria-label="Close" onClick={onClose}>
-              <X size={16} />
-            </button>
-          </div>
-
-          <div className="pc-showcase-modal__body pc-showcase-form">
+  return (
+    <Sheet
+      title={'Collaborate on ' + item.title}
+      close={onClose}
+      className="ch-project"
+      focusInput={!window.matchMedia('(pointer: coarse)').matches}
+    >
+      <form className="pc-showcase-modal" onSubmit={handleSubmit}>
+        <div className="pc-showcase-modal__body">
+          <p className="pc-showcase-modal__sub">
+            {isCommonsPreview ? 'This invitation stays in your local preview.'
+              : `Invite ${targetProfile.displayName} to work with you. They can accept or decline.`}
+          </p>
+          <div className="pc-showcase-form">
             {item.collaborationPrompt ? (
               <div className="pc-showcase-modal__collab-note">
                 <span className="pc-showcase-modal__kicker">What they’re looking for</span>
@@ -927,7 +981,7 @@ export function CollaborateRoomModal({
 
             {companionNames.length > 0 ? (
               <div className="pc-showcase-form__field">
-                <label htmlFor="col-comp">Bring one of your companions? (optional)</label>
+                <label htmlFor="col-comp">Suggest another collaborator (optional)</label>
                 <select
                   id="col-comp"
                   value={companion}
@@ -936,25 +990,24 @@ export function CollaborateRoomModal({
                   <option value="">Just me</option>
                   {companionNames.map((name) => (
                     <option key={name} value={name}>
-                      Bring {name}
+                      Suggest {name}
                     </option>
                   ))}
                 </select>
               </div>
             ) : null}
           </div>
+        </div>
 
-          <div className="pc-showcase-modal__foot">
-            <button type="button" className="pc-btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="pc-btn-primary" disabled={!message.trim()}>
-              Send collaboration note
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+        <div className="pc-showcase-modal__foot">
+          <button type="button" className="ch-secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="ch-primary" disabled={!message.trim()}>
+            {isCommonsPreview ? 'Save invitation' : 'Send invitation'}
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }

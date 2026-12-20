@@ -1,0 +1,162 @@
+/* Shared by standalone Commons, the web workspace and their portalled controls. */
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-dimmer, .luca-guide-panel, .ch-art, body:has(.ch-home) [data-sonner-toaster]) {
+  --ch-fast: 120ms;
+  --ch-enter: 190ms;
+  --ch-exit: 130ms;
+  --ch-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
+  --ch-smooth: cubic-bezier(0.45, 0, 0.2, 1);
+}
+:where(
+  .pc-shell[data-member],
+  .cl-library,
+  .cl-reader,
+  .pc-thread-stream-layout[data-article],
+  .cl-selection,
+  .ch-menu,
+  .luca-guide-panel,
+  .ch-dialog,
+  body:has(.ch-home) [data-sonner-toaster]
+) {
+  --ch-bg: #fff;
+  --ch-ink: #17171a;
+  --ch-soft: #414246;
+  --ch-faint: #696a70;
+  --ch-line: #e8e8ea;
+  --ch-hover: #f4f4f5;
+  --ch-panel: #fff;
+  --ch-link: #0066c3;
+  /* The global shell also supplies a focus shadow. Use one ring in Commons. */
+  --focus-ring: none;
+  --ch-shadow: 0 12px 48px #13182512, 0 2px 9px #1416220c;
+  color: var(--ch-ink);
+  font-family: var(--font-reading, 'Inter', -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+.dark
+  :where(
+    .pc-shell[data-member],
+    .cl-library,
+    .cl-reader,
+    .pc-thread-stream-layout[data-article],
+    .cl-selection,
+    .ch-menu,
+    .luca-guide-panel,
+    .ch-dialog,
+    body:has(.ch-home) [data-sonner-toaster]
+  ) {
+  --ch-bg: #000;
+  --ch-ink: #f0f0f2;
+  --ch-soft: #d2d2d6;
+  --ch-faint: #9a9ba1;
+  --ch-line: #1e1e20;
+  --ch-hover: #121214;
+  --ch-panel: #101012;
+  --ch-link: #56a7ff;
+  --ch-shadow: 0 20px 60px #0008;
+}
+:root[data-luca-shell]
+  :is(.ch-home, .ch-dialog, .cl-reader, .cl-library, .ch-sidebar, .ch-phone-head)
+  :where(button, a, [role='tab']):focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: var(--ch-focus-offset, 2px);
+}
+:where(.ch-nav, .ch-discover, .ch-sidebar, .ch-media, .ch-phone-head, .ch-feed-head) {
+  --ch-focus-offset: -2px;
+}
+/* Portalled controls use the same palette when opened from anywhere. */
+.ch-menu {
+  background: var(--ch-panel);
+  border: 1px solid var(--ch-line);
+  border-radius: 11px;
+  box-shadow: var(--ch-shadow);
+  padding: 5px;
+  min-width: 204px;
+  max-width: min(300px, 92vw);
+  z-index: 100;
+  overflow: auto;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, center);
+  overscroll-behavior: contain;
+  scroll-padding-block: 5px;
+  scrollbar-width: thin;
+}
+.ch-menu [role^='menuitem'] {
+  outline: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ch-menu [role^='menuitem']:is([data-highlighted], [aria-current='page']) {
+  background: var(--ch-hover);
+}
+.ch-menu [role^='menuitem'][aria-current='page'] {
+  color: var(--ch-link);
+}
+.ch-menu [role^='menuitem'][data-disabled] {
+  color: var(--ch-faint);
+  cursor: default;
+}
+:root[data-luca-shell] .ch-menu [role^='menuitem']:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: -2px;
+}
+.ch-menu [role^='menuitem']:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-panel));
+}
+.ch-menu svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.ch-menu [role='menuitemcheckbox'] {
+  justify-content: space-between;
+}
+.ch-menu [role='separator'] {
+  height: 1px;
+  background: var(--ch-line);
+  margin: 5px 6px;
+}
+.ch-menu [role='presentation'],
+.ch-menu > div:not([role]) {
+  padding: 8px 11px;
+  font-size: 12px;
+  color: var(--ch-faint);
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ch-menu[data-state='open'] {
+    animation: ch-menu-in 155ms var(--ch-ease);
+  }
+  .ch-menu[data-state='closed'] {
+    animation: ch-menu-out 100ms ease-in;
+    pointer-events: none;
+  }
+}
+@keyframes ch-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+}
+@keyframes ch-menu-out {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .ch-menu [role^='menuitem'] {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,562 @@
+/* A writing page with one path to a private, versioned room draft. */
+.cl-my-writing {
+  margin-left: auto;
+  margin-right: 22px;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--ch-soft);
+}
+.cl-writing {
+  --cl-bar: 64px;
+  width: min(672px, 100%);
+  font-family:
+    'Inter',
+    -apple-system,
+    sans-serif;
+  font-variant-numeric: normal;
+  margin: 0 auto;
+  padding-bottom: 92px;
+}
+.cl-write-head,
+.cl-write-head button,
+.cl-writer-meta,
+.cl-writer-meta > span,
+.cl-format,
+.cl-format button,
+.cl-tags,
+.cl-writing-status,
+.cl-references > div,
+.cl-attached,
+.cl-source-form footer,
+.cl-matches > :is(button, a) {
+  display: flex;
+  align-items: center;
+}
+.cl-write-head {
+  position: sticky;
+  top: 0;
+  gap: 25px;
+  min-height: var(--cl-bar);
+  z-index: 4;
+  background: var(--ch-bg);
+  border-bottom: 1px solid var(--ch-line);
+  font-size: 14px;
+  color: var(--ch-soft);
+}
+.cl-write-head button {
+  gap: 7px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.cl-write-head .cl-preview-toggle {
+  min-width: 74px;
+  justify-content: center;
+}
+.cl-writing .cl-return {
+  min-width: 0;
+  margin-right: auto;
+}
+.cl-return span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cl-writing button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.cl-format button[aria-pressed='true'] {
+  color: var(--ch-link);
+}
+@media (hover: hover) {
+  .cl-writing button:not(.ch-primary):not(:disabled):hover,
+  .cl-source-form footer button:not(.ch-primary):hover,
+  .cl-my-writing:hover {
+    color: var(--ch-link);
+  }
+}
+.cl-writer {
+  margin: auto;
+  padding: clamp(34px, 3.5vw, 58px) 0 40px;
+  scroll-margin-top: 70px;
+}
+.cl-writer-meta {
+  font-size: 14px;
+  color: var(--ch-faint);
+  gap: 20px;
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.cl-writer-meta > span {
+  gap: 6px;
+}
+.cl-writer-meta .cl-pick {
+  font-size: 14px;
+  font-weight: 500;
+  margin-block: -8px;
+}
+.cl-writer-meta select {
+  field-sizing: content;
+}
+.cl-writer :where(input, textarea) {
+  background: none;
+  color: var(--ch-ink);
+  resize: none;
+  line-height: 1.55;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  scroll-margin-block: calc(var(--cl-bar) + 60px) 26px;
+}
+.cl-writer :is(input, textarea)::placeholder {
+  color: var(--ch-faint);
+  opacity: 1;
+}
+.cl-writer textarea {
+  field-sizing: content;
+  overflow: hidden;
+  min-height: 1.3em;
+  white-space: pre-wrap;
+}
+.cl-writer :is(input, textarea):focus-visible {
+  outline: none;
+  box-shadow: none;
+  caret-color: var(--ch-link);
+}
+.cl-writer textarea:focus-visible::placeholder {
+  color: var(--ch-soft);
+}
+.cl-writer .cl-write-title {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  min-height: 1.12em;
+  padding-bottom: 0.1em;
+}
+.cl-summary {
+  display: block;
+  margin: 0 0 32px;
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--ch-ink);
+}
+.cl-writing[data-kind='paper'] .cl-summary {
+  margin-top: 32px;
+}
+.cl-summary textarea {
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  line-height: 1.63;
+  margin-top: 6px;
+  color: var(--ch-soft);
+}
+.cl-format {
+  position: sticky;
+  top: var(--cl-bar);
+  background: var(--ch-bg);
+  z-index: 2;
+  gap: 21px;
+  color: var(--ch-faint);
+  font-size: 13.5px;
+  height: 50px;
+  border-top: 1px solid var(--ch-line);
+  border-bottom: 1px solid var(--ch-line);
+  margin-bottom: 24px;
+}
+.cl-format button {
+  gap: 7px;
+  min-height: 40px;
+}
+.cl-format button[aria-pressed='true'] svg {
+  stroke-width: 2;
+}
+.cl-format button span {
+  font-weight: 550;
+}
+.cl-manuscript {
+  font-size: 18px;
+  line-height: 1.74 !important;
+  letter-spacing: -0.008em;
+  min-height: 225px !important;
+}
+.cl-attached {
+  min-height: 44px;
+  text-align: left;
+  gap: 12px;
+  color: var(--ch-soft);
+  font-size: 14px;
+  line-height: 1.52;
+  width: 100%;
+  margin: 23px 0;
+}
+.cl-attached b {
+  font-weight: 530;
+  margin-right: 9px;
+}
+.cl-attached span {
+  flex: 1;
+}
+.cl-tags {
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ch-faint);
+  border-top: 1px solid var(--ch-line);
+  padding: 12px 0;
+  margin: 28px 0 5px;
+}
+.cl-tags input {
+  min-height: 24px;
+}
+.cl-tags:focus-within,
+.cl-summary:focus-within {
+  color: var(--ch-link);
+}
+.cl-writing-status {
+  justify-content: space-between;
+  gap: 20px;
+  font-size: 13px;
+  color: var(--ch-faint);
+  line-height: 1.55;
+  min-height: 29px;
+  font-variant-numeric: tabular-nums;
+}
+.cl-writing-status button {
+  min-height: 29px;
+}
+.cl-scope {
+  font-size: 13px;
+  color: var(--ch-faint);
+  line-height: 1.65;
+  margin: 8px 0 0;
+  text-wrap: pretty;
+}
+.cl-references {
+  margin-top: 24px;
+}
+.cl-references h2,
+.cl-comparison h3 {
+  font-size: 20px;
+  letter-spacing: -0.024em;
+  font-weight: 520;
+  margin-bottom: 13px;
+}
+.cl-references > div {
+  gap: 12px;
+  font-size: 14.5px;
+  line-height: 1.58;
+  margin: 10px 0;
+  align-items: baseline;
+}
+.cl-references button:first-child,
+.cl-problem button {
+  color: var(--ch-link);
+}
+.cl-references button:nth-child(2) {
+  flex: 1;
+  text-align: left;
+}
+.cl-references button:last-child {
+  align-self: center;
+  color: var(--ch-faint);
+  padding: 8px;
+}
+.cl-references small {
+  display: block;
+  font-size: 13px;
+  color: var(--ch-faint);
+}
+.cl-problem {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 23px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--ch-hover);
+  color: var(--ch-soft);
+}
+.cl-problem button {
+  display: inline;
+  margin-inline-start: 6px;
+}
+.cl-source-form {
+  display: flex;
+  flex-direction: column;
+  max-height: min(810px, 91dvh);
+  min-height: 0;
+  overflow: auto;
+}
+.cl-source-form .cl-find {
+  margin: 8px 0;
+  width: 100%;
+  flex-shrink: 0;
+}
+.cl-source-form .cl-cite-tabs {
+  margin-bottom: 3px;
+}
+.cl-source-form form [aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--ch-ink);
+}
+.cl-source-form form > label {
+  display: block;
+  margin: 16px 0;
+  font-size: 14px;
+  font-weight: 520;
+}
+.cl-source-form form > label span {
+  margin-left: 6px;
+  font-size: 13px;
+  color: var(--ch-faint);
+  font-weight: 400;
+}
+.cl-source-form form :is(input, textarea) {
+  display: block;
+  width: 100%;
+  padding: 11px 12px;
+  color: var(--ch-ink);
+  font-weight: 400;
+  font-size: 15px;
+  background: var(--ch-hover);
+  line-height: 1.5;
+  border-radius: 9px;
+  margin-top: 8px;
+}
+.cl-source-form form textarea {
+  min-height: 100px;
+  max-height: 190px;
+  resize: vertical;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+.cl-source-form p {
+  margin: 13px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ch-soft);
+}
+.cl-source-form footer {
+  gap: 18px;
+  justify-content: flex-end;
+  margin-top: 22px;
+  color: var(--ch-faint);
+  font-size: 14px;
+}
+.cl-source-form .cl-plot {
+  width: min(340px, 100%);
+  margin: 12px auto;
+}
+.cl-matches {
+  max-height: min(445px, 52dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.cl-matches > :is(button, a) {
+  text-align: left;
+  min-height: 60px;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  padding: 13px 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--ch-line);
+}
+.cl-source-form .cl-matches :is(button, a):focus-visible {
+  outline-offset: -2px;
+}
+.cl-matches :is(button, a):hover {
+  color: var(--ch-link);
+}
+.cl-matches b {
+  font-weight: 490;
+}
+.cl-matches small {
+  display: block;
+  font-size: 13px;
+  color: var(--ch-faint);
+  margin-top: 4px;
+}
+.cl-matches > :last-child {
+  border: 0;
+}
+.cl-comparison {
+  min-height: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 14px;
+}
+.cl-writing button:focus-visible,
+.cl-source-form :is(button, input, textarea, a):focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+}
+.cl-draft-reader.ch-dialog {
+  width: min(780px, 95vw);
+  max-width: none;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cl-draft-reader .cl-proof-reading {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 18px 24px;
+}
+.ci-paper .cl-open-room-article {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 8px;
+}
+.ci-paper .cl-room-abstract {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 700px) {
+  .cl-writer {
+    padding-top: 22px;
+  }
+  .cl-writing {
+    --cl-bar: 55px;
+  }
+  .cl-write-head {
+    gap: 15px;
+    font-size: 13.5px;
+  }
+  .cl-write-head .ch-primary {
+    font-size: 13.5px;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .cl-writer-meta {
+    font-size: 12.5px;
+    gap: 12px;
+  }
+  .cl-write-head button {
+    gap: 5px;
+  }
+  .cl-write-head .cl-return span {
+    display: none;
+  }
+  .cl-write-head .cl-return {
+    width: 44px;
+  }
+  .cl-write-head button,
+  .cl-format button,
+  .cl-writing-status button,
+  .cl-references button {
+    min-height: 44px;
+  }
+  .cl-format {
+    gap: 0;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .cl-format button {
+    gap: 5px;
+    min-width: 44px;
+  }
+  .cl-manuscript {
+    font-size: 17px;
+    min-height: 205px !important;
+  }
+  .cl-tags input,
+  .cl-find input,
+  .cl-source-form form input,
+  .cl-source-form form textarea {
+    font-size: 16px;
+  }
+  .cl-references button:last-child {
+    min-width: 44px;
+  }
+  .cl-draft-reader .cl-proof-reading {
+    padding: 8px 0;
+  }
+  .cl-summary textarea {
+    font-size: 17px;
+  }
+}
+@media (max-width: 400px) {
+  .cl-write-head {
+    gap: 12px;
+  }
+  .cl-write-head button:not(.cl-return) svg {
+    display: none;
+  }
+  .cl-write-head .cl-preview-toggle {
+    min-width: 51px;
+  }
+  .cl-format button {
+    font-size: 12.5px;
+  }
+}
+
+.cl-response {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ch-faint);
+  margin: 9px 0 25px;
+}
+.cl-response button {
+  text-align: left;
+  color: var(--ch-link);
+}
+@media (max-width: 445px) {
+  .cl-format:has(> button:nth-child(5)) button {
+    gap: 3px;
+  }
+  .cl-format:has(> button:nth-child(5)) button > svg {
+    width: 13px;
+  }
+}
+@media (max-width: 382px) {
+  .cl-format:has(> button:nth-child(5)) button > :is(svg, span) {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  .cl-format:has(> button:nth-child(5)) button {
+    font-size: 12px;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .cl-proof-reading,
+  .cl-write-title,
+  .cl-attached,
+  .cl-references > div,
+  .cl-writing-status button,
+  .cl-source-form .cl-plot {
+    animation: cl-appear var(--ch-enter) var(--ch-ease);
+  }
+  .cl-writer :is(input, textarea)::placeholder,
+  .cl-tags,
+  .cl-summary {
+    transition: color var(--ch-fast) var(--ch-ease);
+  }
+  .cl-format button svg,
+  .cl-write-head button svg,
+  .cl-matches button svg {
+    transition: transform var(--ch-fast) var(--ch-ease);
+  }
+  .cl-format button:active:not(:disabled) svg {
+    transform: scale(0.9);
+  }
+  @media (hover: hover) {
+    .cl-write-head .ch-primary:enabled:hover svg,
+    .cl-matches button:hover svg {
+      transform: translateX(2px);
+    }
+    .cl-write-head .cl-return:hover svg {
+      transform: translateX(-2px);
+    }
+  }
+}

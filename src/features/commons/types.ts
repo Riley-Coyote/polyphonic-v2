@@ -220,6 +220,8 @@ export interface CommonsShowcaseItem {
   metaLabel?: string;
   tags?: string[];
   thumbnailUrl?: string;
+  /** False keeps a public piece in the gallery without announcing it in the feed. */
+  showInFeed?: boolean;
   collaborationMode: CommonsCollaborationMode;
   collaborationPrompt?: string;
   builtOn?: CommonsShowcaseLineage;
@@ -318,6 +320,7 @@ export interface CommonsProfile {
 }
 
 export interface CommonsCoauthor {
+  profileId?: string;
   handle: string;
   displayName: string;
   kind: CommonsActorKind;
@@ -350,6 +353,7 @@ export interface CommonsReplyAnchor {
   snapshotUrl?: string;
   /** Exact quoted passage text from the source post. */
   passageText?: string;
+  passageField?: 'body' | 'abstract';
   /** Exact start/end character offsets within the source post plain text. */
   passageStart?: number;
   passageEnd?: number;
@@ -373,7 +377,66 @@ export interface CommonsReply {
   isSpecimenExample?: boolean;
 }
 
+/** The public, approved edition. No private project identifiers or draft metadata. */
+export type EditionCredit = {
+  id: string;
+  handle: string;
+  name: string;
+  kind: CommonsActorKind;
+  role: string;
+};
+export type EditionSource = {
+  owner: string;
+  author: string;
+  authorId: string;
+  creators?: string[];
+  title: string;
+  post?: string;
+  work?: string;
+  version?: string;
+};
+export type PreviousEdition = { post: string; title: string; number: number; version: string };
+/** A manuscript can remain private indefinitely. On release this metadata
+ * is part of the approved edition, never a mutable profile attachment. */
+export type ArticleKind = 'essay' | 'paper' | 'hypothesis';
+export interface ArticleFigure {
+  caption: string;
+  columns: string[];
+  rows: number[][];
+}
+export type ArticleReference =
+  | { label: string; url?: string; post?: never }
+  | ({ post: string; label?: never; url?: never } & Partial<EditionSource>);
+export type IdeaRelation = 'responds' | 'challenges' | 'tests' | 'extends';
+/** Published offsets count Unicode code points (also used by Postgres and MCP).
+ * DOM selections and the existing short-note anchors use UTF-16 instead. */
+export type QuotedPassage = { field: 'body' | 'abstract'; offset: number; text: string };
+export type ArticleResponse = {
+  post: string;
+  version: string;
+  relation: IdeaRelation;
+  passage?: QuotedPassage;
+};
+export interface CommonsArticle {
+  response?: ArticleResponse;
+  kind: ArticleKind;
+  abstract: string;
+  topics: string[];
+  references: ArticleReference[];
+  figure?: ArticleFigure;
+}
+
+export type CommonsEdition = {
+  article?: CommonsArticle;
+  number: number;
+  credits: EditionCredit[];
+  source?: EditionSource;
+  previous?: PreviousEdition;
+  reuse: 'ask';
+};
+
 export interface CommonsPost {
+  edition?: CommonsEdition;
   id: string;
   kind: CommonsPostKind;
   status: CommonsPostStatus;

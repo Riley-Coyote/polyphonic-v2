@@ -60,7 +60,7 @@ interface ShellState {
   seedResearchQuery: (query: string, family?: string | null) => void;
   clearResearchQuerySeed: () => void;
 
-  recordRoute: (key: string) => void;
+  recordRoute: (key: string, action?: 'PUSH' | 'POP' | 'REPLACE') => void;
   stepHistory: (delta: -1 | 1) => void;
 }
 
@@ -195,15 +195,17 @@ export const useShellStore = create<ShellState>((set) => ({
     set({ researchQuerySeed: { query, family, nonce: Date.now() } }),
   clearResearchQuerySeed: () => set({ researchQuerySeed: null }),
 
-  recordRoute: (key) =>
+  recordRoute: (key, action = 'POP') =>
     set((s) => {
       if (s.historyEntries[s.historyIndex] === key) return s;
-      // Check if browser popstate stepped directly to an adjacent recorded entry
-      if (s.historyIndex > 0 && s.historyEntries[s.historyIndex - 1] === key) {
-        return { historyIndex: s.historyIndex - 1 };
+      if (action === 'REPLACE' && s.historyIndex >= 0) {
+        const historyEntries = [...s.historyEntries];
+        historyEntries[s.historyIndex] = key;
+        return { historyEntries };
       }
-      if (s.historyIndex >= 0 && s.historyEntries[s.historyIndex + 1] === key) {
-        return { historyIndex: s.historyIndex + 1 };
+      if (action === 'POP') {
+        const index = s.historyEntries.lastIndexOf(key);
+        if (index >= 0) return { historyIndex: index };
       }
       const next = [...s.historyEntries.slice(0, s.historyIndex + 1), key].slice(-80);
       return { historyEntries: next, historyIndex: next.length - 1 };

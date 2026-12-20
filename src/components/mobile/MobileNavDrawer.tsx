@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
 import { resolveThreadMindId } from '@/lib/railMindGrouping';
 import { resolveModelMindDescriptor } from '@/lib/modelMinds';
 import { useThemeStore } from '@/stores/themeStore';
@@ -112,7 +113,8 @@ function filteredThreads(threads: Thread[], query: string): Thread[] {
   return threads.filter((thread) => (thread.title || 'New conversation').toLowerCase().includes(q));
 }
 
-export default function MobileNavDrawer() {
+export default function MobileNavDrawer({ previewScope }: { previewScope?: string } = {}) {
+  const visit = usePlaceNavigation(previewScope);
   const resolvedDark = useThemeStore((s) => s.resolvedDark);
   const toggleAppearance = useThemeStore((s) => s.toggleAppearance);
   const shellVersion = useShellVersionStore((s) => s.version);
@@ -611,7 +613,7 @@ export default function MobileNavDrawer() {
               style={{ minHeight: 44, background: 'hsl(var(--mn-raised))', gridColumn: '1 / -1' }}
               data-active={isActiveRoute(location.pathname, '/commons') ? 'true' : undefined}
               aria-current={isActiveRoute(location.pathname, '/commons') ? 'page' : undefined}
-              onClick={() => go('/commons')}
+              onClick={() => { visit('/commons'); close(); }}
             >
               <span className="luca-rail-face"><Compass size={15} strokeWidth={1.6} /></span>
               <span className="luca-rail-label">The Commons</span>
@@ -735,9 +737,9 @@ export default function MobileNavDrawer() {
                 <span className="mobile-nav-footer-email">{user?.email || 'Account'}</span>
               </button>
             )}
-            <button type="button" className="mobile-nav-footer-signout" onClick={handleSignOut}>
+            {user && <button type="button" className="mobile-nav-footer-signout" onClick={handleSignOut}>
               Sign out
-            </button>
+            </button>}
           </div>
 
           <div className="mobile-nav-footer-actions">

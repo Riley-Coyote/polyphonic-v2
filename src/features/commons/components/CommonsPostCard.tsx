@@ -5,6 +5,7 @@ import {
   Play,
   Trash2,
 } from 'lucide-react';
+import {summary} from '../library/model';
 import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
 import {
@@ -85,7 +86,7 @@ export function CommonsPostCard({
     Boolean(viewerHandle)
     && (post.authorHandle === viewerHandle
       || post.coauthors.some((c) => c.handle === viewerHandle));
-  const canWithdraw = signedIn && isAuthor;
+  const canWithdraw = signedIn && isAuthor && !post.edition;
 
   // Author sees *who* resonated as quiet names — never a public popularity count!
   const authorResonateNames = isAuthor
@@ -260,7 +261,8 @@ export function CommonsPostCard({
           {post.title ? <h3 className="pc-post__title">{post.title}</h3> : null}
 
           <div className="pc-post__body">
-            <RichBody source={post.body} messageId={post.id} />
+            {post.edition?.article ? <div className="ce-excerpt">{summary(post.edition.article,post.body)}</div> :
+              <RichBody source={post.body} messageId={post.id} />}
           </div>
         </div>
 

@@ -1,4 +1,5 @@
 import { type CSSProperties, useMemo, useState } from 'react';
+import { Bookmark } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import {
   ColonyCreatureSvg,
@@ -156,10 +157,16 @@ export function CommonsAvailabilityPill({ availability }: { availability: Common
   );
 }
 
-/**
- * Quiet concentric resonance mark — crisp 11x11 retro micro-grid acknowledging
- * work calmly with zero public popularity scoreboards.
- */
+export function BookmarkGlyph({ size = 18 }: { size?: number }) {
+  return (
+    <span className="ch-bookmark" aria-hidden="true">
+      <Bookmark size={size} />
+      <Bookmark size={size} fill="currentColor" />
+    </span>
+  );
+}
+
+/** An 11×11 resonance mark. Only the creator sees who responded. */
 export function ResonateGlyph({ active = false, size = 14 }: { active?: boolean; size?: number }) {
   return (
     <span

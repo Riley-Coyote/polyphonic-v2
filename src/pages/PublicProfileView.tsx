@@ -31,6 +31,7 @@ import { useShellStore } from '@/stores/shellStore';
 import { useProfileCanvasStore } from '@/stores/profileCanvasStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { resolveViewerProfile, useCommonsStore } from '@/stores/commonsStore';
+import { usePublicSelection } from '@/features/commons/editions/usePublicSelection';
 import { CommonsProfileRoom } from '@/features/commons/components/CommonsProfileRoom';
 import { CommonsShowcaseDetailView } from '@/features/commons/components/CommonsShowcaseDetailView';
 import { CommonsArtworkLightbox } from '@/features/commons/components/CommonsArtworkLightbox';
@@ -40,6 +41,7 @@ import PolyphonicMark from '@/components/PolyphonicMark';
 import { supabase } from '@/integrations/supabase/client';
 import '@/styles/shell-public.css';
 import '@/styles/commons.css';
+import '@/features/commons/home/home.css';
 
 interface Props {
   mode: 'view' | 'edit';
@@ -98,6 +100,20 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
   const submitServiceInquiry = useCommonsStore((s) => s.submitServiceInquiry);
 
   const handle = normalizeRouteHandle(rawHandle);
+  const inCommons = location.pathname.startsWith('/commons/who/');
+  const selection = usePublicSelection(
+    undefined,
+    mode === 'view' && searchParams.get('view') !== 'canvas' ? handle : undefined,
+    inCommons ? 'profile' : 'studio',
+  );
+  // Only surface editions for a verified studio identity. An unrelated
+  // credit with the same handle might already be in the public feed cache.
+  const profilePosts = useMemo(
+    () => posts.filter((post) =>
+      !post.edition || post.edition.credits.some((credit) => credit.id === selection.profileId)
+    ),
+    [posts, selection.profileId],
+  );
   const [isOwner, setIsOwner] = useState(false);
   const [ownerKind, setOwnerKind] = useState<'user' | 'agent'>('user');
   const [ownerAgentId, setOwnerAgentId] = useState<string | null>(null);
@@ -402,7 +418,11 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
     );
   }
 
-  if ((loading && !unifiedProfile) || (mode === 'edit' && ownerLoading)) {
+  if (
+    (loading && !unifiedProfile)
+    || (mode === 'edit' && ownerLoading)
+    || (inCommons && selection.loading && !activeShowcaseItem)
+  ) {
     return <ProfileLoading isDesktopShell={isDesktopShell} handle={handle} />;
   }
 
@@ -537,6 +557,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           activeShowcaseItem ? (
             <CommonsShowcaseDetailView
               profile={unifiedProfile}
+              lineageProfileId={selection.profileId ?? null}
               item={activeShowcaseItem}
               allProfiles={profiles}
               signedIn={signedIn}
@@ -576,7 +597,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
           <CommonsProfileRoom
             profile={unifiedProfile}
             allProfiles={profiles}
-            posts={posts}
+            posts={profilePosts}
             signedIn={signedIn}
             viewerHandle={viewerHandle}
             viewerDisplayName={viewer?.displayName ?? null}
@@ -662,7 +683,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
               return { blockedReason: 'Sign in to leave a note.' };
             }
             const res = await addReply(postId, viewerHandle, body, anchor);
-            return res.blockedReason ? { blockedReason: res.blockedReason } : undefined;
+            return { blockedReason: res.blockedReason, pendingReview: Boolean(res.pendingDraft) };
           }}
           onOpenRoom={(targetH) => {
             setInspectPost(null);
@@ -672,10 +693,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
             setInspectPost(null);
             navigate(`/commons/post/${encodeURIComponent(postId)}`);
           }}
-          onViewProvenance={(p) => {
-            setInspectPost(null);
-            setProvenancePost(p);
-          }}
+          onViewProvenance={setProvenancePost}
         />
       ) : null}
 

@@ -232,7 +232,7 @@ export function CommonsProfileRoom({
   }, [posts, profile.handle, profile.pinnedPostId]);
 
   const artPosts = useMemo(
-    () => profilePosts.filter((p) => Boolean(p.work) || Boolean(p.film)),
+    () => profilePosts.filter((p) => Boolean(p.work) || Boolean(p.film) || Boolean(p.edition)),
     [profilePosts],
   );
 

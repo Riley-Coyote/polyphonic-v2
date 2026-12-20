@@ -1,0 +1,352 @@
+import type { KeyboardEventHandler, ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Link2, Search, Share, X } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { CommonsAvatar } from '../components/CommonsBadges';
+import { captureOpener } from '../overlays';
+import { libraryPath } from '../library/model';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { useMember } from './context';
+import { profilePath, type Viewer } from './entries';
+import type { CommonsProfile } from '../types';
+
+const places = [
+  ['/commons', 'Explore'],
+  ['/commons/following', 'Following'],
+  [libraryPath, 'Library'],
+  ['/commons/saved', 'Saved'],
+] as const;
+
+export function FeedPlaces({ path }: { path: string }) {
+  const { open } = useMember();
+  return <SectionNav label="What to read" items={places} current={path} select={open} />;
+}
+
+export function SectionNav<Key extends string>({
+  label,
+  items,
+  current,
+  select,
+  className,
+}: {
+  label: string;
+  className?: string;
+  items: readonly (readonly [Key, string, (number | null)?])[];
+  current: Key;
+  select: (key: Key) => void;
+}) {
+  const { tabOrigin } = useMember();
+  const mark = useRef<HTMLSpanElement>(null);
+
+  // Library has a different column and remounts the nav. Carry only the last
+  // *clicked* position across the route, never a stale one on Back or resize.
+  useLayoutEffect(() => {
+    const from = tabOrigin.current;
+    tabOrigin.current = null;
+    const line = mark.current;
+    if (!line || from?.target !== current) return;
+    if (from.keyboard) line.parentElement?.focus({ preventScroll: true });
+    if (!line.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = line.getBoundingClientRect();
+    if (!to.width) return;
+    line.animate(
+      [
+        { transform: `translateX(${from.mark.left - to.left}px) scaleX(${from.mark.width / to.width})` },
+        { transform: 'none' },
+      ],
+      { duration: 215, easing: getComputedStyle(line).getPropertyValue('--ch-ease').trim() || 'ease-out' },
+    );
+  }, [current, tabOrigin]);
+
+  return (
+    <nav aria-label={label} className={className}>
+      {items.map(([key, name, count]) => (
+        <button
+          key={key}
+          type="button"
+          aria-current={key === current ? 'page' : undefined}
+          onClick={(event) => {
+            if (mark.current && key !== current) {
+              tabOrigin.current = {
+                target: key,
+                mark: mark.current.getBoundingClientRect(),
+                keyboard: event.detail === 0,
+              };
+            }
+            select(key);
+          }}
+        >
+          {name}
+          {count != null && <small>{count}</small>}
+          {key === current && <span ref={mark} className="ch-tab-mark" aria-hidden="true" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Face({
+  person,
+  size = 38,
+}: {
+  person: Viewer & Partial<Pick<CommonsProfile, 'kind'>>;
+  size?: number;
+}) {
+  return (
+    <CommonsAvatar
+      seed={person.glyphSeed}
+      kind={person.kind ?? 'human'}
+      label={person.displayName}
+      size={size}
+    />
+  );
+}
+
+export function By({
+  handle,
+  avatar = false,
+  fromEntry,
+  size,
+  children,
+}: {
+  handle: string;
+  avatar?: boolean;
+  fromEntry?: string;
+  size?: number;
+  children?: ReactNode;
+}) {
+  const { profiles, open } = useMember();
+  const person = profiles.get(handle);
+  const name = person?.displayName || handle;
+  if (!person) return <span>{children ?? name}</span>;
+  return (
+    <button
+      type="button"
+      className="ch-by"
+      onClick={() => open(profilePath(handle), fromEntry)}
+      aria-label={avatar && !children ? 'View ' + name + '’s profile' : undefined}
+    >
+      {avatar && <Face person={person} size={size} />}
+      {children ?? (!avatar && name)}
+    </button>
+  );
+}
+
+export function Follow({
+  profile,
+  small = false,
+  onToggle,
+}: {
+  profile: CommonsProfile;
+  small?: boolean;
+  onToggle?: (handle: string) => void;
+}) {
+  const { viewer } = useMember();
+  const toggle = useCommonsStore((s) => s.toggleFollow);
+  const on = Boolean(profile.isFollowedByMe);
+  if (profile.handle === viewer.handle) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      className={small ? 'ch-follow' : 'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
+      aria-label={(on ? 'Following ' : 'Follow ') + profile.displayName}
+      title={on ? 'Unfollow ' + profile.displayName : undefined}
+      onClick={() => {
+        onToggle?.(profile.handle);
+        toggle(profile.handle);
+      }}
+    >
+      <Check size={14} aria-hidden="true" />
+      <span>{on ? 'Following' : 'Follow'}</span>
+    </button>
+  );
+}
+
+export function SearchField({
+  label,
+  placeholder,
+  value,
+  change,
+  onKeyDown,
+  className = '',
+  maxLength,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  change: (value: string) => void;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
+  className?: string;
+  maxLength?: number;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <div className={'ch-field ' + className}>
+      <Search size={17} aria-hidden="true" />
+      <input
+        ref={field}
+        type="search"
+        aria-label={label}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {value && (
+        <button
+          type="button"
+          className="ch-icon ch-clear"
+          aria-label="Clear search"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            change('');
+            field.current?.focus({ preventScroll: true });
+          }}
+        >
+          <X />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Back({ title }: { title: string }) {
+  const { back } = useMember();
+  return (
+    <div className="ch-subhead">
+      <button type="button" onClick={back} aria-label="Go back" className="ch-icon">
+        <ArrowLeft />
+      </button>
+      <h1>{title}</h1>
+    </div>
+  );
+}
+
+export function CopyLinkButton({ to, profile = false }: { to: string; profile?: boolean }) {
+  const { copyLink } = useMember();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const label = copied ? 'Link copied' : profile ? 'Copy profile link' : 'Copy link';
+  const Icon = profile ? Link2 : Share;
+  return (
+    <button
+      type="button"
+      className={profile ? 'ch-copy ch-icon' : 'ch-copy'}
+      aria-label={label}
+      title={label}
+      data-copied={copied}
+      onClick={async () => setCopied(await copyLink(to, true))}
+    >
+      {copied ? <Check aria-hidden="true" /> : <Icon aria-hidden="true" />}
+      <span className="sr-only" role="status">
+        {copied ? label : ''}
+      </span>
+    </button>
+  );
+}
+
+export function Thumb({ src, fallback = null }: { src?: string; fallback?: ReactNode }) {
+  const [failed, fail] = useState<string>();
+  return src && src !== failed ? (
+    <img
+      key={src}
+      alt=""
+      className="ch-image"
+      decoding="async"
+      loading="lazy"
+      draggable={false}
+      src={src}
+      onLoad={(e) => {
+        e.currentTarget.dataset.ready = 'true';
+      }}
+      onError={() => fail(src)}
+    />
+  ) : (
+    fallback
+  );
+}
+
+// A sheet can open another one and then disappear (New post → Share work).
+// Keep the original return path without keeping dismissed windows in memory.
+type SheetOpener = ReturnType<typeof captureOpener>;
+const sheetOpeners = new WeakMap<HTMLElement, SheetOpener>();
+
+export function Sheet({
+  title,
+  close,
+  open = true,
+  busy = false,
+  children,
+  className = '',
+  focusInput = true,
+  headerAction,
+}: {
+  title: string;
+  close: () => void;
+  open?: boolean;
+  busy?: boolean;
+  children: ReactNode;
+  className?: string;
+  focusInput?: boolean;
+  headerAction?: ReactNode;
+}) {
+  const opener = useRef<SheetOpener>(null);
+  const previousOpener = useRef<SheetOpener>(null);
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="ch-dimmer" />
+        <Dialog.Content
+          className={'ch-dialog ' + className}
+          aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            // A search result may have opened a different view or another sheet.
+            // Never take focus back from its field.
+            const trigger = opener.current?.element;
+            const target =
+              trigger?.isConnected && !trigger.closest('[data-state="closed"][role="dialog"]')
+                ? opener.current
+                : previousOpener.current;
+            target?.restore();
+          }}
+          onOpenAutoFocus={(event) => {
+            opener.current = captureOpener();
+            const parent = opener.current?.element.closest<HTMLElement>('.ch-dialog');
+            previousOpener.current = (parent && sheetOpeners.get(parent)) || null;
+            const origin = previousOpener.current || opener.current;
+            if (origin) sheetOpeners.set(event.currentTarget as HTMLElement, origin);
+            if (!focusInput) return;
+            const input = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+              'input:not([type=hidden],[type=file],[type=radio],[type=checkbox],:disabled),textarea:not(:disabled)',
+            );
+            if (input) {
+              event.preventDefault();
+              input.focus();
+            }
+          }}
+        >
+          <header>
+            <Dialog.Title>{title}</Dialog.Title>
+            {headerAction}
+            <Dialog.Close aria-label="Close" className="ch-icon" disabled={busy}>
+              <X />
+            </Dialog.Close>
+          </header>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

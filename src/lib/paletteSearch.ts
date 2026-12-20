@@ -5,6 +5,8 @@ import { useMemoryStore } from '@/stores/memoryStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
+import { commonsDestinations, workspaceCommonsPath } from '@/features/commons/home/layout';
+import { splitReading } from '@/components/chat/compactChat';
 
 type MatchRange = [number, number];
 
@@ -76,6 +78,17 @@ export function buildSnippetAroundMatch(content: string, query: string, maxLengt
   return `${lead > 0 ? '…' : ''}${slice}${end < flat.length ? '…' : ''}`;
 }
 
+// The database can match words in the reading context too. Surface the
+// reader's question and the title, never the quoted manuscript or directions.
+export function chatSearchSnippet(row: { role: string; content: string }, query: string) {
+  const reading = row.role === 'user' && splitReading(row.content);
+  if (!reading) return buildSnippetAroundMatch(row.content, query);
+  const visible = reading.text + ' · ' + reading.title;
+  return visible.toLowerCase().includes(query.trim().toLowerCase())
+    ? buildSnippetAroundMatch(visible, query)
+    : '';
+}
+
 export function escapeIlikePattern(query: string): string {
   return query.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
@@ -90,6 +103,21 @@ export function buildResults(
   const memories = useMemoryStore.getState().memories;
 
   const out: PaletteResult[] = [];
+
+  if (scope === 'all' && query.trim()) {
+    for (const { id: path, label: title, description } of commonsDestinations) {
+      if (scoreResult(title, query.trim(), 0) < 0) continue;
+      out.push({
+        id: 'nav-' + path,
+        scope: 'commons',
+        title,
+        subtitle: description,
+        glyph: 'compass',
+        matches: computeMatches(title, query),
+        onActivate: () => handlers.navigate(workspaceCommonsPath(path)),
+      });
+    }
+  }
 
   // Threads & Group Rooms
   if (scope === 'all' || scope === 'threads') {
@@ -194,6 +222,15 @@ export function buildQuickActions(handlers: NavigationHandlers): PaletteResult[]
       onActivate: () => { void handlers.createThread(); },
     },
     {
+      id: 'qa-commons',
+      scope: 'commons',
+      title: 'Open Commons',
+      subtitle: 'Feed, Library, Rooms and Inbox',
+      glyph: 'compass',
+      hint: 'ACTION ↵',
+      onActivate: () => handlers.navigate(workspaceCommonsPath()),
+    },
+    {
       id: 'qa-group',
       scope: 'settings',
       title: 'Open groups',
@@ -265,7 +302,8 @@ export async function searchLiveMessages(
   if (!chatRes.error && Array.isArray(chatRes.data)) {
     for (const row of chatRes.data as Array<{ id: string; thread_id: string; role: string; content: string; created_at: string }>) {
       if (!row?.id || !row?.thread_id || !row?.content) continue;
-      const snippet = buildSnippetAroundMatch(row.content, trimmed);
+      const snippet = chatSearchSnippet(row, trimmed);
+      if (!snippet) continue;
       const threadTitle = threadsById.get(row.thread_id) || 'Chat';
       const who = row.role === 'user' ? 'You' : 'Reply';
       combined.push({

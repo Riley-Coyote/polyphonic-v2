@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AlertCircle, Check, Copy, CornerUpLeft, Pencil, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
+import { Activity, AlertCircle, BookOpen, Check, Copy, CornerUpLeft, Pencil, RotateCcw, RotateCw, SmilePlus } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -9,6 +9,8 @@ import { useDrawerStore } from '@/stores/drawerStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { useThemeStore } from '@/stores/themeStore';
 import RichBody from '@/components/rich/RichBody';
+import { splitReading } from '@/components/chat/compactChat';
+import { Link } from 'react-router-dom';
 import CouncilPanel from '@/components/messages/CouncilPanel';
 import { ReasoningBlock } from '@/components/messages/ReasoningBlock';
 import MessageAttachment from '@/components/attachments/MessageAttachment';
@@ -185,7 +187,9 @@ function MessageItemImpl({
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
   }, []);
 
-  const msgContent = msg?.content ?? '';
+  const original = msg?.content ?? '';
+  const reading = msg?.role === 'user' ? splitReading(original) : undefined;
+  const msgContent = reading?.text ?? original;
   const msgRole = msg?.role;
   const mayHaveInk =
     msgRole === 'assistant' &&
@@ -354,13 +358,24 @@ function MessageItemImpl({
     onReply({
       id: msg.id,
       author: replyAuthorLabel,
-      excerpt: makeReplyExcerpt(plainExpressionText(msg.content), {
+      excerpt: makeReplyExcerpt(plainExpressionText(msgContent), {
         attachmentCount: Array.isArray(msg.attachments) ? msg.attachments.length : 0,
       }),
     });
   };
 
   const omitDesktopUserSidehead = isDesktopShell && isUserMsg;
+  const returnToReading = reading && (import.meta.env.DEV || !reading.path.includes('?sample=')) && (
+    <Link
+      className={omitDesktopUserSidehead ? 'poly-user-action-btn msg-return-reading' : 'ml-2 inline-flex align-middle'}
+      state={{ readingThread: msg.thread_id }}
+      to={reading.path + (reading.path.includes('?') ? '&' : '?') + 'layout=app&read=1' + reading.hash}
+      aria-label="Return to the reading"
+      title={'Return to ' + reading.title}
+    >
+      <BookOpen size={14} strokeWidth={1.7} aria-hidden="true" />
+    </Link>
+  );
 
   return (
     <div
@@ -387,7 +402,7 @@ function MessageItemImpl({
             <span className="poly-msg-edited">edited</span>
           ) : null}
           <div className={`msg-author${isUserMsg ? ' user' : ''}`} style={!isUserMsg ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}>
-            {isUserMsg ? 'You' : (
+            {isUserMsg ? <>You{returnToReading}</> : (
               <>
                 <span>{assistantLabel}</span>
                 {showHarnessLogo ? (
@@ -437,7 +452,7 @@ function MessageItemImpl({
         ) : null}
 
         <RichBody
-          source={msg.content}
+          source={msgContent}
           messageId={msg.id}
           inkHeard={msg.role === 'user' ? inkHeard : undefined}
           freshFade={
@@ -770,6 +785,7 @@ function MessageItemImpl({
           ) : isEdited ? (
             <span className="poly-msg-edited">edited</span>
           ) : null}
+          {returnToReading}
           <TapbackQuickTrigger
             open={tapbackOpen}
             onToggle={toggleTapbackOpen}

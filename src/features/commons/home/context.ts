@@ -1,0 +1,47 @@
+import { createContext, useContext, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
+import type { DesktopShellFrameProps } from '@/components/shell/DesktopShellFrame';
+import type { PreviewChat } from '@/components/chat/compactChat';
+import type { CommonsPost, CommonsProfile } from '../types';
+import type { Entry, Viewer } from './entries';
+
+export interface CommonsSession {
+  searchLabel: string;
+  viewer: Viewer;
+  profiles: Map<string, CommonsProfile>;
+  entries: Entry[];
+  saved: Set<string>;
+  replayTimes: Map<string, number>;
+  tabOrigin: MutableRefObject<{ target: string; mark: DOMRect; keyboard: boolean } | null>;
+  toggleSave: (entry: Entry) => void;
+  onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
+  onProvenance: (post: CommonsPost) => void;
+  open: (to: string, fromEntry?: string) => void;
+  back: () => void;
+  copyLink: (path: string, inline?: boolean) => Promise<boolean>;
+  compose: () => void;
+  addWork: () => void;
+  buildOn: (path: string) => void;
+}
+export const MemberContext = createContext<CommonsSession | null>(null);
+export const DiscussInChat = createContext<((entry: Entry) => void) | null>(null);
+// Full-bleed screens such as Films own their toolbar instead of the social nav.
+export const StandaloneAction = createContext<ReactNode>(null);
+export function useMember() {
+  const session = useContext(MemberContext);
+  if (!session) throw new Error('No Commons session');
+  return session;
+}
+
+// Only the bundled scene can run automatically. Member work is opened deliberately.
+export type ProjectEditorProps = {
+  source: string;
+  onEdit: (html: string, poster?: string) => void;
+};
+export type PreviewFrameProps = DesktopShellFrameProps & { account: ReactNode };
+export const ExampleScene = createContext<{
+  Frame: ComponentType<PreviewFrameProps>;
+  chat: PreviewChat;
+  source: string;
+  Editor: ComponentType<ProjectEditorProps>;
+  switchTo: (handle: string) => void;
+} | null>(null);

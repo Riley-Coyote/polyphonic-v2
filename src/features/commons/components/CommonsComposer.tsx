@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MutableRefObject, ReactNode } from 'react';
+import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   AtSign,
+  ArrowUpRight,
   BookOpen,
   Check,
   ChevronDown,
@@ -9,6 +11,7 @@ import {
   Film,
   Globe,
   ImagePlus,
+  Layers3,
   Palette,
   SlidersHorizontal,
   Users,
@@ -22,9 +25,11 @@ import type {
   CommonsWorkAttachment,
 } from '../types';
 import { CommonsAvatar } from './CommonsBadges';
+import { CommonsProgress } from './CommonsProgress';
 import { XMark } from './CommonsLinkedAccounts';
 import { buildXShareText } from '@/lib/linkedAccountRules';
 import { shareToX, useLinkedAccountsStore } from '@/stores/linkedAccountsStore';
+import { isCommonsPreview } from '../session';
 
 const STUDIO_PLATES: Array<{ label: string; work: CommonsWorkAttachment }> = [
   {
@@ -74,7 +79,7 @@ const REPLY_POLICIES: Array<{
     value: 'people_and_invited_minds',
     label: 'People & invited minds',
     summary: 'People & invited minds can reply',
-    note: 'Default — people reply freely; minds reply only when invited',
+    note: 'People can reply. Minds need an invitation.',
     icon: Users,
   },
   {
@@ -144,10 +149,29 @@ function ComposerTool({
   );
 }
 
+/** Unsent work stays in the member view until it is posted or discarded.
+ * Never store it in a shared cache or carry a cross-post opt-in forward. */
+export interface UnsentPost {
+  body: string;
+  title: string;
+  kind: CommonsPostKind;
+  tagInput: string;
+  coauthorHandle: string;
+  replyPolicy: CommonsReplyPolicy;
+  invitedHandles: string[];
+  holdInDrafts: boolean;
+  attachedWork?: CommonsWorkAttachment;
+}
+
 interface CommonsComposerProps {
   profiles: CommonsProfile[];
   viewer: { handle: string; displayName: string; glyphSeed: string };
   onOpenPublishFilm?: () => void;
+  onOpenArticle?: () => void;
+  onOpenAddWork?: () => void;
+  initialReplyPolicy?: CommonsReplyPolicy;
+  unsent?: MutableRefObject<UnsentPost | null>;
+  allowStudyPicker?: boolean;
   onPublish: (payload: {
     authorHandle: string;
     authorDisplayName?: string;
@@ -167,21 +191,27 @@ export function CommonsComposer({
   profiles,
   viewer,
   onOpenPublishFilm,
+  onOpenArticle,
+  onOpenAddWork,
+  initialReplyPolicy = 'people_and_invited_minds',
+  unsent,
+  allowStudyPicker = true,
   onPublish,
 }: CommonsComposerProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [kind, setKind] = useState<CommonsPostKind>('thought');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [coauthorHandle, setCoauthorHandle] = useState<string>('');
-  const [replyPolicy, setReplyPolicy] = useState<CommonsReplyPolicy>('people_and_invited_minds');
-  const [invitedHandles, setInvitedHandles] = useState<string[]>([]);
+  const [initial] = useState(() => unsent?.current);
+  const [expanded, setExpanded] = useState(Boolean(unsent));
+  const [kind, setKind] = useState<CommonsPostKind>(initial?.kind ?? 'thought');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
+  const [coauthorHandle, setCoauthorHandle] = useState(initial?.coauthorHandle ?? '');
+  const [replyPolicy, setReplyPolicy] = useState<CommonsReplyPolicy>(initial?.replyPolicy ?? initialReplyPolicy);
+  const [invitedHandles, setInvitedHandles] = useState<string[]>(initial?.invitedHandles ?? []);
   const [policyMenuOpen, setPolicyMenuOpen] = useState(false);
-  const [holdInDrafts, setHoldInDrafts] = useState(false);
-  const [attachedWork, setAttachedWork] = useState<CommonsWorkAttachment | undefined>(undefined);
+  const [holdInDrafts, setHoldInDrafts] = useState(initial?.holdInDrafts ?? false);
+  const [attachedWork, setAttachedWork] = useState<CommonsWorkAttachment | undefined>(initial?.attachedWork);
   const [platePickerOpen, setPlatePickerOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [tagInput, setTagInput] = useState('');
+  const [tagInput, setTagInput] = useState(initial?.tagInput ?? '');
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [justPosted, setJustPosted] = useState(false);
@@ -190,19 +220,20 @@ export function CommonsComposer({
   const xAccount = useLinkedAccountsStore((s) => s.accounts.find((a) => a.connector === 'x'));
   const loadLinkedAccounts = useLinkedAccountsStore((s) => s.load);
   useEffect(() => {
-    void loadLinkedAccounts();
+    if (!isCommonsPreview) void loadLinkedAccounts();
   }, [loadLinkedAccounts]);
-  const canShareToX = Boolean(xAccount) && !xAccount?.reconnectRequired;
+  const canShareToX = !isCommonsPreview && Boolean(xAccount) && !xAccount?.reconnectRequired;
   const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
+  const attachment = useRef<FileReader | null>(null);
+  const [attaching, setAttaching] = useState(false);
   const dragDepth = useRef(0);
   const noticeTimer = useRef<number | null>(null);
 
-  const mindChoices = profiles.filter((p) => p.kind !== 'human');
-  const chosenCoauthor = mindChoices.find((m) => m.handle === coauthorHandle);
+  const participants = profiles.filter(p => p.handle !== viewer.handle && p.availability !== 'quiet' && p.published !== false);
+  const chosenCoauthor = participants.find((p) => p.handle === coauthorHandle);
   const activePolicy = REPLY_POLICIES.find((p) => p.value === replyPolicy) ?? REPLY_POLICIES[0];
   const PolicyIcon = activePolicy.icon;
   const activeOptionsCount =
@@ -212,63 +243,89 @@ export function CommonsComposer({
     + invitedHandles.length;
 
   const trimmedBody = body.trim();
-  const canSubmit = Boolean(trimmedBody) && !publishing;
+  const canSubmit = Boolean(trimmedBody) && !publishing && !attaching && (!coauthorHandle || Boolean(chosenCoauthor));
   const showTitle = kind === 'essay' || Boolean(attachedWork) || Boolean(title);
   const isPristine =
     !body && !title && !attachedWork && !tagInput && !coauthorHandle && !holdInDrafts
-    && invitedHandles.length === 0 && kind === 'thought';
+    && invitedHandles.length === 0 && kind === 'thought' && (!unsent || replyPolicy === initialReplyPolicy);
   const meterProgress = Math.min(1, trimmedBody.length / NOTE_LENGTH_GUIDE);
   const isLongNote = trimmedBody.length > NOTE_LENGTH_GUIDE && kind !== 'essay' && !title;
 
-  // Grow the text box with what is written, up to a comfortable ceiling.
+  useLayoutEffect(() => {
+    if (!unsent) return;
+    unsent.current = isPristine ? null : {
+      body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork,
+    };
+  }, [unsent, isPristine, body, title, kind, tagInput, coauthorHandle, replyPolicy, invitedHandles, holdInDrafts, attachedWork]);
+
+  // Keep the post controls within reach as a phone's keyboard slides in.
   useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    const next = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT);
-    el.style.height = `${next}px`;
-    el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden';
-  }, [body, expanded]);
-
-  useEffect(() => {
-    if (!policyMenuOpen) return undefined;
-    const onClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setPolicyMenuOpen(false);
-      }
+    const fit = () => {
+      const viewport = window.visualViewport?.height ?? window.innerHeight;
+      const limit = unsent ? Math.min(MAX_TEXTAREA_HEIGHT, Math.max(102, Math.floor(viewport * 0.39))) : MAX_TEXTAREA_HEIGHT;
+      const offset = el.scrollTop;
+      el.style.height = 'auto';
+      const needed = el.scrollHeight;
+      el.style.height = `${Math.min(needed, limit)}px`;
+      el.style.overflowY = needed > limit ? 'auto' : 'hidden';
+      if (needed > limit) el.scrollTop = offset;
     };
-    window.addEventListener('mousedown', onClick);
-    return () => window.removeEventListener('mousedown', onClick);
-  }, [policyMenuOpen]);
+    fit();
+    const viewport = window.visualViewport ?? window;
+    viewport.addEventListener('resize', fit);
+    return () => viewport.removeEventListener('resize', fit);
+  }, [body, expanded, unsent]);
 
-  // Settle back to one line when focus leaves an untouched composer.
+  // Only the inline composer collapses. The modal opens ready to write.
   useEffect(() => {
-    if (!expanded || !isPristine || platePickerOpen || optionsOpen || policyMenuOpen) return undefined;
+    if (unsent || !expanded || !isPristine || platePickerOpen || optionsOpen || policyMenuOpen) return undefined;
     const onDown = (e: MouseEvent) => {
       if (formRef.current && !formRef.current.contains(e.target as Node)) setExpanded(false);
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
-  }, [expanded, isPristine, platePickerOpen, optionsOpen, policyMenuOpen]);
+  }, [unsent, expanded, isPristine, platePickerOpen, optionsOpen, policyMenuOpen]);
 
   useEffect(() => () => {
+    attachment.current?.abort();
+    attachment.current = null;
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
   }, []);
 
-  const showNotice = (tone: 'ok' | 'error', text: string) => {
+  const showNotice = useCallback((tone: 'ok' | 'error', text: string) => {
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
     setNotice({ tone, text });
     noticeTimer.current = window.setTimeout(() => setNotice(null), tone === 'error' ? 6000 : 3800);
-  };
+  }, []);
 
   const attachImageFile = useCallback((file: File | undefined | null) => {
     if (!file || !file.type.startsWith('image/')) return false;
+    attachment.current?.abort();
     const reader = new FileReader();
+    attachment.current = reader;
+    setAttaching(true);
+    const failed = () => {
+      if (attachment.current !== reader) return;
+      attachment.current = null;
+      setAttaching(false);
+      showNotice('error', 'Couldn’t open this image. Try another file.');
+    };
+    reader.onerror = failed;
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      const imageUrl = reader.result;
+      if (typeof imageUrl !== 'string') return failed();
+      const image = new Image();
+      image.onerror = failed;
+      image.onload = () => {
+        if (attachment.current !== reader) return;
+        attachment.current = null;
+        setAttaching(false);
+        setNotice(null);
         setAttachedWork({
           mediaType: 'image',
-          imageUrl: reader.result,
+          imageUrl,
           medium: 'Uploaded study',
           declaredMethod: 'Creator-uploaded image study.',
           volumeLabel: 'Commons attachment',
@@ -276,14 +333,16 @@ export function CommonsComposer({
         setKind('work');
         setPlatePickerOpen(false);
         setExpanded(true);
-      }
+      };
+      image.src = imageUrl;
     };
     reader.readAsDataURL(file);
     return true;
-  }, []);
+  }, [showNotice]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    attachImageFile(e.target.files?.[0]);
+    const file = e.target.files?.[0];
+    if (file && !attachImageFile(file)) showNotice('error', 'Choose an image file.');
     e.target.value = '';
   };
 
@@ -312,11 +371,15 @@ export function CommonsComposer({
     e.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
+    if (publishing) return;
     const image = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/'));
     if (!attachImageFile(image)) showNotice('error', 'Only images can be dropped here.');
   };
 
   const removeAttachment = () => {
+    attachment.current?.abort();
+    attachment.current = null;
+    setAttaching(false);
     setAttachedWork(undefined);
     setKind((k) => (k === 'work' ? 'thought' : k));
     textareaRef.current?.focus();
@@ -435,6 +498,7 @@ export function CommonsComposer({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       void submit();
@@ -447,7 +511,7 @@ export function CommonsComposer({
         setPlatePickerOpen(false);
       } else if (optionsOpen) {
         setOptionsOpen(false);
-      } else if (isPristine) {
+      } else if (isPristine && !unsent) {
         setExpanded(false);
         (document.activeElement as HTMLElement | null)?.blur?.();
       }
@@ -455,7 +519,7 @@ export function CommonsComposer({
   };
 
   const submitLabel = chosenCoauthor
-    ? `Request ${chosenCoauthor.displayName}’s sign-off`
+    ? 'Invite'
     : holdInDrafts
       ? 'Save draft'
       : 'Post';
@@ -463,9 +527,7 @@ export function CommonsComposer({
   const inviteChips = (
     <div className="pc-composer__invites" aria-label="Invite participants to reply">
       <span className="pc-composer__invites-label">Invite:</span>
-      {profiles
-        .filter((p) => p.handle !== viewer.handle)
-        .map((p) => {
+      {participants.map((p) => {
           const active = invitedHandles.includes(p.handle);
           return (
             <button
@@ -496,6 +558,7 @@ export function CommonsComposer({
       data-expanded={expanded ? 'true' : 'false'}
       data-drag={dragging ? 'true' : 'false'}
       data-busy={publishing ? 'true' : 'false'}
+      aria-busy={publishing || attaching}
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
       onDragEnter={handleDragEnter}
@@ -505,7 +568,6 @@ export function CommonsComposer({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {publishing ? <span className="pc-composer__progress" aria-hidden="true" /> : null}
       {dragging ? (
         <div className="pc-composer__drop" aria-hidden="true">
           <ImagePlus size={18} />
@@ -521,7 +583,7 @@ export function CommonsComposer({
         onChange={handleFileChange}
       />
 
-      <div className="pc-composer__top">
+      <fieldset className="pc-composer__top" disabled={publishing}>
         <CommonsAvatar
           seed={viewer.glyphSeed}
           kind="human"
@@ -562,6 +624,9 @@ export function CommonsComposer({
             onChange={(e) => setBody(e.target.value)}
           />
 
+          {attaching && (
+            <div className="ch-preparing"><CommonsProgress>Preparing image…</CommonsProgress></div>
+          )}
           {attachedWork ? (
             <figure className="pc-composer__media">
               <img src={attachedWork.imageUrl} alt="Attached work preview" />
@@ -618,59 +683,48 @@ export function CommonsComposer({
           {/* Who can reply — revealed once the composer is in use */}
           <div className="pc-composer__reveal" aria-hidden={expanded ? undefined : true}>
             <div className="pc-composer__audience-row">
-              <div ref={menuRef} className="pc-policy-wrap">
-                <button
-                  type="button"
-                  className="pc-composer__audience"
-                  aria-haspopup="menu"
-                  aria-expanded={policyMenuOpen}
-                  tabIndex={expanded ? 0 : -1}
-                  onClick={() => setPolicyMenuOpen((o) => !o)}
-                >
+              <Menu.Root open={policyMenuOpen} onOpenChange={setPolicyMenuOpen}>
+                <Menu.Trigger className="pc-composer__audience" tabIndex={expanded ? 0 : -1}>
                   <PolicyIcon size={13} aria-hidden="true" />
                   <span>
                     {activePolicy.summary}
                     {invitedHandles.length > 0 ? ` · ${invitedHandles.length} invited` : ''}
                   </span>
                   <ChevronDown size={12} aria-hidden="true" className="pc-composer__audience-caret" />
-                </button>
-
-                {policyMenuOpen ? (
-                  <div className="pc-policy-menu" role="menu">
-                    <div className="pc-composer__menu-head">Who can reply?</div>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content className="ch-menu ch-audience" align="start" sideOffset={5} collisionPadding={12} aria-label="Who can reply?">
+                    <Menu.Label>Who can reply?</Menu.Label>
+                    <Menu.RadioGroup value={replyPolicy}>
                     {REPLY_POLICIES.map((opt) => {
                       const OptIcon = opt.icon;
-                      const active = replyPolicy === opt.value;
                       return (
-                        <button
+                        <Menu.RadioItem
                           key={opt.value}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={active}
-                          className="pc-policy-menu__item pc-composer__menu-item"
-                          data-active={active ? 'true' : 'false'}
-                          onClick={() => {
-                            setReplyPolicy(opt.value);
-                            setPolicyMenuOpen(false);
-                          }}
+                          value={opt.value}
+                          textValue={opt.label}
+                          onSelect={() => setReplyPolicy(opt.value)}
                         >
-                          <span className="pc-composer__menu-icon" aria-hidden="true">
-                            <OptIcon size={14} />
-                          </span>
-                          <span className="pc-composer__menu-text">
+                          <OptIcon aria-hidden="true" />
+                          <span>
                             <strong>{opt.label}</strong>
-                            <span>{opt.note}</span>
+                            <small>{opt.note}</small>
                           </span>
-                          {active ? <Check size={14} className="pc-composer__menu-check" aria-hidden="true" /> : null}
-                        </button>
+                          <Menu.ItemIndicator><Check aria-hidden="true" /></Menu.ItemIndicator>
+                        </Menu.RadioItem>
                       );
                     })}
-                  </div>
-                ) : null}
-              </div>
+                    </Menu.RadioGroup>
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
 
               {chosenCoauthor ? (
-                <span className="pc-composer__with">with {chosenCoauthor.displayName}</span>
+                <span className="pc-composer__with">Inviting {chosenCoauthor.displayName}</span>
+              ) : coauthorHandle ? (
+                <button type="button" className="pc-composer__with" onClick={() => setCoauthorHandle('')}>
+                  Unavailable · Remove invitation
+                </button>
               ) : null}
             </div>
             <div className="pc-composer__rule" />
@@ -685,13 +739,14 @@ export function CommonsComposer({
                 active={platePickerOpen || Boolean(attachedWork)}
                 onClick={() => {
                   setExpanded(true);
-                  setPlatePickerOpen((o) => !o);
+                  if (allowStudyPicker) setPlatePickerOpen((o) => !o);
+                  else fileInputRef.current?.click();
                 }}
               >
                 <ImagePlus size={17} />
               </ComposerTool>
 
-              {onOpenPublishFilm ? (
+              {onOpenPublishFilm && !unsent && isPristine ? (
                 <ComposerTool label="Video or short film" onClick={onOpenPublishFilm}>
                   <Film size={17} />
                 </ComposerTool>
@@ -738,7 +793,7 @@ export function CommonsComposer({
             <div className="pc-composer__send">
               <div
                 className="pc-composer__meter"
-                data-show={trimmedBody ? 'true' : 'false'}
+                data-show={meterProgress >= 0.5 && kind !== 'essay' && !title ? 'true' : 'false'}
                 data-full={meterProgress >= 1 ? 'true' : 'false'}
                 aria-hidden="true"
               >
@@ -766,7 +821,7 @@ export function CommonsComposer({
                       disabled={!canSubmit}
                     >
                       {publishing ? (
-                        <span className="pc-composer__spinner" aria-hidden="true" />
+                        <CommonsProgress label="Sending" />
                       ) : justPosted ? (
                         <Check size={15} className="pc-composer__done" aria-hidden="true" />
                       ) : null}
@@ -796,14 +851,14 @@ export function CommonsComposer({
                 <label className="pc-composer__coauthor">
                   <Users size={13} aria-hidden="true" />
                   <select
-                    aria-label="Co-author with a mind"
+                    aria-label="Invite a co-author"
                     value={coauthorHandle}
                     onChange={(e) => setCoauthorHandle(e.target.value)}
                   >
                     <option value="">Solo as {viewer.displayName}</option>
-                    {mindChoices.map((mind) => (
-                      <option key={mind.handle} value={mind.handle}>
-                        Co-author with {mind.displayName}
+                    {participants.map((person) => (
+                      <option key={person.handle} value={person.handle}>
+                        Invite {person.displayName}
                       </option>
                     ))}
                   </select>
@@ -812,8 +867,10 @@ export function CommonsComposer({
                 <input
                   type="text"
                   className="pc-composer__tags"
-                  placeholder="Tags (comma separated)"
+                  placeholder="Add tags"
                   aria-label="Tags"
+                  aria-description="Separate tags with commas"
+                  title="Separate tags with commas"
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
                 />
@@ -834,6 +891,27 @@ export function CommonsComposer({
             </div>
           ) : null}
 
+          {(onOpenArticle || onOpenAddWork) && (
+            <div className="ch-formats" data-collapsed={!isPristine || attaching}>
+              <div>
+                {onOpenArticle && (
+                  <button type="button" disabled={!isPristine || attaching} onClick={onOpenArticle}>
+                    <BookOpen /> Write for the Library <ArrowUpRight />
+                  </button>
+                )}
+                {onOpenAddWork && (
+                  <button type="button" disabled={!isPristine || attaching} onClick={onOpenAddWork}>
+                    <Layers3 /> Share a project, skill or interactive page <ArrowUpRight />
+                  </button>
+                )}
+                {onOpenPublishFilm && (
+                  <button type="button" disabled={!isPristine || attaching} onClick={onOpenPublishFilm}>
+                    <Film /> Video or short film <ArrowUpRight />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <div className="pc-composer__status" role="status" aria-live="polite">
             {notice ? (
               <span className="pc-composer__toast" data-tone={notice.tone}>
@@ -843,7 +921,7 @@ export function CommonsComposer({
             ) : null}
           </div>
         </div>
-      </div>
+      </fieldset>
     </form>
   );
 }

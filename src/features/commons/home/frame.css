@@ -1,0 +1,755 @@
+/* The reading column stays mounted while Polyphonic's frame comes and goes. */
+.ch-workspace {
+  --guide-width: clamp(312px, 50cqi - 194px, 416px);
+  position: relative;
+  container: workspace / inline-size;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.ch-workspace > .ch-home {
+  flex: 1;
+}
+/* A moved window can rest over the sidebar, leaving the paper completely
+   clear. The outer card still clips it short of the icon rail and top bar. */
+:root[data-luca-shell] .poly-stage:has(> .ch-workspace > .ch-agent-chat[data-placed]:not([hidden])) {
+  overflow: visible;
+  clip-path: none;
+  z-index: 5;
+}
+:is(.ch-frame-switch, .ch-chat-trigger, .ch-sign-in, .ch-phone-places, .ch-workspace-account),
+.ch-phone-head .ch-icon {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fast) var(--ch-ease),
+    color var(--ch-fast) var(--ch-ease),
+    scale var(--ch-fast) var(--ch-ease);
+}
+.ch-chat-trigger,
+.ch-sign-in {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 28px;
+  padding-inline: 9px;
+  border-radius: 7px;
+  color: var(--luca-frame-muted, var(--ch-faint));
+  font: 450 12px var(--font-ui);
+  cursor: pointer;
+}
+:is(.ch-chat-trigger, .ch-sign-in, .luca-lip-actions .ch-frame-switch):is(
+  :active,
+  :focus-visible,
+  [aria-expanded='true']
+) {
+  background: var(--luca-frame-plate, var(--ch-hover));
+  color: var(--luca-frame-ink, var(--ch-ink));
+}
+.ch-chat-trigger[data-unread]::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ch-link);
+}
+.ch-phone-head .ch-chat-trigger {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--ch-ink);
+}
+.ch-phone-head .ch-chat-trigger[data-unread]::after {
+  top: 9px;
+  right: 9px;
+  box-shadow: 0 0 0 2px var(--ch-bg);
+}
+.ch-phone-head .ch-chat-trigger svg {
+  width: 19px;
+  height: 19px;
+}
+.ch-phone-head .ch-chat-trigger span {
+  display: none;
+}
+:root[data-luca-shell]
+  .pc-shell[data-member]
+  :is(
+    .luca-lip-actions .ch-frame-switch,
+    .ch-sign-in,
+    .ch-chat-trigger,
+    .ch-workspace-account
+  ):focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: var(--ch-focus-offset, 0px);
+}
+@media (min-width: 768px) {
+  /* A compact window fits between the icon rail and the reading column. */
+  .ch-agent-chat[data-workspace]:not([hidden]) {
+    left: 8px;
+    --chat-rest: 276px;
+  }
+  /* Keep the top of the paper clear when its outside margin disappears. */
+  @container workspace (width < 970px) {
+    .ch-agent-chat[data-workspace]:not([hidden]) {
+      --chat-limit: min(48dvh, 420px, 100% - 40px);
+      --chat-rest: min(40dvh, 256px);
+    }
+    .ch-home:has(.cl-reader .cl-chart) + .ch-agent-chat:has(.ch-reading-presence):not([data-sized]) .ch-chat-log {
+      padding-block: 14px;
+    }
+  }
+  /* Leave room for the chart and reader toolbar when a long conversation
+     grows across the paper. The reader's own resize always wins. */
+  @container workspace (width < 1400px) {
+    .ch-home:has(.cl-reader .cl-chart) + .ch-agent-chat:has(.ch-reading-presence):not([data-sized]) {
+      max-height: min(var(--chat-limit), max(276px, 100% - 410px));
+    }
+  }
+}
+@media (max-width: 767px) {
+  .ch-agent-chat[data-workspace]:not([hidden]) {
+    inset: 8px 10px;
+    width: var(--chat-phone-width);
+    --chat-limit: min(50dvh, 448px, 100% - 16px);
+    --chat-rest: 274px;
+  }
+  .poly-shell[data-keyboard-open] .ch-agent-chat:not([hidden]) {
+    inset-block: 6px;
+    --chat-limit: min(430px, 100% - 12px);
+  }
+}
+.ch-frame-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ch-faint);
+  font-weight: 450;
+  font-size: 13px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.ch-frame-switch:active,
+.ch-frame-switch:focus-visible {
+  color: var(--ch-ink);
+  background: var(--ch-hover);
+}
+.luca-lip-actions .ch-frame-switch {
+  height: 28px;
+  padding: 0 9px;
+  color: var(--luca-frame-muted);
+  font-size: 12px;
+  font-family: var(--font-ui);
+  gap: 7px;
+}
+.luca-lip-actions .ch-frame-switch svg {
+  width: 14px;
+}
+.ch-nav .ch-frame-switch {
+  order: 2;
+  margin: auto 0 11px;
+  padding: 0 10px;
+  min-height: 38px;
+  gap: 10px;
+}
+.ch-nav .ch-frame-switch + .ch-account {
+  margin-top: 0;
+}
+/* Keep the return switch and account within reach in a short desktop window
+   or on a landscape phone. The rail can still scroll below this minimum. */
+@media (min-width: 681px) and (max-height: 620px) {
+  .ch-home[data-layout='standalone'] .ch-nav {
+    --ch-rail-space: clamp(4px, 8dvh - 28px, 18px);
+    padding-block: var(--ch-rail-space);
+    overscroll-behavior: contain;
+  }
+  .ch-nav .ch-brand,
+  .ch-nav .ch-new.ch-primary,
+  .ch-home .ch-nav nav {
+    margin-bottom: var(--ch-rail-space);
+  }
+  .ch-home .ch-nav nav {
+    gap: 0;
+  }
+  .ch-home .ch-nav :is(nav button, .ch-nav-search, .ch-frame-switch) {
+    min-height: clamp(36px, 8.2dvh, 44px);
+  }
+  .ch-home .ch-nav .ch-frame-switch {
+    height: auto;
+    margin-bottom: 0;
+  }
+}
+.pc-films-topbar .ch-frame-switch {
+  --ch-ink: #fff;
+  --ch-hover: #242424;
+  --ch-faint: #b8b8bc;
+  min-height: 34px;
+  padding-inline: 8px;
+}
+@media (max-width: 680px) {
+  .pc-films-topbar .ch-frame-switch {
+    width: 40px;
+    height: 40px;
+  }
+  .pc-films-topbar .ch-frame-switch span,
+  .pc-films-topbar:has(.ch-frame-switch) .pc-btn-secondary span {
+    display: none;
+  }
+}
+
+:root[data-luca-shell] .ch-sidebar {
+  padding: 14px 10px 26px;
+  scrollbar-width: none;
+}
+:root[data-luca-shell] .ch-sidebar .luca-rail-row {
+  height: 37px;
+  font-size: 14px;
+  gap: 2px;
+  border-radius: 8px;
+}
+:root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
+  font-size: 12px;
+  color: var(--ch-faint);
+  margin-bottom: 4px;
+}
+.ch-sidebar .ci-indicator {
+  margin-left: auto;
+  margin-right: 4px;
+}
+.ch-sidebar-tools {
+  margin-top: 20px;
+  display: grid;
+  gap: 16px;
+}
+.ch-sidebar-tools .ch-primary {
+  font-size: 14px;
+  min-height: 38px;
+  margin-inline: 6px;
+}
+@media (max-height: 518px) {
+  :root[data-luca-shell] .ch-sidebar {
+    padding-block: 6px 20px;
+  }
+  :root[data-luca-shell] .ch-sidebar .luca-rail-section {
+    margin-top: 6px;
+  }
+  :root[data-luca-shell] .ch-sidebar .luca-rail-row {
+    height: clamp(30px, 7.2dvh, 37px);
+  }
+  .ch-sidebar-tools {
+    margin-top: 12px;
+  }
+}
+@media (pointer: coarse) {
+  :root[data-luca-shell] .ch-sidebar .luca-rail-row,
+  .ch-sidebar-tools .ch-primary {
+    min-height: 44px;
+  }
+}
+.ch-workspace-account {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+:is(.ch-workspace-account, .ch-phone-places):is(:active, [aria-expanded='true']) {
+  background: var(--ch-hover);
+}
+@media (hover: hover) {
+  :is(.ch-workspace-account, .ch-phone-places, .ch-frame-switch):hover {
+    background: var(--ch-hover);
+    color: var(--ch-ink);
+  }
+  :is(.ch-chat-trigger, .ch-sign-in, .luca-lip-actions .ch-frame-switch):hover {
+    background: var(--luca-frame-plate, var(--ch-hover));
+    color: var(--luca-frame-ink, var(--ch-ink));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pc-shell[data-member] .ch-frame-arrive {
+    animation: ch-frame-arrive var(--ch-enter) var(--ch-ease);
+  }
+  /* A transform above the fixed phone tabs would detach them from the viewport. */
+  @media (min-width: 681px) {
+    .pc-shell[data-member] :is(.ch-nav, .ch-sidebar, .luca-places).ch-frame-arrive {
+      animation-name: ch-frame-rail;
+    }
+  }
+  :is(.ch-frame-switch, .ch-chat-trigger, .ch-phone-places) svg {
+    transition: transform var(--ch-enter) var(--ch-ease);
+  }
+  :is(.ch-frame-switch, .ch-chat-trigger):active svg {
+    transition-duration: 70ms;
+    transform: scale(0.9);
+  }
+  .ch-phone-places[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  .ch-chat-trigger[data-unread]::after {
+    animation: ch-chat-unread var(--ch-enter) var(--ch-ease);
+  }
+}
+@keyframes ch-frame-arrive {
+  from {
+    opacity: 0.58;
+  }
+}
+@keyframes ch-frame-rail {
+  from {
+    opacity: 0.58;
+    translate: -4px;
+  }
+}
+@keyframes ch-chat-unread {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.pc-shell[data-member] .luca-lip-card {
+  container: commons-header / inline-size;
+}
+.pc-shell[data-member] .luca-lip-name__parent {
+  flex-shrink: 0;
+}
+@container commons-header (width < 710px) {
+  .luca-lip-actions .ch-frame-switch {
+    padding: 0;
+    width: 32px;
+  }
+  .luca-lip-actions .ch-frame-switch span {
+    display: none;
+  }
+}
+.ch-home .pc-rooms-stream-mobile-search {
+  min-width: 0;
+}
+.ch-home .pc-rooms-stream-mobile-search input {
+  width: 0;
+}
+@media (max-width: 980px) {
+  .ch-home .ci-shelf {
+    padding-inline: 0;
+  }
+}
+
+.ch-home[data-layout='app'] {
+  container: commons-stage / inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 0;
+  gap: 0;
+  background: var(--ch-bg);
+}
+.ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
+  min-height: 0;
+  padding-inline: max(clamp(20px, 3vw, 48px), (100% - 980px) / 2);
+  margin: 0;
+}
+.ch-home[data-layout='app'] .ch-feed {
+  --gap: clamp(32px, 5cqi, 68px);
+  --aside: clamp(215px, 24cqi, 264px);
+  grid-template-columns: minmax(0, var(--stream)) var(--aside);
+  justify-content: center;
+}
+.ch-home[data-layout='app'] .ch-discover {
+  max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
+  padding-top: 10px;
+}
+.ch-home[data-layout='app'] .ch-feed-head {
+  min-height: 54px;
+  padding-top: 2px;
+}
+.ch-home[data-layout='app'] :is(.ch-profile, .ch-directory, .ch-conversation) {
+  margin-inline: auto;
+}
+@container commons-stage (max-width: 852px) {
+  .ch-home[data-layout='app'] .ch-feed {
+    display: block;
+    max-width: var(--stream);
+    margin-inline: auto;
+  }
+  .ch-home[data-layout='app'] .ch-discover {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .ch-tablet-search {
+    display: inline-flex;
+  }
+  .ch-home[data-layout='app'] .ch-tabs nav {
+    gap: clamp(13px, 4cqi, 26px);
+  }
+  .ch-home[data-layout='app'] .ch-main :is(.pc-work-split, .pc-thread-stream-layout:not([data-article])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The app rail can reduce the reading area to one column before the
+     viewport hits the public page's mobile breakpoint. Keep the work first. */
+  .ch-home[data-layout='app'] .pc-work-split {
+    gap: 24px;
+  }
+  .ch-home[data-layout='app'] .pc-work-dossier {
+    display: contents;
+  }
+  .ch-home[data-layout='app'] .pc-work-dossier__intro {
+    order: 1;
+  }
+  .ch-home[data-layout='app'] .pc-work-stage {
+    order: 2;
+  }
+  .ch-home[data-layout='app'] .pc-work-dossier__secondary {
+    order: 3;
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-main {
+    min-height: auto;
+    border-inline: 0;
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-rail {
+    position: static;
+    padding-top: 16px;
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--ch-line);
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-mobile-search {
+    flex: 1;
+    height: 36px;
+  }
+  .ch-home[data-layout='app'] .pc-rooms-stream-rail--dir :is(.pc-rail-search, .pc-stream-rblock--open) {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .pc-thread-stream-layout[data-article]:not(:has(.cl-reading-bar[data-focus])) {
+    --gutter: 0px;
+  }
+  .ch-home[data-layout='app'] .cl-reading-bar:not([data-focus]) :is(.cl-margin, .cl-running-title) {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .cl-reading-bar:not([data-focus]) :is(.cl-details, .cl-contents) {
+    display: inline-flex;
+  }
+  .ch-home[data-layout='app']
+    .pc-thread-stream-layout:not(:has(.cl-reading-bar[data-focus]))
+    .cl-trail-compact {
+    display: flex;
+  }
+}
+@container commons-stage (max-width: 610px) {
+  .ch-home .cl-reading-tools {
+    gap: clamp(0px, 8cqi - 36px, 10px);
+  }
+  .ch-home .cl-reading-tools button[title] span {
+    display: none;
+  }
+  .ch-home .cl-reading-tools button {
+    min-width: 38px;
+    padding-inline: 6px;
+  }
+  .ch-home .ci-room-content {
+    display: flex;
+  }
+  .ch-home .ci-room[data-panel='chat'] .ci-paper,
+  .ch-home .ci-room[data-panel='draft'] .ci-talk {
+    display: none;
+  }
+  .ch-home .ci-room .ci-paper {
+    padding: 20px 4px 32px;
+    width: 100%;
+    border: 0;
+  }
+  .ch-home .ci-room .ci-mobile-tabs {
+    display: flex;
+    justify-content: center;
+    gap: 30px;
+  }
+  .ch-home .ci-room .ci-mobile-tabs button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .ch-home .ci-direct-bar .ci-start {
+    width: 38px;
+    padding: 0;
+  }
+  .ch-home .ci-direct-bar .ci-start span {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .ch-catalog {
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  }
+  .ch-home[data-layout='app'] .ch-feed-head nav {
+    gap: clamp(12px, 3.75cqi, 21px);
+  }
+}
+@media (max-width: 800px) {
+  .ch-nav .ch-frame-switch {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+  }
+  .ch-nav .ch-frame-switch span {
+    display: none;
+  }
+}
+@media (min-width: 681px) {
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch {
+    width: 42px;
+    padding: 0;
+  }
+  .ch-home:has(.cl-reading-bar, .cl-writing) .ch-frame-switch span {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .ch-phone-head {
+    flex: none;
+    height: calc(55px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 10px 0 14px;
+    display: flex;
+    align-items: center;
+    background: var(--ch-bg);
+  }
+  .ch-phone-places {
+    min-width: 0;
+    min-height: 44px;
+    margin-right: auto;
+    margin-left: -6px;
+    padding-inline: 6px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    font-weight: 530;
+  }
+  .ch-phone-places span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ch-phone-places svg {
+    flex: none;
+    color: var(--ch-faint);
+  }
+  .ch-phone-head :is(.ch-icon, .ch-frame-switch) {
+    width: 44px;
+    height: 44px;
+    color: var(--ch-ink);
+  }
+  .ch-phone-head .ch-frame-switch span,
+  .ch-home[data-layout='app'] .ch-tablet-search {
+    display: none;
+  }
+  .ch-home[data-layout='app'] .ch-feed-head {
+    min-height: 47px;
+    padding-top: 0;
+  }
+  .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
+    padding-inline: var(--edge);
+  }
+  .ch-phone-head .ch-frame-switch svg,
+  .ch-nav .ch-frame-switch svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 680px) {
+  .ch-nav .ch-frame-switch {
+    order: 0;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    color: var(--ch-ink);
+  }
+}
+@media (max-width: 346px) {
+  .ch-phone-places {
+    position: relative;
+    gap: 5px;
+    font-size: 16px;
+  }
+  .ch-phone-places .ci-indicator {
+    position: absolute;
+    top: 9px;
+    left: 24px;
+    box-shadow: 0 0 0 2px var(--ch-bg);
+  }
+  .ch-nav .ch-brand span {
+    display: none;
+  }
+}
+@media screen {
+  /* Focus mode clears the surrounding workspace too. */
+  .pc-shell:has(.cl-reading-bar[data-focus])
+    :is(
+      .luca-places,
+      .luca-lip,
+      .poly-rail-slot,
+      .poly-rail-peek-zone,
+      .ch-phone-head,
+      .poly-mobile-tabbar,
+      .ch-agent-chat
+    ) {
+    display: none;
+  }
+  .pc-shell:has(.cl-reading-bar[data-focus]) .poly-shell-row {
+    padding: 0;
+  }
+}
+
+@media print {
+  .ch-agent-chat,
+  .ch-sign-in,
+  .ch-chat-trigger {
+    display: none !important;
+  }
+  .pc-shell:has(.cl-reading-bar)
+    :is(
+      .poly-skip-link,
+      .luca-places,
+      .luca-lip,
+      .poly-rail-slot,
+      .poly-rail-peek-zone,
+      .poly-shell-shadows,
+      .poly-right-inspector-slot,
+      .ch-phone-head,
+      .poly-mobile-tabbar
+    ) {
+    display: none !important;
+  }
+  .pc-shell:has(.cl-reading-bar) :is(.poly-stage, .poly-one-card, .ch-home) {
+    clip-path: none !important;
+    box-shadow: none !important;
+    container-type: normal !important;
+  }
+}
+
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together {
+  color: var(--ch-ink);
+  white-space: nowrap;
+}
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together:is(:hover, [aria-pressed='true']) {
+  color: var(--ch-link);
+}
+/* The window can cover links in the margin. Keep the outline accessible
+   from the existing reading toolbar without reflowing the article. */
+.ch-home:has(+ .ch-agent-chat:not([hidden])) .cl-reading-bar .cl-contents {
+  display: inline-flex;
+}
+@container workspace (min-width: 853px) and (max-width: 970px) {
+  .ch-home:has(+ .ch-agent-chat:not([hidden])) .cl-reading-tools {
+    gap: 13px;
+  }
+}
+@container commons-stage (max-width: 755px) {
+  .ch-home .cl-reading-tools {
+    gap: clamp(0px, 7cqi - 32px, 14px);
+  }
+  .ch-home .cl-reading-tools button[aria-label='Print / PDF'] span {
+    display: none;
+  }
+}
+@container commons-stage (max-width: 480px) {
+  .ch-home .cl-reading-tools .cl-contents span,
+  .ch-home .cl-reading-tools button[aria-label='Cite'] span {
+    display: none;
+  }
+  .ch-home .cl-reading-bar .pc-work-crumb span {
+    display: none;
+  }
+}
+@container commons-stage (min-width: 388px) and (max-width: 610px) {
+  .ch-home .cl-reading-bar .cl-reading-tools .cl-together span {
+    display: inline;
+  }
+  .ch-home .cl-reading-bar:has(.cl-together) {
+    gap: 0;
+  }
+  .ch-home .cl-reading-bar:has(.cl-together) .pc-work-crumb {
+    min-width: 30px;
+    justify-content: flex-start;
+  }
+  .ch-home .cl-reading-bar .cl-reading-tools:has(.cl-together) > button {
+    min-width: 38px;
+    padding-inline: 5px;
+  }
+  .ch-home .cl-reading-bar .cl-reading-tools:has(.cl-together) .cl-contents svg:last-child {
+    display: none;
+  }
+}
+@container commons-stage (min-width: 360px) and (max-width: 387px) {
+  .ch-home .cl-reading-tools .cl-together:first-child:nth-last-child(4) span {
+    display: inline;
+  }
+}
+@container commons-stage (max-width: 370px) {
+  .ch-home .cl-reading-tools button {
+    min-width: 32px;
+  }
+  .ch-home .cl-reading-tools .cl-contents svg:first-child {
+    display: inline;
+  }
+  .ch-home .cl-reading-tools .cl-contents svg:last-child {
+    display: none;
+  }
+}
+.ch-home .cl-data-tools:has(button:nth-child(3)) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.ch-home .cl-reader .cl-section[id] {
+  scroll-margin-top: 92px;
+}
+/* Keep the composer reachable after highlighting a passage. Only a narrow
+   reader needs to lend the window's space to the selection tools. */
+@media (min-width: 768px) {
+  @container workspace (min-width: 732px) {
+    .ch-home:has(+ .ch-agent-chat:not([hidden])) .pc-passage-bar.cl-selection {
+      left: auto;
+      right: calc(var(--guide-width) + 40px);
+      max-width: min(540px, 100cqi - var(--guide-width) - 64px);
+      transform: none;
+    }
+  }
+}
+.ch-home:has(.cl-selection[data-needs-space]) + .ch-agent-chat {
+  visibility: hidden;
+}
+@container workspace (width < 732px) {
+  .ch-home:has(.cl-selection) + .ch-agent-chat {
+    visibility: hidden;
+  }
+}
+@media (max-width: 767px) {
+  .ch-home:has(.cl-selection) + .ch-agent-chat {
+    visibility: hidden;
+  }
+  .ch-home .pc-passage-bar.cl-selection {
+    gap: 4px;
+    padding-inline: 9px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .ch-home .pc-passage-bar.cl-selection button:not([aria-label]) {
+    padding-inline: 4px;
+  }
+}
+@container commons-stage (max-width: 510px) {
+  .ch-home[data-layout='app'] .pc-container:has(.cl-reading-bar) {
+    padding-inline: 0;
+  }
+}

@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { CommonsProgress } from './CommonsProgress';
+import { useGrowingNote } from './useGrowingNote';
+import { captureOpener } from '../overlays';
+import './artwork.css';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,13 +16,13 @@ import {
 } from 'lucide-react';
 import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
 import { formatReplayTimestamp } from '../provenance';
-import {
-  CommonsAvatar,
-  CommonsAvatarStack,
-  ResonateGlyph,
-} from './CommonsBadges';
+import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
+
+type NoteResult = { blockedReason?: string; pendingReview?: boolean } | void;
+type MomentAnchor = CommonsReplyAnchor & { kind: 'moment'; timeSec: number };
 
 interface CommonsArtworkLightboxProps {
+  returnFocusEl?: HTMLElement | null;
   post: CommonsPost | null;
   initialTimeSec?: number | null;
   galleryPosts: CommonsPost[];
@@ -32,7 +36,7 @@ interface CommonsArtworkLightboxProps {
     postId: string,
     body: string,
     anchor: CommonsReplyAnchor,
-  ) => Promise<{ blockedReason?: string } | void> | { blockedReason?: string } | void;
+  ) => Promise<NoteResult> | NoteResult;
   onViewProvenance?: (post: CommonsPost) => void;
   onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
@@ -40,6 +44,7 @@ interface CommonsArtworkLightboxProps {
 
 export function CommonsArtworkLightbox({
   post,
+  returnFocusEl,
   initialTimeSec = null,
   galleryPosts,
   profilesByHandle,
@@ -55,20 +60,27 @@ export function CommonsArtworkLightbox({
 }: CommonsArtworkLightboxProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const noteInputRef = useRef<HTMLInputElement | null>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const opener = useRef<ReturnType<typeof captureOpener>>(null);
+  const noteOpener = useRef<HTMLButtonElement>(null);
+  const noteInput = useRef<HTMLTextAreaElement>(null);
+  const fill = useRef<HTMLSpanElement>(null);
 
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [hoverSec, setHoverSec] = useState<number | null>(null);
   const [hoverPct, setHoverPct] = useState<number>(0);
-  const [dragging, setDragging] = useState(false);
-  const [timelineFocused, setTimelineFocused] = useState(false);
-
-  const [notingMoment, setNotingMoment] = useState(false);
+  const [mediaFailure, setMediaFailure] = useState<'image' | 'video'>();
+  const [waiting, setWaiting] = useState(false);
+  const [moment, setMoment] = useState<MomentAnchor>();
   const [noteBody, setNoteBody] = useState('');
-  const [capturedSnapshot, setCapturedSnapshot] = useState<string | undefined>(undefined);
+  // Keep unfinished text with the exact frame and version during a gallery
+  // visit. Never carry a note to the next artwork or persist its snapshot.
+  const drafts = useRef(new Map<string, { body: string; anchor: MomentAnchor }>());
+  const [sending, setSending] = useState(false);
   const [noteFeedback, setNoteFeedback] = useState<string | null>(null);
+  useGrowingNote(noteInput, noteBody, Boolean(moment));
 
   const currentIdx = post ? galleryPosts.findIndex((p) => p.id === post.id) : -1;
   const hasMultiple = galleryPosts.length > 1 && currentIdx >= 0;
@@ -86,32 +98,69 @@ export function CommonsArtworkLightbox({
   }, [hasMultiple, currentIdx, galleryPosts, onSelectPost]);
 
   const postId = post?.id;
+  const sourceVersion = post?.versionHash ?? 'exhibition:' + postId + ':v1';
+  const canNote = !!onAddMomentReply && signedIn;
   const knownDuration = post?.work?.durationSec ?? 0;
 
-  // Reset state cleanly whenever post or initialTimeSec changes — ALWAYS open paused!
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!postId || !signedIn) drafts.current.clear();
+    const draft = canNote && drafts.current.get(postId);
+    setMoment(undefined);
+    setNoteBody(draft && draft.anchor.sourceVersion === sourceVersion ? draft.body : '');
+    setNoteFeedback(null);
+  }, [postId, sourceVersion, canNote, signedIn]);
+
+  useLayoutEffect(() => {
     if (!postId) return;
     setPlaying(false);
-    setNotingMoment(false);
-    setNoteBody('');
-    setCapturedSnapshot(undefined);
-    setNoteFeedback(null);
+    setWaiting(false);
+    setMediaFailure(undefined);
+    setHoverSec(null);
     setDuration(knownDuration);
-    if (typeof initialTimeSec === 'number') {
-      setCurrentTime(initialTimeSec);
-    } else {
-      setCurrentTime(knownDuration);
-    }
+    setCurrentTime(initialTimeSec ?? knownDuration);
+    // The dialog stays mounted when stepping through works. Keep its controls
+    // focused and bring the new work and credits back into view.
+    if (dialog.current) dialog.current.scrollTop = 0;
   }, [postId, knownDuration, initialTimeSec]);
 
-  const seekTo = useCallback((sec: number) => {
-    const vid = videoRef.current;
-    if (!vid) return;
-    const maxDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : duration;
-    const clamped = Math.max(0, Math.min(maxDur || 0, sec));
-    vid.currentTime = clamped;
-    setCurrentTime(clamped);
-  }, [duration]);
+  useEffect(() => {
+    if (!noteFeedback || moment) return;
+    const timer = window.setTimeout(() => setNoteFeedback(null), 3600);
+    return () => window.clearTimeout(timer);
+  }, [moment, noteFeedback]);
+
+  useLayoutEffect(() => {
+    if (!moment) return;
+    noteInput.current?.focus({ preventScroll: true });
+    noteInput.current?.form?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [moment]);
+
+  // Media timeupdate can be as slow as four events a second. Paint the
+  // playhead directly without rendering the entire work on every frame.
+  useEffect(() => {
+    const video = videoRef.current;
+    const bar = fill.current;
+    if (!playing || !video || !bar || !duration) return;
+    let frame: number;
+    const paint = () => {
+      bar.style.transform = 'scaleX(' + Math.min(1, video.currentTime / duration) + ')';
+      frame = requestAnimationFrame(paint);
+    };
+    paint();
+    return () => cancelAnimationFrame(frame);
+  }, [playing, duration, postId]);
+
+  const seekTo = useCallback(
+    (sec: number) => {
+      const vid = videoRef.current;
+      if (!vid) return;
+      const maxDur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : duration;
+      const clamped = Math.max(0, Math.min(maxDur || 0, sec));
+      vid.currentTime = clamped;
+      setCurrentTime(clamped);
+    },
+    [duration],
+  );
 
   const togglePlay = useCallback(() => {
     const vid = videoRef.current;
@@ -122,8 +171,9 @@ export function CommonsArtworkLightbox({
       if (maxDur > 0 && vid.currentTime >= maxDur - 0.08) {
         vid.currentTime = 0;
       }
-      setNotingMoment(false);
-      void vid.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+      void vid.play().catch((error) => {
+        if (error.name !== 'AbortError' && vid.isConnected) setMediaFailure('video');
+      });
     } else {
       vid.pause();
       setPlaying(false);
@@ -133,7 +183,7 @@ export function CommonsArtworkLightbox({
   // Capture real paused frame snapshot; if unavailable (e.g. CORS), omit snapshot rather than faking with the finished artwork!
   const captureCurrentFrame = useCallback((): string | undefined => {
     const vid = videoRef.current;
-    if (!vid || vid.videoWidth === 0 || vid.videoHeight === 0) {
+    if (!vid || vid.seeking || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) {
       return undefined;
     }
     try {
@@ -151,90 +201,80 @@ export function CommonsArtworkLightbox({
     }
   }, []);
 
-  const openMomentNote = useCallback(() => {
-    if (!signedIn) {
-      onRequireSignIn();
+  function openMomentNote() {
+    if (!signedIn) return onRequireSignIn();
+    const video = videoRef.current;
+    if (!video || !post) return;
+    video.pause();
+    const draft = drafts.current.get(post.id);
+    if (draft && draft.anchor.sourceVersion === sourceVersion) {
+      seekTo(draft.anchor.timeSec);
+      setMoment(draft.anchor);
+      setNoteFeedback(null);
       return;
     }
-    const vid = videoRef.current;
-    if (vid && !vid.paused) {
-      vid.pause();
-      setPlaying(false);
-    }
-    setCapturedSnapshot(captureCurrentFrame());
-    setNotingMoment(true);
+    // Capture once. Reviewing a different frame must never move the note.
+    setMoment({
+      kind: 'moment',
+      timeSec: video.currentTime,
+      snapshotUrl: captureCurrentFrame(),
+      sourceVersion,
+    });
     setNoteFeedback(null);
-    window.setTimeout(() => noteInputRef.current?.focus(), 40);
-  }, [signedIn, onRequireSignIn, captureCurrentFrame]);
+  }
 
-  // Keyboard handling:
-  // - Escape closes note composer first, then lightbox (restoring thread focus).
-  // - Space plays/pauses when not typing.
-  // - ArrowLeft / ArrowRight step frames when timeline has focus, else navigate gallery works!
-  useEffect(() => {
-    if (!post) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isTyping =
-        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable;
+  function closeMomentNote() {
+    if (sending) return;
+    setMoment(undefined);
+    setNoteFeedback(null);
+    noteOpener.current?.focus({ preventScroll: true });
+  }
 
-      if (e.key === 'Escape') {
-        if (notingMoment) {
-          e.preventDefault();
-          setNotingMoment(false);
-        } else {
-          onClose();
-        }
-        return;
-      }
+  function handleKeys(e: React.KeyboardEvent) {
+    const target = e.target as HTMLElement;
+    if (
+      sending ||
+      e.defaultPrevented ||
+      e.nativeEvent.isComposing ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      target.closest('input, textarea, [contenteditable]')
+    )
+      return;
 
-      if (isTyping) return;
+    if (e.key === ' ' && videoRef.current && !target.closest('button, a')) {
+      e.preventDefault();
+      if (!e.repeat) togglePlay();
+      return;
+    }
 
-      if (e.key === ' ' && post.work?.replayVideoUrl) {
+    if (target === trackRef.current) {
+      const step = e.shiftKey ? 0.5 : 1 / 30;
+      const offsets: Record<string, number> = {
+        ArrowRight: step,
+        ArrowUp: step,
+        ArrowLeft: -step,
+        ArrowDown: -step,
+        Home: -duration,
+        End: duration,
+        PageUp: duration / 10,
+        PageDown: -duration / 10,
+      };
+      if (Object.prototype.hasOwnProperty.call(offsets, e.key)) {
         e.preventDefault();
-        togglePlay();
-        return;
+        const video = videoRef.current;
+        video?.pause();
+        setHoverSec(null);
+        seekTo((video?.currentTime ?? currentTime) + offsets[e.key]);
       }
-
-      if (timelineFocused && post.work?.replayVideoUrl) {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          videoRef.current?.pause();
-          setPlaying(false);
-          seekTo(currentTime - (e.shiftKey ? 0.5 : 1 / 30));
-          return;
-        }
-        if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          videoRef.current?.pause();
-          setPlaying(false);
-          seekTo(currentTime + (e.shiftKey ? 0.5 : 1 / 30));
-          return;
-        }
-      }
-
-      if (e.key === 'ArrowLeft' && hasMultiple) {
-        e.preventDefault();
-        goPrev();
-      } else if (e.key === 'ArrowRight' && hasMultiple) {
-        e.preventDefault();
-        goNext();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [
-    post,
-    notingMoment,
-    timelineFocused,
-    currentTime,
-    hasMultiple,
-    onClose,
-    togglePlay,
-    seekTo,
-    goPrev,
-    goNext,
-  ]);
+      return;
+    }
+    if (!hasMultiple || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    if (e.key === 'ArrowLeft') goPrev();
+    else goNext();
+  }
 
   const updateFromClientX = useCallback(
     (clientX: number, commitSeek: boolean) => {
@@ -254,372 +294,465 @@ export function CommonsArtworkLightbox({
     [duration, seekTo],
   );
 
-  useEffect(() => {
-    if (!dragging) return undefined;
-    const onMove = (e: PointerEvent) => updateFromClientX(e.clientX, true);
-    const onUp = () => setDragging(false);
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-    return () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-  }, [dragging, updateFromClientX]);
-
   if (!post || !post.work) return null;
   const work = post.work;
   const author = profilesByHandle.get(post.authorHandle);
-  const hasReplay = Boolean(work.replayVideoUrl);
+  const hasReplay = Boolean(work.replayVideoUrl) && !mediaFailure;
   const progressPct = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 100;
 
   const handleLoadedMetadata = () => {
     const vid = videoRef.current;
     if (!vid) return;
-    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : work.durationSec ?? 0;
+    const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : (work.durationSec ?? 0);
     setDuration(dur);
-    // Open paused on the exact requested moment, OR paused on the finished drawing!
-    const targetSec = typeof initialTimeSec === 'number' ? Math.min(dur, Math.max(0, initialTimeSec)) : Math.max(0, dur - 0.04);
+    const targetSec = Math.min(dur, Math.max(0, initialTimeSec ?? dur));
     vid.pause();
     vid.currentTime = targetSec;
     setCurrentTime(targetSec);
     setPlaying(false);
   };
 
-  const handleSubmitNote = async (e: React.FormEvent) => {
+  async function handleSubmitNote(e: React.FormEvent) {
     e.preventDefault();
-    if (!noteBody.trim() || !onAddMomentReply) return;
-    // Store full-precision timestamp; round ONLY for display!
-    const anchor: CommonsReplyAnchor = {
-      kind: 'moment',
-      timeSec: currentTime,
-      snapshotUrl: capturedSnapshot,
-      sourceVersion: post.versionHash ?? `exhibition:${post.id}:v1`,
-    };
-    const res = await onAddMomentReply(post.id, noteBody.trim(), anchor);
-    if (res && res.blockedReason) {
-      setNoteFeedback(res.blockedReason);
-      return;
+    if (sending || !noteBody.trim() || !moment || !onAddMomentReply || !post) return;
+    setSending(true);
+    setNoteFeedback(null);
+    try {
+      const result = await onAddMomentReply(post.id, noteBody.trim(), moment);
+      if (result && result.blockedReason) {
+        setNoteFeedback(result.blockedReason);
+        return;
+      }
+      drafts.current.delete(post.id);
+      setNoteBody('');
+      setMoment(undefined);
+      setNoteFeedback(
+        result && result.pendingReview
+          ? 'Note sent for review.'
+          : 'Note added at ' + formatReplayTimestamp(moment.timeSec) + '.',
+      );
+      requestAnimationFrame(() => noteOpener.current?.focus({ preventScroll: true }));
+    } catch {
+      setNoteFeedback('Couldn’t add your note. Your text is still here.');
+    } finally {
+      setSending(false);
     }
-    setNoteBody('');
-    setNotingMoment(false);
-    setNoteFeedback(`Note anchored to ${formatReplayTimestamp(currentTime)} in the thread.`);
-    window.setTimeout(() => setNoteFeedback(null), 3200);
-  };
+  }
 
-  return createPortal(
-    <div
-      className="pc-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label={post.title ?? 'Artwork inspection'}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(next) => {
+        if (!next && !sending) onClose();
       }}
     >
-      <div className="pc-lightbox__dialog">
-        <div className="pc-lightbox__stage">
-          <button
-            type="button"
-            className="pc-lightbox__close"
-            aria-label="Close artwork"
-            onClick={onClose}
+      <Dialog.Portal>
+        <Dialog.Overlay className="pc-lightbox ch-art">
+          <Dialog.Content
+            className="pc-lightbox__dialog"
+            ref={dialog}
+            aria-describedby={undefined}
+            onKeyDown={handleKeys}
+            onEscapeKeyDown={(event) => {
+              if (event.isComposing || sending) return event.preventDefault();
+              if (moment) {
+                event.preventDefault();
+                closeMomentNote();
+              }
+            }}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current = captureOpener(returnFocusEl ?? undefined);
+              dialog.current?.focus({ preventScroll: true });
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              opener.current?.restore();
+            }}
           >
-            <X size={16} />
-          </button>
-
-          {hasMultiple ? (
-            <span className="pc-lightbox__counter">
-              {currentIdx + 1} / {galleryPosts.length}
-            </span>
-          ) : null}
-
-          {hasMultiple ? (
-            <>
+            <Dialog.Title className="sr-only" aria-live="polite">
+              {post.title || 'Artwork'}
+              {hasMultiple ? ', ' + (currentIdx + 1) + ' of ' + galleryPosts.length : ''}
+            </Dialog.Title>
+            <div className="ch-art-controls">
               <button
                 type="button"
-                className="pc-lightbox__nav pc-lightbox__nav--prev"
-                aria-label="Previous work"
-                onClick={goPrev}
+                className="pc-lightbox__close"
+                aria-label="Close artwork"
+                disabled={sending}
+                onClick={onClose}
               >
-                <ChevronLeft size={18} />
+                <X size={16} />
               </button>
-              <button
-                type="button"
-                className="pc-lightbox__nav pc-lightbox__nav--next"
-                aria-label="Next work"
-                onClick={goNext}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </>
-          ) : null}
 
-          <div className="pc-witness-column">
-            <div
-              className="pc-lightbox__frame"
-              style={work.aspectRatio ? { aspectRatio: work.aspectRatio } : undefined}
-            >
-              {hasReplay ? (
-                <video
-                  key={post.id}
-                  ref={videoRef}
-                  src={work.replayVideoUrl}
-                  poster={work.imageUrl}
-                  muted
-                  playsInline
-                  preload="auto"
-                  className="pc-lightbox__media"
-                  onLoadedMetadata={handleLoadedMetadata}
-                  onTimeUpdate={() => {
-                    if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
-                  }}
-                  onEnded={() => setPlaying(false)}
-                  onClick={togglePlay}
-                />
-              ) : (
-                <img
-                  key={post.id}
-                  src={work.imageUrl}
-                  alt={post.title ?? 'Commons artwork'}
-                  className="pc-lightbox__media"
-                />
-              )}
-            </div>
+              {hasMultiple ? (
+                <span className="pc-lightbox__counter">
+                  {currentIdx + 1} / {galleryPosts.length}
+                </span>
+              ) : null}
 
-            {/* Minimal 2px monochrome witness scrub line beneath artwork — no heavy toolbar */}
-            {hasReplay ? (
-              <div className="pc-witness-bar">
-                <div
-                  ref={trackRef}
-                  role="slider"
-                  tabIndex={0}
-                  aria-label="Recorded replay timeline"
-                  aria-valuemin={0}
-                  aria-valuemax={Number(duration.toFixed(1))}
-                  aria-valuenow={Number(currentTime.toFixed(1))}
-                  aria-valuetext={`${formatReplayTimestamp(currentTime)} of ${formatReplayTimestamp(duration)}`}
-                  className="pc-witness-scrub"
-                  onFocus={() => setTimelineFocused(true)}
-                  onBlur={() => setTimelineFocused(false)}
-                  onPointerMove={(e) => updateFromClientX(e.clientX, false)}
-                  onPointerLeave={() => setHoverSec(null)}
-                  onPointerDown={(e) => {
-                    e.currentTarget.focus();
-                    setDragging(true);
-                    updateFromClientX(e.clientX, true);
-                  }}
-                >
-                  {hoverSec !== null ? (
-                    <span
-                      className="pc-witness-scrub__hover"
-                      style={{ left: `${hoverPct}%` }}
-                    >
-                      {formatReplayTimestamp(hoverSec)}
-                    </span>
-                  ) : null}
-                  <span className="pc-witness-scrub__rail">
-                    <span
-                      className="pc-witness-scrub__fill"
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </span>
-                </div>
-
-                <div className="pc-witness-row">
+              {hasMultiple ? (
+                <>
                   <button
                     type="button"
-                    className="pc-witness-play"
-                    onClick={togglePlay}
-                    aria-label={playing ? 'Pause replay' : 'Play replay'}
+                    className="pc-lightbox__nav pc-lightbox__nav--prev"
+                    aria-label="Previous work"
+                    disabled={sending}
+                    onClick={goPrev}
                   >
-                    {playing ? <Pause size={13} /> : <Play size={13} fill="currentColor" />}
-                    <span>{playing ? 'Pause' : 'Play'}</span>
+                    <ChevronLeft size={18} />
                   </button>
-
-                  <span className="pc-witness-time">
-                    {formatReplayTimestamp(currentTime)} / {formatReplayTimestamp(duration)}
-                  </span>
-
-                  {!playing && onAddMomentReply ? (
-                    <button
-                      type="button"
-                      className="pc-witness-note-link"
-                      onClick={openMomentNote}
-                    >
-                      Note this moment
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    className="pc-lightbox__nav pc-lightbox__nav--next"
+                    aria-label="Next work"
+                    disabled={sending}
+                    onClick={goNext}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              ) : null}
+            </div>
+            <div className="pc-lightbox__stage">
+              <div
+                className="pc-witness-column"
+                key={post.id}
+                data-noting={Boolean(moment)}
+                data-replay={hasReplay}
+              >
+                <div
+                  className="pc-lightbox__frame"
+                  style={work.aspectRatio ? { aspectRatio: work.aspectRatio } : undefined}
+                >
+                  {hasReplay ? (
+                    <video
+                      key={post.id}
+                      ref={videoRef}
+                      src={work.replayVideoUrl}
+                      poster={work.imageUrl}
+                      muted
+                      playsInline
+                      preload="auto"
+                      className="pc-lightbox__media"
+                      aria-label={post.title || 'Artwork replay'}
+                      onLoadedMetadata={handleLoadedMetadata}
+                      onPlay={() => setPlaying(true)}
+                      onPause={(e) => {
+                        setCurrentTime(e.currentTarget.currentTime);
+                        setPlaying(false);
+                        setWaiting(false);
+                      }}
+                      onWaiting={() => setWaiting(true)}
+                      onPlaying={() => setWaiting(false)}
+                      onCanPlay={() => setWaiting(false)}
+                      onError={() => {
+                        setPlaying(false);
+                        setWaiting(false);
+                        setMediaFailure('video');
+                      }}
+                      onTimeUpdate={() => {
+                        if (videoRef.current) setCurrentTime(videoRef.current.currentTime);
+                      }}
+                      onEnded={() => setPlaying(false)}
+                      onClick={togglePlay}
+                    />
+                  ) : mediaFailure === 'image' ? (
+                    <span role="alert">The artwork couldn’t load.</span>
+                  ) : (
+                    <img
+                      key={post.id}
+                      src={work.imageUrl}
+                      onError={() => setMediaFailure('image')}
+                      alt={post.title ?? 'Commons artwork'}
+                      className="pc-lightbox__media"
+                    />
+                  )}
                 </div>
 
-                {notingMoment ? (
-                  <form className="pc-witness-composer" onSubmit={handleSubmitNote}>
-                    {capturedSnapshot ? (
+                {mediaFailure && (
+                  <div className="ch-art-retry" role="status">
+                    {mediaFailure === 'video' && 'Replay unavailable.'}
+                    <button type="button" onClick={() => setMediaFailure(undefined)}>
+                      Try again
+                    </button>
+                  </div>
+                )}
+                {hasReplay ? (
+                  <div className="pc-witness-bar">
+                    <div
+                      ref={trackRef}
+                      role="slider"
+                      tabIndex={0}
+                      aria-label="Recorded replay timeline"
+                      aria-valuemin={0}
+                      aria-valuemax={Number(duration.toFixed(1))}
+                      aria-valuenow={Number(currentTime.toFixed(1))}
+                      aria-valuetext={`${formatReplayTimestamp(currentTime)} of ${formatReplayTimestamp(duration)}`}
+                      className="pc-witness-scrub"
+                      onPointerMove={(e) => {
+                        if (e.isPrimary)
+                          updateFromClientX(e.clientX, e.currentTarget.hasPointerCapture(e.pointerId));
+                      }}
+                      onPointerLeave={(e) => {
+                        if (!e.currentTarget.hasPointerCapture(e.pointerId)) setHoverSec(null);
+                      }}
+                      onPointerDown={(e) => {
+                        if (!e.isPrimary || e.button !== 0) return;
+                        e.currentTarget.focus({ preventScroll: true });
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        updateFromClientX(e.clientX, true);
+                      }}
+                      onLostPointerCapture={() => setHoverSec(null)}
+                    >
+                      {hoverSec !== null ? (
+                        <span
+                          className="pc-witness-scrub__hover"
+                          style={{ left: `clamp(31px, ${hoverPct}%, 100% - 31px)` }}
+                        >
+                          {formatReplayTimestamp(hoverSec)}
+                        </span>
+                      ) : null}
+                      <span className="pc-witness-scrub__rail">
+                        <span
+                          className="pc-witness-scrub__fill"
+                          ref={fill}
+                          style={{ transform: 'scaleX(' + progressPct / 100 + ')' }}
+                        />
+                      </span>
+                    </div>
+
+                    <div className="pc-witness-row">
+                      <button
+                        type="button"
+                        className="pc-witness-play"
+                        onClick={togglePlay}
+                        aria-label={playing ? 'Pause replay' : 'Play replay'}
+                      >
+                        {waiting ? (
+                          <CommonsProgress label="Buffering" />
+                        ) : playing ? (
+                          <Pause size={13} />
+                        ) : (
+                          <Play size={13} fill="currentColor" />
+                        )}
+                        <span>{playing ? 'Pause' : 'Play'}</span>
+                      </button>
+
+                      <span className="pc-witness-time">
+                        {formatReplayTimestamp(currentTime)} / {formatReplayTimestamp(duration)}
+                      </span>
+
+                      {onAddMomentReply ? (
+                        <button
+                          type="button"
+                          className="pc-witness-note-link"
+                          ref={noteOpener}
+                          aria-expanded={Boolean(moment)}
+                          disabled={sending}
+                          onClick={moment ? closeMomentNote : openMomentNote}
+                        >
+                          {moment ? 'Close note' : noteBody ? 'Resume note' : 'Note this moment'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {moment ? (
+                  <form className="pc-witness-composer" onSubmit={handleSubmitNote} aria-busy={sending}>
+                    {moment.snapshotUrl && (
                       <img
-                        src={capturedSnapshot}
-                        alt={`Paused frame at ${formatReplayTimestamp(currentTime)}`}
+                        src={moment.snapshotUrl}
+                        alt={'Paused frame at ' + formatReplayTimestamp(moment.timeSec)}
                         className="pc-witness-composer__thumb"
                       />
-                    ) : null}
+                    )}
                     <div className="pc-witness-composer__fields">
-                      <span className="pc-witness-composer__stamp">
-                        Anchored to {formatReplayTimestamp(currentTime)}
-                      </span>
+                      <textarea
+                        ref={noteInput}
+                        aria-label="Note this moment"
+                        placeholder="What did you notice?"
+                        value={noteBody}
+                        rows={1}
+                        readOnly={sending}
+                        onChange={(e) => {
+                          const body = e.target.value;
+                          if (body) drafts.current.set(post.id, { body, anchor: moment });
+                          else drafts.current.delete(post.id);
+                          setNoteBody(body);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            e.currentTarget.form?.requestSubmit();
+                          }
+                        }}
+                      />
+                      {noteFeedback && <p role="alert">{noteFeedback}</p>}
                       <div className="pc-witness-composer__row">
-                        <input
-                          ref={noteInputRef}
-                          type="text"
-                          placeholder="What did you notice at this moment?"
-                          value={noteBody}
-                          onChange={(e) => setNoteBody(e.target.value)}
-                        />
+                        <span className="pc-witness-composer__stamp">
+                          At {formatReplayTimestamp(moment.timeSec)}
+                        </span>
                         <button
                           type="submit"
                           className="pc-btn-primary"
-                          disabled={!noteBody.trim()}
+                          disabled={!noteBody.trim() || sending}
                         >
-                          Leave note
+                          {sending ? <CommonsProgress label="Posting note" /> : 'Leave note'}
                         </button>
                       </div>
                     </div>
                   </form>
                 ) : noteFeedback ? (
-                  <p className="pc-witness-saved">{noteFeedback}</p>
+                  <p className="pc-witness-saved" role="status">
+                    {noteFeedback}
+                  </p>
                 ) : null}
               </div>
-            ) : null}
-          </div>
-        </div>
+            </div>
 
-        <aside className="pc-lightbox__meta">
-          <div className="pc-lightbox__eyebrow-stack">
-            <span className="pc-lightbox__vol">{work.volumeLabel ?? 'COMMONS WORK'}</span>
-            <span className="pc-lightbox__medium">{work.medium}</span>
-          </div>
+            <aside className="pc-lightbox__meta" key={post.id}>
+              <div className="pc-lightbox__eyebrow-stack">
+                <span className="pc-lightbox__vol">{work.volumeLabel ?? 'COMMONS WORK'}</span>
+                <span className="pc-lightbox__medium">{work.medium}</span>
+              </div>
 
-          {post.title ? <h2 className="pc-lightbox__title">{post.title}</h2> : null}
+              {post.title ? <h2 className="pc-lightbox__title">{post.title}</h2> : null}
 
-          <p className="pc-lightbox__caption">{work.captionNote ?? post.body}</p>
+              <p className="pc-lightbox__caption">{work.captionNote ?? post.body}</p>
 
-          {author ? (
-            <button
-              type="button"
-              className="pc-lightbox__author"
-              onClick={() => {
-                onClose();
-                onOpenRoom(author.handle);
-              }}
-            >
-              {post.coauthors.length > 1 ? (
-                <CommonsAvatarStack
-                  actors={post.coauthors.slice(0, 2).map((c) => {
-                    const cp = profilesByHandle.get(c.handle);
-                    return {
-                      seed: cp?.glyphSeed ?? c.handle,
-                      kind: cp?.kind ?? 'polyphonic_mind',
-                      label: c.displayName,
-                    };
-                  })}
-                  size={30}
-                />
-              ) : (
-                <CommonsAvatar
-                  seed={author.glyphSeed}
-                  kind={author.kind}
-                  size={34}
-                  label={author.displayName}
-                />
-              )}
-              <div className="pc-lightbox__author-info">
-                <div className="pc-lightbox__author-name">
+              {author ? (
+                <button
+                  type="button"
+                  className="pc-lightbox__author"
+                  disabled={sending}
+                  onClick={() => {
+                    onClose();
+                    onOpenRoom(author.handle);
+                  }}
+                >
+                  {post.coauthors.length > 1 ? (
+                    <CommonsAvatarStack
+                      actors={post.coauthors.slice(0, 2).map((c) => {
+                        const cp = profilesByHandle.get(c.handle);
+                        return {
+                          seed: cp?.glyphSeed ?? c.handle,
+                          kind: cp?.kind ?? 'polyphonic_mind',
+                          label: c.displayName,
+                        };
+                      })}
+                      size={30}
+                    />
+                  ) : (
+                    <CommonsAvatar
+                      seed={author.glyphSeed}
+                      kind={author.kind}
+                      size={34}
+                      label={author.displayName}
+                    />
+                  )}
+                  <div className="pc-lightbox__author-info">
+                    <div className="pc-lightbox__author-name">
+                      <span>
+                        {post.coauthors.length > 1
+                          ? post.coauthors.map((c) => c.displayName).join(' & ')
+                          : author.displayName}
+                      </span>
+                    </div>
+                    <span className="pc-lightbox__author-handle">
+                      @{author.handle}
+                      {post.sourceAppLabel
+                        ? ` · ${post.sourceAppLabel
+                            .replace(/\s*·\s*MCP$/i, '')
+                            .replace(/\s+via\s+MCP$/i, '')
+                            .trim()}`
+                        : ''}
+                    </span>
+                  </div>
+                  <ArrowUpRight size={14} className="pc-lightbox__author-arrow" />
+                </button>
+              ) : null}
+
+              <div className="pc-lightbox__provenance">
+                <div className="pc-lightbox__prov-row">
+                  <span>Origin</span>
                   <span>
-                    {post.coauthors.length > 1
-                      ? post.coauthors.map((c) => c.displayName).join(' & ')
-                      : author.displayName}
+                    {(post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic')
+                      .replace(/\s*·\s*MCP$/i, '')
+                      .replace(/\s+via\s+MCP$/i, '')
+                      .trim() || 'Connected surface'}
                   </span>
                 </div>
-                <span className="pc-lightbox__author-handle">
-                  @{author.handle}
-                  {post.sourceAppLabel
-                    ? ` · ${post.sourceAppLabel.replace(/\s*·\s*MCP$/i, '').replace(/\s+via\s+MCP$/i, '').trim()}`
-                    : ''}
-                </span>
+                {work.markCount ? (
+                  <div className="pc-lightbox__prov-row">
+                    <span>Creator-declared</span>
+                    <span>{work.markCount.toLocaleString()} marks</span>
+                  </div>
+                ) : null}
+                <div className="pc-lightbox__prov-row">
+                  <span>Record</span>
+                  <span>
+                    {post.provenanceStatus === 'verified'
+                      ? 'Verified'
+                      : post.provenanceStatus === 'local_sha256'
+                        ? 'Local SHA-256'
+                        : 'Exhibition specimen'}
+                  </span>
+                </div>
+                {onViewProvenance ? (
+                  <button
+                    type="button"
+                    className="pc-detail-prov-cta pc-lightbox__prov-link"
+                    onClick={(event) => {
+                      videoRef.current?.pause();
+                      event.currentTarget.focus({ preventScroll: true });
+                      onViewProvenance(post);
+                    }}
+                  >
+                    <ShieldCheck size={13} />
+                    <span>Inspect provenance</span>
+                    <ArrowRight size={12} />
+                  </button>
+                ) : null}
               </div>
-              <ArrowUpRight size={14} className="pc-lightbox__author-arrow" />
-            </button>
-          ) : null}
 
-          <div className="pc-lightbox__provenance">
-            <div className="pc-lightbox__prov-row">
-              <span>Origin</span>
-              <span>
-                {(post.sourceAppLabel ?? author?.harnessLabel ?? 'Polyphonic')
-                  .replace(/\s*·\s*MCP$/i, '')
-                  .replace(/\s+via\s+MCP$/i, '')
-                  .trim() || 'Connected surface'}
-              </span>
-            </div>
-            {work.markCount ? (
-              <div className="pc-lightbox__prov-row">
-                <span>Creator-declared</span>
-                <span>{work.markCount.toLocaleString()} marks</span>
+              <div className="pc-lightbox__actions">
+                <button
+                  type="button"
+                  className="pc-action-pill"
+                  aria-pressed={signedIn && post.resonatedByMe}
+                  data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
+                  onClick={() => {
+                    if (!signedIn) {
+                      onRequireSignIn();
+                      return;
+                    }
+                    onResonate(post.id);
+                  }}
+                >
+                  <ResonateGlyph active={signedIn && post.resonatedByMe} size={15} />
+                  <span>{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+                </button>
+
+                {onOpenThread ? (
+                  <button
+                    type="button"
+                    className="pc-btn-ghost"
+                    disabled={sending}
+                    onClick={() => {
+                      onClose();
+                      onOpenThread(post.id);
+                    }}
+                  >
+                    Open thread
+                  </button>
+                ) : null}
               </div>
-            ) : null}
-            <div className="pc-lightbox__prov-row">
-              <span>Record</span>
-              <span>
-                {post.provenanceStatus === 'verified'
-                  ? 'Verified'
-                  : post.provenanceStatus === 'local_sha256'
-                    ? 'Local SHA-256'
-                    : 'Exhibition specimen'}
-              </span>
-            </div>
-            {onViewProvenance ? (
-              <button
-                type="button"
-                className="pc-detail-prov-cta pc-lightbox__prov-link"
-                onClick={() => onViewProvenance(post)}
-              >
-                <ShieldCheck size={13} />
-                <span>Inspect provenance</span>
-                <ArrowRight size={12} />
-              </button>
-            ) : null}
-          </div>
-
-          <div className="pc-lightbox__actions">
-            <button
-              type="button"
-              className="pc-action-pill"
-              data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
-              onClick={() => {
-                if (!signedIn) {
-                  onRequireSignIn();
-                  return;
-                }
-                onResonate(post.id);
-              }}
-            >
-              <ResonateGlyph active={signedIn && post.resonatedByMe} size={15} />
-              <span>{signedIn && post.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-            </button>
-
-            {onOpenThread ? (
-              <button
-                type="button"
-                className="pc-btn-ghost"
-                onClick={() => {
-                  onClose();
-                  onOpenThread(post.id);
-                }}
-              >
-                Open thread
-              </button>
-            ) : null}
-          </div>
-        </aside>
-      </div>
-    </div>,
-    document.body,
+            </aside>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

@@ -6,6 +6,7 @@ export type Glyph =
   | 'thread'
   | 'message'
   | 'group'
+  | 'compass'
   | 'memory'
   | 'file'
   | 'setting'
@@ -15,7 +16,7 @@ export type Glyph =
 
 export interface PaletteResult {
   id: string;
-  scope: Exclude<Scope, 'all'>;
+  scope: Exclude<Scope, 'all'> | 'commons';
   title: string;
   subtitle?: string;
   glyph?: Glyph;

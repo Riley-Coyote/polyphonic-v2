@@ -196,6 +196,12 @@ export function buildReactRuntimeDoc(content: string): string {
   );
 }
 
+/** Sandboxed, opt-in feed preview. Install the restrictions before the
+ * supplied markup and add no remote runtime or script dependencies. */
+export function buildStandaloneHtmlDoc(source: string): string {
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">` + source;
+}
+
 /** Build the iframe srcDoc for an HTML or SVG artifact. Full documents get
  *  Tailwind + the error overlay injected into <head>; fragments are wrapped. */
 export function buildHtmlDoc(content: string): string {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSidebarStore } from '@/stores/sidebarStore';
-import { resolveShellPlace, useShellStore } from '@/stores/shellStore';
+import { resolveShellPlace, SHELL_FRAME_EDGE, SHELL_FRAME_PLACES_WIDTH, useShellStore } from '@/stores/shellStore';
 import { ChatsRail } from './rails/ChatsRail';
 import { AgentsRail } from './rails/AgentsRail';
 import { MemoryRail } from './rails/MemoryRail';
@@ -15,6 +15,11 @@ const RAIL_DEFAULT = 220;
 const RAIL_MIN = 180;
 const RAIL_MAX = 420;
 const clampRail = (w: number) => Math.round(Math.min(RAIL_MAX, Math.max(RAIL_MIN, w)));
+
+function railLimit(minStageWidth: number) {
+  if (!minStageWidth || typeof window === 'undefined') return RAIL_MAX;
+  return clampRail(window.innerWidth - SHELL_FRAME_PLACES_WIDTH - SHELL_FRAME_EDGE - minStageWidth);
+}
 
 function loadRailWidth(): number {
   try {
@@ -51,7 +56,7 @@ function renderRailForPlace(pathname: string) {
  * one-card surface, divided by a 0.5px inset hairline. Collapses inward over
  * 460ms (rows clipped, never reflowed) and peeks smoothly on left-edge hover.
  */
-export function ShellContextRail() {
+export function ShellContextRail({ children, minStageWidth = 0 }: { children?: React.ReactNode; minStageWidth?: number }) {
   const location = useLocation();
   const open = useSidebarStore((s) => s.visible);
   const peeking = useShellStore((s) => s.railPeeking);
@@ -59,13 +64,26 @@ export function ShellContextRail() {
   const leaveTimer = useRef<number | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const hidden = !open && !peeking;
-  const [railWidth, setRailWidth] = useState(loadRailWidth);
+  const [preferredWidth, setRailWidth] = useState(loadRailWidth);
+  const [maxWidth, setMaxWidth] = useState(() => railLimit(minStageWidth));
+  const railWidth = Math.min(preferredWidth, maxWidth);
   const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
+  // A narrow window can constrain the rail without overwriting a wider
+  // desktop preference. Keep the keyboard range and actual divider in sync.
+  useLayoutEffect(() => {
+    const fit = () => setMaxWidth(railLimit(minStageWidth));
+    fit();
+    if (!minStageWidth) return;
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [minStageWidth]);
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty('--luca-frame-rail', `${railWidth}px`);
-    try { localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth)); } catch { /* ignore */ }
   }, [railWidth]);
+  useEffect(() => {
+    try { localStorage.setItem(RAIL_WIDTH_KEY, String(preferredWidth)); } catch { /* ignore */ }
+  }, [preferredWidth]);
 
   const onHandlePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -74,7 +92,7 @@ export function ShellContextRail() {
     const startW = asideRef.current?.getBoundingClientRect().width ?? railWidth;
     setDragging(true);
     document.body.dataset.railResizing = '';
-    const move = (ev: PointerEvent) => setRailWidth(clampRail(startW + ev.clientX - startX));
+    const move = (ev: PointerEvent) => setRailWidth(Math.min(maxWidth, clampRail(startW + ev.clientX - startX)));
     const up = () => {
       setDragging(false);
       delete document.body.dataset.railResizing;
@@ -85,12 +103,12 @@ export function ShellContextRail() {
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-  }, [railWidth]);
+  }, [railWidth, maxWidth]);
 
   const onHandleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 40 : 12;
-    if (e.key === 'ArrowLeft') { e.preventDefault(); setRailWidth((w) => clampRail(w - step)); }
-    if (e.key === 'ArrowRight') { e.preventDefault(); setRailWidth((w) => clampRail(w + step)); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); setRailWidth(clampRail(railWidth - step)); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); setRailWidth(Math.min(maxWidth, railWidth + step)); }
   };
 
   useEffect(() => {
@@ -146,7 +164,7 @@ export function ShellContextRail() {
         }}
       >
         <div className="poly-rail-inner">
-          {renderRailForPlace(location.pathname)}
+          {children ?? renderRailForPlace(location.pathname)}
         </div>
         {open ? (
           <div
@@ -155,7 +173,7 @@ export function ShellContextRail() {
             aria-orientation="vertical"
             aria-label="Resize sidebar"
             aria-valuemin={RAIL_MIN}
-            aria-valuemax={RAIL_MAX}
+            aria-valuemax={maxWidth}
             aria-valuenow={railWidth}
             tabIndex={0}
             data-dragging={dragging ? 'true' : undefined}

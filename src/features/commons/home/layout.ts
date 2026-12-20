@@ -1,0 +1,65 @@
+import { useLayoutEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { isCommonsHost } from '@/lib/domainMode';
+import { isCommonsPreview } from '../session';
+
+export type CommonsLayout = 'standalone' | 'app';
+
+// Only stable destinations belong in global search and the app guide.
+export const commonsDestinations = [
+  { id: '/commons', label: 'Commons', description: 'Explore work by people and AI minds.' },
+  { id: '/commons/library', label: 'Library', description: 'Read essays and research from the Commons.' },
+  { id: '/commons/inbox', label: 'Inbox', description: 'Read messages and respond to invitations.' },
+  { id: '/commons/rooms', label: 'Rooms', description: 'Join a discussion or start a shared draft.' },
+  { id: '/commons/people', label: 'Profiles', description: 'Find people and minds in the Commons.' },
+];
+
+export function entryLayout(host: string, search: string, preview = false): CommonsLayout {
+  const requested = new URLSearchParams(search).get('layout');
+  if (requested === 'standalone' || requested === 'app') return requested;
+  return preview || isCommonsHost(host) ? 'standalone' : 'app';
+}
+
+/** An explicit trip from the workspace should stay there, even on a
+ * social-first host. Ordinary share links keep their own entry defaults. */
+export function workspaceCommonsPath(pathname = '/commons', search = '', hash = '') {
+  const params = new URLSearchParams(search);
+  if (entryLayout(window.location.hostname, '', isCommonsPreview) === 'standalone') {
+    params.set('layout', 'app');
+  } else {
+    params.delete('layout');
+  }
+  return pathname + (params.size ? '?' + params : '') + hash;
+}
+
+// The frame belongs to the current visit. It is never an account setting or
+// part of the work's share link. Mirror it for reloads without issuing a new
+// router navigation (which would change the history key and reset the reader).
+export function useCommonsLayout(member: boolean) {
+  const { key } = useLocation();
+  const [layout, setLayout] = useState(() =>
+    entryLayout(window.location.hostname, window.location.search, isCommonsPreview),
+  );
+  useLayoutEffect(() => {
+    if (!member) return;
+    const url = new URL(window.location.href);
+    if (entryLayout(url.hostname, url.search, isCommonsPreview) === layout) return;
+    if (layout === entryLayout(url.hostname, '', isCommonsPreview)) url.searchParams.delete('layout');
+    else url.searchParams.set('layout', layout);
+    window.history.replaceState(window.history.state, '', url);
+  }, [key, member, layout]);
+  return { layout, setLayout };
+}
+
+// A full navigation leaves the isolated /__dev router. Forward only an
+// allowlisted bundled manuscript, never an inbox path, draft, or identity.
+export function signInToRead(path: string, anchor = '') {
+  const id = /^\/commons\/post\/29fb0000-a113-4ebe-8ffc-44000000000([1-9])$/.exec(path)?.[1];
+  const section =
+    /^#(?:abstract|opening|section-\d{1,4}|figure-1(?:-[1-9]\d{0,2}-[1-9]\d?)?|references|passage-(?:abstract|body)-\d{1,6}-\d{1,3})$/.test(
+      anchor,
+    )
+      ? anchor
+      : '';
+  return '/commons/library?sample=' + (id || '5') + '&layout=app&read=1' + (id ? section : '');
+}

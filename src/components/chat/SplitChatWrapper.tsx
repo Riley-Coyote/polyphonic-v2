@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useShellStore } from '@/stores/shellStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
+import type { Message } from '@/stores/threadStore';
 
 const SecondarySplitPane = lazy(() =>
   import('./SecondarySplitPane').then((m) => ({ default: m.SecondarySplitPane })),
@@ -17,6 +18,7 @@ function clampSplitRatio(ratio: number): number {
 interface SplitChatWrapperProps {
   children: React.ReactNode;
   primaryLabel?: string;
+  previewMessages?: (id: string) => Message[];
 }
 
 /**
@@ -28,7 +30,7 @@ interface SplitChatWrapperProps {
  *   a 10px hover-only drag handle with `setPointerCapture` + `pointercancel`.
  * - Transfers lip focus on both pointer down and keyboard focus (`onFocusCapture`).
  */
-export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperProps) {
+export function SplitChatWrapper({ children, primaryLabel, previewMessages }: SplitChatWrapperProps) {
   const shellVersion = useShellVersionStore((s) => s.version);
   const containerRef = useRef<HTMLDivElement>(null);
   const split = useShellStore((s) => s.split);
@@ -139,7 +141,7 @@ export function SplitChatWrapper({ children, primaryLabel }: SplitChatWrapperPro
             }}
           />
           <Suspense fallback={null}>
-            <SecondarySplitPane />
+            <SecondarySplitPane previewMessages={previewMessages} />
           </Suspense>
         </>
       ) : null}

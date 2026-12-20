@@ -1,17 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
+  ArrowUpRight,
+  Check,
   ChevronRight,
   Copy,
+  Ellipsis,
   LocateFixed,
   Navigation,
-  PencilLine,
-  RotateCcw,
-  Send,
+  Plus,
   SlidersHorizontal,
-  X,
+  SquarePen,
 } from 'lucide-react';
+import {
+  GuideName,
+  GuideWindow,
+  WindowHeader,
+  WindowInput,
+  WindowLog,
+  WaitingFor,
+  type WindowControls,
+} from './GuideWindow';
+import { useWindowControls } from './useFloatingWindow';
+import { useIsMobile } from '@/hooks/use-mobile';
 import PolyphonicMark from '@/components/PolyphonicMark';
+import { workspaceCommonsPath } from '@/features/commons/home/layout';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useDrawerStore, type DrawerKey } from '@/stores/drawerStore';
 import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
@@ -21,7 +35,8 @@ import { useThreadStore } from '@/stores/threadStore';
 import { getInterfaceModePolicy, shouldDefaultSidebarVisible, type InterfaceMode } from '@/lib/interfaceMode';
 import {
   GUIDE_DRAWER_TARGETS,
-  GUIDE_NAV_TARGETS,
+  getGuideNavTargets,
+  guidePath,
   routeInfo,
   targetsForPath,
   type LucaGuideAction,
@@ -37,6 +52,14 @@ function findGuideTarget(targetId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-guide-id="${cssEscape(targetId)}"]`);
 }
 
+function revealGuideTarget(target: HTMLElement) {
+  target.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'center',
+    inline: 'center',
+  });
+}
+
 function actionIcon(type: LucaGuideAction['type']) {
   if (type === 'navigate') return <Navigation size={13} strokeWidth={1.7} />;
   if (type === 'open_drawer') return <ChevronRight size={13} strokeWidth={1.7} />;
@@ -45,33 +68,68 @@ function actionIcon(type: LucaGuideAction['type']) {
 }
 
 function isChatRoute(pathname: string): boolean {
-  return pathname === '/chat' || pathname.startsWith('/chat/');
+  return (
+    pathname === '/chat' ||
+    pathname.startsWith('/chat/') ||
+    /^\/commons\/(inbox|rooms\/private|invitation)(\/|$)/.test(pathname)
+  );
 }
 
 function guideAllowedOnChat(search: string): boolean {
   return new URLSearchParams(search).get('guide') === '1';
 }
 
-function isCommonsOrProfileRoute(pathname: string): boolean {
+function isProfileRoute(pathname: string) {
+  return pathname.startsWith('/@') || pathname.startsWith('/u/');
+}
+
+// Outside Commons the launcher serves app help, including the opt-in during
+// onboarding. Commons mounts this same window inside its resizable stage.
+export default function LucaGuideOverlay() {
+  const location = useLocation();
+  const open = useLucaGuideStore((s) => s.open);
+  const setOpen = useLucaGuideStore((s) => s.setOpen);
+  const clearHighlight = useLucaGuideStore((s) => s.clearHighlight);
+  const launcher = useRef<HTMLButtonElement>(null);
+  const mobile = useIsMobile();
+  const hiddenOnChatRoute = isChatRoute(location.pathname) && !guideAllowedOnChat(location.search);
+  useEffect(() => {
+    if (guideAllowedOnChat(location.search)) setOpen(true);
+    if (hiddenOnChatRoute) {
+      setOpen(false);
+      clearHighlight();
+    }
+  }, [location.search, hiddenOnChatRoute, setOpen, clearHighlight]);
+  const controls = useWindowControls(open, () => {
+    setOpen(false);
+    requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }));
+  });
+  if (hiddenOnChatRoute) return null;
   return (
-    pathname === '/commons'
-    || pathname.startsWith('/commons/')
-    || pathname.startsWith('/@')
-    || pathname.startsWith('/u/')
+    <>
+      {!open && !(mobile && isProfileRoute(location.pathname)) && (
+        <button
+          ref={launcher}
+          type="button"
+          className="luca-guide-launcher"
+          data-guide-id="luca-guide-launcher"
+          onClick={() => setOpen(true)}
+          aria-label="Open Polyphonic Guide"
+          title="Polyphonic Guide"
+        >
+          <PolyphonicMark className="luca-guide-mark" size={23} />
+        </button>
+      )}
+      {(open || controls.exiting) && (
+        <GuideWindow controls={controls}>
+          <GuideChat controls={controls} />
+        </GuideWindow>
+      )}
+    </>
   );
 }
 
-const MOBILE_GUIDE_MEDIA_QUERY = '(max-width: 900px)';
-
-function readIsMobileGuideViewport(): boolean {
-  if (typeof window === 'undefined') return false;
-  if (typeof window.matchMedia === 'function') {
-    return window.matchMedia(MOBILE_GUIDE_MEDIA_QUERY).matches;
-  }
-  return window.innerWidth <= 900;
-}
-
-export default function LucaGuideOverlay() {
+export function GuideChat({ controls, identity }: { controls: WindowControls; identity?: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const openDrawer = useDrawerStore((s) => s.open);
@@ -82,39 +140,20 @@ export default function LucaGuideOverlay() {
   const interfaceMode = useInterfaceModeStore((s) => s.mode);
   const setInterfaceMode = useInterfaceModeStore((s) => s.setMode);
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
-  const open = useLucaGuideStore((s) => s.open);
   const messages = useLucaGuideStore((s) => s.messages);
   const sending = useLucaGuideStore((s) => s.sending);
   const activeTargetId = useLucaGuideStore((s) => s.activeTargetId);
-  const toggleOpen = useLucaGuideStore((s) => s.toggleOpen);
-  const setOpen = useLucaGuideStore((s) => s.setOpen);
   const send = useLucaGuideStore((s) => s.send);
   const clear = useLucaGuideStore((s) => s.clear);
   const highlight = useLucaGuideStore((s) => s.highlight);
   const clearHighlight = useLucaGuideStore((s) => s.clearHighlight);
-  const [input, setInput] = useState('');
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const input = useLucaGuideStore((s) => s.draft);
+  const setInput = useLucaGuideStore((s) => s.edit);
   const [copied, setCopied] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(readIsMobileGuideViewport);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [copyError, setCopyError] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const hiddenOnChatRoute = isChatRoute(location.pathname) && !guideAllowedOnChat(location.search);
-  const hideMobileLauncher = !open && isMobileViewport && isCommonsOrProfileRoute(location.pathname);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    if (typeof window.matchMedia !== 'function') {
-      const onResize = () => setIsMobileViewport(window.innerWidth <= 900);
-      onResize();
-      window.addEventListener('resize', onResize);
-      return () => window.removeEventListener('resize', onResize);
-    }
-    const mql = window.matchMedia(MOBILE_GUIDE_MEDIA_QUERY);
-    const sync = () => setIsMobileViewport(mql.matches);
-    sync();
-    mql.addEventListener('change', sync);
-    return () => mql.removeEventListener('change', sync);
-  }, []);
+  const mobile = useIsMobile();
+  const { visible } = controls;
 
   const activeAgentName = useMemo(() => {
     return availableAgents.find((agent) => agent.id === activeAgentId)?.name || 'Luca';
@@ -122,10 +161,14 @@ export default function LucaGuideOverlay() {
   const modePolicy = useMemo(() => getInterfaceModePolicy(interfaceMode), [interfaceMode]);
 
   const context: LucaGuideContext = useMemo(() => {
-    const info = routeInfo(location.pathname);
+    // Help needs the area of the app, never a private room, search text,
+    // reading position, or the identity of the conversation behind it.
+    const path = guidePath(location.pathname);
+    const info = routeInfo(path);
+    const inCommons = info.routeFamily === 'commons';
     return {
-      path: location.pathname,
-      search: location.search,
+      path,
+      search: inCommons ? '' : location.search,
       pageTitle: info.pageTitle,
       routeFamily: info.routeFamily,
       summary: info.summary,
@@ -134,40 +177,50 @@ export default function LucaGuideOverlay() {
       interfaceMode,
       interfaceModeSummary: modePolicy.summary,
       interfaceModeInstruction: modePolicy.guideInstruction,
-      currentThreadId,
-      availableTargets: targetsForPath(location.pathname),
+      currentThreadId: inCommons ? null : currentThreadId,
+      availableTargets: targetsForPath(path),
     };
-  }, [activeAgentId, activeAgentName, currentThreadId, interfaceMode, location.pathname, location.search, modePolicy.guideInstruction, modePolicy.summary]);
+  }, [
+    activeAgentId,
+    activeAgentName,
+    currentThreadId,
+    interfaceMode,
+    location.pathname,
+    location.search,
+    modePolicy.guideInstruction,
+    modePolicy.summary,
+  ]);
 
   useEffect(() => {
-    if (!open) return;
-    window.setTimeout(() => inputRef.current?.focus(), 80);
-  }, [open]);
+    if (!visible || mobile) return;
+    const frame = requestAnimationFrame(() => {
+      const field = inputRef.current;
+      if (!field || document.activeElement?.closest('.ch-frame-switch')) return;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible, mobile]);
 
   useEffect(() => {
-    if (guideAllowedOnChat(location.search)) setOpen(true);
-  }, [location.search, setOpen]);
-
-  useEffect(() => {
-    if (!hiddenOnChatRoute) return;
-    if (open) setOpen(false);
-    if (activeTargetId) clearHighlight();
-  }, [activeTargetId, clearHighlight, hiddenOnChatRoute, open, setOpen]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, sending, open]);
+    if (!copied && !copyError) return;
+    const timer = window.setTimeout(() => {
+      setCopied(false);
+      setCopyError(false);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied, copyError]);
 
   useEffect(() => {
     document.querySelectorAll('.luca-guide-target-active').forEach((node) => {
       node.classList.remove('luca-guide-target-active');
     });
-    if (!activeTargetId) return;
+    if (!visible || !activeTargetId) return;
 
     const target = findGuideTarget(activeTargetId);
     if (!target) return;
     target.classList.add('luca-guide-target-active');
-    target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    revealGuideTarget(target);
 
     const timeout = window.setTimeout(() => {
       target.classList.remove('luca-guide-target-active');
@@ -177,18 +230,21 @@ export default function LucaGuideOverlay() {
       window.clearTimeout(timeout);
       target.classList.remove('luca-guide-target-active');
     };
-  }, [activeTargetId, clearHighlight, location.pathname]);
+  }, [visible, activeTargetId, clearHighlight, location.pathname]);
 
-  const submit = async (text = input) => {
-    const trimmed = text.trim();
+  const submit = async () => {
+    const trimmed = input.trim();
     if (!trimmed || sending) return;
     setInput('');
     await send(trimmed, context);
   };
 
+  const openPage = (path: string) =>
+    navigate(path.startsWith('/commons') ? workspaceCommonsPath(path) : path);
+
   const runAction = (action: LucaGuideAction) => {
     if (action.type === 'navigate') {
-      navigate(action.target);
+      openPage(action.target);
       return;
     }
     if (action.type === 'open_drawer') {
@@ -201,10 +257,10 @@ export default function LucaGuideOverlay() {
       setSidebarVisible(shouldDefaultSidebarVisible(mode));
       return;
     }
-    const target = findGuideTarget(action.target);
-    if (target && action.type === 'scroll_to') {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-    }
+    // The highlight effect also reveals the target. Re-selecting the same
+    // destination doesn't change state, so reveal it directly in that case.
+    const target = activeTargetId === action.target && findGuideTarget(action.target);
+    if (target && action.type === 'scroll_to') revealGuideTarget(target);
     highlight(action.target);
   };
 
@@ -216,173 +272,158 @@ export default function LucaGuideOverlay() {
     try {
       await navigator.clipboard.writeText(transcript);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1400);
+      setCopyError(false);
     } catch {
       setCopied(false);
+      setCopyError(true);
     }
   };
 
-  const quickPrompts = [
-    `What should I know about ${context.pageTitle}?`,
-    'Show me where setup starts.',
-    interfaceMode === 'studio' ? 'How do agents and memory fit together?' : 'When should I open the full studio?',
-  ];
-
-  if (hiddenOnChatRoute) return null;
-
+  const places =
+    context.routeFamily === 'commons'
+      ? getGuideNavTargets().filter(({ id }) => id.startsWith('/commons') || id === '/chat')
+      : [...getGuideNavTargets().slice(0, 5), ...GUIDE_DRAWER_TARGETS.slice(0, 1)];
+  const quickPrompts =
+    context.routeFamily === 'commons'
+      ? ['How do I read with an agent?', 'Where can I find more papers?', 'How do I start a room?']
+      : [
+          `What can I do in ${context.pageTitle}?`,
+          'How do I connect a model?',
+          'How do I bring an agent here?',
+        ];
+  const suggest = (prompt: string) => {
+    setInput(input ? input.trimEnd() + ' ' + prompt : prompt);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+  const title = (
+    <div className="ch-chat-person">
+      <PolyphonicMark size={28} />
+      <span>
+        <strong>
+          <GuideName />
+        </strong>
+        <small>App help · {context.pageTitle}</small>
+      </span>
+    </div>
+  );
   return (
     <>
-      {!hideMobileLauncher && (
-        <button
-          type="button"
-          className="luca-guide-launcher"
-          data-guide-id="luca-guide-launcher"
-          data-open={open ? 'true' : undefined}
-          onClick={toggleOpen}
-          aria-label={open ? 'Close Polyphonic Guide' : 'Open Polyphonic Guide'}
-        >
-          <span className="luca-guide-mark" aria-hidden="true">P</span>
-          <span className="luca-guide-launcher-text">Guide</span>
-        </button>
-      )}
-
-      {open && (
-        <section className="luca-guide-panel" aria-label="Polyphonic Guide">
-          <div className="luca-guide-head">
-            <div className="luca-guide-head-main">
-              <span className="luca-guide-mark large" aria-hidden="true">P</span>
-              <div>
-                <div className="luca-guide-kicker">Polyphonic Guide</div>
-                <div className="luca-guide-title">Ask about the app</div>
-                <div className="luca-guide-subtitle">{context.pageTitle} · {modePolicy.label}</div>
-              </div>
-            </div>
-            <div className="luca-guide-head-actions">
-              <button type="button" onClick={copyTranscript} aria-label="Copy Polyphonic Guide chat" title="Copy transcript">
-                <Copy size={15} strokeWidth={1.7} />
-              </button>
-              <button type="button" onClick={clear} aria-label="Start a fresh Polyphonic Guide chat" title="Start fresh">
-                <PencilLine size={15} strokeWidth={1.7} />
-              </button>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close Polyphonic Guide">
-                <X size={15} strokeWidth={1.7} />
-              </button>
-            </div>
-          </div>
-
-          <div className="luca-guide-context">
-            <PolyphonicMark size={14} strokeWidth={8} />
-            <span>{context.summary}</span>
-          </div>
-
-          <div className="luca-guide-messages" ref={scrollRef}>
-            {messages.map((message) => (
-              <div key={message.id} className={`luca-guide-message ${message.role}`}>
-                <div className="luca-guide-message-label">{message.role === 'user' ? 'you' : 'guide'}</div>
-                <div className="luca-guide-message-body">{message.content}</div>
-                {!!message.actions?.length && (
-                  <div className="luca-guide-actions">
-                    {message.actions.map((action, index) => (
-                      <button
-                        key={`${action.type}-${action.target}-${index}`}
-                        type="button"
-                        onClick={() => runAction(action)}
-                      >
-                        {actionIcon(action.type)}
-                        <span>{action.label || action.target}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {sending && (
-              <div className="luca-guide-message assistant pending">
-                <div className="luca-guide-message-label">guide</div>
-                <div className="luca-guide-message-body">looking at this screen...</div>
-              </div>
-            )}
-          </div>
-
-          {copied && <div className="luca-guide-copy-note">Copied transcript</div>}
-
-          <div className="luca-guide-shortcuts" data-open={shortcutsOpen ? 'true' : undefined}>
-            <button
-              type="button"
-              className="luca-guide-shortcuts-trigger"
-              onClick={() => setShortcutsOpen((value) => !value)}
-              aria-expanded={shortcutsOpen}
-            >
-              <ChevronRight size={13} strokeWidth={1.7} aria-hidden="true" />
-              <span>Helpful prompts and places</span>
-              <small>Optional</small>
-            </button>
-
-            {shortcutsOpen && (
-              <div className="luca-guide-shortcuts-panel">
-                <div className="luca-guide-quick" aria-label="Suggested Polyphonic Guide questions">
-                  {quickPrompts.map((prompt) => (
-                    <button key={prompt} type="button" onClick={() => void submit(prompt)} disabled={sending}>
+      <WindowHeader controls={controls} identity={identity ?? title}>
+        <Menu.Root modal={false}>
+          <Menu.Trigger className="ch-chat-icon" aria-label="Guide options" title="Guide options">
+            {copied ? <Check /> : <Ellipsis />}
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content className="ch-menu ch-chat-menu" align="end" sideOffset={6} collisionPadding={12}>
+              <Menu.Item disabled={!messages.length} onSelect={() => void copyTranscript()}>
+                <Copy /> Copy conversation
+              </Menu.Item>
+              <Menu.Item disabled={sending} onSelect={clear}>
+                <SquarePen /> New Guide chat
+              </Menu.Item>
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
+      </WindowHeader>
+      <WindowLog label="Guide messages" visible={visible} last={messages.at(-1)} busy={sending}>
+        {!messages.length && (
+          <div className="ch-chat-empty" data-help>
+            {!input && (
+              <>
+                <strong>How can I help?</strong>
+                <div className="ch-reading-prompts">
+                  {quickPrompts.slice(0, 2).map((prompt) => (
+                    <button key={prompt} type="button" onClick={() => suggest(prompt)}>
                       {prompt}
+                      <ArrowUpRight />
                     </button>
                   ))}
                 </div>
-
-                <div className="luca-guide-targets" aria-label="Available guide actions">
-                  <span>Can open</span>
-                  {[...GUIDE_NAV_TARGETS.slice(0, 5), ...GUIDE_DRAWER_TARGETS.slice(0, 1)].map((target) => (
-                    <button
-                      key={target.id}
-                      type="button"
-                      onClick={() => {
-                        if (target.id.startsWith('/')) navigate(target.id);
-                        else openDrawer(target.id as Exclude<DrawerKey, null>);
-                      }}
-                      data-active={
-                        target.id.startsWith('/')
-                          ? location.pathname.startsWith(target.id)
-                            ? 'true'
-                            : undefined
-                          : activeDrawer === target.id
-                          ? 'true'
-                          : undefined
-                      }
-                    >
-                      {target.label}
-                    </button>
-                  ))}
-                </div>
+              </>
+            )}
+          </div>
+        )}
+        {messages.map((message) => (
+          <div key={message.id} className={message.role === 'user' ? 'ch-chat-own' : 'ch-chat-reply'}>
+            <span className="luca-guide-words">{message.content}</span>
+            {!!message.actions?.length && (
+              <div className="luca-guide-actions">
+                {message.actions.map((action, index) => (
+                  <button
+                    key={`${action.type}-${action.target}-${index}`}
+                    type="button"
+                    onClick={() => runAction(action)}
+                  >
+                    {actionIcon(action.type)}
+                    <span>{action.label || action.target}</span>
+                  </button>
+                ))}
               </div>
             )}
           </div>
-
-          <form
-            className="luca-guide-composer"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  void submit();
-                }
-              }}
-              placeholder="Ask anything"
-              rows={2}
-              disabled={sending}
-            />
-            <button type="submit" disabled={!input.trim() || sending} aria-label="Send to Polyphonic Guide">
-              {sending ? <RotateCcw size={15} strokeWidth={1.7} /> : <Send size={15} strokeWidth={1.7} />}
-            </button>
-          </form>
-        </section>
-      )}
+        ))}
+        {sending && <WaitingFor name="Polyphonic Guide" />}
+      </WindowLog>
+      <div className="ch-chat-foot">
+        {(copied || copyError) && (
+          <p className="ch-chat-status" role="status">
+            {copied ? 'Conversation copied' : 'Couldn’t copy. Select the text to copy it.'}
+          </p>
+        )}
+        <WindowInput
+          ref={inputRef}
+          visible={visible}
+          label="Ask the Guide"
+          submitLabel="Send to Polyphonic Guide"
+          value={input}
+          edit={setInput}
+          send={() => void submit()}
+          disabled={!input.trim() || sending}
+        >
+          <Menu.Root modal={false}>
+            <Menu.Trigger
+              className="ch-chat-icon luca-guide-shortcuts-trigger"
+              aria-label="Guide shortcuts"
+              title="Guide shortcuts"
+            >
+              <Plus />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content
+                className="ch-menu ch-chat-menu"
+                side="top"
+                align="start"
+                collisionPadding={12}
+                sideOffset={8}
+                onCloseAutoFocus={(event) => {
+                  if (document.activeElement === inputRef.current) event.preventDefault();
+                }}
+              >
+                <Menu.Label>Questions</Menu.Label>
+                {quickPrompts.map((prompt) => (
+                  <Menu.Item key={prompt} onSelect={() => suggest(prompt)}>
+                    {prompt}
+                  </Menu.Item>
+                ))}
+                <Menu.Separator />
+                <Menu.Label>Go to</Menu.Label>
+                {places.map((target) => (
+                  <Menu.Item
+                    key={target.id}
+                    onSelect={() => {
+                      if (target.id.startsWith('/')) openPage(target.id);
+                      else openDrawer(target.id as Exclude<DrawerKey, null>);
+                    }}
+                  >
+                    {target.label}
+                    {(location.pathname === target.id || activeDrawer === target.id) && <Check />}
+                  </Menu.Item>
+                ))}
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+        </WindowInput>
+      </div>
     </>
   );
 }

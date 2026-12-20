@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeReactSource, buildReactRuntimeDoc, buildHtmlDoc } from '../components/canvas/artifactRuntime';
+import { normalizeReactSource, buildReactRuntimeDoc, buildHtmlDoc, buildStandaloneHtmlDoc } from '../components/canvas/artifactRuntime';
 import { isPromotableFence, fenceKind } from '../lib/streamingArtifacts';
 
 describe('normalizeReactSource — entry normalization', () => {
@@ -51,6 +51,16 @@ describe('buildReactRuntimeDoc — iframe document', () => {
   it('uses a CSP that permits the runtime but keeps the sandbox boundary', () => {
     expect(doc).toContain("script-src 'unsafe-inline' 'unsafe-eval'"); // Babel + Tailwind JIT
     expect(doc).not.toContain('allow-same-origin'); // never weaken the iframe sandbox here
+  });
+});
+
+describe('standalone work previews', () => {
+  it.each(['<button>Click</button>', '<!doctype html><html><head></head><body>Drawing</body></html>'])('sets the policy before the supplied markup', source => {
+    const out = buildStandaloneHtmlDoc(source);
+    expect(out).toContain("default-src 'none'");
+    expect(out).toContain("form-action 'none'");
+    expect(out.indexOf('Content-Security-Policy')).toBeLessThan(out.indexOf(source));
+    expect(out).not.toContain('cdn.tailwindcss.com');
   });
 });
 

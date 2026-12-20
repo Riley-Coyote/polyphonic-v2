@@ -32,6 +32,10 @@ export function isPolyphonicHost(hostname: string): boolean {
   );
 }
 
+export function isCommonsHost(hostname: string): boolean {
+  return hostname.trim().toLowerCase().replace(/\.$/, '') === 'commons.polyphonic.chat';
+}
+
 /**
  * Pure resolver suitable for unit tests and browser runtime alike.
  */

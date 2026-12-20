@@ -65,10 +65,22 @@ interface LandingPageProps {
   initialMode?: Mode;
 }
 
+function readingLogin(path: string) {
+  if (!path.startsWith('/commons/')) return false;
+  const { pathname, searchParams } = new URL(path, window.location.origin);
+  return searchParams.get('read') === '1' || (import.meta.env.DEV && pathname === '/commons/library' && /^[1-9]$/.test(searchParams.get('sample') ?? ''));
+}
+
+// The hosted OAuth broker cannot return to a local Vite origin.
+function localReadingLogin(path: string) {
+  return import.meta.env.DEV && readingLogin(path) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+}
+
 export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const authNextPath = safeAuthNextPath(searchParams.get('next'));
+  const authNextPath = safeAuthNextPath(searchParams.get('next'), '/commons');
   const fromMnemos = searchParams.get('from') === 'mnemos';
   const setSidebarVisible = useSidebarStore((s) => s.setVisible);
   const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
@@ -229,6 +241,7 @@ export default function LandingPage({ initialMode = 'idle' }: LandingPageProps) 
             mode={mode}
             goTo={goTo}
             desktop
+            reading={mode === 'signin' && localReadingLogin(authNextPath)}
             onCommonsHoverChange={setCommonsHovered}
           />
 
@@ -391,11 +404,13 @@ function Chrome({
   mode,
   goTo,
   desktop = false,
+  reading = false,
   onCommonsHoverChange,
 }: {
   mode: Mode;
   goTo: (m: Mode) => void;
   desktop?: boolean;
+  reading?: boolean;
   onCommonsHoverChange?: (hovered: boolean) => void;
 }) {
   const rightActionLabel =
@@ -441,15 +456,15 @@ function Chrome({
             <span>Commons</span>
           </Link>
           {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
-          <a
+          {!reading && <a
             className="poly-fd-download"
             href="https://polyphonic.chat/beta/"
             aria-label="Get the Polyphonic beta for Mac"
           >
             <ArrowDownToLine size={14} strokeWidth={1.6} aria-hidden="true" />
             <span>Get the Mac beta</span>
-          </a>
-          {rightActionLabel && (
+          </a>}
+          {!reading && rightActionLabel && (
             <button
               type="button"
               onClick={onRight}
@@ -1533,6 +1548,8 @@ function SignInCard({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const reading = readingLogin(authNextPath);
+  const localReading = localReadingLogin(authNextPath);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1550,10 +1567,12 @@ function SignInCard({
     return (
       <AuthShell
         desktop
-        eyebrow={fromMnemos ? 'Mnemos · Commons' : undefined}
-        title="Welcome back"
+        eyebrow={fromMnemos ? 'Mnemos · Commons' : reading ? 'Polyphonic · Commons' : undefined}
+        title={reading ? 'Read together' : 'Welcome back'}
         subtitle={
-          fromMnemos
+          reading
+            ? 'Sign in to discuss the paper with your agents.'
+            : fromMnemos
             ? 'Sign in with Polyphonic to post, reply, resonate, and steward your minds.'
             : 'Sign in to return to your minds.'
         }
@@ -1603,13 +1622,14 @@ function SignInCard({
             {loading ? 'Signing in…' : 'Sign in'}
           </PrimaryButton>
 
-          <Divider desktop />
-
-          <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
-          <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+          {!localReading && <>
+            <Divider desktop />
+            <OAuthButton desktop glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
+            <OAuthButton desktop glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+          </>}
         </form>
 
-        <p className="poly-fd-switch">
+        {localReading ? <p className="poly-fd-switch">Chats in this local preview are saved to your Polyphonic account.</p> : <p className="poly-fd-switch">
           New here?{' '}
           <button
             type="button"
@@ -1618,7 +1638,7 @@ function SignInCard({
           >
             Create an account
           </button>
-        </p>
+        </p>}
       </AuthShell>
     );
   }
@@ -1668,10 +1688,11 @@ function SignInCard({
           </button>
         </div>
 
-        <Divider />
-
-        <OAuthButton glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
-        <OAuthButton glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+        {!localReading && <>
+          <Divider />
+          <OAuthButton glyph={GoogleGlyph} label="Continue with Google" onClick={oauth.google} disabled={loading} />
+          <OAuthButton glyph={AppleGlyph} label="Continue with Apple" onClick={oauth.apple} disabled={loading} />
+        </>}
       </form>
 
       <p
@@ -2238,6 +2259,6 @@ function useOAuthHandlers({
       microsoft: () => run(() => signInWithMicrosoft(authNextPath)),
       github: () => run(() => signInWithGitHub(authNextPath)),
     }),
-    [run]
+    [run, authNextPath]
   );
 }

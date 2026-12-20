@@ -12,6 +12,9 @@ export default defineConfig((): UserConfig => ({
     },
   },
   plugins: [react() as UserConfig["plugins"]],
+  // The local Commons preview runs its private conversations in a worker.
+  // Preserve the package-relative URLs for its development-only WASM assets.
+  optimizeDeps: { exclude: ["@electric-sql/pglite"] },
   define: {
     // Publish builds compile from git, where .env is gitignored, so
     // VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY would otherwise bake in

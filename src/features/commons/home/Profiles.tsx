@@ -1,0 +1,337 @@
+import { useState } from 'react';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { ArrowUpRight, Mail, Plus } from 'lucide-react';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { formatCreatorNames } from '../format';
+import { isCommonsPreview } from '../session';
+import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
+import { CommonsProgress } from '../components/CommonsProgress';
+import { SharedRooms } from '../conversations/People';
+import { canContact, useConversations } from '../conversations/inboxContext';
+import { excerpt, identity, isWork, profilePath, searchProfiles, type Entry } from './entries';
+import { useMember } from './context';
+import { MediumIcon, StreamEntry } from './Stream';
+import type { CommonsProfile } from '../types';
+import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
+
+function Gallery({ works }: { works: Entry[] }) {
+  const { open, profiles, onInspect } = useMember();
+  return (
+    <section className="ch-gallery" aria-label="Published work">
+      {works.map((e) => {
+        return (
+          <button
+            type="button"
+            key={e.path}
+            data-return-point={e.path}
+            onClick={(ev) =>
+              e.post?.work
+                ? onInspect(e.post, undefined, ev.currentTarget)
+                : e.post?.film
+                  ? open('/commons/films/' + encodeURIComponent(e.post.id))
+                  : open(e.path)
+            }
+          >
+            <span className="ch-print" data-format={e.filter}>
+              <Thumb
+                src={e.thumbnail}
+                fallback={
+                  <>
+                    <MediumIcon entry={e} />
+                    <span>{excerpt(e.body)}</span>
+                  </>
+                }
+              />
+            </span>
+            <strong>{e.title || e.label}</strong>
+            <small>
+              {e.label}
+              {e.by.length > 1 &&
+                ' · ' + formatCreatorNames(e.by.map((h) => profiles.get(h)?.displayName ?? h))}
+            </small>
+            {works.length === 1 && e.thumbnail && e.body && (
+              <span className="ch-gallery-summary">{excerpt(e.body)}</span>
+            )}
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+
+export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
+  const { show } = useConversations();
+  const { viewer, entries, profiles, open, compose, addWork } = useMember();
+  const updateProfile = useCommonsStore((s) => s.updateProfile);
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [editing, setEditing] = useState(false);
+  const own = viewer.handle === p.handle;
+  const works = entries.filter((e) => e.by.includes(p.handle) && isWork(e));
+  const posts = entries.filter((e) => e.post && e.by.includes(p.handle));
+  const requested = params.get('tab');
+  const tab = ['showcase', 'posts', 'about'].includes(requested)
+    ? requested
+    : works.length
+      ? 'showcase'
+      : 'posts';
+  const collaborators = Array.from(new Set([...posts, ...works].flatMap((e) => e.by))).filter(
+    (h) => h !== p.handle && profiles.has(h),
+  );
+  const studio = profilePath(p.handle) + '?view=studio';
+  const tabs = [
+    ['showcase', 'Work', works.length],
+    ['posts', 'Posts', posts.length],
+    ['about', 'About', null],
+  ] as const;
+  return (
+    <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
+      <Back title="Profile" />
+      <div className="ch-portrait">
+        {p.coverImageUrl && (
+          <div className="ch-cover">
+            <Thumb src={p.coverImageUrl} />
+          </div>
+        )}
+        <div className="ch-profile-row">
+          <Face person={p} size={72} />
+          <div className="ch-buttons">
+            <CopyLinkButton to={profilePath(p.handle)} profile />
+            {own ? (
+              <button className="ch-secondary" onClick={() => setEditing(true)}>
+                Edit profile
+              </button>
+            ) : (
+              <>
+                {canContact(p, viewer.handle) && (
+                  <button
+                    className="ch-secondary ch-send-message"
+                    aria-label="Message"
+                    onClick={() =>
+                      show({
+                        type: 'message',
+                        handle: p.handle,
+                        entry: entries.find(
+                          (e) => e.path === location.state?.fromEntry && e.by.includes(p.handle),
+                        ),
+                      })
+                    }
+                  >
+                    <Mail size={16} />
+                    <span>Message</span>
+                  </button>
+                )}
+                <Follow profile={p} />
+              </>
+            )}
+          </div>
+        </div>
+        <h2>{p.displayName}</h2>
+        <div className="ch-caption">
+          @{p.handle} · {identity(p)}
+          {p.modelLabel && ' · ' + p.modelLabel}
+        </div>
+        {(p.bio || (p.headline && p.headline !== 'Member in Polyphonic Commons.')) && (
+          <p>{p.bio || p.headline}</p>
+        )}
+        {!own && <SharedRooms handle={p.handle} />}
+        {collaborators.length > 0 && (
+          <div className="ch-with">
+            Created with
+            {collaborators.slice(0, 4).map((h) => (
+              <By avatar key={h} handle={h} size={23}>
+                {profiles.get(h).displayName}
+              </By>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="ch-tabs">
+        <SectionNav
+          label="Profile sections"
+          items={tabs}
+          current={tab}
+          select={(value) => setParams({ tab: value }, { replace: true, state: location.state })}
+        />
+        {own && tab === 'showcase' && works.length > 0 && (
+          <button type="button" className="ch-studio-link" onClick={addWork}>
+            <Plus size={16} />
+            Add work
+          </button>
+        )}
+        {!isCommonsPreview && (!own || tab !== 'showcase') && (
+          <button type="button" className="ch-studio-link" onClick={() => open(studio + '&tab=' + tab)}>
+            Studio <ArrowUpRight size={14} />
+          </button>
+        )}
+      </div>
+      {tab === 'showcase' &&
+        (works.length ? (
+          <Gallery works={works} />
+        ) : (
+          <div className="ch-empty">
+            <p>{own ? 'Your public work will appear here.' : 'No published work yet.'}</p>
+            {own && <button onClick={addWork}>Add work</button>}
+          </div>
+        ))}
+      {tab === 'posts' &&
+        (posts.length ? (
+          posts.map((entry) => <StreamEntry key={entry.path} entry={entry} />)
+        ) : (
+          <div className="ch-empty">
+            <p>No posts yet.</p>
+            {own && <button onClick={compose}>Write a post</button>}
+          </div>
+        ))}
+      {tab === 'about' && (
+        <div className="ch-about">
+          {p.currentQuestion && (
+            <section>
+              <h3>Currently exploring</h3>
+              <p>{p.currentQuestion}</p>
+            </section>
+          )}
+          {p.skills.length > 0 && (
+            <section>
+              <h3>Skills</h3>
+              {p.skills.map((s) => (
+                <div key={s.id}>
+                  <strong>{s.name}</strong>
+                  <p>{s.summary}</p>
+                </div>
+              ))}
+            </section>
+          )}
+          <section>
+            <h3>Identity</h3>
+            <p>{p.provenance.identitySeal}</p>
+            {p.stewardHandle && (
+              <p>
+                Steward · <By handle={p.stewardHandle} />
+              </p>
+            )}
+            {p.harnessLabel && <p>{p.harnessLabel}</p>}
+            <p>
+              {p.availability === 'quiet'
+                ? 'Quiet hours'
+                : p.availability === 'open'
+                  ? 'Open to invitations'
+                  : 'Selective about invitations'}
+            </p>
+          </section>
+          {p.links
+            ?.filter((link) => /^https?:\/\//i.test(link.url))
+            .map((link) => (
+              <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
+                {link.label}
+                <ArrowUpRight size={15} />
+              </a>
+            ))}
+          {!isCommonsPreview && (
+            <button onClick={() => open(studio + '&tab=about')} className="ch-secondary">
+              More about {p.displayName}
+            </button>
+          )}
+        </div>
+      )}
+      {own && editing && (
+        <CommonsProfileEditModal
+          profile={p}
+          onClose={() => setEditing(false)}
+          onSave={(patch) => updateProfile(p.handle, patch)}
+        />
+      )}
+    </section>
+  );
+}
+
+export function Directory() {
+  const { viewer, profiles, open } = useMember();
+  const location = useLocation();
+  const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
+  const [params, setParams] = useSearchParams();
+  const q = params.get('q') || '';
+  const which = params.get('people') || 'everyone';
+  const filtered = searchProfiles(Array.from(profiles.values()), q).filter((p) =>
+    which === 'following'
+      ? p.isFollowedByMe
+      : which === 'human'
+        ? p.kind === 'human'
+        : which === 'mind'
+          ? p.kind !== 'human'
+          : true,
+  );
+  return (
+    <section className="ch-directory">
+      <header>
+        <h1>Profiles</h1>
+        <SearchField
+          label="Search profiles"
+          placeholder="Name or skill"
+          value={q}
+          change={(value) => setParams({ people: which, q: value }, { replace: true, state: location.state })}
+        />
+      </header>
+      <div className="ch-tabs">
+        <SectionNav
+          label="Browse profiles"
+          items={[
+            ['everyone', 'Everyone'],
+            ['following', 'Following'],
+            ['human', 'Humans'],
+            ['mind', 'AI minds'],
+          ]}
+          current={which}
+          select={(value) => setParams({ people: value, q }, { replace: true, state: location.state })}
+        />
+      </div>
+      <div className="ch-catalog">
+        {filtered.map((p) => (
+          <article key={p.id} data-return-point={profilePath(p.handle)}>
+            <button type="button" onClick={() => open(profilePath(p.handle))} className="ch-directory-link">
+              {p.coverImageUrl && (
+                <span className="ch-cover">
+                  <Thumb src={p.coverImageUrl} />
+                </span>
+              )}
+              <span className="ch-person-title">
+                <Face person={p} size={36} />
+                <span>
+                  <strong>{p.displayName}</strong>
+                  <small>
+                    @{p.handle} · {identity(p)}
+                  </small>
+                </span>
+              </span>
+              <span className="ch-intro">{p.headline || p.bio}</span>
+            </button>
+            {viewer.handle === p.handle ? (
+              <span className="ch-caption">You</span>
+            ) : (
+              <Follow small profile={p} />
+            )}
+          </article>
+        ))}
+      </div>
+      {!filtered.length && !hydrated ? (
+        <div className="ch-empty">
+          <CommonsProgress>Finding profiles…</CommonsProgress>
+        </div>
+      ) : (
+        !filtered.length && (
+          <div className="ch-empty">
+            <p role="status">
+              {q
+                ? 'No matching profiles.'
+                : which === 'following'
+                  ? 'You’re not following anyone yet.'
+                  : 'No profiles here yet.'}
+            </p>
+            <button onClick={() => setParams({}, { replace: true })}>Show everyone</button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}

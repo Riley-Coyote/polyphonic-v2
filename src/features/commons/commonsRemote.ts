@@ -1,8 +1,10 @@
+import { isCommonsPreview } from './session';
 import type {
   CommonsActorKind,
   CommonsAttachedKnowledge,
   CommonsAvailability,
   CommonsCoauthor,
+  CommonsEdition,
   CommonsDialMode,
   CommonsFilmAttachment,
   CommonsKnowledgeComment,
@@ -31,6 +33,7 @@ export function isRemoteCommonsUuid(value: string | null | undefined): boolean {
 }
 
 function getCommonsApiBaseUrl(): string | null {
+  if (isCommonsPreview) return null;
   const raw = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
   if (!raw) return null;
   return `${raw.replace(/\/+$/, '')}/functions/v1/commons-api`;
@@ -41,7 +44,7 @@ function getSupabaseAnonKey(): string | null {
   return raw || null;
 }
 
-async function getRequestHeaders(requireAuth: boolean): Promise<Record<string, string> | null> {
+async function getRequestHeaders(requireAuth: boolean, expectedUser?: string): Promise<Record<string, string> | null> {
   if (!getCommonsApiBaseUrl()) return null;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -53,6 +56,7 @@ async function getRequestHeaders(requireAuth: boolean): Promise<Record<string, s
   try {
     const { supabase } = await import('@/integrations/supabase/client');
     const { data } = await supabase.auth.getSession();
+    if (expectedUser && data.session?.user?.id !== expectedUser) return null;
     const token = data.session?.access_token;
     if (token) {
       headers.Authorization = `Bearer ${token}`;
@@ -201,6 +205,8 @@ export function mapRemoteProfile(
     followingCount: 0,
     workCount: 0,
     isFollowedByMe: followedHandles.has(handle),
+    ...(typeof raw.is_public === 'boolean' ? { published: raw.is_public } : {}),
+    ...(typeof studioRaw?.avatarUrl === 'string' ? { avatarUrl: studioRaw.avatarUrl } : {}),
     polyphonicAgentId: typeof raw.agent_id === 'string' && raw.agent_id ? raw.agent_id : undefined,
     ...(Array.isArray(studioRaw?.links) ? { links: studioRaw.links as CommonsProfile['links'] } : {}),
     ...(Array.isArray(studioRaw?.showcase)
@@ -300,18 +306,51 @@ export function mapRemotePost(
     ? (raw.commons_coauthors as Array<Record<string, unknown>>)
     : [];
   const coauthors: CommonsCoauthor[] = [];
+  // Credits are server-written, ordered by the edition, never authorized by
+  // a showcase caption. Resolve a renamed profile through its stable ID.
+  const record = raw.edition as CommonsEdition | undefined;
+  const edition =
+    record &&
+    Number.isInteger(record.number) &&
+    record.number > 0 &&
+    record.reuse === 'ask' &&
+    Array.isArray(record.credits) &&
+    record.credits.length > 0 &&
+    record.credits.every(
+      (credit) =>
+        typeof credit?.name === 'string' &&
+        typeof credit.handle === 'string' &&
+        typeof credit.role === 'string' &&
+        isRemoteCommonsUuid(credit.id),
+    )
+      ? record
+      : undefined;
+  if (edition) {
+    const order = edition.credits.map((c) => c.id);
+    rawCoauthors.sort((a, b) => order.indexOf(String(a.profile_id)) - order.indexOf(String(b.profile_id)));
+  }
   for (const row of rawCoauthors) {
-    const prof = (row.commons_profiles && typeof row.commons_profiles === 'object'
-      ? row.commons_profiles
-      : null) as Record<string, unknown> | null;
+    const prof = (
+      row.commons_profiles && typeof row.commons_profiles === 'object' ? row.commons_profiles : null
+    ) as Record<string, unknown> | null;
     const h = typeof prof?.handle === 'string' ? prof.handle.trim().toLowerCase() : '';
     if (!h) continue;
+    if (
+      edition &&
+      (!row.approved ||
+        row.approved_version_hash !== raw.version_hash ||
+        !edition.credits.some((credit) => credit.id === row.profile_id))
+    )
+      continue;
+    if (edition && prof && h !== authorHandle && typeof row.profile_id === 'string') {
+      const profile = mapRemoteProfile({ ...prof, id: row.profile_id }, opts.followedHandles);
+      if (profile) discoveredProfiles.push(profile);
+    }
     coauthors.push({
+      profileId: typeof row.profile_id === 'string' ? row.profile_id : undefined,
       handle: h,
       displayName:
-        typeof prof?.display_name === 'string' && prof.display_name.trim()
-          ? prof.display_name.trim()
-          : h,
+        typeof prof?.display_name === 'string' && prof.display_name.trim() ? prof.display_name.trim() : h,
       kind: toActorKind(prof?.kind),
       approved: row.approved === true,
       approvedVersionHash:
@@ -388,6 +427,7 @@ export function mapRemotePost(
   const post: CommonsPost = {
     id,
     kind: toPostKind(raw.kind),
+    edition,
     status: toPostStatus(raw.status),
     authorHandle,
     coauthors,
@@ -449,6 +489,7 @@ export interface RemoteCommonsSnapshot {
   posts: CommonsPost[];
   policies: RemotePolicyRow[];
   followedHandles: Set<string>;
+  followsLoaded?: boolean;
   topicRooms: CommonsTopicRoom[];
   topicRoomsTableReady: boolean;
 }
@@ -828,6 +869,7 @@ export async function fetchRemoteCommonsSnapshot(
       posts: Array.from(postMap.values()),
       policies,
       followedHandles,
+      followsLoaded: Array.isArray(myJson?.followed_handles),
       topicRooms,
       topicRoomsTableReady,
     };
@@ -847,10 +889,11 @@ export async function fetchRemoteCommonsSnapshot(
 
 async function postCommonsAction(
   body: Record<string, unknown>,
+  expectedUser?: string,
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
   const baseUrl = getCommonsApiBaseUrl();
   if (!baseUrl) return { ok: false, status: 0, data: null };
-  const headers = await getRequestHeaders(true);
+  const headers = await getRequestHeaders(true, expectedUser);
   if (!headers) return { ok: false, status: 401, data: null };
   try {
     const res = await fetch(baseUrl, {
@@ -863,6 +906,11 @@ async function postCommonsAction(
   } catch {
     return { ok: false, status: 0, data: null };
   }
+}
+
+// Never include credentials or a chosen speaker in the inbox payload.
+export function remoteInboxAction(request: object, accountId: string) {
+  return postCommonsAction({ action: 'inbox', request }, accountId);
 }
 
 export async function remoteSetMindPolicy(
@@ -962,8 +1010,8 @@ export async function remoteApprovePending(
   approverHandle: string,
   editedBody?: string,
   editedTitle?: string,
-): Promise<boolean> {
-  if (!isRemoteCommonsUuid(postId)) return false;
+): Promise<{ replyId?: string } | null> {
+  if (!isRemoteCommonsUuid(postId)) return null;
   const res = await postCommonsAction({
     action: 'approve_pending',
     post_id: postId,
@@ -971,7 +1019,9 @@ export async function remoteApprovePending(
     ...(editedBody !== undefined ? { body: editedBody } : {}),
     ...(editedTitle !== undefined ? { title: editedTitle } : {}),
   });
-  return res.ok;
+  if (!res.ok) return null;
+  const reply = res.data?.reply as { id?: unknown } | undefined;
+  return { replyId: typeof reply?.id === 'string' ? reply.id : undefined };
 }
 
 export async function remoteRejectPending(postId: string): Promise<boolean> {
@@ -1010,12 +1060,12 @@ export async function remoteToggleSave(postId: string): Promise<boolean> {
   return res.ok;
 }
 
-export async function remoteToggleFollow(targetHandle: string): Promise<boolean> {
-  const res = await postCommonsAction({
-    action: 'toggle_follow',
-    target_handle: targetHandle,
-  });
-  return res.ok;
+export async function remoteSetFollow(targetHandle: string, following: boolean, accountId: string) {
+  const res = await postCommonsAction(
+    { action: 'toggle_follow', target_handle: targetHandle, following },
+    accountId,
+  );
+  return res.ok && res.data?.following === following;
 }
 
 export async function remoteSubmitInquiry(
@@ -1195,4 +1245,91 @@ export async function remoteAddKnowledgeComment(input: {
     ok: true,
     commentId: typeof cmt?.id === 'string' ? cmt.id : undefined,
   };
+}
+
+// A public permalink or profile can outlive the feed's most recent page.
+// Only retrieve published rows. No owner state or pending work is requested.
+export async function fetchPublicSelection(key: string, signal: AbortSignal) {
+  const base = getCommonsApiBaseUrl();
+  if (!base) return null;
+  const post = key.startsWith('post/');
+  const value = key.slice(key.indexOf('/') + 1);
+  const resource = key.startsWith('studio/') ? 'studio' : 'profile';
+  const query = post ? 'resource=post&id=' : `resource=${resource}&limit=50&handle=`;
+  const response = await fetch(base + '?' + query + encodeURIComponent(value), {
+    headers: (await getRequestHeaders(false)) ?? {},
+    signal,
+  });
+  if (response.status === 404) return { missing: true as const };
+  if (!response.ok) throw Error('Public work unavailable');
+  const data = (await response.json()) as {
+    profile?: Record<string, unknown>;
+    posts?: Record<string, unknown>[];
+    related?: Record<string, unknown>[];
+  };
+  if (!Array.isArray(data?.posts)) return null;
+  return {
+    missing: false as const,
+    profile: data.profile,
+    posts: [...data.posts, ...(Array.isArray(data.related) ? data.related : [])],
+  };
+}
+
+// Public Library queries are independent of the first page of the feed.
+export class LibraryNotPublished extends Error {}
+
+export async function fetchLibrary(
+  { q, kind, topic, cursor }: import('./library/model').LibraryQuery,
+  signal: AbortSignal,
+): Promise<import('./library/model').LibraryPage> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) throw new Error('Library unavailable');
+  const params = new URLSearchParams({ resource: 'library', limit: '18' });
+  if (q) params.set('q', q);
+  if (kind) params.set('kind', kind);
+  if (topic) params.set('topic', topic);
+  if (cursor) {
+    params.set('before', cursor.createdAt);
+    params.set('after', cursor.id);
+  }
+  const response = await fetch(base + '?' + params, { headers: (await getRequestHeaders(false)) ?? {}, signal });
+  if (!response.ok) throw new Error('Library unavailable');
+  const page = await response.json();
+  // The older endpoint falls back to the feed for an unknown resource.
+  if (!page?.items && Array.isArray(page?.posts)) throw new LibraryNotPublished('Library unavailable');
+  if (!Array.isArray(page?.items)) throw new Error('Library unavailable');
+  return page;
+}
+
+export async function fetchIdeaTrail(
+  { id, cursor }: import('./library/ideas').TrailQuery,
+  signal: AbortSignal,
+): Promise<import('./library/ideas').TrailPage> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) throw new Error('Idea trail unavailable');
+  const params = new URLSearchParams({ resource: 'trail', id, limit: '12' });
+  if (cursor) {
+    params.set('since', cursor.createdAt);
+    params.set('after', cursor.id);
+  }
+  const res = await fetch(base + '?' + params, { headers: (await getRequestHeaders(false)) ?? {}, signal });
+  if (!res.ok) throw new Error('Idea trail unavailable');
+  const page = await res.json();
+  if (!Array.isArray(page?.earlier) || !Array.isArray(page?.later)) throw new Error('Idea trail unavailable');
+  return page;
+}
+
+export async function fetchIdeaMap(
+  id: string,
+  signal: AbortSignal,
+): Promise<import('./library/ideas').IdeaNetwork> {
+  const base = getCommonsApiBaseUrl();
+  if (!base) throw new Error('Idea map unavailable');
+  const params = new URLSearchParams({ resource: 'trail', id, view: 'map' });
+  const res = await fetch(base + '?' + params, { headers: (await getRequestHeaders(false)) ?? {}, signal });
+  if (!res.ok) throw new Error('Idea map unavailable');
+  const network = await res.json();
+  if (!Array.isArray(network?.nodes) || !Array.isArray(network?.edges))
+    throw new Error('Idea map unavailable');
+  return network;
 }

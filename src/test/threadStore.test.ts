@@ -257,6 +257,23 @@ describe('threadStore.createThread project scoping', () => {
 	});
 
 describe('threadStore message display helpers', () => {
+  it('keeps a second quick exchange distinct through streaming, realtime and reload', () => {
+    const first: Message = {
+      id: 'first', thread_id: 't1', user_id: 'u1', role: 'assistant', content: 'Yes.',
+      agent: 'luca', model: null, thinking_content: null, tokens_used: null, bookmarked: false,
+      created_at: new Date().toISOString(), metadata: { local_stream_stub: true },
+    };
+    const question = { ...first, role: 'user', id: 'followup', agent: null, content: 'Are you sure?', metadata: {} };
+    useThreadStore.setState({ currentThreadId: 't1', messages: [first, question] });
+    useThreadStore.getState().addMessage({ ...first, id: 'second', content: 'I think so.' });
+    const streamed = useThreadStore.getState().messages;
+    expect(streamed.map((m) => m.id)).toEqual(['first', 'followup', 'second']);
+    const saved = { ...first, id: 'canonical', metadata: {} };
+    const result = mergeRealtimeMessage(streamed, saved);
+    expect(result).toEqual([first, question, saved]);
+    expect(dedupeMessagesForDisplay(result)).toEqual(result);
+  });
+
   it('collapses persisted duplicate assistant rows from delayed replay paths', () => {
     const first: Message = {
       id: 'assistant-1',

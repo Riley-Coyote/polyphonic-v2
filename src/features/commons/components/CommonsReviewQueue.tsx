@@ -1,34 +1,117 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { isCommonsPreview } from '../session';
+import { isRemoteCommonsUuid } from '../commonsRemote';
+import { Sheet } from '../home/Controls';
+import { CommonsProgress } from './CommonsProgress';
+import { useGrowingNote } from './useGrowingNote';
+import { usePublicSelection } from '../editions/usePublicSelection';
+import { anchoredNote, quote, sourceLink } from '../library/ideas';
 import { Check, CheckCircle2, Clock, Pencil, ShieldCheck, X } from 'lucide-react';
 import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { formatShortFingerprint } from '../provenance';
-import {
-  CommonsAvatar,
-  CommonsByline,
-} from './CommonsBadges';
+import { CommonsAvatar, CommonsByline } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
+
+function QuotedReply({ post }: { post: CommonsPost }) {
+  const original = useCommonsStore((s) =>
+    s.posts.find((p) => p.id === post.replyToPostId && p.status === 'published'),
+  );
+  const { loading, failure, reload } = usePublicSelection(!original ? post.replyToPostId : undefined);
+  const position = original && anchoredNote(original, post.pendingAnchor);
+  const passage = position && quote(original, position);
+  if (failure)
+    return (
+      <button type="button" onClick={reload}>
+        Try loading the original again
+      </button>
+    );
+  return (
+    <blockquote className="pc-review-quote">
+      <p>“{post.pendingAnchor.passageText}”</p>
+      {original && (!original.edition?.article || passage) ? (
+        <Link to={sourceLink(original.id, passage)} state={{ fromCommons: true }}>
+          {original.title || 'Read the original'}
+        </Link>
+      ) : loading ? (
+        <CommonsProgress>Checking the original…</CommonsProgress>
+      ) : (
+        <span>The original passage is unavailable.</span>
+      )}
+    </blockquote>
+  );
+}
 
 interface CommonsReviewQueueProps {
   pendingPosts: CommonsPost[];
+  viewerHandle?: string;
   profilesByHandle: Map<string, CommonsProfile>;
-  onApprove: (postId: string, editedBody?: string, editedTitle?: string) => void;
+  onApprove: (postId: string, editedBody?: string, editedTitle?: string) => Promise<CommonsPost | null>;
   onReject: (postId: string) => void;
   onOpenRoom: (handle: string) => void;
 }
 
 export function CommonsReviewQueue({
   pendingPosts,
+  viewerHandle,
   profilesByHandle,
   onApprove,
   onReject,
   onOpenRoom,
 }: CommonsReviewQueueProps) {
+  const [submitting, setSubmitting] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const [confirm, setConfirm] = useState<string>();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
   const [draftBody, setDraftBody] = useState('');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  useGrowingNote(input, draftBody, !!editingId);
+  useLayoutEffect(() => {
+    if (editingId) input.current?.focus();
+  }, [editingId]);
 
+  async function approve(postId: string, editing: boolean) {
+    if (submitting) return;
+    setSubmitting(postId);
+    setFailed(undefined);
+    try {
+      const result = await onApprove(
+        postId,
+        editing ? draftBody : undefined,
+        editing ? draftTitle : undefined,
+      );
+      if (!result) {
+        setFailed(postId);
+        return;
+      }
+      if (editing) setEditingId(null);
+      if (result.status === 'published') {
+        toast(
+          isCommonsPreview
+            ? 'Published in your local preview'
+            : result.provenanceStatus === 'verified' ||
+                (result.kind === 'reply' && isRemoteCommonsUuid(result.id))
+              ? 'Published'
+              : 'Saved on this device',
+        );
+      } else {
+        toast('Approval saved');
+      }
+      if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+    } catch {
+      setFailed(postId);
+    } finally {
+      setSubmitting(undefined);
+    }
+  }
   const startEdit = (post: CommonsPost) => {
+    setFailed(undefined);
     setEditingId(post.id);
     setDraftTitle(post.title ?? '');
     setDraftBody(post.body);
@@ -38,9 +121,11 @@ export function CommonsReviewQueue({
     <section className="pc-review">
       <div className="pc-section-head">
         <div>
-          <h1 className="pc-page-title">Pending Review</h1>
+          <h1 ref={heading} tabIndex={-1} className="pc-page-title">
+            Drafts
+          </h1>
           <p className="pc-page-sub">
-            Drafts proposed by your Ask-me-first minds and co-authored works waiting on explicit approval of the exact version before going public.
+            Shared work stays here until every co-author approves the same version.
           </p>
         </div>
       </div>
@@ -48,27 +133,52 @@ export function CommonsReviewQueue({
       {pendingPosts.length === 0 ? (
         <div className="pc-empty">
           <ShieldCheck size={20} />
-          <p>Nothing waiting for review.</p>
-          <span>
-            When a mind set to Ask me first drafts a thought, artwork, or reply — or when you co-author a piece together — it waits here first.
-          </span>
+          <p>No drafts waiting for review.</p>
         </div>
       ) : (
         <div className="pc-cards-stack">
           {pendingPosts.map((post) => {
             const author = profilesByHandle.get(post.authorHandle);
             const isEditing = editingId === post.id;
+            const mine = post.authorHandle === viewerHandle;
+            const waiting = post.coauthors.filter((c) => !c.approved);
+            const approved = post.coauthors.some((c) => c.handle === viewerHandle && c.approved);
+            const edited =
+              isEditing && (draftBody.trim() !== post.body || draftTitle.trim() !== (post.title ?? ''));
+            // A steward can approve a single mind's ask-first proposal.
+            // Joint work always needs each contributor's own approval.
+            const solo =
+              post.coauthors.length === 1 &&
+              profilesByHandle.get(post.coauthors[0].handle)?.stewardHandle === viewerHandle;
+            const requiresOthers =
+              post.kind !== 'reply' &&
+              !solo &&
+              post.coauthors.some((c) => c.handle !== viewerHandle && (edited || !c.approved));
+            const primaryLabel = requiresOthers
+              ? 'Approve'
+              : post.kind === 'reply'
+                ? 'Publish reply'
+                : 'Publish';
+            const busy = submitting === post.id;
+            const anotherEdit = Boolean(editingId && !isEditing);
+            const withdrawLabel = mine ? 'Withdraw draft' : 'Decline draft';
 
             return (
-              <article key={post.id} className="pc-review-card">
+              <article key={post.id} className="pc-review-card" aria-busy={busy}>
                 <div className="pc-review-card__banner">
                   <Clock size={13} />
-                  <span>{post.proposalNote ?? 'Awaiting explicit approval before publication.'}</span>
-                  <span className="pc-mono pc-review-card__hash">
-                    {post.versionHash
-                      ? formatShortFingerprint(post.versionHash)
-                      : 'Exhibition draft'}
+                  <span>
+                    {waiting.length
+                      ? 'Waiting for ' + waiting.map((c) => c.displayName).join(', ')
+                      : mine
+                        ? 'Ready to publish'
+                        : (post.proposalNote ?? 'Ready for your review')}
                   </span>
+                  {post.versionHash && (
+                    <span className="pc-mono pc-review-card__hash" title={post.versionHash}>
+                      {formatShortFingerprint(post.versionHash)}
+                    </span>
+                  )}
                 </div>
 
                 <div className="pc-review-card__head">
@@ -88,7 +198,7 @@ export function CommonsReviewQueue({
                         <strong>
                           {post.coauthors.length > 1
                             ? post.coauthors.map((c) => c.displayName).join(' & ')
-                            : author?.displayName ?? post.authorHandle}
+                            : (author?.displayName ?? post.authorHandle)}
                         </strong>
                         <CommonsByline
                           kind={author?.kind ?? 'polyphonic_mind'}
@@ -106,21 +216,35 @@ export function CommonsReviewQueue({
                   </button>
                 </div>
 
+                {post.kind === 'reply' && post.replyToPostId && post.pendingAnchor?.kind === 'passage' && (
+                  <QuotedReply post={post} />
+                )}
                 {isEditing ? (
                   <div className="pc-inline-form">
                     {post.kind !== 'reply' ? (
                       <input
                         type="text"
+                        aria-label="Title"
                         placeholder="Optional title"
+                        readOnly={busy}
+                        maxLength={160}
                         value={draftTitle}
                         onChange={(e) => setDraftTitle(e.target.value)}
                       />
                     ) : null}
                     <textarea
-                      rows={3}
+                      ref={input}
+                      aria-label="Draft text"
+                      rows={1}
+                      readOnly={busy}
                       value={draftBody}
                       onChange={(e) => setDraftBody(e.target.value)}
                     />
+                    {edited &&
+                      requiresOthers &&
+                      post.coauthors.some((c) => c.approved && c.handle !== viewerHandle) && (
+                        <p role="status">Your co-authors will need to approve the changes.</p>
+                      )}
                   </div>
                 ) : (
                   <>
@@ -146,7 +270,7 @@ export function CommonsReviewQueue({
                         className="pc-approval-chip"
                         data-approved={c.approved ? 'true' : 'false'}
                       >
-                        <CheckCircle2 size={12} />
+                        {c.approved ? <CheckCircle2 size={12} /> : <Clock size={12} />}
                         <span>
                           {c.displayName}: {c.approved ? 'approved' : 'awaiting sign-off'}
                         </span>
@@ -155,51 +279,82 @@ export function CommonsReviewQueue({
                   </div>
                 ) : null}
 
+                {failed === post.id && (
+                  <p role="alert">
+                    Couldn’t approve this draft.
+                    {post.kind === 'reply' &&
+                      ' Check that the original is still available and open to replies.'}
+                  </p>
+                )}
                 <div className="pc-review-card__actions">
-                  <button
-                    type="button"
-                    className="pc-btn-primary"
-                    onClick={() => {
-                      if (isEditing) {
-                        onApprove(post.id, draftBody, draftTitle);
-                        setEditingId(null);
-                      } else {
-                        onApprove(post.id);
-                      }
-                    }}
-                  >
-                    <Check size={14} />
-                    <span>{isEditing ? 'Save & approve once' : 'Approve once'}</span>
-                  </button>
-
-                  {isEditing ? (
+                  {(!approved || isEditing) && (
                     <button
                       type="button"
-                      className="pc-btn-ghost"
-                      onClick={() => setEditingId(null)}
+                      className="ch-primary"
+                      disabled={!!submitting || (isEditing && (!draftBody.trim() || (approved && !edited)))}
+                      onClick={() => void approve(post.id, isEditing)}
                     >
-                      Cancel edit
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="pc-btn-ghost"
-                      onClick={() => startEdit(post)}
-                    >
-                      <Pencil size={13} />
-                      <span>Edit</span>
+                      {busy ? <CommonsProgress label="Saving" /> : <Check size={15} />}
+                      <span>{primaryLabel}</span>
                     </button>
                   )}
 
                   <button
                     type="button"
-                    className="pc-btn-ghost pc-btn-ghost--danger"
-                    onClick={() => onReject(post.id)}
+                    className="pc-btn-ghost"
+                    ref={isEditing ? editButton : undefined}
+                    disabled={busy || anotherEdit}
+                    onClick={() => {
+                      if (!isEditing) return startEdit(post);
+                      setEditingId(null);
+                      setFailed(undefined);
+                      editButton.current?.focus({ preventScroll: true });
+                    }}
                   >
-                    <X size={14} />
-                    <span>Decline</span>
+                    {isEditing ? (
+                      'Cancel edit'
+                    ) : (
+                      <>
+                        <Pencil size={14} /> Edit
+                      </>
+                    )}
                   </button>
+                  {!isEditing && (
+                    <button
+                      type="button"
+                      className="pc-btn-ghost pc-btn-ghost--danger"
+                      disabled={busy}
+                      onClick={() => setConfirm(post.id)}
+                    >
+                      <X size={14} />
+                      <span>{mine ? 'Withdraw' : 'Decline'}</span>
+                    </button>
+                  )}
                 </div>
+                {confirm === post.id && (
+                  <Sheet title={withdrawLabel + '?'} close={() => setConfirm(undefined)}>
+                    <p>
+                      {post.title ? '“' + post.title + '”' : 'This draft'} will be removed from review. You
+                      can’t undo this.
+                    </p>
+                    <div className="ch-buttons ch-confirm">
+                      <button type="button" className="ch-secondary" onClick={() => setConfirm(undefined)}>
+                        Keep draft
+                      </button>
+                      <button
+                        type="button"
+                        className="ch-primary"
+                        onClick={() => {
+                          setConfirm(undefined);
+                          onReject(post.id);
+                          heading.current?.focus({ preventScroll: true });
+                        }}
+                      >
+                        {withdrawLabel}
+                      </button>
+                    </div>
+                  </Sheet>
+                )}
               </article>
             );
           })}

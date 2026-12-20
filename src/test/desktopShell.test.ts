@@ -132,6 +132,31 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     ]);
   });
 
+  it('keeps distinct visits to the same chat and follows browser jumps in either direction', () => {
+    const { recordRoute } = useShellStore.getState();
+    recordRoute('first-chat', 'POP');
+    recordRoute('commons', 'PUSH');
+    recordRoute('same-chat-new-key', 'PUSH');
+    recordRoute('same-chat-new-key', 'PUSH');
+    expect(useShellStore.getState().historyIndex).toBe(2);
+    recordRoute('first-chat', 'POP');
+    expect(useShellStore.getState().historyIndex).toBe(0);
+    recordRoute('same-chat-new-key', 'POP');
+    expect(useShellStore.getState().historyIndex).toBe(2);
+  });
+
+  it('replaces an entry in place without swallowing the next Forward step', () => {
+    const { recordRoute } = useShellStore.getState();
+    recordRoute('first', 'POP');
+    recordRoute('second', 'PUSH');
+    recordRoute('first', 'POP');
+    recordRoute('replaced', 'REPLACE');
+    expect(useShellStore.getState().historyEntries).toEqual(['replaced', 'second']);
+    expect(useShellStore.getState().historyIndex).toBe(0);
+    recordRoute('other', 'PUSH');
+    expect(useShellStore.getState().historyEntries).toEqual(['replaced', 'other']);
+  });
+
   it('resolves paired Black & Paper palettes cleanly across dark/light/system modes', () => {
     expect(
       resolveActivePalette({ mode: 'dark', darkPalette: 'vitesse-black', lightPalette: 'paper' }, false),

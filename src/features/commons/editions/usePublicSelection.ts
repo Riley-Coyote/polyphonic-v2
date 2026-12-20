@@ -1,0 +1,97 @@
+import { useEffect, useState } from 'react';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { fetchPublicSelection, isRemoteCommonsUuid, mapRemotePost, mapRemoteProfile } from '../commonsRemote';
+import { isCommonsPreview } from '../session';
+
+// Add public results to the existing stream, preserving the signed-in
+// viewer's private marks and never reading data from the publishing room.
+export function usePublicSelection(
+  postId?: string,
+  handle?: string,
+  surface: 'profile' | 'studio' = 'profile',
+) {
+  const revision = useCommonsStore((s) => s.publicRevision);
+  const ready = useCommonsStore((s) => s.hydratedFromRemote);
+  const key = isRemoteCommonsUuid(postId)
+    ? 'post/' + postId
+    : handle && !isCommonsPreview
+      ? surface + '/' + handle
+      : '';
+  const [settled, finish] = useState<{ key: string; profileId?: string }>({ key: '' });
+  const [failure, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!ready || !key) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let profileId: string | undefined;
+    fail(false);
+    async function load() {
+      if (import.meta.env.DEV && isCommonsPreview) {
+        const preview = await import('@/dev/commons/inbox');
+        if (!signal.aborted) await preview.refreshPreviewEditions();
+        return;
+      }
+      const response = await fetchPublicSelection(key, signal);
+      if (!response || signal.aborted) return;
+      if (response.missing) {
+        if (postId)
+          useCommonsStore.setState((s) => ({
+            posts: s.posts.filter((p) => p.id !== postId || p.status !== 'published'),
+          }));
+        return;
+      }
+      if (response.profile?.handle === handle && typeof response.profile?.id === 'string') {
+        profileId = response.profile.id;
+      }
+      if (surface === 'studio' && !profileId) return;
+      useCommonsStore.setState((state) => {
+        const posts = new Map(state.posts.map((p) => [p.id, p]));
+        const profiles = new Map(state.profiles.map((p) => [p.handle, p]));
+        const followedHandles = new Set(state.profiles.filter((p) => p.isFollowedByMe).map((p) => p.handle));
+        const options = {
+          followedHandles,
+          resonatedPostIds: new Set(state.posts.filter((p) => p.resonatedByMe).map((p) => p.id)),
+          savedPostIds: new Set(state.posts.filter((p) => p.savedByMe).map((p) => p.id)),
+        };
+        // A standalone studio keeps its own public canvas and profile fields.
+        if (response.profile && surface !== 'studio') {
+          const profile = mapRemoteProfile(response.profile, followedHandles);
+          const current = profile && profiles.get(profile.handle);
+          if (profile && (!current || current.id === profile.id))
+            profiles.set(profile.handle, { ...current, ...profile });
+        }
+        for (const row of response.posts) {
+          if (row.status !== 'published') continue;
+          const mapped = mapRemotePost(row, options);
+          if (!mapped) continue;
+          for (const author of mapped.discoveredProfiles)
+            if (!profiles.has(author.handle) && !(surface === 'studio' && author.handle === handle))
+              profiles.set(author.handle, author);
+          posts.set(mapped.post.id, mapped.post);
+        }
+        return {
+          posts: [...posts.values()].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+          profiles: [...profiles.values()],
+        };
+      });
+    }
+    void load()
+      .catch(() => {
+        if (!signal.aborted) fail(true);
+      })
+      .finally(() => {
+        if (!signal.aborted) finish({ key, profileId });
+      });
+    return () => controller.abort();
+  }, [key, handle, surface, postId, ready, revision, attempt]);
+  return {
+    loading: Boolean(key && (!ready || settled.key !== key)),
+    profileId: settled.key === key ? settled.profileId : undefined,
+    failure,
+    reload: () => {
+      finish({ key: '' });
+      retry((v) => v + 1);
+    },
+  };
+}

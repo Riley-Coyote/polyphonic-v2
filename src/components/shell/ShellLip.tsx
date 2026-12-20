@@ -18,7 +18,7 @@ import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import {
   SHELL_FRAME_EDGE,
   SHELL_FRAME_PLACES_WIDTH,
-  SHELL_FRAME_RAIL_WIDTH,
+  type LipOverride,
   formatShortcut,
   useShellStore,
 } from '@/stores/shellStore';
@@ -72,13 +72,14 @@ export function fallbackTitleForRoute(
   return { title: 'Polyphonic' };
 }
 
-export function ShellLip() {
+export function ShellLip({ override }: { override?: LipOverride }) {
   const location = useLocation();
   const navigate = useNavigate();
   const railOpen = useSidebarStore((s) => s.visible);
   const toggleRail = useSidebarStore((s) => s.toggle);
 
-  const lip = useShellStore((s) => s.lip);
+  const storedLip = useShellStore((s) => s.lip);
+  const lip = override ?? storedLip;
   const rightCardWidth = useShellStore((s) => s.rightCardWidth);
   const historyIndex = useShellStore((s) => s.historyIndex);
   const historyLen = useShellStore((s) => s.historyEntries.length);
@@ -109,7 +110,9 @@ export function ShellLip() {
     [location.pathname, memoryTab, mnemosMode, mindTab, profileTab],
   );
 
-  const cardLeft = SHELL_FRAME_PLACES_WIDTH + (railOpen ? SHELL_FRAME_RAIL_WIDTH : 0);
+  const cardLeft = railOpen
+    ? `calc(${SHELL_FRAME_PLACES_WIDTH}px + var(--luca-frame-rail))`
+    : `${SHELL_FRAME_PLACES_WIDTH}px`;
   const cardRight = SHELL_FRAME_EDGE + (rightCardWidth > 0 ? rightCardWidth + 4 : 0);
 
   // Publish active card right inset for shared shadow layer and corner FAB @container clearance.
@@ -292,7 +295,7 @@ export function ShellLip() {
       className="luca-lip"
       data-lights="none"
       data-rail-open={railOpen ? 'true' : 'false'}
-      style={{ ['--card-left' as string]: `${cardLeft}px` }}
+      style={{ ['--card-left' as string]: cardLeft }}
       aria-label="Workspace navigation bar"
     >
       <Tooltip>
@@ -334,7 +337,7 @@ export function ShellLip() {
       <div
         className="luca-lip-card"
         style={{
-          ['--card-left' as string]: `${cardLeft}px`,
+          ['--card-left' as string]: cardLeft,
           ['--card-right' as string]: `${cardRight}px`,
         }}
       >

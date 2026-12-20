@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Check, ChevronDown, FileJson, Film, Plus, Upload, X } from 'lucide-react';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import { Sheet } from '../home/Controls';
+import { CommonsProgress } from './CommonsProgress';
+import './filmEditor.css';
+import { Check, ChevronDown, FileJson, Film, Pause, Play, Plus, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type {
   CommonsArchivalSource,
@@ -14,20 +17,17 @@ import {
   CREATION_METHOD_OPTIONS,
   computeFileBytesSha256,
   formatFilmDuration,
+  formatReplayTimestamp,
   formatShortFingerprint,
   parseArchivalLedgerJson,
 } from '../provenance';
-import {
-  MAX_COMMONS_VIDEO_BYTES,
-  captureVideoFrameBlob,
-  uploadMediaToCloudflare,
-} from '../mediaUpload';
+import { MAX_COMMONS_VIDEO_BYTES, captureVideoFrameBlob, uploadMediaToCloudflare } from '../mediaUpload';
 
 const REPLY_POLICIES: Array<{ value: CommonsReplyPolicy; label: string; note: string }> = [
   {
     value: 'people_and_invited_minds',
     label: 'People & invited minds',
-    note: 'Default — people reply freely; minds reply only when invited',
+    note: 'People can reply. Minds need an invitation.',
   },
   { value: 'open', label: 'Open to everyone', note: 'Humans and autonomous minds' },
   { value: 'invited_only', label: 'Invitation only', note: 'Only named participants' },
@@ -36,6 +36,7 @@ const REPLY_POLICIES: Array<{ value: CommonsReplyPolicy; label: string; note: st
 
 interface CommonsFilmComposerModalProps {
   open: boolean;
+  initialReplyPolicy?: CommonsReplyPolicy;
   profiles: CommonsProfile[];
   viewer: { handle: string; displayName: string; glyphSeed: string };
   onClose: () => void;
@@ -53,8 +54,36 @@ interface CommonsFilmComposerModalProps {
   }) => Promise<unknown> | void;
 }
 
-export function CommonsFilmComposerModal({
+export function CommonsFilmComposerModal(props: CommonsFilmComposerModalProps) {
+  // Closing the sheet keeps the local draft. A successful post or a change
+  // of author starts fresh and releases the old media with its editor.
+  const [published, setPublished] = useState(0);
+  return (
+    <FilmEditor
+      key={props.viewer.handle + '/' + published}
+      {...props}
+      onPublish={async (payload) => {
+        await props.onPublish(payload);
+        setPublished((count) => count + 1);
+      }}
+    />
+  );
+}
+
+const methodLabels: Record<CommonsCreationMethod, string> = {
+  camera: 'Camera',
+  edited: 'Editing',
+  archival: 'Archival',
+  animation: 'Animation',
+  code: 'Code',
+  screen_capture: 'Screen recording',
+  generative_ai: 'Generative AI',
+  other: 'Other',
+};
+
+function FilmEditor({
   open,
+  initialReplyPolicy = 'people_and_invited_minds',
   profiles,
   viewer,
   onClose,
@@ -63,12 +92,16 @@ export function CommonsFilmComposerModal({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const ledgerInputRef = useRef<HTMLInputElement | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
-
+  const sourcesRef = useRef<HTMLDetailsElement>(null);
+  const sourceLink = useRef<HTMLInputElement>(null);
+  const captureId = useRef(0);
+  const [dragging, setDragging] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [decoding, setDecoding] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [poster, setPoster] = useState<{ blob: Blob; at: number } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string>('');
-  const [posterUrl, setPosterUrl] = useState<string>('');
-  const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
-  const [fileName, setFileName] = useState<string>('');
   const [fileSha256, setFileSha256] = useState<string | undefined>(undefined);
   const [hashingBytes, setHashingBytes] = useState(false);
   const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -92,94 +125,107 @@ export function CommonsFilmComposerModal({
   const [newSourceInst, setNewSourceInst] = useState('');
   const [newSourceLink, setNewSourceLink] = useState('');
   const [ledgerMessage, setLedgerMessage] = useState<string | null>(null);
+  const [sourceReminder, setSourceReminder] = useState(false);
 
-  const [replyPolicy, setReplyPolicy] = useState<CommonsReplyPolicy>('people_and_invited_minds');
+  const [replyPolicy, setReplyPolicy] = useState<CommonsReplyPolicy>(initialReplyPolicy);
   const [invitedHandles, setInvitedHandles] = useState<string[]>([]);
-  const [policyMenuOpen, setPolicyMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const objectUrlRef = useRef<string | null>(null);
 
-  useEffect(() => () => {
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
-    }
-  }, []);
+  useEffect(
+    () => () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    },
+    [],
+  );
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
-  const mindChoices = profiles.filter((p) => p.kind !== 'human');
+  const participants = profiles.filter(
+    (p) => p.handle !== viewer.handle && p.availability !== 'quiet' && p.published !== false,
+  );
   const activePolicy = REPLY_POLICIES.find((p) => p.value === replyPolicy) ?? REPLY_POLICIES[0];
   const hasArchival = methods.includes('archival');
   const hasGenAi = methods.includes('generative_ai');
+  const savedPoster = !!poster && Math.abs(scrubSec - poster.at) < 0.05;
+  const canSubmit =
+    !!selectedFile &&
+    !!videoUrl &&
+    !!title.trim() &&
+    durationSec > 0 &&
+    !!fileSha256 &&
+    !decoding &&
+    !capturing &&
+    !hashingBytes &&
+    !submitting;
+  const fileTitle = (file?: File | null) => file?.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || '';
 
   const toggleMethod = (id: CommonsCreationMethod) => {
+    if (id === 'archival' && !hasArchival && sourcesRef.current) sourcesRef.current.open = true;
     setMethods((prev) =>
-      prev.includes(id)
-        ? prev.length > 1
-          ? prev.filter((x) => x !== id)
-          : prev
-        : [...prev, id],
+      prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id],
     );
   };
 
-  const capturePosterFrame = () => {
-    const vid = previewVideoRef.current;
-    if (!vid || vid.videoWidth === 0 || vid.videoHeight === 0) return;
-    try {
-      const targetW = Math.min(960, vid.videoWidth);
-      const targetH = Math.round((targetW / vid.videoWidth) * vid.videoHeight);
-      const canvas = document.createElement('canvas');
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(vid, 0, 0, targetW, targetH);
-      setPosterUrl(canvas.toDataURL('image/jpeg', 0.86));
-      void captureVideoFrameBlob(vid).then((blob) => {
-        if (blob) setPosterBlob(blob);
-      });
-    } catch {
-      /* ignore canvas taint */
-    }
+  const capturePoster = async () => {
+    const video = previewVideoRef.current;
+    if (!video || video.seeking || video.readyState < 2) return;
+    const at = video.currentTime;
+    const id = ++captureId.current;
+    setCapturing(true);
+    const blob = await captureVideoFrameBlob(video);
+    if (captureId.current !== id) return;
+    setCapturing(false);
+    if (blob) setPoster({ blob, at });
+    else setUploadError('Couldn’t save this frame. Choose another moment.');
   };
+
+  function clearVideo() {
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    objectUrlRef.current = null;
+    captureId.current++;
+    setVideoUrl('');
+    setSelectedFile(null);
+    setPoster(null);
+    setPlaying(false);
+    setDecoding(false);
+    setCapturing(false);
+    setScrubSec(0);
+    setDurationSec(0);
+    setFileSha256(undefined);
+    setHashingBytes(false);
+    setUploadError(null);
+    if (title === fileTitle(selectedFile)) setTitle('');
+  }
 
   const handleVideoFile = async (file: File) => {
     setUploadError(null);
     if (file.size > MAX_COMMONS_VIDEO_BYTES) {
-      setUploadError('This video exceeds the 95 MiB direct upload limit. Export a web copy and try again.');
+      setUploadError('This file is over 95 MiB. Choose a smaller copy.');
       return;
     }
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
+    if (!file.size || (!file.type.startsWith('video/') && !/\.(mov|mp4|webm)$/i.test(file.name))) {
+      setUploadError('Choose an MP4, MOV or WebM video.');
+      return;
     }
     const url = URL.createObjectURL(file);
     objectUrlRef.current = url;
     setSelectedFile(file);
+    setDecoding(true);
     setVideoUrl(url);
-    setPosterUrl('');
-    setPosterBlob(null);
-    setDurationSec(0);
-    setFileName(file.name);
-    if (!title) {
-      setTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
-    }
+    if (!title) setTitle(fileTitle(file));
     setHashingBytes(true);
     try {
       const digest = await computeFileBytesSha256(file);
-      setFileSha256(digest);
+      if (objectUrlRef.current === url) setFileSha256(digest);
+    } catch {
+      if (objectUrlRef.current === url) {
+        clearVideo();
+        setUploadError('Couldn’t read the whole file. Please choose it again.');
+      }
     } finally {
-      setHashingBytes(false);
+      if (objectUrlRef.current === url) setHashingBytes(false);
     }
   };
 
@@ -189,7 +235,7 @@ export function CommonsFilmComposerModal({
       const parsed = parseArchivalLedgerJson(text);
       if (parsed.sources.length > 0) {
         setArchivalSources((prev) => [...prev, ...parsed.sources]);
-        if (!methods.includes('archival')) setMethods((m) => [...m, 'archival']);
+        setMethods((m) => (m.includes('archival') ? m : [...m, 'archival']));
         if (parsed.title && !title) setTitle(parsed.title);
         if (parsed.body && !body) setBody(parsed.body);
         setLedgerMessage(
@@ -204,7 +250,9 @@ export function CommonsFilmComposerModal({
   };
 
   const addManualSource = () => {
-    if (!newSourceTitle.trim() || !newSourceInst.trim()) return;
+    if (!newSourceTitle.trim() || !newSourceInst.trim() || !sourceLink.current?.reportValidity()) return;
+    setSourceReminder(false);
+    setMethods((m) => (m.includes('archival') ? m : [...m, 'archival']));
     setArchivalSources((prev) => [
       ...prev,
       {
@@ -220,11 +268,26 @@ export function CommonsFilmComposerModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile || !videoUrl || !title.trim() || durationSec <= 0 || submitting) return;
+    if (!canSubmit || !selectedFile || !fileSha256) return;
+    // Never silently drop a credit someone entered before collapsing the section.
+    const sources = sourcesRef.current;
+    if (sources && (newSourceTitle.trim() || newSourceInst.trim() || newSourceLink.trim())) {
+      sources.open = true;
+      setSourceReminder(true);
+      requestAnimationFrame(() => {
+        const fields = sources.querySelectorAll<HTMLInputElement>('.cf-add-source input');
+        const next = Array.from(fields).find((field) => field.type === 'text' && !field.value.trim());
+        if (next) next.focus();
+        else if (sourceLink.current?.reportValidity())
+          sources.querySelector<HTMLButtonElement>('.cf-add-source button')?.focus();
+      });
+      return;
+    }
+    previewVideoRef.current?.pause();
     setSubmitting(true);
     setUploadError(null);
     setUploadPct(0);
-    setUploadStage('Uploading film to Cloudflare…');
+    setUploadStage(null);
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData.session?.access_token;
@@ -246,9 +309,11 @@ export function CommonsFilmComposerModal({
         onProgress: (pct) => setUploadPct(pct),
       });
 
-      let permanentPosterUrl = posterUrl;
+      setUploadPct(null);
+      let permanentPosterUrl = uploadedVideo.url;
       const finalPosterBlob =
-        posterBlob ?? (previewVideoRef.current ? await captureVideoFrameBlob(previewVideoRef.current) : null);
+        poster?.blob ??
+        (previewVideoRef.current ? await captureVideoFrameBlob(previewVideoRef.current) : null);
       if (finalPosterBlob) {
         setUploadStage('Saving poster frame…');
         const uploadedPoster = await uploadMediaToCloudflare({
@@ -262,7 +327,7 @@ export function CommonsFilmComposerModal({
 
       const film: CommonsFilmAttachment = {
         videoUrl: uploadedVideo.url,
-        posterUrl: permanentPosterUrl || uploadedVideo.url,
+        posterUrl: permanentPosterUrl,
         aspectRatio: `${dims.w} / ${dims.h}`,
         width: dims.w,
         height: dims.h,
@@ -291,12 +356,7 @@ export function CommonsFilmComposerModal({
         ],
       };
 
-      // Clean up temporary local preview blob URL now that the permanent Cloudflare URL is stored
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-        objectUrlRef.current = null;
-      }
-
+      setUploadStage(coauthorHandle ? 'Requesting sign-off…' : 'Publishing…');
       await onPublish({
         authorHandle: viewer.handle,
         authorDisplayName: viewer.displayName,
@@ -324,417 +384,442 @@ export function CommonsFilmComposerModal({
     }
   };
 
-  return createPortal(
-    <div
-      className="pc-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Publish a film"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <Sheet
+      open={open}
+      close={onClose}
+      busy={submitting}
+      focusInput={false}
+      title="Publish a film"
+      className="ch-film-editor"
     >
-      <form className="pc-modal pc-modal--film-composer" onSubmit={handleSubmit}>
-        <div className="pc-modal__head">
-          <div className="pc-film-composer__title">
-            <Film size={16} />
-            <h2>Publish a film</h2>
-          </div>
-          <button type="button" className="pc-icon-btn" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-
-        <p className="pc-film-composer__sub">
-          Share any film or video you created — camera footage, archival documentary, animation, code, or generative video — with honest process attribution.
-        </p>
-
-        {/* Video drop / picker + poster scrubber */}
-        {!videoUrl ? (
-          <button
-            type="button"
-            className="pc-film-dropzone"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={18} />
-            <strong>Choose a video file</strong>
-            <span>MP4, MOV, or WebM · original proportions preserved (never cropped)</span>
-          </button>
-        ) : (
-          <div className="pc-film-preview-card">
-            <video
-              ref={previewVideoRef}
-              src={videoUrl}
-              muted
-              playsInline
-              className="pc-film-preview-card__video"
-              onLoadedMetadata={() => {
-                const vid = previewVideoRef.current;
-                if (!vid) return;
-                if (Number.isFinite(vid.duration)) setDurationSec(vid.duration);
-                if (vid.videoWidth && vid.videoHeight) {
-                  setDims({ w: vid.videoWidth, h: vid.videoHeight });
-                }
-                vid.currentTime = Math.min(1, vid.duration * 0.2 || 0);
-              }}
-              onSeeked={() => {
-                if (!posterUrl) capturePosterFrame();
-              }}
-            />
-            <div className="pc-film-preview-card__meta">
-              <div className="pc-film-preview-card__row">
-                <strong>{fileName}</strong>
-                <span>
-                  {dims.w}×{dims.h} · {formatFilmDuration(durationSec)}
-                </span>
-              </div>
-              <div className="pc-film-preview-card__row">
-                <span className="pc-mono">
-                  {hashingBytes
-                    ? 'Computing file bytes SHA-256…'
-                    : fileSha256
-                      ? `File bytes: ${formatShortFingerprint(fileSha256)}`
-                      : ''}
-                </span>
-                <button
-                  type="button"
-                  className="pc-link-btn"
-                  onClick={() => {
-                    if (objectUrlRef.current) {
-                      URL.revokeObjectURL(objectUrlRef.current);
-                      objectUrlRef.current = null;
-                    }
-                    setSelectedFile(null);
-                    setVideoUrl('');
-                    setPosterUrl('');
-                    setPosterBlob(null);
-                    setDurationSec(0);
-                    setFileSha256(undefined);
-                    setUploadError(null);
-                  }}
-                >
-                  Change file
-                </button>
-              </div>
-              {durationSec > 0 ? (
-                <div className="pc-film-preview-card__poster-row">
-                  <input
-                    type="range"
-                    min={0}
-                    max={durationSec}
-                    step={0.1}
-                    value={scrubSec}
-                    aria-label="Choose poster frame"
-                    onChange={(e) => {
-                      const s = Number(e.target.value);
-                      setScrubSec(s);
-                      if (previewVideoRef.current) previewVideoRef.current.currentTime = s;
-                    }}
-                  />
-                  <button type="button" className="pc-btn-ghost" onClick={capturePosterFrame}>
-                    <Check size={13} />
-                    <span>Set poster</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        )}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="video/mp4,video/webm,video/quicktime,video/*"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void handleVideoFile(f);
-            e.target.value = '';
-          }}
-        />
-
-        <div className="pc-film-composer__fields">
-          <input
-            type="text"
-            className="pc-film-input"
-            placeholder="Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-          />
-          <textarea
-            rows={2}
-            className="pc-film-input"
-            placeholder="Short note about this film (optional)…"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </div>
-
-        {/* Multi-select Creation Declaration — effortless for 10s of rain, rich when archival */}
-        <div className="pc-film-section">
-          <span className="pc-film-section__label">How was this made? (pick all that apply)</span>
-          <div className="pc-film-methods">
-            {CREATION_METHOD_OPTIONS.map((opt) => {
-              const active = methods.includes(opt.id);
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className="pc-invite-toggle"
-                  data-active={active ? 'true' : 'false'}
-                  onClick={() => toggleMethod(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="pc-film-toggles">
-            <label className="pc-film-check">
-              <input
-                type="checkbox"
-                checked={hasSyntheticVoice}
-                onChange={(e) => setHasSyntheticVoice(e.target.checked)}
-              />
-              <span>Synthetic voice</span>
-            </label>
-            <label className="pc-film-check">
-              <input
-                type="checkbox"
-                checked={containsRecreations}
-                onChange={(e) => setContainsRecreations(e.target.checked)}
-              />
-              <span>Contains recreations</span>
-            </label>
-          </div>
-
-          {containsRecreations ? (
+      <form
+        noValidate
+        onSubmit={handleSubmit}
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Enter' &&
+            event.target instanceof HTMLInputElement &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <div className="cf-scroll">
+          <fieldset disabled={submitting}>
             <input
-              type="text"
-              className="pc-film-input"
-              placeholder="Which moments are recreated rather than recorded?"
-              value={recreationNote}
-              onChange={(e) => setRecreationNote(e.target.value)}
-            />
-          ) : null}
-
-          {hasGenAi ? (
-            <input
-              type="text"
-              className="pc-film-input"
-              placeholder="Which AI video model or tool was used?"
-              value={aiModelUsed}
-              onChange={(e) => setAiModelUsed(e.target.value)}
-            />
-          ) : null}
-
-          <input
-            type="text"
-            className="pc-film-input"
-            placeholder="Optional process statement in your own words…"
-            value={declaredProcess}
-            onChange={(e) => setDeclaredProcess(e.target.value)}
-          />
-        </div>
-
-        {/* Archival Film Skill / ledger.json slot */}
-        <div className="pc-film-section">
-          <div className="pc-film-section__row">
-            <span className="pc-film-section__label">
-              Archival sources &amp; Archival Film Skill package
-            </span>
-            <button
-              type="button"
-              className="pc-link-btn"
-              onClick={() => ledgerInputRef.current?.click()}
-            >
-              <FileJson size={13} />
-              <span>Import ledger.json / manifest</span>
-            </button>
-            <input
-              ref={ledgerInputRef}
+              ref={fileInputRef}
               type="file"
-              accept="application/json,.json"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
               hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleLedgerImport(f);
-                e.target.value = '';
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void handleVideoFile(file);
+                event.currentTarget.value = '';
               }}
             />
-          </div>
-
-          {ledgerMessage ? <p className="pc-film-composer__hint">{ledgerMessage}</p> : null}
-
-          {archivalSources.length > 0 ? (
-            <div className="pc-film-source-pills">
-              {archivalSources.map((s, idx) => (
-                <span key={`${s.title}-${idx}`} className="pc-film-source-pill">
-                  <span>
-                    {s.title} · {s.institution}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Remove source"
-                    onClick={() =>
-                      setArchivalSources((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                  >
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          {hasArchival ? (
-            <div className="pc-film-add-source">
-              <input
-                type="text"
-                className="pc-film-input"
-                placeholder="Source title"
-                value={newSourceTitle}
-                onChange={(e) => setNewSourceTitle(e.target.value)}
-              />
-              <input
-                type="text"
-                className="pc-film-input"
-                placeholder="Archive / institution"
-                value={newSourceInst}
-                onChange={(e) => setNewSourceInst(e.target.value)}
-              />
-              <input
-                type="url"
-                className="pc-film-input"
-                placeholder="Link (optional)"
-                value={newSourceLink}
-                onChange={(e) => setNewSourceLink(e.target.value)}
-              />
-              <button type="button" className="pc-btn-ghost" onClick={addManualSource}>
-                <Plus size={13} />
-                <span>Add</span>
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        {/* Footer: Co-author + Reply Policy + Publish */}
-        <div className="pc-film-composer__foot">
-          <div className="pc-film-composer__foot-left">
-            <select
-              aria-label="Co-author with a mind"
-              className="pc-film-select"
-              value={coauthorHandle}
-              onChange={(e) => setCoauthorHandle(e.target.value)}
-            >
-              <option value="">Solo as {viewer.displayName}</option>
-              {mindChoices.map((m) => (
-                <option key={m.handle} value={m.handle}>
-                  Co-author with {m.displayName}
-                </option>
-              ))}
-            </select>
-
-            <div className="pc-policy-wrap">
+            {!videoUrl ? (
               <button
                 type="button"
-                className="pc-policy-trigger"
-                onClick={() => setPolicyMenuOpen((o) => !o)}
+                className="cf-drop"
+                data-dragging={dragging || undefined}
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  if (event.dataTransfer.types.includes('Files')) setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  const file = event.dataTransfer.files[0];
+                  if (file) void handleVideoFile(file);
+                }}
               >
-                <span>
-                  Replies: {activePolicy.label}
-                  {invitedHandles.length > 0 ? ` (${invitedHandles.length})` : ''}
-                </span>
-                <ChevronDown size={12} />
+                <Film size={24} />
+                <strong>{dragging ? 'Drop your video here' : 'Choose a video file'}</strong>
+                <small>MP4, MOV or WebM · Up to 95 MiB</small>
               </button>
-              {policyMenuOpen ? (
-                <div className="pc-policy-menu pc-policy-menu--up" role="menu">
-                  {REPLY_POLICIES.map((opt) => (
+            ) : (
+              <div className="cf-preview">
+                <video
+                  ref={previewVideoRef}
+                  src={videoUrl}
+                  muted
+                  playsInline
+                  aria-label="Film preview"
+                  onLoadedMetadata={({ currentTarget: video }) => {
+                    if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) {
+                      setDecoding(false);
+                      setUploadError('This file has no playable video. Try a different export.');
+                      return;
+                    }
+                    setDurationSec(video.duration);
+                    setDims({ w: video.videoWidth, h: video.videoHeight });
+                    video.currentTime = poster?.at ?? Math.min(1, video.duration * 0.2);
+                  }}
+                  onCanPlay={() => setDecoding(false)}
+                  onTimeUpdate={({ currentTarget }) => setScrubSec(currentTarget.currentTime)}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => setPlaying(false)}
+                  onSeeked={() => {
+                    if (!poster) void capturePoster();
+                  }}
+                  onError={() => {
+                    setDurationSec(0);
+                    setDecoding(false);
+                    setUploadError('This browser couldn’t play the file. Try a different export.');
+                  }}
+                />
+                {durationSec > 0 && (
+                  <div className="cf-scrub">
                     <button
-                      key={opt.value}
                       type="button"
-                      className="pc-policy-menu__item"
-                      data-active={replyPolicy === opt.value ? 'true' : 'false'}
+                      className="ch-icon"
+                      aria-label={playing ? 'Pause preview' : 'Play preview'}
                       onClick={() => {
-                        setReplyPolicy(opt.value);
-                        setPolicyMenuOpen(false);
+                        const video = previewVideoRef.current;
+                        if (!video) return;
+                        if (playing) video.pause();
+                        else void video.play().catch(() => setUploadError('Couldn’t start the preview.'));
                       }}
                     >
-                      <strong>{opt.label}</strong>
-                      <span>{opt.note}</span>
+                      {playing ? <Pause /> : <Play />}
+                    </button>
+                    <time>{formatReplayTimestamp(scrubSec)}</time>
+                    <input
+                      type="range"
+                      min={0}
+                      max={durationSec}
+                      step={0.1}
+                      value={scrubSec}
+                      aria-label="Choose poster frame"
+                      aria-valuetext={formatReplayTimestamp(scrubSec)}
+                      onChange={(event) => {
+                        const video = previewVideoRef.current;
+                        if (!video) return;
+                        video.pause();
+                        video.currentTime = event.currentTarget.valueAsNumber;
+                        setScrubSec(video.currentTime);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={savedPoster || capturing}
+                      aria-live="polite"
+                      onClick={() => {
+                        previewVideoRef.current?.pause();
+                        void capturePoster();
+                      }}
+                    >
+                      {savedPoster ? (
+                        <>
+                          <Check size={14} /> Poster set
+                        </>
+                      ) : (
+                        'Set poster'
+                      )}
+                    </button>
+                  </div>
+                )}
+                <div className="cf-file">
+                  <span
+                    title={
+                      fileSha256
+                        ? selectedFile?.name + ' · ' + formatShortFingerprint(fileSha256)
+                        : selectedFile?.name
+                    }
+                  >
+                    {decoding || hashingBytes ? (
+                      <CommonsProgress>{decoding ? 'Opening video…' : 'Checking file…'}</CommonsProgress>
+                    ) : durationSec > 0 ? (
+                      <>
+                        {dims.w} × {dims.h} · {formatFilmDuration(durationSec)}
+                      </>
+                    ) : (
+                      selectedFile?.name
+                    )}
+                  </span>
+                  <button type="button" onClick={clearVideo}>
+                    Change file
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <input
+              className="cf-title"
+              type="text"
+              aria-label="Film title"
+              placeholder="Film title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+            />
+            <textarea
+              className="cf-note"
+              rows={2}
+              aria-label="Film description"
+              placeholder="Add a note about the film…"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+            />
+
+            <details>
+              <summary>
+                How it was made
+                <span title={methods.map((method) => methodLabels[method]).join(', ')}>
+                  {methodLabels[methods[0]]}
+                  {methods.length > 1 && ' + ' + (methods.length - 1) + ' more'}
+                </span>
+                <ChevronDown />
+              </summary>
+              <div className="cf-section">
+                <div role="group" aria-label="Creation methods" className="cf-methods">
+                  {CREATION_METHOD_OPTIONS.map(({ id, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      title={label}
+                      aria-pressed={methods.includes(id)}
+                      onClick={() => toggleMethod(id)}
+                    >
+                      {methodLabels[id]}
                     </button>
                   ))}
                 </div>
-              ) : null}
-            </div>
-          </div>
+                <div className="cf-checks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={hasSyntheticVoice}
+                      onChange={(e) => setHasSyntheticVoice(e.target.checked)}
+                    />{' '}
+                    Synthetic voice
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={containsRecreations}
+                      onChange={(e) => setContainsRecreations(e.target.checked)}
+                    />{' '}
+                    Recreated scenes
+                  </label>
+                </div>
+                {containsRecreations && (
+                  <input
+                    type="text"
+                    aria-label="Recreated scenes"
+                    placeholder="Which scenes were recreated?"
+                    value={recreationNote}
+                    onChange={(e) => setRecreationNote(e.target.value)}
+                  />
+                )}
+                {hasGenAi && (
+                  <input
+                    type="text"
+                    aria-label="AI model or tool"
+                    placeholder="Which model or tool did you use?"
+                    value={aiModelUsed}
+                    onChange={(e) => setAiModelUsed(e.target.value)}
+                  />
+                )}
+                <textarea
+                  rows={2}
+                  aria-label="Your process"
+                  placeholder="Describe your process (optional)"
+                  value={declaredProcess}
+                  onChange={(e) => setDeclaredProcess(e.target.value)}
+                />
+              </div>
+            </details>
 
-          <button
-            type="submit"
-            className="pc-btn-primary"
-            disabled={!selectedFile || !videoUrl || !title.trim() || durationSec <= 0 || hashingBytes || submitting}
-          >
-            {submitting
-              ? uploadPct !== null
-                ? `Uploading ${uploadPct}%`
-                : 'Saving…'
-              : coauthorHandle
-                ? 'Request sign-off'
-                : 'Place in Films'}
-          </button>
-        </div>
-
-        {submitting && uploadStage ? (
-          <div className="pc-film-upload-progress" role="status">
-            <div className="pc-film-upload-progress__row">
-              <span>{uploadStage}</span>
-              {uploadPct !== null ? <span>{uploadPct}%</span> : null}
-            </div>
-            <div className="pc-film-upload-progress__track">
-              <div
-                className="pc-film-upload-progress__fill"
-                style={{ width: `${uploadPct ?? 100}%` }}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {uploadError ? <p className="pc-film-composer__error" role="alert">{uploadError}</p> : null}
-
-        {(replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') ? (
-          <div className="pc-composer__invites" aria-label="Invite participants to reply">
-            <span className="pc-composer__invites-label">Invite:</span>
-            {profiles
-              .filter((p) => p.handle !== viewer.handle)
-              .map((p) => {
-                const active = invitedHandles.includes(p.handle);
-                return (
-                  <button
-                    key={p.handle}
-                    type="button"
-                    className="pc-invite-toggle"
-                    data-active={active ? 'true' : 'false'}
-                    onClick={() =>
-                      setInvitedHandles((cur) =>
-                        cur.includes(p.handle)
-                          ? cur.filter((h) => h !== p.handle)
-                          : [...cur, p.handle],
-                      )
+            <details ref={sourcesRef}>
+              <summary>
+                Archival sources
+                <span>{archivalSources.length ? archivalSources.length + ' added' : 'Add or import'}</span>
+                <ChevronDown />
+              </summary>
+              <div className="cf-section">
+                <button type="button" className="cf-import" onClick={() => ledgerInputRef.current?.click()}>
+                  <FileJson size={16} /> Import ledger.json or manifest
+                </button>
+                <input
+                  ref={ledgerInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    if (file) void handleLedgerImport(file);
+                    event.currentTarget.value = '';
+                  }}
+                />
+                {ledgerMessage && <small role="status">{ledgerMessage}</small>}
+                {archivalSources.map((source, index) => (
+                  <div key={index} className="cf-source">
+                    <span>
+                      {source.title} · {source.institution}
+                    </span>
+                    <button
+                      type="button"
+                      className="ch-icon"
+                      aria-label={'Remove ' + source.title}
+                      onClick={() => setArchivalSources((prev) => prev.filter((_, i) => i !== index))}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                ))}
+                {sourceReminder && <p role="alert">Add this source or clear the fields before publishing.</p>}
+                <div
+                  className="cf-add-source"
+                  onChange={() => setSourceReminder(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      addManualSource();
                     }
+                  }}
+                >
+                  <input
+                    type="text"
+                    aria-label="Source title"
+                    placeholder="Source title"
+                    value={newSourceTitle}
+                    onChange={(e) => setNewSourceTitle(e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    aria-label="Archive or institution"
+                    placeholder="Archive or institution"
+                    value={newSourceInst}
+                    onChange={(e) => setNewSourceInst(e.target.value)}
+                  />
+                  <input
+                    ref={sourceLink}
+                    type="url"
+                    pattern="https?://.+"
+                    title="Enter an http or https link."
+                    aria-label="Source link"
+                    placeholder="Link (optional)"
+                    value={newSourceLink}
+                    onChange={(e) => setNewSourceLink(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="ch-secondary"
+                    disabled={!newSourceTitle.trim() || !newSourceInst.trim()}
+                    onClick={addManualSource}
                   >
-                    {p.displayName}
+                    <Plus size={15} /> Add source
                   </button>
-                );
-              })}
-          </div>
-        ) : null}
+                </div>
+              </div>
+            </details>
 
-        <p className="pc-film-composer__session-note">
-          Uploaded directly to Cloudflare R2 (up to 95 MiB) with a server-verified file fingerprint and zero viewing fees.
-        </p>
+            <details>
+              <summary>
+                Credits &amp; replies
+                <span>
+                  {coauthorHandle ? '@' + coauthorHandle + ' · ' : ''}
+                  {activePolicy.label}
+                </span>
+                <ChevronDown />
+              </summary>
+              <div className="cf-section">
+                <select
+                  aria-label="Invite a co-author"
+                  value={coauthorHandle}
+                  onChange={(e) => setCoauthorHandle(e.target.value)}
+                >
+                  <option value="">Solo as {viewer.displayName}</option>
+                  {participants.map((p) => (
+                    <option key={p.handle} value={p.handle}>
+                      Invite {p.displayName}
+                    </option>
+                  ))}
+                </select>
+                <Menu.Root>
+                  <Menu.Trigger className="cf-policy">
+                    Replies · {activePolicy.label} <ChevronDown size={16} />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content
+                      className="ch-menu cf-policy-menu"
+                      align="start"
+                      collisionPadding={12}
+                      sideOffset={6}
+                    >
+                      <Menu.RadioGroup
+                        value={replyPolicy}
+                        onValueChange={(value) => setReplyPolicy(value as CommonsReplyPolicy)}
+                      >
+                        {REPLY_POLICIES.map(({ value, label, note }) => (
+                          <Menu.RadioItem key={value} value={value}>
+                            <span>
+                              {label}
+                              <small>{note}</small>
+                            </span>
+                            <Menu.ItemIndicator>
+                              <Check />
+                            </Menu.ItemIndicator>
+                          </Menu.RadioItem>
+                        ))}
+                      </Menu.RadioGroup>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu.Root>
+                {(replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') && (
+                  <div className="cf-methods" role="group" aria-label="Invite participants to reply">
+                    {participants.length ? (
+                      participants.map((p) => (
+                        <button
+                          key={p.handle}
+                          type="button"
+                          aria-pressed={invitedHandles.includes(p.handle)}
+                          onClick={() =>
+                            setInvitedHandles((cur) =>
+                              cur.includes(p.handle) ? cur.filter((h) => h !== p.handle) : [...cur, p.handle],
+                            )
+                          }
+                        >
+                          {p.displayName}
+                        </button>
+                      ))
+                    ) : (
+                      <small>No one is available to invite yet.</small>
+                    )}
+                  </div>
+                )}
+              </div>
+            </details>
+          </fieldset>
+        </div>
+        <footer>
+          {uploadError && <p role="alert">{uploadError}</p>}
+          <div>
+            {submitting ? (
+              <div role="status" className="cf-upload">
+                {uploadPct !== null ? (
+                  <>
+                    <span>Uploading · {uploadPct}%</span>
+                    <progress aria-label="Film upload" max={100} value={uploadPct} />
+                  </>
+                ) : (
+                  <CommonsProgress>{uploadStage}</CommonsProgress>
+                )}
+              </div>
+            ) : (
+              <span>{coauthorHandle ? 'With @' + coauthorHandle : 'Posting as ' + viewer.displayName}</span>
+            )}
+            <button type="submit" className="ch-primary" disabled={!canSubmit}>
+              {coauthorHandle ? 'Request sign-off' : 'Publish film'}
+            </button>
+          </div>
+        </footer>
       </form>
-    </div>,
-    document.body,
+    </Sheet>
   );
 }

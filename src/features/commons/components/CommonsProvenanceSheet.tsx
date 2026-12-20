@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Check, Copy, ExternalLink, ShieldCheck, X } from 'lucide-react';
+import { EditionRecord } from '../editions/PublishedEdition';
+import { Sheet } from '../home/Controls';
+import { Check, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 
@@ -17,24 +18,42 @@ const REPLY_POLICY_LABELS: Record<CommonsPost['replyPolicy'], string> = {
   quiet_reading: 'Quiet reading (replies closed)',
 };
 
+function CopyDigest({ value, label }: { value: string; label: string }) {
+  const [result, setResult] = useState<'copied' | 'failed'>();
+  useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(undefined), result === 'copied' ? 1800 : 4400);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult('copied');
+    } catch {
+      setResult('failed');
+    }
+  }
+
+  return (
+    <div className="pc-prov-hash-row">
+      <span className="pc-mono pc-prov-hash-full">{value}</span>
+      <button type="button" className="pc-link-btn" onClick={copy} aria-label={'Copy ' + label}>
+        {result === 'copied' ? <Check size={13} /> : <Copy size={13} />}
+        <span role="status">{result === 'copied' ? 'Copied' : 'Copy'}</span>
+      </button>
+      {result === 'failed' && <span role="alert">Select the digest above to copy it manually.</span>}
+    </div>
+  );
+}
+
 export function CommonsProvenanceSheet({
   post,
   author,
   onClose,
 }: CommonsProvenanceSheetProps) {
-  const [copiedHash, setCopiedHash] = useState(false);
-  const [copiedFileHash, setCopiedFileHash] = useState(false);
-
-  useEffect(() => {
-    if (!post) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [post, onClose]);
-
   if (!post) return null;
+  if (post.edition) return <EditionRecord post={post} close={onClose} />;
 
   const isVerified = post.provenanceStatus === 'verified';
   const isLocalSha = post.provenanceStatus === 'local_sha256';
@@ -55,38 +74,9 @@ export function CommonsProvenanceSheet({
     return raw;
   })();
 
-  const copyHash = () => {
-    if (!post.versionHash) return;
-    void navigator.clipboard?.writeText(post.versionHash);
-    setCopiedHash(true);
-    window.setTimeout(() => setCopiedHash(false), 1800);
-  };
-
-  const copyFileHash = () => {
-    if (!post.film?.fileSha256) return;
-    void navigator.clipboard?.writeText(post.film.fileSha256);
-    setCopiedFileHash(true);
-    window.setTimeout(() => setCopiedFileHash(false), 1800);
-  };
-
-  return createPortal(
-    <div
-      className="pc-lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Provenance record"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="pc-modal pc-modal--wide">
-        <div className="pc-modal__head">
-          <h2>Provenance</h2>
-          <button type="button" className="pc-icon-btn" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-
+  return (
+    <Sheet title="Provenance" className="ch-provenance" close={onClose} focusInput={false}>
+      <div className="ch-record">
         {/* 1. Verified Record — shield appears ONLY when server-verified */}
         <section className="pc-prov-section">
           <div className="pc-prov-section__eyebrow">
@@ -96,7 +86,7 @@ export function CommonsProvenanceSheet({
                 ? 'Verified record'
                 : isLocalSha
                   ? 'Local cryptographic record'
-                  : 'Curated exhibition specimen · not server-verified'}
+                  : 'Unverified exhibition record'}
             </span>
           </div>
 
@@ -123,20 +113,10 @@ export function CommonsProvenanceSheet({
               <dt>Record digest</dt>
               <dd>
                 {post.versionHash ? (
-                  <div className="pc-prov-hash-row">
-                    <span className="pc-mono pc-prov-hash-full">{post.versionHash}</span>
-                    <button
-                      type="button"
-                      className="pc-link-btn"
-                      onClick={copyHash}
-                    >
-                      {copiedHash ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedHash ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
+                  <CopyDigest value={post.versionHash} label="record digest" />
                 ) : (
                   <span className="pc-prov-muted">
-                    Unavailable — curated showcase example (no server signature).
+                    No server signature.
                   </span>
                 )}
               </dd>
@@ -145,17 +125,7 @@ export function CommonsProvenanceSheet({
               <div>
                 <dt>{isExhibition ? 'Web copy SHA-256' : 'File bytes SHA-256'}</dt>
                 <dd>
-                  <div className="pc-prov-hash-row">
-                    <span className="pc-mono pc-prov-hash-full">{post.film.fileSha256}</span>
-                    <button
-                      type="button"
-                      className="pc-link-btn"
-                      onClick={copyFileHash}
-                    >
-                      {copiedFileHash ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedFileHash ? 'Copied' : 'Copy'}</span>
-                    </button>
-                  </div>
+                  <CopyDigest value={post.film.fileSha256} label="file digest" />
                 </dd>
               </div>
             ) : null}
@@ -163,7 +133,7 @@ export function CommonsProvenanceSheet({
 
           {isExhibition ? (
             <p className="pc-prov-note">
-              This work is part of the curated Commons showcase. New posts published from your account compute a full canonical SHA-256 record over title, text, media, replay, and credits.
+              This is a curated example. When you publish, a SHA-256 digest records the title, text, media, replay and credits for that version.
             </p>
           ) : null}
         </section>
@@ -319,7 +289,6 @@ export function CommonsProvenanceSheet({
           </dl>
         </section>
       </div>
-    </div>,
-    document.body,
+    </Sheet>
   );
 }

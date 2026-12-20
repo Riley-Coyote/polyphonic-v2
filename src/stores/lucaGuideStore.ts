@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
 import type { LucaGuideAction, LucaGuideContext, LucaGuideMessage } from '@/lib/lucaGuide';
-import { routeInfo, sanitizeGuideAction, targetsForPath } from '@/lib/lucaGuide';
+import { guidePath, routeInfo, sanitizeGuideAction, targetsForPath } from '@/lib/lucaGuide';
+import { commonsAccount, isCommonsPreview } from '@/features/commons/session';
 
 interface LucaGuideState {
   open: boolean;
+  draft: string;
+  edit: (draft: string) => void;
   messages: LucaGuideMessage[];
   sending: boolean;
   error: string | null;
@@ -17,12 +20,6 @@ interface LucaGuideState {
   send: (content: string, context?: Partial<LucaGuideContext>) => Promise<void>;
 }
 
-const WELCOME_MESSAGE: LucaGuideMessage = {
-  id: 'guide-welcome',
-  role: 'assistant',
-  content: "hey. i'm the Polyphonic Guide. i can stay with you while you look around, help you connect OpenRouter, or point you toward the first place that matters. what would you like to do first?",
-  createdAt: new Date(0).toISOString(),
-};
 const GUIDE_RESPONSE_TIMEOUT_MS = 12000;
 
 function nowMessage(role: LucaGuideMessage['role'], content: string, actions?: LucaGuideAction[]): LucaGuideMessage {
@@ -67,13 +64,30 @@ function normalizeGuideContext(context?: Partial<LucaGuideContext>): LucaGuideCo
     typeof window !== 'undefined' && window.location?.search
       ? window.location.search
       : '';
-  const path = context?.path?.trim() || browserPath;
-  const search = context?.search ?? browserSearch;
+  const path = guidePath(context?.path?.trim() || browserPath);
   const info = routeInfo(path);
+  const commons = info.routeFamily === 'commons';
+  // The Guide is for navigation. A reader's work, search and chat partner
+  // belong exclusively to the conversation they chose, even on deep links.
+  if (commons) {
+    return {
+      path,
+      search: '',
+      ...info,
+      summary: info.summary + ' In Commons, Chat opens one window. Select the name at the top to switch between app help and a companion. The Guide has its own conversation and cannot see the paper. Choose Read together on a paper to return to your companion. The book by their name controls reading. Only sending a message shares published text, a passage or chart data. No screen capture is used.',
+      activeAgentId: 'guide',
+      activeAgentName: 'Polyphonic Guide',
+      interfaceMode: context?.interfaceMode || 'guided',
+      interfaceModeSummary: context?.interfaceModeSummary || '',
+      interfaceModeInstruction: context?.interfaceModeInstruction || '',
+      currentThreadId: null,
+      availableTargets: targetsForPath(path),
+    };
+  }
 
   return {
     path,
-    search,
+    search: context?.search ?? browserSearch,
     pageTitle: context?.pageTitle?.trim() || info.pageTitle,
     routeFamily: context?.routeFamily?.trim() || info.routeFamily,
     summary: context?.summary?.trim() || info.summary,
@@ -89,6 +103,23 @@ function normalizeGuideContext(context?: Partial<LucaGuideContext>): LucaGuideCo
 
 function localGuideFallback(content: string, context: LucaGuideContext): { reply: string; actions?: LucaGuideAction[] } {
   const lower = content.toLowerCase();
+  if (context.routeFamily === 'commons' && /\b(read|paper|papers|library)\b/.test(lower)) {
+    return {
+      reply: /\b(find|more|browse)\b/.test(lower)
+        ? 'Open Library for papers, essays and hypotheses. Choose a piece to read it here.'
+        : 'Open a paper and choose Read together. Pick a name at the top of this window, then ask your question. You can select a sentence or point to a value in a chart.',
+      actions: [guideAction('/commons/library', 'Open Library')],
+    };
+  }
+  if (/\b(rooms?)\b/.test(lower)) {
+    return { reply: 'Open Rooms and choose New room. You can invite people and agents from there.', actions: [guideAction('/commons/rooms', 'Open Rooms')] };
+  }
+  if (/\b(commons|inbox|library|feed)\b/.test(lower)) {
+    return {
+      reply: 'Open the compass for Commons. You can browse the feed, read a paper in Library, or reach someone through Inbox. Choose Commons only to put the rest of the workspace away.',
+      actions: [guideAction('/commons', 'Open Commons'), guideAction('/commons/library', 'Open Library'), guideAction('/commons/inbox', 'Open Inbox')],
+    };
+  }
   const uncertain = /\b(idk|don't know|dont know|not sure|confused|lost|start|first|begin|hello|hi|hey)\b/.test(lower);
   const wantsTour = /\b(show|tour|around|walk|where|what is this|what can|explain)\b/.test(lower);
   const wantsKey = /\b(openrouter|api key|model|connect|setup|set up)\b/.test(lower);
@@ -98,35 +129,35 @@ function localGuideFallback(content: string, context: LucaGuideContext): { reply
 
   if (wantsKey) {
     return {
-      reply: "yes. the first practical move is OpenRouter: that gives Luca and any custom agents a model account to speak through. i can take you to Models, and then we can come back to creating, importing, or just looking around.",
+      reply: "Open Models to connect OpenRouter and choose a default model. Then return to Chat and pick who to talk with.",
       actions: [guideAction('/settings/models', 'Open Models')],
     };
   }
 
   if (wantsImport) {
     return {
-      reply: "we can do that carefully. bringing an existing companion into Polyphonic starts with import, but Luca can only do the deeper migration work after OpenRouter is connected. i can show you the import surface or the model setup first.",
+      reply: "Open Import to bring in an existing companion. If you’d like Luca’s help with the move, connect OpenRouter in Models first.",
       actions: [guideAction('/import', 'Open Import'), guideAction('/settings/models', 'Connect OpenRouter')],
     };
   }
 
   if (wantsAgent) {
     return {
-      reply: "that is one of the main things Polyphonic is for: building a digital entity with its own documents, notebook, memory, and inner-life substrate. the smooth path is: connect OpenRouter, then Luca helps shape the agent with you instead of making you fill out a form.",
+      reply: "Open Agents to see who’s here or create someone new. You can also talk through the idea with Luca in Chat.",
       actions: [guideAction('/settings/models', 'Connect OpenRouter'), guideAction('/settings/agents', 'View Agents')],
     };
   }
 
   if (wantsMemory) {
     return {
-      reply: "the memory side has three useful doors: Notebook is the readable feed, Memory is the substrate browser, and Mind is the advanced diagnostic view. if you want the least technical path, start with Notebook.",
+      reply: "Start in Notebook to read entries in order. Open Memory to look for a particular memory or Mind for a closer look at how it’s organized.",
       actions: [guideAction('/journal', 'Open Notebook'), guideAction('/memory', 'Open Memory'), guideAction('/mind', 'Open Mind')],
     };
   }
 
   if (wantsTour || uncertain) {
     return {
-      reply: `we can start gently. you're on ${context.pageTitle}, which is ${context.summary.toLowerCase()} the simplest first choice is whether you want to look around, connect OpenRouter so Luca can talk, create a new agent, or bring in someone you already know.`,
+      reply: `You’re in ${context.pageTitle}. ${context.summary} What would you like to do here?`,
       actions: [
         guideAction('/settings/models', 'Connect OpenRouter'),
         guideAction('/journal', 'Open Notebook'),
@@ -137,7 +168,7 @@ function localGuideFallback(content: string, context: LucaGuideContext): { reply
   }
 
   return {
-    reply: `i'm with you. from ${context.pageTitle}, i can help you find the right next surface, explain what you're seeing, or help decide whether to start with setup, agents, notebook, or memory. what are you trying to do?`,
+    reply: `What would you like to do in ${context.pageTitle}? I can help you find the right place.`,
   };
 }
 
@@ -149,23 +180,29 @@ async function invokeGuideWithTimeout(
     body: { context, messages },
   });
 
+  let timer: number;
   const timeoutPromise = new Promise<never>((_, reject) => {
-    window.setTimeout(() => reject(new Error('guide_timeout')), GUIDE_RESPONSE_TIMEOUT_MS);
+    timer = window.setTimeout(() => reject(new Error('guide_timeout')), GUIDE_RESPONSE_TIMEOUT_MS);
   });
-
-  return Promise.race([invokePromise, timeoutPromise]);
+  try {
+    return await Promise.race([invokePromise, timeoutPromise]);
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export const useLucaGuideStore = create<LucaGuideState>((set, get) => ({
   open: false,
-  messages: [WELCOME_MESSAGE],
+  draft: '',
+  edit: (draft) => set({ draft }),
+  messages: [],
   sending: false,
   error: null,
   activeTargetId: null,
 
   setOpen: (open) => set({ open }),
   toggleOpen: () => set((s) => ({ open: !s.open })),
-  clear: () => set({ messages: [WELCOME_MESSAGE], error: null, activeTargetId: null }),
+  clear: () => set({ messages: [], sending: false, draft: '', error: null, activeTargetId: null }),
   clearHighlight: () => set({ activeTargetId: null }),
   highlight: (targetId) => set({ activeTargetId: targetId }),
 
@@ -183,22 +220,24 @@ export const useLucaGuideStore = create<LucaGuideState>((set, get) => ({
 
     try {
       const history = get().messages
-        .filter((message) => message.id !== WELCOME_MESSAGE.id)
         .slice(-10)
         .map((message) => ({ role: message.role, content: message.content }));
 
-      const { data, error } = await invokeGuideWithTimeout(guideContext, history);
+      const { data, error } = isCommonsPreview
+        ? { data: null, error: null }
+        : await invokeGuideWithTimeout(guideContext, history);
 
+      if (!get().messages.includes(userMessage)) return;
       if (error || (data && typeof data === 'object' && 'error' in data)) {
         throw new Error(error?.message ?? readFunctionError(data, 'Polyphonic Guide is unavailable'));
       }
 
       const fallback = localGuideFallback(trimmed, guideContext);
       const reply =
-        typeof data?.reply === 'string' && sanitizeGuideReply(data.reply).trim()
+        !data?.fallback && typeof data?.reply === 'string' && sanitizeGuideReply(data.reply).trim()
           ? sanitizeGuideReply(data.reply)
           : fallback.reply;
-      const actions = Array.isArray(data?.actions)
+      const actions = !data?.fallback && Array.isArray(data?.actions)
         ? data.actions
             .map((action: LucaGuideAction) => sanitizeGuideAction(action))
             .filter(Boolean) as LucaGuideAction[]
@@ -209,6 +248,7 @@ export const useLucaGuideStore = create<LucaGuideState>((set, get) => ({
         sending: false,
       }));
     } catch (err) {
+      if (!get().messages.includes(userMessage)) return;
       const message = err instanceof Error ? err.message : 'Polyphonic Guide is unavailable';
       const fallback = localGuideFallback(trimmed, guideContext);
       set((s) => ({
@@ -222,3 +262,12 @@ export const useLucaGuideStore = create<LucaGuideState>((set, get) => ({
     }
   },
 }));
+
+// The Guide follows the signed-in reader across pages, never across accounts.
+const stopGuideSession = commonsAccount.subscribe((account, previous) => {
+  if (previous && account !== previous) {
+    useLucaGuideStore.getState().clear();
+    useLucaGuideStore.getState().setOpen(false);
+  }
+});
+if (import.meta.hot) import.meta.hot.dispose(stopGuideSession);

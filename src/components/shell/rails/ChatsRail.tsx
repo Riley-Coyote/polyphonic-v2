@@ -459,7 +459,7 @@ export function ChatsRail() {
   }, [totalUnread, location.pathname]);
 
   useEffect(() => {
-    if (!showArchived) {
+    if (!showArchived || !user?.id) {
       setArchived([]);
       return;
     }
@@ -476,7 +476,7 @@ export function ChatsRail() {
     return () => {
       cancelled = true;
     };
-  }, [showArchived]);
+  }, [showArchived, user?.id]);
 
   const setExpandedState = useCallback((key: string, expanded: boolean) => {
     setCollapsed((prev) => {

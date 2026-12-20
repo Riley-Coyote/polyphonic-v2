@@ -94,7 +94,7 @@ import {
   PORTRAIT_MEMORY_TARGET,
   usePortraitGateStore,
 } from '@/stores/portraitGateStore';
-import { buildResults } from '@/lib/paletteSearch';
+import { buildQuickActions, buildResults } from '@/lib/paletteSearch';
 import { getGuideNavTargets, sanitizeGuideAction, targetsForPath } from '@/lib/lucaGuide';
 import { useThreadStore } from '@/stores/threadStore';
 import { useMemoryStore } from '@/stores/memoryStore';
@@ -528,6 +528,14 @@ describe('paletteSearch & lucaGuide profile gates', () => {
     });
     readBootShellVersion();
     usePortraitGateStore.getState().reset();
+  });
+
+  it('opens Commons from global search and keeps its pages out of chat-only results', () => {
+    buildQuickActions(handlers).find(r => r.id === 'qa-commons')?.onActivate();
+    buildResults('library', 'all', handlers).find(r => r.scope === 'commons')?.onActivate();
+    buildResults('inbox', 'all', handlers).find(r => r.scope === 'commons')?.onActivate();
+    expect(navigated).toEqual(['/commons', '/commons/library', '/commons/inbox']);
+    expect(buildResults('library', 'threads', handlers)).toEqual([]);
   });
 
   it('repoints "Profile · Your account" to /settings/account and gates "Your portrait"', () => {

@@ -424,7 +424,7 @@ export function applyThemeToDom(state: PersistedTheme): PaletteDefinition {
   const metaTheme = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not([media])');
   root.setAttribute('data-living-ink-mode', state.livingInkMode);
 
-  if (shellVersion === 'classic') {
+  if (shellVersion === 'classic' && !root.hasAttribute('data-commons-page')) {
     root.removeAttribute('data-luca-shell');
     root.removeAttribute('data-luca-frame');
     root.removeAttribute('data-luca-frame-glass');

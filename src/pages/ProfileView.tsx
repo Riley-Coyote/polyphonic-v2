@@ -491,7 +491,7 @@ export default function ProfileView() {
     setLoading(false);
   }
 
-  if (loading) {
+  if (loading && user) {
     return (
       <div className="flex-1 flex items-center justify-center" style={{ color: 'var(--text-tertiary)' }}>
         <div className="text-center">

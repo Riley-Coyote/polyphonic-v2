@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { useGrowingNote } from './useGrowingNote';
+import { useCopyFeedback } from '../conversations/useCopyFeedback';
+import { sendOnEnter } from '../conversations/inboxContext';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,20 +19,21 @@ import {
 } from 'lucide-react';
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
+import { InspiredWorks } from '../editions/PublishedEdition';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { formatCommonsTime } from '../format';
+import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
+import { commonsLink, isCommonsPreview } from '../session';
 import type { CommonsProfile, CommonsShowcaseItem } from '../types';
-import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
+import { BookmarkGlyph, CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import {
   AddShowcaseModal,
-  COLLAB_LABELS,
   CollaborateRoomModal,
-  KIND_LABELS,
   KindIcon,
 } from './CommonsShowcaseView';
 
 interface CommonsShowcaseDetailViewProps {
   profile: CommonsProfile;
+  lineageProfileId?: string | null;
   item: CommonsShowcaseItem;
   allProfiles: CommonsProfile[];
   signedIn: boolean;
@@ -36,6 +41,9 @@ interface CommonsShowcaseDetailViewProps {
   viewerDisplayName: string | null;
   onRequireSignIn: () => void;
   onBack: () => void;
+  contact?: React.ReactNode;
+  bookmark?: { saved: boolean; toggle: () => void };
+  onAdded?: (item: CommonsShowcaseItem) => void;
   onOpenRoom: (handle: string) => void;
   onOpenShowcaseItem: (ownerHandle: string, itemId: string) => void;
   onExploreWithMind?: (item: CommonsShowcaseItem, creator: CommonsProfile) => void;
@@ -60,8 +68,15 @@ function formatShortDate(iso: string): string {
   });
 }
 
-export function CommonsShowcaseDetailView({
+// Public profile navigation reuses the page. Keep a note, its recipient
+// and any open dialog scoped to the work they were opened on.
+export function CommonsShowcaseDetailView(props: CommonsShowcaseDetailViewProps) {
+  return <ShowcaseDetail key={props.profile.handle + '/' + props.item.id} {...props} />;
+}
+
+function ShowcaseDetail({
   profile,
+  lineageProfileId = profile.id,
   item,
   allProfiles,
   signedIn,
@@ -69,6 +84,9 @@ export function CommonsShowcaseDetailView({
   viewerDisplayName,
   onRequireSignIn,
   onBack,
+  onAdded,
+  bookmark,
+  contact,
   onOpenRoom,
   onOpenShowcaseItem,
   onExploreWithMind,
@@ -78,31 +96,23 @@ export function CommonsShowcaseDetailView({
   const addShowcaseNote = useCommonsStore((s) => s.addShowcaseNote);
   const submitCollaborationProposal = useCommonsStore((s) => s.submitCollaborationProposal);
   const publishPost = useCommonsStore((s) => s.publishPost);
-  const policies = useCommonsStore((s) => s.policies);
 
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedSetup, setCopiedSetup] = useState(false);
+  const link = useCopyFeedback();
+  const setup = useCopyFeedback();
+  const provenanceId = useId();
   const [buildOnOpen, setBuildOnOpen] = useState(false);
   const [collabOpen, setCollabOpen] = useState(false);
   const [provenanceOpen, setProvenanceOpen] = useState(false);
-  const [stageExpanded, setStageExpanded] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const note = useRef<HTMLTextAreaElement>(null);
+  useGrowingNote(note, noteDraft, signedIn);
 
   useEffect(() => {
-    setStageExpanded(false);
-    setProvenanceOpen(false);
-  }, [item.id]);
-
-  useEffect(() => {
-    if (!stageExpanded) return undefined;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStageExpanded(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stageExpanded]);
+    if (!statusNotice) return;
+    const id = window.setTimeout(() => setStatusNotice(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [statusNotice]);
 
   const profilesByHandle = useMemo(
     () => new Map(allProfiles.map((p) => [p.handle, p])),
@@ -134,13 +144,18 @@ export function CommonsShowcaseDetailView({
     const list: Array<{ profile: CommonsProfile; item: CommonsShowcaseItem }> = [];
     for (const p of allProfiles) {
       for (const candidate of p.showcase ?? []) {
-        if (candidate.builtOn?.parentItemId === item.id) {
+        if (candidate.builtOn?.parentItemId === item.id && candidate.builtOn.parentHandle === profile.handle) {
           list.push({ profile: p, item: candidate });
         }
       }
     }
     return list;
-  }, [allProfiles, item.id]);
+  }, [allProfiles, item.id, profile.handle]);
+  const parent = item.builtOn && profilesByHandle.get(item.builtOn.parentHandle)
+    ?.showcase?.find(w => w.id === item.builtOn.parentItemId);
+  const credits = (owner: string, name: string, handles: string[] = []) =>
+    [profilesByHandle.get(owner)?.displayName ?? name,
+      ...handles.filter(h=>h!==owner).map(h=>profilesByHandle.get(h)?.displayName ?? h)].join(' & ');
 
   const artifact = useMemo<Artifact | null>(() => {
     if (!item.htmlSource) return null;
@@ -160,22 +175,13 @@ export function CommonsShowcaseDetailView({
 
   const viewerProfile = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
   const notes = item.notes ?? [];
+  const setupText = item.setupSnippet;
   const hasPrimaryStage = Boolean(item.htmlSource || item.setupSnippet || item.notesMarkdown);
   const displayTags = (item.tags ?? []).slice(0, 3);
 
-  const handleCopyShareLink = () => {
-    const shareUrl = `${window.location.origin}/@${encodeURIComponent(profile.handle)}/work/${encodeURIComponent(item.id)}`;
-    void navigator.clipboard?.writeText(shareUrl);
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1800);
-  };
-
-  const handleCopySetup = () => {
-    if (!item.setupSnippet) return;
-    void navigator.clipboard?.writeText(item.setupSnippet);
-    setCopiedSetup(true);
-    window.setTimeout(() => setCopiedSetup(false), 1800);
-  };
+  const shareUrl = commonsLink(
+    (onAdded ? '/commons/who/' : '/@') + encodeURIComponent(profile.handle) + '/work/' + encodeURIComponent(item.id),
+  );
 
   const handleNoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,6 +197,7 @@ export function CommonsShowcaseDetailView({
       body: clean,
     });
     setNoteDraft('');
+    note.current?.focus({ preventScroll: true });
   };
 
   return (
@@ -201,7 +208,7 @@ export function CommonsShowcaseDetailView({
           <div className="pc-work-dossier__top">
             <button type="button" className="pc-work-crumb" onClick={onBack}>
               <ArrowLeft size={14} />
-              <span>{profile.displayName}</span>
+              <span>{onAdded ? 'Back' : profile.displayName}</span>
             </button>
           </div>
 
@@ -215,7 +222,7 @@ export function CommonsShowcaseDetailView({
                   : ''}
               </span>
             </div>
-            <h1 ref={titleRef} className="pc-work-dossier__title">
+            <h1 className="pc-work-dossier__title">
               {item.title}
             </h1>
           </div>
@@ -270,7 +277,8 @@ export function CommonsShowcaseDetailView({
           </div>
 
           <div className="pc-work-dossier__acts">
-            {item.collaborationMode === 'collaborate' ? (
+            {contact}
+            {contact === undefined && item.collaborationMode === 'collaborate' ? (
               <button
                 type="button"
                 className="pc-btn-primary pc-work-dossier__btn-primary"
@@ -284,7 +292,7 @@ export function CommonsShowcaseDetailView({
               </button>
             ) : null}
 
-            {item.collaborationMode !== 'showcase' ? (
+            {item.collaborationMode === 'build_on' ? (
               <button
                 type="button"
                 className="pc-work-dossier__btn-soft"
@@ -298,28 +306,36 @@ export function CommonsShowcaseDetailView({
               </button>
             ) : null}
 
-            {item.url && item.collaborationMode !== 'collaborate' ? (
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pc-work-dossier__btn-soft"
+            {bookmark && (
+              <button
+                type="button"
+                className="pc-work-dossier__ico-btn"
+                aria-label={bookmark.saved ? 'Remove from saved' : 'Save'}
+                aria-pressed={bookmark.saved}
+                title={bookmark.saved ? 'Remove from saved' : 'Save'}
+                onClick={bookmark.toggle}
               >
-                <span>{item.kind === 'repo' ? 'GitHub' : 'Open link'}</span>
-                <ArrowUpRight size={13.5} />
-              </a>
-            ) : null}
-
+                <BookmarkGlyph size={16} />
+              </button>
+            )}
             <button
               type="button"
-              className="pc-work-dossier__ico-btn"
-              onClick={handleCopyShareLink}
-              aria-label={copiedLink ? 'Link copied' : 'Copy share link'}
-              title={copiedLink ? 'Link copied' : 'Copy share link'}
+              className="pc-work-dossier__ico-btn ch-copy"
+              data-copied={link.copied}
+              onClick={() => void link.copy(shareUrl)}
+              aria-label={link.copied ? 'Link copied' : 'Copy share link'}
+              title={link.copied ? 'Link copied' : 'Copy share link'}
             >
-              {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+              {link.copied ? <Check size={16} /> : <Link2 size={16} />}
+              <span role="status" className="sr-only">{link.copied ? 'Link copied' : ''}</span>
             </button>
           </div>
+          {link.failed && (
+            <label className="pc-work-copy-fallback">
+              <span role="alert">Couldn’t copy the link. Select it to copy manually.</span>
+              <input type="text" readOnly value={shareUrl} onFocus={(e) => e.target.select()} />
+            </label>
+          )}
         </div>
 
         <div className="pc-work-dossier__secondary">
@@ -353,6 +369,7 @@ export function CommonsShowcaseDetailView({
               type="button"
               className="pc-detail-prov-cta"
               aria-expanded={provenanceOpen}
+              aria-controls={provenanceOpen ? provenanceId : undefined}
               onClick={() => setProvenanceOpen((v) => !v)}
             >
               <ShieldCheck size={13} />
@@ -361,7 +378,7 @@ export function CommonsShowcaseDetailView({
             </button>
 
             {provenanceOpen ? (
-              <div className="pc-work-dossier__prov-panel">
+              <div id={provenanceId} className="pc-work-dossier__prov-panel">
                 <div className="pc-detail-meta__row">
                   <span>Authorship</span>
                   <span>
@@ -382,6 +399,9 @@ export function CommonsShowcaseDetailView({
             ) : null}
           </section>
 
+          {lineageProfileId && (
+            <InspiredWorks ownerId={lineageProfileId} handle={profile.handle} itemId={item.id} />
+          )}
           {item.builtOn || derivatives.length > 0 ? (
             <section className="pc-work-dossier__sec">
               {item.builtOn ? (
@@ -395,7 +415,7 @@ export function CommonsShowcaseDetailView({
                     }
                   >
                     <strong>{item.builtOn.parentTitle}</strong>
-                    <span>by {item.builtOn.parentDisplayName}</span>
+                    <span>by {credits(item.builtOn.parentHandle,item.builtOn.parentDisplayName,parent?.coauthorHandles)}</span>
                   </button>
                 </div>
               ) : null}
@@ -405,13 +425,13 @@ export function CommonsShowcaseDetailView({
                   <h2 className="pc-work-dossier__sec-title">Built from this</h2>
                   {derivatives.map((d) => (
                     <button
-                      key={d.item.id}
+                      key={d.profile.handle+'/'+d.item.id}
                       type="button"
                       className="pc-work-lineage__row"
                       onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
                     >
                       <strong>{d.item.title}</strong>
-                      <span>by {d.profile.displayName}</span>
+                      <span>by {credits(d.profile.handle,d.profile.displayName,d.item.coauthorHandles)}</span>
                     </button>
                   ))}
                 </div>
@@ -430,28 +450,33 @@ export function CommonsShowcaseDetailView({
           </div>
         ) : null}
 
-        {artifact ? (
-          <div className="pc-work-stage__box">
-            <ArtifactRenderer
-              artifact={artifact}
-              fill
-              chrome="floating"
-              isFullscreen={false}
-              onToggleFullscreen={() => setStageExpanded(true)}
-            />
-          </div>
-        ) : null}
+        {artifact && (
+          <WorkPreview
+            artifact={artifact}
+            authors={credits(profile.handle, profile.displayName, item.coauthorHandles)}
+            standalone={isCommonsPreview || Boolean(onAdded)}
+          />
+        )}
 
-        {item.setupSnippet ? (
+        {setupText ? (
           <div className="pc-work-stage__snippet">
             <div className="pc-work-stage__snippet-bar">
               <span>Setup &amp; usage</span>
-              <button type="button" className="pc-link-btn" onClick={handleCopySetup}>
-                {copiedSetup ? <Check size={12} /> : <Copy size={12} />}
-                <span>{copiedSetup ? 'Copied' : 'Copy setup'}</span>
+              <button
+                type="button"
+                className="pc-link-btn ch-copy"
+                data-copied={setup.copied}
+                aria-label={setup.copied ? 'Copied' : 'Copy setup'}
+                onClick={() => void setup.copy(setupText)}
+              >
+                {setup.copied ? <Check size={14} /> : <Copy size={14} />}
+                <span role="status">{setup.copied ? 'Copied' : 'Copy setup'}</span>
               </button>
             </div>
-            <pre>{item.setupSnippet}</pre>
+            {setup.failed && (
+              <p role="alert">Couldn’t copy the setup instructions. Select the text below to copy manually.</p>
+            )}
+            <pre>{setupText}</pre>
           </div>
         ) : null}
 
@@ -491,6 +516,7 @@ export function CommonsShowcaseDetailView({
               type="button"
               className="pc-work-stage__act"
               data-active={item.resonatedByMe ? 'true' : 'false'}
+              aria-pressed={Boolean(item.resonatedByMe)}
               onClick={() => {
                 if (!signedIn) return onRequireSignIn();
                 toggleShowcaseResonate(profile.handle, item.id);
@@ -511,7 +537,7 @@ export function CommonsShowcaseDetailView({
               </button>
             ) : null}
 
-            {item.url && item.collaborationMode === 'collaborate' ? (
+            {item.url && hasPrimaryStage ? (
               <a
                 href={item.url}
                 target="_blank"
@@ -524,10 +550,8 @@ export function CommonsShowcaseDetailView({
             ) : null}
           </div>
 
-          <span className="pc-work-stage__strip-count">
-            {notes.length === 0
-              ? 'No notes yet'
-              : `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
+          <span className="pc-work-stage__strip-count" role="status">
+            {notes.length > 0 && `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
           </span>
         </div>
 
@@ -556,16 +580,20 @@ export function CommonsShowcaseDetailView({
                   label={viewerDisplayName ?? viewerHandle}
                 />
               ) : null}
-              <input
-                type="text"
+              <textarea
+                rows={1}
+                ref={note}
+                aria-label="Leave a note"
                 className="pc-work-note-composer__input"
-                placeholder={`Leave a note on ${item.title}…`}
+                onKeyDown={sendOnEnter}
+                placeholder="Leave a note…"
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
               />
               <button
                 type="submit"
                 className="pc-btn-primary pc-work-note-composer__submit"
+                aria-label="Post note"
                 disabled={!noteDraft.trim()}
               >
                 <Send size={12.5} />
@@ -618,40 +646,6 @@ export function CommonsShowcaseDetailView({
         </section>
       </div>
 
-      {/* Fullscreen Stage Lightbox */}
-      {stageExpanded && artifact ? (
-        <div
-          className="pc-work-fullscreen"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${item.title} fullscreen view`}
-        >
-          <div className="pc-work-fullscreen__bar">
-            <div className="pc-work-fullscreen__title">
-              <strong>{item.title}</strong>
-              <span>by {profile.displayName}</span>
-            </div>
-            <button
-              type="button"
-              className="pc-work-dossier__ico-btn"
-              onClick={() => setStageExpanded(false)}
-              aria-label="Close fullscreen"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          <div className="pc-work-fullscreen__body">
-            <ArtifactRenderer
-              artifact={artifact}
-              fill
-              chrome="floating"
-              isFullscreen
-              onToggleFullscreen={() => setStageExpanded(false)}
-            />
-          </div>
-        </div>
-      ) : null}
-
       {buildOnOpen ? (
         <AddShowcaseModal
           targetHandle={viewerHandle ?? profile.handle}
@@ -660,6 +654,12 @@ export function CommonsShowcaseDetailView({
           onClose={() => setBuildOnOpen(false)}
           onSave={(handle, nextItem, shareToTimeline) => {
             const created = addShowcaseItem(handle, nextItem);
+            // The member feed already includes the work itself.
+            if (onAdded) {
+              setBuildOnOpen(false);
+              onAdded(created);
+              return;
+            }
             if (shareToTimeline) {
               void publishPost({
                 authorHandle: handle,
@@ -674,7 +674,6 @@ export function CommonsShowcaseDetailView({
             setStatusNotice(
               `Published "${created.title}" in your Showcase with lineage back to ${profile.displayName}.`,
             );
-            window.setTimeout(() => setStatusNotice(null), 5000);
           }}
         />
       ) : null}
@@ -683,7 +682,6 @@ export function CommonsShowcaseDetailView({
         <CollaborateRoomModal
           targetProfile={profile}
           item={item}
-          companionNames={policies.map((p) => p.name)}
           onClose={() => setCollabOpen(false)}
           onSubmit={(message, invitedCompanionName) => {
             submitCollaborationProposal({
@@ -697,12 +695,71 @@ export function CommonsShowcaseDetailView({
             });
             setCollabOpen(false);
             setStatusNotice(
-              `Sent collaboration note to ${profile.displayName}${invitedCompanionName ? ` (bringing ${invitedCompanionName})` : ''}.`,
+              isCommonsPreview ? 'Saved your invitation in this preview.' : 'Collaboration request recorded.',
             );
-            window.setTimeout(() => setStatusNotice(null), 5000);
           }}
         />
       ) : null}
+    </div>
+  );
+}
+
+// Keep a single frame mounted. A fullscreen change should preserve playback,
+// unsaved interaction and whether the reader is looking at code or the work.
+function WorkPreview({ artifact, authors, standalone }: {
+  artifact: Artifact;
+  authors: string;
+  standalone: boolean;
+}) {
+  const stage = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const close = useCallback(() => setExpanded(false), []);
+  useDialogFocus({ active: expanded, containerRef: stage, onEscape: close });
+
+  // Lift the same element past the workspace rail and floating chat. Fixed
+  // positioning still works in browsers without the popover top layer.
+  useLayoutEffect(() => {
+    const node = stage.current;
+    if (!expanded || !node?.showPopover) return;
+    node.popover = 'manual';
+    node.showPopover();
+    return () => {
+      node.hidePopover();
+      node.removeAttribute('popover');
+    };
+  }, [expanded]);
+
+  return (
+    <div className="pc-work-stage__box">
+      <div
+        ref={stage}
+        className={expanded ? 'pc-work-fullscreen' : 'pc-work-inline'}
+        role={expanded ? 'dialog' : undefined}
+        aria-modal={expanded || undefined}
+        aria-label={expanded ? `${artifact.title} fullscreen view` : undefined}
+      >
+        {expanded && (
+          <div className="pc-work-fullscreen__bar">
+            <div className="pc-work-fullscreen__title">
+              <strong>{artifact.title}</strong>
+              <span>by {authors}</span>
+            </div>
+            <button type="button" className="pc-work-dossier__ico-btn" onClick={close} aria-label="Close fullscreen">
+              <X size={18} />
+            </button>
+          </div>
+        )}
+        <div className="pc-work-fullscreen__body">
+          <ArtifactRenderer
+            artifact={artifact}
+            standaloneHtml={standalone}
+            fill
+            chrome="floating"
+            isFullscreen={expanded}
+            onToggleFullscreen={() => setExpanded((value) => !value)}
+          />
+        </div>
+      </div>
     </div>
   );
 }

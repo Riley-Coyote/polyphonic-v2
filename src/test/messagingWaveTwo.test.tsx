@@ -15,7 +15,7 @@ import { ComposerReplyStrip, MessageReplyQuote } from '@/components/messages/Quo
 import { ConnectionBanner } from '@/components/messages/ConnectionBanner';
 import { ConversationFindBar } from '@/components/messages/ConversationFindBar';
 import MessageItem from '@/components/messages/MessageItem';
-import { buildSnippetAroundMatch, escapeIlikePattern } from '@/lib/paletteSearch';
+import { buildSnippetAroundMatch, chatSearchSnippet, escapeIlikePattern } from '@/lib/paletteSearch';
 import { useThreadStore, type Message } from '@/stores/threadStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
@@ -174,6 +174,19 @@ describe('Wave Two messaging quality', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Regenerate response' }));
     expect(onRegenerate).toHaveBeenCalledWith('a-1');
+  });
+
+  it('finds a shared reading by title or question without showing the context as the reader’s words', () => {
+    const content = [
+      'Why here?', '', '> [The flock](/commons/post/flight#opening)',
+      '> Reading together · Full text', '> By June', '> Opening', '> [P1] A chorus of starlings.',
+    ].join('\n');
+    const row = { role: 'user', content };
+    expect(chatSearchSnippet(row, 'here')).toBe('Why here? · The flock');
+    expect(chatSearchSnippet(row, 'FLOCK')).toBe('Why here? · The flock');
+    expect(chatSearchSnippet(row, 'starlings')).toBe('');
+    expect(chatSearchSnippet({ role: 'assistant', content: 'The starlings turn.' }, 'starlings'))
+      .toBe('The starlings turn.');
   });
 
   it('builds centered search snippets and escapes wildcard characters safely', () => {

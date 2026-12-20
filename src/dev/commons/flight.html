@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>Murmuration</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #e2d9d2;
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: 0;
+        touch-action: pan-y;
+      }
+      #sky {
+        cursor: crosshair;
+      }
+      #sky:focus-visible {
+        outline: 2px solid #087ce3;
+        outline-offset: -3px;
+      }
+      button {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #fff;
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        border-radius: 50%;
+      }
+      button:focus-visible,
+      button:hover {
+        background: #0005;
+        outline: 1px solid #fff8;
+      }
+      svg {
+        filter: drop-shadow(0 1px 2px #0009);
+      }
+      @media (pointer: coarse) {
+        button {
+          width: 44px;
+          height: 44px;
+          bottom: 3px;
+          left: 3px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="land" aria-hidden="true"></canvas>
+    <canvas
+      id="sky"
+      tabindex="0"
+      role="img"
+      aria-label="A flock of starlings at sunset. Touch or move across the sky, or use the arrow keys to part the flock."
+    ></canvas>
+    <button aria-label="Pause motion">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><path /></svg>
+    </button>
+    <script>
+      /* Two layers. A fixed, grainy photographic exposure and a moving sheet of
+   individuals. Each bird returns to its place after a disturbance. */
+      const land = document.getElementById('land'),
+        sky = document.getElementById('sky');
+      const terrain = land.getContext('2d', { willReadFrequently: true }),
+        c = sky.getContext('2d');
+      const control = document.querySelector('button'),
+        symbol = control.querySelector('path');
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const flightPath = [];
+      const printing = window.name === 'flight-editor';
+      let moving = !printing && !reduced.matches,
+        visible = true,
+        pending = 0,
+        last = 0,
+        t = 0,
+        seed;
+      let w = 0,
+        h = 0,
+        px = 1;
+      const rand = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+      const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(6.283 * rand());
+      const { sin, cos, exp, pow, min, max } = Math;
+      function paintLand() {
+        seed = 2258;
+        const g = terrain;
+        const light = g.createLinearGradient(0, 0, 0, h);
+        for (const [p, color] of [
+          [0, '#6c8ba5'],
+          [0.26, '#a9bcc8'],
+          [0.49, '#e2d8cc'],
+          [0.71, '#ffc292'],
+          [0.84, '#ff9262'],
+          [1, '#825165'],
+        ])
+          light.addColorStop(p, color);
+        g.fillStyle = light;
+        g.fillRect(0, 0, w, h);
+        const sunX = w * 0.755,
+          sunY = h * 0.704;
+        const haze = g.createRadialGradient(sunX, sunY, 0, sunX, sunY, w * 0.57);
+        haze.addColorStop(0, '#fffcdcfa');
+        haze.addColorStop(0.16, '#ffdea385');
+        haze.addColorStop(0.45, '#fff3e026');
+        haze.addColorStop(1, '#fff4e200');
+        g.fillStyle = haze;
+        g.fillRect(0, 0, w, h);
+        for (let k = 0; k < 380; k++) {
+          const x = rand() * w,
+            y = (0.43 + rand() * 0.36) * h;
+          const length = w * (0.04 + rand() * 0.46);
+          const streak = g.createLinearGradient(x - length, y, x + length, y);
+          streak.addColorStop(0, '#ffffff00');
+          streak.addColorStop(0.5, '#fffaf106');
+          streak.addColorStop(1, '#ffedcb00');
+          g.fillStyle = streak;
+          g.fillRect(x - length, y, length * 2, 0.0002 * h + rand() * h * 0.004);
+        }
+        g.fillStyle = '#fffceb';
+        g.beginPath();
+        g.arc(sunX, sunY, h * 0.029, 0, 7);
+        g.fill();
+        // A ridgeline built by progressively displacing segment midpoints.
+        function ridge(y, tilt, rough, color) {
+          let pts = [y + tilt, y - tilt];
+          for (let level = 0; level < 12; level++) {
+            const next = [];
+            for (let i = 1; i < pts.length; i++)
+              next.push(pts[i - 1], (pts[i] + pts[i - 1]) / 2 + gauss() * rough);
+            next.push(pts[pts.length - 1]);
+            pts = next;
+            rough *= 0.6;
+          }
+          g.beginPath();
+          g.moveTo(0, h);
+          for (let i = 0; i < pts.length; i++) g.lineTo((w * i) / (pts.length - 1), h * pts[i]);
+          g.lineTo(w, h);
+          g.fillStyle = color;
+          g.fill();
+        }
+        ridge(0.789, 0.043, 0.025, '#a677756e');
+        ridge(0.832, -0.06, 0.028, '#735d6a8a');
+        ridge(0.864, 0.049, 0.03, '#4c4759ca');
+        ridge(0.94, -0.095, 0.035, '#252837');
+        ridge(0.966, 0.067, 0.024, '#141925');
+        // Fine grain is sampled once, so the print remains still as the birds move.
+        const pixels = g.getImageData(0, 0, land.width, land.height);
+        const d = pixels.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const v = (rand() + rand() + rand() - 1.5) * 9;
+          d[i] += v;
+          d[i + 1] += v;
+          d[i + 2] += v;
+        }
+        g.putImageData(pixels, 0, 0);
+      }
+      seed = 4891;
+      const birds = Array.from({ length: 6800 }, (_, i) => ({
+        u: rand(),
+        v: gauss() * 0.53,
+        z: gauss() * 0.46,
+        p: rand() * 6.28,
+        size: (0.4 + rand() ** 3 * 0.94) * (i < 63 ? 2.4 : 1),
+        x: 0,
+        y: 0,
+        dx: 0,
+        dy: 0,
+      }));
+      const pointer = { x: -5, y: 0, held: false, left: 0 };
+      function draw(now) {
+        pending = 0;
+        // A newly mounted phone frame can have a zero viewport until first layout.
+        if (!w || !h || !visible || document.hidden) {
+          last = 0;
+          return;
+        }
+        const dt = last ? min((now - last) * 0.001, 0.06) : 0.032;
+        last = now;
+        if (moving) t += dt;
+        c.clearRect(0, 0, w, h);
+        const pulse = sin(t * 0.45),
+          tide = cos(t * 0.28);
+        c.fillStyle = '#10131b';
+        let settling = false;
+        for (const b of birds) {
+          // A projected ribbon with a slow travelling fold and different wing beats.
+          const u = b.u,
+            a = u * 6.283;
+          const wing = sin(b.p + t * 10);
+          const fold = a * 1.75 - t * 0.43;
+          const thickness =
+            0.032 +
+            0.167 * exp(-((u - 0.57 - pulse * 0.072) ** 2) / 0.026) +
+            0.052 * exp(-((u - 0.23) ** 2) / 0.01);
+          let x = 0.034 + u * 0.922 + 0.05 * sin(a * 1.7 + t * 0.33) + b.z * thickness * 0.52;
+          let y =
+            0.455 + 0.145 * sin(a * 1.27 + 0.13 + t * 0.36) + 0.055 * sin(a * 2.2 + t * 0.34) + 0.026 * pulse;
+          x += 0.047 * tide * sin(a) + 0.005 * sin(b.p + t * 1.2);
+          y += thickness * (b.v * (1 + 0.45 * sin(fold)) + 0.26 * sin(b.z * 3 + fold)) + 0.003 * wing;
+          if (flightPath.length > 1) {
+            const pos = u * (flightPath.length - 1),
+              i = Math.floor(pos),
+              f = pos - i;
+            const start = flightPath[i],
+              end = flightPath[i + 1],
+              spread = 0.031 + thickness * 0.38;
+            x =
+              start[0] * (1 - f) +
+              end[0] * f +
+              b.z * spread +
+              0.014 * sin(t * 0.9 + a * 2) +
+              0.005 * sin(b.p + t * 1.2);
+            y = start[1] * (1 - f) + end[1] * f + b.v * spread * 1.65 + 0.027 * cos(fold) + 0.004 * wing;
+          }
+          const dx = x - pointer.x,
+            dy = ((y - pointer.y) * h) / w;
+          const d2 = dx * dx + dy * dy;
+          const part =
+            (pointer.held || pointer.left > now) && d2 < 0.031
+              ? (pow(1 - d2 / 0.031, 3) * 0.121) / Math.sqrt(d2 + 0.00016)
+              : 0;
+          const ease = 1 - exp(-dt * (part ? 9 : 2.6));
+          b.dx += (dx * part - b.dx) * ease;
+          b.dy += (dy * part - b.dy) * ease;
+          if (Math.abs(dx * part - b.dx) + Math.abs(dy * part - b.dy) > 0.0001) settling = true;
+          const X = (x + b.dx) * w,
+            Y = y * h + b.dy * w;
+          const s = b.size * max(0.67, w / 790);
+          if (s < 1.15) {
+            c.fillRect(X, Y, s, s * 0.94);
+            continue;
+          }
+          c.beginPath();
+          c.moveTo(X - s * 1.42, Y - s * (0.29 + wing * 0.52));
+          c.lineTo(X - s * 0.56, Y - s * 0.35);
+          c.lineTo(X, Y);
+          c.lineTo(X + s * 0.68, Y - s * 0.41);
+          c.lineTo(X + s * 1.36, Y - s * (0.21 + wing * 0.55));
+          c.lineTo(X + s * 0.64, Y);
+          c.lineTo(X, Y + s * 0.49);
+          c.lineTo(X - s * 0.7, Y);
+          c.fill();
+        }
+        if (printing) {
+          const paper = document.createElement('canvas');
+          paper.width = 672;
+          paper.height = 400;
+          const g = paper.getContext('2d');
+          g.drawImage(land, 0, 0, 672, 400);
+          g.drawImage(sky, 0, 0, 672, 400);
+          parent.postMessage({ type: 'flight-poster', poster: paper.toDataURL('image/jpeg', 0.85) }, '*');
+        } else if (moving || settling || (!pointer.held && pointer.left > now)) request();
+      }
+      function request() {
+        if (!pending && visible && !document.hidden) pending = requestAnimationFrame(draw);
+      }
+      function resize() {
+        w = innerWidth;
+        h = innerHeight;
+        if (!w || !h) return;
+        px = min(devicePixelRatio || 1, 2);
+        for (const el of [land, sky]) {
+          el.width = Math.round(w * px);
+          el.height = Math.round(h * px);
+          el.getContext('2d').setTransform(px, 0, 0, px, 0, 0);
+        }
+        paintLand();
+        request();
+      }
+      function setPlaying(next) {
+        moving = !printing && next;
+        last = 0;
+        if (printing) control.style.display = 'none';
+        control.setAttribute('aria-label', moving ? 'Pause motion' : 'Play motion');
+        symbol.setAttribute('d', moving ? 'M4 3h3.4v12H4zm6.6 0H14v12h-3.4z' : 'M5 2l11 7-11 7z');
+        request();
+      }
+      control.onclick = () => setPlaying(!moving);
+      reduced.addEventListener('change', () => setPlaying(!reduced.matches));
+      sky.onpointerdown = sky.onpointermove = (e) => {
+        if (!w || !h) return;
+        pointer.x = e.clientX / w;
+        pointer.y = e.clientY / h;
+        pointer.held = true;
+        request();
+      };
+      sky.onpointerleave =
+        sky.onpointercancel =
+        sky.onpointerup =
+          () => {
+            pointer.held = false;
+            pointer.left = performance.now() + 140;
+            request();
+          };
+      sky.onkeydown = (e) => {
+        if (e.key === ' ') {
+          e.preventDefault();
+          setPlaying(!moving);
+          return;
+        }
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        e.preventDefault();
+        if (!pointer.held) {
+          pointer.x = 0.5;
+          pointer.y = 0.42;
+        }
+        pointer.x = min(
+          1,
+          max(0, pointer.x + (e.key === 'ArrowLeft' ? -0.05 : e.key === 'ArrowRight' ? 0.05 : 0)),
+        );
+        pointer.y = min(
+          1,
+          max(0, pointer.y + (e.key === 'ArrowUp' ? -0.07 : e.key === 'ArrowDown' ? 0.07 : 0)),
+        );
+        pointer.held = true;
+        request();
+      };
+      sky.onblur = sky.onpointerleave;
+      new IntersectionObserver((entries) => {
+        visible = entries[entries.length - 1].isIntersecting;
+        last = 0;
+        request();
+      }).observe(sky);
+      document.addEventListener('visibilitychange', () => {
+        last = 0;
+        request();
+      });
+      window.addEventListener('resize', resize);
+      setPlaying(moving);
+      resize();
+    </script>
+  </body>
+</html>

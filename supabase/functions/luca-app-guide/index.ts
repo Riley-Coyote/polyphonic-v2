@@ -20,6 +20,11 @@ type GuideMessage = {
 
 const ALLOWED_NAV_TARGETS = new Set([
   "/chat",
+  "/commons",
+  "/commons/library",
+  "/commons/inbox",
+  "/commons/rooms",
+  "/commons/people",
   "/settings/agents",
   "/settings/models",
   "/settings/appearance",

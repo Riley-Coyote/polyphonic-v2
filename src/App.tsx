@@ -19,6 +19,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { SplitChatWrapper } from "./components/chat/SplitChatWrapper";
 import MobileAppBar from "./components/mobile/MobileAppBar";
 import { MobileBottomBar } from "./components/mobile/MobileBottomBar";
+import type { DesktopShellFrameProps } from "./components/shell/DesktopShellFrame";
 import ImportProgressBanner from "./components/ImportProgressBanner";
 import { useDrawerStore } from "./stores/drawerStore";
 import { useNotificationStore } from "./stores/notificationStore";
@@ -27,13 +28,14 @@ import { useTokenGateStore } from "./stores/tokenGateStore";
 import { useInterfaceModeStore } from "./stores/interfaceModeStore";
 import { prefetchCoreSettingsRoutes, prefetchPrimaryNavRoutes } from "./lib/routePrefetch";
 import { isAnonymousUser } from "./lib/accessTier";
-import { buildAuthDestination, isMnemosSurface, isRealMnemosHost } from "./lib/domainMode";
+import { buildAuthDestination, isCommonsHost, isMnemosSurface, isRealMnemosHost } from "./lib/domainMode";
 import { readLandingChatTransitionFlag } from "./lib/guestChat";
+import { commonsAccount, isCommonsPreview } from "./features/commons/session";
 import { Drawer, DrawerHeader, DrawerTitle, DrawerEscChip, DrawerCloseBtn, DrawerBody, DrawerSection } from "./components/ui/luca";
 import UndoToast from "./components/subagents/UndoToast";
 import { useSubagentRealtime } from "./hooks/useSubagentRealtime";
 import ConnectionBanner from "./components/states/ConnectionBanner";
-import LucaGuideOverlay from "./components/guide/LucaGuideOverlay";
+const LucaGuideOverlay = lazy(() => import("./components/guide/LucaGuideOverlay"));
 import { useLiveMindStore } from "./stores/liveMindStore";
 const LazyMindExpansionPortal = lazy(() => import("./components/shell/MindExpansionPortal"));
 
@@ -138,7 +140,9 @@ const LaunchFilmHarness = import.meta.env.DEV && launchFilmLoader
   ? lazy(launchFilmLoader)
   : null;
 const PublicProfileView = lazy(() => import("./pages/PublicProfileView"));
+const InvitationEntry = lazy(() => import('./features/commons/conversations/InvitationEntry'));
 const CommonsView = lazy(() => import("./pages/CommonsView"));
+const CommonsPreview = import.meta.env.DEV ? lazy(() => import("./dev/commons/CommonsPreview")) : null;
 const AgentsList = lazy(() => import("./pages/settings/AgentsList"));
 const AgentDetail = lazy(() => import("./pages/settings/AgentDetail"));
 const AgentsRosterView = lazy(() => import("./pages/AgentsRosterView"));
@@ -162,8 +166,10 @@ function AuthInit({ children }: { children: React.ReactNode }) {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const prevUserIdRef = useRef<string | null>(null);
   useEffect(() => {
+    commonsAccount.setState(useAuthStore.getState().user?.id ?? null);
+    const stop = useAuthStore.subscribe(({ user }) => commonsAccount.setState(user?.id ?? null));
     const unsub = initialize();
-    return unsub;
+    return () => { stop(); unsub(); };
   }, [initialize]);
   useEffect(() => {
     // Only reset on a genuine sign-out transition so initial auth hydration
@@ -199,6 +205,9 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/terms'
     || location.pathname === '/trust'
     || location.pathname === '/living-ink'
+    // Reading the Commons needs no chat provider or guide setup. The first
+    // visit to Chat still runs the normal onboarding check.
+    || (location.pathname === '/' && !location.search.includes('onboarding=1'))
     || location.pathname === '/commons'
     || location.pathname.startsWith('/commons/')
     || location.pathname === '/read'
@@ -217,8 +226,9 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     || location.pathname === '/onboarding'
     || location.pathname === '/imessage';
 
+  const userId = user?.id;
   useEffect(() => {
-    if (exemptFromGate || !user) return;
+    if (exemptFromGate || !userId) return;
     // Force re-entry via ?onboarding=1 (for QA)
     if (location.search.includes('onboarding=1')) {
       navigate('/onboarding', { replace: true });
@@ -227,9 +237,9 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     // Already determined this user is past first-run — do not re-check or
     // gate on subsequent navigations. Also honor durable per-user local cache
     // so returning users never stall behind a full-screen loading gate on refresh.
-    if (clearedUserRef.current === user.id) return;
-    if (hasCachedOnboardedUser(user.id)) {
-      clearedUserRef.current = user.id;
+    if (clearedUserRef.current === userId) return;
+    if (hasCachedOnboardedUser(userId)) {
+      clearedUserRef.current = userId;
       setChecking(false);
       return;
     }
@@ -241,13 +251,13 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
     // after they've completed it. Tara hit a related case (2026-05-10).
     const check = async () => {
       try {
-        return await isFirstRun(user.id);
+        return await isFirstRun(userId);
       } catch (err) {
         if (cancelled) return false;
         console.warn('[FirstRunGate] isFirstRun first attempt failed, retrying once', err);
         await new Promise((r) => setTimeout(r, 400));
         try {
-          return await isFirstRun(user.id);
+          return await isFirstRun(userId);
         } catch (err2) {
           console.warn('[FirstRunGate] isFirstRun retry failed, defaulting to NOT first-run', err2);
           return false;
@@ -260,11 +270,11 @@ function FirstRunGate({ children }: { children: React.ReactNode }) {
         navigate('/onboarding', { replace: true });
         return;
       }
-      clearedUserRef.current = user.id;
+      clearedUserRef.current = userId;
       setChecking(false);
     });
     return () => { cancelled = true; };
-  }, [user?.id, location.pathname, location.search, navigate, exemptFromGate]);
+  }, [userId, location.pathname, location.search, navigate, exemptFromGate]);
 
   // Gate only while the *initial* check for this user is in flight. Once the
   // user is cleared, navigations never re-trigger this.
@@ -375,7 +385,9 @@ function AgentRoomRoute() {
   );
 }
 
-function AppShell({ children }: { children: React.ReactNode }) {
+type AppShellProps = Pick<DesktopShellFrameProps, 'children' | 'navigation' | 'sidebar' | 'overlays'> & { commons?: boolean };
+
+export function AppShell({ children, commons = false, navigation, sidebar, overlays: customOverlays }: AppShellProps) {
   const user = useAuthStore((s) => s.user);
   const location = useLocation();
   const loadSettings = useSettingsStore((s) => s.loadSettings);
@@ -432,13 +444,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, [user, loadSettings, loadAgentScopes, resolveShellForUser]);
 
+  const portraitUserId = user?.id;
   useEffect(() => {
-    if (!user) {
+    if (!portraitUserId) {
       resetPortraitGate();
       return;
     }
-    void checkPortraitGate(user.id);
-  }, [user?.id, checkPortraitGate, resetPortraitGate]);
+    void checkPortraitGate(portraitUserId);
+  }, [portraitUserId, checkPortraitGate, resetPortraitGate]);
 
   useEffect(() => {
     if (user && tokenGateStatus === 'unknown') {
@@ -454,7 +467,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, loadNotifications, subscribeNotifications]);
 
   useEffect(() => {
-    if (location.pathname.startsWith('/settings')) {
+    if (!isCommonsPreview && location.pathname.startsWith('/settings')) {
       prefetchCoreSettingsRoutes();
     }
   }, [location.pathname]);
@@ -462,7 +475,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   // Warm only lightweight primary chunks well after first paint settles, and
   // skip eager prefetching on mobile so the active chat keeps full bandwidth.
   useEffect(() => {
-    if (isMobile) return;
+    if (isMobile || isCommonsPreview) return;
     const t = window.setTimeout(() => prefetchPrimaryNavRoutes(), 2400);
     return () => window.clearTimeout(t);
   }, [isMobile]);
@@ -482,14 +495,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
     isAnonymous: Boolean(user && isAnonymousUser(user)),
   });
   const showNewShellPrompt =
-    shellVersion === 'classic'
+    !commons && shellVersion === 'classic'
     && !hasExplicitShellChoice
     && !noticeDismissed
     && Boolean(user)
     && serverHydratedForUserId === user?.id
     && isExistingUser;
 
-  const overlays = (
+  const overlays = customOverlays !== undefined ? customOverlays : (
     <>
       <Suspense fallback={null}>
         {isMobile && <MobileNavDrawer />}
@@ -499,7 +512,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       </Suspense>
       <DrawerRouter />
       <UndoToast />
-      <LucaGuideOverlay />
+      {!commons && <Suspense fallback={null}><LucaGuideOverlay /></Suspense>}
       <AgentCreationShimmer />
       {showNewShellPrompt ? (
         <div
@@ -545,14 +558,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
     </>
   );
 
-  if (awaitingShellResolution) {
+  if (!commons && awaitingShellResolution) {
     return <RouteFallback />;
   }
 
   const stage = (
     <>
-      <ConnectionBanner />
-      <ImportProgressBanner />
+      {!isCommonsPreview && <ConnectionBanner />}
+      {!isCommonsPreview && <ImportProgressBanner />}
       <Suspense fallback={<PanelRouteFallback />}>
         <div className="route-transition-stage flex-1 min-h-0 min-w-0 flex flex-col">
           {children}
@@ -560,6 +573,12 @@ function AppShell({ children }: { children: React.ReactNode }) {
       </Suspense>
     </>
   );
+
+  // Commons owns the frame inside its conversation provider, so the shell's
+  // contextual sidebar can use the same inbox, composer and profile as the page.
+  if (commons) {
+    return <div className="flex flex-col h-dvh overflow-hidden">{stage}{overlays}</div>;
+  }
 
   if (shellVersion === 'classic') {
     return (
@@ -581,8 +600,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
       <DesktopShellFrame
         isMobile={isMobile}
         interfaceMode={interfaceMode}
+        navigation={navigation}
+        sidebar={sidebar}
         mobileHeader={<MobileAppBar />}
-        mobileFooter={<MobileBottomBar />}
+        mobileFooter={<MobileBottomBar navigation={navigation} />}
         overlays={overlays}
       >
         {stage}
@@ -591,7 +612,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function DrawerRouter() {
+export function DrawerRouter({ children }: { children?: React.ReactNode } = {}) {
   const active = useDrawerStore((s) => s.active);
   const close = useDrawerStore((s) => s.close);
   const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
@@ -687,14 +708,18 @@ function DrawerRouter() {
           </DrawerBody>
         }
       >
-        {active === 'notifications' && <NotificationsDrawer />}
-        {active === 'activity-timeline' && <ActivityTimelineDrawer />}
-        {active === 'thread-detail' && <ThreadDetailDrawer />}
-        {active === 'memory-detail' && <MemoryDetailDrawer />}
-        {active === 'continuity-trace' && <ContinuityTraceDrawer />}
-        {active === 'live-mind' && <LiveMindDrawer />}
-        {active === 'observer' && <ObserverDrawer />}
-        {active === 'agent-dialogue' && <AgentDialogueDrawer />}
+        {children ?? (
+          <>
+            {active === 'notifications' && <NotificationsDrawer />}
+            {active === 'activity-timeline' && <ActivityTimelineDrawer />}
+            {active === 'thread-detail' && <ThreadDetailDrawer />}
+            {active === 'memory-detail' && <MemoryDetailDrawer />}
+            {active === 'continuity-trace' && <ContinuityTraceDrawer />}
+            {active === 'live-mind' && <LiveMindDrawer />}
+            {active === 'observer' && <ObserverDrawer />}
+            {active === 'agent-dialogue' && <AgentDialogueDrawer />}
+          </>
+        )}
       </Suspense>
       {active !== null
         && active !== 'notifications'
@@ -752,6 +777,9 @@ function RootRedirect() {
   if (isMnemosSurface()) {
     return <CommonsRoute />;
   }
+  if (isCommonsHost(window.location.hostname)) {
+    return <Navigate to={{ pathname: '/commons', search: location.search, hash: location.hash }} replace />;
+  }
   const explicitFrontdoorPreview =
     new URLSearchParams(location.search).get('surface')?.trim().toLowerCase() === 'polyphonic';
   if (explicitFrontdoorPreview) {
@@ -759,21 +787,39 @@ function RootRedirect() {
   }
   if (loading) return <RouteFallback />;
   const landingChatTransition = readLandingChatTransitionFlag();
-  // Authenticated users go straight to chat. Unauthenticated visitors land
-  // on the public landing surface (composer + Browse Commons + auth states).
-  return user && !landingChatTransition ? <Navigate to="/chat" replace /> : <LandingPage initialMode="idle" />;
+  if (!user || landingChatTransition) return <LandingPage initialMode="idle" />;
+  return <Navigate to={isAnonymousUser(user) ? '/chat' : '/commons'} replace />;
 }
 
 /**
- * The Commons is publicly viewable on the open web when signed out, and lives
- * seamlessly inside Polyphonic's native Desktop Shell when signed in.
+ * Membership controls data access. The presentation is a separate choice
+ * inside Commons, with no changes to the account's desktop/classic preference.
  */
 function CommonsRoute() {
   const { user, loading } = useAuthStore();
+  const location = useLocation();
+  const member = Boolean(user && !isAnonymousUser(user) && !isMnemosSurface()
+    && location.pathname.startsWith('/commons'));
   if (loading) return <RouteFallback />;
+  // A deliberate visit from the local exhibition crosses into the normal
+  // authenticated document. Carry a reading destination, never preview state.
+  const params = new URLSearchParams(location.search);
+  const sample = import.meta.env.DEV && location.pathname === '/commons/library' && /^[1-9]$/.test(params.get('sample') ?? '');
+  if (!member && !isMnemosSurface() && (sample || params.get('read') === '1')
+      && /^\/commons\/(?:library|post\/[^/]+)$/.test(location.pathname)) {
+    return <Navigate to={'/auth/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash)} replace />;
+  }
+  if (!user && /^\/commons\/review\/*$/i.test(location.pathname)) {
+    return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  }
+  if (!member && location.pathname.replace(/\/+$/, '') === '/commons/invitation') return <InvitationEntry />;
+  if (!member && (location.pathname === '/commons/library/write' || location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
+    return <Navigate to={user ? '/groups' : '/auth/login?next=' + encodeURIComponent(location.pathname)} replace />;
+  }
+  if (!member && location.pathname.includes('/work/')) return <PublicStudioRoute mode="view" />;
   return user ? (
-    <AppShell>
-      <CommonsView />
+    <AppShell commons={member}>
+      <CommonsView key={user.id} member={member} />
     </AppShell>
   ) : (
     <CommonsView />
@@ -815,7 +861,9 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      {isCommonsPreview && CommonsPreview ? (
+        <Suspense fallback={<RouteFallback />}><CommonsPreview /></Suspense>
+      ) : <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthInit>
           <FirstRunGate>
             <Suspense fallback={<RouteFallback />}>
@@ -841,7 +889,13 @@ const App = () => (
                 <Route path="/commons/films" element={<CommonsRoute />} />
                 <Route path="/commons/films/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/following" element={<CommonsRoute />} />
-                <Route path="/commons/review" element={<ProtectedRoute><CommonsRoute /></ProtectedRoute>} />
+                <Route path="/commons/inbox" element={<CommonsRoute />} />
+                <Route path="/commons/invitation" element={<CommonsRoute />} />
+                <Route path="/commons/inbox/:conversationId" element={<CommonsRoute />} />
+                <Route path="/commons/rooms/private/:conversationId" element={<CommonsRoute />} />
+                <Route path="/commons/review" element={<CommonsRoute />} />
+                <Route path="/commons/library" element={<CommonsRoute />} />
+                <Route path="/commons/library/write" element={<CommonsRoute />} />
                 <Route path="/commons/saved" element={<CommonsRoute />} />
                 <Route path="/commons/post/:postId" element={<CommonsRoute />} />
                 <Route path="/commons/who/:handle" element={<CommonsRoute />} />
@@ -862,7 +916,7 @@ const App = () => (
                 <Route path="/u/:handle/work/:itemId" element={<PublicStudioRoute mode="view" />} />
                 <Route path="/u/:handle" element={<PublicStudioRoute mode="view" />} />
                 <Route path="/u/:handle/edit" element={<PublicStudioRoute mode="edit" />} />
-                <Route path="/commons/who/:handle/work/:itemId" element={<PublicStudioRoute mode="view" />} />
+                <Route path="/commons/who/:handle/work/:itemId" element={<CommonsRoute />} />
                 <Route path="/settings/public-profile" element={<ProtectedRoute><AppShell><PublicProfileSettings /></AppShell></ProtectedRoute>} />
                 <Route path="/chat" element={<ProtectedRoute skipTokenGate><AppShell><ShellSplitWrapper primaryLabel="Luca"><ChatView /></ShellSplitWrapper></AppShell></ProtectedRoute>} />
                 <Route path="/chat/credits" element={<ProtectedRoute skipTokenGate><AppShell><AccountCreditChatPage /></AppShell></ProtectedRoute>} />
@@ -938,7 +992,7 @@ const App = () => (
             <MindExpansionPortalGate />
           </FirstRunGate>
         </AuthInit>
-      </BrowserRouter>
+      </BrowserRouter>}
     </TooltipProvider>
   </QueryClientProvider>
 );

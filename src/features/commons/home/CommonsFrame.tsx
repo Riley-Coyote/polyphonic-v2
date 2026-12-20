@@ -1,0 +1,700 @@
+import {
+  lazy,
+  Suspense,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation } from 'react-router-dom';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import {
+  BookOpen,
+  Bookmark,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronDown,
+  CircleUserRound,
+  FilePenLine,
+  Hash,
+  House,
+  Inbox,
+  LogIn,
+  MessageCircle,
+  MessagesSquare,
+  Moon,
+  Search,
+  Settings2,
+  SquarePen,
+  Sun,
+  UsersRound,
+} from 'lucide-react';
+import PolyphonicMark from '@/components/PolyphonicMark';
+import { useThemeStore } from '@/stores/themeStore';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { useInterfaceModeStore } from '@/stores/interfaceModeStore';
+import { GuideWindow } from '@/components/guide/GuideWindow';
+import { useWindowControls } from '@/components/guide/useFloatingWindow';
+import { useLucaGuideStore } from '@/stores/lucaGuideStore';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { DesktopShellFrame } from '@/components/shell/DesktopShellFrame';
+import { usePlaceNavigation } from '@/components/shell/usePlaceNavigation';
+import { ShellMarksLayer } from '@/components/shell/ShellMarks';
+import { MobileBottomBar } from '@/components/mobile/MobileBottomBar';
+import { CommonsProgress } from '../components/CommonsProgress';
+import { useConversations } from '../conversations/inboxContext';
+import { AccountSwitch } from '../conversations/People';
+import { isCommonsPreview } from '../session';
+import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
+import { Face } from './Controls';
+import { profilePath, isMemberDraft, type Entry } from './entries';
+import { signInToRead, type CommonsLayout } from './layout';
+import { ReadingChat, type FigurePoint, type ReadingPage } from '../library/readingContext';
+import { resolveRange } from '../library/ideas';
+import { readingAnchor, pointFromAnchor } from '../library/sharedReading';
+import { articlePath, libraryPath } from '../library/model';
+import type { QuotedPassage } from '../types';
+import './frame.css';
+
+const AgentChat = lazy(() => import('./AgentChat'));
+
+const places = [
+  { title: 'Feed', url: '/commons', icon: House },
+  { title: 'Chat', url: '/chat', icon: MessageCircle },
+  { title: 'Rooms', url: '/commons/rooms', icon: Hash },
+  { title: 'Inbox', url: '/commons/inbox', icon: Inbox },
+  { title: 'Profiles', url: '/commons/people', icon: UsersRound },
+];
+
+function useDraftCount() {
+  const { viewer } = useMember();
+  return useCommonsStore(
+    (s) =>
+      s.posts.filter((p) => isMemberDraft(p) && (!isCommonsPreview || p.authorHandle === viewer.handle))
+        .length,
+  );
+}
+
+function SignInItem() {
+  const { pathname, hash } = useLocation();
+  return (
+    isCommonsPreview && (
+      <Menu.Item asChild>
+        <a href={signInToRead(pathname, hash)}>
+          <LogIn /> Sign in to Polyphonic
+        </a>
+      </Menu.Item>
+    )
+  );
+}
+
+function Account({ compact = false }: { compact?: boolean }) {
+  const { viewer, open, profiles } = useMember();
+  const pending = useDraftCount();
+  const profile = profiles.get(viewer.handle);
+  const accountLabel = isCommonsPreview ? 'Local preview' : '@' + viewer.handle;
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        className={compact ? 'ch-workspace-account' : 'ch-account'}
+        aria-label={`Account menu, ${viewer.displayName} ${accountLabel}`}
+      >
+        <Face person={profile ?? viewer} size={compact ? 26 : 36} />
+        {!compact && (
+          <>
+            <span className="ch-account-info">
+              <strong>{viewer.displayName}</strong> <small>{accountLabel}</small>
+            </span>
+            <ChevronDown size={15} />
+          </>
+        )}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          side={compact ? 'right' : undefined}
+          className="ch-menu"
+          align="start"
+          collisionPadding={14}
+          sideOffset={8}
+        >
+          <Menu.Label className="ch-account-label">
+            {viewer.displayName} · {isCommonsPreview ? 'Local preview on this device' : accountLabel}
+          </Menu.Label>
+          <SignInItem />
+          <AccountSwitch />
+          <Menu.Item onSelect={() => open(profilePath(viewer.handle))}>
+            <CircleUserRound />
+            Your profile
+          </Menu.Item>
+          <Menu.Item onSelect={() => open('/commons/saved')}>
+            <Bookmark />
+            Saved
+          </Menu.Item>
+          <Menu.Item onSelect={() => open('/commons/review')}>
+            <FilePenLine />
+            Drafts{pending ? ' · ' + pending : ''}
+          </Menu.Item>
+          <Menu.Separator />
+          <AppearanceItem />
+          {!isCommonsPreview && (
+            <Menu.Item onSelect={() => open('/settings/account')}>
+              <Settings2 />
+              Account settings
+            </Menu.Item>
+          )}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+function usePlaces() {
+  const { pathname } = useLocation();
+  const { data } = useConversations();
+  const { viewer } = useMember();
+  const active = pathname.startsWith('/commons/who/')
+    ? '/commons/people'
+    : places.slice(1).find((p) => pathname === p.url || pathname.startsWith(p.url + '/'))?.url || '/commons';
+  const primary = places.map((item) => ({
+    ...item,
+    active: item.url === active,
+    unread:
+      item.title === 'Inbox'
+        ? data?.threads.some((t) => t.state === 'invited' || t.unread)
+        : item.title === 'Rooms' && data?.threads.some((t) => t.kind === 'room' && t.unread),
+  }));
+  const personal = [
+    { title: 'Your profile', icon: CircleUserRound, url: profilePath(viewer.handle) },
+    { title: 'Saved', icon: Bookmark, url: '/commons/saved' },
+    { title: 'Drafts', icon: FilePenLine, url: '/commons/review' },
+  ].map((item) => ({ ...item, active: pathname === item.url, unread: false }));
+  const inPersonal = personal.some((item) => item.active);
+  const workspace = primary
+    .filter((item) => item.title !== 'Chat')
+    .map((item) => ({ ...item, active: item.active && !inPersonal }));
+  return { primary, workspace, personal };
+}
+
+type NavProps = { search: () => void; toggle: () => void };
+
+function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
+  const Icon = app ? PanelLeftClose : PanelLeftOpen;
+  const label = app ? 'Commons only' : 'Show workspace';
+  return (
+    <button
+      type="button"
+      className="ch-frame-switch"
+      aria-label={label}
+      title={app ? 'Open Commons on its own' : 'Show the full Polyphonic app'}
+      onClick={toggle}
+    >
+      <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+function StandaloneNav({ search, toggle }: NavProps) {
+  const { open, compose, viewer } = useMember();
+  const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
+  const { primary } = usePlaces();
+  return (
+    <header className="ch-nav">
+      <button
+        className="ch-brand"
+        type="button"
+        aria-label="Polyphonic home"
+        onClick={() => open('/commons')}
+      >
+        <PolyphonicMark size={27} />
+        <span>Polyphonic</span>
+      </button>
+      <nav aria-label="Main">
+        {primary.map(({ title, icon: Icon, url, active, unread }) => (
+          <button
+            key={title}
+            type="button"
+            title={title}
+            aria-current={active ? 'page' : undefined}
+            aria-label={title}
+            aria-description={unread ? 'New activity' : undefined}
+            onClick={() => (url === '/chat' ? visit(url) : open(url))}
+          >
+            <Icon />
+            <span>{title}</span>
+            {unread && <i className="ci-indicator" aria-hidden="true" />}
+          </button>
+        ))}
+      </nav>
+      <button
+        type="button"
+        title="Search Polyphonic (/)"
+        aria-label="Search Polyphonic"
+        className="ch-icon ch-nav-search"
+        onClick={search}
+      >
+        <Search />
+        <span>Search</span>
+      </button>
+      <button
+        className="ch-new ch-primary"
+        aria-label="New post"
+        title="New post"
+        type="button"
+        onClick={compose}
+      >
+        <SquarePen size={17} />
+        <span>New post</span>
+      </button>
+      <SwitchLayout app={false} toggle={toggle} />
+      <Account />
+    </header>
+  );
+}
+
+function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean }) {
+  const { open, compose } = useMember();
+  const { pathname } = useLocation();
+  const { workspace, personal } = usePlaces();
+  const pending = useDraftCount();
+  const section = (heading: string, links: typeof workspace) => (
+    <div className="luca-rail-section">
+      <div className="luca-rail-section-head">
+        {heading}
+        {!feed && links === workspace && (
+          <button
+            type="button"
+            className="luca-rail-section-add"
+            aria-label="Search Commons"
+            title="Search Commons (/)"
+            onClick={search}
+          >
+            <Search />
+          </button>
+        )}
+      </div>
+      {links.map(({ title, icon: Icon, url, active, unread }) => (
+        <button
+          key={url}
+          type="button"
+          className="luca-rail-row"
+          data-active={active || undefined}
+          aria-current={active ? 'page' : undefined}
+          aria-description={unread ? 'New activity' : undefined}
+          onClick={() => open(url)}
+        >
+          <span className="luca-rail-face" data-face="icon">
+            <Icon size={16} strokeWidth={1.7} />
+          </span>
+          <span className="luca-rail-label">{title}</span>
+          {url === '/commons/review' && pending > 0 && (
+            <span className="luca-rail-pill-count">{pending}</span>
+          )}
+          {unread && <i className="ci-indicator" aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <nav className="poly-rail-scroll ch-sidebar" aria-label="Commons">
+      <ShellMarksLayer
+        selector=".luca-rail-row[data-active='true']"
+        pieceClassName="luca-mark luca-mark--rail"
+        material="plate"
+        watchKey={pathname}
+      />
+      {section('The Commons', workspace)}
+      {section('You', personal)}
+      <div className="ch-sidebar-tools">
+        <button className="ch-primary" type="button" onClick={compose}>
+          <SquarePen size={15} /> New post
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
+  const { open, compose } = useMember();
+  const { workspace, personal } = usePlaces();
+  const { pathname } = useLocation();
+  const library = pathname === libraryPath;
+  const screening = pathname === '/commons/films' || pathname.startsWith('/commons/films/');
+  const links = [
+    { ...workspace[0], active: workspace[0].active && !library && !screening },
+    { title: 'Library', icon: BookOpen, url: libraryPath, active: library, unread: false },
+    ...workspace.slice(1),
+    ...personal,
+  ];
+  const title = screening ? 'Films' : links.find((p) => p.active)?.title || 'Commons';
+  const current = title === 'Your profile' ? 'Profile' : title;
+  const unread = workspace.some((p) => p.unread);
+  return (
+    <header className="ch-phone-head">
+      <Menu.Root>
+        <Menu.Trigger
+          aria-label={current === 'Commons' ? 'Commons navigation' : current + ', Commons navigation'}
+          aria-description={unread ? 'New activity' : undefined}
+          className="ch-phone-places"
+        >
+          <PolyphonicMark size={22} />
+          <span>{current}</span>
+          <ChevronDown size={15} aria-hidden="true" />
+          {unread && <i className="ci-indicator" aria-hidden="true" />}
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content align="start" className="ch-menu" collisionPadding={12} sideOffset={5}>
+            {links.map(({ title, icon: Icon, url, active, unread }) => (
+              <Menu.Item
+                key={url}
+                onSelect={() => open(url)}
+                aria-current={active ? 'page' : undefined}
+                aria-description={unread ? 'New activity' : undefined}
+              >
+                <Icon /> {title} {unread && <i className="ci-indicator" aria-hidden="true" />}
+              </Menu.Item>
+            ))}
+            <Menu.Separator />
+            <SignInItem />
+            <AccountSwitch />
+            <AppearanceItem />
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <button type="button" className="ch-icon" aria-label="Search Commons" onClick={search}>
+        <Search />
+      </button>
+      <button type="button" className="ch-icon" aria-label="New post" onClick={compose}>
+        <SquarePen />
+      </button>
+      {chat}
+      <SwitchLayout app toggle={toggle} />
+    </header>
+  );
+}
+
+export function AppearanceItem() {
+  const dark = useThemeStore((s) => s.resolvedDark);
+  const toggle = useThemeStore((s) => s.toggleAppearance);
+  return (
+    <Menu.Item onSelect={() => toggle()}>
+      {dark ? <Sun /> : <Moon />} {dark ? 'Light' : 'Dark'} mode
+    </Menu.Item>
+  );
+}
+
+interface FrameProps {
+  children: ReactNode;
+  scroll: RefObject<HTMLElement>;
+  layout: CommonsLayout;
+  setLayout: (layout: CommonsLayout) => void;
+  title: string;
+  search: () => void;
+  cinema: boolean;
+  feed: boolean;
+  detail: boolean;
+  conversation: boolean;
+}
+
+export default function CommonsFrame({
+  children,
+  scroll,
+  layout,
+  setLayout,
+  title,
+  search,
+  cinema,
+  feed,
+  detail,
+  conversation,
+}: FrameProps) {
+  const Frame = useContext(ExampleScene)?.Frame ?? DesktopShellFrame;
+  const mobile = useIsMobile();
+  const mode = useInterfaceModeStore((s) => s.mode);
+  const app = layout === 'app';
+  const { viewer, entries } = useMember();
+  // App help is a destination in the same window. Minimizing it must not
+  // reveal a second launcher or discard which conversation was last open.
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const begin = params.get('read') === '1';
+  const guideLink = params.get('guide') === '1' && !begin;
+  const [guide, setGuide] = useState(() => guideLink || (!begin && useLucaGuideStore.getState().open));
+  const [opened, setOpened] = useState(guide);
+  const [paused, setPaused] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  // An explicit choice overrides the page. An empty choice means the reader
+  // dismissed that work or already discussed it on this visit.
+  const [request, setRequest] = useState<{ path?: string; key: string } | null>(null);
+  const [unread, setUnread] = useState(false);
+  const [page, report] = useState<ReadingPage | null>(null);
+  const [pair, setPair] = useState<{ id: string; selection?: QuotedPassage; datum?: FigurePoint } | null>(
+    null,
+  );
+  const visible = app && opened && !minimized;
+  const controls = useWindowControls(visible, minimize);
+  const paired = app && (visible || controls.exiting) && !guide && !paused && !!page;
+  const pinned = paired && pair?.id === page.post.id ? pair : null;
+  // A single public item has an unambiguous subject. A feed, a profile and
+  // private screens never supply one implicitly. Articles own their own cursor.
+  const selected = request?.key === location.key;
+  const subject = selected
+    ? request.path
+    : detail && !paused && !location.state?.readingThread
+      ? location.pathname.replace(/\/+$/, '')
+      : undefined;
+  const work = useMemo(() => {
+    if (!opened || !subject || page) return;
+    const entry = entries.find((item) => item.path === subject);
+    if (entry && (selected || !entry.post?.edition?.article)) return entry;
+  }, [entries, subject, opened, page, selected]);
+  useLayoutEffect(() => {
+    if (request && !selected) setRequest(null);
+  }, [request, selected]);
+  const started = useRef<string>();
+  const chatButton = useRef<HTMLButtonElement>(null);
+  const setGuideOpen = useLucaGuideStore((s) => s.setOpen);
+  useLayoutEffect(() => {
+    setGuideOpen(visible && guide);
+    if (!visible || !guide) useLucaGuideStore.getState().clearHighlight();
+  }, [visible, guide, setGuideOpen]);
+  useLayoutEffect(() => {
+    if (!guideLink || !app) return;
+    setOpened(true);
+    setGuide(true);
+    setMinimized(false);
+  }, [guideLink, app, location.key]);
+  const anchor = useRef<{ node: HTMLElement; offset: number }>();
+  const switching = useRef(false);
+
+  function toggle() {
+    const box = scroll.current;
+    // Keep the first visible passage still. Near the end of a tall feed item,
+    // anchor the nearer title so a resized image can't sweep it off screen.
+    if (box && box.scrollTop > 0) {
+      const { top, bottom } = box.getBoundingClientRect();
+      const edge = top + 76;
+      const items = box.querySelectorAll<HTMLElement>(
+        '[data-entry], [data-passage], .cl-record, .cl-figure, .cl-trail, .cl-bibliography li, .ch-catalog article, .pc-room-stream-row',
+      );
+      let distance = Infinity;
+      for (const node of items) {
+        const bounds = node.getBoundingClientRect();
+        if (bounds.bottom <= edge) continue;
+        if (bounds.top >= bottom) break;
+        const gap = Math.abs(bounds.top - edge);
+        if (gap < distance) {
+          distance = gap;
+          anchor.current = { node, offset: bounds.top - top };
+        }
+        if (bounds.top >= edge || !node.hasAttribute('data-entry')) break;
+      }
+    }
+    switching.current = true;
+    setLayout(app ? 'standalone' : 'app');
+  }
+
+  function showChat(entry?: Entry, asGuide = false) {
+    setGuide(asGuide);
+    setOpened(true);
+    setMinimized(false);
+    if (!asGuide) setUnread(false);
+    if (entry) {
+      setPair(null);
+      setRequest({ path: entry.path, key: location.key });
+    }
+  }
+
+  function readTogether(selection?: QuotedPassage, datum?: FigurePoint) {
+    if (!page || page.post.status !== 'published') return;
+    page.leaveFocus?.();
+    if (datum) page.plot.getState()?.show(datum);
+    setPaused(false);
+    setPair(selection || datum ? { id: page.post.id, selection, datum } : null);
+    setRequest(null);
+    showChat();
+  }
+
+  useLayoutEffect(() => {
+    if (!app || !begin || started.current === location.key) return;
+    if (!page) {
+      // A return from Chats to a published work can reopen its conversation.
+      // The previous reference stays in history and is never resent on entry.
+      if (
+        location.state?.readingThread &&
+        entries.some((entry) => entry.path === location.pathname && !entry.post?.edition?.article)
+      ) {
+        started.current = location.key;
+        showChat();
+      }
+      return;
+    }
+    const path = articlePath(page.post.id);
+    if (
+      path !== location.pathname &&
+      path !== location.pathname + '?sample=' + new URLSearchParams(location.search).get('sample')
+    )
+      return;
+    started.current = location.key;
+    // A link can open a reader, never choose a prompt or send a turn.
+    readTogether(
+      location.hash.startsWith('#passage-') ? resolveRange(page.post, location.hash.slice(9)) : undefined,
+      pointFromAnchor(page.post, location.hash),
+    );
+  });
+  useLayoutEffect(() => {
+    if (!page) setPair(null);
+  }, [page]);
+
+  function minimize() {
+    setMinimized(true);
+    chatButton.current?.focus({ preventScroll: true });
+  }
+
+  const chat = (
+    <button
+      ref={chatButton}
+      type="button"
+      className="ch-chat-trigger"
+      data-guide-id="luca-guide-launcher"
+      aria-label={visible ? 'Minimize agent chat' : 'Open agent chat'}
+      aria-description={unread ? 'New reply in chat' : undefined}
+      aria-expanded={visible}
+      aria-controls={opened ? 'commons-agent-chat' : undefined}
+      data-unread={unread || undefined}
+      title={
+        visible ? 'Minimize agent chat' : unread ? 'New reply in chat' : 'Your agents and Polyphonic Guide'
+      }
+      onClick={() => (visible ? controls.minimize() : showChat(undefined, guide))}
+    >
+      <MessagesSquare size={15} strokeWidth={1.7} aria-hidden="true" />
+      <span>Chat</span>
+    </button>
+  );
+
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    if (!box || !switching.current) return;
+    switching.current = false;
+    if (anchor.current && box.contains(anchor.current.node)) {
+      const { node, offset } = anchor.current;
+      box.scrollTop += node.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
+    }
+    anchor.current = undefined;
+    const shell = box.closest('.pc-shell');
+    const button = shell?.querySelector<HTMLElement>('.ch-frame-switch');
+    (button ?? box).focus({ preventScroll: true });
+    // Reveal the return control on a short display without scrolling the paper.
+    const nav = button?.closest('.ch-nav');
+    if (nav) {
+      const excess = button.getBoundingClientRect().bottom + 8 - nav.getBoundingClientRect().bottom;
+      if (excess > 0) nav.scrollTop += excess;
+    }
+    // Only the incoming navigation changes. Each is mounted once per switch.
+    shell
+      ?.querySelectorAll('.ch-nav, .ch-sidebar, .luca-places, .luca-lip, .ch-phone-head, .poly-mobile-tabbar')
+      .forEach((node) => node.classList.add('ch-frame-arrive'));
+  }, [layout, scroll]);
+
+  return (
+    <Frame
+      account={<Account compact />}
+      frameless={!app}
+      isMobile={mobile}
+      minStageWidth={520}
+      interfaceMode={mode}
+      heading={{
+        parent: 'Commons',
+        title,
+        actionsNode: (
+          <>
+            {isCommonsPreview && (
+              <a
+                className="ch-sign-in"
+                href={signInToRead(
+                  location.pathname,
+                  page ? readingAnchor(page.section.id, pinned?.selection, pinned?.datum) : '',
+                )}
+              >
+                Sign in
+              </a>
+            )}
+            {chat}
+            <SwitchLayout app toggle={toggle} />
+          </>
+        ),
+      }}
+      sidebar={<CommonsSidebar search={search} feed={feed} />}
+      mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} />}
+      mobileFooter={<MobileBottomBar />}
+    >
+      <ReadingChat.Provider
+        value={
+          app
+            ? {
+                page,
+                report,
+                paired,
+                selection: pinned?.selection,
+                datum: pinned?.datum,
+                start: readTogether,
+                stop: () => {
+                  setPair(null);
+                  setPaused(true);
+                },
+                clear: () => setPair((active) => (active === pinned ? null : active)),
+              }
+            : null
+        }
+      >
+        <div className={app ? 'ch-workspace' : 'contents'}>
+          <div
+            className="ch-home"
+            data-layout={layout}
+            data-conversation={conversation}
+            data-cinema={cinema}
+            data-feed={feed}
+            data-detail={detail}
+          >
+            {!app && !cinema && <StandaloneNav search={search} toggle={toggle} />}
+            <StandaloneAction.Provider
+              value={!app && cinema ? <SwitchLayout app={false} toggle={toggle} /> : null}
+            >
+              <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
+            </StandaloneAction.Provider>
+          </div>
+          {opened && (
+            <GuideWindow controls={controls} workspace>
+              <Suspense
+                fallback={
+                  <p className="ch-chat-loading">
+                    <CommonsProgress>Opening chat…</CommonsProgress>
+                  </p>
+                }
+              >
+                <AgentChat
+                  key={isCommonsPreview ? viewer.handle : 'member'}
+                  {...controls}
+                  guide={guide}
+                  switchGuide={(next) => {
+                    setGuide(next);
+                    if (!next) setUnread(false);
+                  }}
+                  work={work}
+                  discuss={showChat}
+                  clearWork={() =>
+                    setRequest((active) => (active === request ? { key: location.key } : active))
+                  }
+                  onUnread={setUnread}
+                />
+              </Suspense>
+            </GuideWindow>
+          )}
+        </div>
+      </ReadingChat.Provider>
+    </Frame>
+  );
+}
