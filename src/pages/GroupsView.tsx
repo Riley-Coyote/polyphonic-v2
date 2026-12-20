@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { arrivalRef, useGroupMessageArrivals, type ArrivalKind } from '@/hooks/useMessageArrival';
 import {
@@ -126,11 +126,17 @@ import {
   useTapbackGestures,
 } from '@/components/messages/TapbackControls';
 
-type RightPanel = 'members' | 'agents' | 'memory' | 'settings';
+const CirclePresetPicker = lazy(() => import('@/features/circles/CirclePresetPicker'));
+const CirclePanels = lazy(() => import('@/features/circles/CirclePanels'));
+
+type RightPanel = 'members' | 'agents' | 'cast' | 'sessions' | 'board' | 'memory' | 'settings';
 
 const PANEL_LABELS: Record<RightPanel, string> = {
   members: 'Members',
   agents: 'Models',
+  cast: 'Cast & Roles',
+  sessions: 'Sessions',
+  board: 'Studio Board',
   memory: 'Memory',
   settings: 'Settings',
 };
@@ -880,6 +886,50 @@ export default function GroupsView() {
       setNewRoomTitle('');
       navigate(`/groups/${created.id}`);
     }
+  };
+
+  const handleCreateCircle = async (
+    preset: {
+      id: 'creative_studio' | 'editorial_desk' | 'research_salon' | 'critique_table';
+      charter: string;
+      defaultCadenceExpr: string;
+      defaultOpeningAgenda: string;
+      starterSeats: Array<{ id: string; kind: 'model' | 'agent' }>;
+    },
+    circleTitle: string,
+  ) => {
+    clearError();
+    const created = await createRoom(circleTitle);
+    if (!created) return;
+    for (const seat of preset.starterSeats) {
+      if (seat.kind === 'model') {
+        if (addModel) await addModel(created.id, seat.id, 'members');
+        else await addAgent(created.id, makeGroupModelAgentId(seat.id), 'members');
+      } else {
+        await addAgent(created.id, seat.id, 'members');
+      }
+    }
+    try {
+      const { configureCircle, startCircleSession } = await import('@/features/circles/api');
+      await configureCircle({
+        roomId: created.id,
+        studioPreset: preset.id,
+        charter: preset.charter,
+        cadenceExpr: preset.defaultCadenceExpr,
+        cadenceEnabled: false,
+        applyPresetRoles: true,
+      });
+      await startCircleSession({
+        roomId: created.id,
+        title: 'Session 1',
+        agenda: preset.defaultOpeningAgenda,
+      });
+    } catch {
+      // Room is created even if circle configuration is completed later in the panel.
+    }
+    setRightPanel('cast');
+    setDesktopSideOpen(true);
+    navigate(`/groups/${created.id}`);
   };
 
   const patchPendingAttachment = useCallback((localId: string, patch: Partial<GroupPendingAttachment>) => {
@@ -1706,6 +1756,9 @@ export default function GroupsView() {
                 })}
               </div>
             </div>
+            <Suspense fallback={null}>
+              <CirclePresetPicker creating={creatingRoom} onCreateCircle={handleCreateCircle} />
+            </Suspense>
           </div>
         )}
 
@@ -2355,7 +2408,7 @@ export default function GroupsView() {
         >
           <div className="groups-side__inner">
           <div className="groups-side__tabs" role="tablist" aria-label="Room panels">
-            {(['members', 'agents', 'memory', 'settings'] as RightPanel[]).map((panel) => (
+            {(['members', 'agents', 'cast', 'sessions', 'board', 'memory', 'settings'] as RightPanel[]).map((panel) => (
               <button
                 key={panel}
                 type="button"
@@ -2408,6 +2461,19 @@ export default function GroupsView() {
               onAddModel={(modelId) => void handleAddModel(modelId)}
               onRemove={(agent) => roomId && void removeAgent(roomId, agent.agent_id, agent.owner_user_id)}
             />
+          )}
+
+          {(rightPanel === 'cast' || rightPanel === 'sessions' || rightPanel === 'board') && (
+            <Suspense fallback={<div className="groups-loading" style={{ padding: 16 }}>Loading studio…</div>}>
+              <CirclePanels
+                mode={rightPanel}
+                roomId={roomId}
+                isManager={isManager}
+                selfUserId={user?.id ?? ''}
+                roomAgents={roomAgents}
+                messages={messages}
+              />
+            </Suspense>
           )}
 
           {rightPanel === 'memory' && (

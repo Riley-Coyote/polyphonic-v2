@@ -1146,21 +1146,48 @@
   }
 }
 
+/* Classic & Desktop shell compatibility for expanded Circle + Room tabs */
+.groups-side__tabs {
+  height: auto;
+  min-height: 50px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.groups-side__tabs button[role="tab"] {
+  flex: 0 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.groups-side__close {
+  margin-left: auto;
+}
+
+.groups-room__blank {
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
 :root[data-luca-shell] .poly-shell .groups-side__tabs {
   height: auto;
   min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
   padding: 8px 10px;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
 }
 
 :root[data-luca-shell] .poly-shell .groups-side__tabs button[role="tab"] {
-  flex: 1 1 0%;
+  flex: 0 1 auto;
   min-width: 0;
-  height: 30px;
-  padding: 0 6px;
+  height: 28px;
+  padding: 0 9px;
   border: none !important;
   border-radius: var(--r-chip);
   background: transparent;
@@ -1190,6 +1217,7 @@
 
 :root[data-luca-shell] .poly-shell .groups-side__close {
   flex: none;
+  margin-left: auto;
   width: 30px;
   height: 30px;
   padding: 0;
@@ -1517,13 +1545,20 @@
 /* ── Calm empty, loading, and error states ───────────────────────────────── */
 :root[data-luca-shell] .poly-shell .groups-room__blank {
   flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
   padding: 32px 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
   text-align: center;
+}
+
+:root[data-luca-shell] .poly-shell .groups-room__blank .circle-picker__sub {
+  font-size: 0.75rem;
+  color: var(--text-faint, hsl(var(--mn-ink-faint)));
 }
 
 :root[data-luca-shell] .poly-shell .groups-room__blank h2 {
@@ -1838,7 +1873,33 @@
     box-shadow: none;
   }
 
-  :root[data-luca-shell] .poly-shell .groups-side__tabs {
+  /* Classic & Desktop shell compatibility for expanded Circle + Room tabs */
+.groups-side__tabs {
+  height: auto;
+  min-height: 50px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.groups-side__tabs button[role="tab"] {
+  flex: 0 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.groups-side__close {
+  margin-left: auto;
+}
+
+.groups-room__blank {
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+:root[data-luca-shell] .poly-shell .groups-side__tabs {
     padding: 6px 8px;
   }
 

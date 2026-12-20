@@ -1,0 +1,303 @@
+/* Recurring Multi-Mind Circles UI (Wave 1 / Team C)
+   Flat monochrome tonal hierarchy — zero resting hairline borders,
+   zero decorative chroma, lazy-loaded inside GroupsView. */
+
+.circle-picker {
+  width: 100%;
+  max-width: 560px;
+  margin-top: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--bg-elevated, hsl(var(--mn-raised)));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+}
+
+.circle-picker__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.circle-picker__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 560;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+.circle-picker__sub {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-faint, hsl(var(--mn-ink-faint)));
+}
+
+.circle-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.circle-picker__card {
+  appearance: none;
+  border: none;
+  border-radius: 11px;
+  padding: 11px 12px;
+  text-align: left;
+  background: hsl(var(--mn-ink) / 0.045);
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background-color 140ms ease;
+}
+
+.circle-picker__card:hover {
+  background: hsl(var(--mn-ink) / 0.09);
+}
+
+.circle-picker__card[aria-pressed="true"] {
+  background: hsl(var(--mn-ink) / 0.14);
+}
+
+.circle-picker__card:focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.35);
+  outline-offset: 2px;
+}
+
+.circle-picker__card-name {
+  font-size: 0.8125rem;
+  font-weight: 560;
+  line-height: 1.3;
+}
+
+.circle-picker__card-desc {
+  font-size: 0.75rem;
+  line-height: 1.42;
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+}
+
+.circle-picker__card-roles {
+  margin-top: 2px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.65625rem;
+  color: var(--text-faint, hsl(var(--mn-ink-faint)));
+}
+
+.circle-picker__launch {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.circle-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  font-family: var(--font-ui, system-ui, sans-serif);
+}
+
+.circle-panel__section {
+  border-radius: 12px;
+  background: var(--bg-elevated, hsl(var(--mn-raised)));
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.circle-panel__eyebrow {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.65625rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint, hsl(var(--mn-ink-faint)));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.circle-panel__heading {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 560;
+  line-height: 1.3;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+.circle-panel__copy {
+  margin: 0;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+  white-space: pre-wrap;
+}
+
+.circle-panel__input,
+.circle-panel__textarea,
+.circle-panel__select {
+  width: 100%;
+  border: none;
+  border-radius: 9px;
+  background: hsl(var(--mn-ink) / 0.055);
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  padding: 8px 10px;
+  box-sizing: border-box;
+}
+
+.circle-panel__textarea {
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.48;
+}
+
+.circle-panel__input--mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.circle-panel__input:focus-visible,
+.circle-panel__textarea:focus-visible,
+.circle-panel__select:focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.35);
+  outline-offset: 1px;
+}
+
+.circle-panel__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.circle-panel__btn {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  height: 30px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: hsl(var(--mn-ink) / 0.07);
+  color: var(--text-primary, hsl(var(--mn-ink)));
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.circle-panel__btn:hover:not(:disabled) {
+  background: hsl(var(--mn-ink) / 0.13);
+}
+
+.circle-panel__btn:focus-visible {
+  outline: 2px solid hsl(var(--mn-ink) / 0.35);
+  outline-offset: 2px;
+}
+
+.circle-panel__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.circle-panel__btn--primary {
+  background: var(--text-primary, hsl(var(--mn-ink)));
+  color: var(--bg-base, hsl(var(--mn-bg)));
+}
+
+.circle-panel__btn--primary:hover:not(:disabled) {
+  opacity: 0.88;
+  background: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+.circle-panel__btn--danger {
+  color: hsl(var(--destructive));
+}
+
+.circle-panel__item {
+  border-radius: 10px;
+  background: hsl(var(--mn-ink) / 0.04);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.circle-panel__pill {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.65625rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: hsl(var(--mn-ink) / 0.08);
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+}
+
+.circle-panel__list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+}
+
+.circle-panel__banner {
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: hsl(var(--mn-ink) / 0.05);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-secondary, hsl(var(--mn-ink-muted)));
+}
+
+.circle-panel__banner--error {
+  color: hsl(var(--destructive));
+}
+
+.circle-panel__preview {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: hsl(var(--mn-ink) / 0.04);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.71875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+  color: var(--text-primary, hsl(var(--mn-ink)));
+}
+
+@media (max-width: 560px) {
+  .circle-picker__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .circle-picker__launch {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circle-picker__card,
+  .circle-panel__btn {
+    transition: none;
+  }
+}

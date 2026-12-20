@@ -28,6 +28,8 @@ import { ensureModelMindConfig } from "../_shared/model-minds.ts";
 import { loadHypomnema } from "../_shared/hypomnema/read.ts";
 import { encodeMnemosExchange } from "../_shared/continuity/write.ts";
 import { buildLivingInkPrompt } from "../_shared/living-ink.ts";
+import { loadCirclePromptBlock } from "../_shared/circles/engine.ts";
+import type { CircleDbClient } from "../_shared/circles/types.ts";
 
 const MAX_ROUNDTABLE_TURN = 4;
 
@@ -371,6 +373,19 @@ Deno.serve(async (req) => {
         }
       }
 
+      // If this room is configured as a Recurring Multi-Mind Circle, inject its
+      // charter, this mind's studio role + stance, the last 3 wrapped session
+      // summaries, and room-scoped peer impressions (strictly scoped to roomId).
+      const circlePromptBlock = await loadCirclePromptBlock(
+        ctx.admin as unknown as CircleDbClient,
+        roomId,
+        agentOwnerUserId,
+        agentId,
+      ).catch((err) => {
+        console.warn("[group-agent-request] circle context load failed:", err);
+        return "";
+      });
+
       const roundtableGuidance = isRoundtableTurn
         ? "Roundtable mode is active: you are reacting directly to the previous model or companion in this multi-model room. Engage with their specific point — build on it, challenge a blind spot, or offer a contrasting angle — in a crisp, natural, concise reply without repeating what is already settled."
         : "Be concise, natural, and conversational. Add your genuine perspective without repeating other voices in the room.";
@@ -388,6 +403,7 @@ Deno.serve(async (req) => {
               : "Use only the room transcript visible here. Do not claim access to external browsing, workspace files, or private memory.",
             roundtableGuidance,
             `\n${groupLivingInkNote}`,
+            circlePromptBlock,
             standingPrompt ? `\nYour standing instructions:\n${standingPrompt}` : "",
             ownMindContinuityBlock,
           ].filter(Boolean).join("\n")
@@ -405,6 +421,7 @@ Deno.serve(async (req) => {
             "High-risk tools are unavailable in group rooms: browser, workspace, social posting, local runtime, and external actions are blocked.",
             roundtableGuidance,
             `\n${groupLivingInkNote}`,
+            circlePromptBlock,
             standingPrompt ? `\nYour standing companion instructions:\n${standingPrompt}` : "",
             ownMindContinuityBlock,
           ].filter(Boolean).join("\n");

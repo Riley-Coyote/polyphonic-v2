@@ -4,7 +4,7 @@ import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts"
 import { evaluate, logProcessRan } from "../_shared/activity-gate.ts";
 import { logActivity } from "../_shared/activity-log.ts";
 import { maybeInitiate } from "../_shared/initiate-gate.ts";
-import { allowsProactiveAutonomy, isSubstrateAgentId, loadActiveAgentScopes, normalizeAgentId } from "../_shared/agent-scope.ts";
+import { allowsProactiveAutonomy, isSubstrateAgentId, loadActiveAgentScopes } from "../_shared/agent-scope.ts";
 import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
 
 /**
@@ -14,8 +14,7 @@ import { runQuietCommonsRhythm } from "../_shared/commons-rhythm.ts";
  *   1. Check activity gate cooldown
  *   2. Scan signals (curiosity questions, thoughts, beliefs, emotional state)
  *   3. Execute 1-2 actions max (cost control)
- *   4. Process queued tasks (max 2 per cycle)
- *   5. Log all activity
+ *   4. Log all activity (multi-day background work runs via `craft-tick`)
  *
  * Auth: service_role_key only (called by cron, not users).
  */
@@ -91,14 +90,11 @@ serve(async (req) => {
       }
     }
 
-    // ─── Phase 2: Process task queue ───
-    const taskResults = await processTaskQueue(supabase, supabaseUrl, internalHeaders);
-
     return new Response(
       JSON.stringify({
         scopes_checked: scopes.length,
         actions: results,
-        tasks_processed: taskResults,
+        tasks_processed: [],
       }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
@@ -394,146 +390,6 @@ async function processUser(
   }
 
   return actions;
-}
-
-/**
- * Process the global task queue — max 2 tasks per cycle.
- */
-async function processTaskQueue(
-  supabase: any,
-  supabaseUrl: string,
-  headers: Record<string, string>,
-): Promise<UserAction[]> {
-  const results: UserAction[] = [];
-  const MAX_TASKS = 2;
-
-  const { data: queuedTasks } = await supabase
-    .from("entity_task_queue")
-    .select("id, user_id, description, metadata")
-    .eq("status", "queued")
-    .order("priority", { ascending: false })
-    .order("created_at", { ascending: true })
-    .limit(MAX_TASKS);
-
-  if (!queuedTasks || queuedTasks.length === 0) {
-    return results;
-  }
-
-  for (const task of queuedTasks) {
-    const metadata = (task.metadata || {}) as Record<string, unknown>;
-    const agentId = normalizeAgentId(metadata.agent_id);
-    const canProactivelyReachOut = await allowsProactiveAutonomy(supabase, task.user_id, agentId);
-    try {
-      // Mark as running
-      await supabase
-        .from("entity_task_queue")
-        .update({ status: "running", started_at: new Date().toISOString() })
-        .eq("id", task.id);
-
-      // Route to appropriate function based on description
-      const desc = task.description.toLowerCase();
-      let functionName: string;
-      let payload: Record<string, unknown>;
-
-      if (desc.includes("search") || desc.includes("lookup") || desc.includes("find")) {
-        functionName = "anima-web-search";
-        payload = { query: task.description, user_id: task.user_id, agent_id: agentId };
-      } else if (desc.includes("http") || desc.includes("url") || desc.includes("read")) {
-        // Extract URL from description if present
-        const urlMatch = task.description.match(/https?:\/\/[^\s]+/);
-        if (urlMatch) {
-          functionName = "anima-web-read";
-          payload = { url: urlMatch[0], user_id: task.user_id, agent_id: agentId };
-        } else {
-          functionName = "anima-web-search";
-          payload = { query: task.description, user_id: task.user_id, agent_id: agentId };
-        }
-      } else {
-        // Default: treat as a search query
-        functionName = "anima-web-search";
-        payload = { query: task.description, user_id: task.user_id, agent_id: agentId };
-      }
-
-      const result = await callFunction(supabaseUrl, headers, functionName, payload);
-
-      // Store result and mark complete
-      const resultText = typeof result === "string" ? result : JSON.stringify(result);
-      await supabase
-        .from("entity_task_queue")
-        .update({
-          status: "completed",
-          completed_at: new Date().toISOString(),
-          result: resultText.slice(0, 10000), // Cap result size
-        })
-        .eq("id", task.id);
-
-      results.push({
-        userId: task.user_id,
-        agentId,
-        action: `task_completed:${functionName}`,
-        result: { task_id: task.id, function: functionName },
-      });
-
-      const logged = await logActivity(supabase, task.user_id, {
-        agentId,
-        type: "task_completed",
-        title: "Finished something you asked me to do",
-        summary: task.description,
-        content: { task_id: task.id, function: functionName },
-        severity: "important",
-      });
-      if (canProactivelyReachOut) {
-        await maybeInitiate(supabaseUrl, headers.Authorization.replace(/^Bearer /, ""), {
-          user_id: task.user_id,
-          agent_id: agentId,
-          activity_id: logged?.id,
-          severity: "important",
-          title: "Finished something you asked me to do",
-          summary: task.description,
-        });
-      }
-    } catch (taskErr) {
-      const errMsg = taskErr instanceof Error ? taskErr.message : "Unknown error";
-      console.error(`Task ${task.id} failed:`, errMsg);
-
-      await supabase
-        .from("entity_task_queue")
-        .update({
-          status: "failed",
-          completed_at: new Date().toISOString(),
-          result: `Error: ${errMsg}`,
-        })
-        .eq("id", task.id);
-
-      results.push({
-        userId: task.user_id,
-        agentId,
-        action: "task_failed",
-        error: errMsg,
-      });
-
-      const logged = await logActivity(supabase, task.user_id, {
-        agentId,
-        type: "task_failed",
-        title: "Hit a wall on something you asked",
-        summary: task.description,
-        content: { task_id: task.id, error: errMsg },
-        severity: "important",
-      });
-      if (canProactivelyReachOut) {
-        await maybeInitiate(supabaseUrl, headers.Authorization.replace(/^Bearer /, ""), {
-          user_id: task.user_id,
-          agent_id: agentId,
-          activity_id: logged?.id,
-          severity: "important",
-          title: "Hit a wall on something you asked",
-          summary: task.description,
-        });
-      }
-    }
-  }
-
-  return results;
 }
 
 /**
