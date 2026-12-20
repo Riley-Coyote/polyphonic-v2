@@ -1,6 +1,47 @@
+import { lazy } from 'react';
+import { Mail } from 'lucide-react';
 import type { FeatureSlotBundle } from '../types';
 
-/** Team A frontend slot (Personal Mind Email: @mnemos.world). Register strictly via React.lazy(). */
+const MindMailTab = lazy(() => import('@/features/mind-mail/MindMailTab'));
+const MindMailConnectedSection = lazy(
+  () => import('@/features/mind-mail/MindMailConnectedSection'),
+);
+const MindMailSettingsPage = lazy(() => import('@/features/mind-mail/MindMailSettingsPage'));
+
+/** Team A frontend slot (Personal Mind Email: @mnemos.world). Strictly React.lazy(). */
 export const teamASlot: FeatureSlotBundle = {
   team: 'teamA',
+  agentRoomTabs: [
+    {
+      id: 'mail',
+      label: 'Mail',
+      order: 10,
+      component: MindMailTab,
+    },
+  ],
+  connectedAppsSections: [
+    {
+      id: 'mind-mail-summary',
+      order: 10,
+      component: MindMailConnectedSection,
+    },
+  ],
+  routes: [
+    {
+      id: 'mind-mail-settings',
+      path: '/settings/mail',
+      shellPlace: 'settings',
+      component: MindMailSettingsPage,
+    },
+  ],
+  settingsRailLinks: [
+    {
+      id: 'mind-mail',
+      label: 'Mind Mail',
+      path: '/settings/mail',
+      group: 'Agent system',
+      icon: Mail,
+      order: 25,
+    },
+  ],
 };

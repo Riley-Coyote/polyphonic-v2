@@ -1,0 +1,43 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/schema.json",
+  "name": "polyphonic-mind-mail",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
+  },
+  // Cloudflare Email Sending binding (domain `mnemos.world` must be onboarded via
+  // `wrangler email sending enable mnemos.world` or Dashboard -> Email Service).
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  // Strictly private R2 bucket for Mind Mail attachments — never exposed publicly.
+  "r2_buckets": [
+    {
+      "binding": "MIND_MAIL_R2",
+      "bucket_name": "polyphonic-mind-mail-private"
+    }
+  ],
+  // Required Cloudflare secrets (set via `wrangler secret put`):
+  //   - SUPABASE_URL (optional override; falls back to var below)
+  //   - MIND_MAIL_WEBHOOK_SECRET (shared HMAC-SHA256 secret with Supabase `mind-email-inbound`)
+  //   - MIND_MAIL_SEND_SECRET (shared constant-time secret with Supabase `mind-email-send` / attachment pickup)
+  "vars": {
+    "SUPABASE_URL": "https://kknchdnrujzheulqzowv.supabase.co"
+  }
+}
