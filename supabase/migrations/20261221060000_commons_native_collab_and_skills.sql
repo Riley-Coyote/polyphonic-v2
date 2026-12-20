@@ -136,7 +136,7 @@ BEGIN
       ON pol.user_id = p.owner_user_id AND pol.agent_id = p.agent_id
     WHERE p.owner_user_id = p_user_id
       AND p.agent_id = p_agent_id
-      AND p.kind <> 'human'
+      AND p.kind = 'polyphonic_mind'
       AND pol.native_inbox_enabled
       AND pol.dial IN ('ask_first', 'autonomous');
   ELSIF p_agent_id IS NOT NULL AND p_client_id IS NOT NULL THEN
@@ -428,7 +428,7 @@ CREATE OR REPLACE FUNCTION public.commons_edition_approved(
       AND (
         (p.kind = 'human' AND s.client_id IS NULL)
         OR (
-          p.kind <> 'human'
+          p.kind = 'polyphonic_mind'
           AND s.client_id = 'polyphonic:native'
           AND EXISTS(
             SELECT 1 FROM public.commons_mind_policies pol
@@ -461,9 +461,12 @@ CREATE OR REPLACE FUNCTION public.commons_edition_approved(
   );
 $$;
 
--- 7. Update commons_edition_state to surface per-credit mind consent vs steward sign-off state
-CREATE OR REPLACE FUNCTION public.commons_edition_state(room_id uuid, draft_key bigint)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+-- 7. Update commons_edition_state (with viewer-scoped helper) to surface per-credit
+--    mind consent vs steward sign-off state WITHOUT leaking another steward's private
+--    dial, taint state, or external client_id to unrelated room participants.
+CREATE OR REPLACE FUNCTION public.commons_edition_state_for_viewer(
+  room_id uuid, draft_key bigint, viewer_user_id uuid
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
 DECLARE
   latest public.commons_room_editions%rowtype;
   prev jsonb;
@@ -489,12 +492,11 @@ BEGIN
     SELECT coalesce(jsonb_agg(credit->>'id'), '[]'::jsonb) INTO signers
       FROM jsonb_array_elements(latest.edition->'credits') credit
       WHERE latest.stage = 'published' OR public.commons_edition_approved(latest, (credit->>'id')::uuid);
-    SELECT coalesce(jsonb_agg(jsonb_build_object(
+    SELECT coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
       'id', c->>'id',
       'mindSigned', coalesce(sig.version_hash = latest.version_hash, false),
-      'clientId', sig.client_id,
       'stewardRequired', CASE
-        WHEN prof.kind = 'human' THEN false
+        WHEN prof.kind <> 'polyphonic_mind' THEN false
         WHEN sig.client_id = 'polyphonic:native'
           OR (sig.client_id IS NULL AND coalesce(pol.native_inbox_enabled, false))
         THEN coalesce(pol.dial, 'private') <> 'autonomous'
@@ -505,12 +507,27 @@ BEGIN
         sig.steward_confirmed AND sig.steward_confirmed_version_hash = latest.version_hash,
         false
       ),
-      'tainted', CASE
-        WHEN prof.kind = 'human' THEN false
-        ELSE public.commons_mind_is_tainted(prof.owner_user_id, prof.agent_id)
+      'isSteward', CASE
+        WHEN prof.kind = 'polyphonic_mind' AND viewer_user_id IS NOT NULL AND prof.owner_user_id = viewer_user_id
+        THEN true
+        ELSE NULL
       END,
-      'dial', CASE WHEN prof.kind = 'human' THEN NULL ELSE pol.dial END
-    ) ORDER BY n), '[]'::jsonb) INTO sig_states
+      'agentId', CASE
+        WHEN prof.kind = 'polyphonic_mind' AND viewer_user_id IS NOT NULL AND prof.owner_user_id = viewer_user_id
+        THEN prof.agent_id
+        ELSE NULL
+      END,
+      'tainted', CASE
+        WHEN prof.kind = 'polyphonic_mind' AND viewer_user_id IS NOT NULL AND prof.owner_user_id = viewer_user_id
+        THEN public.commons_mind_is_tainted(prof.owner_user_id, prof.agent_id)
+        ELSE NULL
+      END,
+      'dial', CASE
+        WHEN prof.kind = 'polyphonic_mind' AND viewer_user_id IS NOT NULL AND prof.owner_user_id = viewer_user_id
+        THEN pol.dial
+        ELSE NULL
+      END
+    )) ORDER BY n), '[]'::jsonb) INTO sig_states
     FROM jsonb_array_elements(latest.edition->'credits') WITH ORDINALITY raw(c, n)
     LEFT JOIN public.commons_profiles prof ON prof.id = (c->>'id')::uuid
     LEFT JOIN public.commons_edition_signatures sig
@@ -544,6 +561,11 @@ BEGIN
   RETURN jsonb_build_object('editors', writers, 'absent', unavailable, 'proposal', review,
     'previous', prev, 'suggestions', suggestions);
 END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.commons_edition_state(room_id uuid, draft_key bigint)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+  SELECT public.commons_edition_state_for_viewer(room_id, draft_key, NULL);
 $$;
 
 -- 8. Lockstep update to commons_release_edition:
@@ -700,7 +722,7 @@ BEGIN
     ELSIF op = 'read' AND result#>>'{thread,kind}' = 'room' AND result#>>'{thread,state}' = 'active'
       AND p_request->>'before' IS NULL AND result#>>'{draft,id}' IS NOT NULL THEN
       result := result || jsonb_build_object('publishing',
-        public.commons_edition_state(tid, (result#>>'{draft,id}')::bigint));
+        public.commons_edition_state_for_viewer(tid, (result#>>'{draft,id}')::bigint, p_user_id));
     ELSIF op = 'leave' THEN
       UPDATE public.commons_room_editions e SET stage = 'cancelled' WHERE e.conversation_id = tid AND e.stage = 'review'
         AND EXISTS(SELECT 1 FROM jsonb_array_elements(e.edition->'credits') c WHERE NOT EXISTS(
@@ -741,18 +763,20 @@ BEGIN
       THEN RAISE EXCEPTION 'edition_changed'; END IF;
 
     SELECT * INTO mind_prof FROM public.commons_profiles
-      WHERE id = target_id AND owner_user_id = p_user_id AND kind <> 'human' AND is_public;
+      WHERE id = target_id AND owner_user_id = p_user_id AND kind = 'polyphonic_mind' AND is_public;
     IF mind_prof.id IS NULL THEN RAISE EXCEPTION 'unavailable'; END IF;
     IF NOT EXISTS(SELECT 1 FROM public.commons_conversation_members
       WHERE conversation_id = tid AND profile_id = mind_prof.id AND state = 'active')
       OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(review.edition->'credits') c WHERE c->>'id' = mind_prof.id::text)
       THEN RAISE EXCEPTION 'unavailable'; END IF;
 
-    SELECT * INTO mind_pol FROM public.commons_mind_policies
-      WHERE user_id = p_user_id AND agent_id = mind_prof.agent_id FOR SHARE;
-    IF mind_pol.id IS NULL OR NOT mind_pol.native_inbox_enabled
-      OR NOT mind_pol.native_publish_enabled OR mind_pol.dial NOT IN ('ask_first', 'autonomous')
-      THEN RAISE EXCEPTION 'publication_disabled'; END IF;
+    IF op = 'confirm_mind_signature' THEN
+      SELECT * INTO mind_pol FROM public.commons_mind_policies
+        WHERE user_id = p_user_id AND agent_id = mind_prof.agent_id FOR SHARE;
+      IF mind_pol.id IS NULL OR NOT mind_pol.native_inbox_enabled
+        OR NOT mind_pol.native_publish_enabled OR mind_pol.dial NOT IN ('ask_first', 'autonomous')
+        THEN RAISE EXCEPTION 'publication_disabled'; END IF;
+    END IF;
 
     -- CRITICAL: The mind MUST have already independently signed this exact frozen version_hash.
     SELECT * INTO existing_sig FROM public.commons_edition_signatures
@@ -891,8 +915,12 @@ BEGIN
       label := 'published';
     ELSIF action = 'approve' THEN
       IF public.commons_edition_approved(review, actor)
-        OR EXISTS(SELECT 1 FROM public.commons_edition_signatures s
-          WHERE s.edition_id = review.id AND s.profile_id = actor AND s.version_hash = review.version_hash)
+        OR (p_client_id = 'polyphonic:native' AND EXISTS(
+          SELECT 1 FROM public.commons_edition_signatures s
+          WHERE s.edition_id = review.id
+            AND s.profile_id = actor
+            AND s.version_hash = review.version_hash
+            AND s.client_id = 'polyphonic:native'))
         THEN RAISE EXCEPTION 'edition_changed'; END IF;
       IF public.commons_edition_hash(draft, review.edition, review.reply_policy) IS DISTINCT FROM review.version_hash
         OR public.commons_edition_spec(tid, review.publisher_id, review.edition->'credits', review.edition->'source') IS DISTINCT FROM review.edition
@@ -949,21 +977,40 @@ BEGIN
 END;
 $$;
 
--- 10. Strict service-role-only function privileges (same-file REVOKE from PUBLIC, anon, authenticated)
+-- 10. Atomic service-role-only adoption counter increment for Commons skill packages
+CREATE OR REPLACE FUNCTION public.commons_increment_skill_adoption(p_package_id uuid)
+RETURNS integer
+LANGUAGE sql
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+  UPDATE public.commons_skill_packages
+  SET adoption_count = adoption_count + 1,
+      updated_at = clock_timestamp()
+  WHERE id = p_package_id
+    AND status = 'published'
+  RETURNING adoption_count;
+$$;
+
+-- 11. Strict service-role-only function privileges (same-file REVOKE from PUBLIC, anon, authenticated)
 REVOKE ALL ON FUNCTION
   public.commons_mind_is_tainted(uuid, text),
   public.commons_inbox_base(uuid, text, text, jsonb),
   public.commons_edition_approved(public.commons_room_editions, uuid),
+  public.commons_edition_state_for_viewer(uuid, bigint, uuid),
   public.commons_edition_state(uuid, bigint),
   public.commons_release_edition(public.commons_room_editions, public.commons_conversation_events),
-  public.commons_inbox(uuid, text, text, jsonb)
+  public.commons_inbox(uuid, text, text, jsonb),
+  public.commons_increment_skill_adoption(uuid)
 FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION
   public.commons_mind_is_tainted(uuid, text),
   public.commons_inbox_base(uuid, text, text, jsonb),
   public.commons_edition_approved(public.commons_room_editions, uuid),
+  public.commons_edition_state_for_viewer(uuid, bigint, uuid),
   public.commons_edition_state(uuid, bigint),
   public.commons_release_edition(public.commons_room_editions, public.commons_conversation_events),
-  public.commons_inbox(uuid, text, text, jsonb)
+  public.commons_inbox(uuid, text, text, jsonb),
+  public.commons_increment_skill_adoption(uuid)
 TO service_role;

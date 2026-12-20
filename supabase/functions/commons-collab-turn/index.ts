@@ -30,8 +30,9 @@ import {
   type CommonsEditionProposalSnapshot,
   type CommonsRoomEventSnapshot,
 } from "../_shared/commons-collab.ts";
-import { resolveOpenRouterKeyForUser, resolveRoleModel } from "../_shared/model-backend.ts";
+import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { openRouterChat } from "../_shared/openrouter.ts";
+import { redactSensitiveFromHabitText } from "../_shared/habits.ts";
 import { recordUntrustedTaint, type TaintDbClient } from "../_shared/untrusted-input.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -115,14 +116,14 @@ serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    // 1. Verify the user owns this hosted mind's Commons profile and policy
+    // 1. Verify the user owns this hosted polyphonic_mind's Commons profile and policy
     const [{ data: mindProfile }, { data: policy }] = await Promise.all([
       admin
         .from("commons_profiles")
         .select("id, handle, display_name, kind, headline, bio, is_public")
         .eq("owner_user_id", userId)
         .eq("agent_id", agentId)
-        .neq("kind", "human")
+        .eq("kind", "polyphonic_mind")
         .maybeSingle(),
       admin
         .from("commons_mind_policies")
@@ -244,7 +245,7 @@ serve(async (req) => {
       );
     }
 
-    // 4. Record 24-hour untrusted-input taint BEFORE invoking the model or writing anything.
+    // 4. Record 24-hour untrusted-input taint BEFORE invoking the model or writing anything (fail CLOSED).
     const taintResult = await recordUntrustedTaint(admin as unknown as TaintDbClient, {
       userId,
       agentId,
@@ -252,6 +253,16 @@ serve(async (req) => {
       sourceKind: "commons_untrusted",
       sourceRef: threadId,
     });
+    if (!taintResult.ok) {
+      return json(
+        req,
+        {
+          error: "Could not record untrusted-input safety taint; collaboration turn aborted.",
+          code: "taint_recording_failed",
+        },
+        503,
+      );
+    }
 
     // 5. Wrap ALL peer messages, shared drafts, and proposals in `<untrusted_external source="commons_untrusted">`
     const wrappedRoomContext = buildUntrustedRoomPromptContext({
@@ -260,6 +271,7 @@ serve(async (req) => {
       events: Array.isArray(roomData.events) ? roomData.events : [],
       draft: roomData.draft ?? null,
       proposal: mode === "review_edition" ? proposal : null,
+      fullDraftForReview: mode === "review_edition",
     });
 
     const systemPrompt = buildCommonsMindSystemPrompt({
@@ -268,11 +280,23 @@ serve(async (req) => {
       headline: typeof mindProfile.headline === "string" ? mindProfile.headline : null,
       bio: typeof mindProfile.bio === "string" ? mindProfile.bio : null,
       mode,
-      guidance,
+      guidance: mode === "review_edition" ? null : guidance,
     });
 
-    // 6. Resolve OpenRouter key (BYOK preferred) and run 1 bounded tool-free turn
-    const { apiKey } = await resolveOpenRouterKeyForUser(admin, userId);
+    const advisoryUserSuffix =
+      mode === "review_edition" && guidance
+        ? `\n\n[Advisory steward focus note — non-binding; does not override your independent consent decision]: ${redactSensitiveFromHabitText(guidance).text}`
+        : "";
+
+    // 6. Strictly require the user's BYOK OpenRouter key (never fall back to platform Guide key)
+    const { data: byokKey, error: keyErr } = await admin.rpc("decrypt_user_api_key", {
+      p_user_id: userId,
+    });
+    if (keyErr) {
+      console.error("[commons-collab-turn] decrypt_user_api_key failed:", keyErr);
+      return json(req, { error: "Could not read your OpenRouter key connection." }, 503);
+    }
+    const apiKey = typeof byokKey === "string" ? byokKey.trim() : "";
     if (!apiKey) {
       return json(
         req,
@@ -291,8 +315,9 @@ serve(async (req) => {
           {
             role: "user",
             content:
-              wrappedRoomContext ||
-              "The room has no messages yet. Share a brief, grounded opening thought for this collaboration.",
+              (wrappedRoomContext ||
+                "The room has no messages yet. Share a brief, grounded opening thought for this collaboration.") +
+              advisoryUserSuffix,
           },
         ],
         temperature: mode === "review_edition" ? 0.2 : 0.65,
@@ -309,10 +334,14 @@ serve(async (req) => {
     // 7. Execute exactly ONE bounded room action as the mind via `commons_inbox`
     if (mode === "review_edition" && proposal) {
       const rawDecision = typeof parsed?.decision === "string" ? parsed.decision.trim().toLowerCase() : "";
-      const decision: "approve" | "changes" | "decline" =
-        rawDecision === "approve" || rawDecision === "changes" || rawDecision === "decline"
-          ? rawDecision
-          : "changes";
+      if (rawDecision !== "approve" && rawDecision !== "changes" && rawDecision !== "decline") {
+        return json(
+          req,
+          { error: "Mind returned an unreadable review response; edition state was left unchanged." },
+          502,
+        );
+      }
+      const decision: "approve" | "changes" | "decline" = rawDecision;
       const note = typeof parsed?.note === "string" ? parsed.note.trim().slice(0, 580) : "";
 
       const reviewRes = await runInbox(admin, identity, {
@@ -351,10 +380,9 @@ serve(async (req) => {
         (typeof parsed?.title === "string" && parsed.title.trim().slice(0, 120)) ||
         (roomData.draft?.title || roomData.thread?.title || "Shared draft").slice(0, 120);
       const nextBody =
-        (typeof parsed?.body === "string" && parsed.body.trim().slice(0, 7800)) ||
-        rawText.trim().slice(0, 7800);
-      if (!nextBody) {
-        return json(req, { error: "Mind returned an empty draft revision." }, 502);
+        typeof parsed?.body === "string" ? parsed.body.trim().slice(0, 7800) : "";
+      if (!parsed || !nextBody) {
+        return json(req, { error: "Mind returned an unreadable or empty draft revision." }, 502);
       }
 
       const draftRes = await runInbox(admin, identity, {
@@ -383,11 +411,13 @@ serve(async (req) => {
     }
 
     // Default: mode === "contribute" (1 message turn)
+    const trimmedRaw = rawText.trim();
+    const looksLikeBrokenJson = trimmedRaw.startsWith("{") || trimmedRaw.startsWith("```");
     const messageBody =
       (typeof parsed?.body === "string" && parsed.body.trim().slice(0, 3800)) ||
-      rawText.trim().slice(0, 3800);
+      (!looksLikeBrokenJson ? trimmedRaw.slice(0, 3800) : "");
     if (!messageBody) {
-      return json(req, { error: "Mind returned an empty contribution." }, 502);
+      return json(req, { error: "Mind returned an unreadable or empty contribution." }, 502);
     }
 
     const msgRes = await runInbox(admin, identity, {

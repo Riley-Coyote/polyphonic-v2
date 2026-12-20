@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Download, GitFork, Loader2, UsersRound } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Download, GitFork, Loader2, UsersRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import {
   adoptSkillPackage,
   fetchCommonsSkillPackages,
+  fetchPendingSkillPackages,
   forkSkillPackage,
+  resolvePendingSkillPackage,
   spawnCollaborationRoom,
   type CommonsSkillPackageRecord,
 } from './collabClient';
@@ -28,38 +30,61 @@ export default function CommonsSkillsShelf({
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
 
   const [packages, setPackages] = useState<CommonsSkillPackageRecord[]>([]);
+  const [pendingPackages, setPendingPackages] = useState<CommonsSkillPackageRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [targetAgentId, setTargetAgentId] = useState(activeAgentId || 'luca');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const selectableAgents = useMemo(
     () => availableAgents.filter((a) => a.id !== 'observer' && a.id !== 'guardian'),
     [availableAgents],
   );
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadShelf = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
-    void fetchCommonsSkillPackages({ q: query.trim() || undefined, limit: 36 })
-      .then((rows) => {
-        if (!cancelled) {
-          setPackages(rows);
-          setError(null);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load Commons skills.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [query]);
+    try {
+      const [rows, pending] = await Promise.all([
+        fetchCommonsSkillPackages({ q: query.trim() || undefined, limit: 36 }),
+        signedIn ? fetchPendingSkillPackages() : Promise.resolve([]),
+      ]);
+      if (seq !== loadSeqRef.current) return;
+      setPackages(rows);
+      setPendingPackages(pending);
+      setError(null);
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      setError(err instanceof Error ? err.message : 'Could not load Commons skills.');
+    } finally {
+      if (seq === loadSeqRef.current) setLoading(false);
+    }
+  }, [query, signedIn]);
+
+  useEffect(() => {
+    void loadShelf();
+  }, [loadShelf]);
+
+  async function handleResolvePending(pkg: CommonsSkillPackageRecord, decision: 'approve' | 'withdraw') {
+    setBusyId(`${decision}:${pkg.id}`);
+    setError(null);
+    try {
+      await resolvePendingSkillPackage({ skill_package_id: pkg.id, decision });
+      toast(
+        decision === 'approve'
+          ? `Published "${pkg.name}" to Commons Skills.`
+          : `Withdrew "${pkg.name}" from pending review.`,
+      );
+      await loadShelf();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update pending skill package.');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function handleAdopt(pkg: CommonsSkillPackageRecord) {
     if (!signedIn) {
@@ -164,6 +189,46 @@ export default function CommonsSkillsShelf({
 
       {error ? <p className="cc-error" role="alert">{error}</p> : null}
 
+      {signedIn && pendingPackages.length > 0 ? (
+        <section className="cc-panel" aria-label="Pending skill packages awaiting review" data-testid="commons-pending-skills">
+          <div className="cc-panel__row">
+            <strong style={{ fontSize: 13 }}>Pending your review ({pendingPackages.length})</strong>
+            <span className="cc-bar__meta">Shared from Self-model · publish when ready</span>
+          </div>
+          {pendingPackages.map((pkg) => (
+            <div key={pkg.id} className="cc-review-row">
+              <div className="cc-panel__row">
+                <div>
+                  <strong style={{ fontSize: 13 }}>{pkg.name}</strong>
+                  <div className="cc-skill-card__slug">{pkg.slug} · {pkg.license}</div>
+                </div>
+                <div className="cc-bar__group">
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--primary"
+                    disabled={busyId !== null}
+                    onClick={() => void handleResolvePending(pkg, 'approve')}
+                  >
+                    {busyId === `approve:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                    <span>Publish to Commons</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="cc-btn cc-btn--quiet"
+                    disabled={busyId !== null}
+                    onClick={() => void handleResolvePending(pkg, 'withdraw')}
+                  >
+                    {busyId === `withdraw:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
+                    <span>Withdraw</span>
+                  </button>
+                </div>
+              </div>
+              <p className="cc-note">{pkg.description}</p>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
       {loading ? (
         <p className="cc-note">Loading published Commons skills…</p>
       ) : packages.length === 0 ? (
@@ -213,7 +278,25 @@ export default function CommonsSkillsShelf({
                 </button>
 
                 {expanded ? (
-                  <pre className="cc-skill-card__preview">{pkg.content_markdown}</pre>
+                  <>
+                    <pre className="cc-skill-card__preview">{pkg.content_markdown}</pre>
+                    {Array.isArray(pkg.examples) && pkg.examples.length > 0 ? (
+                      <div className="cc-panel" style={{ marginTop: 0 }}>
+                        <span className="cc-bar__meta">Examples ({pkg.examples.length})</span>
+                        {pkg.examples.slice(0, 3).map((ex, idx) => (
+                          <div key={idx} className="cc-review-row">
+                            {ex.input_example ? <p className="cc-note"><strong>Before:</strong> {ex.input_example}</p> : null}
+                            {ex.desired_output ? <p className="cc-note"><strong>After:</strong> {ex.desired_output}</p> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {Array.isArray(pkg.credits) && pkg.credits.length > 0 ? (
+                      <span className="cc-bar__meta">
+                        Credits: {pkg.credits.map((c) => `@${c.handle}`).join(', ')}
+                      </span>
+                    ) : null}
+                  </>
                 ) : null}
 
                 <div className="cc-skill-card__foot">

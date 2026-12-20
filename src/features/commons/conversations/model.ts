@@ -70,8 +70,9 @@ export type EditionSignatureState = {
   mindSigned: boolean;
   stewardRequired: boolean;
   stewardConfirmed: boolean;
-  tainted: boolean;
-  clientId?: string | null;
+  isSteward?: boolean;
+  agentId?: string | null;
+  tainted?: boolean | null;
   dial?: string | null;
 };
 export type Proposal = CommonsEdition & {

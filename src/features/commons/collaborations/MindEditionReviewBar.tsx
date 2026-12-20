@@ -3,8 +3,8 @@ import { Check, Loader2, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucid
 import { toast } from 'sonner';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
-import { useAction, useConversations } from '../conversations/inboxContext';
-import type { Proposal, Thread } from '../conversations/model';
+import { useConversations } from '../conversations/inboxContext';
+import { explain, type Proposal, type Thread } from '../conversations/model';
 import { runMindCollabTurn, toggleNativeCollab } from './collabClient';
 import './collaborations.css';
 
@@ -14,18 +14,17 @@ export interface MindEditionReviewBarProps {
 }
 
 export default function MindEditionReviewBar({ thread, proposal }: MindEditionReviewBarProps) {
-  const { refresh } = useConversations();
-  const { act, busy: inboxBusy } = useAction();
-  const profiles = useCommonsStore((s) => s.profiles);
+  const { refresh, request } = useConversations();
+  const policies = useCommonsStore((s) => s.policies);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [lastNote, setLastNote] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   const mindCredits = useMemo(() => {
-    const ownedAgentByProfileId = new Map<string, string>();
-    for (const p of profiles) {
-      if (p.kind !== 'human' && p.polyphonicAgentId) {
-        ownedAgentByProfileId.set(p.id, p.polyphonicAgentId);
+    const ownedAgentByHandle = new Map<string, string>();
+    for (const pol of policies) {
+      if (pol.handle && pol.agentId) {
+        ownedAgentByHandle.set(pol.handle.toLowerCase(), pol.agentId);
       }
     }
     const statesById = new Map((proposal.signatureStates ?? []).map((s) => [s.id, s]));
@@ -37,11 +36,19 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
         const mindSigned = sigState ? sigState.mindSigned : fullyApproved;
         const stewardRequired = sigState ? sigState.stewardRequired : false;
         const stewardConfirmed = sigState ? sigState.stewardConfirmed : false;
-        const tainted = sigState ? sigState.tainted : false;
-        const dial = sigState?.dial ?? null;
+        const isSteward = Boolean(
+          sigState?.isSteward ||
+            (credit.kind === 'polyphonic_mind' && ownedAgentByHandle.has(credit.handle.toLowerCase())),
+        );
+        const ownedAgentId = isSteward
+          ? (sigState?.agentId ?? ownedAgentByHandle.get(credit.handle.toLowerCase()) ?? null)
+          : null;
+        const tainted = isSteward ? Boolean(sigState?.tainted) : false;
+        const dial = isSteward ? (sigState?.dial ?? null) : null;
         return {
           credit,
-          ownedAgentId: ownedAgentByProfileId.get(credit.id) ?? null,
+          isSteward,
+          ownedAgentId,
           fullyApproved,
           mindSigned,
           stewardRequired,
@@ -50,7 +57,7 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
           dial,
         };
       });
-  }, [proposal, profiles]);
+  }, [proposal, policies]);
 
   if (proposal.stage !== 'review' || mindCredits.length === 0) {
     return null;
@@ -82,9 +89,11 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
       } else {
         toast(`${name} declined publication of this edition.`);
       }
+      const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+      void hydrateRemote(lastHydratedUserId, true);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not ask ${name} to review.`);
+      setError(explain(err));
     } finally {
       setBusyKey(null);
     }
@@ -94,21 +103,18 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
     setError(null);
     setBusyKey(`${confirm ? 'confirm' : 'revoke'}:${profileId}`);
     try {
-      await act(
-        {
-          op: confirm ? 'confirm_mind_signature' : 'revoke_mind_confirmation',
-          threadId: thread.id,
-          editionId: proposal.id,
-          versionHash: proposal.versionHash,
-          target: profileId,
-        },
-        () => {
-          toast(confirm ? 'Steward sign-off recorded for this frozen version.' : 'Steward sign-off withdrawn.');
-          refresh();
-        },
-      );
+      await request({
+        op: confirm ? 'confirm_mind_signature' : 'revoke_mind_confirmation',
+        threadId: thread.id,
+        editionId: proposal.id,
+        versionHash: proposal.versionHash,
+        target: profileId,
+        nonce: crypto.randomUUID(),
+      });
+      toast(confirm ? 'Steward sign-off recorded for this frozen version.' : 'Steward sign-off withdrawn.');
+      refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update steward sign-off.');
+      setError(explain(err));
     } finally {
       setBusyKey(null);
     }
@@ -126,6 +132,7 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
       {mindCredits.map((item) => {
         const {
           credit,
+          isSteward,
           ownedAgentId,
           mindSigned,
           stewardRequired,
@@ -133,8 +140,8 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
           tainted,
           dial,
         } = item;
-        const canSummon = Boolean(ownedAgentId && !isCommonsPreview);
-        const busy = inboxBusy || busyKey !== null;
+        const canSummon = Boolean(isSteward && ownedAgentId && !isCommonsPreview);
+        const busy = busyKey !== null;
 
         return (
           <div className="cc-review-row" key={credit.id} data-testid={`mind-consent-${credit.handle}`}>
@@ -152,9 +159,11 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
                     <span>
                       {stewardConfirmed
                         ? 'Steward sign-off: confirmed'
-                        : tainted
+                        : isSteward && tainted
                           ? 'Steward sign-off required (24h peer-read hold)'
-                          : `Steward sign-off required (${dial === 'ask_first' ? 'Ask me first' : 'dial'})`}
+                          : isSteward && dial === 'ask_first'
+                            ? 'Steward sign-off required (Ask me first)'
+                            : 'Steward sign-off required'}
                     </span>
                   </span>
                 ) : (

@@ -117,6 +117,29 @@ export async function fetchCommonsSkillPackages(opts?: {
   return Array.isArray(data.skill_packages) ? data.skill_packages : [];
 }
 
+export async function fetchPendingSkillPackages(): Promise<CommonsSkillPackageRecord[]> {
+  const base = getApiBase();
+  if (!base) return [];
+  const headers = await authHeaders(true);
+  if (!headers) return [];
+  const resp = await fetch(`${base}/commons-api?resource=my_state`, { headers });
+  if (!resp.ok) return [];
+  const data = (await resp.json().catch(() => ({}))) as {
+    pending_skill_packages?: CommonsSkillPackageRecord[];
+  };
+  return Array.isArray(data.pending_skill_packages) ? data.pending_skill_packages : [];
+}
+
+export async function resolvePendingSkillPackage(input: {
+  skill_package_id: string;
+  decision: 'approve' | 'withdraw';
+}): Promise<{ ok: boolean; skill_package: CommonsSkillPackageRecord }> {
+  return postCommonsApi({
+    action: 'publish_skill_package',
+    ...input,
+  });
+}
+
 export async function toggleNativeCollab(input: {
   agent_id: string;
   native_inbox_enabled?: boolean;

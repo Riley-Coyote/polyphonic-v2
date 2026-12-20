@@ -49,7 +49,7 @@ const REDACTION_PATTERNS: Array<{ kind: string; pattern: RegExp; replacement: st
   },
   {
     kind: "api_key",
-    pattern: /\b(?:sk-or-v1-[a-zA-Z0-9_-]{16,}|sk-(?:proj-|live-|test-)?[a-zA-Z0-9_-]{16,}|ghp_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|xox[baprs]-[a-zA-Z0-9-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|pc_cap_[a-zA-Z0-9_-]{12,})\b/g,
+    pattern: /\b(?:sk-or-v1-[a-zA-Z0-9_-]{16,}|sk-(?:proj-|live-|test-|ant-|svcacct-)?[a-zA-Z0-9_-]{16,}|rk_(?:live|test)_[a-zA-Z0-9]{16,}|ghp_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|xox[bapre]-[a-zA-Z0-9-]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|sbp_[a-zA-Z0-9]{20,}|sb_secret_[a-zA-Z0-9_-]{16,}|pc_cap_[a-zA-Z0-9_-]{12,})\b/g,
     replacement: "[redacted-api-key]",
   },
   {
@@ -426,10 +426,26 @@ export function parseAndValidateSkillMarkdown(rawMarkdown: string): ParseSkillMa
       lists[key] = [];
     } else if (rawVal.startsWith("[") && rawVal.endsWith("]")) {
       activeListKey = null;
-      const inner = rawVal.slice(1, -1).trim();
-      lists[key] = inner
-        ? inner.split(",").map((s) => unquoteYamlScalar(s)).filter(Boolean)
-        : [];
+      let parsedList: string[] | null = null;
+      try {
+        const jsonArr = JSON.parse(rawVal);
+        if (Array.isArray(jsonArr)) {
+          parsedList = jsonArr
+            .filter((item): item is string => typeof item === "string")
+            .map((item) => item.trim())
+            .filter(Boolean);
+        }
+      } catch {
+        parsedList = null;
+      }
+      if (parsedList !== null) {
+        lists[key] = parsedList;
+      } else {
+        const inner = rawVal.slice(1, -1).trim();
+        lists[key] = inner
+          ? inner.split(",").map((s) => unquoteYamlScalar(s)).filter(Boolean)
+          : [];
+      }
     } else {
       activeListKey = null;
       scalars[key] = unquoteYamlScalar(rawVal);
@@ -442,10 +458,10 @@ export function parseAndValidateSkillMarkdown(rawMarkdown: string): ParseSkillMa
   const redactedKinds = new Set<string>();
 
   const startIdx = bodyBlock.indexOf(EXAMPLES_FENCE_START);
-  const endIdx = bodyBlock.indexOf(EXAMPLES_FENCE_END);
+  const endIdx = bodyBlock.lastIndexOf(EXAMPLES_FENCE_END);
   if (startIdx !== -1 && endIdx > startIdx) {
     const fencedChunk = bodyBlock.slice(startIdx + EXAMPLES_FENCE_START.length, endIdx);
-    const jsonMatch = fencedChunk.match(/```json\s*([\s\S]*?)```/);
+    const jsonMatch = fencedChunk.match(/```json\s*([\s\S]*)```/);
     if (jsonMatch) {
       try {
         const parsed = JSON.parse(jsonMatch[1]);

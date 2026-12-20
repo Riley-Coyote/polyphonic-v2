@@ -10,12 +10,18 @@
  */
 
 import {
+  deriveTriggerKeywords,
+  normalizeSkillName,
+} from "../agents/skills.ts";
+import {
   createExternalDraft,
   type DraftDbClient,
   type DraftExecutor,
 } from "../external-vault/drafts.ts";
 import {
   exportSkillToMarkdown,
+  redactSensitiveFromHabitText,
+  sanitizeHabitMarkdown,
   synthesizeHabitDeterministic,
 } from "../habits.ts";
 import { isMacMemoryMode, type MemoryLocationClient } from "../memory-location.ts";
@@ -45,27 +51,83 @@ type DynamicClient = {
 };
 
 export const approveHabitDraftExecutor: DraftExecutor = async ({ db, userId, draft }) => {
+  const macMode = await isMacMemoryMode(db as unknown as MemoryLocationClient, userId);
+  if (macMode) {
+    return {
+      ok: false,
+      error: "Mac memory mode is active — export this habit as SKILL.md for local Mnemos instead of writing to cloud memory.",
+    };
+  }
+
   const client = db as unknown as DynamicClient;
   const payload = draft.payload ?? {};
   const candidateId = typeof payload.candidate_id === "string" ? payload.candidate_id.trim() : "";
   const agentId = typeof payload.agent_id === "string" && payload.agent_id.trim()
     ? payload.agent_id.trim()
     : (draft.agent_id || "luca");
-  const name = typeof payload.name === "string" && payload.name.trim()
-    ? payload.name.trim()
-    : "";
-  const description = typeof payload.description === "string" && payload.description.trim()
-    ? payload.description.trim()
-    : "";
-  const content = typeof payload.content === "string" && payload.content.trim()
-    ? payload.content.trim()
-    : "";
-  const triggerKeywords = Array.isArray(payload.trigger_keywords)
+  const rawName = typeof payload.name === "string" ? payload.name.trim() : "";
+  const name = normalizeSkillName(rawName);
+  const rawDesc = typeof payload.description === "string" ? payload.description.trim() : "";
+  const rawContent = typeof payload.content === "string" ? payload.content.trim() : "";
+  const rawKeywords = Array.isArray(payload.trigger_keywords)
     ? payload.trigger_keywords.filter((k): k is string => typeof k === "string")
     : [];
 
-  if (!name || !description || !content) {
-    return { ok: false, error: "Habit draft payload is incomplete (name, description, and content required)." };
+  if (!rawName || (name === "luca-skill" && rawName.toLowerCase() !== "luca-skill") || !rawDesc || !rawContent) {
+    return { ok: false, error: "Habit draft payload is incomplete (valid name, description, and content required)." };
+  }
+
+  const description = redactSensitiveFromHabitText(rawDesc).text.trim().slice(0, 500);
+  const content = sanitizeHabitMarkdown(rawContent).content;
+  if (!description || !content) {
+    return { ok: false, error: "Habit draft description and markdown content cannot be empty after sanitization." };
+  }
+  const triggerKeywords = deriveTriggerKeywords(name, description, rawKeywords);
+
+  // If overwriting an existing live skill with the same (user_id, agent_id, name),
+  // snapshot its previous state first so no version is ever lost.
+  const { data: existingSkillRaw } = await client
+    .from("agent_skills")
+    .select("id, description, trigger_keywords, content")
+    .eq("user_id", userId)
+    .eq("agent_id", agentId)
+    .eq("name", name)
+    .maybeSingle();
+
+  const existingSkill = existingSkillRaw as {
+    id?: string;
+    description?: string;
+    trigger_keywords?: string[];
+    content?: string;
+  } | null;
+
+  if (existingSkill?.id) {
+    const { data: latestVerRaw } = await client
+      .from("agent_skill_versions")
+      .select("version, content, description")
+      .eq("skill_id", existingSkill.id)
+      .eq("user_id", userId)
+      .order("version", { ascending: false })
+      .limit(1);
+    const latestVer = Array.isArray(latestVerRaw)
+      ? (latestVerRaw[0] as { version?: number; content?: string; description?: string } | undefined)
+      : undefined;
+    const matchesLatest =
+      latestVer &&
+      latestVer.content === existingSkill.content &&
+      latestVer.description === existingSkill.description;
+    if (!matchesLatest) {
+      const nextVersion = (typeof latestVer?.version === "number" ? latestVer.version : 0) + 1;
+      await client.from("agent_skill_versions").insert({
+        user_id: userId,
+        skill_id: existingSkill.id,
+        version: nextVersion,
+        content: existingSkill.content ?? "",
+        description: existingSkill.description ?? null,
+        trigger_keywords: existingSkill.trigger_keywords || [],
+        change_note: "Snapshot before approving chat habit draft",
+      });
+    }
   }
 
   const { data: upsertedSkillRaw, error: upsertErr } = await client
@@ -123,24 +185,26 @@ export const approveHabitDraftExecutor: DraftExecutor = async ({ db, userId, dra
       .eq("user_id", userId);
   }
 
-  const { data: existingVersions } = await client
-    .from("agent_skill_versions")
-    .select("version")
-    .eq("skill_id", upsertedSkill.id)
-    .eq("user_id", userId)
-    .order("version", { ascending: false })
-    .limit(1);
+  if (!existingSkill?.id) {
+    const { data: existingVersions } = await client
+      .from("agent_skill_versions")
+      .select("version")
+      .eq("skill_id", upsertedSkill.id)
+      .eq("user_id", userId)
+      .order("version", { ascending: false })
+      .limit(1);
 
-  if (!Array.isArray(existingVersions) || existingVersions.length === 0) {
-    await client.from("agent_skill_versions").insert({
-      user_id: userId,
-      skill_id: upsertedSkill.id,
-      version: 1,
-      content: upsertedSkill.content,
-      description: upsertedSkill.description,
-      trigger_keywords: upsertedSkill.trigger_keywords || [],
-      change_note: "Approved from chat habit draft",
-    });
+    if (!Array.isArray(existingVersions) || existingVersions.length === 0) {
+      await client.from("agent_skill_versions").insert({
+        user_id: userId,
+        skill_id: upsertedSkill.id,
+        version: 1,
+        content: upsertedSkill.content,
+        description: upsertedSkill.description,
+        trigger_keywords: upsertedSkill.trigger_keywords || [],
+        change_note: "Approved from chat habit draft",
+      });
+    }
   }
 
   return {
@@ -302,6 +366,19 @@ export const teachHabitTool: ToolPluginDefinition = {
     }
 
     const finalName = String(candidateRow.name ?? synthesized.name);
+    const finalSkillMd = finalName === synthesized.name
+      ? skillMd
+      : exportSkillToMarkdown({
+          name: finalName,
+          description: synthesized.description,
+          trigger_keywords: synthesized.trigger_keywords,
+          content: synthesized.content,
+          origin: "demonstrated",
+          examples:
+            synthesized.example.input_example || synthesized.example.desired_output
+              ? [synthesized.example]
+              : [],
+        });
 
     if (synthesized.example.input_example || synthesized.example.desired_output || synthesized.example.notes) {
       await client.from("agent_skill_examples").insert({
@@ -360,7 +437,7 @@ export const teachHabitTool: ToolPluginDefinition = {
       card_kind: "habit_draft",
       candidate: candidateRow,
       external_draft: externalDraft,
-      skill_md: skillMd,
+      skill_md: finalSkillMd,
       redacted_count: synthesized.redactedCount,
       note:
         `Drafted habit '${finalName}' for review. Tell the user they can inspect, test, edit, or confirm it in one click (and mention if any secrets/emails were automatically redacted).`,

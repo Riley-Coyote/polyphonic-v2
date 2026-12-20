@@ -1,7 +1,7 @@
 // skills-manage — authenticated user controls for procedural skills & Habits Learned by Example.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import {
   deriveTriggerKeywords,
@@ -46,6 +46,60 @@ function slugHandle(raw: string, fallback: string): string {
     .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
     .slice(0, 26);
   return clean.length >= 2 ? clean : fallback;
+}
+
+function sameKeywords(a: unknown, b: unknown): boolean {
+  const listA = Array.isArray(a) ? a.map(String) : [];
+  const listB = Array.isArray(b) ? b.map(String) : [];
+  if (listA.length !== listB.length) return false;
+  return listA.every((v, idx) => v === listB[idx]);
+}
+
+/**
+ * Snapshots a skill's state into `agent_skill_versions` ONLY if the latest
+ * snapshot does not already hold identical content/description/trigger_keywords.
+ * Eliminates duplicate snapshots while preserving lossless version history.
+ */
+async function snapshotSkillIfChanged(
+  supabase: SupabaseClient,
+  userId: string,
+  skill: {
+    id: string;
+    content: string;
+    description: string | null;
+    trigger_keywords: string[] | null;
+  },
+  changeNote: string,
+): Promise<{ version: number; inserted: boolean; error: unknown }> {
+  const { data: latestVer } = await supabase
+    .from("agent_skill_versions")
+    .select("version, content, description, trigger_keywords")
+    .eq("skill_id", skill.id)
+    .eq("user_id", userId)
+    .order("version", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (
+    latestVer &&
+    String(latestVer.content ?? "") === String(skill.content ?? "") &&
+    String(latestVer.description ?? "") === String(skill.description ?? "") &&
+    sameKeywords(latestVer.trigger_keywords, skill.trigger_keywords)
+  ) {
+    return { version: Number(latestVer.version), inserted: false, error: null };
+  }
+
+  const nextVersion = (typeof latestVer?.version === "number" ? latestVer.version : 0) + 1;
+  const { error } = await supabase.from("agent_skill_versions").insert({
+    user_id: userId,
+    skill_id: skill.id,
+    version: nextVersion,
+    content: skill.content,
+    description: skill.description,
+    trigger_keywords: skill.trigger_keywords || [],
+    change_note: changeNote,
+  });
+  return { version: nextVersion, inserted: !error, error };
 }
 
 serve(async (req) => {
@@ -101,6 +155,31 @@ serve(async (req) => {
       if (!candidate) return json({ error: "Candidate not found" }, 404, corsHeaders);
 
       if (action === "approve_candidate") {
+        // Snapshot any existing live skill with this name BEFORE overwriting so no version is lost
+        const { data: existingLive } = await supabase
+          .from("agent_skills")
+          .select("id, description, trigger_keywords, content")
+          .eq("user_id", user.id)
+          .eq("agent_id", candidate.agent_id)
+          .eq("name", candidate.name)
+          .maybeSingle();
+
+        if (existingLive?.id) {
+          await snapshotSkillIfChanged(
+            supabase,
+            user.id,
+            {
+              id: String(existingLive.id),
+              content: String(existingLive.content ?? ""),
+              description: typeof existingLive.description === "string" ? existingLive.description : null,
+              trigger_keywords: Array.isArray(existingLive.trigger_keywords)
+                ? existingLive.trigger_keywords
+                : [],
+            },
+            "Snapshot before approving updated candidate",
+          );
+        }
+
         const { data: upsertedSkill, error: upsertError } = await supabase
           .from("agent_skills")
           .upsert({
@@ -144,24 +223,21 @@ serve(async (req) => {
           .eq("candidate_id", candidate.id)
           .eq("user_id", user.id);
 
-        // Snapshot v1 if no versions exist yet
-        const { data: existingVersions } = await supabase
-          .from("agent_skill_versions")
-          .select("version")
-          .eq("skill_id", upsertedSkill.id)
-          .eq("user_id", user.id)
-          .order("version", { ascending: false })
-          .limit(1);
-        if (!existingVersions || existingVersions.length === 0) {
-          await supabase.from("agent_skill_versions").insert({
-            user_id: user.id,
-            skill_id: upsertedSkill.id,
-            version: 1,
-            content: upsertedSkill.content,
-            description: upsertedSkill.description,
-            trigger_keywords: upsertedSkill.trigger_keywords || [],
-            change_note: "Initial approved version",
-          });
+        // Snapshot v1 on brand-new skill creation
+        if (!existingLive?.id) {
+          await snapshotSkillIfChanged(
+            supabase,
+            user.id,
+            {
+              id: String(upsertedSkill.id),
+              content: String(upsertedSkill.content ?? ""),
+              description: typeof upsertedSkill.description === "string" ? upsertedSkill.description : null,
+              trigger_keywords: Array.isArray(upsertedSkill.trigger_keywords)
+                ? upsertedSkill.trigger_keywords
+                : [],
+            },
+            "Initial approved version",
+          );
         }
 
         const { error: candidateUpdateError } = await supabase
@@ -291,6 +367,30 @@ serve(async (req) => {
 
       let promotedSkill: Record<string, unknown> | null = null;
       if (autoApprove) {
+        const { data: existingLive } = await supabase
+          .from("agent_skills")
+          .select("id, description, trigger_keywords, content")
+          .eq("user_id", user.id)
+          .eq("agent_id", agentId)
+          .eq("name", importedName)
+          .maybeSingle();
+
+        if (existingLive?.id) {
+          await snapshotSkillIfChanged(
+            supabase,
+            user.id,
+            {
+              id: String(existingLive.id),
+              content: String(existingLive.content ?? ""),
+              description: typeof existingLive.description === "string" ? existingLive.description : null,
+              trigger_keywords: Array.isArray(existingLive.trigger_keywords)
+                ? existingLive.trigger_keywords
+                : [],
+            },
+            "Snapshot before SKILL.md import",
+          );
+        }
+
         const { data: savedSkill } = await supabase
           .from("agent_skills")
           .upsert({
@@ -313,15 +413,19 @@ serve(async (req) => {
             credited_handles: credited,
           }, { onConflict: "skill_id" });
 
-          await supabase.from("agent_skill_versions").insert({
-            user_id: user.id,
-            skill_id: promotedSkill.id,
-            version: 1,
-            content: parsed.skill.content,
-            description: parsed.skill.description,
-            trigger_keywords: parsed.skill.trigger_keywords,
-            change_note: "Imported from SKILL.md",
-          });
+          if (!existingLive?.id) {
+            await snapshotSkillIfChanged(
+              supabase,
+              user.id,
+              {
+                id: String(promotedSkill.id),
+                content: parsed.skill.content,
+                description: parsed.skill.description,
+                trigger_keywords: parsed.skill.trigger_keywords,
+              },
+              "Imported from SKILL.md",
+            );
+          }
         }
       }
 
@@ -531,30 +635,37 @@ serve(async (req) => {
         : (Array.isArray(skill.trigger_keywords) ? skill.trigger_keywords : []);
       const nextKeywords = deriveTriggerKeywords(nextName, descClean.text, rawKeywords);
 
-      // Snapshot previous live state before mutating
-      const { data: latestVer } = await supabase
-        .from("agent_skill_versions")
-        .select("version")
-        .eq("skill_id", skill.id)
-        .eq("user_id", user.id)
-        .order("version", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      // Check name collision BEFORE inserting any version snapshot so 409 leaves zero orphan rows
+      if (nextName !== skill.name) {
+        const { data: colliding } = await supabase
+          .from("agent_skills")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("agent_id", skill.agent_id)
+          .eq("name", nextName)
+          .maybeSingle();
+        if (colliding && colliding.id !== skill.id) {
+          return json({ error: "A skill with that name already exists." }, 409, corsHeaders);
+        }
+      }
 
-      const snapshotVersion = (typeof latestVer?.version === "number" ? latestVer.version : 0) + 1;
-      const { error: snapErr } = await supabase.from("agent_skill_versions").insert({
-        user_id: user.id,
-        skill_id: skill.id,
-        version: snapshotVersion,
-        content: skill.content,
-        description: skill.description,
-        trigger_keywords: skill.trigger_keywords || [],
-        change_note: changeNote ?? `Snapshot before edit (v${snapshotVersion})`,
-      });
-      if (snapErr) {
-        console.warn("[skills-manage] version snapshot failed:", snapErr);
+      // Snapshot previous live state before mutating (deduplicated against latest archived version)
+      const snap = await snapshotSkillIfChanged(
+        supabase,
+        user.id,
+        {
+          id: String(skill.id),
+          content: String(skill.content ?? ""),
+          description: typeof skill.description === "string" ? skill.description : null,
+          trigger_keywords: Array.isArray(skill.trigger_keywords) ? skill.trigger_keywords : [],
+        },
+        changeNote ?? "Snapshot before edit",
+      );
+      if (snap.error) {
+        console.warn("[skills-manage] version snapshot failed:", snap.error);
         return json({ error: "Could not snapshot previous version" }, 500, corsHeaders);
       }
+      const snapshotVersion = snap.version;
 
       const { data: updatedSkill, error: updateErr } = await supabase
         .from("agent_skills")
@@ -608,26 +719,19 @@ serve(async (req) => {
         return json({ error: "Version snapshot not found" }, 404, corsHeaders);
       }
 
-      // Snapshot current state before restoring so rollback is reversible
-      const { data: latestVer } = await supabase
-        .from("agent_skill_versions")
-        .select("version")
-        .eq("skill_id", skill.id)
-        .eq("user_id", user.id)
-        .order("version", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const preRollbackVersion = (typeof latestVer?.version === "number" ? latestVer.version : 0) + 1;
-      await supabase.from("agent_skill_versions").insert({
-        user_id: user.id,
-        skill_id: skill.id,
-        version: preRollbackVersion,
-        content: skill.content,
-        description: skill.description,
-        trigger_keywords: skill.trigger_keywords || [],
-        change_note: `Pre-rollback snapshot (restored v${targetVer.version})`,
-      });
+      // Snapshot current state before restoring so rollback is reversible (deduplicated)
+      const snap = await snapshotSkillIfChanged(
+        supabase,
+        user.id,
+        {
+          id: String(skill.id),
+          content: String(skill.content ?? ""),
+          description: typeof skill.description === "string" ? skill.description : null,
+          trigger_keywords: Array.isArray(skill.trigger_keywords) ? skill.trigger_keywords : [],
+        },
+        `Pre-rollback snapshot (restored v${targetVer.version})`,
+      );
+      const preRollbackVersion = snap.version;
 
       const { data: restoredSkill, error: restoreErr } = await supabase
         .from("agent_skills")
@@ -672,7 +776,7 @@ serve(async (req) => {
           .maybeSingle(),
         supabase
           .from("agent_skill_versions")
-          .select("version")
+          .select("version, content, description, trigger_keywords")
           .eq("skill_id", skill.id)
           .eq("user_id", user.id)
           .order("version", { ascending: false })
@@ -686,13 +790,24 @@ serve(async (req) => {
         notes: typeof row.notes === "string" ? row.notes : null,
       }));
 
+      const latestSnap = latestVerRes.data;
+      const latestMatchesLive = Boolean(
+        latestSnap &&
+        String(latestSnap.content ?? "") === String(skill.content ?? "") &&
+        String(latestSnap.description ?? "") === String(skill.description ?? "") &&
+        sameKeywords(latestSnap.trigger_keywords, skill.trigger_keywords),
+      );
+      const exportVersion = typeof latestSnap?.version === "number"
+        ? (latestMatchesLive ? latestSnap.version : latestSnap.version + 1)
+        : 1;
+
       const markdown = exportSkillToMarkdown({
         name: String(skill.name),
         description: String(skill.description),
         trigger_keywords: Array.isArray(skill.trigger_keywords) ? skill.trigger_keywords : [],
         content: String(skill.content),
         origin: (provRes.data?.origin as HabitOrigin | undefined) ?? "demonstrated",
-        version: typeof latestVerRes.data?.version === "number" ? latestVerRes.data.version + 1 : 1,
+        version: exportVersion,
         credited_handles: Array.isArray(provRes.data?.credited_handles)
           ? provRes.data.credited_handles
           : [],
@@ -802,7 +917,6 @@ serve(async (req) => {
         return json({ error: sanitized.error }, 400, corsHeaders);
       }
 
-      const versionHash = await computeSkillPackageVersionHash(sanitized.value);
       const slugCandidates = [
         sanitized.value.slug,
         `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
@@ -810,6 +924,10 @@ serve(async (req) => {
 
       let insertedPkg: Record<string, unknown> | null = null;
       for (const candidateSlug of slugCandidates) {
+        const versionHash = await computeSkillPackageVersionHash({
+          ...sanitized.value,
+          slug: candidateSlug,
+        });
         const { data: pkg, error: pkgErr } = await supabase
           .from("commons_skill_packages")
           .insert({

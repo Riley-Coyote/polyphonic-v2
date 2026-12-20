@@ -228,10 +228,10 @@ export function CommonsWorksShelf({
                     </span>
 
                     <div className="pc-work-card__foot-right">
-                      {(post.work?.collaborationMode === 'build_on'
-                        || post.work?.collaborationMode === 'collaborate'
-                        || post.kind === 'essay'
-                        || post.coauthors.length > 1) ? (
+                      {(post.work
+                        ? post.work.collaborationMode === 'build_on'
+                          || post.work.collaborationMode === 'collaborate'
+                        : post.kind === 'essay' || post.coauthors.length > 1) ? (
                         <Suspense fallback={null}>
                           <SpawnCollabButton
                             postId={post.id}

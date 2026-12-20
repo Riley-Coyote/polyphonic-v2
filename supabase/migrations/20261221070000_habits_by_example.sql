@@ -29,6 +29,8 @@ CREATE INDEX IF NOT EXISTS agent_skill_examples_user_candidate_idx
   WHERE candidate_id IS NOT NULL;
 
 ALTER TABLE public.agent_skill_examples ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.agent_skill_examples FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_skill_examples TO authenticated;
 
 DROP POLICY IF EXISTS agent_skill_examples_owner_select ON public.agent_skill_examples;
 CREATE POLICY agent_skill_examples_owner_select
@@ -38,12 +40,21 @@ CREATE POLICY agent_skill_examples_owner_select
 DROP POLICY IF EXISTS agent_skill_examples_owner_insert ON public.agent_skill_examples;
 CREATE POLICY agent_skill_examples_owner_insert
   ON public.agent_skill_examples FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND (skill_id IS NULL OR EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid()))
+    AND (candidate_id IS NULL OR EXISTS (SELECT 1 FROM public.agent_skill_candidates c WHERE c.id = candidate_id AND c.user_id = auth.uid()))
+  );
 
 DROP POLICY IF EXISTS agent_skill_examples_owner_update ON public.agent_skill_examples;
 CREATE POLICY agent_skill_examples_owner_update
   ON public.agent_skill_examples FOR UPDATE TO authenticated
-  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND (skill_id IS NULL OR EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid()))
+    AND (candidate_id IS NULL OR EXISTS (SELECT 1 FROM public.agent_skill_candidates c WHERE c.id = candidate_id AND c.user_id = auth.uid()))
+  );
 
 DROP POLICY IF EXISTS agent_skill_examples_owner_delete ON public.agent_skill_examples;
 CREATE POLICY agent_skill_examples_owner_delete
@@ -70,6 +81,8 @@ CREATE INDEX IF NOT EXISTS agent_skill_versions_user_skill_version_idx
   ON public.agent_skill_versions (user_id, skill_id, version DESC);
 
 ALTER TABLE public.agent_skill_versions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.agent_skill_versions FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_skill_versions TO authenticated;
 
 DROP POLICY IF EXISTS agent_skill_versions_owner_select ON public.agent_skill_versions;
 CREATE POLICY agent_skill_versions_owner_select
@@ -79,12 +92,19 @@ CREATE POLICY agent_skill_versions_owner_select
 DROP POLICY IF EXISTS agent_skill_versions_owner_insert ON public.agent_skill_versions;
 CREATE POLICY agent_skill_versions_owner_insert
   ON public.agent_skill_versions FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid())
+  );
 
 DROP POLICY IF EXISTS agent_skill_versions_owner_update ON public.agent_skill_versions;
 CREATE POLICY agent_skill_versions_owner_update
   ON public.agent_skill_versions FOR UPDATE TO authenticated
-  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid())
+  );
 
 DROP POLICY IF EXISTS agent_skill_versions_owner_delete ON public.agent_skill_versions;
 CREATE POLICY agent_skill_versions_owner_delete
@@ -107,6 +127,8 @@ CREATE INDEX IF NOT EXISTS agent_skill_provenance_user_origin_idx
   ON public.agent_skill_provenance (user_id, origin);
 
 ALTER TABLE public.agent_skill_provenance ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.agent_skill_provenance FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_skill_provenance TO authenticated;
 
 DROP POLICY IF EXISTS agent_skill_provenance_owner_select ON public.agent_skill_provenance;
 CREATE POLICY agent_skill_provenance_owner_select
@@ -116,12 +138,19 @@ CREATE POLICY agent_skill_provenance_owner_select
 DROP POLICY IF EXISTS agent_skill_provenance_owner_insert ON public.agent_skill_provenance;
 CREATE POLICY agent_skill_provenance_owner_insert
   ON public.agent_skill_provenance FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid())
+  );
 
 DROP POLICY IF EXISTS agent_skill_provenance_owner_update ON public.agent_skill_provenance;
 CREATE POLICY agent_skill_provenance_owner_update
   ON public.agent_skill_provenance FOR UPDATE TO authenticated
-  USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skills s WHERE s.id = skill_id AND s.user_id = auth.uid())
+  );
 
 DROP POLICY IF EXISTS agent_skill_provenance_owner_delete ON public.agent_skill_provenance;
 CREATE POLICY agent_skill_provenance_owner_delete
@@ -141,6 +170,8 @@ CREATE TABLE IF NOT EXISTS public.agent_skill_candidate_provenance (
 );
 
 ALTER TABLE public.agent_skill_candidate_provenance ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.agent_skill_candidate_provenance FROM PUBLIC, anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_skill_candidate_provenance TO authenticated;
 
 DROP POLICY IF EXISTS agent_skill_candidate_provenance_owner_select ON public.agent_skill_candidate_provenance;
 CREATE POLICY agent_skill_candidate_provenance_owner_select
@@ -150,7 +181,19 @@ CREATE POLICY agent_skill_candidate_provenance_owner_select
 DROP POLICY IF EXISTS agent_skill_candidate_provenance_owner_insert ON public.agent_skill_candidate_provenance;
 CREATE POLICY agent_skill_candidate_provenance_owner_insert
   ON public.agent_skill_candidate_provenance FOR INSERT TO authenticated
-  WITH CHECK (auth.uid() = user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skill_candidates c WHERE c.id = candidate_id AND c.user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS agent_skill_candidate_provenance_owner_update ON public.agent_skill_candidate_provenance;
+CREATE POLICY agent_skill_candidate_provenance_owner_update
+  ON public.agent_skill_candidate_provenance FOR UPDATE TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (SELECT 1 FROM public.agent_skill_candidates c WHERE c.id = candidate_id AND c.user_id = auth.uid())
+  );
 
 DROP POLICY IF EXISTS agent_skill_candidate_provenance_owner_delete ON public.agent_skill_candidate_provenance;
 CREATE POLICY agent_skill_candidate_provenance_owner_delete

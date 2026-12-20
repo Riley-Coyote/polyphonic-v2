@@ -152,6 +152,18 @@ export async function importSkillMd(input: {
   return invokeFunction('skills-manage', { action: 'import_skill_md', ...input });
 }
 
+export async function approveSkillCandidate(candidateId: string): Promise<{
+  ok: boolean;
+  skill?: string;
+  skill_id?: string;
+}> {
+  return invokeFunction('skills-manage', { action: 'approve_candidate', candidate_id: candidateId });
+}
+
+export async function rejectSkillCandidate(candidateId: string): Promise<{ ok: boolean }> {
+  return invokeFunction('skills-manage', { action: 'reject_candidate', candidate_id: candidateId });
+}
+
 export async function shareSkillToCommons(input: {
   skill_id: string;
   license?: string;

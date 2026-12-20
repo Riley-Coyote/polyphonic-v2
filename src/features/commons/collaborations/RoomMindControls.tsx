@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bot, Check, FilePenLine, Loader2, Shield, Sparkles, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { isCommonsPreview } from '../session';
-import { useAction, useConversations } from '../conversations/inboxContext';
-import { active, type RoomEvent, type Thread } from '../conversations/model';
+import { useConversations } from '../conversations/inboxContext';
+import { active, explain, type RoomEvent, type Thread } from '../conversations/model';
 import { runMindCollabTurn, toggleNativeCollab } from './collabClient';
 import './collaborations.css';
 
@@ -16,42 +16,66 @@ export interface RoomMindControlsProps {
 }
 
 export default function RoomMindControls({ thread, surface, latestDraft }: RoomMindControlsProps) {
-  const { refresh } = useConversations();
-  const { act } = useAction();
+  const { refresh, request } = useConversations();
   const availableAgents = useAgentScopeStore((s) => s.availableAgents);
   const policies = useCommonsStore((s) => s.policies);
   const myProfiles = useCommonsStore((s) => s.profiles);
-
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [selectedAgentId, setSelectedAgentId] = useState<string>(() => availableAgents[0]?.id ?? 'luca');
-  const [guidance, setGuidance] = useState('');
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const hostedMinds = useMemo(
     () => availableAgents.filter((a) => a.id !== 'observer' && a.id !== 'guardian'),
     [availableAgents],
   );
 
-  // Match room participants that correspond to the signed-in user's owned hosted minds
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(() => hostedMinds[0]?.id ?? 'luca');
+  const [guidance, setGuidance] = useState('');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [optimisticOwnedByProfileId, setOptimisticOwnedByProfileId] = useState<
+    Record<string, { agentId: string; name: string }>
+  >({});
+
+  useEffect(() => {
+    if (hostedMinds.length > 0 && !hostedMinds.some((a) => a.id === selectedAgentId)) {
+      setSelectedAgentId(hostedMinds[0].id);
+    }
+  }, [hostedMinds, selectedAgentId]);
+
+  // Match room participants STRICTLY against the signed-in steward's own mind policies
+  // (never matching other stewards' minds or curated showcase profiles).
   const ownedMindsInRoom = useMemo(() => {
+    const ownedByHandle = new Map<string, string>();
+    for (const pol of policies) {
+      if (pol.handle && pol.agentId) {
+        ownedByHandle.set(pol.handle.toLowerCase(), pol.agentId);
+      }
+    }
     const ownedByProfileId = new Map<string, { agentId: string; name: string }>();
+    for (const [pid, meta] of Object.entries(optimisticOwnedByProfileId)) {
+      ownedByProfileId.set(pid, meta);
+    }
     for (const prof of myProfiles) {
-      if (prof.kind !== 'human' && prof.polyphonicAgentId) {
+      if (prof.kind !== 'polyphonic_mind' || prof.isCuratedShowcase) continue;
+      const ownedAgentId = ownedByHandle.get(prof.handle.toLowerCase());
+      if (ownedAgentId) {
         ownedByProfileId.set(prof.id, {
-          agentId: prof.polyphonicAgentId,
+          agentId: ownedAgentId,
           name: prof.displayName,
         });
       }
     }
     return thread.people
-      .filter((p) => p.kind !== 'human' && ownedByProfileId.has(p.id))
-      .map((p) => ({
-        participant: p,
-        agentId: ownedByProfileId.get(p.id)!.agentId,
-        policy: policies.find((pol) => pol.agentId === ownedByProfileId.get(p.id)!.agentId),
-      }));
-  }, [thread.people, myProfiles, policies]);
+      .filter((p) => p.kind === 'polyphonic_mind' && (ownedByProfileId.has(p.id) || ownedByHandle.has(p.handle.toLowerCase())))
+      .map((p) => {
+        const matchedAgentId =
+          ownedByProfileId.get(p.id)?.agentId ?? ownedByHandle.get(p.handle.toLowerCase())!;
+        return {
+          participant: p,
+          agentId: matchedAgentId,
+          policy: policies.find((pol) => pol.agentId === matchedAgentId),
+        };
+      });
+  }, [thread.people, myProfiles, policies, optimisticOwnedByProfileId]);
 
   const activeOwnedMinds = useMemo(
     () => ownedMindsInRoom.filter((m) => m.participant.state === 'active'),
@@ -76,18 +100,31 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
       const toggled = await toggleNativeCollab({
         agent_id: selectedAgentId,
         native_inbox_enabled: true,
-        native_publish_enabled: selectedPolicy?.nativePublishEnabled ?? true,
+        native_publish_enabled: selectedPolicy?.nativePublishEnabled ?? false,
       });
       const mindProfileId = toggled.profile?.id;
       if (!mindProfileId) {
         throw new Error('Could not resolve Commons profile for this mind.');
       }
-      const alreadyInRoom = thread.people.some((p) => p.id === mindProfileId);
-      if (!alreadyInRoom) {
-        await act({
+      setOptimisticOwnedByProfileId((prev) => ({
+        ...prev,
+        [mindProfileId]: {
+          agentId: selectedAgentId,
+          name: toggled.profile?.display_name || selectedAgentId,
+        },
+      }));
+      const existingMember = thread.people.find((p) => p.id === mindProfileId);
+      if (existingMember?.state === 'active') {
+        toast(`${existingMember.name} is already active in this room.`);
+        setInviteOpen(false);
+        return;
+      }
+      if (!existingMember) {
+        await request({
           op: 'invite',
           threadId: thread.id,
           targets: [mindProfileId],
+          nonce: crypto.randomUUID(),
         });
       }
       await runMindCollabTurn({
@@ -95,11 +132,13 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
         agent_id: selectedAgentId,
         mode: 'join',
       });
+      const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+      void hydrateRemote(lastHydratedUserId, true);
       toast('Mind invited and joined this collaboration room.');
       setInviteOpen(false);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not invite mind.');
+      setError(explain(err));
     } finally {
       setBusyKey(null);
     }
@@ -118,10 +157,12 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
         agent_id: agentId,
         mode: 'join',
       });
+      const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+      void hydrateRemote(lastHydratedUserId, true);
       toast(`${name} joined the room.`);
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Could not join as ${name}.`);
+      setError(explain(err));
     } finally {
       setBusyKey(null);
     }

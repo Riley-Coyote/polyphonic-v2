@@ -26,8 +26,10 @@ import {
   synthesizeHabitDeterministic,
 } from "../_shared/habits.ts";
 import { isMacMemoryMode, type MemoryLocationClient } from "../_shared/memory-location.ts";
-import { resolveOpenRouterKeyForUser, resolveRoleModel } from "../_shared/model-backend.ts";
+import { resolveRoleModel } from "../_shared/model-backend.ts";
 import { openRouterChat } from "../_shared/openrouter.ts";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(req: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -121,6 +123,25 @@ serve(async (req) => {
       ? body.source_message_id.trim()
       : null;
 
+    if (threadId && !UUID_RE.test(threadId)) {
+      return json(req, { error: "Invalid thread_id" }, 400);
+    }
+    if (sourceMessageId && !UUID_RE.test(sourceMessageId)) {
+      return json(req, { error: "Invalid source_message_id" }, 400);
+    }
+    if (sourceMessageId) {
+      let msgQuery = supabase
+        .from("messages")
+        .select("id")
+        .eq("id", sourceMessageId)
+        .eq("user_id", user.id);
+      if (threadId) msgQuery = msgQuery.eq("thread_id", threadId);
+      const { data: msgRow } = await msgQuery.maybeSingle();
+      if (!msgRow) {
+        return json(req, { error: "Source message not found" }, 404);
+      }
+    }
+
     let inputExample = typeof body.input_example === "string" ? body.input_example : "";
     let desiredOutput = typeof body.desired_output === "string" ? body.desired_output : "";
     const notes = typeof body.notes === "string" ? body.notes : "";
@@ -193,10 +214,11 @@ serve(async (req) => {
     let totalRedacted = deterministic.redactedCount;
     const redactedKinds = new Set<string>(deterministic.redactedKinds);
 
-    // Optional LLM refinement using BYOK/available OpenRouter key (strictly on already-redacted input)
+    // Optional LLM refinement strictly using the user's BYOK key (never platform Guide key)
     const useLlm = body.skip_llm !== true;
     if (useLlm) {
-      const { apiKey } = await resolveOpenRouterKeyForUser(supabase, user.id);
+      const { data: byokKey } = await supabase.rpc("decrypt_user_api_key", { p_user_id: user.id });
+      const apiKey = typeof byokKey === "string" ? byokKey.trim() : "";
       if (apiKey) {
         try {
           const model = await resolveRoleModel(supabase, user.id, agentId, "mechanical");
@@ -352,6 +374,15 @@ serve(async (req) => {
       return json(req, { error: "Could not save habit draft" }, 500);
     }
 
+    const finalSkillMd = exportSkillToMarkdown({
+      name: finalName,
+      description: finalDescription,
+      trigger_keywords: finalKeywords,
+      content: finalContent,
+      origin: "demonstrated",
+      examples: finalExample.input_example || finalExample.desired_output ? [finalExample] : [],
+    });
+
     let insertedExample: Record<string, unknown> | null = null;
     if (finalExample.input_example || finalExample.desired_output || finalExample.notes) {
       const { data: exRow } = await supabase
@@ -389,7 +420,7 @@ serve(async (req) => {
         mac_memory_mode: false,
         candidate: insertedCandidate,
         example: insertedExample,
-        skill_md: skillMd,
+        skill_md: finalSkillMd,
         redacted_count: totalRedacted,
         redacted_kinds: [...redactedKinds],
       },

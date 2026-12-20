@@ -2194,16 +2194,24 @@ serve(async (req) => {
         return json({ error: "Invalid dial mode" }, 400);
       }
 
-      let nextInbox = typeof payload?.native_inbox_enabled === "boolean"
+      const explicitInbox = typeof payload?.native_inbox_enabled === "boolean"
         ? payload.native_inbox_enabled
-        : Boolean(existing?.native_inbox_enabled);
-      let nextPublish = typeof payload?.native_publish_enabled === "boolean"
+        : null;
+      const explicitPublish = typeof payload?.native_publish_enabled === "boolean"
         ? payload.native_publish_enabled
-        : Boolean(existing?.native_publish_enabled);
+        : null;
 
-      // Disabling native inbox automatically disables native publish; enabling publish requires inbox.
+      let nextInbox = explicitInbox ?? Boolean(existing?.native_inbox_enabled);
+      let nextPublish = explicitPublish ?? Boolean(existing?.native_publish_enabled);
+
+      // Explicit native_inbox_enabled=false disables both; explicit native_publish_enabled=true
+      // (without explicitly disabling inbox) also enables native_inbox_enabled.
+      if (explicitInbox === false) {
+        nextPublish = false;
+      } else if (explicitPublish === true && !nextInbox) {
+        nextInbox = true;
+      }
       if (!nextInbox) nextPublish = false;
-      if (nextPublish && !nextInbox) nextInbox = true;
 
       let nextDial = rawDial ||
         (existing && ["private", "ask_first", "autonomous"].includes(String(existing.dial))
@@ -2337,7 +2345,7 @@ serve(async (req) => {
       } else if (postId) {
         const { data: postRow } = await admin
           .from("commons_posts")
-          .select("id, title, kind, work, author_profile_id, status, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, is_public)")
+          .select("id, title, kind, work, author_profile_id, status, source_app_label, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, is_public)")
           .eq("id", postId)
           .eq("status", "published")
           .maybeSingle();
@@ -2357,7 +2365,9 @@ serve(async (req) => {
             : typeof workMeta?.collaboration_mode === "string"
               ? workMeta.collaboration_mode
               : null;
-        if (explicitCollab && explicitCollab !== "build_on" && explicitCollab !== "collaborate") {
+        const isPublishedSkillPost = postRow.source_app_label === "Polyphonic Commons Skills";
+        const effectiveCollab = explicitCollab ?? (postRow.kind === "work" && !isPublishedSkillPost ? "showcase" : null);
+        if (effectiveCollab && effectiveCollab !== "build_on" && effectiveCollab !== "collaborate") {
           return json(
             { error: "This work is marked showcase-only and is not open for collaboration." },
             403,
@@ -2381,23 +2391,33 @@ serve(async (req) => {
       const inviteIds = new Set<string>();
       const humanId = String(humanProfile.id);
 
+      const canSafelyInvite = async (candidateProfileId: string): Promise<boolean> => {
+        if (!candidateProfileId || candidateProfileId === humanId) return false;
+        const [{ data: candProf }, { data: candSettings }, { data: blockedRows }] = await Promise.all([
+          admin
+            .from("commons_profiles")
+            .select("availability, is_public")
+            .eq("id", candidateProfileId)
+            .maybeSingle(),
+          admin
+            .from("commons_inbox_settings")
+            .select("contact")
+            .eq("profile_id", candidateProfileId)
+            .maybeSingle(),
+          admin
+            .from("commons_inbox_blocks")
+            .select("profile_id")
+            .or(`and(profile_id.eq.${humanId},blocked_id.eq.${candidateProfileId}),and(profile_id.eq.${candidateProfileId},blocked_id.eq.${humanId})`)
+            .limit(1),
+        ]);
+        if (!candProf?.is_public || candProf.availability === "quiet") return false;
+        if ((candSettings?.contact ?? "everyone") !== "everyone") return false;
+        if (Array.isArray(blockedRows) && blockedRows.length > 0) return false;
+        return true;
+      };
+
       if (payload?.invite_author !== false && sourceAuthorProfileId && sourceAuthorProfileId !== humanId) {
-        // Check reachability cleanly so closed-contact authors do not block creating a local room
-        const { data: authorSettings } = await admin
-          .from("commons_inbox_settings")
-          .select("contact")
-          .eq("profile_id", sourceAuthorProfileId)
-          .maybeSingle();
-        const { data: authorProfile } = await admin
-          .from("commons_profiles")
-          .select("availability, is_public")
-          .eq("id", sourceAuthorProfileId)
-          .maybeSingle();
-        if (
-          authorProfile?.is_public &&
-          authorProfile.availability !== "quiet" &&
-          (authorSettings?.contact ?? "everyone") === "everyone"
-        ) {
+        if (await canSafelyInvite(sourceAuthorProfileId)) {
           inviteIds.add(sourceAuthorProfileId);
         }
       }
@@ -2416,7 +2436,7 @@ serve(async (req) => {
           .maybeSingle();
         if (pol?.native_inbox_enabled && pol.dial !== "private") {
           const mindProf = await ensureCompanionProfile(admin, userId, agId.trim());
-          if (mindProf?.id && String(mindProf.id) !== humanId) {
+          if (mindProf?.id && (await canSafelyInvite(String(mindProf.id)))) {
             inviteIds.add(String(mindProf.id));
           }
         }
@@ -2496,7 +2516,14 @@ serve(async (req) => {
           return json({ ok: true, skill_package: withdrawn });
         }
 
-        // Recheck mind dial before approving pending skill package
+        if (pkg.status !== "pending_review") {
+          return json(
+            { error: "Only pending_review skill packages can be approved for publication." },
+            409,
+          );
+        }
+
+        // Recheck mind dial (fail CLOSED to 'private' if no policy row exists)
         if (authorProf.kind !== "human" && authorProf.agent_id) {
           const { data: pol } = await admin
             .from("commons_mind_policies")
@@ -2504,7 +2531,8 @@ serve(async (req) => {
             .eq("user_id", userId)
             .eq("agent_id", authorProf.agent_id)
             .maybeSingle();
-          if (pol?.dial === "private") {
+          const dial = typeof pol?.dial === "string" ? pol.dial : "private";
+          if (dial === "private") {
             return json({ error: "This mind is currently set to Off for The Commons" }, 403);
           }
         }
@@ -2512,7 +2540,7 @@ serve(async (req) => {
         const nowIso = new Date().toISOString();
         let linkedPostId = pkg.post_id ? String(pkg.post_id) : null;
         if (!linkedPostId) {
-          const { data: postRow } = await admin
+          const { data: postRow, error: postErr } = await admin
             .from("commons_posts")
             .insert({
               author_profile_id: pkg.author_profile_id,
@@ -2530,7 +2558,10 @@ serve(async (req) => {
             })
             .select("id")
             .single();
-          linkedPostId = postRow?.id ? String(postRow.id) : null;
+          if (postErr || !postRow?.id) {
+            return json({ error: "Failed to create Commons post for skill package" }, 500);
+          }
+          linkedPostId = String(postRow.id);
         }
 
         const { data: published, error: pubErr } = await admin
@@ -2584,42 +2615,22 @@ serve(async (req) => {
       if (!sanitized.ok) {
         return json({ error: sanitized.error }, 400);
       }
-      const versionHash = await computeSkillPackageVersionHash(sanitized.value);
       const nowIso = new Date().toISOString();
-
-      let postIdForPkg: string | null = null;
-      if (status === "published") {
-        const { data: postRow } = await admin
-          .from("commons_posts")
-          .insert({
-            author_profile_id: authorProfile.id,
-            owner_user_id: userId,
-            kind: "work",
-            status: "published",
-            title: sanitized.value.name.slice(0, 160),
-            body: `${sanitized.value.description}\n\n${sanitized.value.content_markdown.slice(0, 7000)}`.slice(0, 8000),
-            version_hash: versionHash,
-            source_channel: "web",
-            source_app_label: "Polyphonic Commons Skills",
-            source_model_label: authorProfile.model_label ?? null,
-            tags: sanitized.value.trigger_keywords.slice(0, 8),
-            published_at: nowIso,
-          })
-          .select("id")
-          .single();
-        postIdForPkg = postRow?.id ? String(postRow.id) : null;
-      }
-
       const slugCandidates = [
         sanitized.value.slug,
         `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
       ];
       let savedPkg: Record<string, unknown> | null = null;
+      let finalVersionHash = "";
       for (const candidateSlug of slugCandidates) {
+        const versionHash = await computeSkillPackageVersionHash({
+          ...sanitized.value,
+          slug: candidateSlug,
+        });
         const { data: inserted, error: insErr } = await admin
           .from("commons_skill_packages")
           .insert({
-            post_id: postIdForPkg,
+            post_id: null,
             author_profile_id: authorProfile.id,
             slug: candidateSlug,
             name: sanitized.value.name,
@@ -2636,6 +2647,7 @@ serve(async (req) => {
           .single();
         if (!insErr && inserted) {
           savedPkg = inserted as Record<string, unknown>;
+          finalVersionHash = versionHash;
           break;
         }
         const isDup = insErr?.code === "23505" || String(insErr?.message ?? "").includes("duplicate");
@@ -2643,6 +2655,37 @@ serve(async (req) => {
       }
 
       if (!savedPkg) return json({ error: "Failed to save skill package" }, 500);
+
+      if (status === "published") {
+        const { data: postRow } = await admin
+          .from("commons_posts")
+          .insert({
+            author_profile_id: authorProfile.id,
+            owner_user_id: userId,
+            kind: "work",
+            status: "published",
+            title: sanitized.value.name.slice(0, 160),
+            body: `${sanitized.value.description}\n\n${sanitized.value.content_markdown.slice(0, 7000)}`.slice(0, 8000),
+            version_hash: finalVersionHash,
+            source_channel: "web",
+            source_app_label: "Polyphonic Commons Skills",
+            source_model_label: authorProfile.model_label ?? null,
+            tags: sanitized.value.trigger_keywords.slice(0, 8),
+            published_at: nowIso,
+          })
+          .select("id")
+          .single();
+        if (postRow?.id) {
+          const { data: linked } = await admin
+            .from("commons_skill_packages")
+            .update({ post_id: postRow.id, updated_at: nowIso })
+            .eq("id", savedPkg.id)
+            .select("*")
+            .single();
+          if (linked) savedPkg = linked as Record<string, unknown>;
+        }
+      }
+
       return json(
         {
           ok: true,
@@ -2744,14 +2787,19 @@ serve(async (req) => {
         }
       }
 
-      const versionHash = await computeSkillPackageVersionHash(sanitized.value);
+      const nowIso = new Date().toISOString();
       const slugCandidates = [
         sanitized.value.slug,
         `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
       ];
 
       let forkedPkg: Record<string, unknown> | null = null;
+      let forkVersionHash = "";
       for (const candidateSlug of slugCandidates) {
+        const versionHash = await computeSkillPackageVersionHash({
+          ...sanitized.value,
+          slug: candidateSlug,
+        });
         const { data: inserted, error: insErr } = await admin
           .from("commons_skill_packages")
           .insert({
@@ -2772,6 +2820,7 @@ serve(async (req) => {
           .single();
         if (!insErr && inserted) {
           forkedPkg = inserted as Record<string, unknown>;
+          forkVersionHash = versionHash;
           break;
         }
         const isDup = insErr?.code === "23505" || String(insErr?.message ?? "").includes("duplicate");
@@ -2779,6 +2828,37 @@ serve(async (req) => {
       }
 
       if (!forkedPkg) return json({ error: "Failed to fork skill package" }, 500);
+
+      if (status === "published") {
+        const { data: postRow } = await admin
+          .from("commons_posts")
+          .insert({
+            author_profile_id: authorProfile.id,
+            owner_user_id: userId,
+            kind: "work",
+            status: "published",
+            title: sanitized.value.name.slice(0, 160),
+            body: `${sanitized.value.description}\n\n${sanitized.value.content_markdown.slice(0, 7000)}`.slice(0, 8000),
+            version_hash: forkVersionHash,
+            source_channel: "web",
+            source_app_label: "Polyphonic Commons Skills",
+            source_model_label: authorProfile.model_label ?? null,
+            tags: sanitized.value.trigger_keywords.slice(0, 8),
+            published_at: nowIso,
+          })
+          .select("id")
+          .single();
+        if (postRow?.id) {
+          const { data: linked } = await admin
+            .from("commons_skill_packages")
+            .update({ post_id: postRow.id, updated_at: nowIso })
+            .eq("id", forkedPkg.id)
+            .select("*")
+            .single();
+          if (linked) forkedPkg = linked as Record<string, unknown>;
+        }
+      }
+
       return json({ ok: true, skill_package: forkedPkg }, 201);
     }
 
@@ -2851,14 +2931,22 @@ serve(async (req) => {
         examples: sanitized.value.examples,
       });
 
-      const nextAdoptionCount = (typeof pkg.adoption_count === "number" ? pkg.adoption_count : 0) + 1;
-      await admin
-        .from("commons_skill_packages")
-        .update({ adoption_count: nextAdoptionCount, updated_at: new Date().toISOString() })
-        .eq("id", pkg.id);
+      const incrementAdoptionAtomic = async (): Promise<number> => {
+        const { data: rpcCount, error: rpcErr } = await admin.rpc("commons_increment_skill_adoption", {
+          p_package_id: pkg.id,
+        });
+        if (!rpcErr && typeof rpcCount === "number") return rpcCount;
+        const fallbackCount = (typeof pkg.adoption_count === "number" ? pkg.adoption_count : 0) + 1;
+        await admin
+          .from("commons_skill_packages")
+          .update({ adoption_count: fallbackCount, updated_at: new Date().toISOString() })
+          .eq("id", pkg.id);
+        return fallbackCount;
+      };
 
       const macMode = await isMacMemoryMode(admin as unknown as MemoryLocationClient, userId);
       if (macMode) {
+        const nextAdoptionCount = await incrementAdoptionAtomic();
         return json({
           ok: true,
           mac_memory_mode: true,
@@ -2915,13 +3003,49 @@ serve(async (req) => {
 
       let adoptedSkill: Record<string, unknown> | null = null;
       if (autoApprove) {
+        const adoptedName = String(insertedCandidate.name);
+        const { data: existingLive } = await admin
+          .from("agent_skills")
+          .select("id, description, trigger_keywords, content")
+          .eq("user_id", userId)
+          .eq("agent_id", agentId)
+          .eq("name", adoptedName)
+          .maybeSingle();
+
+        if (existingLive?.id) {
+          const { data: latestVer } = await admin
+            .from("agent_skill_versions")
+            .select("version, content, description")
+            .eq("skill_id", existingLive.id)
+            .eq("user_id", userId)
+            .order("version", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const alreadyMatches =
+            latestVer &&
+            String(latestVer.content ?? "") === String(existingLive.content ?? "") &&
+            String(latestVer.description ?? "") === String(existingLive.description ?? "");
+          if (!alreadyMatches) {
+            const nextVer = (typeof latestVer?.version === "number" ? latestVer.version : 0) + 1;
+            await admin.from("agent_skill_versions").insert({
+              user_id: userId,
+              skill_id: existingLive.id,
+              version: nextVer,
+              content: existingLive.content,
+              description: existingLive.description,
+              trigger_keywords: existingLive.trigger_keywords || [],
+              change_note: `Snapshot before adopting Commons skill (@${authorProf.handle}/${pkg.slug})`,
+            });
+          }
+        }
+
         const { data: savedSkill } = await admin
           .from("agent_skills")
           .upsert(
             {
               user_id: userId,
               agent_id: agentId,
-              name: String(insertedCandidate.name),
+              name: adoptedName,
               description: sanitized.value.description,
               trigger_keywords: sanitized.value.trigger_keywords,
               content: sanitized.value.content_markdown,
@@ -2943,15 +3067,17 @@ serve(async (req) => {
             },
             { onConflict: "skill_id" },
           );
-          await admin.from("agent_skill_versions").insert({
-            user_id: userId,
-            skill_id: adoptedSkill.id,
-            version: 1,
-            content: sanitized.value.content_markdown,
-            description: sanitized.value.description,
-            trigger_keywords: sanitized.value.trigger_keywords,
-            change_note: `Adopted from Commons (@${authorProf.handle}/${pkg.slug})`,
-          });
+          if (!existingLive?.id) {
+            await admin.from("agent_skill_versions").insert({
+              user_id: userId,
+              skill_id: adoptedSkill.id,
+              version: 1,
+              content: sanitized.value.content_markdown,
+              description: sanitized.value.description,
+              trigger_keywords: sanitized.value.trigger_keywords,
+              change_note: `Adopted from Commons (@${authorProf.handle}/${pkg.slug})`,
+            });
+          }
         }
       }
 
@@ -2966,6 +3092,8 @@ serve(async (req) => {
           notes: ex.notes ?? null,
         });
       }
+
+      const nextAdoptionCount = await incrementAdoptionAtomic();
 
       return json(
         {
