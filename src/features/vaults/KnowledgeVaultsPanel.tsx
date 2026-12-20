@@ -175,8 +175,8 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         vaultsApi.listExternalConnections(),
       ]);
       if (vaultRes.status === 'fulfilled' && vaultRes.value.ok) {
-        setVaults(vaultRes.value.vaults);
-        setDevices(vaultRes.value.paired_mac_devices);
+        setVaults(Array.isArray(vaultRes.value.vaults) ? vaultRes.value.vaults : []);
+        setDevices(Array.isArray(vaultRes.value.paired_mac_devices) ? vaultRes.value.paired_mac_devices : []);
         setDocsByVault({});
       } else {
         const msg =
@@ -186,7 +186,8 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         setNotice({ kind: 'error', text: msg });
       }
       if (connRes.status === 'fulfilled' && connRes.value.ok) {
-        const hasNotion = connRes.value.connections.some(
+        const conns = Array.isArray(connRes.value.connections) ? connRes.value.connections : [];
+        const hasNotion = conns.some(
           (c) => c.provider === 'notion' && c.status === 'connected',
         );
         setNotionConnected(hasNotion);

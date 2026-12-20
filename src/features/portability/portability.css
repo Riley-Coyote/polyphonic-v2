@@ -439,18 +439,25 @@
   padding: 0 2px;
   border-radius: var(--ch-radius-control, 999px);
   font-family: var(--port-font-ui);
-  font-size: var(--ch-size-label) !important;
+  font-size: var(--ch-size-text) !important;
   font-weight: 500;
-  line-height: var(--ch-lh-label);
-  color: var(--ch-link);
-  text-decoration: none;
-  transition: color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  line-height: var(--ch-lh-ui);
+  color: var(--ch-ink);
+  text-decoration: none !important;
+  transition:
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.poly-connect-page.connect-page .poly-connect-back span,
+:root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-back span {
+  text-decoration: none !important;
 }
 
 .poly-connect-page.connect-page .poly-connect-back:hover,
 :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-back:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  opacity: 0.78;
+  text-decoration: none !important;
 }
 
 .poly-connect-page.connect-page .connect-eyebrow,
@@ -646,8 +653,8 @@
   color: var(--ch-soft);
 }
 
-.poly-connect-page.connect-page .connected-link,
-:root[data-luca-shell] .poly-connect-page.connect-page .connected-link {
+.poly-connect-page.connect-page .connected-link:not(.poly-connect-back),
+:root[data-luca-shell] .poly-connect-page.connect-page .connected-link:not(.poly-connect-back) {
   color: var(--ch-link);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--ch-link) 42%, transparent);
@@ -655,8 +662,8 @@
   transition: text-decoration-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
-.poly-connect-page.connect-page .connected-link:hover,
-:root[data-luca-shell] .poly-connect-page.connect-page .connected-link:hover {
+.poly-connect-page.connect-page .connected-link:not(.poly-connect-back):hover,
+:root[data-luca-shell] .poly-connect-page.connect-page .connected-link:not(.poly-connect-back):hover {
   text-decoration-color: var(--ch-link);
 }
 

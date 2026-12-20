@@ -27,7 +27,7 @@ export default function MindMailConnectedSection() {
       .listMailboxes()
       .then((res) => {
         if (!active) return;
-        setMailboxes(res.mailboxes);
+        setMailboxes(Array.isArray(res?.mailboxes) ? res.mailboxes : []);
         setLoadFailed(false);
       })
       .catch(() => {

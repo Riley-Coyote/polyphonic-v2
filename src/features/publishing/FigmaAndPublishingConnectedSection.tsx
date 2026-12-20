@@ -66,13 +66,13 @@ export default function FigmaAndPublishingConnectedSection() {
         publishingApi.listDestinations(),
       ]);
       if (figRes.status === 'fulfilled') {
-        setFigmaConn(figRes.value.connection);
-        setFigmaOAuthReady(figRes.value.oauth_configured);
+        setFigmaConn(figRes.value?.connection ?? null);
+        setFigmaOAuthReady(Boolean(figRes.value?.oauth_configured));
       }
       if (pubRes.status === 'fulfilled') {
-        setDestinations(pubRes.value.destinations);
-        setConnections(pubRes.value.connections);
-        setXOAuthReady(pubRes.value.oauth_configured.x_publishing);
+        setDestinations(Array.isArray(pubRes.value?.destinations) ? pubRes.value.destinations : []);
+        setConnections(Array.isArray(pubRes.value?.connections) ? pubRes.value.connections : []);
+        setXOAuthReady(Boolean(pubRes.value?.oauth_configured?.x_publishing));
       }
     } catch {
       // Soft fallback when edge functions are initializing

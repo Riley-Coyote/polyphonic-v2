@@ -132,7 +132,7 @@ export default function DailyRhythmPanel({
         rhythmApi.getPreferences(agentId),
         rhythmApi.listDrafts(agentId),
       ]);
-      if (prefRes.status === 'fulfilled' && prefRes.value.ok) {
+      if (prefRes.status === 'fulfilled' && prefRes.value.ok && prefRes.value.preferences) {
         const loaded = prefRes.value.preferences;
         // Respect explicitly saved "UTC" preferences; only fall back to the
         // browser timezone when no saved row exists yet (`updated_at` absent).
@@ -145,9 +145,9 @@ export default function DailyRhythmPanel({
           timezone: resolvedTimezone,
           ics_feed_urls: Array.isArray(loaded.ics_feed_urls) ? loaded.ics_feed_urls : [],
         });
-        setConnections(prefRes.value.connections ?? []);
+        setConnections(Array.isArray(prefRes.value.connections) ? prefRes.value.connections : []);
         setOAuthConfigured(prefRes.value.oauth_configured ?? {});
-        setDevices(prefRes.value.paired_mac_devices ?? []);
+        setDevices(Array.isArray(prefRes.value.paired_mac_devices) ? prefRes.value.paired_mac_devices : []);
       } else {
         const msg =
           prefRes.status === 'rejected'

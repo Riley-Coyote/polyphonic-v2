@@ -270,7 +270,7 @@ export default function CaptureTokensSettingsSection() {
                       {tok.allow_quick_ask ? <span className="cap-badge">quick ask</span> : null}
                     </div>
                     <div className="cap-row-meta">
-                      Used {tok.usage_count} {tok.usage_count === 1 ? 'time' : 'times'}
+                      Used {tok.usage_count ?? 0} {(tok.usage_count ?? 0) === 1 ? 'time' : 'times'}
                       {tok.last_used_at ? ` · last used ${relativeTime(tok.last_used_at)}` : ' · unused'}
                       {tok.expires_at ? ` · expires ${new Date(tok.expires_at).toLocaleDateString()}` : ''}
                     </div>

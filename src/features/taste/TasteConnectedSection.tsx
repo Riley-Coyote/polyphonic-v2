@@ -59,9 +59,9 @@ export default function TasteConnectedSection() {
     setLoading(true);
     try {
       const res = await tasteApi.listSources();
-      setSources(res.sources);
-      setConnections(res.connections);
-      setOauthReady(res.oauth_configured);
+      setSources(Array.isArray(res?.sources) ? res.sources : []);
+      setConnections(Array.isArray(res?.connections) ? res.connections : []);
+      if (res?.oauth_configured) setOauthReady(res.oauth_configured);
       setError(null);
     } catch {
       // Soft fallback when edge function is not yet deployed in local dev

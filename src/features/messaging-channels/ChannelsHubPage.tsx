@@ -108,10 +108,10 @@ export default function ChannelsHubPage() {
     if (isRefresh) setRefreshing(true);
     try {
       const res = await messagingChannelsApi.listLinks();
-      setLinks(res.links);
-      setPendingCodes(res.pending_codes ?? []);
-      setMinds(res.minds.length > 0 ? res.minds : DEFAULT_MINDS);
-      setReadiness(res.platforms);
+      setLinks(Array.isArray(res?.links) ? res.links : []);
+      setPendingCodes(Array.isArray(res?.pending_codes) ? res.pending_codes : []);
+      setMinds(Array.isArray(res?.minds) && res.minds.length > 0 ? res.minds : DEFAULT_MINDS);
+      if (res?.platforms) setReadiness(res.platforms);
       setLoadError(null);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not load messaging channels');
