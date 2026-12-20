@@ -264,7 +264,7 @@ a.ci-writer:hover {
 .ci-sheet :disabled,
 .ci-text:disabled,
 .ci-mailbox .ch-icon:disabled {
-  opacity: 0.5;
+  opacity: var(--ch-disabled);
   cursor: default;
 }
 
@@ -520,12 +520,6 @@ a.ci-writer:hover {
 }
 .ci-direct-bar > .ch-icon:last-child {
   margin-right: 0;
-}
-.ci-direct-bar .ch-secondary,
-.ci-room-head .ch-secondary,
-.ci-shelf .ch-secondary {
-  font-size: var(--ch-size-label);
-  padding: 0 13px;
 }
 .ci-talk {
   position: relative;
@@ -1476,10 +1470,6 @@ a.ci-writer:hover {
   .ci-room-head .ci-members {
     display: none;
   }
-  .ci-room-head .ch-secondary {
-    font-size: var(--ch-size-label);
-    min-height: 39px;
-  }
   .ci-invitation .ci-link[data-large='true'] img {
     aspect-ratio: 2.6;
   }
@@ -1497,9 +1487,6 @@ a.ci-writer:hover {
   .ci-shelf .ci-room-picture {
     width: 45px;
     height: 45px;
-  }
-  .ci-shelf > header .ch-secondary {
-    min-height: 39px;
   }
   .ci-sheet.ch-dialog {
     top: auto;

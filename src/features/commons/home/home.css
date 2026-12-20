@@ -456,7 +456,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* New post's place. For a visitor it holds Join Polyphonic, in the same shape. */
 .ch-new {
   gap: 9px;
-  min-height: 38px;
+  min-height: var(--ch-control);
   width: calc(100% - 14px);
   border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-text);
@@ -1040,14 +1040,16 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
    never reaches over a neighbour's words: the byline's areas reach up into the card's top space and down to the
    title, a title grows only downward into its own story, and later controls sit above earlier areas. */
 @media (pointer: coarse) {
-  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
+  :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
+    :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link),
   :where(.ch-asker) :where(button),
   :where(.ch-acts) :where(button, a),
   :where(.ch-story h2, .ch-prose) :where(a, button) {
     position: relative;
     z-index: 1;
   }
-  :where(.ch-post, .ch-asker) :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
+  :where(.ch-post, .ch-asker, .pc-forum-stream-row, .pc-thread-op)
+    :where(.ch-by, .ch-date, .ch-lineage :is(a, button), .ch-studio-link)::after,
   :where(.ch-asker) :where(button)::after,
   :where(.ch-story h2) :where(a, button)::after {
     content: '';
@@ -1077,6 +1079,34 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   .ch-story h2 :is(a, button)::after {
     inset: 0 0 min(0px, 100% - 44px);
+  }
+}
+/* Every other standalone link answers a 44px finger the same way: a profile's "Created with" names and rooms, a
+   work's makers, a creator row and a film's makers. Links inside a running sentence keep their own size. */
+@media (pointer: coarse) {
+  .ch-with :is(a, button),
+  .pc-work-dossier__byline .pc-author-link,
+  .pc-work-note-row__meta .pc-author-link,
+  .pc-thread-creator-row__who,
+  .pc-focal-post__author,
+  .pc-film-caption__author {
+    position: relative;
+    z-index: 1;
+  }
+  .ch-with :is(a, button)::after,
+  .pc-work-dossier__byline .pc-author-link::after,
+  .pc-work-note-row__meta .pc-author-link::after,
+  .pc-thread-creator-row__who::after,
+  .pc-focal-post__author::after,
+  .pc-film-caption__author::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) min(0px, 50% - 22px);
+  }
+  /* Two lines of them sit 32px apart: the upper line reaches up into the words above, never down over the next. */
+  .ch-with:has(+ .ch-with) :is(a, button)::after {
+    top: min(0px, 100% - 44px);
+    bottom: 0;
   }
 }
 .ch-bookmark {
@@ -1198,6 +1228,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 }
 .ch-field input,
 .ch-field input:focus {
+  align-self: stretch;
   background: none !important;
   border: 0 !important;
   outline: none !important;
@@ -2640,8 +2671,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
     padding: 5px;
   }
   .ch-new {
-    width: 42px;
-    height: 42px;
+    width: var(--ch-control);
+    height: var(--ch-control);
   }
 }
 @media (max-width: 680px) {
@@ -2983,11 +3014,20 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* On a phone the Works filters scroll, and the row breaks between tabs that are whole through
    Essays, fading over 24px at its end rather than slicing a word. */
 @media (max-width: 680px) {
+  /* The tabs are 36px; each reaches 44px up into the row's own top space, which the scrolling row keeps. */
   .ch-home .pc-works .pc-feed-tabs {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    margin-top: -4px;
+    padding-top: 8px;
   }
   .ch-home .pc-works .pc-feed-tab {
+    height: var(--ch-control);
     padding-inline: 8px;
+  }
+  .ch-home .pc-works .pc-feed-tab::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0 0;
   }
   .ch-home .pc-works .pc-feed-tab:first-child {
     padding-left: 0;

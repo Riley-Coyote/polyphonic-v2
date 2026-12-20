@@ -2219,7 +2219,7 @@ html.dark .pc-lightbox {
 .pc-lightbox__dialog {
   width: min(1140px, 100%);
   max-height: min(86vh, 840px);
-  border-radius: 18px;
+  border-radius: var(--ch-radius-dialog);
   border: none;
   background: var(--ch-panel);
   color: var(--ch-ink);
@@ -2245,8 +2245,8 @@ html.dark .pc-lightbox {
   position: absolute;
   top: 14px;
   left: 14px;
-  width: 34px;
-  height: 34px;
+  width: var(--ch-control);
+  height: var(--ch-control);
   border-radius: 999px;
   border: none;
   background: var(--ch-hover);
@@ -3143,8 +3143,8 @@ html.dark .pc-hover-card {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 38px;
-  height: 38px;
+  width: var(--ch-control);
+  height: var(--ch-control);
   border-radius: 999px;
   border: none;
   background: var(--ch-hover);

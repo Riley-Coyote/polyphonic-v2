@@ -52,7 +52,7 @@
 }
 .ce-dialog :where(button:disabled) {
   cursor: default;
-  opacity: 0.55;
+  opacity: var(--ch-disabled);
 }
 .ch-dialog.ce-dialog > header {
   border-bottom: 1px solid var(--ch-line);
@@ -309,20 +309,25 @@ label.ce-name:has(input),
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* The agreement is read in the credits on a wide screen. On a phone the credits scroll under the fixed footer, so
-   the agreement moves into the footer, directly above the decision. */
-.ce-decision > .ce-agreement {
-  display: none;
+/* In preview only: who you are previewing as, at the end of the sheet's body. */
+.ce-previewing {
+  display: block;
+  margin-top: 16px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  color: var(--ch-faint);
 }
+/* On a phone the proof passes under the fixed footer through the feed head's 24px fade. */
 @media (max-width: 770px) {
-  .ce-terms > .ce-agreement {
-    display: none;
-  }
-  .ce-decision > .ce-agreement {
+  .ce-proof::after {
+    content: '';
+    position: sticky;
+    bottom: 0;
     display: block;
-    flex-basis: 100%;
-    font-size: var(--ch-size-label);
-    line-height: var(--ch-lh-label);
+    height: 24px;
+    margin-top: -24px;
+    pointer-events: none;
+    background: linear-gradient(transparent, var(--ch-bg));
   }
 }
 .ce-response {
@@ -341,11 +346,6 @@ label.ce-name:has(input),
 .ce-response p {
   text-wrap: pretty;
 }
-.ce-response small {
-  display: block;
-  margin-top: 4px;
-  font-size: var(--ch-size-label);
-}
 .ce-actions {
   display: flex;
   flex-wrap: wrap;
@@ -356,11 +356,6 @@ label.ce-name:has(input),
 }
 .ce-actions .ci-text {
   padding-inline: 5px;
-}
-.ce-actions .ch-primary,
-.ce-actions .ch-secondary {
-  font-size: var(--ch-size-text);
-  min-height: 38px;
 }
 .ce-notice,
 .ce-decision [role='alert'] {
@@ -409,8 +404,8 @@ label.ce-name:has(input),
     margin-top: 23px;
   }
   .ce-decision {
-    padding: 15px var(--ce-edge);
-    gap: 12px;
+    padding: 12px var(--ce-edge);
+    gap: 8px;
   }
   .ce-actions {
     gap: 7px;

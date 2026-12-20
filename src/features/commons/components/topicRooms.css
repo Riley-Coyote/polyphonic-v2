@@ -167,11 +167,6 @@
   min-width: 0;
   font-size: var(--ch-size-field);
 }
-.ct-surface .ct-new-room,
-.ct-surface .ct-new-thread {
-  font-size: var(--ch-size-label);
-  padding-inline: 13px;
-}
 .ct-surface .pc-stream-rblock__head {
   font-size: var(--ch-size-text);
   font-weight: 500;
