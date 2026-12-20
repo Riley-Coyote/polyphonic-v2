@@ -953,11 +953,15 @@ html[data-luca-shell] {
 
 :root[data-luca-shell] .route-transition-stage,
 :root[data-luca-shell] .tab-transition-panel {
-  /* Backwards only: a settle that keeps holding opacity after it ends leaves the stage a backdrop
-     root, and glass inside it (the Commons' phone bars) can no longer see the page behind. */
-  animation: lucaStageSettle 110ms ease-out backwards !important;
+  animation: lucaStageSettle 110ms ease-out both !important;
   transform: none !important;
   will-change: auto !important;
+}
+/* In the Commons, the settle lets go when it ends: one that keeps holding opacity leaves the stage a
+   backdrop root, and the Commons' glass (its phone bars) can no longer see the page behind it. */
+:root[data-luca-shell] .route-transition-stage:has(.pc-shell),
+:root[data-luca-shell] .tab-transition-panel:has(.pc-shell) {
+  animation-fill-mode: backwards !important;
 }
 
 /* Native macOS desktop cursor grammar: default arrow on chrome controls, hand only on links */
