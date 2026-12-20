@@ -1,0 +1,431 @@
+/* ==========================================================================
+ * Taste & Culture (Spotify, Apple Music, YouTube, Podcasts) — Scoped Styles
+ *
+ * Design discipline (RULES.md):
+ * - Monochrome tonal depth first with Classic-shell CSS fallbacks.
+ * - Zero resting hairline box borders around every card; separate surfaces
+ *   using quiet neutral R=G=B tonal steps and generous rhythm.
+ * - Zero decorative green/sage/amber chroma.
+ * - Responsive down to 390px mobile with zero horizontal overflow.
+ * ========================================================================== */
+
+.taste-panel,
+.taste-connected {
+  --tp-ink: var(--mn-ink, var(--foreground, 0 0% 93.5%));
+  --tp-ink-muted: var(--mn-ink-muted, var(--secondary-foreground, 0 0% 71%));
+  --tp-ink-faint: var(--mn-ink-faint, var(--muted-foreground, 0 0% 53.5%));
+  --tp-surface: var(--mn-surface, var(--background, 0 0% 0%));
+  --tp-raised: var(--mn-raised, var(--card, 0 0% 8%));
+  --tp-destructive: var(--destructive, 0 65% 50%);
+  color: var(--text-primary, hsl(var(--tp-ink)));
+  font-family: var(--font-ui, var(--font-sans, inherit));
+  min-width: 0;
+}
+
+.taste-panel :focus-visible,
+.taste-connected :focus-visible {
+  outline: 1.5px solid var(--text-secondary, hsl(var(--tp-ink) / 0.65));
+  outline-offset: 2px;
+}
+
+.taste-panel {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.taste-panel__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.taste-panel__eyebrow {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint, hsl(var(--tp-ink-faint)));
+  margin-bottom: 4px;
+}
+
+.taste-panel__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-panel__sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+  max-width: 62ch;
+}
+
+.taste-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Atmosphere Summary Card ── */
+.taste-digest {
+  background: hsl(var(--tp-raised));
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.taste-digest__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.taste-digest__kicker {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint, hsl(var(--tp-ink-faint)));
+}
+
+.taste-digest__text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-digest__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.taste-chip {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.055));
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+}
+
+/* ── Quick Capture & Filter Strip ── */
+.taste-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.taste-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.taste-pill {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.05));
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.taste-pill:hover {
+  background: var(--mn-plate-hover, hsl(var(--tp-ink) / 0.09));
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-pill[data-active="true"] {
+  background: var(--text-primary, hsl(var(--tp-ink)));
+  color: var(--canvas, hsl(var(--tp-surface)));
+}
+
+.taste-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.taste-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  background: var(--input-bg, hsl(var(--tp-raised)));
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-input::placeholder {
+  color: var(--text-faint, hsl(var(--tp-ink-faint)));
+}
+
+/* ── Buttons ── */
+.taste-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 520;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.taste-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.taste-btn--primary {
+  background: var(--text-primary, hsl(var(--tp-ink)));
+  color: var(--canvas, hsl(var(--tp-surface)));
+}
+
+.taste-btn--primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.taste-btn--subtle {
+  background: var(--mn-plate-strong, hsl(var(--tp-ink) / 0.075));
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-btn--subtle:hover:not(:disabled) {
+  background: var(--mn-plate-strong-hover, hsl(var(--tp-ink) / 0.12));
+}
+
+.taste-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+}
+
+.taste-btn--ghost:hover:not(:disabled) {
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.06));
+  color: var(--text-primary, hsl(var(--tp-ink)));
+}
+
+.taste-btn--danger {
+  background: transparent;
+  color: hsl(var(--tp-destructive));
+}
+
+.taste-btn--danger:hover:not(:disabled) {
+  background: hsl(var(--tp-destructive) / 0.12);
+}
+
+/* ── Timeline Items ── */
+.taste-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.taste-item {
+  background: hsl(var(--tp-raised));
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.taste-item__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.taste-item__art {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.06));
+}
+
+.taste-item__art-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.06));
+  color: var(--text-faint, hsl(var(--tp-ink-faint)));
+}
+
+.taste-item__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.taste-item__meta {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint, hsl(var(--tp-ink-faint)));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.taste-item__title {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 540;
+  color: var(--text-primary, hsl(var(--tp-ink)));
+  word-break: break-word;
+}
+
+.taste-item__title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.taste-item__title a:hover {
+  text-decoration: underline;
+}
+
+.taste-item__creator {
+  font-size: 12.5px;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+  margin-top: 2px;
+}
+
+.taste-item__note-display {
+  background: var(--mn-plate, hsl(var(--tp-ink) / 0.04));
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.taste-item__note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.taste-item__textarea {
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: var(--canvas, hsl(var(--tp-surface)));
+  color: var(--text-primary, hsl(var(--tp-ink)));
+  resize: vertical;
+}
+
+/* ── Connected Apps Cards ── */
+.taste-connected__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.taste-connected__card {
+  background: hsl(var(--tp-raised));
+  border-radius: 12px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.taste-connected__card-title {
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--text-primary, hsl(var(--tp-ink)));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.taste-connected__card-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+}
+
+.taste-connected__sources {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.taste-connected__source-row {
+  background: hsl(var(--tp-raised));
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.taste-error {
+  background: hsl(var(--tp-destructive) / 0.1);
+  color: hsl(var(--tp-destructive));
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
+.taste-empty {
+  background: hsl(var(--tp-raised));
+  border-radius: 12px;
+  padding: 20px;
+  font-size: 13px;
+  color: var(--text-secondary, hsl(var(--tp-ink-muted)));
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-pill,
+  .taste-btn {
+    transition: none;
+  }
+}
