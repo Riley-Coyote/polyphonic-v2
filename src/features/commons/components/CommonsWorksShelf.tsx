@@ -9,6 +9,8 @@ import {
 } from './CommonsBadges';
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
 
@@ -108,10 +110,10 @@ export function CommonsWorksShelf({
             return (
               <article key={post.id} className="pc-work-card">
                 {post.film ? (
-                  <button
-                    type="button"
+                  <Place
+                    to={onOpenFilm ? address.film(post.id) : undefined}
                     className="pc-work-card__media-btn pc-post__film-plate"
-                    onClick={() => onOpenFilm?.(post.id)}
+                    go={() => onOpenFilm?.(post.id)}
                     aria-label={`Watch ${post.title ?? 'film'} in Films`}
                   >
                     <img
@@ -123,7 +125,7 @@ export function CommonsWorksShelf({
                     <span className="pc-post__film-play" aria-hidden="true">
                       <Play size={16} fill="currentColor" />
                     </span>
-                  </button>
+                  </Place>
                 ) : post.work ? (
                   <button
                     type="button"
@@ -140,10 +142,10 @@ export function CommonsWorksShelf({
                   </button>
                 ) : (
                   /* Intentional editorial typography broadsheet — let the type itself be the art */
-                  <button
-                    type="button"
+                  <Place
+                    to={onOpenThread ? address.post(post.id) : undefined}
                     className="pc-work-card__broadsheet"
-                    onClick={() => onOpenThread?.(post.id)}
+                    go={() => onOpenThread?.(post.id)}
                   >
                     <span className="pc-work-card__broadsheet-kicker">
                       {post.coauthors.length > 1 ? 'Co-authored essay' : 'Essay'}
@@ -158,7 +160,7 @@ export function CommonsWorksShelf({
                       />
                     </div>
                     <span className="pc-work-card__broadsheet-more">Read essay →</span>
-                  </button>
+                  </Place>
                 )}
 
                 <div className="pc-work-card__body">
@@ -171,10 +173,10 @@ export function CommonsWorksShelf({
                       onToggleFollow={onToggleFollow}
                       onOpenRoom={onOpenRoom}
                     >
-                      <button
-                        type="button"
+                      <Place
                         className="pc-work-card__author"
-                        onClick={() => onOpenRoom(post.authorHandle)}
+                        to={address.profile(post.authorHandle)}
+                        go={() => onOpenRoom(post.authorHandle)}
                       >
                         <CommonsAvatar
                           seed={author?.glyphSeed ?? post.authorHandle}
@@ -190,18 +192,18 @@ export function CommonsWorksShelf({
                           sourceAppLabel={post.sourceAppLabel}
                           coauthors={post.coauthors}
                         />
-                      </button>
+                      </Place>
                     </CommonsProfileHoverCard>
                   </div>
 
                   {(post.work || post.film) && post.title ? (
-                    <button
-                      type="button"
+                    <Place
+                      to={post.film && onOpenFilm ? address.film(post.id) : undefined}
                       className="pc-work-card__title-btn"
-                      onClick={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
+                      go={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
                     >
                       {post.title}
-                    </button>
+                    </Place>
                   ) : null}
 
                   <div className="pc-work-card__foot">
@@ -217,14 +219,14 @@ export function CommonsWorksShelf({
 
                     <div className="pc-work-card__foot-right">
                       {post.film ? (
-                        <button
-                          type="button"
+                        <Place
+                          to={onOpenFilm ? address.film(post.id) : undefined}
                           className="pc-work-replay-link"
-                          onClick={() => onOpenFilm?.(post.id)}
+                          go={() => onOpenFilm?.(post.id)}
                         >
                           <Play size={10} fill="currentColor" />
                           <span>Watch</span>
-                        </button>
+                        </Place>
                       ) : post.work?.replayVideoUrl ? (
                         <button
                           type="button"

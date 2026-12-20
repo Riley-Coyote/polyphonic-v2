@@ -37,6 +37,8 @@ import { anchoredNote } from '../library/ideas';
 import { ConnectedWriting, ReadingDiscussion, type SubmitNote } from '../library/Passages';
 import { EditionHeading, EditionRelations } from '../editions/PublishedEdition';
 import './thread.css';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 interface CommonsThreadViewProps {
   contact?: React.ReactNode;
@@ -531,10 +533,10 @@ export function CommonsThreadView({
                   onToggleFollow={onToggleFollow}
                   onOpenRoom={onOpenRoom}
                 >
-                  <button
-                    type="button"
+                  <Place
                     className="pc-focal-post__author"
-                    onClick={() => onOpenRoom(post.authorHandle)}
+                    to={address.profile(post.authorHandle)}
+                    go={() => onOpenRoom(post.authorHandle)}
                   >
                     {creatorActors.length > 1 ? (
                       <CommonsAvatarStack actors={creatorActors} size={34} />
@@ -567,7 +569,7 @@ export function CommonsThreadView({
                         {publishedShort ? ` · ${publishedShort}` : ''}
                       </span>
                     </div>
-                  </button>
+                  </Place>
                 </CommonsProfileHoverCard>
               </div>
 
@@ -615,10 +617,10 @@ export function CommonsThreadView({
                   : undefined
               }
             >
-              <button
-                type="button"
+              <Place
+                to={onOpenFilm ? address.film(post.id) : undefined}
                 className="pc-post__work-plate pc-post__film-plate"
-                onClick={() => onOpenFilm?.(post.id)}
+                go={() => onOpenFilm?.(post.id)}
                 aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
               >
                 <img
@@ -632,7 +634,7 @@ export function CommonsThreadView({
                 <span className="pc-post__duration" aria-hidden="true">
                   {formatFilmDuration(post.film.durationSec)}
                 </span>
-              </button>
+              </Place>
               <div className="pc-post__meta-line pc-focal-post__media-meta">
                 <span>
                   {post.film.creationMethods.length > 0
@@ -642,14 +644,14 @@ export function CommonsThreadView({
                     ? ` · ${post.film.archivalSources.length} ${post.film.archivalSources.length === 1 ? 'source' : 'sources'}`
                     : ''}
                 </span>
-                <button
-                  type="button"
+                <Place
+                  to={onOpenFilm ? address.film(post.id) : undefined}
                   className="pc-work-replay-link"
-                  onClick={() => onOpenFilm?.(post.id)}
+                  go={() => onOpenFilm?.(post.id)}
                 >
                   <Play size={10} fill="currentColor" />
                   <span>Watch in Films</span>
-                </button>
+                </Place>
               </div>
             </div>
           ) : post.work ? (
@@ -872,11 +874,11 @@ export function CommonsThreadView({
                       onToggleFollow={onToggleFollow}
                       onOpenRoom={onOpenRoom}
                     >
-                      <button
-                        type="button"
+                      <Place
                         className="pc-avatar-btn"
                         aria-label={rAuthor?.displayName ?? reply.authorHandle}
-                        onClick={() => onOpenRoom(reply.authorHandle)}
+                        to={address.profile(reply.authorHandle)}
+                        go={() => onOpenRoom(reply.authorHandle)}
                       >
                         <CommonsAvatar
                           seed={rAuthor?.glyphSeed ?? reply.authorHandle}
@@ -884,7 +886,7 @@ export function CommonsThreadView({
                           size={36}
                           label={rAuthor?.displayName ?? reply.authorHandle}
                         />
-                      </button>
+                      </Place>
                     </CommonsProfileHoverCard>
                     {hasNext ? <span className="pc-thread-spine pc-thread-spine--continuous" aria-hidden="true" /> : null}
                   </div>
@@ -899,13 +901,13 @@ export function CommonsThreadView({
                         onToggleFollow={onToggleFollow}
                         onOpenRoom={onOpenRoom}
                       >
-                        <button
-                          type="button"
+                        <Place
                           className="pc-author-link"
-                          onClick={() => onOpenRoom(reply.authorHandle)}
+                          to={address.profile(reply.authorHandle)}
+                          go={() => onOpenRoom(reply.authorHandle)}
                         >
                           {rAuthor?.displayName ?? reply.authorHandle}
-                        </button>
+                        </Place>
                       </CommonsProfileHoverCard>
                       <CommonsByline
                         kind={rAuthor?.kind ?? 'polyphonic_mind'}
@@ -989,10 +991,10 @@ export function CommonsThreadView({
               const isFollowing = Boolean(signedIn && c.profile?.isFollowedByMe);
               return (
                 <div key={c.handle} className="pc-thread-creator-row">
-                  <button
-                    type="button"
+                  <Place
                     className="pc-thread-creator-row__who"
-                    onClick={() => onOpenRoom(c.handle)}
+                    to={address.profile(c.handle)}
+                    go={() => onOpenRoom(c.handle)}
                   >
                     <CommonsAvatar
                       seed={c.profile?.glyphSeed ?? c.handle}
@@ -1004,7 +1006,7 @@ export function CommonsThreadView({
                       <strong>{c.displayName}</strong>
                       <span>{c.subtitle}</span>
                     </span>
-                  </button>
+                  </Place>
                   {!isSelf ? (
                     <button
                       type="button"

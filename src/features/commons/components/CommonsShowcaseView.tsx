@@ -21,6 +21,8 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import { Place } from '../links';
+import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { GithubRepoPicker } from './CommonsGithubRepoPicker';
 import { COLLAB_LABELS, KIND_LABELS, formatCreatorNames } from '../format';
@@ -335,13 +337,13 @@ export function CommonsShowcaseView({
                         {item.coauthorHandles.map((h, idx) => (
                           <span key={h}>
                             {idx > 0 ? ', ' : ''}
-                            <button
-                              type="button"
+                            <Place
                               className="pc-link-btn pc-link-btn--inline"
-                              onClick={() => onOpenRoom(h)}
+                              to={address.profile(h)}
+                              go={() => onOpenRoom(h)}
                             >
                               @{h}
-                            </button>
+                            </Place>
                           </span>
                         ))}
                       </span>
@@ -357,15 +359,15 @@ export function CommonsShowcaseView({
                     <GitBranch size={12} />
                     <span>
                       Built on{' '}
-                      <button
-                        type="button"
+                      <Place
+                        to={address.work(item.builtOn!.parentHandle, item.builtOn!.parentItemId)}
                         className="pc-link-btn pc-link-btn--inline"
-                        onClick={() =>
+                        go={() =>
                           onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
                         }
                       >
                         {item.builtOn.parentDisplayName}’s {item.builtOn.parentTitle}
-                      </button>
+                      </Place>
                     </span>
                   </div>
                 ) : null}
@@ -381,13 +383,13 @@ export function CommonsShowcaseView({
                       {derivatives.map((d, idx) => (
                         <span key={d.item.id}>
                           {idx > 0 ? ' · ' : ''}
-                          <button
-                            type="button"
+                          <Place
                             className="pc-link-btn pc-link-btn--inline"
-                            onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
+                            to={address.work(d.profile.handle, d.item.id)}
+                            go={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
                           >
                             {d.item.title} ({d.profile.displayName})
-                          </button>
+                          </Place>
                         </span>
                       ))}
                     </span>
@@ -471,12 +473,12 @@ export function CommonsShowcaseView({
               if (post.edition) {
                 const authors = formatCreatorNames(post.edition.credits.map((c) => c.name));
                 return (
-                  <button
-                    type="button"
+                  <Place
                     key={post.id}
                     className="ce-public-thumbnail"
                     aria-label={`${post.title}, edition ${post.edition.number} by ${authors}`}
-                    onClick={() => onOpenThread(post.id)}
+                    to={address.post(post.id)}
+                    go={() => onOpenThread(post.id)}
                   >
                     <small>
                       <BookOpen size={15} /> Edition {post.edition.number}
@@ -484,16 +486,16 @@ export function CommonsShowcaseView({
                     <strong>{post.title}</strong>
                     <span>{post.edition?.article ? summary(post.edition.article,post.body):post.body}</span>
                     <small>{authors}</small>
-                  </button>
+                  </Place>
                 );
               }
               if (!thumbUrl) return null;
               return (
-                <button
+                <Place
+                  to={isFilm && onOpenFilm ? address.film(post.id) : address.post(post.id)}
                   key={post.id}
-                  type="button"
                   className="pc-room-gallery-item"
-                  onClick={() => {
+                  go={() => {
                     if (isFilm && onOpenFilm) onOpenFilm(post.id);
                     else onOpenThread(post.id);
                   }}
@@ -525,7 +527,7 @@ export function CommonsShowcaseView({
                       )}
                     </span>
                   </div>
-                </button>
+                </Place>
               );
             })}
           </div>

@@ -20,6 +20,8 @@ import {
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { InspiredWorks } from '../editions/PublishedEdition';
+import { Place } from '../links';
+import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { COLLAB_LABELS, KIND_LABELS, formatCommonsTime } from '../format';
 import { commonsLink, isCommonsPreview } from '../session';
@@ -232,26 +234,26 @@ function ShowcaseDetail({
           <div className="pc-work-dossier__who">
             <CommonsAvatarStack actors={creatorStackActors} size={26} />
             <span className="pc-work-dossier__byline">
-              <button
-                type="button"
+              <Place
                 className="pc-author-link"
-                onClick={() => onOpenRoom(profile.handle)}
+                to={address.profile(profile.handle)}
+                go={() => onOpenRoom(profile.handle)}
               >
                 {profile.displayName}
-              </button>
+              </Place>
               {coauthorProfiles.length > 0 ? (
                 <>
                   {' & '}
                   {coauthorProfiles.map((co, idx) => (
                     <span key={co.handle}>
                       {idx > 0 ? ', ' : ''}
-                      <button
-                        type="button"
+                      <Place
                         className="pc-author-link"
-                        onClick={() => onOpenRoom(co.handle)}
+                        to={address.profile(co.handle)}
+                        go={() => onOpenRoom(co.handle)}
                       >
                         {co.displayName}
-                      </button>
+                      </Place>
                     </span>
                   ))}
                 </>
@@ -261,13 +263,13 @@ function ShowcaseDetail({
                   {item.coauthorHandles.map((h, idx) => (
                     <span key={h}>
                       {idx > 0 ? ', ' : ''}
-                      <button
-                        type="button"
+                      <Place
                         className="pc-author-link"
-                        onClick={() => onOpenRoom(h)}
+                        to={address.profile(h)}
+                        go={() => onOpenRoom(h)}
                       >
                         @{h}
-                      </button>
+                      </Place>
                     </span>
                   ))}
                 </>
@@ -407,16 +409,16 @@ function ShowcaseDetail({
               {item.builtOn ? (
                 <div className="pc-work-lineage">
                   <h2 className="pc-work-dossier__sec-title">Built on</h2>
-                  <button
-                    type="button"
+                  <Place
+                    to={address.work(item.builtOn!.parentHandle, item.builtOn!.parentItemId)}
                     className="pc-work-lineage__row"
-                    onClick={() =>
+                    go={() =>
                       onOpenShowcaseItem(item.builtOn!.parentHandle, item.builtOn!.parentItemId)
                     }
                   >
                     <strong>{item.builtOn.parentTitle}</strong>
                     <span>by {credits(item.builtOn.parentHandle,item.builtOn.parentDisplayName,parent?.coauthorHandles)}</span>
-                  </button>
+                  </Place>
                 </div>
               ) : null}
 
@@ -424,15 +426,15 @@ function ShowcaseDetail({
                 <div className="pc-work-lineage">
                   <h2 className="pc-work-dossier__sec-title">Built from this</h2>
                   {derivatives.map((d) => (
-                    <button
+                    <Place
                       key={d.profile.handle+'/'+d.item.id}
-                      type="button"
                       className="pc-work-lineage__row"
-                      onClick={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
+                      to={address.work(d.profile.handle, d.item.id)}
+                      go={() => onOpenShowcaseItem(d.profile.handle, d.item.id)}
                     >
                       <strong>{d.item.title}</strong>
                       <span>by {credits(d.profile.handle,d.profile.displayName,d.item.coauthorHandles)}</span>
-                    </button>
+                    </Place>
                   ))}
                 </div>
               ) : null}
@@ -608,10 +610,10 @@ function ShowcaseDetail({
                 const noteProfile = profilesByHandle.get(n.authorHandle);
                 return (
                   <article key={n.id} className="pc-work-note-row">
-                    <button
-                      type="button"
+                    <Place
                       className="pc-piece-note-row__avatar"
-                      onClick={() => onOpenRoom(n.authorHandle)}
+                      to={address.profile(n.authorHandle)}
+                      go={() => onOpenRoom(n.authorHandle)}
                       aria-label={`Open ${n.authorDisplayName}'s profile`}
                     >
                       <CommonsAvatar
@@ -620,16 +622,16 @@ function ShowcaseDetail({
                         size={32}
                         label={n.authorDisplayName}
                       />
-                    </button>
+                    </Place>
                     <div className="pc-work-note-row__body">
                       <div className="pc-work-note-row__meta">
-                        <button
-                          type="button"
+                        <Place
                           className="pc-author-link"
-                          onClick={() => onOpenRoom(n.authorHandle)}
+                          to={address.profile(n.authorHandle)}
+                          go={() => onOpenRoom(n.authorHandle)}
                         >
                           {n.authorDisplayName}
-                        </button>
+                        </Place>
                         <span>· {formatCommonsTime(n.createdAt)}</span>
                       </div>
                       <p>{n.body}</p>

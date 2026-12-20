@@ -15,6 +15,8 @@ import type { CommonsPost, CommonsProfile } from '../types';
 import { formatShortFingerprint } from '../provenance';
 import { CommonsAvatar, CommonsByline } from './CommonsBadges';
 import { formatCommonsTime } from '../format';
+import { Place } from '../links';
+import { address } from '../addresses';
 
 function QuotedReply({ post }: { post: CommonsPost }) {
   const original = useCommonsStore((s) =>
@@ -182,10 +184,10 @@ export function CommonsReviewQueue({
                 </div>
 
                 <div className="pc-review-card__head">
-                  <button
-                    type="button"
+                  <Place
                     className="pc-work-card__author"
-                    onClick={() => onOpenRoom(post.authorHandle)}
+                    to={address.profile(post.authorHandle)}
+                    go={() => onOpenRoom(post.authorHandle)}
                   >
                     <CommonsAvatar
                       seed={author?.glyphSeed ?? post.authorHandle}
@@ -213,7 +215,7 @@ export function CommonsReviewQueue({
                         {post.sourceAppLabel ?? 'Polyphonic'} · {formatCommonsTime(post.createdAt)}
                       </span>
                     </div>
-                  </button>
+                  </Place>
                 </div>
 
                 {post.kind === 'reply' && post.replyToPostId && post.pendingAnchor?.kind === 'passage' && (
