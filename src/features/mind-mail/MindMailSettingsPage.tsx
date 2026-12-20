@@ -97,7 +97,7 @@ export default function MindMailSettingsPage() {
                   <div key={mb.id} className="mind-mail-connected__row">
                     <div>
                       <div className="mind-mail-connected__addr">
-                        <Mail size={12.5} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
+                        <Mail size={14} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
                         {mb.local_part}@{mb.domain}
                       </div>
                       <div className="mind-mail-connected__meta">

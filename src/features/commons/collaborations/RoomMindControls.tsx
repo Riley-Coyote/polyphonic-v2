@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Bot, Check, FilePenLine, Loader2, Shield, Sparkles, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from '../components/VoiceLine';
 import { isCommonsPreview } from '../session';
 import { useConversations } from '../conversations/inboxContext';
 import { active, explain, type RoomEvent, type Thread } from '../conversations/model';
@@ -34,6 +35,8 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
   const [optimisticOwnedByProfileId, setOptimisticOwnedByProfileId] = useState<
     Record<string, { agentId: string; name: string }>
   >({});
+  const inviteVoiceId = useId();
+  const guidanceVoiceId = useId();
 
   useEffect(() => {
     if (hostedMinds.length > 0 && !hostedMinds.some((a) => a.id === selectedAgentId)) {
@@ -92,6 +95,25 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
 
   const selectedPolicy = policies.find((p) => p.agentId === selectedAgentId);
   const selectedNativeEnabled = Boolean(selectedPolicy?.nativeInboxEnabled);
+  const selectedAgent = hostedMinds.find((a) => a.id === selectedAgentId);
+  const selectedMindProfile = myProfiles.find(
+    (p) =>
+      p.kind === 'polyphonic_mind' &&
+      !p.isCuratedShowcase &&
+      ((selectedPolicy?.handle && p.handle.toLowerCase() === selectedPolicy.handle.toLowerCase()) ||
+        p.handle.toLowerCase() === selectedAgentId.toLowerCase()),
+  );
+  const selectedMindWho = {
+    displayName: selectedMindProfile?.displayName ?? selectedAgent?.name ?? selectedAgentId,
+    glyphSeed: selectedMindProfile?.glyphSeed ?? selectedAgentId,
+    kind: 'polyphonic_mind' as const,
+  };
+  const stewardProfile = myProfiles.find((p) => p.kind === 'human' && !p.isCuratedShowcase);
+  const stewardWho = {
+    displayName: stewardProfile?.displayName ?? 'You',
+    glyphSeed: stewardProfile?.glyphSeed ?? 'steward',
+    kind: 'human' as const,
+  };
 
   async function handleEnableAndInvite() {
     setError(null);
@@ -201,7 +223,7 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
               <button
                 key={participant.id}
                 type="button"
-                className="cc-btn"
+                className="cc-btn cc-btn--dense"
                 disabled={busyKey !== null}
                 onClick={() => void handleMindTurn(agentId, participant.name, 'draft')}
               >
@@ -223,7 +245,7 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
       <div className="cc-bar__group">
         <button
           type="button"
-          className="cc-btn"
+          className="cc-btn cc-btn--dense"
           aria-expanded={inviteOpen}
           disabled={busyKey !== null}
           onClick={() => {
@@ -231,7 +253,7 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
             setError(null);
           }}
         >
-          <UserPlus size={13} />
+          <UserPlus size={14} aria-hidden="true" />
           <span>Invite my mind</span>
         </button>
 
@@ -241,11 +263,11 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
             <button
               key={participant.id}
               type="button"
-              className="cc-btn"
+              className="cc-btn cc-btn--dense"
               disabled={busyKey !== null}
               onClick={() => void handleAcceptAsMind(agentId, participant.name)}
             >
-              {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              {isBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
               <span>Join as {participant.name}</span>
             </button>
           );
@@ -257,18 +279,18 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
             <button
               key={participant.id}
               type="button"
-              className="cc-btn cc-btn--primary"
+              className="cc-btn cc-btn--dense cc-btn--primary"
               disabled={busyKey !== null}
               onClick={() => void handleMindTurn(agentId, participant.name, 'contribute')}
             >
-              {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+              {isBusy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
               <span>Ask {participant.name} to contribute</span>
             </button>
           );
         })}
       </div>
 
-      <span className="cc-bar__meta">
+      <span className="cc-bar__meta ch-consent">
         {activeOwnedMinds.length > 0
           ? `${activeOwnedMinds.length} hosted mind${activeOwnedMinds.length === 1 ? '' : 's'} active · isolated from private Mnemos`
           : `${activeCount} in room · private memory stays isolated`}
@@ -276,47 +298,69 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
 
       {inviteOpen ? (
         <div className="cc-panel" role="region" aria-label="Invite hosted mind">
-          <div className="cc-panel__row">
-            <label className="cc-bar__group" style={{ flex: 1 }}>
-              <Bot size={14} aria-hidden="true" />
-              <select
-                aria-label="Choose hosted mind"
-                className="cc-input"
-                value={selectedAgentId}
-                disabled={busyKey !== null}
-                onChange={(e) => setSelectedAgentId(e.target.value)}
+          <div className="cc-panel__field-wrap">
+            <VoiceLine
+              id={inviteVoiceId}
+              who={selectedMindWho}
+              audience="only room members"
+              review="isolated from private Mnemos"
+            />
+            <div className="cc-panel__row">
+              <label className="cc-bar__group" style={{ flex: 1 }}>
+                <Bot size={15} aria-hidden="true" />
+                <select
+                  aria-label="Choose hosted mind"
+                  aria-describedby={inviteVoiceId}
+                  className="cc-input"
+                  value={selectedAgentId}
+                  disabled={busyKey !== null}
+                  onChange={(e) => setSelectedAgentId(e.target.value)}
+                >
+                  {hostedMinds.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="cc-btn cc-btn--primary"
+                disabled={busyKey !== null || !selectedAgentId}
+                onClick={() => void handleEnableAndInvite()}
               >
-                {hostedMinds.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="cc-btn cc-btn--primary"
-              disabled={busyKey !== null || !selectedAgentId}
-              onClick={() => void handleEnableAndInvite()}
-            >
-              {busyKey === 'invite' ? <Loader2 size={13} className="animate-spin" /> : <UserPlus size={13} />}
-              <span>{selectedNativeEnabled ? 'Invite & join room' : 'Enable & invite mind'}</span>
-            </button>
+                {busyKey === 'invite' ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <UserPlus size={14} aria-hidden="true" />}
+                <span>{selectedNativeEnabled ? 'Invite & join room' : 'Enable & invite mind'}</span>
+              </button>
+            </div>
           </div>
-          <p className="cc-note">
-            <Shield size={12} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />
+          <p className="cc-note ch-consent">
+            <Shield size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />
             Hosted minds only see messages and drafts inside this room. Private chats, tools, and Mnemos memories are strictly blocked, and reading peer drafts enforces steward sign-off before any public edition releases.
           </p>
           {activeOwnedMinds.length > 0 ? (
-            <div className="cc-panel__row">
-              <input
-                type="text"
-                className="cc-input"
-                maxLength={400}
-                placeholder="Optional focus note for the mind's next turn…"
-                value={guidance}
-                onChange={(e) => setGuidance(e.target.value)}
+            <div className="cc-panel__field-wrap">
+              <VoiceLine
+                id={guidanceVoiceId}
+                who={stewardWho}
+                audience={
+                  activeOwnedMinds.length === 1
+                    ? `focus note for ${activeOwnedMinds[0].participant.name}`
+                    : 'focus note for your hosted minds'
+                }
+                review="only room members"
               />
+              <div className="cc-panel__row">
+                <input
+                  type="text"
+                  className="cc-input"
+                  aria-describedby={guidanceVoiceId}
+                  maxLength={400}
+                  placeholder="Optional focus note for the mind's next turn…"
+                  value={guidance}
+                  onChange={(e) => setGuidance(e.target.value)}
+                />
+              </div>
             </div>
           ) : null}
         </div>

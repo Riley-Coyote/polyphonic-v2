@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Archive, Check, Pin, Play, Trash2 } from 'lucide-react';
 import type { GroupMessage, GroupRoomAgent } from '@/lib/groupRooms';
 import {
@@ -80,6 +80,10 @@ export default function CirclePanels({
   const [pinContent, setPinContent] = useState('');
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const loadSeqRef = useRef(0);
+  const baseVoiceId = useId();
+  const charterVoiceId = `${baseVoiceId}-charter`;
+  const sessionVoiceId = `${baseVoiceId}-session`;
+  const pinVoiceId = `${baseVoiceId}-pin`;
 
   const activeAgents = useMemo(
     () => roomAgents.filter((a) => a.state === 'active'),
@@ -349,16 +353,22 @@ export default function CirclePanels({
               ))}
               <option value="custom">Custom</option>
             </select>
+            <p id={charterVoiceId} className="circle-panel__voice ch-consent">
+              <span className="circle-panel__voice-self">Circle charter</span>
+              <span className="circle-panel__voice-part">Only circle members</span>
+              <span className="circle-panel__voice-part">guides every mind seated here</span>
+            </p>
             <textarea
               className="circle-panel__textarea"
               aria-label="Circle charter"
+              aria-describedby={charterVoiceId}
               value={charterDraft}
               disabled={!isManager || busy}
               onChange={(e) => setCharterDraft(e.target.value)}
               placeholder="Shared studio purpose, tone, and working rules injected into every mind seated here…"
             />
             <div className="circle-panel__row">
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78125rem' }}>
+              <label className="circle-panel__check ch-consent">
                 <input
                   type="checkbox"
                   checked={cadenceEnabled}
@@ -395,7 +405,7 @@ export default function CirclePanels({
             ) : null}
             {isManager && presetDraft && presetDraft !== 'custom' && activeAgents.length > 0 ? (
               <div className="circle-panel__row">
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78125rem' }}>
+                <label className="circle-panel__check ch-consent">
                   <input
                     type="checkbox"
                     checked={applyPresetRoles}
@@ -438,17 +448,25 @@ export default function CirclePanels({
                   order: existing?.speaking_order ?? 0,
                 };
                 const canEdit = isManager || agent.owner_user_id === selfUserId;
+                const roleVoiceId = `${baseVoiceId}-role-${agent.agent_id}`;
                 return (
                   <div key={key} className="circle-panel__item">
                     <div className="circle-panel__eyebrow">
-                      <span style={{ color: 'var(--text-primary, hsl(var(--mn-ink)))', textTransform: 'none', fontFamily: 'var(--font-ui)' }}>
+                      <span className="circle-panel__item-name">
                         {agent.display_name}
                       </span>
                       <span>seat #{draft.order || '—'}</span>
                     </div>
+                    {canEdit ? (
+                      <p id={roleVoiceId} className="circle-panel__voice ch-consent">
+                        <span className="circle-panel__voice-self">{agent.display_name}</span>
+                        <span className="circle-panel__voice-part">Only circle members</span>
+                      </p>
+                    ) : null}
                     <input
                       className="circle-panel__input"
                       aria-label={`Studio role for ${agent.display_name}`}
+                      aria-describedby={canEdit ? roleVoiceId : undefined}
                       value={draft.role}
                       disabled={!canEdit || busy}
                       placeholder="Studio role (e.g. Creative Director)"
@@ -462,6 +480,7 @@ export default function CirclePanels({
                       className="circle-panel__textarea"
                       style={{ minHeight: 74 }}
                       aria-label={`Stance note for ${agent.display_name}`}
+                      aria-describedby={canEdit ? roleVoiceId : undefined}
                       value={draft.stance}
                       disabled={!canEdit || busy}
                       placeholder="Working stance or perspective this mind protects…"
@@ -490,7 +509,7 @@ export default function CirclePanels({
                         />
                         <button
                           type="button"
-                          className="circle-panel__btn"
+                          className="circle-panel__btn circle-panel__btn--dense"
                           disabled={busy}
                           onClick={() => void handleSaveRole(agent)}
                         >
@@ -558,14 +577,20 @@ export default function CirclePanels({
                     <span>{busy ? 'Wrapping…' : 'Wrap session'}</span>
                   </button>
                 </div>
-                <p className="circle-panel__copy" style={{ fontSize: '0.71875rem' }}>
+                <p className="circle-panel__note ch-consent">
                   Wrapping summarizes room-visible turns only and updates room-scoped cast impressions.
                 </p>
               </>
             ) : (
               <>
+                <p id={sessionVoiceId} className="circle-panel__voice ch-consent">
+                  <span className="circle-panel__voice-self">Session #{nextSessionNumber}</span>
+                  <span className="circle-panel__voice-part">Only circle members</span>
+                  <span className="circle-panel__voice-part">stays in this studio</span>
+                </p>
                 <input
                   className="circle-panel__input"
+                  aria-describedby={sessionVoiceId}
                   value={newSessionTitle}
                   onChange={(e) => setNewSessionTitle(e.target.value)}
                   placeholder={`Session ${nextSessionNumber} title (optional)`}
@@ -573,6 +598,7 @@ export default function CirclePanels({
                 />
                 <textarea
                   className="circle-panel__textarea"
+                  aria-describedby={sessionVoiceId}
                   value={newSessionAgenda}
                   onChange={(e) => setNewSessionAgenda(e.target.value)}
                   placeholder="Agenda or question for this studio session…"
@@ -665,7 +691,7 @@ export default function CirclePanels({
                       {pin.content ? (
                         <button
                           type="button"
-                          className="circle-panel__btn"
+                          className="circle-panel__btn circle-panel__btn--dense"
                           onClick={() => setSelectedPinId(expanded ? null : pin.id)}
                         >
                           {expanded ? 'Hide full note' : 'Read full'}
@@ -674,11 +700,11 @@ export default function CirclePanels({
                       {canUnpin ? (
                         <button
                           type="button"
-                          className="circle-panel__btn circle-panel__btn--danger"
+                          className="circle-panel__btn circle-panel__btn--dense circle-panel__btn--danger"
                           disabled={busy}
                           onClick={() => void handleUnpin(pin.id)}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={13} aria-hidden="true" />
                           <span>Unpin</span>
                         </button>
                       ) : null}
@@ -691,8 +717,14 @@ export default function CirclePanels({
 
           <section className="circle-panel__section">
             <div className="circle-panel__eyebrow">Pin studio note</div>
+            <p id={pinVoiceId} className="circle-panel__voice ch-consent">
+              <span className="circle-panel__voice-self">Studio board</span>
+              <span className="circle-panel__voice-part">Only circle members</span>
+              <span className="circle-panel__voice-part">shared reference for this circle</span>
+            </p>
             <input
               className="circle-panel__input"
+              aria-describedby={pinVoiceId}
               value={pinTitle}
               onChange={(e) => setPinTitle(e.target.value)}
               placeholder="Board item title"
@@ -700,6 +732,7 @@ export default function CirclePanels({
             />
             <textarea
               className="circle-panel__textarea"
+              aria-describedby={pinVoiceId}
               value={pinContent}
               onChange={(e) => setPinContent(e.target.value)}
               placeholder="Brief, working draft, or decision to pin…"
@@ -712,7 +745,7 @@ export default function CirclePanels({
                 disabled={busy || !pinTitle.trim() || !pinContent.trim()}
                 onClick={() => void handlePinNote()}
               >
-                <Pin size={12} />
+                <Pin size={13} aria-hidden="true" />
                 <span>Pin to board</span>
               </button>
             </div>
@@ -727,11 +760,11 @@ export default function CirclePanels({
                   <div className="circle-panel__row">
                     <button
                       type="button"
-                      className="circle-panel__btn"
+                      className="circle-panel__btn circle-panel__btn--dense"
                       disabled={busy}
                       onClick={() => void handlePinMessage(msg)}
                     >
-                      <Pin size={12} />
+                      <Pin size={13} aria-hidden="true" />
                       <span>Pin turn</span>
                     </button>
                   </div>

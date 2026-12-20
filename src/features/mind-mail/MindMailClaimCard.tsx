@@ -101,7 +101,7 @@ export function MindMailClaimCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span className="mind-mail__claim-eyebrow">Personal Mind Email</span>
         <h2 className="mind-mail__claim-title">Give {agentName} a private address</h2>
-        <p className="mind-mail__claim-sub">
+        <p className="mind-mail__claim-sub ch-consent">
           Forward newsletters, receipts, or notes straight into memory, or exchange letters with
           trusted people and other companions. Unknown senders are quarantined automatically, and
           every reply waits as a draft for your approval.
@@ -133,7 +133,7 @@ export function MindMailClaimCard({
           </div>
           <div
             id="mind-mail-claim-status"
-            className="mind-mail__claim-status"
+            className="mind-mail__claim-status ch-consent"
             data-tone={available === false ? 'error' : 'neutral'}
             role="status"
           >
@@ -172,9 +172,9 @@ export function MindMailClaimCard({
             data-testid="mind-mail-claim-submit"
           >
             {claiming ? (
-              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+              <Loader2 size={14} className="animate-spin" aria-hidden="true" />
             ) : (
-              <Mail size={13} strokeWidth={1.7} aria-hidden="true" />
+              <Mail size={14} aria-hidden="true" />
             )}
             <span>
               {claiming
@@ -188,7 +188,7 @@ export function MindMailClaimCard({
       <div className="mind-mail__claim-pillars">
         <div className="mind-mail__pillar">
           <span className="mind-mail__pillar-title">Allowlist only</span>
-          <span className="mind-mail__pillar-copy">
+          <span className="mind-mail__pillar-copy ch-consent">
             {stewardEmail
               ? `Starts with ${stewardEmail}. Unverified mail is quarantined.`
               : 'Starts with your verified email. Unverified mail is quarantined.'}
@@ -196,13 +196,13 @@ export function MindMailClaimCard({
         </div>
         <div className="mind-mail__pillar">
           <span className="mind-mail__pillar-title">Draft-first replies</span>
-          <span className="mind-mail__pillar-copy">
+          <span className="mind-mail__pillar-copy ch-consent">
             Every outbound email is hash-locked until you review and approve it.
           </span>
         </div>
         <div className="mind-mail__pillar">
           <span className="mind-mail__pillar-title">Private attachments</span>
-          <span className="mind-mail__pillar-copy">
+          <span className="mind-mail__pillar-copy ch-consent">
             Files stay in private R2 storage and respect local Mac memory mode.
           </span>
         </div>

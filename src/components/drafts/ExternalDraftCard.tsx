@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -117,6 +117,7 @@ export default function ExternalDraftCard({
   );
   const [busyAction, setBusyAction] = useState<'approve' | 'edit' | 'dismiss' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const editVoiceId = useId();
 
   // Sync only when the parent prop itself changes (never clobber local saves).
   // Reset editor state whenever the draft identity changes or leaves `pending`
@@ -267,21 +268,37 @@ export default function ExternalDraftCard({
       ) : null}
 
       {current.untrusted_origin ? (
-        <div className="ext-draft-card__caution" role="note">
-          <AlertTriangle size={14} strokeWidth={1.6} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+        <div className="ext-draft-card__caution ch-consent" role="note">
+          <AlertTriangle size={15} aria-hidden="true" style={{ marginTop: 2 }} />
           <span>
             Prepared after reading external content. Verify every detail before approving.
           </span>
         </div>
       ) : null}
 
+      {isPending && !editing ? (
+        <p className="ext-draft-card__voice ch-consent">
+          <span className="ext-draft-card__voice-self">{current.provider}</span>
+          <span className="ext-draft-card__voice-part">{formatActionLabel(current.action_kind)}</span>
+          <span className="ext-draft-card__voice-part">waits for your approval</span>
+        </p>
+      ) : null}
+
       {editing ? (
         <div className="ext-draft-card__editor">
+          <p id={editVoiceId} className="ext-draft-card__voice ch-consent">
+            <span className="ext-draft-card__voice-self">
+              {current.provider} ({formatActionLabel(current.action_kind)})
+            </span>
+            <span className="ext-draft-card__voice-part">re-locks draft version</span>
+            <span className="ext-draft-card__voice-part">executes only after your approval</span>
+          </p>
           <label className="ext-draft-card__field">
             <span className="ext-draft-card__label">Title</span>
             <input
               type="text"
               className="ext-draft-card__input"
+              aria-describedby={editVoiceId}
               value={editTitle}
               maxLength={240}
               onChange={(e) => setEditTitle(e.target.value)}
@@ -292,6 +309,7 @@ export default function ExternalDraftCard({
             <input
               type="text"
               className="ext-draft-card__input"
+              aria-describedby={editVoiceId}
               value={editSummary}
               maxLength={1000}
               onChange={(e) => setEditSummary(e.target.value)}
@@ -301,6 +319,7 @@ export default function ExternalDraftCard({
             <span className="ext-draft-card__label">Payload (JSON)</span>
             <textarea
               className="ext-draft-card__textarea ext-draft-card__textarea--mono"
+              aria-describedby={editVoiceId}
               rows={6}
               value={editPayloadText}
               onChange={(e) => setEditPayloadText(e.target.value)}

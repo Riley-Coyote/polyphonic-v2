@@ -527,7 +527,7 @@ export function VoiceNoteRecorder({ disabled = false, trayHostRef }: VoiceNoteRe
         {phase === 'recording' ? (
           <Square size={10} fill="currentColor" aria-hidden="true" />
         ) : (
-          <AudioLines size={13} strokeWidth={1.65} aria-hidden="true" />
+          <AudioLines size={14} aria-hidden="true" />
         )}
       </button>
     </>

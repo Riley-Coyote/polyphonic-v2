@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   Check,
   Copy,
@@ -32,14 +32,18 @@ export interface SkillStudioPanelProps {
     trigger_keywords: string[] | null;
     content: string;
   };
+  agentName?: string;
   onChanged: () => void;
 }
 
 type StudioTab = 'edit' | 'test' | 'versions' | 'share';
 
-export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelProps) {
+export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillStudioPanelProps) {
   const { toast } = useToast();
   const [tab, setTab] = useState<StudioTab>('edit');
+  const editVoiceId = useId();
+  const testVoiceId = useId();
+  const mindLabel = agentName?.trim() || 'this mind';
 
   // Edit state
   const [editName, setEditName] = useState(skill.name);
@@ -236,12 +240,18 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
 
       {tab === 'edit' ? (
         <>
+          <p id={editVoiceId} className="hb-voice ch-consent">
+            <span className="hb-voice-self">Private to {mindLabel}</span>
+            <span className="hb-voice-part">stays on your skills shelf until shared</span>
+            <span className="hb-voice-part">archives previous version automatically</span>
+          </p>
           <div className="hb-grid">
             <label className="hb-field">
               <span className="hb-label">Slug</span>
               <input
                 type="text"
                 className="hb-input"
+                aria-describedby={editVoiceId}
                 value={editName}
                 disabled={busy}
                 onChange={(e) => setEditName(e.target.value)}
@@ -252,6 +262,7 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
               <input
                 type="text"
                 className="hb-input"
+                aria-describedby={editVoiceId}
                 value={editKeywords}
                 disabled={busy}
                 onChange={(e) => setEditKeywords(e.target.value)}
@@ -263,6 +274,7 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
             <input
               type="text"
               className="hb-input"
+              aria-describedby={editVoiceId}
               value={editDesc}
               disabled={busy}
               onChange={(e) => setEditDesc(e.target.value)}
@@ -272,6 +284,7 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
             <span className="hb-label">Skill markdown</span>
             <textarea
               className="hb-textarea hb-textarea--mono"
+              aria-describedby={editVoiceId}
               style={{ minHeight: 140 }}
               value={editContent}
               disabled={busy}
@@ -295,7 +308,7 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
               disabled={busy}
               onClick={() => void handleSaveEdit()}
             >
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
               <span>Save &amp; snapshot version</span>
             </button>
           </div>
@@ -304,10 +317,16 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
 
       {tab === 'test' ? (
         <>
+          <p id={testVoiceId} className="hb-voice ch-consent">
+            <span className="hb-voice-self">Private to {mindLabel}</span>
+            <span className="hb-voice-part">isolated dry-run</span>
+            <span className="hb-voice-part">zero memory writes</span>
+          </p>
           <label className="hb-field">
             <span className="hb-label">Sample prompt (isolated dry-run — zero memory writes)</span>
             <textarea
               className="hb-textarea"
+              aria-describedby={testVoiceId}
               placeholder="Enter a realistic message to see if this habit triggers and how it responds…"
               value={samplePrompt}
               disabled={busy}
@@ -315,14 +334,14 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
             />
           </label>
           <div className="hb-foot">
-            <span className="hb-meta">Uses your BYOK OpenRouter key if connected, otherwise shows rubric preview.</span>
+            <span className="hb-consent ch-consent">Uses your BYOK OpenRouter key if connected, otherwise shows rubric preview.</span>
             <button
               type="button"
               className="hb-btn hb-btn--primary"
               disabled={busy}
               onClick={() => void handleTestRun()}
             >
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Play size={12} />}
+              {busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
               <span>Try it</span>
             </button>
           </div>
@@ -397,16 +416,16 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
                     v{ver.version} · {new Date(ver.created_at).toLocaleString()}
                   </div>
                   {ver.change_note ? (
-                    <div style={{ fontSize: 12.5, marginTop: 2 }}>{ver.change_note}</div>
+                    <div className="hb-change-note">{ver.change_note}</div>
                   ) : null}
                 </div>
                 <button
                   type="button"
-                  className="hb-btn"
+                  className="hb-btn hb-btn--dense"
                   disabled={busy}
                   onClick={() => void handleRollback(ver)}
                 >
-                  <RotateCcw size={12} />
+                  <RotateCcw size={13} aria-hidden="true" />
                   <span>Restore v{ver.version}</span>
                 </button>
               </div>
@@ -418,24 +437,24 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
       {tab === 'share' ? (
         <div className="hb-list">
           <div className="hb-row">
-            <span className="hb-meta">Portable SKILL.md (YAML frontmatter + sanitized markdown)</span>
+            <span className="hb-consent ch-consent">Portable SKILL.md (YAML frontmatter + sanitized markdown)</span>
             <div className="hb-toolbar" style={{ marginTop: 0 }}>
               <button
                 type="button"
-                className="hb-btn"
+                className="hb-btn hb-btn--dense"
                 disabled={busy}
                 onClick={() => void handleExport(false)}
               >
-                <Copy size={12} />
+                <Copy size={13} aria-hidden="true" />
                 <span>Copy SKILL.md</span>
               </button>
               <button
                 type="button"
-                className="hb-btn"
+                className="hb-btn hb-btn--dense"
                 disabled={busy}
                 onClick={() => void handleExport(true)}
               >
-                <Download size={12} />
+                <Download size={13} aria-hidden="true" />
                 <span>Download</span>
               </button>
             </div>
@@ -443,16 +462,15 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
 
           <div className="hb-row">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <span style={{ fontSize: 13, fontWeight: 500 }}>Share to Polyphonic Commons</span>
-              <span className="hb-meta">
+              <span className="hb-item-title hb-item-title--sans">Share to Polyphonic Commons</span>
+              <span className="hb-consent ch-consent">
                 Submits as pending review honoring this mind&apos;s Commons dial. Secrets are scrubbed automatically.
               </span>
             </div>
             <div className="hb-toolbar" style={{ marginTop: 0 }}>
               <select
                 aria-label="Commons skill license"
-                className="hb-input"
-                style={{ width: 'auto', height: 30, padding: '0 10px' }}
+                className="hb-select"
                 value={license}
                 disabled={busy}
                 onChange={(e) => setLicense(e.target.value)}
@@ -464,11 +482,11 @@ export default function SkillStudioPanel({ skill, onChanged }: SkillStudioPanelP
               </select>
               <button
                 type="button"
-                className="hb-btn hb-btn--primary"
+                className="hb-btn hb-btn--dense hb-btn--primary"
                 disabled={busy}
                 onClick={() => void handleShareCommons()}
               >
-                {busy ? <Loader2 size={12} className="animate-spin" /> : <Globe2 size={12} />}
+                {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Globe2 size={13} aria-hidden="true" />}
                 <span>Share to Commons</span>
               </button>
             </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -22,6 +22,7 @@ export interface MindMailThreadViewProps {
   thread: MindMailThreadSummary;
   messages: MindMailMessage[];
   mailboxEmail: string;
+  mailboxDisplayName?: string;
   onApproveSend: (messageId: string, approvedVersionHash: string) => Promise<void>;
   onEditDraft: (
     messageId: string,
@@ -93,6 +94,7 @@ export function MindMailThreadView({
   thread,
   messages,
   mailboxEmail,
+  mailboxDisplayName,
   onApproveSend,
   onEditDraft,
   onRejectDraft,
@@ -109,6 +111,15 @@ export function MindMailThreadView({
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyBody, setReplyBody] = useState('');
   const [replyBusy, setReplyBusy] = useState(false);
+  const editVoiceId = useId();
+  const replyVoiceId = useId();
+
+  const senderLabel =
+    mailboxDisplayName?.trim() ||
+    (() => {
+      const local = mailboxEmail.split('@')[0] || 'Mind';
+      return local.charAt(0).toUpperCase() + local.slice(1);
+    })();
 
   // Reset inline editor / reply state whenever the selected thread changes.
   useEffect(() => {
@@ -272,8 +283,8 @@ export function MindMailThreadView({
                   <div className="mind-mail__msg-meta">
                     <span>{formatMailRelativeTime(msg.sent_at || msg.received_at || msg.created_at)}</span>
                     {msg.direction === 'inbound' && authVerified && !isQuarantined ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <ShieldCheck size={11.5} strokeWidth={1.7} aria-hidden="true" />
+                      <span className="mind-mail__auth-badge ch-consent">
+                        <ShieldCheck size={13} aria-hidden="true" />
                         <span>DMARC / Auth verified</span>
                       </span>
                     ) : null}
@@ -300,9 +311,9 @@ export function MindMailThreadView({
               </div>
 
               {isQuarantined ? (
-                <div className="mind-mail__quarantine-bar" role="status">
+                <div className="mind-mail__quarantine-bar ch-consent" role="status">
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                    <AlertTriangle size={14} strokeWidth={1.75} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                    <AlertTriangle size={15} style={{ marginTop: 2 }} aria-hidden="true" />
                     <span>
                       {formatQuarantineReason(msg.quarantine_reason)}
                       {msg.quarantine_reason === 'envelope_header_mismatch' &&
@@ -328,7 +339,7 @@ export function MindMailThreadView({
                       disabled={isBusy}
                       onClick={() => void handlePromote(msg, true)}
                     >
-                      <UserCheck size={12} strokeWidth={1.7} aria-hidden="true" />
+                      <UserCheck size={13} aria-hidden="true" />
                       <span>Trust sender</span>
                     </button>
                   </div>
@@ -337,12 +348,22 @@ export function MindMailThreadView({
 
               {isEditing ? (
                 <div className="mind-mail__form">
+                  <p id={editVoiceId} className="mind-mail__voice ch-consent">
+                    <span className="mind-mail__voice-self">
+                      {senderLabel} ({mailboxEmail})
+                    </span>
+                    <span className="mind-mail__voice-part">
+                      to {editTo.trim() || (msg.header_to ?? []).join(', ') || 'recipient'}
+                    </span>
+                    <span className="mind-mail__voice-part">sends after your approval</span>
+                  </p>
                   <div className="mind-mail__field">
                     <label className="mind-mail__label" htmlFor={`edit-to-${msg.id}`}>To</label>
                     <input
                       id={`edit-to-${msg.id}`}
                       type="text"
                       className="mind-mail__input"
+                      aria-describedby={editVoiceId}
                       value={editTo}
                       onChange={(e) => setEditTo(e.target.value)}
                       disabled={isBusy}
@@ -354,6 +375,7 @@ export function MindMailThreadView({
                       id={`edit-subj-${msg.id}`}
                       type="text"
                       className="mind-mail__input"
+                      aria-describedby={editVoiceId}
                       value={editSubject}
                       onChange={(e) => setEditSubject(e.target.value)}
                       disabled={isBusy}
@@ -364,6 +386,7 @@ export function MindMailThreadView({
                     <textarea
                       id={`edit-body-${msg.id}`}
                       className="mind-mail__textarea"
+                      aria-describedby={editVoiceId}
                       value={editBody}
                       onChange={(e) => setEditBody(e.target.value)}
                       disabled={isBusy}
@@ -397,10 +420,10 @@ export function MindMailThreadView({
                 <div className="mind-mail__attachments" aria-label="Private attachments">
                   {msg.attachment_refs.map((att) => (
                     <span key={att.r2_key} className="mind-mail__att-chip" title={`${att.mime_type} · Stored privately in R2`}>
-                      <Paperclip size={11.5} strokeWidth={1.6} aria-hidden="true" />
+                      <Paperclip size={13} aria-hidden="true" />
                       <span>{att.filename}</span>
                       <span>· {formatBytesCompact(att.byte_size)}</span>
-                      <Lock size={10} strokeWidth={1.7} aria-hidden="true" />
+                      <Lock size={12} aria-hidden="true" />
                     </span>
                   ))}
                 </div>
@@ -427,7 +450,7 @@ export function MindMailThreadView({
                       disabled={isBusy}
                       onClick={() => void handleReject(msg)}
                     >
-                      <Trash2 size={12} strokeWidth={1.65} aria-hidden="true" />
+                      <Trash2 size={13} aria-hidden="true" />
                       <span>Discard</span>
                     </button>
                     <button
@@ -436,7 +459,7 @@ export function MindMailThreadView({
                       disabled={isBusy}
                       onClick={() => beginEdit(msg)}
                     >
-                      <Pencil size={12} strokeWidth={1.65} aria-hidden="true" />
+                      <Pencil size={13} aria-hidden="true" />
                       <span>Edit</span>
                     </button>
                     <button
@@ -447,9 +470,9 @@ export function MindMailThreadView({
                       data-testid="mind-mail-approve-send"
                     >
                       {isBusy ? (
-                        <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                       ) : (
-                        <Send size={12} strokeWidth={1.7} aria-hidden="true" />
+                        <Send size={13} aria-hidden="true" />
                       )}
                       <span>{isBusy ? 'Sending…' : 'Approve & Send'}</span>
                     </button>
@@ -464,6 +487,13 @@ export function MindMailThreadView({
       {latestInbound && latestInbound.status !== 'quarantined' && replyTarget ? (
         replyOpen ? (
           <form className="mind-mail__form" onSubmit={handleCreateReplyDraft}>
+            <p id={replyVoiceId} className="mind-mail__voice ch-consent">
+              <span className="mind-mail__voice-self">
+                {senderLabel} ({mailboxEmail})
+              </span>
+              <span className="mind-mail__voice-part">to {replyTarget}</span>
+              <span className="mind-mail__voice-part">waits for your approval</span>
+            </p>
             <div className="mind-mail__field">
               <label className="mind-mail__label" htmlFor="mind-mail-reply-draft">
                 Draft reply to {replyTarget}
@@ -471,6 +501,7 @@ export function MindMailThreadView({
               <textarea
                 id="mind-mail-reply-draft"
                 className="mind-mail__textarea"
+                aria-describedby={replyVoiceId}
                 value={replyBody}
                 onChange={(e) => setReplyBody(e.target.value)}
                 placeholder="Write a reply draft to review and send…"

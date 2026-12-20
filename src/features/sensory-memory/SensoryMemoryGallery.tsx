@@ -212,7 +212,7 @@ export function SensoryMemoryGallery({
       </div>
 
       {macMode ? (
-        <p className="poly-sensory-notice">
+        <p className="poly-sensory-notice ch-consent">
           Mac Memory Mode is active. New cloud visual and audio memories stay paused while Mnemos lives locally on your Mac.
         </p>
       ) : null}

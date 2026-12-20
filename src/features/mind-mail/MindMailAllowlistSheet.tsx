@@ -159,7 +159,7 @@ export function MindMailAllowlistSheet({
     <section className="mind-mail-sheet" aria-label="Privacy dial and approved senders" data-testid="mind-mail-settings-sheet">
       <div className="mind-mail-sheet__head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Shield size={15} strokeWidth={1.65} aria-hidden="true" />
+          <Shield size={16} aria-hidden="true" />
           <h3 className="mind-mail-sheet__title">Privacy dial & approved senders</h3>
         </div>
         <button
@@ -168,7 +168,7 @@ export function MindMailAllowlistSheet({
           onClick={onClose}
           aria-label="Close privacy settings"
         >
-          <X size={14} strokeWidth={1.7} aria-hidden="true" />
+          <X size={14} aria-hidden="true" />
           <span>Done</span>
         </button>
       </div>
@@ -192,7 +192,7 @@ export function MindMailAllowlistSheet({
               onClick={() => void handlePatch({ inbound_policy: choice.id })}
             >
               <span className="mind-mail-sheet__choice-title">{choice.title}</span>
-              <span className="mind-mail-sheet__choice-copy">{choice.copy}</span>
+              <span className="mind-mail-sheet__choice-copy ch-consent">{choice.copy}</span>
             </button>
           ))}
         </div>
@@ -211,7 +211,7 @@ export function MindMailAllowlistSheet({
               onClick={() => void handlePatch({ outbound_policy: choice.id })}
             >
               <span className="mind-mail-sheet__choice-title">{choice.title}</span>
-              <span className="mind-mail-sheet__choice-copy">{choice.copy}</span>
+              <span className="mind-mail-sheet__choice-copy ch-consent">{choice.copy}</span>
             </button>
           ))}
         </div>
@@ -222,7 +222,7 @@ export function MindMailAllowlistSheet({
         <div className="mind-mail-sheet__row">
           <div>
             <div className="mind-mail-sheet__row-title">Auto-capture forwarded mail</div>
-            <div className="mind-mail-sheet__row-sub">
+            <div className="mind-mail-sheet__row-sub ch-consent">
               Save Fwd: and +save newsletters, receipts, and itineraries into Mnemos (or Mac pickup queue).
             </div>
           </div>
@@ -239,7 +239,7 @@ export function MindMailAllowlistSheet({
         <div className="mind-mail-sheet__row">
           <div>
             <div className="mind-mail-sheet__row-title">Daily outbound cap</div>
-            <div className="mind-mail-sheet__row-sub">
+            <div className="mind-mail-sheet__row-sub ch-consent">
               Maximum approved messages this mailbox can send in 24 hours.
             </div>
           </div>
@@ -272,7 +272,7 @@ export function MindMailAllowlistSheet({
                   <div className="mind-mail-sheet__row-mono">
                     {entry.pattern}
                   </div>
-                  <div className="mind-mail-sheet__row-sub">
+                  <div className="mind-mail-sheet__row-sub ch-consent">
                     {entry.label ? `${entry.label} · ` : ''}
                     {entry.trust_level.replace('_', ' ')}
                     {entry.require_dmarc_pass ? ' · DMARC required' : ''}
@@ -286,9 +286,9 @@ export function MindMailAllowlistSheet({
                   onClick={() => void handleRemove(entry.id)}
                 >
                   {removingId === entry.id ? (
-                    <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                   ) : (
-                    <Trash2 size={12.5} strokeWidth={1.65} aria-hidden="true" />
+                    <Trash2 size={13} aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -342,7 +342,7 @@ export function MindMailAllowlistSheet({
           </button>
         </form>
 
-        <label className="mind-mail-sheet__checkbox">
+        <label className="mind-mail-sheet__checkbox ch-consent">
           <input
             type="checkbox"
             checked={requireDmarc}
@@ -355,7 +355,7 @@ export function MindMailAllowlistSheet({
       <div className="mind-mail-sheet__section">
         <span className="mind-mail__label">Mailbox status</span>
         <div className="mind-mail-sheet__row">
-          <div className="mind-mail-sheet__row-status">
+          <div className="mind-mail-sheet__row-status ch-consent">
             {mailbox.status === 'active'
               ? 'Mailbox is active and receiving verified mail.'
               : 'Mailbox is paused; inbound messages are deferred.'}
