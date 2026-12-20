@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { fetchPublicSelection, isRemoteCommonsUuid, mapRemotePost, mapRemoteProfile } from '../commonsRemote';
 import { isCommonsPreview } from '../session';
+import { CURATED_COMMONS_PROFILES } from '../seedData';
+
+// A sample profile saved by an older version of the app may lack its sample mark.
+const SAMPLE_IDS = new Map(CURATED_COMMONS_PROFILES.map((p) => [p.handle, p.id]));
 
 // Add public results to the existing stream, preserving the signed-in
 // viewer's private marks and never reading data from the publishing room.
@@ -15,7 +19,12 @@ export function usePublicSelection(
   // Built-in sample profiles live only in the app; asking the server for one
   // always answers "Room not found".
   const sample = useCommonsStore((s) =>
-    Boolean(handle && s.profiles.some((p) => p.handle === handle && p.isCuratedShowcase)),
+    Boolean(
+      handle &&
+        s.profiles.some(
+          (p) => p.handle === handle && (p.isCuratedShowcase || SAMPLE_IDS.get(handle) === p.id),
+        ),
+    ),
   );
   const key = isRemoteCommonsUuid(postId)
     ? 'post/' + postId
