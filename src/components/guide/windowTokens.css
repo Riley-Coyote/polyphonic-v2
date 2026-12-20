@@ -62,6 +62,12 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
+/* Names and titles read in proportional figures. Browsers reset buttons to them, so a link that
+   was once a button, or that sits beside one, keeps them too; tabular figures stay for times,
+   counts and anything else that has to line up. */
+:where(.pc-shell, .ch-menu, .ch-dialog, .ch-art) a[href] {
+  font-variant-numeric: normal;
+}
 /* Small text is a label, not 80% of whatever happens to hold it. */
 :where(.pc-shell, .cl-library, .cl-reader, .ch-menu, .ch-dialog, .ch-art) small {
   font-size: var(--ch-size-label);

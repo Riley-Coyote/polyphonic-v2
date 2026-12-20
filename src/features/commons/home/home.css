@@ -116,9 +116,9 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   flex: none;
   stroke-width: 1.7;
 }
-.ch-home :where(button),
-.ch-dialog :where(button),
-.ch-sidebar :where(button) {
+.ch-home :where(button, a[href]),
+.ch-dialog :where(button, a[href]),
+.ch-sidebar :where(button, a[href]) {
   transition:
     color var(--ch-fast) ease-out,
     background-color var(--ch-fast) ease-out,
@@ -133,11 +133,11 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 }
 /* Compress small controls only. Text, full-width listings and artwork stay still. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay, .ch-open-work):active:enabled {
+  :is(.ch-primary, .ch-secondary, .ch-icon, .ch-follow, .ch-replay, .ch-open-work):active:is(:enabled, [href]) {
     scale: 0.968;
     transition-duration: 65ms;
   }
-  .ch-icon:active:enabled {
+  .ch-icon:active:is(:enabled, [href]) {
     scale: 0.92;
   }
 }
@@ -190,7 +190,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   width: 19px;
   height: 19px;
 }
-.ch-icon:is([data-state='open'], :active):enabled {
+.ch-icon:is([data-state='open'], :active):is(:enabled, [href]) {
   color: var(--ch-ink);
   background: var(--ch-hover);
 }
@@ -209,14 +209,14 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   color: var(--ch-ink);
 }
 @media (hover: hover) {
-  .ch-icon:hover:enabled {
+  .ch-icon:hover:is(:enabled, [href]) {
     color: var(--ch-ink);
     background: var(--ch-hover);
   }
-  .ch-primary:hover:enabled {
+  .ch-primary:hover:is(:enabled, [href]) {
     background: color-mix(in srgb, var(--ch-ink) 88%, var(--ch-bg));
   }
-  .ch-secondary:hover:enabled {
+  .ch-secondary:hover:is(:enabled, [href]) {
     background: color-mix(in srgb, var(--ch-ink) 10%, var(--ch-bg));
   }
 }
@@ -252,8 +252,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-follow:hover,
   .ch-text-row:hover,
   .ch-home .ch-by:hover,
-  .ch-lineage button:hover,
-  .ch-with button:hover {
+  .ch-lineage :is(button, a):hover,
+  .ch-with :is(button, a):hover {
     color: var(--ch-link);
   }
   .ch-follow:hover span {

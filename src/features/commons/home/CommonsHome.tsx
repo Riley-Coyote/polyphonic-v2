@@ -37,8 +37,9 @@ const SampleReader = import.meta.env.DEV ? lazy(() => import('@/dev/commons/Samp
 type ReturnPoint = { entry: string; button: number; offset: number; keyboard: boolean };
 const positions = new Map<string, { top: number; origin?: ReturnPoint }>();
 const rowSelector = '[data-entry], [data-return-point]';
+const control = 'button, a[href]';
 function controls(row: HTMLElement) {
-  return row.matches('button') ? [row] : Array.from(row.querySelectorAll('button'));
+  return row.matches(control) ? [row] : Array.from(row.querySelectorAll<HTMLElement>(control));
 }
 // A closed New post sheet can be reopened after consulting a chat. Keep
 // only the composer's private in-memory ref, separate from published work.
@@ -240,14 +241,14 @@ export function CommonsHome({
       path.startsWith('/commons/inbox') && to.startsWith('/commons/rooms/private/')
         ? path + location.search
         : undefined;
-    const control = actionOrigin();
-    const row = control?.closest<HTMLElement>(rowSelector);
+    const origin = actionOrigin();
+    const row = origin?.closest<HTMLElement>(rowSelector);
     const page = scroll.current;
-    if (page && row && page.contains(row) && control instanceof HTMLButtonElement) {
-      const keyboard = control.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
+    if (page && row && page.contains(row) && origin?.matches(control)) {
+      const keyboard = origin.matches(':focus-visible') || document.activeElement?.matches(':focus-visible');
       rememberPosition(page, {
         entry: row.dataset.entry ?? row.dataset.returnPoint,
-        button: controls(row).indexOf(control),
+        button: controls(row).indexOf(origin),
         offset: row.getBoundingClientRect().top - page.getBoundingClientRect().top,
         keyboard,
       });

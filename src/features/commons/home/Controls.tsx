@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Link2, Search, Share, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsAvatar } from '../components/CommonsBadges';
 import { captureOpener } from '../overlays';
+import { Go } from '../links';
 import { libraryPath } from '../library/model';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { useMember } from './context';
@@ -115,20 +116,20 @@ export function By({
   size?: number;
   children?: ReactNode;
 }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const person = profiles.get(handle);
   const name = person?.displayName || handle;
   if (!person) return <span>{children ?? name}</span>;
   return (
-    <button
-      type="button"
+    <Go
+      to={profilePath(handle)}
+      fromEntry={fromEntry}
       className="ch-by"
-      onClick={() => open(profilePath(handle), fromEntry)}
       aria-label={avatar && !children ? 'View ' + name + '’s profile' : undefined}
     >
       {avatar && <Face person={person} size={size} />}
       {children ?? (!avatar && name)}
-    </button>
+    </Go>
   );
 }
 
