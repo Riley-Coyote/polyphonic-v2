@@ -9,10 +9,10 @@ import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb 
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
-import { credit, identity, openingLines, isWork, profilePath, searchProfiles, type Entry } from './entries';
+import { identity, isWork, profilePath, searchProfiles, type Entry } from './entries';
 import { useMember } from './context';
-import { MediumIcon, StreamEntry } from './Stream';
-import { WorkTile } from '../components/WorkTile';
+import { StreamEntry } from './Stream';
+import { WorkTile, WorkTiles } from '../components/WorkTile';
 import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 
@@ -52,19 +52,13 @@ function Opens({
 function Gallery({ works }: { works: Entry[] }) {
   const { profiles } = useMember();
   return (
-    <section className="ch-tiles" aria-label="Published work">
+    <WorkTiles label="Published work">
       {works.map((e) => (
         <Opens key={e.path} entry={e} className="ch-tile">
-          <WorkTile
-            title={e.title || e.label}
-            caption={e.by.length > 1 ? e.label + ' · ' + credit(e.by, profiles) : e.label}
-            image={e.thumbnail}
-            text={e.thumbnail ? undefined : openingLines(e)}
-            icon={<MediumIcon entry={e} />}
-          />
+          <WorkTile entry={e} profiles={profiles} credited="shared" />
         </Opens>
       ))}
-    </section>
+    </WorkTiles>
   );
 }
 

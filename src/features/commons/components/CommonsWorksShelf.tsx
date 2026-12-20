@@ -2,9 +2,8 @@ import { useMemo, useState } from 'react';
 import type { CommonsPost, CommonsProfile } from '../types';
 import { Place } from '../links';
 import { address } from '../addresses';
-import { postName } from '../format';
-import { credit, openingLines, postEntry } from '../home/entries';
-import { WorkTile } from './WorkTile';
+import { postEntry } from '../home/entries';
+import { WorkTile, WorkTiles } from './WorkTile';
 import { PageHead } from '../home/PageHead';
 
 type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
@@ -83,18 +82,10 @@ export function CommonsWorksShelf({
           <p>No works match this shelf yet.</p>
         </div>
       ) : (
-        /* The same tile as a profile's Work: one shape per row, the title and credit beneath. */
-        <div className="ch-tiles">
+        /* The same tile as a profile's Work: the piece whole, in two columns that fill independently. */
+        <WorkTiles>
           {workPosts.map((post) => {
-            const entry = postEntry(post);
-            const tile = (
-              <WorkTile
-                title={postName(post) || entry.label}
-                caption={entry.label + ' · ' + credit(entry.by, profilesByHandle)}
-                image={entry.thumbnail}
-                text={entry.thumbnail ? undefined : openingLines(entry)}
-              />
-            );
+            const tile = <WorkTile entry={postEntry(post)} profiles={profilesByHandle} />;
             return post.work && !post.film ? (
               <button
                 key={post.id}
@@ -115,7 +106,7 @@ export function CommonsWorksShelf({
               </Place>
             );
           })}
-        </div>
+        </WorkTiles>
       )}
     </section>
   );
