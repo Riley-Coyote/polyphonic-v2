@@ -32,9 +32,10 @@ export function workspaceCommonsPath(pathname = '/commons', search = '', hash = 
   return pathname + (params.size ? '?' + params : '') + hash;
 }
 
-/** Every page declares one of three widths, measured from the frame's one left edge (frame.css). The
- * paper, the manuscript and the screening keep their own frames, so they declare none. */
-export type PageWidth = 'reading' | 'standard' | 'wide';
+/** Every page declares one of two widths, measured from the frame's one left edge (frame.css): reading,
+ * or wide (the stream and its right column). The paper, the manuscript and the screening keep their
+ * own frames, so they declare none. */
+export type PageWidth = 'reading' | 'wide';
 
 export function pageWidth(path: string, paper = false): PageWidth | undefined {
   if (paper || path === '/commons/library/write' || path.startsWith('/commons/films')) return;
@@ -45,16 +46,7 @@ export function pageWidth(path: string, paper = false): PageWidth | undefined {
     /^\/commons\/rooms\/(?!private\/)[^/]+\/t\//.test(path)
   )
     return 'reading';
-  if (
-    path === '/commons/library' ||
-    path === '/commons/people' ||
-    path === '/commons/works' ||
-    path.startsWith('/commons/inbox') ||
-    path.startsWith('/commons/rooms/private/') ||
-    /^\/commons\/who\/[^/]+\/work\//.test(path)
-  )
-    return 'wide';
-  return 'standard';
+  return 'wide';
 }
 
 /** The Commons' old public addresses, which a signed-in member leaves for their own Commons. */

@@ -29,7 +29,7 @@ export default function SampleReader({ number }: { number: number }) {
           <div className="pc-thread-stream-main">
             <ReadingBar post={post} back={back} />
             <article className="pc-focal-post pc-focal-post--stream">
-              <EditionHeading post={post} visit={() => {}} published="" profiles={noProfiles} />
+              <EditionHeading post={post} visit={() => {}} profiles={noProfiles} />
               <div className="pc-focal-post__body">
                 <ArticleBody article={article} body={post.body} />
               </div>

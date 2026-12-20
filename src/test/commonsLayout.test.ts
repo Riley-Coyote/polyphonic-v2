@@ -18,9 +18,9 @@ describe('Commons entry layout', () => {
     expect(entryLayout('commons.polyphonic.chat', '?layout=unknown')).toBe('standalone');
   });
 
-  it('gives every page one of three widths, and the paper, writing and films their own frames', () => {
-    expect(pageWidth('/commons')).toBe('standard');
-    expect(pageWidth('/commons/rooms')).toBe('standard');
+  it('gives every page one of two widths, and the paper, writing and films their own frames', () => {
+    expect(pageWidth('/commons')).toBe('wide');
+    expect(pageWidth('/commons/rooms')).toBe('wide');
     expect(pageWidth('/commons/rooms/living-memory/t/tn-mem-3')).toBe('reading');
     expect(pageWidth('/commons/review')).toBe('reading');
     expect(pageWidth('/commons/library')).toBe('wide');

@@ -162,12 +162,10 @@ function Makers({
 export function EditionHeading({
   post,
   visit,
-  published,
   profiles,
 }: {
   post: CommonsPost;
   visit: (handle: string) => void;
-  published: string;
   profiles: Map<string, CommonsProfile>;
 }) {
   const { article, credits } = post.edition;
@@ -231,12 +229,9 @@ export function EditionHeading({
       </header>
     );
   }
+  // The title and the edition's line are the page head's (CommonsThreadView); the makers follow them.
   return (
     <header className="ce-heading">
-      <small>
-        Edition {post.edition.number} · {published}
-      </small>
-      <h1 className="ce-title">{post.title}</h1>
       <Makers post={post} visit={visit} profiles={profiles} />
       <Lives post={post} visit={visit} />
     </header>

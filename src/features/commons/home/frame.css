@@ -362,17 +362,19 @@
   padding-inline: max(clamp(20px, 3vw, 48px), (100% - 980px) / 2);
   margin: 0;
 }
-/* In the app the page is centred between the Commons menu and the window's edge, both margins
-   equal. The stage stops one frame edge short of the window, so the left padding is that much more. */
+/* In the app the wide page is centred between the Commons menu and the window's edge, both margins
+   equal, and every page starts where it does: a reading page ends sooner, so opening a thread never
+   moves its title. The stage stops one frame edge short of the window, so the left padding is that
+   much more. */
 @media (min-width: 768px) {
   .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll[data-width] {
-    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--page) - var(--luca-frame-edge, 0px)) / 2);
-    padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px)) var(--inset);
+    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--wide) - var(--luca-frame-edge, 0px)) / 2);
+    padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px))
+      max(var(--inset), 100% - var(--inset) - var(--luca-frame-edge, 0px) - var(--page));
   }
 }
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
-  padding-top: 10px;
 }
 @container commons-stage (max-width: 852px) {
   .ch-home[data-layout='app'] .ch-feed {
@@ -405,6 +407,7 @@
   }
   .ch-home[data-layout='app'] .pc-work-stage {
     order: 2;
+    margin-top: 0;
   }
   .ch-home[data-layout='app'] .pc-work-dossier__secondary {
     order: 3;
@@ -870,7 +873,18 @@
   }
 }
 
-/* Chat is the app's own chat. The arrow says it leads out of the Commons. */
+/* Chat is the app's own chat. The arrow says it leads out of the Commons. On a phone it leaves the
+   tab bar for the account menu, so the bar holds five places. */
+@media (max-width: 680px) {
+  .ch-nav nav .ch-leaves {
+    display: none;
+  }
+}
+.ch-menu .ch-out {
+  width: 13px;
+  height: 13px;
+  margin-left: -4px;
+}
 .ch-nav nav .ch-out {
   display: inline;
   width: 13px;
@@ -880,9 +894,14 @@
   fill: none;
 }
 
-/* The lit place says where you are: ink, with a bar at the row's edge, never blue. */
+/* The lit place says where you are: ink, with a bar at the row's edge, never blue and never a fill.
+   A place kept in the account menu lights the account row. */
+.ch-nav .ch-account[data-current] {
+  position: relative;
+}
 @media (min-width: 681px) {
   .ch-nav nav [aria-current]::before,
+  .ch-nav .ch-account[data-current]::before,
   .ch-sidebar .luca-rail-row[aria-current='page']::before {
     content: '';
     position: absolute;
@@ -892,6 +911,10 @@
     height: 16px;
     border-radius: 1px;
     background: var(--ch-ink);
+  }
+  /* The face reaches the row's edge, so its bar stands in the menu's 4px of room, clear of the face. */
+  .ch-nav .ch-account[data-current]::before {
+    left: -4px;
   }
 }
 

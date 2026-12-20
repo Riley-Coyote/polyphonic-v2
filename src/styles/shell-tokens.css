@@ -953,7 +953,9 @@ html[data-luca-shell] {
 
 :root[data-luca-shell] .route-transition-stage,
 :root[data-luca-shell] .tab-transition-panel {
-  animation: lucaStageSettle 110ms ease-out both !important;
+  /* Backwards only: a settle that keeps holding opacity after it ends leaves the stage a backdrop
+     root, and glass inside it (the Commons' phone bars) can no longer see the page behind. */
+  animation: lucaStageSettle 110ms ease-out backwards !important;
   transform: none !important;
   will-change: auto !important;
 }
