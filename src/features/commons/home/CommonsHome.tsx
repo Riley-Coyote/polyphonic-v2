@@ -229,8 +229,8 @@ export function CommonsHome({
   const detail = !feed && !directory && !conversation && (!profile || studio || Boolean(work));
   // Every page is named after what it shows: a room, a thread, a post, a work, a person.
   const room = roomSlug && topicRooms.find((r) => r.slug === roomSlug);
-  // The screening is one page, named Films, whichever film it opens on.
-  const shown = postId && !cinema && posts.find((p) => p.id === postId);
+  // A film's own address names that film; the screening without one is Films.
+  const shown = postId && posts.find((p) => p.id === postId);
   const title =
     (path === '/commons/following' && 'Following') ||
     (path === '/commons/saved' && 'Saved') ||

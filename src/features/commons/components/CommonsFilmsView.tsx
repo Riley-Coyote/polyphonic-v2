@@ -36,7 +36,7 @@ import {
   formatReplayTimestamp,
 } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, CommonsByline, ResonateGlyph } from './CommonsBadges';
-import { formatCommonsTime } from '../format';
+import { formatCommonsTime, postName } from '../format';
 import './filmScreening.css';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -1280,6 +1280,8 @@ export function CommonsFilmsView({
   onOpenPublishFilm,
 }: CommonsFilmsViewProps) {
   const frameAction = useContext(StandaloneAction);
+  // A film's own address names the page after that film.
+  const openedOn = initialPostId ? posts.find((p) => p.id === initialPostId) : undefined;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [arrivalSnapshotMs] = useState<number>(() => Date.now());
@@ -1392,7 +1394,7 @@ export function CommonsFilmsView({
 
   return (
     <div className="pc-films-cinema">
-      <h1 className="sr-only">Films</h1>
+      <h1 className="sr-only">{(openedOn && postName(openedOn)) || 'Films'}</h1>
       {/* Whisper-quiet single top bar — compact cinema header on phones, quiet counter on desktop */}
       <div className="pc-films-topbar">
         <div className="pc-films-topbar__left">
