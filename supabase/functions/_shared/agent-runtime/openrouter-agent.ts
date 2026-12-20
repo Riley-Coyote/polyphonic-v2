@@ -533,6 +533,7 @@ async function runOpenRouterAgentSdkTurn(
       recentTurns: normalizeRecentTurns([...options.messages, ...toolMessages]),
       observers: consultedObservers,
       traceId: continuityTraceId,
+      attachmentIds: options.attachmentIds,
     });
   }
 

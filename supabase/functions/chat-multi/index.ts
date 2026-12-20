@@ -72,6 +72,8 @@ import {
   persistPdfAnnotations,
   type AttachmentAdmin,
 } from "../_shared/attachments.ts";
+import { buildSensoryMultimodalParts } from "../_shared/sensory-memory/recall.ts";
+import type { SensorySupabaseClient } from "../_shared/sensory-memory/types.ts";
 import { persistArtifactsFromContent } from "../_shared/artifacts/extract.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
 import { claimIdempotencyKey, recordIdempotentResponse } from "../_shared/idempotency.ts";
@@ -821,6 +823,7 @@ serve(async (req) => {
         includeHypomnema: (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
         includeFunctionalMemory: quietMemoryEnabled && backend.billingTier !== "guest",
         includeMnemos: quietMemoryEnabled && backend.billingTier !== "guest",
+        includeSensoryMemory: !macMemory && quietMemoryEnabled && backend.billingTier !== "guest",
         includeSkills: !classicRuntime && agentIsSystemLuca && backend.billingTier !== "guest",
         includeEmotionalState: !macMemory && !classicRuntime && backend.billingTier !== "guest",
         includeBeliefs: !macMemory && (!classicRuntime || isModelMind) && quietMemoryEnabled && backend.billingTier !== "guest",
@@ -952,7 +955,8 @@ serve(async (req) => {
     const commonsCurationNote = agentRuntimeActive && backend.allowTools
       ? "Public profile curation: You can inspect the user's Polyphonic Commons public profile, Works shelf, skills, offerings, and connected GitHub/X accounts (including public GitHub repositories) with inspect_commons_profile, and draft changes or publish works (interactive HTML pages, repositories, skills, MCP servers, research writeups) as a one-click inline approval card with propose_commons_profile_update. Whenever the user asks to set up, refresh, or add something to their profile or Works, inspect first and propose cleanly through the card instead of telling them to fill out forms by hand."
       : "";
-    const turnSystemPrompt = [enrichedSystemPrompt, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote, commonsCurationNote, readingNote].filter(Boolean).join("\n\n");
+    const sensoryMemoryBlock = !macMemory ? (continuity.sensoryMemoryBlock || "") : "";
+    const turnSystemPrompt = [enrichedSystemPrompt, sensoryMemoryBlock, macMemoryDirective, onboardingHandoffDirective, simpleOpeningDirective, livingInkNote, proactivePresenceNote, commonsCurationNote, readingNote].filter(Boolean).join("\n\n");
 
     // When the tool planner is enabled, advertise the tools so the model
     // doesn't claim it lacks the capability. Actual invocation happens via
@@ -1003,11 +1007,32 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
         annotations: attachmentBundle.cachedAnnotations,
       });
     }
+    const recalledSensoryItems = continuity.sensoryMemories ?? [];
+    const recalledSensoryBundle = !macMemory && recalledSensoryItems.length > 0
+      ? await buildSensoryMultimodalParts({
+          supabase: supabase as unknown as SensorySupabaseClient,
+          userId,
+          items: recalledSensoryItems,
+          model: attachmentResolutionModel,
+          apiKey,
+          maxImages: 3,
+        }).catch((err) => {
+          console.warn("[chat-multi] sensory multimodal recall skipped:", err);
+          return { imageParts: [], attachedIds: [], cueText: "" };
+        })
+      : { imageParts: [], attachedIds: [], cueText: "" };
+    const turnMultimodalParts: unknown[] = [
+      ...attachmentBundle.parts,
+      ...recalledSensoryBundle.imageParts,
+    ];
+    const userTurnText = recalledSensoryBundle.cueText
+      ? `${modelMessage}\n\n${recalledSensoryBundle.cueText}`
+      : modelMessage;
     baseMessages.push({
       role: "user",
-      content: attachmentBundle.parts.length > 0
-        ? [{ type: "text", text: modelMessage }, ...attachmentBundle.parts]
-        : modelMessage,
+      content: turnMultimodalParts.length > 0
+        ? [{ type: "text", text: userTurnText }, ...turnMultimodalParts]
+        : userTurnText,
     });
 
       if (agentRuntimeActive && !onboardingHandoff && !forceForgeRequest && !likelyGeneratedMediaRequest && agentIsSystemLuca && backend.allowTools && sdkRuntimeRequested && isOpenRouterAgentRuntimeEnabled(userId)) {
@@ -1223,6 +1248,7 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
             : getModelDefaultMaxOutputTokens(singleModel),
           guardForgeToolLeaks: agentIsSystemLuca && /\b(agent|forge|approved|approve|create|build|make|entity|companion|openclaw|open\s+clause)\b/i.test(messageWithAttachments),
           attachmentIds,
+          isMacMemoryMode: macMemory,
         },
       );
     }
@@ -1572,6 +1598,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
                 recentTurns: history || [],
                 observers: fallbackObservers,
                 traceId: fallbackTraceId,
+                attachmentIds,
+                isMacMemoryMode: macMemory,
               });
             }
             const donePayload = {
@@ -1866,6 +1894,8 @@ Allowed preview presets: wave-scattering, reaction-diffusion, fluid-field, field
               recentTurns: history || [],
               observers: synthObservers,
               traceId: synthesizedTraceId,
+              attachmentIds,
+              isMacMemoryMode: macMemory,
             });
           }
 
@@ -2665,6 +2695,7 @@ async function singleModelStream(
       autonomousMemory?: AutonomousMemoryArtifactsResult | null;
       userMessageId?: string | null;
       attachmentIds?: string[];
+      isMacMemoryMode?: boolean;
     } = {},
   ): Promise<Response> {
   const encoder = new TextEncoder();
@@ -3002,6 +3033,8 @@ async function singleModelStream(
               recentTurns: messages || [],
               observers: options.runtimeProfile === "classic" || options.runtimeProfile === "model_mind" ? [] : singleObservers,
               traceId: continuityTraceId,
+              attachmentIds: options.attachmentIds,
+              isMacMemoryMode: options.isMacMemoryMode,
             });
           }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react';
 import {
   ASK,
@@ -25,6 +25,12 @@ import {
 } from '@/lib/mnemos';
 import { formatClockTime } from '@/lib/formatTime';
 import { SpecimenFamily } from '../SpecimenFamily';
+
+const LazySensoryLinkedStrip = lazy(() =>
+  import('@/features/sensory-memory/SensoryMemoryGallery').then((m) => ({
+    default: m.SensoryLinkedStrip,
+  })),
+);
 
 const TIES_SHOWN = 24;
 
@@ -261,6 +267,15 @@ export function MemoryInspectorPane({
           <p>{memory.impact}</p>
         </div>
       ) : null}
+
+      {/* Linked visual & audio memories (renders nothing when none exist) */}
+      <Suspense fallback={null}>
+        <LazySensoryLinkedStrip
+          engramId={memory.id}
+          agentId={life.identity.agentId || 'luca'}
+          onOpenEngram={onOpenMemory}
+        />
+      </Suspense>
 
       {/* Life sentence + 5-col JetBrains Mono readings + signature */}
       <div className="poly-mnemos-about">

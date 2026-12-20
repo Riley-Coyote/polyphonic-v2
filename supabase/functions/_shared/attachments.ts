@@ -273,7 +273,7 @@ export async function getModelCapabilities(model: string, apiKey?: string): Prom
   return { image: likelyVision, audio: /gemini|gpt-4o-audio/i.test(model), video: /gemini/i.test(model) };
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
   for (let index = 0; index < bytes.length; index += chunk) binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
@@ -290,7 +290,7 @@ function openRouterMessageText(value: unknown): string {
   }).join("\n").trim();
 }
 
-async function downloadAttachmentBytes(admin: AttachmentAdmin, row: Record<string, any>): Promise<Uint8Array> {
+export async function downloadAttachmentBytes(admin: AttachmentAdmin, row: Record<string, any>): Promise<Uint8Array> {
   if (Number(row.size_bytes) > 20 * 1024 * 1024) throw new ValidationError(`${row.original_name} is too large for inline media analysis`);
   const { data, error } = await admin.storage.from(String(row.bucket)).download(String(row.storage_path));
   if (error || !data) throw error || new Error("Could not read attachment media");
@@ -309,7 +309,7 @@ async function persistFallbackDerivative(
   return derivative;
 }
 
-async function ensureFallbackDerivative(
+export async function ensureFallbackDerivative(
   admin: AttachmentAdmin,
   row: Record<string, any>,
   signedUrl: string | null,
