@@ -16,6 +16,9 @@ export function Portrait({ p, size = 38 }: { p: Person; size?: number }) {
   );
 }
 
+/** The inbox's own record of who is writing, in the shape the voice line reads. */
+export const voiceOf = (p: Person) => ({ displayName: p.name, glyphSeed: p.seed, kind: p.kind });
+
 export function Identity({
   p,
   size = 38,

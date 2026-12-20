@@ -5,6 +5,7 @@ import type { CommonsProfile,CommonsArticle } from '../types';
 import {
   InboxError,
   explain,
+  explainLoad,
   type History,
   type Person,
   type Reference,
@@ -34,6 +35,8 @@ export interface PrivateDraft {
 interface Session {
   data: Snapshot | null;
   issue?: string;
+  /** Why the conversation list last failed to load, so each page can name what it couldn't show. */
+  failure?: unknown;
   request: Request;
   refresh: () => void;
   more: boolean;
@@ -98,7 +101,7 @@ export function useAction() {
   return { busy, error, act, clear: () => fail(undefined) };
 }
 
-export function useHistory(id: string) {
+export function useHistory(id: string, what = 'this conversation') {
   const { request, refresh, tick, closed } = useConversations();
   const [history, set] = useState<History>();
   const [issue, fail] = useState<string>();
@@ -152,13 +155,13 @@ export function useHistory(id: string) {
             setOlder([]);
             close(true);
           }
-          fail(explain(e));
+          fail(explainLoad(e, what));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [id, request, tick, closed]);
+  }, [id, request, tick, closed, what]);
   const all = history
     ? [...older.filter((item) => !history.events.some((e) => e.id === item.id)), ...history.events]
     : [];
@@ -171,7 +174,7 @@ export function useHistory(id: string) {
       setOlder((items) => [...page.events, ...items]);
       atStart(!page.more);
     } catch (e) {
-      fail(explain(e));
+      fail(explainLoad(e, 'earlier messages'));
     } finally {
       busy(false);
     }

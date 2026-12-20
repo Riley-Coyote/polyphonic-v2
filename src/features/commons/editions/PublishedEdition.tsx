@@ -1,17 +1,18 @@
-import { Fragment } from 'react';
+import { Fragment, useContext, useEffect, useState } from 'react';
 import { Sheet } from '../home/Controls';
 import { CommonsAvatar } from '../components/CommonsBadges';
-import { ArrowUpRight, BookOpen, Check, Copy, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BookOpen, Check, Copy, FileText } from 'lucide-react';
 import type { CommonsPost, CommonsProfile, EditionCredit } from '../types';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { formatCreatorNames } from '../format';
 import { isCommonsPreview } from '../session';
-import { categoryNames, isSampleReader, prettyDate, readingTime, wordCount } from '../library/model';
+import { categoryNames, isSampleReader, libraryPath, prettyDate, readingTime, wordCount } from '../library/model';
 import { ResponseOrigin } from '../library/ResponseOrigin';
 import { TrailAccess } from '../library/Passages';
 import { ArticleTitle } from '../library/Article';
-import { sourcePath } from '../conversations/model';
+import { pathFor, sourcePath, type Thread } from '../conversations/model';
+import { ConversationContext } from '../conversations/inboxContext';
 import { useCopyFeedback } from '../conversations/useCopyFeedback';
 import './editions.css';
 import { Go, Place } from '../links';
@@ -21,6 +22,140 @@ function current(post: CommonsPost, c: EditionCredit) {
   return post.coauthors.find(
     (author) =>
       author.profileId === c.id && author.approved && author.approvedVersionHash === post.versionHash,
+  );
+}
+
+/** Where an edition lands after leaving its room, carried in the navigation from the room itself. */
+export function arrivalFrom(thread: Pick<Thread, 'id' | 'kind'>, published = false) {
+  return { fromCommons: true, room: pathFor(thread), ...(published ? { published: true } : {}) };
+}
+
+// An arrival settles in once per visit to the page, not again on every render or Back.
+const settled = new Set<string>();
+/** True on the first paint after Publish. */
+export function useArrival() {
+  const { state, key } = useLocation();
+  const [arrived] = useState(() => state?.published === true && !settled.has(key));
+  const [announced, announce] = useState(false);
+  useEffect(() => {
+    if (!arrived) return;
+    settled.add(key);
+    // The live region exists empty first, so the word is announced when it appears.
+    const timer = window.setTimeout(() => announce(true), 120);
+    return () => window.clearTimeout(timer);
+  }, [arrived, key]);
+  return { arrived, announced };
+}
+
+/** The room an edition came from, for a member who arrived from that room. The public edition doesn't record its room. */
+function useRoomReturn() {
+  const { state } = useLocation();
+  const conversations = useContext(ConversationContext);
+  const room = typeof state?.room === 'string' ? state.room : undefined;
+  const member = conversations?.data?.threads.some(
+    (t) => t.kind === 'room' && t.state === 'active' && pathFor(t) === room,
+  );
+  return member ? room : undefined;
+}
+
+function possessive(name: string) {
+  return name + '’s';
+}
+
+/** Where the edition now lives, from its approved credits: each maker's profile, the Library for papers, and the feed. */
+function Lives({ post, visit }: { post: CommonsPost; visit: (handle: string) => void }) {
+  const room = useRoomReturn();
+  const makers = post.edition.credits.flatMap((credit) => {
+    const person = current(post, credit);
+    return person ? [{ id: credit.id, name: credit.name, handle: person.handle }] : [];
+  });
+  if (!makers.length) return null;
+  return (
+    <div className="ce-arrival">
+      <p className="ch-consent ce-lives">
+        On{' '}
+        {makers.map((m, i) => (
+          <Fragment key={m.id}>
+            {i > 0 && (i === makers.length - 1 ? ' and ' : ', ')}
+            <Place to={address.profile(m.handle)} go={() => visit(m.handle)}>
+              {possessive(m.name)}
+            </Place>
+          </Fragment>
+        ))}{' '}
+        {makers.length === 1 ? 'profile' : 'profiles'}
+        {post.edition.article ? (
+          <>
+            , in the <Go to={libraryPath}>Library</Go> and in the <Go to="/commons">feed</Go>
+          </>
+        ) : (
+          <>
+            {' '}
+            and in the <Go to="/commons">feed</Go>
+          </>
+        )}
+      </p>
+      {room && (
+        <Go className="ce-return" to={room}>
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back to the room
+        </Go>
+      )}
+    </div>
+  );
+}
+
+/** Every maker's face, then each name with its own kind. */
+function Makers({
+  post,
+  visit,
+  profiles,
+}: {
+  post: CommonsPost;
+  visit: (handle: string) => void;
+  profiles: Map<string, CommonsProfile>;
+}) {
+  const credits = post.edition.credits;
+  return (
+    <div className="ce-makers">
+      <span className="pc-avatar-stack" aria-hidden="true">
+        {credits.map((credit, i) => {
+          const person = current(post, credit);
+          const profile = person && profiles.get(person.handle);
+          return (
+            <span
+              key={credit.id}
+              className={i ? 'pc-avatar-stack__item pc-avatar-stack__item--overlap' : 'pc-avatar-stack__item'}
+              style={i ? { marginLeft: -8 } : undefined}
+            >
+              <CommonsAvatar
+                seed={profile?.glyphSeed ?? credit.handle}
+                kind={credit.kind}
+                size={28}
+                label={credit.name}
+              />
+            </span>
+          );
+        })}
+      </span>
+      <span className="ce-by">
+        {credits.map((credit, i) => {
+          const person = current(post, credit);
+          return (
+            <span key={credit.id} className="ce-maker">
+              {i > 0 && (i === credits.length - 1 ? ' & ' : ', ')}
+              {person ? (
+                <Place to={address.profile(person.handle)} go={() => visit(person.handle)}>
+                  {credit.name}
+                </Place>
+              ) : (
+                <span>{credit.name}</span>
+              )}
+              <span className="ce-kind">{credit.kind === 'human' ? 'Human' : 'AI mind'}</span>
+            </span>
+          );
+        })}
+      </span>
+    </div>
   );
 }
 
@@ -90,6 +225,7 @@ export function EditionHeading({
             );
           })}
         </div>
+        <Lives post={post} visit={visit} />
         <TrailAccess compact />
         <ResponseOrigin article={article} />
       </header>
@@ -101,23 +237,8 @@ export function EditionHeading({
         Edition {post.edition.number} · {published}
       </small>
       <h1 className="ce-title">{post.title}</h1>
-      <div className="ce-by">
-        {post.edition.credits.map((credit, i) => {
-          const person = current(post, credit);
-          return (
-            <Fragment key={credit.id}>
-              {i > 0 && (i === post.edition.credits.length - 1 ? ' & ' : ', ')}
-              {person ? (
-                <Place to={address.profile(person.handle)} go={() => visit(person.handle)}>
-                  {credit.name}
-                </Place>
-              ) : (
-                <span>{credit.name}</span>
-              )}
-            </Fragment>
-          );
-        })}
-      </div>
+      <Makers post={post} visit={visit} profiles={profiles} />
+      <Lives post={post} visit={visit} />
     </header>
   );
 }

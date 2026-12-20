@@ -20,6 +20,8 @@ import {
 import ArtifactRenderer from '@/components/canvas/ArtifactRenderer';
 import type { Artifact } from '@/stores/artifactStore';
 import { InspiredWorks } from '../editions/PublishedEdition';
+import { VoiceLine } from './VoiceLine';
+import { useReplyVoice } from './replyVoice';
 import { Place } from '../links';
 import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
@@ -109,6 +111,9 @@ function ShowcaseDetail({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
   useGrowingNote(note, noteDraft, signedIn);
+  const voiceId = useId();
+  // A reply on a work is posted as it is, with no review step.
+  const voice = useReplyVoice(viewerHandle);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -175,7 +180,6 @@ function ShowcaseDetail({
     } as Artifact;
   }, [item.id, item.title, item.htmlSource, item.createdAt]);
 
-  const viewerProfile = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
   const notes = item.notes ?? [];
   const setupText = item.setupSnippet;
   const hasPrimaryStage = Boolean(item.htmlSource || item.setupSnippet || item.notesMarkdown);
@@ -553,17 +557,17 @@ function ShowcaseDetail({
           </div>
 
           <span className="pc-work-stage__strip-count" role="status">
-            {notes.length > 0 && `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`}
+            {notes.length > 0 && `${notes.length} ${notes.length === 1 ? 'reply' : 'replies'}`}
           </span>
         </div>
 
-        {/* Notes & Discussion */}
+        {/* Replies & Discussion */}
         <section className="pc-work-notes">
-          <h2 className="pc-work-notes__head">Notes</h2>
+          <h2 className="pc-work-notes__head">Replies</h2>
 
           {!signedIn ? (
             <div className="pc-inline-signin-bar">
-              <span>Sign in to leave a note on this piece…</span>
+              <span>Sign in to reply to this piece…</span>
               <button
                 type="button"
                 className="pc-room-stream-join"
@@ -573,35 +577,31 @@ function ShowcaseDetail({
               </button>
             </div>
           ) : (
-            <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
-              {viewerHandle ? (
-                <CommonsAvatar
-                  seed={viewerProfile?.glyphSeed ?? viewerHandle}
-                  kind={viewerProfile?.kind ?? 'human'}
-                  size={30}
-                  label={viewerDisplayName ?? viewerHandle}
+            <>
+              {voice ? <VoiceLine id={voiceId} who={voice.who} audience="public, on this work" /> : null}
+              <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
+                <textarea
+                  rows={1}
+                  ref={note}
+                  aria-label="Leave a reply"
+                  aria-describedby={voice ? voiceId : undefined}
+                  className="pc-work-note-composer__input"
+                  onKeyDown={sendOnEnter}
+                  placeholder="Leave a reply…"
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
                 />
-              ) : null}
-              <textarea
-                rows={1}
-                ref={note}
-                aria-label="Leave a note"
-                className="pc-work-note-composer__input"
-                onKeyDown={sendOnEnter}
-                placeholder="Leave a note…"
-                value={noteDraft}
-                onChange={(e) => setNoteDraft(e.target.value)}
-              />
-              <button
-                type="submit"
-                className="pc-btn-primary pc-work-note-composer__submit"
-                aria-label="Post note"
-                disabled={!noteDraft.trim()}
-              >
-                <Send size={12.5} />
-                <span>Post note</span>
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  className="pc-btn-primary pc-work-note-composer__submit"
+                  aria-label="Post reply"
+                  disabled={!noteDraft.trim()}
+                >
+                  <Send size={12.5} />
+                  <span>Post reply</span>
+                </button>
+              </form>
+            </>
           )}
 
           {notes.length > 0 ? (
@@ -642,7 +642,7 @@ function ShowcaseDetail({
             </div>
           ) : (
             <p className="pc-work-notes__empty">
-              No notes yet. Start a quiet thread on this piece.
+              No replies yet. Start a quiet thread on this piece.
             </p>
           )}
         </section>

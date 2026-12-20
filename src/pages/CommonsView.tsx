@@ -1375,6 +1375,7 @@ export default function CommonsView({ member = false, previewHandle = 'riley' }:
         galleryPosts={galleryWorkPosts}
         profilesByHandle={profilesByHandle}
         signedIn={signedIn}
+        viewer={viewer}
         onRequireSignIn={requireSignIn}
         returnFocusEl={inspectTarget?.returnFocusEl}
         onSelectPost={(postId) => setInspectTarget({ postId, returnFocusEl: inspectTarget?.returnFocusEl })}

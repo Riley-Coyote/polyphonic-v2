@@ -105,9 +105,12 @@
   padding: 14px 0;
   gap: 12px;
 }
-.pc-thread-stream-main .pc-thread-composer > .pc-avatar {
-  align-self: flex-start;
-  margin-top: 2px;
+/* Whose reply it will be and who sees it, directly above the field. */
+.pc-thread-composer-wrap > .ch-voice {
+  margin: 18px 0 0;
+}
+.pc-thread-stream-main .pc-thread-composer-wrap > .ch-voice + .pc-thread-composer {
+  padding-top: 8px;
 }
 .pc-thread-stream-main .pc-thread-composer textarea.pc-thread-composer__input {
   min-width: 0;

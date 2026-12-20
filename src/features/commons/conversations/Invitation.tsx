@@ -5,7 +5,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { commonsLink, isCommonsPreview } from '../session';
 import { Sheet } from '../home/Controls';
 import { useAction, useConversations } from './inboxContext';
-import { explain, human, pathFor, type Invitation, type Thread } from './model';
+import { explainLoad, human, pathFor, type Invitation, type Thread } from './model';
 import { Identity, PreviewPicker } from './People';
 import { invitationKey, rememberKey } from './invitationKey';
 import { useCopyFeedback } from './useCopyFeedback';
@@ -127,7 +127,7 @@ export function RoomInvitation() {
       .catch((e) => {
         if (current) {
           set(undefined);
-          fail(explain(e));
+          fail(explainLoad(e, 'this invitation'));
         }
       });
     return () => {

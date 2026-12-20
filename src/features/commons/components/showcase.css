@@ -301,10 +301,6 @@
 .pc-work-split .pc-work-note-composer:focus-within {
   border-color: var(--work-link);
 }
-.pc-work-split .pc-work-note-composer > .pc-avatar {
-  align-self: flex-start;
-  margin-top: 3px;
-}
 .pc-work-split textarea.pc-work-note-composer__input {
   field-sizing: content;
   font-size: var(--ch-size-field);

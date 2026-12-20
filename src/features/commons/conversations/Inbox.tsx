@@ -7,7 +7,7 @@ import { useMember } from '../home/context';
 import { Go } from '../links';
 import { SectionNav, Thumb } from '../home/Controls';
 import { useConversations } from './inboxContext';
-import { active, other, pathFor, sourcePath, summary, type Thread } from './model';
+import { active, explainLoad, other, pathFor, sourcePath, summary, type Thread } from './model';
 import { Faces, Portrait, PreviewPicker } from './People';
 import { Conversation } from './Thread';
 
@@ -90,7 +90,8 @@ export function Offline({ issue }: { issue: string }) {
 }
 
 export function Inbox({ activity }: { activity: ReactNode }) {
-  const { data, show, issue } = useConversations();
+  const { data, show, failure } = useConversations();
+  const unloaded = failure ? explainLoad(failure, 'your inbox') : undefined;
   const { open } = useMember();
   const { conversationId: id } = useParams();
   const { search } = useLocation();
@@ -167,11 +168,11 @@ export function Inbox({ activity }: { activity: ReactNode }) {
             ]}
             select={(key) => open('/commons/inbox' + (key === 'messages' ? '' : '?tab=' + key))}
           />
-          {issue && <Offline issue={issue} />}
+          {unloaded && <Offline issue={unloaded} />}
           {pane === 'activity' ? (
             activity
           ) : !data ? (
-            issue ? (
+            unloaded ? (
               activity
             ) : (
               <p className="ci-placeholder">
@@ -230,8 +231,8 @@ export function Inbox({ activity }: { activity: ReactNode }) {
       {small &&
         id &&
         !data &&
-        (issue ? (
-          <Offline issue={issue} />
+        (unloaded ? (
+          <Offline issue={unloaded} />
         ) : (
           <p className="ci-placeholder">
             <CommonsProgress>Opening conversation…</CommonsProgress>
@@ -242,7 +243,7 @@ export function Inbox({ activity }: { activity: ReactNode }) {
 }
 
 export function PrivateRooms() {
-  const { data, issue, show, go } = useConversations();
+  const { data, failure, show, go } = useConversations();
   const rooms = data?.threads.filter((t) => t.kind === 'room') || [];
   const [expanded, expand] = useState(false);
   return (
@@ -257,8 +258,8 @@ export function PrivateRooms() {
           New room
         </button>
       </header>
-      {issue ? (
-        <Offline issue={issue} />
+      {failure ? (
+        <Offline issue={explainLoad(failure, 'your rooms')} />
       ) : !data ? (
         <p className="ci-help">
           <CommonsProgress>Opening rooms…</CommonsProgress>

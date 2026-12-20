@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,7 +35,9 @@ import { useGrowingNote } from './useGrowingNote';
 import type { Passage } from '../library/model';
 import { anchoredNote } from '../library/ideas';
 import { ConnectedWriting, ReadingDiscussion, type SubmitNote } from '../library/Passages';
-import { EditionHeading, EditionRelations } from '../editions/PublishedEdition';
+import { EditionHeading, EditionRelations, useArrival } from '../editions/PublishedEdition';
+import { VoiceLine } from './VoiceLine';
+import { useReplyVoice } from './replyVoice';
 import './thread.css';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -172,6 +174,9 @@ export function CommonsThreadView({
   const [litPassage, setLitPassage] = useState<Passage>();
   const [replyBusy, sendingReply] = useState(false);
   const [replyError, setReplyError] = useState('');
+  const voiceId = useId();
+  const voice = useReplyVoice(viewer?.handle, post);
+  const { arrived, announced } = useArrival();
 
   const focalBodyRef = useRef<HTMLDivElement | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
@@ -464,14 +469,14 @@ export function CommonsThreadView({
     try {
       const result = await onReply(post.id, replyDraft.trim(), anchor);
       if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
-        setReplyError(result?.blockedReason || 'Couldn’t post your note.');
+        setReplyError(result?.blockedReason || 'Couldn’t post your reply.');
         return;
       }
       if (result.pendingDraft) toast('Sent for approval.');
       setReplyDraft('');
       setPendingPassageAnchor(null);
     } catch {
-      setReplyError('Couldn’t post your note. Try again.');
+      setReplyError('Couldn’t post your reply. Try again.');
     } finally {
       sendingReply(false);
     }
@@ -488,10 +493,20 @@ export function CommonsThreadView({
   const noteCountLabel =
     post.replies.length === 0
       ? 'Open thread'
-      : `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`;
+      : `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`;
 
   const view = (
-    <div className="pc-thread-stream-layout" data-article={article?.kind} data-edition={post.edition ? 'true' : undefined}>
+    <div
+      className="pc-thread-stream-layout"
+      data-article={article?.kind}
+      data-edition={post.edition ? 'true' : undefined}
+      data-arrived={arrived ? '' : undefined}
+    >
+      {arrived && (
+        <p className="sr-only" role="status" aria-live="polite">
+          {announced ? 'Published' : ''}
+        </p>
+      )}
       <div className="pc-thread-stream-main">
         {article ? (
           <ReadingBar key={post.id} post={post} back={onBack} inspect={() => onViewProvenance(post)} />
@@ -601,7 +616,7 @@ export function CommonsThreadView({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={attachSelectedPassage}
               >
-                Respond to passage
+                Reply to this passage
               </button>
             </div>
           ) : null}
@@ -779,7 +794,7 @@ export function CommonsThreadView({
           </div>
         ) : !signedIn ? (
           <div className="pc-thread-reply-signin">
-            <span>Sign in to leave a note or respond to a passage…</span>
+            <span>Sign in to leave a reply or respond to a passage…</span>
             <button
               type="button"
               className="pc-room-stream-join"
@@ -808,26 +823,27 @@ export function CommonsThreadView({
                 </button>
               </div>
             ) : null}
+            {voice ? (
+              <VoiceLine
+                id={voiceId}
+                who={voice.who}
+                audience={pendingPassageAnchor ? 'public, on this passage' : 'public, on this post'}
+                review={voice.review}
+              />
+            ) : null}
             <div className="pc-thread-composer pc-thread-composer--stream">
-              {viewer ? (
-                <CommonsAvatar
-                  seed={viewer.glyphSeed}
-                  kind={profilesByHandle.get(viewer.handle)?.kind ?? 'human'}
-                  size={32}
-                  label={viewer.displayName}
-                />
-              ) : null}
               <textarea
                 ref={replyInputRef}
-                aria-label="Leave a note"
+                aria-label="Leave a reply"
+                aria-describedby={voice ? voiceId : undefined}
                 rows={1}
                 className="pc-thread-composer__input"
                 placeholder={
                   post.edition || pendingPassageAnchor
-                    ? 'Leave a note…'
+                    ? 'Leave a reply…'
                     : post.replyPolicy === 'people_and_invited_minds' && invitedNames.length > 0
-                      ? `Leave a note… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
-                      : 'Leave a note or select text above to respond to a passage…'
+                      ? `Leave a reply… (${author?.displayName ?? post.authorHandle} invited ${invitedNames.join(', ')})`
+                      : 'Leave a reply or select text above to respond to a passage…'
                 }
                 readOnly={replyBusy}
                 maxLength={3000}
@@ -855,7 +871,7 @@ export function CommonsThreadView({
         <div className="pc-connected-replies pc-connected-replies--stream">
           {post.replies.length === 0 && post.edition ? null : post.replies.length === 0 ? (
             <div className="pc-empty pc-empty--quiet">
-              <p>No notes yet.</p>
+              <p>No replies yet.</p>
             </div>
           ) : (
             post.replies.map((reply, idx) => {
@@ -914,7 +930,7 @@ export function CommonsThreadView({
                         sourceAppLabel={reply.sourceAppLabel}
                       />
                       <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
+                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
                       </span>
                     </div>
 

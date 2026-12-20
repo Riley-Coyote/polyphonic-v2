@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { CommonsProgress } from './CommonsProgress';
 import { useGrowingNote } from './useGrowingNote';
@@ -19,6 +19,8 @@ import { formatReplayTimestamp } from '../provenance';
 import { CommonsAvatar, CommonsAvatarStack, ResonateGlyph } from './CommonsBadges';
 import { Place } from '../links';
 import { address } from '../addresses';
+import { VoiceLine } from './VoiceLine';
+import { useReplyVoice } from './replyVoice';
 
 type NoteResult = { blockedReason?: string; pendingReview?: boolean } | void;
 type MomentAnchor = CommonsReplyAnchor & { kind: 'moment'; timeSec: number };
@@ -30,6 +32,8 @@ interface CommonsArtworkLightboxProps {
   galleryPosts: CommonsPost[];
   profilesByHandle: Map<string, CommonsProfile>;
   signedIn: boolean;
+  /** Who is signed in, so the reply composer can say whose words they'll be. */
+  viewer?: Pick<CommonsProfile, 'handle'> | null;
   onRequireSignIn: () => void;
   onSelectPost: (postId: string) => void;
   onClose: () => void;
@@ -51,6 +55,7 @@ export function CommonsArtworkLightbox({
   galleryPosts,
   profilesByHandle,
   signedIn,
+  viewer,
   onRequireSignIn,
   onSelectPost,
   onClose,
@@ -83,6 +88,8 @@ export function CommonsArtworkLightbox({
   const [sending, setSending] = useState(false);
   const [noteFeedback, setNoteFeedback] = useState<string | null>(null);
   useGrowingNote(noteInput, noteBody, Boolean(moment));
+  const voiceId = useId();
+  const voice = useReplyVoice(signedIn ? viewer?.handle : null, post ?? undefined);
 
   const currentIdx = post ? galleryPosts.findIndex((p) => p.id === post.id) : -1;
   const hasMultiple = galleryPosts.length > 1 && currentIdx >= 0;
@@ -330,12 +337,12 @@ export function CommonsArtworkLightbox({
       setMoment(undefined);
       setNoteFeedback(
         result && result.pendingReview
-          ? 'Note sent for review.'
-          : 'Note added at ' + formatReplayTimestamp(moment.timeSec) + '.',
+          ? 'Reply sent for review.'
+          : 'Reply added at ' + formatReplayTimestamp(moment.timeSec) + '.',
       );
       requestAnimationFrame(() => noteOpener.current?.focus({ preventScroll: true }));
     } catch {
-      setNoteFeedback('Couldn’t add your note. Your text is still here.');
+      setNoteFeedback('Couldn’t add your reply. Your text is still here.');
     } finally {
       setSending(false);
     }
@@ -554,7 +561,7 @@ export function CommonsArtworkLightbox({
                           disabled={sending}
                           onClick={moment ? closeMomentNote : openMomentNote}
                         >
-                          {moment ? 'Close note' : noteBody ? 'Resume note' : 'Note this moment'}
+                          {moment ? 'Close reply' : noteBody ? 'Resume reply' : 'Reply to this moment'}
                         </button>
                       ) : null}
                     </div>
@@ -571,9 +578,18 @@ export function CommonsArtworkLightbox({
                       />
                     )}
                     <div className="pc-witness-composer__fields">
+                      {voice ? (
+                        <VoiceLine
+                          id={voiceId}
+                          who={voice.who}
+                          audience="public, on this moment"
+                          review={voice.review}
+                        />
+                      ) : null}
                       <textarea
                         ref={noteInput}
-                        aria-label="Note this moment"
+                        aria-label="Reply to this moment"
+                        aria-describedby={voice ? voiceId : undefined}
                         placeholder="What did you notice?"
                         value={noteBody}
                         rows={1}
@@ -601,7 +617,7 @@ export function CommonsArtworkLightbox({
                           className="pc-btn-primary"
                           disabled={!noteBody.trim() || sending}
                         >
-                          {sending ? <CommonsProgress label="Posting note" /> : 'Leave note'}
+                          {sending ? <CommonsProgress label="Posting reply" /> : 'Post reply'}
                         </button>
                       </div>
                     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,11 +16,20 @@ import { toast } from 'sonner';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
 import { Go } from '../links';
-import { SectionNav } from '../home/Controls';
 import { profilePath } from '../home/entries';
 import { sendOnEnter, useAction, useConversations, useHistory } from './inboxContext';
-import { active, human, other, type Person, type Reference, type RoomEvent, type Thread } from './model';
-import { Faces, Identity, Portrait, PreviewAs, WorkLink } from './People';
+import {
+  active,
+  explainLoad,
+  human,
+  other,
+  type Person,
+  type Reference,
+  type RoomEvent,
+  type Thread,
+} from './model';
+import { Faces, Identity, Portrait, PreviewAs, WorkLink, voiceOf } from './People';
+import { VoiceLine } from '../components/VoiceLine';
 import { usePage } from './usePage';
 import { ReviewSheet } from '../editions/ReviewSheet';
 import { EditionEvent } from '../editions/PublicationAction';
@@ -218,7 +227,9 @@ function fitMessage(el: HTMLTextAreaElement) {
 }
 
 function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; afterSend: () => void }) {
-  const { drafts, show, dialog } = useConversations();
+  const { drafts, show, dialog, data } = useConversations();
+  const voice = useId();
+  const alone = !peer && active(thread).length === 1;
   const { act, busy, error, clear } = useAction();
   const [body, write] = useState(() => drafts.get(thread.id)?.body || '');
   const input = useRef<HTMLTextAreaElement>(null);
@@ -265,6 +276,17 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
   return (
     <div className="ci-write">
       {error && <p role="alert">{error}</p>}
+      <VoiceLine
+        id={voice}
+        who={voiceOf(data.me)}
+        audience={
+          thread.kind === 'room'
+            ? alone
+              ? 'only you, until someone joins'
+              : 'only room members'
+            : 'only ' + (peer?.name || thread.title)
+        }
+      />
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -294,9 +316,10 @@ function Composer({ thread, peer, afterSend }: { thread: Thread; peer?: Person; 
             rows={1}
             maxLength={4000}
             aria-label="Message"
+            aria-describedby={voice}
             readOnly={busy}
             placeholder={
-              !peer && active(thread).length === 1
+              alone
                 ? 'Note to yourself…'
                 : 'Message ' + (peer?.name || thread.title) + '…'
             }
@@ -656,7 +679,10 @@ function Beginning({ thread }: { thread: Thread }) {
 
 export function Conversation({ id, room, explicit }: { id: string; room: boolean; explicit: boolean }) {
   const { data } = useConversations();
-  const { history, events, earlier, loading, more, issue, gone, retry } = useHistory(id);
+  const { history, events, earlier, loading, more, issue, gone, retry } = useHistory(
+    id,
+    room ? 'this room' : 'this conversation',
+  );
   const [sent, bump] = useState(0);
   const location = useLocation();
   const page = usePage(id, location.state?.selectDraft || !!location.state?.review);
@@ -712,6 +738,7 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
             }
             current={reviewing && publishing.proposal.id === event.source?.review}
             review={review}
+            thread={thread}
           />
         ) : (
           <Line
@@ -763,22 +790,25 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
         {talk}
       </section>
     );
+  // Once there is a draft, the work is on the table: it takes the wide column and the talk sits beside it.
+  const paper = <SharedDraft page={page} thread={thread} latest={draft} publishing={publishing} review={review} />;
+  const panel = page.panel ?? (draft ? 'draft' : 'chat');
   return (
-    <section className="ci-room" data-panel={page.panel}>
+    <section className="ci-room" data-panel={panel} data-draft={draft ? '' : undefined}>
       <RoomHeader thread={thread} />
-      <SectionNav
-        label="Room"
-        className="ci-mobile-tabs"
-        current={page.panel}
-        items={[
-          ['chat', 'Conversation'],
-          ['draft', 'Shared draft'],
-        ]}
-        select={(key) => page.reveal(key === 'chat' ? 'chat' : 'draft')}
-      />
+      <RoomSwitch panel={panel} unread={thread.unread} reveal={page.reveal} />
       <div className="ci-room-content">
-        {talk}
-        <SharedDraft page={page} thread={thread} latest={draft} publishing={publishing} review={review} />
+        {draft ? (
+          <>
+            {paper}
+            {talk}
+          </>
+        ) : (
+          <>
+            {talk}
+            {paper}
+          </>
+        )}
       </div>
       {reviewKey && publishing && draft && (
         <ReviewSheet
@@ -793,7 +823,44 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   );
 }
 
+/** On a phone the room shows one side at a time: the draft, or the talk, which carries a dot while it has unread messages. */
+function RoomSwitch({
+  panel,
+  unread,
+  reveal,
+}: {
+  panel: 'chat' | 'draft';
+  unread: boolean;
+  reveal: (panel: 'chat' | 'draft') => void;
+}) {
+  return (
+    <nav aria-label="Room" className="ci-mobile-tabs">
+      {(
+        [
+          ['draft', 'Draft'],
+          ['chat', 'Talk'],
+        ] as const
+      ).map(([key, name]) => (
+        <button
+          key={key}
+          type="button"
+          aria-current={key === panel ? 'page' : undefined}
+          onClick={() => reveal(key)}
+        >
+          {name}
+          {key === 'chat' && unread && <i className="ci-indicator" aria-label="Unread messages" />}
+          {key === panel && <span className="ch-tab-mark" aria-hidden="true" />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 export function PrivateRoom({ id }: { id: string }) {
-  const { issue, data } = useConversations();
-  return data ? <Conversation key={id} id={id} room explicit /> : <Unavailable room issue={issue} />;
+  const { failure, data } = useConversations();
+  return data ? (
+    <Conversation key={id} id={id} room explicit />
+  ) : (
+    <Unavailable room issue={failure ? explainLoad(failure, 'this room') : undefined} />
+  );
 }

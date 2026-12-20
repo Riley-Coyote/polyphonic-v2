@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Check, ArrowRight, ArrowUpRight, Globe2 } from 'lucide-react';
 import { Sheet } from '../home/Controls';
 import { useMember } from '../home/context';
 import { PublicWorkPicker } from '../conversations/Dialogs';
 import { ArticleBody, ArticleTitle } from '../library/Article';
 import { categoryNames, readingTime, wordCount } from '../library/model';
-import { PreviewAs, Portrait } from '../conversations/People';
+import { PreviewAs, Portrait, voiceOf } from '../conversations/People';
+import { VoiceLine } from '../components/VoiceLine';
+import { arrivalFrom } from './PublishedEdition';
 import { useAction, useConversations } from '../conversations/inboxContext';
 import {
   active,
@@ -87,7 +90,8 @@ type ReviewProps = {
 export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: ReviewProps) {
   const { data, refresh } = useConversations();
   const { act, busy, error, clear } = useAction();
-  const { open } = useMember();
+  const navigate = useNavigate();
+  const voice = useId();
   const me = data.me;
   const [expected, expectReview] = useState(reviewKey);
   const [receipt, received] = useState<string>();
@@ -194,7 +198,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
   const release = () =>
     void act({ op: 'publish_edition', ...binding }, () => {
       close();
-      open('/commons/post/' + proposal.id);
+      navigate('/commons/post/' + proposal.id, { state: arrivalFrom(thread, true) });
     });
   function decisionMessage() {
     if (preparing) return 'Only the room sees this preview. Each creator decides separately.';
@@ -214,6 +218,9 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
         : 'You can publish this edition once everyone on the byline approves.';
     return `Your approval lets ${who || 'the publisher'} publish this edition on your profile and in ${outlets}.`;
   }
+  const agreement =
+    (draft.article ? 'Approval is for publication. ' : '') +
+    'Room messages and draft history stay private. Anyone on the byline can withdraw this edition.';
   const waiting =
     submitting || (reviewing && ((receipt === 'approve' && !yes) || (receipt === 'revoke' && yes)));
   const same = preparing || reviewing;
@@ -251,7 +258,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                 className="ch-primary"
                 onClick={() => {
                   close();
-                  open('/commons/post/' + proposal.id);
+                  navigate('/commons/post/' + proposal.id, { state: arrivalFrom(thread) });
                 }}
               >
                 View published work
@@ -439,11 +446,7 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     )}
                   </div>
                 )}
-                <small className="ch-consent">
-                  {draft.article && 'Approval is for publication. '}
-                  Room messages and draft history stay private. Anyone on the byline can withdraw this
-                  edition.
-                </small>
+                <small className="ch-consent ce-agreement">{agreement}</small>
                 <small>Reuse requires the creators’ permission.</small>
               </div>
             </section>
@@ -473,14 +476,18 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                       : 'Decline publication? This version will stay private. No explanation needed.'}
                 </p>
                 {choice === 'changes' && (
-                  <textarea
-                    aria-label="Note to the room"
-                    placeholder="Leave a note in the room (optional)"
-                    maxLength={600}
-                    value={feedback}
-                    readOnly={busy}
-                    onChange={(e) => write(e.target.value)}
-                  />
+                  <>
+                    <VoiceLine id={voice} who={voiceOf(me)} audience="only room members" />
+                    <textarea
+                      aria-label="Note to the room"
+                      aria-describedby={voice}
+                      placeholder="Leave a note in the room (optional)"
+                      maxLength={600}
+                      value={feedback}
+                      readOnly={busy}
+                      onChange={(e) => write(e.target.value)}
+                    />
+                  </>
                 )}
                 <div className="ce-actions">
                   <button
@@ -508,6 +515,9 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                   <p className="ch-consent">{decisionMessage()}</p>
                   {isCommonsPreview && <small>Previewing as {me.name} · Only in this browser.</small>}
                 </div>
+                {/* On a phone the proof scrolls under a fixed footer. The agreement rides in the footer, directly
+                    above the decision, so it is always read before anyone approves. */}
+                <small className="ch-consent ce-agreement">{agreement}</small>
                 <div className="ce-actions">
                   {preparing ? (
                     <button

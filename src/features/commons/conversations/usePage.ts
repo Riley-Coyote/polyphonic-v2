@@ -10,8 +10,14 @@ export function usePage(threadId: string, selectDraft = false) {
   const { open } = useMember();
   const { drafts } = useConversations();
   const key = 'page:' + threadId;
-  const [panel, reveal] = useState<'chat' | 'draft'>(() =>
-    selectDraft || (drafts.has(key) && !drafts.has(threadId)) ? 'draft' : 'chat',
+  // On a phone the room shows one side at a time. Until someone chooses, the room decides: the draft once one
+  // exists, otherwise the talk. Unsent writing on either side opens that side.
+  const [panel, reveal] = useState<'chat' | 'draft' | undefined>(() =>
+    selectDraft || (drafts.has(key) && !drafts.has(threadId))
+      ? 'draft'
+      : drafts.has(threadId)
+        ? 'chat'
+        : undefined,
   );
   const [edit, setEdit] = useState<PrivateDraft>(() => drafts.get(key));
   const [revision, inspect] = useState<RoomEvent>();

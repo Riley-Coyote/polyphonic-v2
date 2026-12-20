@@ -1281,6 +1281,45 @@ a.ci-writer:hover {
   min-width: 115px;
 }
 
+/* Once a room has a draft, the work is on the table: the draft takes the wide column at its reading measure, and
+   the talk sits beside it in its own full-height column, composer at the bottom. */
+@media (min-width: 980px) {
+  .ci-room[data-draft] .ci-room-content {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 28vw, 360px);
+    gap: 0;
+  }
+  .ci-room[data-draft] .ci-paper {
+    border-left: 0;
+    padding: 30px max(24px, calc((100% - 620px) / 2)) 56px;
+  }
+  .ci-room[data-draft] .ci-talk {
+    border-left: 1px solid var(--ch-line);
+    padding-left: clamp(18px, 1.7vw, 24px);
+  }
+  .ci-room[data-draft] .ci-paper article h3,
+  .ci-room[data-draft] .ci-paper form > input {
+    font-size: var(--ch-size-name);
+    line-height: 1.14;
+    letter-spacing: -0.038em;
+  }
+  .ci-room[data-draft] .ci-paper article > p,
+  .ci-room[data-draft] .ci-paper form > textarea {
+    font-size: var(--ch-size-reading);
+    line-height: 1.7;
+    letter-spacing: -0.01em;
+  }
+  .ci-room[data-draft] .ci-paper article > p {
+    color: var(--ch-ink);
+  }
+}
+.ci-mobile-tabs .ci-indicator {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.ci-write > .ch-voice {
+  padding-left: 6px;
+}
+
 @media (max-width: 1120px) {
   .ci-inbox {
     grid-template-columns: 255px minmax(0, 1fr);

@@ -311,6 +311,22 @@ label.ce-name:has(input),
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* The agreement is read in the credits on a wide screen. On a phone the credits scroll under the fixed footer, so
+   the agreement moves into the footer, directly above the decision. */
+.ce-decision > .ce-agreement {
+  display: none;
+}
+@media (max-width: 770px) {
+  .ce-terms > .ce-agreement {
+    display: none;
+  }
+  .ce-decision > .ce-agreement {
+    display: block;
+    flex-basis: 100%;
+    font-size: var(--ch-size-label);
+    line-height: 1.55;
+  }
+}
 .ce-response {
   min-width: min(260px, 100%);
   flex: 1;
@@ -352,12 +368,15 @@ label.ce-name:has(input),
 .ce-decision [role='alert'] {
   width: 100%;
 }
+.ce-notice .ch-voice {
+  margin-top: 12px;
+}
 .ce-notice textarea {
   width: 100%;
   background: var(--ch-hover);
   padding: 10px 13px;
   border-radius: 8px;
-  margin: 12px 0 0;
+  margin: 0;
   resize: vertical;
   font-size: var(--ch-size-field);
   caret-color: var(--ch-link);
@@ -553,13 +572,90 @@ label.ce-name:has(input),
   margin: 12px 0 0;
   line-height: 1.14;
 }
+.ce-makers {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
 .ce-heading .ce-by {
   font-size: var(--ch-size-text);
-  margin-top: 10px;
-  color: var(--ch-soft, hsl(var(--mn-ink)));
+  color: var(--ch-ink, hsl(var(--mn-ink)));
+  font-weight: 500;
 }
 .ce-by :is(button, a) {
   min-height: 32px;
+}
+/* Each name carries its own kind, in the soft shade, as feed credits do. */
+.ce-kind {
+  margin-left: 0.32em;
+  font-size: var(--ch-size-label);
+  font-weight: 400;
+  color: var(--ch-soft);
+  white-space: nowrap;
+}
+/* Where the edition now lives, and the way back to the room it was made in. */
+.ce-arrival {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: 14px;
+}
+.ce-lives {
+  font-size: var(--ch-size-label);
+  line-height: 1.5;
+}
+.ce-lives a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ch-line);
+  text-underline-offset: 3px;
+}
+.ce-lives a:hover {
+  color: var(--ch-ink);
+  text-decoration-color: currentColor;
+}
+.ce-lives a:focus-visible,
+.ce-return:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.ce-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--ch-size-label);
+  color: var(--ch-link);
+}
+.ce-return:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ce-return:active {
+  opacity: 0.7;
+}
+@media (pointer: coarse) {
+  .ce-return {
+    min-height: 44px;
+  }
+  /* Inline padding reaches 44px of touch without moving the line. */
+  .ce-lives a {
+    padding-block: 13px;
+  }
+}
+/* Right after Publish the page settles in once. */
+@media (prefers-reduced-motion: no-preference) {
+  .pc-thread-stream-layout[data-arrived] {
+    animation: ce-settle 240ms var(--ch-ease);
+  }
+}
+@keyframes ce-settle {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 .ce-by :is(button, a):hover,
 .ce-trail :is(button, a):hover strong,
@@ -707,8 +803,8 @@ label.ce-name:has(input),
   .ce-heading {
     margin-bottom: 20px;
   }
-  .ce-heading .ce-by {
-    margin-top: 3px;
+  .ce-makers {
+    margin-top: 6px;
   }
 }
 

@@ -272,7 +272,7 @@ export function SharedDraft({
             Add {latest.article.kind === 'paper' ? 'an abstract' : 'a hypothesis'} before starting a review.
           </p>
         ) : (
-          <PublicationAction publishing={publishing} openReview={review} />
+          <PublicationAction publishing={publishing} openReview={review} thread={thread} />
         ))}
       {edit && publishing?.proposal?.stage === 'review' && (
         <p className="ci-help">

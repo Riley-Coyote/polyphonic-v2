@@ -8,7 +8,7 @@ import { useMember } from '../home/context';
 import { ConversationContext, type Dialog, type PrivateDraft } from './inboxContext';
 import {
   InboxError,
-  explain,
+  explainLoad,
   pathFor,
   type Command,
   type Reference,
@@ -36,7 +36,7 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
   const active = /^\/commons\/(inbox|rooms|library)(\/|$)/.test(pathname);
   const ready = useCommonsStore((s) => s.hydratedFromRemote);
   const [data, set] = useState<Snapshot | null>(null);
-  const [issue, fail] = useState<string>();
+  const [failure, fail] = useState<unknown>();
   const [dialog, show] = useState<Dialog | null>(null);
   const [tick, bump] = useState(0);
   const [limit, grow] = useState(60);
@@ -226,7 +226,7 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
       }
     }
     void load().catch((e) => {
-      if (!cancelled) fail(explain(e));
+      if (!cancelled) fail(e ?? new InboxError('service_unavailable'));
     });
     return () => {
       cancelled = true;
@@ -243,7 +243,8 @@ export function ConversationProvider({ accountId, children }: { accountId: strin
       value={{
         data,
         request: execute,
-        issue,
+        issue: failure ? explainLoad(failure, 'your conversations') : undefined,
+        failure,
         refresh,
         dialog,
         show,

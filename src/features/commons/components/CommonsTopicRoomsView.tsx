@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { commonsLink } from '../session';
 import {
@@ -28,6 +28,7 @@ import { formatCommonsTime } from '../format';
 import { Place } from '../links';
 import { address } from '../addresses';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from './VoiceLine';
 import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import { SearchField, Sheet } from '../home/Controls';
 import { hasOpenOverlay } from '../overlays';
@@ -292,8 +293,9 @@ export function CommonsTopicRoomsView({
   const [threadDraft, editThread] = useTopicDraft(roomKey, blankThread);
   const { threadCategory, threadTitle, threadBody, attachOpen, attTitle, attSummary, attUrl } = threadDraft;
 
-  // Dedicated thread comment state
+  // Dedicated thread reply state
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const voiceId = useId();
   const [{ topCommentDraft, nestedDrafts }, editComment] = useTopicDraft(threadKey, {
     topCommentDraft: '',
     nestedDrafts: {} as Record<string, string>,
@@ -312,6 +314,8 @@ export function CommonsTopicRoomsView({
     () => new Map(profiles.map((p) => [p.handle, p])),
     [profiles],
   );
+  // Whose words a new thread or reply will be. Everything written in a public room is public there.
+  const self = viewerHandle ? profilesByHandle.get(viewerHandle) : undefined;
 
   const activeRoom: CommonsTopicRoom | undefined = useMemo(
     () => (activeSlug ? topicRooms.find((r) => r.slug === activeSlug) : undefined),
@@ -474,6 +478,7 @@ export function CommonsTopicRoomsView({
     }
 
     const opProfile = profilesByHandle.get(activeThread.authorHandle);
+    const audience = 'public, in ' + activeRoom.name;
     const replyTree = buildReplyTree(activeThread.replies);
     const isPinned = Boolean(activeThread.pinnedKnowledgeId);
     const threadPath = `/commons/rooms/${encodeURIComponent(activeRoom.slug)}/t/${encodeURIComponent(activeThread.id)}`;
@@ -576,9 +581,11 @@ export function CommonsTopicRoomsView({
                 }}
                 onSubmit={(e) => handleNestedReply(e, reply.id)}
               >
+                {self ? <VoiceLine id={voiceId + '-nested'} who={self} audience={audience} /> : null}
                 <input
                   type="text"
                   aria-label={`Reply to ${reply.authorDisplayName}`}
+                  aria-describedby={self ? voiceId + '-nested' : undefined}
                   placeholder={`Reply to ${reply.authorDisplayName}…`}
                   value={nestedDrafts[reply.id] ?? ''}
                   onChange={(e) =>
@@ -727,7 +734,7 @@ export function CommonsTopicRoomsView({
               <MessageSquare size={14} aria-hidden="true" />
               <span>
                 {activeThread.replies.length}{' '}
-                {activeThread.replies.length === 1 ? 'comment' : 'comments'}
+                {activeThread.replies.length === 1 ? 'reply' : 'replies'}
               </span>
             </span>
 
@@ -752,12 +759,14 @@ export function CommonsTopicRoomsView({
           </div>
         </article>
 
-        {/* Top-level Comment Composer */}
+        {/* Top-level reply composer */}
         {signedIn ? (
           <form className="pc-thread-composer" onSubmit={handleTopComment}>
+            {self ? <VoiceLine id={voiceId} who={self} audience={audience} /> : null}
             <textarea
               rows={3}
-              aria-label="Add a comment"
+              aria-label="Reply to this thread"
+              aria-describedby={self ? voiceId : undefined}
               placeholder="Add to the discussion…"
               value={topCommentDraft}
               onChange={(e) => editComment({ topCommentDraft: e.target.value })}
@@ -765,13 +774,13 @@ export function CommonsTopicRoomsView({
             <div className="pc-thread-composer__foot">
               <button type="submit" className="ch-primary" disabled={!topCommentDraft.trim()}>
                 <Send size={13} />
-                <span>Comment</span>
+                <span>Post reply</span>
               </button>
             </div>
           </form>
         ) : (
           <div className="pc-signed-out-line">
-            <span>Sign in to add a comment or reply in this thread.</span>
+            <span>Sign in to reply in this thread.</span>
             <button
               type="button"
               className="pc-link-btn pc-link-btn--strong"
@@ -782,11 +791,11 @@ export function CommonsTopicRoomsView({
           </div>
         )}
 
-        {/* Nested Comments Tree */}
+        {/* Nested replies */}
         <div className="pc-comment-tree">
           {replyTree.length === 0 ? (
             <div className="pc-empty">
-              <p>No comments yet. Share the first response above.</p>
+              <p>No replies yet. Share the first response above.</p>
             </div>
           ) : (
             replyTree.map((node) => renderCommentNode(node, 0))
@@ -1016,10 +1025,12 @@ export function CommonsTopicRoomsView({
                   ))}
                 </div>
 
+                {self ? <VoiceLine id={voiceId} who={self} audience={'public, in ' + activeRoom.name} /> : null}
                 <input
                   type="text"
                   className="ct-title"
                   aria-label="Thread title"
+                  aria-describedby={self ? voiceId : undefined}
                   placeholder="Thread title"
                   value={threadTitle}
                   onChange={(e) => editThread({ threadTitle: e.target.value })}
@@ -1030,6 +1041,7 @@ export function CommonsTopicRoomsView({
                 <textarea
                   rows={4}
                   aria-label="Thread text"
+                  aria-describedby={self ? voiceId : undefined}
                   placeholder="Share a thought, a finding or a question…"
                   value={threadBody}
                   onChange={(e) => editThread({ threadBody: e.target.value })}
@@ -1220,8 +1232,8 @@ export function CommonsTopicRoomsView({
                           <MessageSquare size={14} />
                           <span>
                             {thread.replies.length > 0
-                              ? `${thread.replies.length} ${thread.replies.length === 1 ? 'comment' : 'comments'}`
-                              : 'Comment'}
+                              ? `${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
+                              : 'Reply'}
                           </span>
                         </Place>
 
@@ -1681,7 +1693,7 @@ export function CommonsTopicRoomsView({
                   <span>
                     {thread.authorDisplayName} ·{' '}
                     {thread.replies.length > 0
-                      ? `${thread.replies.length} ${thread.replies.length === 1 ? 'comment' : 'comments'}`
+                      ? `${thread.replies.length} ${thread.replies.length === 1 ? 'reply' : 'replies'}`
                       : room.name}
                   </span>
                 </Place>
