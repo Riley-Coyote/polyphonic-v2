@@ -1581,7 +1581,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     object-position: left top;
     border-radius: 8px;
   }
-  .ch-gallery :is(button, a):only-child strong {
+  .ch-gallery :is(button, a):only-child > strong {
     font-size: var(--ch-size-title);
     letter-spacing: -0.02em;
     line-height: 1.28;
@@ -1612,12 +1612,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 1.4;
   letter-spacing: -0.016em;
 }
+.ch-print[data-cover] {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.ch-print[data-cover] > strong {
+  -webkit-line-clamp: 3;
+}
 .ch-print > svg {
   width: 24px;
   height: 24px;
   color: var(--ch-faint);
 }
-.ch-gallery strong {
+.ch-gallery :is(button, a) > strong {
   font-size: var(--ch-size-reading);
   margin-top: 10px;
   font-weight: 500;
@@ -2710,7 +2717,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-gallery :is(button, a):first-child {
     grid-column: 1/-1;
   }
-  .ch-gallery strong {
+  .ch-gallery :is(button, a) > strong {
     font-size: var(--ch-size-text);
     line-height: 1.35;
   }
@@ -2732,6 +2739,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-print > span {
     -webkit-line-clamp: 3;
     font-size: var(--ch-size-label);
+  }
+  /* A half-width card holds its title alone, at reading size; a full-width one keeps its opening lines. */
+  .ch-print[data-cover] > strong {
+    font-size: var(--ch-size-reading);
+    -webkit-line-clamp: 4;
+  }
+  .ch-gallery :is(button, a):not(:first-child) .ch-print[data-cover] > span {
+    display: none;
   }
   .ch-gallery small {
     font-size: var(--ch-size-label);
