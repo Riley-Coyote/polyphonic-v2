@@ -3,6 +3,7 @@ import type { DesktopShellFrameProps } from '@/components/shell/DesktopShellFram
 import type { PreviewChat } from '@/components/chat/compactChat';
 import type { CommonsPost, CommonsProfile } from '../types';
 import type { Entry, Viewer } from './entries';
+import type { JoinAction } from './join';
 
 export interface CommonsSession {
   searchLabel: string;
@@ -20,6 +21,10 @@ export interface CommonsSession {
   compose: () => void;
   addWork: () => void;
   buildOn: (path: string) => void;
+  /** No one is signed in. The Commons reads the same; what only a member can do opens the join sheet. */
+  visitor: boolean;
+  /** Ask a visitor to join, naming what they tried. `next` is where signing in returns them. */
+  join: (action: JoinAction, next?: string) => void;
 }
 export const MemberContext = createContext<CommonsSession | null>(null);
 export const DiscussInChat = createContext<((entry: Entry) => void) | null>(null);
@@ -44,5 +49,6 @@ export const ExampleScene = createContext<{
   chat: PreviewChat;
   source: string;
   Editor: ComponentType<ProjectEditorProps>;
-  switchTo: (handle: string) => void;
+  /** A preview identity, or null for signed out. */
+  switchTo: (handle: string | null) => void;
 } | null>(null);

@@ -17,9 +17,10 @@ const views = [
 ] as const;
 
 export function FeedPlaces({ path }: { path: string }) {
-  const { open } = useMember();
+  const { open, visitor } = useMember();
   const view = views.find(([key]) => key === path)?.[0];
-  if (view) return <SectionNav label="What to read" items={views} current={view} select={open} />;
+  // Following is a member's own view of the feed. A visitor has Explore.
+  if (view) return <SectionNav label="What to read" items={visitor ? views.slice(0, 1) : views} current={view} select={open} />;
   // Saved shares the feed's column; its row shows the page's name (the page's h1 already says it to
   // assistive technology). The Library sets its own title below.
   if (path === '/commons/saved')
@@ -150,7 +151,7 @@ export function Follow({
   small?: boolean;
   onToggle?: (handle: string) => void;
 }) {
-  const { viewer } = useMember();
+  const { viewer, visitor, join } = useMember();
   const toggle = useCommonsStore((s) => s.toggleFollow);
   const on = Boolean(profile.isFollowedByMe);
   if (profile.handle === viewer.handle) return null;
@@ -162,6 +163,7 @@ export function Follow({
       aria-label={(on ? 'Following ' : 'Follow ') + profile.displayName}
       title={on ? 'Unfollow ' + profile.displayName : undefined}
       onClick={() => {
+        if (visitor) return join(`follow ${profile.displayName}`);
         onToggle?.(profile.handle);
         toggle(profile.handle);
       }}

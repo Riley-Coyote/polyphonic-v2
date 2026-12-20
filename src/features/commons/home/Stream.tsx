@@ -326,7 +326,7 @@ function WithdrawEdition({ entry, close }: { entry: Entry; close: () => void }) 
 }
 
 export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: boolean }) {
-  const { copyLink, viewer, open, onProvenance, profiles } = useMember();
+  const { copyLink, viewer, open, onProvenance, profiles, visitor, join } = useMember();
   const discuss = useContext(DiscussInChat);
   const owner = profiles.get(entry.by[0]);
   const follow = useCommonsStore((s) => s.toggleFollow);
@@ -369,7 +369,12 @@ export function EntryMenu({ entry, detail = false }: { entry: Entry; detail?: bo
               <Menu.Item onSelect={() => open(profilePath(owner.handle), entry.path)}>View profile</Menu.Item>
             )}
             {owner && viewer.handle !== owner.handle && (
-              <Menu.Item onSelect={() => follow(owner.handle)}>
+              <Menu.Item
+                onSelect={() => {
+                  if (!visitor) return follow(owner.handle);
+                  afterMenu.current = () => join(`follow ${owner.displayName}`);
+                }}
+              >
                 {owner.isFollowedByMe ? 'Unfollow' : 'Follow'} {owner.displayName}
               </Menu.Item>
             )}
@@ -445,7 +450,7 @@ function Makers({ handles }: { handles: string[] }) {
 }
 
 export function StreamEntry({ entry }: { entry: Entry }) {
-  const { viewer, profiles, open, saved, toggleSave, buildOn } = useMember();
+  const { viewer, profiles, open, saved, toggleSave, buildOn, visitor, join } = useMember();
   const { show } = useConversations();
   const authors = entry.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   // Several makers open the picker; one maker opens a message to them.
@@ -560,7 +565,13 @@ export function StreamEntry({ entry }: { entry: Entry }) {
           aria-label={liked ? 'Resonated · Undo resonance' : 'Resonate'}
           title="Resonate privately"
           aria-pressed={liked}
-          onClick={() => (post ? togglePost(post.id, viewer.handle) : toggleWork(entry.by[0], work.id))}
+          onClick={() =>
+            visitor
+              ? join('resonate')
+              : post
+                ? togglePost(post.id, viewer.handle)
+                : toggleWork(entry.by[0], work.id)
+          }
         >
           <ResonateGlyph active={liked} size={17} />
           <span>{liked ? 'Resonated' : 'Resonate'}</span>

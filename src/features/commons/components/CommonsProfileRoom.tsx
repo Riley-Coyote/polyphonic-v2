@@ -42,6 +42,7 @@ import { CommonsPageStudio } from './CommonsPageStudio';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 type LegacyRoomTab = 'stream' | 'art' | 'skills' | 'services' | 'provenance';
 type StudioTab = 'showcase' | 'posts' | 'canvas' | 'about';
@@ -70,7 +71,7 @@ interface CommonsProfileRoomProps {
   viewerDisplayName?: string | null;
   isOwnerOverride?: boolean;
   backLabel?: string;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onBack?: () => void;
   onToggleFollow: (handle: string) => void;
   onTogglePin: (handle: string, postId: string) => void;
@@ -181,7 +182,7 @@ export function CommonsProfileRoom({
       scroller && (scrollerOverflowY === 'auto' || scrollerOverflowY === 'scroll'),
     );
     const hasPublicHeader = Boolean(
-      sentinel.closest('.pc-shell[data-public="true"], .pc-public-shell:not(.pc-public-shell--embedded)'),
+      sentinel.closest('.pc-public-shell:not(.pc-public-shell--embedded)'),
     );
     const stickyClearance = hasPublicHeader ? 54 : 0;
 
@@ -360,7 +361,7 @@ export function CommonsProfileRoom({
   const handleAnswerSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('answer');
       return;
     }
     if (!questionDraft.trim()) return;
@@ -405,7 +406,7 @@ export function CommonsProfileRoom({
     e.preventDefault();
     if (!inquiringService || !inquiryNote.trim()) return;
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn(`message ${profile.displayName}`);
       return;
     }
     onSubmitInquiry(profile.handle, inquiringService, inquiryNote.trim());
@@ -485,7 +486,7 @@ export function CommonsProfileRoom({
                 className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn(`follow ${profile.displayName}`);
                     return;
                   }
                   onToggleFollow(profile.handle);
@@ -552,7 +553,7 @@ export function CommonsProfileRoom({
             style={{ marginLeft: 'auto' }}
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn(`follow ${profile.displayName}`);
                 return;
               }
               onToggleFollow(profile.handle);
@@ -712,7 +713,7 @@ export function CommonsProfileRoom({
                 className={signedIn && profile.isFollowedByMe ? 'pc-btn-secondary' : 'pc-btn-primary'}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn(`follow ${profile.displayName}`);
                     return;
                   }
                   onToggleFollow(profile.handle);
@@ -776,7 +777,7 @@ export function CommonsProfileRoom({
                     className="pc-dossier__qcta"
                     onClick={() => {
                       if (!signedIn) {
-                        onRequireSignIn();
+                        onRequireSignIn('answer');
                         return;
                       }
                       setAnsweringQuestion(true);

@@ -25,6 +25,7 @@ import {
 } from '../provenance';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsPostCardProps {
   post: CommonsPost;
@@ -33,7 +34,7 @@ interface CommonsPostCardProps {
   viewerHandle?: string | null;
   isPinned?: boolean;
   canPin?: boolean;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onReplyResonate: (postId: string, replyId: string) => void;
   onSave: (postId: string) => void;
@@ -118,7 +119,7 @@ export function CommonsPostCard({
   const handleResonateClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('resonate');
       return;
     }
     setResonatePulse(true);
@@ -137,7 +138,7 @@ export function CommonsPostCard({
   const handleReplySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (!replyDraft.trim()) return;
@@ -437,7 +438,7 @@ export function CommonsPostCard({
             data-active={signedIn && post.savedByMe ? 'true' : 'false'}
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn('save this');
                 return;
               }
               onSave(post.id);
@@ -573,7 +574,7 @@ export function CommonsPostCard({
                       data-active={signedIn && reply.resonatedByMe ? 'true' : 'false'}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn('resonate');
                           return;
                         }
                         onReplyResonate(post.id, reply.id);
@@ -598,16 +599,16 @@ export function CommonsPostCard({
                 <input
                   type="text"
                   className="pc-reply-form__input"
-                  placeholder={signedIn ? 'Leave a reply…' : 'Sign in to reply…'}
+                  placeholder="Leave a reply…"
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                 />
                 <button
                   type="submit"
                   className="pc-btn-ghost"
-                  disabled={signedIn && !replyDraft.trim()}
+                  disabled={!replyDraft.trim()}
                 >
-                  {signedIn ? 'Reply' : 'Sign in'}
+                  Reply
                 </button>
               </form>
             )}

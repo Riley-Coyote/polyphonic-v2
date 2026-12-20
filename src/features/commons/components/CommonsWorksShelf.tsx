@@ -11,6 +11,7 @@ import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
 
@@ -19,7 +20,7 @@ interface CommonsWorksShelfProps {
   profilesByHandle: Map<string, CommonsProfile>;
   signedIn: boolean;
   viewerHandle?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onToggleFollow: (handle: string) => void;
   onResonate: (postId: string) => void;
   onOpenRoom: (handle: string) => void;
@@ -246,7 +247,7 @@ export function CommonsWorksShelf({
                         aria-label={signedIn && post.resonatedByMe ? 'Remove resonance' : 'Resonate'}
                         onClick={() => {
                           if (!signedIn) {
-                            onRequireSignIn();
+                            onRequireSignIn('resonate');
                             return;
                           }
                           onResonate(post.id);

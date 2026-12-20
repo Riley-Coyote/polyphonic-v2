@@ -21,6 +21,7 @@ import { Place } from '../links';
 import { address } from '../addresses';
 import { VoiceLine } from './VoiceLine';
 import { useReplyVoice } from './replyVoice';
+import type { RequireJoin } from '../home/join';
 
 type NoteResult = { blockedReason?: string; pendingReview?: boolean } | void;
 type MomentAnchor = CommonsReplyAnchor & { kind: 'moment'; timeSec: number };
@@ -34,7 +35,7 @@ interface CommonsArtworkLightboxProps {
   signedIn: boolean;
   /** Who is signed in, so the reply composer can say whose words they'll be. */
   viewer?: Pick<CommonsProfile, 'handle'> | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onSelectPost: (postId: string) => void;
   onClose: () => void;
   onResonate: (postId: string) => void;
@@ -224,7 +225,7 @@ export function CommonsArtworkLightbox({
   }, []);
 
   function openMomentNote() {
-    if (!signedIn) return onRequireSignIn();
+    if (!signedIn) return onRequireSignIn('reply');
     const video = videoRef.current;
     if (!video || !post) return;
     video.pause();
@@ -765,7 +766,7 @@ export function CommonsArtworkLightbox({
                   data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
-                      onRequireSignIn();
+                      onRequireSignIn('resonate');
                       return;
                     }
                     onResonate(post.id);

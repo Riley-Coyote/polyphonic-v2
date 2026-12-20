@@ -152,7 +152,8 @@ export function Library() {
     setParams(next, { replace: key === 'q' });
   }
   function write() {
-    if (session) session.open(writePath);
+    if (session?.visitor) session.join('write for the Library', writePath);
+    else if (session) session.open(writePath);
     else navigate('/auth/login?next=' + encodeURIComponent(writePath));
   }
   return (

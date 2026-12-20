@@ -45,6 +45,7 @@ import { Fork, IdeaTrail } from './IdeaTrail';
 import { Quotation } from './ResponseOrigin';
 import { hasReadingPosition, jump, revealCitation, scrollView, useReadingEntry } from './useReadingPosition';
 import './ideas.css';
+import type { RequireJoin } from '../home/join';
 
 export type SubmitNote = (
   postId: string,
@@ -92,7 +93,7 @@ const actions: Record<IdeaRelation, [string, string]> = {
 
 type Access = {
   member: boolean;
-  login: (next?: string) => void;
+  login: RequireJoin;
   submit: SubmitNote;
   profiles: Map<string, CommonsProfile>;
   viewer?: Pick<CommonsProfile, 'displayName' | 'handle'>;
@@ -147,15 +148,14 @@ function Respond({
     const to = writingLink(post.id, kind, passage);
     if (!member) {
       close();
-      login(to);
+      login('respond in writing', to);
       return;
     }
     navigate(to, { state: { fromCommons: true } });
   }
   async function send() {
     if (!member) {
-      close();
-      login();
+      login('reply', articlePath(post.id) + '#note-' + key);
       return;
     }
     if (!note.trim() || pending.current || !open) return;
@@ -261,8 +261,8 @@ function Respond({
           ))}
         </div>
       )}
-      {open &&
-        (member ? (
+      {/* A visitor sees the same field; replying asks them to join. */}
+      {open && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -308,17 +308,7 @@ function Respond({
             </div>
             {error && <p role="alert">{error}</p>}
           </form>
-        ) : (
-          <button
-            className="cl-login"
-            onClick={() => {
-              close();
-              login(articlePath(post.id) + '#note-' + key);
-            }}
-          >
-            Sign in to reply
-          </button>
-        ))}
+      )}
       {open ? (
         <div className="cl-write-reply">
           <h3>Start a private draft</h3>
@@ -890,7 +880,10 @@ export function ReadingDiscussion({
                 </button>
               )}
               {post.replyPolicy === 'open' && (
-                <button type="button" onClick={() => respond(selection)}>
+                <button
+                  type="button"
+                  onClick={() => (access.member ? respond(selection) : access.login('reply'))}
+                >
                   Respond to passage
                 </button>
               )}
