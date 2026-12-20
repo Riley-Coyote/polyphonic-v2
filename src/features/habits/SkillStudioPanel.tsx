@@ -295,6 +295,7 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
             <input
               type="text"
               aria-label="Change note"
+              aria-describedby={editVoiceId}
               className="hb-input"
               style={{ maxWidth: 320 }}
               placeholder="Optional change note for version history…"
@@ -401,7 +402,7 @@ export default function SkillStudioPanel({ skill, agentName, onChanged }: SkillS
           ) : null}
 
           <span className="hb-label">
-            <History size={11} style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }} />
+            <History size={11} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px', marginRight: 4 }} />
             Version snapshots ({versions.length})
           </span>
           {busy && !versionsLoaded ? (

@@ -17,7 +17,8 @@
  * - Blue strictly for focus/act; one spring/fade motion family.
  * ========================================================================== */
 
-.poly-sensory {
+.poly-sensory,
+.poly-sensory-audio {
   --sm-surface: var(--pane, var(--mn-plate, hsl(var(--mn-ink, 0 0% 93.5%) / 0.032)));
   --sm-surface-hover: var(--pane-hover, var(--mn-plate-hover, hsl(var(--mn-ink, 0 0% 93.5%) / 0.065)));
   --sm-surface-active: var(--pane-selected, hsl(var(--mn-ink, 0 0% 93.5%) / 0.1));
@@ -28,7 +29,7 @@
   --sm-btn-main-bg: var(--ch-ink, var(--main-bg, var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%)))));
   --sm-btn-main-ink: var(--ch-bg, var(--main-ink, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%)))));
   --sm-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
-  --sm-danger: var(--danger, hsl(var(--destructive, 0 65% 50%)));
+  --sm-danger: var(--red-accent, var(--danger, hsl(var(--destructive, 0 58% 62%))));
   --sm-mono: var(--mn-mono, var(--font-mono, ui-monospace, Menlo, monospace));
   --sm-sans: var(--ch-face-interface, var(--mn-sans, var(--font-ui, system-ui, sans-serif)));
   --sm-r: var(--ch-radius-media, 14px);
@@ -38,20 +39,25 @@
   color: var(--sm-ink-1);
   font-family: var(--sm-sans);
   font-variant-numeric: tabular-nums;
+}
+
+.poly-sensory {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
 
-:is(.poly-sensory, .poly-sensory-backdrop, .poly-voice-note-tray, .poly-voice-note-btn) svg.lucide {
+:is(.poly-sensory, .poly-sensory-audio, .poly-sensory-backdrop, .poly-voice-note-tray, .poly-voice-note-btn) svg.lucide {
   stroke-width: var(--ch-icon-stroke, 1.75);
   flex: none;
 }
 
-/* Light-mode neutral steps for gallery & strip ONLY (never the always-dark cinema lightbox) */
+/* Light-mode neutral steps for gallery, strip & standalone audio ONLY (never the always-dark cinema lightbox) */
 [data-luca-shell]:not(.dark) .poly-sensory:not(.poly-sensory-backdrop),
-html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
+html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop),
+[data-luca-shell]:not(.dark) .poly-sensory-audio,
+html:not(.dark) .poly-sensory-audio {
   --sm-surface: var(--pane, rgb(0 0 0 / 0.04));
   --sm-surface-hover: var(--pane-hover, rgb(0 0 0 / 0.07));
   --sm-surface-active: var(--pane-selected, rgb(0 0 0 / 0.11));
@@ -241,6 +247,11 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
 .poly-sensory-tile:hover .poly-sensory-badge,
 .poly-sensory-tile:active .poly-sensory-badge {
   background: var(--ch-media-glass-deep, rgb(12 12 14 / 0.62));
+}
+
+.poly-sensory-strip-media .poly-sensory-thumb {
+  height: 100%;
+  aspect-ratio: auto;
 }
 
 .poly-sensory-strip-media .poly-sensory-badge {
@@ -496,7 +507,10 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
 }
 
 /* ── Always-Dark Cinema Lightbox (matches Claude's .pc-lightbox.ch-art) ─── */
-.poly-sensory-backdrop {
+.poly-sensory-backdrop,
+[data-luca-shell]:not(.dark) .poly-sensory-backdrop .poly-sensory-audio,
+html:not(.dark) .poly-sensory-backdrop .poly-sensory-audio,
+.poly-sensory-backdrop .poly-sensory-audio {
   --ch-bg: #000;
   --ch-panel: #101012;
   --ch-hover: #121214;
@@ -515,8 +529,11 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
   --sm-btn-main-bg: #f0f0f2;
   --sm-btn-main-ink: #000000;
   --sm-link: #56a7ff;
-
+  --sm-danger: #ff7b80;
   color-scheme: dark;
+}
+
+.poly-sensory-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -809,6 +826,8 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
   padding: 0;
   border: none;
   justify-content: center;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
 }
 
 .poly-voice-note-btn:hover:not(:disabled) {
@@ -818,8 +837,8 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
 
 .cmp-bar .poly-voice-note-btn[data-recording='true'],
 .poly-voice-note-btn[data-recording='true'] {
-  background: var(--cmp-ink, #f4f4f4);
-  color: var(--cmp-fill, #0a0a0a);
+  background: var(--cmp-ink, var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%))));
+  color: var(--ch-bg, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%))));
 }
 
 .poly-voice-note-btn:disabled {
@@ -930,7 +949,11 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
 .poly-voice-note-error {
   font-size: var(--ch-size-label, 13px);
   line-height: var(--ch-lh-label, 1.5);
-  color: var(--danger, #d93036);
+  color: var(--red-accent, var(--danger, #d93036));
+}
+
+.poly-sensory-backdrop .poly-voice-note-error {
+  color: var(--sm-danger, #ff7b80);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -972,7 +995,8 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
 @media (max-width: 767px), (pointer: coarse) {
   .poly-sensory-pill,
   .poly-sensory-btn,
-  .poly-voice-note-ctl {
+  .poly-voice-note-ctl,
+  button.poly-sensory-linked-item {
     min-height: 44px;
   }
 
@@ -1002,6 +1026,7 @@ html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop) {
   .poly-sensory-badge,
   .poly-sensory-strip-card,
   .poly-sensory-play-btn,
+  .poly-sensory-wave-bar,
   .poly-sensory-close,
   .poly-sensory-linked-item,
   .poly-sensory-btn,

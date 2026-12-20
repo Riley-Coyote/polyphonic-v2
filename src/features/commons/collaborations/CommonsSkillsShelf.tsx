@@ -302,8 +302,8 @@ export default function CommonsSkillsShelf({
 
                 <button
                   type="button"
-                  className="cc-btn cc-btn--dense cc-btn--quiet"
-                  style={{ alignSelf: 'flex-start', paddingLeft: 2 }}
+                  className="cc-btn cc-btn--dense cc-btn--quiet cc-btn--flush"
+                  style={{ alignSelf: 'flex-start' }}
                   aria-expanded={expanded}
                   onClick={() =>
                     setExpandedIds((prev) => ({ ...prev, [pkg.id]: !prev[pkg.id] }))
@@ -338,8 +338,7 @@ export default function CommonsSkillsShelf({
                 <div className="cc-skill-card__foot">
                   <button
                     type="button"
-                    className="cc-btn cc-btn--dense cc-btn--quiet"
-                    style={{ paddingLeft: 0 }}
+                    className="cc-btn cc-btn--dense cc-btn--quiet cc-btn--flush"
                     onClick={() => onOpenRoom?.(authorHandle)}
                   >
                     <span>@{authorHandle}</span>

@@ -19,7 +19,7 @@
   --mm-ink-faint: var(--mn-ink-faint, var(--muted-foreground, 0 0% 53.5%));
   --mm-surface: var(--mn-surface, var(--background, 240 7% 4%));
   --mm-raised: var(--mn-raised, var(--popover, 240 7% 8%));
-  --mm-destructive: var(--destructive, 0 65% 50%);
+  --mm-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
   --mm-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
   --mm-field: var(--ch-field, hsl(var(--mm-ink) / 0.055));
 }
@@ -39,7 +39,7 @@
   flex: none;
 }
 
-.mind-mail :is(button, a, [role='option'], [tabindex='0']):focus-visible {
+:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row) :is(button, a, [role='option'], [tabindex='0'], input[type='checkbox']):focus-visible {
   outline: 2px solid var(--mm-link);
   outline-offset: 2px;
 }
@@ -63,6 +63,9 @@
 }
 
 .mind-mail__voice-self {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--ch-ink, hsl(var(--mm-ink)));
 }
@@ -70,6 +73,7 @@
 .mind-mail__voice-part {
   position: relative;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mind-mail__voice-part::before {
@@ -177,6 +181,7 @@
   gap: 6px;
   cursor: pointer;
   touch-action: manipulation;
+  text-decoration: none;
   background: hsl(var(--mm-ink) / 0.07);
   color: hsl(var(--mm-ink));
   transition:
@@ -220,12 +225,12 @@
 }
 
 .mind-mail__btn--danger {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 12%, transparent);
-  color: hsl(var(--mm-destructive));
+  background: color-mix(in srgb, var(--mm-danger) 12%, transparent);
+  color: var(--mm-danger);
 }
 
 .mind-mail__btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 20%, transparent);
+  background: color-mix(in srgb, var(--mm-danger) 20%, transparent);
 }
 
 .mind-mail__btn--sm {
@@ -252,8 +257,8 @@
 }
 
 .mind-mail__notice--error {
-  color: hsl(var(--mm-destructive));
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 9%, transparent);
+  color: var(--mm-danger);
+  background: color-mix(in srgb, var(--mm-danger) 9%, transparent);
 }
 
 /* ── Claim Card ──────────────────────────────────────────────────────────── */
@@ -322,6 +327,11 @@
   outline: none;
 }
 
+.mind-mail__claim-input:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
+}
+
 .mind-mail__claim-domain {
   flex: none;
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
@@ -345,7 +355,7 @@
 }
 
 .mind-mail__claim-status[data-tone="error"] {
-  color: hsl(var(--mm-destructive));
+  color: var(--mm-danger);
 }
 
 .mind-mail__claim-pillars {
@@ -539,8 +549,8 @@
 }
 
 .mind-mail__tag--alert {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 12%, transparent);
-  color: hsl(var(--mm-destructive));
+  background: color-mix(in srgb, var(--mm-danger) 12%, transparent);
+  color: var(--mm-danger);
 }
 
 /* ── Reading & Draft Stage ───────────────────────────────────────────────── */
@@ -599,7 +609,7 @@
 }
 
 .mind-mail__msg--quarantined {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 6%, hsl(var(--mm-surface)));
+  background: color-mix(in srgb, var(--mm-danger) 6%, hsl(var(--mm-surface)));
 }
 
 .mind-mail__msg-head {
@@ -674,11 +684,16 @@
   flex-wrap: wrap;
   padding: 10px 12px;
   border-radius: var(--ch-radius-row, 8px);
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 10%, transparent);
-  color: hsl(var(--mm-destructive));
+  background: color-mix(in srgb, var(--mm-danger) 10%, transparent);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
   font-size: var(--ch-size-label, 13px);
   font-weight: 400;
   line-height: var(--ch-lh-label, 1.5);
+}
+
+.mind-mail__quarantine-icon {
+  color: var(--mm-danger);
+  margin-top: 2px;
 }
 
 .mind-mail__draft-foot {
@@ -748,6 +763,13 @@
 .mind-mail__select:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--mm-link);
+}
+
+.mind-mail__input:disabled,
+.mind-mail__textarea:disabled,
+.mind-mail__select:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .mind-mail__textarea {
@@ -861,6 +883,11 @@
 
 .mind-mail-sheet__choice[aria-pressed="true"] {
   background: hsl(var(--mm-ink) / 0.12);
+}
+
+.mind-mail-sheet__choice:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .mind-mail-sheet__choice-title {

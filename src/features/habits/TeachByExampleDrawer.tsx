@@ -171,7 +171,7 @@ export default function TeachByExampleDrawer({
             }
           }}
         >
-          <Plus size={13} />
+          <Plus size={13} aria-hidden="true" />
           <span>Teach by example</span>
         </button>
         <button
@@ -186,7 +186,7 @@ export default function TeachByExampleDrawer({
             }
           }}
         >
-          <Upload size={13} />
+          <Upload size={13} aria-hidden="true" />
           <span>Import SKILL.md</span>
         </button>
       </div>
@@ -347,13 +347,13 @@ export default function TeachByExampleDrawer({
               </p>
               <div className="hb-foot">
                 <span className="hb-meta">YAML frontmatter (`name`, `description`, `trigger_keywords`) + Markdown body.</span>
-                <label className="hb-btn hb-btn--dense" style={{ cursor: 'pointer' }}>
+                <label className="hb-btn hb-btn--dense" style={{ position: 'relative' }}>
                   <Upload size={13} aria-hidden="true" />
                   <span>Choose .md file</span>
                   <input
                     type="file"
                     accept=".md,.markdown,text/markdown,text/plain"
-                    style={{ display: 'none' }}
+                    className="hb-file-input"
                     onChange={handleFileSelected}
                   />
                 </label>

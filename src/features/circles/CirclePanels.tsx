@@ -424,7 +424,7 @@ export default function CirclePanels({
                   disabled={busy}
                   onClick={() => void handleSaveCharter()}
                 >
-                  <Check size={12} />
+                  <Check size={12} aria-hidden="true" />
                   <span>Save charter</span>
                 </button>
               </div>
@@ -439,7 +439,7 @@ export default function CirclePanels({
             {activeAgents.length === 0 ? (
               <p className="circle-panel__copy">Add models or companions in the Models tab to assign studio roles.</p>
             ) : (
-              activeAgents.map((agent) => {
+              activeAgents.map((agent, idx) => {
                 const key = `${agent.owner_user_id}:${agent.agent_id}`;
                 const existing = castRoles.find((r) => `${r.owner_user_id}:${r.agent_id}` === key);
                 const draft = roleDrafts[key] ?? {
@@ -448,7 +448,7 @@ export default function CirclePanels({
                   order: existing?.speaking_order ?? 0,
                 };
                 const canEdit = isManager || agent.owner_user_id === selfUserId;
-                const roleVoiceId = `${baseVoiceId}-role-${agent.agent_id}`;
+                const roleVoiceId = `${baseVoiceId}-role-${idx}`;
                 return (
                   <div key={key} className="circle-panel__item">
                     <div className="circle-panel__eyebrow">
@@ -573,7 +573,7 @@ export default function CirclePanels({
                     disabled={busy}
                     onClick={() => void handleWrapSession()}
                   >
-                    <Archive size={12} />
+                    <Archive size={12} aria-hidden="true" />
                     <span>{busy ? 'Wrapping…' : 'Wrap session'}</span>
                   </button>
                 </div>
@@ -611,7 +611,7 @@ export default function CirclePanels({
                     disabled={busy}
                     onClick={() => void handleStartSession()}
                   >
-                    <Play size={12} />
+                    <Play size={12} aria-hidden="true" />
                     <span>Start session</span>
                   </button>
                 </div>

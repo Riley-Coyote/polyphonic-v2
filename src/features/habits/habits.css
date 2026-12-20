@@ -15,12 +15,12 @@
   --hb-soft: var(--ch-soft, var(--text-secondary, hsl(var(--mn-ink-muted, 0 0% 71%))));
   --hb-faint: var(--ch-faint, var(--text-faint, hsl(var(--mn-ink-faint, 0 0% 53.5%))));
   --hb-bg: var(--ch-bg, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%))));
-  --hb-panel: var(--ch-panel, var(--bg-elevated, hsl(var(--mn-raised, 0 0% 4.3%))));
+  --hb-panel: var(--ch-panel, hsl(var(--mn-raised, 0 0% 4.3%)));
   --hb-hover: var(--ch-hover, var(--mn-plate-hover, hsl(var(--mn-ink, 0 0% 93.5%) / 0.065)));
   --hb-line: var(--ch-line, hsl(var(--mn-ink, 0 0% 93.5%) / 0.1));
   --hb-field: var(--ch-field, hsl(var(--mn-ink, 0 0% 93.5%) / 0.055));
   --hb-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
-  --hb-danger: hsl(var(--destructive, 0 65% 50%));
+  --hb-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
 
   color: var(--hb-ink);
   font-family: var(--ch-face-interface, var(--font-ui, system-ui, sans-serif));
@@ -87,6 +87,9 @@
 }
 
 .hb-voice-self {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--hb-ink);
 }
@@ -94,6 +97,7 @@
 .hb-voice-part {
   position: relative;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .hb-voice-part::before {
@@ -174,9 +178,22 @@
 }
 
 .hb-tab:focus-visible,
-.hb-btn:focus-visible {
+.hb-btn:focus-visible,
+.hb-btn:has(input[type='file']:focus-visible) {
   outline: 2px solid var(--hb-link);
   outline-offset: 2px;
+}
+
+.hb-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .hb-grid {
@@ -233,6 +250,18 @@
 .hb-select:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--hb-link);
+}
+
+.hb-input:disabled,
+.hb-textarea:disabled,
+.hb-select:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
+}
+
+.hb-select option {
+  background: var(--hb-panel);
+  color: var(--hb-ink);
 }
 
 .hb-textarea {

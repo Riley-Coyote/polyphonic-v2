@@ -264,7 +264,7 @@ export function MindMailAllowlistSheet({
         <span className="mind-mail__label">Approved senders ({allowlist.length})</span>
         <div className="mind-mail-sheet__allow-list">
           {allowlist.length === 0 ? (
-            <div className="mind-mail__notice">No approved senders yet. Add your email or trusted contacts below.</div>
+            <div className="mind-mail__notice ch-consent">No approved senders yet. Add your email or trusted contacts below.</div>
           ) : (
             allowlist.map((entry) => (
               <div key={entry.id} className="mind-mail-sheet__row">

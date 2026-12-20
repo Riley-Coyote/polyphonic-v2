@@ -11,17 +11,18 @@
   --edc-soft: var(--ch-soft, var(--text-secondary, hsl(var(--mn-ink-muted, 0 0% 71%))));
   --edc-faint: var(--ch-faint, var(--text-faint, hsl(var(--mn-ink-faint, 0 0% 53.5%))));
   --edc-bg: var(--ch-bg, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%))));
-  --edc-panel: var(--ch-panel, var(--bg-elevated, hsl(var(--mn-raised, 0 0% 4.3%))));
+  --edc-panel: var(--ch-panel, hsl(var(--mn-raised, 0 0% 4.3%)));
   --edc-hover: var(--ch-hover, var(--mn-plate-hover, hsl(var(--mn-ink, 0 0% 93.5%) / 0.06)));
   --edc-well: var(--mn-plate, hsl(var(--mn-ink, 0 0% 93.5%) / 0.04));
   --edc-field: var(--ch-field, hsl(var(--mn-ink, 0 0% 93.5%) / 0.055));
   --edc-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
-  --edc-danger: hsl(var(--destructive, 0 65% 50%));
+  --edc-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
 
   position: relative;
   border-radius: var(--ch-radius-media, 14px);
   padding: 18px 20px;
   background: var(--edc-panel);
+  box-shadow: inset 0 0 0 1px var(--ch-line, transparent);
   color: var(--edc-ink);
   font-family: var(--ch-face-interface, var(--font-ui, system-ui, sans-serif));
   font-variant-numeric: tabular-nums;
@@ -125,6 +126,9 @@
 }
 
 .ext-draft-card__voice-self {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--edc-ink);
 }
@@ -132,6 +136,7 @@
 .ext-draft-card__voice-part {
   position: relative;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ext-draft-card__voice-part::before {
@@ -254,6 +259,12 @@
 .ext-draft-card__textarea:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1.5px var(--edc-link);
+}
+
+.ext-draft-card__input:disabled,
+.ext-draft-card__textarea:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .ext-draft-card__error {

@@ -262,7 +262,7 @@ export default function CraftWorkshopPanel({
             onClick={() => setComposerOpen((open) => !open)}
             disabled={isPreview}
           >
-            {composerOpen ? <X size={13} /> : <Plus size={13} />}
+            {composerOpen ? <X size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
             <span>{composerOpen ? 'Close brief' : 'New craft brief'}</span>
           </button>
         </div>
@@ -355,6 +355,7 @@ export default function CraftWorkshopPanel({
             <span className="craft-ws__label">Milestones (optional, one per line)</span>
             <textarea
               className="craft-ws__textarea"
+              aria-describedby={briefVoiceId}
               style={{ minHeight: 58 }}
               value={milestonesText}
               onChange={(e) => setMilestonesText(e.target.value)}
@@ -515,7 +516,7 @@ export default function CraftWorkshopPanel({
                           `"${project.title}" approved for bounded background craft.`,
                         )}
                     >
-                      <Check size={13} />
+                      <Check size={13} aria-hidden="true" />
                       <span>Approve & begin</span>
                     </button>
                   ) : null}
@@ -539,7 +540,7 @@ export default function CraftWorkshopPanel({
                             },
                           )}
                       >
-                        <Sparkles size={13} />
+                        <Sparkles size={13} aria-hidden="true" />
                         <span>{isBusy ? 'Working…' : 'Run step now'}</span>
                       </button>
                       <button
@@ -548,7 +549,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => pauseCraftProject(project.id), 'Project paused.')}
                       >
-                        <Pause size={13} />
+                        <Pause size={13} aria-hidden="true" />
                         <span>Pause</span>
                       </button>
                     </>
@@ -565,7 +566,7 @@ export default function CraftWorkshopPanel({
                           setSteeringText('');
                         }}
                       >
-                        <Send size={13} />
+                        <Send size={13} aria-hidden="true" />
                         <span>Reply &amp; resume</span>
                       </button>
                       <button
@@ -574,7 +575,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => resumeCraftProject(project.id), 'Project resumed.')}
                       >
-                        <Play size={13} />
+                        <Play size={13} aria-hidden="true" />
                         <span>Resume</span>
                       </button>
                     </>
@@ -592,7 +593,7 @@ export default function CraftWorkshopPanel({
                           project.status === 'budget_paused' ? 'Resumed with +6 steps.' : 'Project resumed.',
                         )}
                     >
-                      <Play size={13} />
+                      <Play size={13} aria-hidden="true" />
                       <span>{project.status === 'budget_paused' ? 'Add 6 steps & resume' : 'Resume'}</span>
                     </button>
                   ) : null}
@@ -613,7 +614,7 @@ export default function CraftWorkshopPanel({
                             setSteeringText('');
                           }}
                         >
-                          <Send size={13} />
+                          <Send size={13} aria-hidden="true" />
                           <span>Steer</span>
                         </button>
                       ) : null}
@@ -623,7 +624,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => cancelCraftProject(project.id), 'Project cancelled.')}
                       >
-                        <X size={13} />
+                        <X size={13} aria-hidden="true" />
                         <span>Cancel</span>
                       </button>
                     </>
@@ -680,7 +681,7 @@ export default function CraftWorkshopPanel({
                               [project.id]: prev[project.id] === art.id ? null : art.id,
                             }))}
                         >
-                          <FileText size={12} />
+                          <FileText size={12} aria-hidden="true" />
                           <span>{art.title || 'Artifact'}</span>
                           <span className="craft-ws__log-meta">{art.kind} · v{art.version}</span>
                         </button>
@@ -716,7 +717,7 @@ export default function CraftWorkshopPanel({
                       onClick={() =>
                         setOpenLogs((prev) => ({ ...prev, [project.id]: !prev[project.id] }))}
                     >
-                      {logsExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      {logsExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                       <span>Step log ({logs.length})</span>
                     </button>
                     {logsExpanded ? (

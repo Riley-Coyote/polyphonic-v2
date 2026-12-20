@@ -313,7 +313,7 @@ export function MindMailThreadView({
               {isQuarantined ? (
                 <div className="mind-mail__quarantine-bar ch-consent" role="status">
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                    <AlertTriangle size={15} style={{ marginTop: 2 }} aria-hidden="true" />
+                    <AlertTriangle size={15} className="mind-mail__quarantine-icon" aria-hidden="true" />
                     <span>
                       {formatQuarantineReason(msg.quarantine_reason)}
                       {msg.quarantine_reason === 'envelope_header_mismatch' &&

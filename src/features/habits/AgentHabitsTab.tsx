@@ -117,7 +117,7 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
                 <div className="hb-foot">
                   <div>
                     <div className="hb-item-title">{cand.name}</div>
-                    <div className="hb-meta" style={{ marginTop: 2 }}>{cand.description}</div>
+                    <div className="hb-change-note">{cand.description}</div>
                   </div>
                   <div className="hb-toolbar" style={{ marginTop: 0 }}>
                     <button
@@ -159,7 +159,7 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
                 <div className="hb-foot">
                   <div>
                     <div className="hb-item-title">{skill.name}</div>
-                    <div className="hb-meta" style={{ marginTop: 2 }}>{skill.description}</div>
+                    <div className="hb-change-note">{skill.description}</div>
                   </div>
                   <button
                     type="button"

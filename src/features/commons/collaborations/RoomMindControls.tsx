@@ -227,7 +227,7 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
                 disabled={busyKey !== null}
                 onClick={() => void handleMindTurn(agentId, participant.name, 'draft')}
               >
-                {isBusy ? <Loader2 size={13} className="animate-spin" /> : <FilePenLine size={13} />}
+                {isBusy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <FilePenLine size={13} aria-hidden="true" />}
                 <span>Ask {participant.name} to revise draft</span>
               </button>
             );
@@ -354,6 +354,7 @@ export default function RoomMindControls({ thread, surface, latestDraft }: RoomM
                 <input
                   type="text"
                   className="cc-input"
+                  aria-label="Focus note for hosted mind"
                   aria-describedby={guidanceVoiceId}
                   maxLength={400}
                   placeholder="Optional focus note for the mind's next turn…"
