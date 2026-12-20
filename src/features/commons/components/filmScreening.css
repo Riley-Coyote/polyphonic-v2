@@ -271,6 +271,11 @@
     padding: 14px 16px 20px;
     align-items: flex-start;
   }
+  /* Narrow, a film's controls, caption and own buttons stack under it instead of beside it: a tall film
+     leaves them their room, so the whole film, buttons included, rests on its one screen. */
+  .pc-films-cinema .pc-film-video {
+    max-height: clamp(116px, 100cqh - 340px, 580px);
+  }
   .pc-films-cinema .pc-films-topbar {
     padding: 0 10px;
     height: 48px;
@@ -336,10 +341,11 @@
     min-height: var(--cf-hit);
   }
 }
-/* In the app on a phone the Commons' top bar floats over every page; the screening's own top row rests
-   below it, as it does where the screening has the screen to itself. */
+/* In the app on a phone the Commons' top bar and the app's tab bar float over every page. The screening
+   rests between them, as it does where it has the screen to itself: it stops one film per screen, so a
+   film's own buttons must never come to rest under the tab bar. */
 @media (max-width: 767px) {
   .ch-home[data-layout='app'] .pc-films-cinema {
-    padding-top: var(--top-bar);
+    padding-block: var(--top-bar) var(--bar);
   }
 }
