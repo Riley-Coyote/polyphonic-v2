@@ -40,7 +40,7 @@ import {
   type TrailWork,
 } from './ideas';
 import { useTrail } from './useTrail';
-import { Reading, ReadingChat, type Thread, createPlot } from './readingContext';
+import { Reading, ReadingChat, type Thread, createPlot, marginPanel } from './readingContext';
 import { Fork, IdeaTrail } from './IdeaTrail';
 import { Quotation } from './ResponseOrigin';
 import { hasReadingPosition, jump, revealCitation, scrollView, useReadingEntry } from './useReadingPosition';
@@ -692,6 +692,13 @@ export function ReadingDiscussion({
     setQuoted(at ? { at, posted: false } : undefined);
     setSheet({ passage: target, choices });
   }
+  // The panel takes the margin; a docked chat steps aside while it is open (AgentChat.tsx).
+  const panelOpen = Boolean(sheet);
+  useLayoutEffect(() => {
+    if (!panelOpen) return;
+    marginPanel.setState({ post: post.id });
+    return () => marginPanel.setState({ post: null });
+  }, [panelOpen, post.id]);
   // Without a reply, the mark lasts only until the reader moves on from it.
   useEffect(() => {
     if (sheet || !quoted || quoted.posted) return;

@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { ArrowUpRight, Check, ChevronDown, FileText, Plus, X } from 'lucide-react';
@@ -36,7 +37,19 @@ import { useThreadStore, type Message, type Thread } from '@/stores/threadStore'
 import { commonsLink } from '../session';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { readingAnchor } from '../library/sharedReading';
-import { ReadingChat, ReadingDock, sheetShare, usePaper, type SheetHeight } from '../library/readingContext';
+import {
+  ReadingChat,
+  ReadingDock,
+  arrival,
+  marginPanel,
+  settleFold,
+  sheetShare,
+  usePaper,
+  type FigurePoint,
+  type SheetHeight,
+} from '../library/readingContext';
+import type { QuotedPassage } from '../types';
+import { useStore } from 'zustand';
 import { signInToRead } from './layout';
 import { ReadingPresence, ReadingTurn, ReadingPrompts, type Paper } from './ChatReading';
 import { VoiceLine } from '../components/VoiceLine';
@@ -62,6 +75,7 @@ import {
 } from '@/components/guide/GuideWindow';
 import { guidePath, routeInfo } from '@/lib/lucaGuide';
 import { Go } from '../links';
+import { reducedMotion, spring, springEasing, springTime } from '@/components/guide/spring';
 
 interface WindowProps extends WindowControls {
   guide: boolean;
@@ -621,7 +635,8 @@ function ChatSurface({
   const draft = splitCitation(turn.input, root);
   const { guide, visible, minimize, onUnread } = windowProps;
   const dock = useContext(ReadingDock);
-  useDockedPage(dock?.mode, visible);
+  const holding = useMarginForPanel(dock?.mode, visible && !guide, minimize, paper.room);
+  useDockedPage((dock?.mode === 'column' && visible) || holding === 'column');
   const connected = chats.find((t) => isConnectedChat(t) && t.selected_model);
   const identity = (
     <ChatSelector
@@ -707,7 +722,10 @@ function useReadingDock({ visible }: WindowProps) {
     if (!visible) return;
     // Every opening rests at the same height, whatever the last one was dragged to.
     setSheet('rest');
-    document.getElementById('commons-agent-chat')?.style.removeProperty('--cl-sheet-drag');
+    const panel = document.getElementById('commons-agent-chat');
+    panel?.style.removeProperty('--cl-sheet-drag');
+    panel?.style.removeProperty('transform');
+    if (panel) delete panel.dataset.dragging;
   }, [visible]);
   useLayoutEffect(() => {
     const panel = document.getElementById('commons-agent-chat');
@@ -728,23 +746,109 @@ function useReadingDock({ visible }: WindowProps) {
   return useMemo(() => ({ mode, sheet, setSheet }), [mode, sheet]);
 }
 
-// The page makes room only once the conversation is there to fill it, so the column and the outline
-// it replaces change places in one frame.
-function useDockedPage(mode: 'column' | 'sheet' | undefined, visible: boolean) {
+// Docking never re-wraps the paragraph being read. First the menu folds ("fold"): the page widens and
+// the paper keeps its width. Once the fold has settled, the paper moves aside and the chat rises into
+// the space it leaves ("true"). Closing runs it backwards: the chat sinks as the paper returns, then
+// the menu unfolds. A page arriving with the chat already open arrives docked, without motion.
+let dockTurn = 0;
+const transitionsOf = (el: Element | null, property: string) =>
+  (el?.getAnimations() ?? []).filter(
+    (a): a is CSSTransition => a instanceof CSSTransition && a.transitionProperty.startsWith(property),
+  );
+const afterAll = (animations: Animation[], then: () => void) =>
+  animations.length ? void Promise.allSettled(animations.map((a) => a.finished)).then(then) : then();
+// Change the page's layout, then carry the paper from where it was to where it lands on the spring,
+// by transform alone, so its lines keep their breaks in every frame.
+function glide(change: () => void) {
+  const paper = document.querySelector<HTMLElement>('.ch-home[data-layout="app"] .pc-thread-stream-layout[data-article]');
+  const before = paper?.getBoundingClientRect().left;
+  change();
+  if (!paper || before === undefined || reducedMotion()) return [];
+  const dx = before - paper.getBoundingClientRect().left;
+  if (Math.abs(dx) < 0.5) return [];
+  return [
+    paper.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+      duration: springTime,
+      easing: springEasing(),
+    }),
+  ];
+}
+function useDockedPage(on: boolean) {
   useLayoutEffect(() => {
-    if (mode !== 'column' || !visible) return;
+    if (!on) return;
     const root = document.documentElement;
-    root.dataset.readingTogether = 'true';
+    const turn = ++dockTurn;
+    root.dataset.readingTogether = 'fold';
+    if (performance.now() - arrival.at < 50) {
+      root.dataset.readingTogether = 'true';
+      settleFold();
+    } else {
+      const fold = transitionsOf(document.querySelector('.poly-rail-slot:has(.ch-sidebar)'), 'width');
+      afterAll(fold, () => {
+        if (dockTurn === turn) glide(() => (root.dataset.readingTogether = 'true'));
+      });
+    }
     return () => {
-      delete root.dataset.readingTogether;
+      const leaving = ++dockTurn;
+      // After the commit, once the window is marked as leaving, so it sinks rather than vanishes.
+      queueMicrotask(() => {
+        if (dockTurn !== leaving) return;
+        // Leaving the paper altogether: the next page arrives unfolded.
+        if (!document.querySelector('.cl-reading-bar')) {
+          delete root.dataset.readingTogether;
+          settleFold();
+          return;
+        }
+        const paper = glide(() => (root.dataset.readingTogether = 'fold'));
+        const chat = document.getElementById('commons-agent-chat')?.getAnimations() ?? [];
+        afterAll([...paper, ...chat], () => {
+          if (dockTurn === leaving) delete root.dataset.readingTogether;
+        });
+      });
     };
-  }, [mode, visible]);
+  }, [on]);
+}
+
+// One thing in the margin. Opening a reply panel on a passage while the chat is docked sends the
+// chat to its button, keeping the page's layout and the conversation; closing the panel brings it
+// back, still reading with the same passage or point.
+function useMarginForPanel(
+  mode: 'column' | 'sheet' | undefined,
+  visible: boolean,
+  minimize: () => void,
+  room: ReturnType<typeof usePaper>['room'],
+) {
+  const panel = useStore(marginPanel, (s) => s.post);
+  const [holding, setHolding] = useState<'column' | 'sheet'>();
+  const held = useRef<{ post: string; selection?: QuotedPassage; datum?: FigurePoint }>();
+  useLayoutEffect(() => {
+    if (panel && mode && visible && !held.current) {
+      held.current = { post: panel, selection: room?.selection, datum: room?.datum };
+      setHolding(mode);
+      minimize();
+    } else if (!panel && held.current) {
+      const { post, selection, datum } = held.current;
+      held.current = undefined;
+      setHolding(undefined);
+      if (room?.page?.post.id === post) room.start(selection, datum);
+    }
+  }, [panel, mode, visible, minimize, room]);
+  return holding;
 }
 
 const sheetOrder: SheetHeight[] = ['low', 'rest', 'full'];
+// Where a released sheet can come to rest, as shares of the screen. Closed is a stop like the others.
+const sheetStops: [SheetHeight | 'closed', number][] = [
+  ['closed', 0],
+  ...sheetOrder.map((h): [SheetHeight, number] => [h, sheetShare[h]]),
+];
+/** How far ahead a release looks: the sheet stops where the finger was heading. */
+const projection = 150;
 
-// The sheet's handle: drag it up to read more of the conversation, down to put it away. A tap raises
-// a resting sheet and returns any other to rest; the arrow keys step through the same heights.
+// The sheet's handle. Dragging moves the sheet with the finger exactly; letting go projects the
+// finger's speed ahead and the sheet springs to the nearest stop, starting at that same speed, so a
+// flick carries further than a slow drag. A tap raises a resting sheet and returns any other to rest;
+// the arrow keys step through the same heights.
 function SheetHandle({
   sheet,
   setSheet,
@@ -760,35 +864,65 @@ function SheetHandle({
     height: number;
     moved: boolean;
     done: boolean;
-    v: number;
-    t: number;
-    at: number;
+    trail: { t: number; y: number }[];
   }>();
+  const release = useRef<() => void>();
+  useEffect(() => () => release.current?.(), []);
   const panelOf = (el: Element) => el.closest<HTMLElement>('.ch-agent-chat');
-  function finish(el: HTMLElement, cancel: boolean) {
+  function speed(trail: { t: number; y: number }[], now: number) {
+    // Pixels per millisecond, down positive, over the last few events. A finger that stopped has none.
+    const recent = trail.filter((p) => now - p.t < 90);
+    if (recent.length < 2 || now - recent[recent.length - 1].t > 60) return 0;
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    return (last.y - first.y) / Math.max(1, last.t - first.t);
+  }
+  function finish(el: HTMLElement, cancel: boolean, now: number) {
     const gesture = drag.current;
     const panel = panelOf(el);
     if (!gesture || gesture.done || !panel) return;
     gesture.done = true;
     if (el.hasPointerCapture(gesture.pointer)) el.releasePointerCapture(gesture.pointer);
-    delete panel.dataset.dragging;
-    if (!gesture.moved || cancel) {
+    const settle = () => {
       panel.style.removeProperty('--cl-sheet-drag');
+      delete panel.dataset.dragging;
+    };
+    if (!gesture.moved || cancel) return settle();
+    const v = speed(gesture.trail, now);
+    const height = panel.getBoundingClientRect().height;
+    const ahead = (height - v * projection) / innerHeight;
+    const [stop, share] = sheetStops.reduce((near, s) => (Math.abs(s[1] - ahead) < Math.abs(near[1] - ahead) ? s : near));
+    if (reducedMotion()) {
+      settle();
+      return stop === 'closed' ? close() : setSheet(stop);
+    }
+    // The spring takes over at the finger's own speed (px/s).
+    if (stop === 'closed') {
+      release.current = spring(
+        0,
+        height,
+        v * 1000,
+        (y) => panel.style.setProperty('transform', 'translateY(' + y + 'px)'),
+        () => {
+          // Already below the edge: leave its height and place as they are until it is hidden. The
+          // next opening starts it afresh.
+          release.current = undefined;
+          close();
+        },
+      );
       return;
     }
-    // Where the sheet would come to rest if let go with this speed.
-    const height = panel.getBoundingClientRect().height - gesture.v * 160;
-    const share = height / innerHeight;
-    if (share < (sheet === 'low' ? sheetShare.low - 0.08 : sheetShare.low + 0.03)) {
-      close();
-      return;
-    }
-    panel.style.removeProperty('--cl-sheet-drag');
-    const choices = sheetOrder.filter((h) => h !== 'low' || sheet === 'low');
-    setSheet(
-      choices.reduce((near, h) =>
-        Math.abs(sheetShare[h] - share) < Math.abs(sheetShare[near] - share) ? h : near,
-      ),
+    release.current = spring(
+      height,
+      share * innerHeight,
+      -v * 1000,
+      (h) => panel.style.setProperty('--cl-sheet-drag', h + 'px'),
+      () => {
+        release.current = undefined;
+        // Hand the resting height back to the stylesheet in the same frame.
+        flushSync(() => setSheet(stop));
+        settle();
+      },
     );
   }
   return (
@@ -811,6 +945,9 @@ function SheetHandle({
       onPointerDown={(event: PointerEvent<HTMLButtonElement>) => {
         const panel = panelOf(event.currentTarget);
         if (!panel || !event.isPrimary || event.button !== 0) return;
+        // Catch a sheet still settling from the last release where it is.
+        release.current?.();
+        release.current = undefined;
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = {
           pointer: event.pointerId,
@@ -818,9 +955,7 @@ function SheetHandle({
           height: panel.getBoundingClientRect().height,
           moved: false,
           done: false,
-          v: 0,
-          t: event.timeStamp,
-          at: event.clientY,
+          trail: [{ t: event.timeStamp, y: event.clientY }],
         };
       }}
       onPointerMove={(event: PointerEvent<HTMLButtonElement>) => {
@@ -828,20 +963,18 @@ function SheetHandle({
         const panel = panelOf(event.currentTarget);
         if (!gesture || gesture.done || !panel || event.pointerId !== gesture.pointer) return;
         const dy = event.clientY - gesture.y;
+        gesture.trail.push({ t: event.timeStamp, y: event.clientY });
+        if (gesture.trail.length > 12) gesture.trail.shift();
         if (!gesture.moved && Math.abs(dy) < 4) return;
         gesture.moved = true;
         panel.dataset.dragging = '';
-        const elapsed = Math.max(1, event.timeStamp - gesture.t);
-        gesture.v = (event.clientY - gesture.at) / elapsed;
-        gesture.t = event.timeStamp;
-        gesture.at = event.clientY;
         const room = panel.parentElement?.clientHeight ?? innerHeight;
-        const height = Math.min(room, Math.max(72, gesture.height - dy));
+        const height = Math.min(room, Math.max(0, gesture.height - dy));
         panel.style.setProperty('--cl-sheet-drag', height + 'px');
       }}
-      onPointerUp={(event) => finish(event.currentTarget, false)}
-      onPointerCancel={(event) => finish(event.currentTarget, true)}
-      onLostPointerCapture={(event) => finish(event.currentTarget, false)}
+      onPointerUp={(event) => finish(event.currentTarget, false, event.timeStamp)}
+      onPointerCancel={(event) => finish(event.currentTarget, true, event.timeStamp)}
+      onLostPointerCapture={(event) => finish(event.currentTarget, false, event.timeStamp)}
     >
       <span aria-hidden="true" />
     </button>

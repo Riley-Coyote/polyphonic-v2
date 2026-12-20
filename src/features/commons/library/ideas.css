@@ -1025,25 +1025,25 @@
   .cl-trail-work strong svg,
   .cl-write-reply button svg,
   .cl-map-detail h3 svg {
-    transition: transform var(--ch-enter) var(--ch-ease);
+    transition: transform var(--ch-spring-time) var(--ch-spring);
   }
   .cl-network button i {
     transition:
-      transform var(--ch-fast) var(--ch-ease),
-      background-color var(--ch-fast) var(--ch-ease),
-      border-color var(--ch-fast) var(--ch-ease);
+      transform var(--ch-spring-time) var(--ch-spring),
+      background-color var(--ch-fade-time) var(--ch-fade),
+      border-color var(--ch-fade-time) var(--ch-fade);
   }
   .cl-network button:active i {
     transform: scale(0.85);
   }
   .cl-network path {
-    transition: stroke var(--ch-enter) var(--ch-smooth);
+    transition: stroke var(--ch-fade-time) var(--ch-fade);
   }
   .cl-map,
   .cl-trunk,
   .cl-branch-toggle + ol,
   .pc-passage-bar.cl-selection {
-    animation: cl-appear var(--ch-enter) var(--ch-ease);
+    animation: cl-appear var(--ch-fade-time) var(--ch-fade);
   }
   @media (hover: hover) {
     .cl-network button[aria-pressed='false']:hover i {
