@@ -963,8 +963,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   min-height: var(--ch-control);
   justify-content: center;
   font-size: var(--ch-size-label);
-  /* A control in a row of actions is never blue: soft at rest, ink on hover. */
-  color: var(--ch-soft);
+  /* A control in a row of actions is never blue, and at rest it rests: faint, ink on hover and focus. A count
+     beside its icon takes the same colour. */
+  color: var(--ch-faint);
   gap: 6px;
 }
 .ch-acts .ch-build {
@@ -1124,7 +1125,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 /* A state (saved, copied, pressed) is ink, never blue: blue only ever says you can act. */
 .ch-home .ch-copy[data-copied='true'],
 .ch-home .pc-work-dossier__acts .ch-icon[aria-pressed='true'],
-.ch-acts :is(button, a):is([aria-pressed='true'], :active) {
+.ch-acts :is(button, a):is([aria-pressed='true'], :active, :focus-visible),
+.ch-home .pc-work-dossier__acts .ch-icon:focus-visible {
   color: var(--ch-ink);
 }
 @media (hover: hover) {
