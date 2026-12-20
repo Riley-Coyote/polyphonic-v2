@@ -39,6 +39,11 @@
   font-family: var(--ch-face-edition);
   font-variant-numeric: normal;
 }
+/* Inter is the paper's own voice: its title, abstract, body, captions and figure labels. The chrome around it, the
+   reading bar, "In this paper" with the idea trail and the record, and the consent note, speaks in the interface's. */
+.pc-thread-stream-layout[data-article] :is(.cl-reading-bar, .ch-consent) {
+  font-family: var(--ch-face-interface);
+}
 .pc-thread-stream-layout[data-article] .pc-thread-stream-main {
   min-height: 0;
   border: 0;
