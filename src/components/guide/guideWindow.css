@@ -1076,8 +1076,9 @@
 .ch-chat-log:has(.ch-chat-empty:is([data-reading], [data-help])) {
   padding-block: 6px;
 }
+/* Reading together (Commons), the empty transcript opens at its top: what was asked, then the starters. */
 .ch-chat-log .ch-chat-empty[data-reading] {
-  margin: auto 0 10px;
+  margin: 0 0 10px;
   justify-items: start;
 }
 .ch-chat-empty[data-reading] .ch-reading-prompts {

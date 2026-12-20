@@ -114,9 +114,12 @@ export function WindowLog({
   const pin = useRef(true);
   const previous = useRef<string>();
   const [away, setAway] = useState(false);
+  // Before anything is said, the beginning is the latest there is.
+  const said = useRef(false);
+  said.current = Boolean(last || busy);
   function follow() {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) el.scrollTop = said.current ? el.scrollHeight : 0;
     pin.current = true;
     setAway(false);
   }
