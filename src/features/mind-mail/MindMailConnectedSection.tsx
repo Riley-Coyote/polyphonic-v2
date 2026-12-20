@@ -58,12 +58,12 @@ export default function MindMailConnectedSection() {
       ) : mailboxes.length === 0 ? (
         <div className="mind-mail-connected__row">
           <div>
-            <div style={{ fontSize: 13.5, fontWeight: 540 }}>No addresses claimed yet</div>
-            <div className="mind-mail-connected__meta">
+            <div className="mind-mail-connected__title">No addresses claimed yet</div>
+            <div className="mind-mail-connected__meta ch-consent">
               Open a companion’s Mail tab or Mind Mail settings to claim an @{MIND_MAIL_DOMAIN} address.
             </div>
           </div>
-          <Link to="/settings/mail" className="set-btn compact" style={{ textDecoration: 'none' }}>
+          <Link to="/settings/mail" className="mind-mail__btn mind-mail__btn--sm">
             Open Mind Mail
           </Link>
         </div>
@@ -73,7 +73,7 @@ export default function MindMailConnectedSection() {
             <div key={mb.id} className="mind-mail-connected__row">
               <div style={{ minWidth: 0 }}>
                 <div className="mind-mail-connected__addr">
-                  <Mail size={12.5} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
+                  <Mail size={14} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
                   {mb.local_part}@{mb.domain}
                 </div>
                 <div className="mind-mail-connected__meta">
@@ -84,8 +84,7 @@ export default function MindMailConnectedSection() {
               </div>
               <Link
                 to={`/agents/${encodeURIComponent(mb.agent_id)}?tab=mail`}
-                className="set-btn compact"
-                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                className="mind-mail__btn mind-mail__btn--sm"
               >
                 <span>Open inbox</span>
                 <ArrowRight size={12} aria-hidden="true" />

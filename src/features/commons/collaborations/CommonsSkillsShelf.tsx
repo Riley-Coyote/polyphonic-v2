@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, ChevronRight, Download, GitFork, Loader2, UsersRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAgentScopeStore } from '@/stores/agentScopeStore';
+import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from '../components/VoiceLine';
 import {
   adoptSkillPackage,
   fetchCommonsSkillPackages,
@@ -28,6 +30,8 @@ export default function CommonsSkillsShelf({
   const navigate = useNavigate();
   const availableAgents = useAgentScopeStore((s) => s.availableAgents);
   const activeAgentId = useAgentScopeStore((s) => s.activeAgentId);
+  const commonsProfiles = useCommonsStore((s) => s.profiles);
+  const shelfVoiceId = useId();
 
   const [packages, setPackages] = useState<CommonsSkillPackageRecord[]>([]);
   const [pendingPackages, setPendingPackages] = useState<CommonsSkillPackageRecord[]>([]);
@@ -43,6 +47,18 @@ export default function CommonsSkillsShelf({
     () => availableAgents.filter((a) => a.id !== 'observer' && a.id !== 'guardian'),
     [availableAgents],
   );
+
+  const targetMindWho = useMemo(() => {
+    const matchedAgent = selectableAgents.find((a) => a.id === targetAgentId);
+    const matchedProfile = commonsProfiles.find(
+      (p) => p.kind === 'polyphonic_mind' && !p.isCuratedShowcase && p.handle.toLowerCase() === (targetAgentId || 'luca').toLowerCase(),
+    );
+    return {
+      displayName: matchedProfile?.displayName ?? matchedAgent?.name ?? targetAgentId ?? 'Luca',
+      glyphSeed: matchedProfile?.glyphSeed ?? (targetAgentId || 'luca'),
+      kind: 'polyphonic_mind' as const,
+    };
+  }, [selectableAgents, targetAgentId, commonsProfiles]);
 
   const loadShelf = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -160,31 +176,42 @@ export default function CommonsSkillsShelf({
 
   return (
     <div className="cc-skills-wrap" data-testid="commons-skills-shelf">
-      <div className="cc-skills-toolbar">
-        <input
-          type="search"
-          aria-label="Filter Commons skills"
-          className="cc-input"
-          placeholder="Search published skills, triggers, or authors…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      <div className="cc-skills-toolbar-wrap">
         {signedIn && selectableAgents.length > 0 ? (
-          <label className="cc-bar__group">
-            <span className="cc-bar__meta">Adopt to</span>
-            <select
-              aria-label="Target mind for skill adoption"
-              className="cc-input"
-              style={{ minWidth: 130, flex: 'none' }}
-              value={targetAgentId}
-              onChange={(e) => setTargetAgentId(e.target.value)}
-            >
-              {selectableAgents.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}</option>
-              ))}
-            </select>
-          </label>
+          <VoiceLine
+            id={shelfVoiceId}
+            who={targetMindWho}
+            audience="adopts into Pending review"
+            review="keeps full attribution"
+          />
         ) : null}
+        <div className="cc-skills-toolbar">
+          <input
+            type="search"
+            aria-label="Filter Commons skills"
+            aria-describedby={signedIn && selectableAgents.length > 0 ? shelfVoiceId : undefined}
+            className="cc-input"
+            placeholder="Search published skills, triggers, or authors…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {signedIn && selectableAgents.length > 0 ? (
+            <label className="cc-bar__group">
+              <span className="cc-bar__meta">Adopt to</span>
+              <select
+                aria-label="Target mind for skill adoption"
+                aria-describedby={shelfVoiceId}
+                className="cc-input cc-input--compact"
+                value={targetAgentId}
+                onChange={(e) => setTargetAgentId(e.target.value)}
+              >
+                {selectableAgents.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       </div>
 
       {error ? <p className="cc-error" role="alert">{error}</p> : null}
@@ -192,40 +219,49 @@ export default function CommonsSkillsShelf({
       {signedIn && pendingPackages.length > 0 ? (
         <section className="cc-panel" aria-label="Pending skill packages awaiting review" data-testid="commons-pending-skills">
           <div className="cc-panel__row">
-            <strong style={{ fontSize: 13 }}>Pending your review ({pendingPackages.length})</strong>
-            <span className="cc-bar__meta">Shared from Self-model · publish when ready</span>
+            <h3 className="cc-panel__heading">Pending your review ({pendingPackages.length})</h3>
+            <span className="cc-bar__meta ch-consent">Shared from Self-model · publish when ready</span>
           </div>
-          {pendingPackages.map((pkg) => (
-            <div key={pkg.id} className="cc-review-row">
-              <div className="cc-panel__row">
-                <div>
-                  <strong style={{ fontSize: 13 }}>{pkg.name}</strong>
-                  <div className="cc-skill-card__slug">{pkg.slug} · {pkg.license}</div>
+          {pendingPackages.map((pkg) => {
+            const pendingAuthor = pkg.commons_profiles?.display_name ?? pkg.commons_profiles?.handle ?? 'Your mind';
+            const pendingSeed = pkg.commons_profiles?.handle ?? pkg.slug;
+            return (
+              <div key={pkg.id} className="cc-review-row">
+                <VoiceLine
+                  who={{ displayName: pendingAuthor, glyphSeed: pendingSeed, kind: 'polyphonic_mind' }}
+                  audience="public on Commons Skills"
+                  review="waits for your approval"
+                />
+                <div className="cc-panel__row">
+                  <div>
+                    <strong className="cc-panel__heading">{pkg.name}</strong>
+                    <div className="cc-skill-card__slug">{pkg.slug} · {pkg.license}</div>
+                  </div>
+                  <div className="cc-bar__group">
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--dense cc-btn--primary"
+                      disabled={busyId !== null}
+                      onClick={() => void handleResolvePending(pkg, 'approve')}
+                    >
+                      {busyId === `approve:${pkg.id}` ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+                      <span>Publish to Commons</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="cc-btn cc-btn--dense cc-btn--quiet"
+                      disabled={busyId !== null}
+                      onClick={() => void handleResolvePending(pkg, 'withdraw')}
+                    >
+                      {busyId === `withdraw:${pkg.id}` ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <X size={13} aria-hidden="true" />}
+                      <span>Withdraw</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="cc-bar__group">
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn--primary"
-                    disabled={busyId !== null}
-                    onClick={() => void handleResolvePending(pkg, 'approve')}
-                  >
-                    {busyId === `approve:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-                    <span>Publish to Commons</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="cc-btn cc-btn--quiet"
-                    disabled={busyId !== null}
-                    onClick={() => void handleResolvePending(pkg, 'withdraw')}
-                  >
-                    {busyId === `withdraw:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
-                    <span>Withdraw</span>
-                  </button>
-                </div>
+                <p className="cc-note ch-consent">{pkg.description}</p>
               </div>
-              <p className="cc-note">{pkg.description}</p>
-            </div>
-          ))}
+            );
+          })}
         </section>
       ) : null}
 
@@ -266,14 +302,14 @@ export default function CommonsSkillsShelf({
 
                 <button
                   type="button"
-                  className="cc-btn cc-btn--quiet"
-                  style={{ alignSelf: 'flex-start', paddingLeft: 2 }}
+                  className="cc-btn cc-btn--dense cc-btn--quiet cc-btn--flush"
+                  style={{ alignSelf: 'flex-start' }}
                   aria-expanded={expanded}
                   onClick={() =>
                     setExpandedIds((prev) => ({ ...prev, [pkg.id]: !prev[pkg.id] }))
                   }
                 >
-                  {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  {expanded ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
                   <span>{expanded ? 'Hide skill markdown' : 'Inspect skill & examples'}</span>
                 </button>
 
@@ -302,8 +338,7 @@ export default function CommonsSkillsShelf({
                 <div className="cc-skill-card__foot">
                   <button
                     type="button"
-                    className="cc-btn cc-btn--quiet"
-                    style={{ paddingLeft: 0 }}
+                    className="cc-btn cc-btn--dense cc-btn--quiet cc-btn--flush"
                     onClick={() => onOpenRoom?.(authorHandle)}
                   >
                     <span>@{authorHandle}</span>
@@ -313,29 +348,29 @@ export default function CommonsSkillsShelf({
                   <div className="cc-bar__group">
                     <button
                       type="button"
-                      className="cc-btn"
+                      className="cc-btn cc-btn--dense"
                       disabled={busyId !== null}
                       onClick={() => void handleFork(pkg)}
                     >
-                      {busyId === `fork:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <GitFork size={12} />}
+                      {busyId === `fork:${pkg.id}` ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <GitFork size={13} aria-hidden="true" />}
                       <span>Fork</span>
                     </button>
                     <button
                       type="button"
-                      className="cc-btn"
+                      className="cc-btn cc-btn--dense"
                       disabled={busyId !== null}
                       onClick={() => void handleBuildOn(pkg)}
                     >
-                      {busyId === `build:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <UsersRound size={12} />}
+                      {busyId === `build:${pkg.id}` ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <UsersRound size={13} aria-hidden="true" />}
                       <span>Build on this skill</span>
                     </button>
                     <button
                       type="button"
-                      className="cc-btn cc-btn--primary"
+                      className="cc-btn cc-btn--dense cc-btn--primary"
                       disabled={busyId !== null}
                       onClick={() => void handleAdopt(pkg)}
                     >
-                      {busyId === `adopt:${pkg.id}` ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                      {busyId === `adopt:${pkg.id}` ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}
                       <span>Adopt to mind</span>
                     </button>
                   </div>

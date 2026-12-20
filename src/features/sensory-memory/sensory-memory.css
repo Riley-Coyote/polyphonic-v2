@@ -1,3 +1,5 @@
+@import '../../components/guide/windowTokens.css';
+
 /* ==========================================================================
  * VISUAL & AUDIO SENSORY MEMORY — SCOPED LAZY STYLESHEET (Wave 1 · Team B)
  *
@@ -5,53 +7,65 @@
  * SensoryMemoryLightbox mounts via React.lazy() (0 KiB on initial launch).
  *
  * Design discipline:
- * - Pure neutral tonal steps; zero resting hairline box borders on plates.
- * - Zero green/sage/emerald decorative chroma.
- * - Sans for summaries & transcripts; mono for durations, counts, timestamps.
- * - Respects prefers-reduced-motion.
+ * - Six-role type scale (--ch-size-*), three weights (400/500/600).
+ * - Pill controls (36px standard / 28px dense; 44px on mobile & coarse pointers).
+ * - Concentric corners: 8px inner rows, 14px cards/frames, 20px lightbox dialog.
+ * - SensoryMemoryLightbox ALWAYS uses Claude's cinema dark palette (#000 / #101012 /
+ *   #f0f0f2 / #d2d2d6 / #9a9ba1) in BOTH light and dark themes.
+ * - Media tile badges wear Claude's smoked-glass media pill (--ch-media-glass /
+ *   --ch-media-edge / --ch-on-media).
+ * - Blue strictly for focus/act; one spring/fade motion family.
  * ========================================================================== */
 
 .poly-sensory,
-.poly-sensory-backdrop {
-  --sm-surface: var(--pane, var(--surface-1, rgb(255 255 255 / 0.03)));
-  --sm-surface-hover: var(--pane-hover, var(--surface-2, rgb(255 255 255 / 0.06)));
-  --sm-surface-active: var(--pane-selected, rgb(255 255 255 / 0.095));
-  --sm-well: var(--field, rgb(255 255 255 / 0.05));
-  --sm-ink-1: var(--ink-1, var(--text-primary, #f4f4f4));
-  --sm-ink-2: var(--ink-2, var(--text-soft, #b4b4b4));
-  --sm-ink-3: var(--ink-3, var(--text-whisper, #7c7c7c));
-  --sm-btn-main-bg: var(--main-bg, #ededed);
-  --sm-btn-main-ink: var(--main-ink, #080808);
-  --sm-danger: var(--danger, #d93036);
+.poly-sensory-audio {
+  --sm-surface: var(--pane, var(--mn-plate, hsl(var(--mn-ink, 0 0% 93.5%) / 0.032)));
+  --sm-surface-hover: var(--pane-hover, var(--mn-plate-hover, hsl(var(--mn-ink, 0 0% 93.5%) / 0.065)));
+  --sm-surface-active: var(--pane-selected, hsl(var(--mn-ink, 0 0% 93.5%) / 0.1));
+  --sm-well: var(--field, var(--ch-field, hsl(var(--mn-ink, 0 0% 93.5%) / 0.055)));
+  --sm-ink-1: var(--ch-ink, var(--ink-1, var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%)))));
+  --sm-ink-2: var(--ch-soft, var(--ink-2, var(--text-secondary, hsl(var(--mn-ink-muted, 0 0% 71%)))));
+  --sm-ink-3: var(--ch-faint, var(--ink-3, var(--text-faint, hsl(var(--mn-ink-faint, 0 0% 53.5%)))));
+  --sm-btn-main-bg: var(--ch-ink, var(--main-bg, var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%)))));
+  --sm-btn-main-ink: var(--ch-bg, var(--main-ink, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%)))));
+  --sm-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
+  --sm-danger: var(--red-accent, var(--danger, hsl(var(--destructive, 0 58% 62%))));
   --sm-mono: var(--mn-mono, var(--font-mono, ui-monospace, Menlo, monospace));
-  --sm-sans: var(--mn-sans, var(--font-sans, system-ui, sans-serif));
-  --sm-r: var(--r-card, 12px);
-  --sm-r-sm: var(--r-control, 8px);
-  --sm-r-pill: 999px;
+  --sm-sans: var(--ch-face-interface, var(--mn-sans, var(--font-ui, system-ui, sans-serif)));
+  --sm-r: var(--ch-radius-media, 14px);
+  --sm-r-sm: var(--ch-radius-row, 8px);
+  --sm-r-pill: var(--ch-radius-control, 999px);
+
+  color: var(--sm-ink-1);
+  font-family: var(--sm-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .poly-sensory {
-  color: var(--sm-ink-1);
-  font-family: var(--sm-sans);
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
 
-/* Light-mode neutral steps when outside .poly-mnemos dark scope */
-[data-luca-shell]:not(.dark) .poly-sensory,
-html:not(.dark) .poly-sensory,
-[data-luca-shell]:not(.dark) .poly-sensory-backdrop,
-html:not(.dark) .poly-sensory-backdrop {
+:is(.poly-sensory, .poly-sensory-audio, .poly-sensory-backdrop, .poly-voice-note-tray, .poly-voice-note-btn) svg.lucide {
+  stroke-width: var(--ch-icon-stroke, 1.75);
+  flex: none;
+}
+
+/* Light-mode neutral steps for gallery, strip & standalone audio ONLY (never the always-dark cinema lightbox) */
+[data-luca-shell]:not(.dark) .poly-sensory:not(.poly-sensory-backdrop),
+html:not(.dark) .poly-sensory:not(.poly-sensory-backdrop),
+[data-luca-shell]:not(.dark) .poly-sensory-audio,
+html:not(.dark) .poly-sensory-audio {
   --sm-surface: var(--pane, rgb(0 0 0 / 0.04));
-  --sm-surface-hover: var(--pane-hover, rgb(0 0 0 / 0.068));
-  --sm-surface-active: var(--pane-selected, rgb(0 0 0 / 0.1));
-  --sm-well: var(--field, rgb(0 0 0 / 0.05));
-  --sm-ink-1: var(--ink-1, #111111);
-  --sm-ink-2: var(--ink-2, #525252);
-  --sm-ink-3: var(--ink-3, #737373);
-  --sm-btn-main-bg: var(--main-bg, #0a0a0a);
+  --sm-surface-hover: var(--pane-hover, rgb(0 0 0 / 0.07));
+  --sm-surface-active: var(--pane-selected, rgb(0 0 0 / 0.11));
+  --sm-well: var(--field, rgb(0 0 0 / 0.055));
+  --sm-ink-1: var(--ink-1, #17171a);
+  --sm-ink-2: var(--ink-2, #414246);
+  --sm-ink-3: var(--ink-3, #696a70);
+  --sm-btn-main-bg: var(--main-bg, #17171a);
   --sm-btn-main-ink: var(--main-ink, #ffffff);
 }
 
@@ -77,18 +91,30 @@ html:not(.dark) .poly-sensory-backdrop {
   background: var(--sm-surface);
   color: var(--sm-ink-2);
   font-family: var(--sm-sans);
-  font-size: 0.8125rem;
+  font-size: var(--ch-size-label, 13px);
   font-weight: 500;
-  line-height: 1;
-  padding: 7px 12px;
+  line-height: var(--ch-lh-label, 1.5);
+  min-height: var(--ch-control-dense, 28px);
+  padding: 0 12px;
   border-radius: var(--sm-r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .poly-sensory-pill:hover {
   background: var(--sm-surface-hover);
   color: var(--sm-ink-1);
+}
+
+.poly-sensory-pill:active {
+  transform: scale(0.97);
 }
 
 .poly-sensory-pill[aria-pressed='true'] {
@@ -97,13 +123,14 @@ html:not(.dark) .poly-sensory-backdrop {
 }
 
 .poly-sensory-pill:focus-visible {
-  outline: 2px solid var(--sm-ink-2);
+  outline: 2px solid var(--sm-link);
   outline-offset: 2px;
 }
 
 .poly-sensory-count {
   font-family: var(--sm-mono);
-  font-size: 0.75rem;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }
 
@@ -126,7 +153,10 @@ html:not(.dark) .poly-sensory-backdrop {
   flex-direction: column;
   cursor: pointer;
   color: inherit;
-  transition: background-color 140ms ease, transform 140ms ease;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .poly-sensory-tile:hover {
@@ -135,10 +165,11 @@ html:not(.dark) .poly-sensory-backdrop {
 
 .poly-sensory-tile:active {
   background: var(--sm-surface-active);
+  transform: scale(0.985);
 }
 
 .poly-sensory-tile:focus-visible {
-  outline: 2px solid var(--sm-ink-2);
+  outline: 2px solid var(--sm-link);
   outline-offset: 2px;
 }
 
@@ -190,18 +221,44 @@ html:not(.dark) .poly-sensory-backdrop {
   min-width: 2px;
 }
 
+/* Smoked-glass media label — matches Claude's .ch-replay-chip (commons.css) */
 .poly-sensory-badge {
   position: absolute;
   top: 8px;
   left: 8px;
-  font-family: var(--sm-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.01em;
-  padding: 3px 7px;
-  border-radius: var(--sm-r-pill);
-  background: rgb(0 0 0 / 0.62);
-  color: #f4f4f4;
-  backdrop-filter: blur(8px);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ch-control-dense, 28px);
+  padding: 0 10px;
+  border-radius: var(--ch-radius-control, 999px);
+  background: var(--ch-media-glass, rgb(12 12 14 / 0.42));
+  box-shadow: inset 0 1px 0 var(--ch-media-edge, rgb(255 255 255 / 0.26));
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  color: var(--ch-on-media, #fff);
+  font-family: var(--sm-sans);
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: 1;
+  pointer-events: none;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.poly-sensory-tile:hover .poly-sensory-badge,
+.poly-sensory-tile:active .poly-sensory-badge {
+  background: var(--ch-media-glass-deep, rgb(12 12 14 / 0.62));
+}
+
+.poly-sensory-strip-media .poly-sensory-thumb {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.poly-sensory-strip-media .poly-sensory-badge {
+  top: 6px;
+  left: 6px;
+  min-height: 22px;
+  padding: 0 8px;
 }
 
 .poly-sensory-tile-body {
@@ -213,8 +270,9 @@ html:not(.dark) .poly-sensory-backdrop {
 }
 
 .poly-sensory-tile-summary {
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
   color: var(--sm-ink-1);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -229,7 +287,8 @@ html:not(.dark) .poly-sensory-backdrop {
   justify-content: space-between;
   gap: 8px;
   font-family: var(--sm-mono);
-  font-size: 0.6875rem;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }
 
@@ -250,8 +309,9 @@ html:not(.dark) .poly-sensory-backdrop {
   background: var(--sm-surface);
   border-radius: var(--sm-r);
   padding: 18px 16px;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
   color: var(--sm-ink-2);
   margin: 0;
 }
@@ -275,7 +335,8 @@ html:not(.dark) .poly-sensory-backdrop {
   color: inherit;
   display: flex;
   flex-direction: column;
-  transition: background-color 140ms ease;
+  touch-action: manipulation;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .poly-sensory-strip-card:hover {
@@ -283,7 +344,7 @@ html:not(.dark) .poly-sensory-backdrop {
 }
 
 .poly-sensory-strip-card:focus-visible {
-  outline: 2px solid var(--sm-ink-2);
+  outline: 2px solid var(--sm-link);
   outline-offset: 2px;
 }
 
@@ -308,8 +369,9 @@ html:not(.dark) .poly-sensory-backdrop {
 .poly-sensory-strip-caption {
   margin: 6px 8px 8px;
   padding: 0;
-  font-size: 0.75rem;
-  line-height: 1.35;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -336,30 +398,37 @@ html:not(.dark) .poly-sensory-backdrop {
 .poly-sensory-play-btn {
   appearance: none;
   border: none;
-  width: 34px;
-  height: 34px;
+  width: var(--ch-control, 36px);
+  height: var(--ch-control, 36px);
   flex-shrink: 0;
-  border-radius: 50%;
+  border-radius: var(--sm-r-pill);
   background: var(--sm-btn-main-bg);
   color: var(--sm-btn-main-ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: opacity 140ms ease, transform 140ms ease;
+  touch-action: manipulation;
+  transition:
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .poly-sensory-play-btn:hover:not(:disabled) {
   opacity: 0.88;
 }
 
+.poly-sensory-play-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
 .poly-sensory-play-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .poly-sensory-play-btn:focus-visible {
-  outline: 2px solid var(--sm-ink-2);
+  outline: 2px solid var(--sm-link);
   outline-offset: 2px;
 }
 
@@ -378,6 +447,12 @@ html:not(.dark) .poly-sensory-backdrop {
   align-items: center;
   gap: 2px;
   cursor: pointer;
+  border-radius: var(--sm-r-sm);
+}
+
+.poly-sensory-wave-track:focus-visible {
+  outline: 2px solid var(--sm-link);
+  outline-offset: 2px;
 }
 
 .poly-sensory-wave-bar {
@@ -385,12 +460,14 @@ html:not(.dark) .poly-sensory-backdrop {
   border-radius: 2px;
   background: var(--sm-ink-3);
   opacity: 0.35;
-  transition: opacity 100ms ease, background-color 100ms ease;
+  transition:
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .poly-sensory-wave-bar[data-played='true'] {
   background: var(--sm-ink-1);
-  opacity: 0.9;
+  opacity: 0.92;
 }
 
 .poly-sensory-audio-times {
@@ -398,7 +475,8 @@ html:not(.dark) .poly-sensory-backdrop {
   align-items: center;
   justify-content: space-between;
   font-family: var(--sm-mono);
-  font-size: 0.6875rem;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }
 
@@ -413,53 +491,78 @@ html:not(.dark) .poly-sensory-backdrop {
 
 .poly-sensory-transcript-label {
   font-family: var(--sm-mono);
-  font-size: 0.6875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }
 
 .poly-sensory-transcript-text {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.55;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
   color: var(--sm-ink-1);
   white-space: pre-wrap;
 }
 
-/* ── Lightbox modal ─────────────────────────────────────────────────────── */
+/* ── Always-Dark Cinema Lightbox (matches Claude's .pc-lightbox.ch-art) ─── */
+.poly-sensory-backdrop,
+[data-luca-shell]:not(.dark) .poly-sensory-backdrop .poly-sensory-audio,
+html:not(.dark) .poly-sensory-backdrop .poly-sensory-audio,
+.poly-sensory-backdrop .poly-sensory-audio {
+  --ch-bg: #000;
+  --ch-panel: #101012;
+  --ch-hover: #121214;
+  --ch-line: #1e1e20;
+  --ch-ink: #f0f0f2;
+  --ch-soft: #d2d2d6;
+  --ch-faint: #9a9ba1;
+  --ch-link: #56a7ff;
+  --sm-surface: rgb(255 255 255 / 0.06);
+  --sm-surface-hover: rgb(255 255 255 / 0.11);
+  --sm-surface-active: rgb(255 255 255 / 0.16);
+  --sm-well: rgb(255 255 255 / 0.045);
+  --sm-ink-1: #f0f0f2;
+  --sm-ink-2: #d2d2d6;
+  --sm-ink-3: #9a9ba1;
+  --sm-btn-main-bg: #f0f0f2;
+  --sm-btn-main-ink: #000000;
+  --sm-link: #56a7ff;
+  --sm-danger: #ff7b80;
+  color-scheme: dark;
+}
+
 .poly-sensory-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1200;
   background: rgb(0 0 0 / 0.78);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  color: #f0f0f2;
+  -webkit-font-smoothing: antialiased;
 }
 
 .poly-sensory-dialog {
   width: min(980px, 100%);
   max-height: min(88vh, 760px);
-  background: var(--bg-elevated, #141414);
-  color: var(--sm-ink-1);
-  border-radius: 16px;
+  background: #101012;
+  color: #f0f0f2;
+  border: 1px solid #1e1e20;
+  border-radius: var(--ch-radius-dialog, 20px);
   overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.95fr);
-  box-shadow: 0 24px 72px rgb(0 0 0 / 0.45);
-}
-
-[data-luca-shell]:not(.dark) .poly-sensory-dialog,
-html:not(.dark) .poly-sensory-dialog {
-  background: #ffffff;
-  color: #111111;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.55);
 }
 
 .poly-sensory-stage {
-  background: #0a0a0a;
+  background: #000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -468,17 +571,12 @@ html:not(.dark) .poly-sensory-dialog {
   overflow: hidden;
 }
 
-[data-luca-shell]:not(.dark) .poly-sensory-stage,
-html:not(.dark) .poly-sensory-stage {
-  background: #f2f2f2;
-}
-
 .poly-sensory-stage img,
 .poly-sensory-stage video {
   max-width: 100%;
   max-height: 76vh;
   object-fit: contain;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row, 8px);
 }
 
 .poly-sensory-stage-audio {
@@ -487,11 +585,14 @@ html:not(.dark) .poly-sensory-stage {
 }
 
 .poly-sensory-meta-pane {
-  padding: 18px 20px;
+  background: #101012;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .poly-sensory-dialog-head {
@@ -504,35 +605,48 @@ html:not(.dark) .poly-sensory-stage {
 .poly-sensory-dialog-title {
   margin: 0;
   font-family: var(--sm-mono);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   color: var(--sm-ink-3);
 }
 
 .poly-sensory-close {
   appearance: none;
   border: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--sm-surface);
-  color: var(--sm-ink-2);
+  width: var(--ch-control, 36px);
+  height: var(--ch-control, 36px);
+  border-radius: var(--sm-r-pill);
+  background: rgb(255 255 255 / 0.08);
+  color: #f0f0f2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .poly-sensory-close:hover {
-  background: var(--sm-surface-hover);
-  color: var(--sm-ink-1);
+  background: rgb(255 255 255 / 0.14);
+}
+
+.poly-sensory-close:active {
+  transform: scale(0.95);
+}
+
+.poly-sensory-close:focus-visible {
+  outline: 2px solid var(--sm-link);
+  outline-offset: 2px;
 }
 
 .poly-sensory-summary-full {
   margin: 0;
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
   color: var(--sm-ink-1);
 }
 
@@ -543,9 +657,13 @@ html:not(.dark) .poly-sensory-stage {
 }
 
 .poly-sensory-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ch-control-dense, 28px);
   font-family: var(--sm-mono);
-  font-size: 0.75rem;
-  padding: 4px 9px;
+  font-size: var(--ch-size-label, 13px);
+  line-height: 1;
+  padding: 0 10px;
   border-radius: var(--sm-r-pill);
   background: var(--sm-surface);
   color: var(--sm-ink-2);
@@ -555,19 +673,20 @@ html:not(.dark) .poly-sensory-stage {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 6px 14px;
-  font-size: 0.8125rem;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   margin: 0;
 }
 
 .poly-sensory-kv dt {
   color: var(--sm-ink-3);
   font-family: var(--sm-mono);
-  font-size: 0.75rem;
+  font-size: var(--ch-size-label, 13px);
 }
 
 .poly-sensory-kv dd {
   margin: 0;
-  color: var(--sm-ink-1);
+  color: var(--sm-ink-2);
 }
 
 .poly-sensory-linked-list {
@@ -587,14 +706,22 @@ html:not(.dark) .poly-sensory-stage {
   background: var(--sm-surface);
   color: var(--sm-ink-1);
   border-radius: var(--sm-r-sm);
-  padding: 9px 11px;
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  padding: 9px 12px;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .poly-sensory-linked-item:hover {
   background: var(--sm-surface-hover);
+}
+
+.poly-sensory-linked-item:focus-visible {
+  outline: 2px solid var(--sm-link);
+  outline-offset: 2px;
 }
 
 .poly-sensory-linked-item--static {
@@ -611,49 +738,80 @@ html:not(.dark) .poly-sensory-stage {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .poly-sensory-btn {
   appearance: none;
   border: none;
-  border-radius: var(--sm-r-sm);
-  padding: 7px 12px;
+  border-radius: var(--sm-r-pill);
+  min-height: var(--ch-control, 36px);
+  padding: 0 16px;
   font-family: var(--sm-sans);
-  font-size: 0.8125rem;
+  font-size: var(--ch-size-text, 15px);
   font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: var(--sm-surface);
   color: var(--sm-ink-1);
   cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .poly-sensory-btn:hover:not(:disabled) {
   background: var(--sm-surface-hover);
 }
 
+.poly-sensory-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.poly-sensory-btn:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
+}
+
+.poly-sensory-btn:focus-visible {
+  outline: 2px solid var(--sm-link);
+  outline-offset: 2px;
+}
+
 .poly-sensory-btn--danger {
-  background: rgb(217 48 54 / 0.14);
-  color: var(--sm-danger);
+  background: rgb(217 48 54 / 0.16);
+  color: #ff7b80;
 }
 
 .poly-sensory-btn--danger:hover:not(:disabled) {
-  background: rgb(217 48 54 / 0.22);
+  background: rgb(217 48 54 / 0.24);
 }
 
 /* ── Composer Voice Note Recorder ───────────────────────────────────────── */
 .poly-voice-note-btn {
+  position: relative;
   appearance: none;
   border: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+  width: var(--ch-control-dense, 28px);
+  height: var(--ch-control-dense, 28px);
+  border-radius: var(--ch-radius-control, 999px);
   background: transparent;
   color: var(--cmp-ink-faint, hsl(var(--mn-ink-faint, 0 0% 52%)));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  touch-action: manipulation;
   flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .cmp-trail .poly-voice-note-btn {
@@ -663,31 +821,33 @@ html:not(.dark) .poly-sensory-stage {
 
 /* Override `.cmp-bar button` horizontal padding so the circular voice note icon stays centered in Classic shell */
 .cmp-bar .poly-voice-note-btn {
-  width: var(--cmp-ctl-size, 30px);
-  height: var(--cmp-ctl-size, 30px);
+  width: var(--cmp-ctl-size, 28px);
+  height: var(--cmp-ctl-size, 28px);
   padding: 0;
   border: none;
   justify-content: center;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
 }
 
 .poly-voice-note-btn:hover:not(:disabled) {
-  background: var(--cmp-plate-hover, rgb(255 255 255 / 0.08));
+  background: var(--cmp-plate-hover, hsl(var(--mn-ink, 0 0% 93.5%) / 0.08));
   color: var(--cmp-ink, var(--text-primary, #f4f4f4));
 }
 
 .cmp-bar .poly-voice-note-btn[data-recording='true'],
 .poly-voice-note-btn[data-recording='true'] {
-  background: var(--cmp-ink, #f4f4f4);
-  color: var(--cmp-fill, #0a0a0a);
+  background: var(--cmp-ink, var(--text-primary, hsl(var(--mn-ink, 0 0% 93.5%))));
+  color: var(--ch-bg, var(--canvas, hsl(var(--mn-surface, 0 0% 1.6%))));
 }
 
 .poly-voice-note-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .poly-voice-note-btn:focus-visible {
-  outline: 2px solid var(--cmp-ink-faint, #888);
+  outline: 2px solid var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
   outline-offset: 2px;
 }
 
@@ -697,9 +857,10 @@ html:not(.dark) .poly-sensory-stage {
   gap: 10px;
   padding: 8px 12px;
   margin-bottom: 6px;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-media, 14px);
   background: var(--cmp-fill, var(--surface-1, #181818));
   color: var(--cmp-ink, var(--text-primary, #f4f4f4));
+  font-family: var(--ch-face-interface, var(--font-ui, system-ui, sans-serif));
 }
 
 .poly-voice-note-dot {
@@ -718,7 +879,8 @@ html:not(.dark) .poly-sensory-stage {
 
 .poly-voice-note-timer {
   font-family: var(--font-mono, ui-monospace, Menlo, monospace);
-  font-size: 0.75rem;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   font-variant-numeric: tabular-nums;
   color: var(--cmp-ink, var(--text-primary, #f4f4f4));
   flex-shrink: 0;
@@ -742,46 +904,76 @@ html:not(.dark) .poly-sensory-stage {
 }
 
 .poly-voice-note-status {
-  font-size: 0.75rem;
-  color: var(--cmp-ink-faint, var(--text-whisper, #888));
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--cmp-ink-muted, var(--text-secondary, #b4b4b4));
   white-space: nowrap;
 }
 
 .poly-voice-note-ctl {
   appearance: none;
   border: none;
-  background: rgb(255 255 255 / 0.08);
+  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.08);
   color: inherit;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 0.75rem;
+  border-radius: var(--ch-radius-control, 999px);
+  min-height: var(--ch-control-dense, 28px);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--ch-size-label, 13px);
   font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   display: inline-flex;
   align-items: center;
   gap: 5px;
   cursor: pointer;
-}
-
-html:not(.dark) .poly-voice-note-ctl {
-  background: rgb(0 0 0 / 0.07);
+  touch-action: manipulation;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .poly-voice-note-ctl:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.14);
+  background: hsl(var(--mn-ink, 0 0% 93.5%) / 0.14);
 }
 
-html:not(.dark) .poly-voice-note-ctl:hover:not(:disabled) {
-  background: rgb(0 0 0 / 0.12);
+.poly-voice-note-ctl:focus-visible {
+  outline: 2px solid var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
+  outline-offset: 2px;
 }
 
 .poly-voice-note-ctl:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .poly-voice-note-error {
-  font-size: 0.75rem;
-  color: var(--danger, #d93036);
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--red-accent, var(--danger, #d93036));
+}
+
+.poly-sensory-backdrop .poly-voice-note-error {
+  color: var(--sm-danger, #ff7b80);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .poly-sensory-backdrop {
+    animation: sm-fade-in var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+  }
+  .poly-sensory-dialog {
+    animation: sm-dialog-in var(--ch-spring-time, 350ms) var(--ch-spring);
+  }
+}
+
+@keyframes sm-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes sm-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
 }
 
 @media (max-width: 760px) {
@@ -800,16 +992,55 @@ html:not(.dark) .poly-voice-note-ctl:hover:not(:disabled) {
   }
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+  .poly-sensory-pill,
+  .poly-sensory-btn,
+  .poly-voice-note-ctl,
+  button.poly-sensory-linked-item {
+    min-height: 44px;
+  }
+
+  .poly-sensory-close,
+  .poly-sensory-play-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .poly-voice-note-btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .poly-voice-note-dot {
     animation: none;
     opacity: 0.85;
   }
 
+  .poly-sensory-backdrop,
+  .poly-sensory-dialog,
   .poly-sensory-tile,
   .poly-sensory-pill,
+  .poly-sensory-badge,
+  .poly-sensory-strip-card,
   .poly-sensory-play-btn,
-  .poly-voice-note-btn {
+  .poly-sensory-wave-bar,
+  .poly-sensory-close,
+  .poly-sensory-linked-item,
+  .poly-sensory-btn,
+  .poly-voice-note-btn,
+  .poly-voice-note-ctl {
     transition: none;
+    animation: none;
+  }
+
+  .poly-sensory-pill:active,
+  .poly-sensory-tile:active,
+  .poly-sensory-play-btn:active:not(:disabled),
+  .poly-sensory-close:active,
+  .poly-sensory-btn:active:not(:disabled) {
+    transform: none;
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -79,6 +79,7 @@ export default function MindMailTab({
   const [composeError, setComposeError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
   const [bannerNote, setBannerNote] = useState<string | null>(null);
+  const composeVoiceId = useId();
 
   // Sequence tokens to discard stale async responses on rapid tab/thread switches
   const mailboxSeqRef = useRef(0);
@@ -585,12 +586,12 @@ export default function MindMailTab({
             title="Copy mailbox address"
             data-testid="mind-mail-address-copy"
           >
-            <Mail size={13} strokeWidth={1.65} aria-hidden="true" />
+            <Mail size={14} aria-hidden="true" />
             <span className="mind-mail__addr-text">{mailboxEmail}</span>
             {copiedAddr ? (
-              <Check size={12} strokeWidth={1.8} aria-hidden="true" />
+              <Check size={13} aria-hidden="true" />
             ) : (
-              <Copy size={12} strokeWidth={1.6} aria-hidden="true" />
+              <Copy size={13} aria-hidden="true" />
             )}
           </button>
 
@@ -619,7 +620,7 @@ export default function MindMailTab({
               }}
               aria-label="Refresh mailbox"
             >
-              <RefreshCw size={12.5} strokeWidth={1.65} aria-hidden="true" />
+              <RefreshCw size={14} aria-hidden="true" />
             </button>
           ) : null}
           <button
@@ -630,7 +631,7 @@ export default function MindMailTab({
               setSettingsOpen(false);
             }}
           >
-            <PenSquare size={12.5} strokeWidth={1.65} aria-hidden="true" />
+            <PenSquare size={14} aria-hidden="true" />
             <span>Compose</span>
           </button>
           <button
@@ -642,14 +643,14 @@ export default function MindMailTab({
               setComposeOpen(false);
             }}
           >
-            <SlidersHorizontal size={12.5} strokeWidth={1.65} aria-hidden="true" />
+            <SlidersHorizontal size={14} aria-hidden="true" />
             <span>Privacy & senders</span>
           </button>
         </div>
       </div>
 
       {!workerConfigured ? (
-        <div className="mind-mail__notice" role="status">
+        <div className="mind-mail__notice ch-consent" role="status">
           <span>
             Live SMTP delivery activates once <strong>{MIND_MAIL_DOMAIN}</strong> email routing &amp;
             sending are deployed on Cloudflare. Address claiming, drafts, and sender policies work now.
@@ -658,7 +659,7 @@ export default function MindMailTab({
       ) : null}
 
       {bannerNote ? (
-        <div className="mind-mail__notice" role="status">
+        <div className="mind-mail__notice ch-consent" role="status">
           <span>{bannerNote}</span>
           <button
             type="button"
@@ -697,12 +698,22 @@ export default function MindMailTab({
             </div>
           ) : null}
           <form className="mind-mail__form" onSubmit={handleComposeSubmit}>
+            <p id={composeVoiceId} className="mind-mail__voice ch-consent">
+              <span className="mind-mail__voice-self">
+                {mailbox.display_name || agentName} ({mailboxEmail})
+              </span>
+              <span className="mind-mail__voice-part">
+                to {composeTo.trim() || 'recipient'}
+              </span>
+              <span className="mind-mail__voice-part">waits for your approval</span>
+            </p>
             <div className="mind-mail__field">
               <label className="mind-mail__label" htmlFor="mind-mail-compose-to">To</label>
               <input
                 id="mind-mail-compose-to"
                 type="text"
                 className="mind-mail__input"
+                aria-describedby={composeVoiceId}
                 value={composeTo}
                 onChange={(e) => setComposeTo(e.target.value)}
                 placeholder={`person@example.com or sol@${MIND_MAIL_DOMAIN}`}
@@ -715,6 +726,7 @@ export default function MindMailTab({
                 id="mind-mail-compose-subject"
                 type="text"
                 className="mind-mail__input"
+                aria-describedby={composeVoiceId}
                 value={composeSubject}
                 onChange={(e) => setComposeSubject(e.target.value)}
                 placeholder="Subject line"
@@ -726,6 +738,7 @@ export default function MindMailTab({
               <textarea
                 id="mind-mail-compose-body"
                 className="mind-mail__textarea"
+                aria-describedby={composeVoiceId}
                 value={composeBody}
                 onChange={(e) => setComposeBody(e.target.value)}
                 placeholder="Write a message draft…"
@@ -784,7 +797,7 @@ export default function MindMailTab({
         </div>
       ) : threads.length === 0 ? (
         <div className="mind-mail__empty" data-testid="mind-mail-empty">
-          <Mail size={18} strokeWidth={1.5} aria-hidden="true" />
+          <Mail size={18} aria-hidden="true" />
           <span>
             {view === 'inbox'
               ? `Forward notes or receipts to ${mailboxEmail} (or ${mailbox.local_part}+save@${mailbox.domain}) to capture them into memory.`
@@ -843,6 +856,7 @@ export default function MindMailTab({
                 thread={selectedThread}
                 messages={messages}
                 mailboxEmail={mailboxEmail}
+                mailboxDisplayName={mailbox.display_name || agentName}
                 onApproveSend={handleApproveSend}
                 onEditDraft={handleEditDraft}
                 onRejectDraft={handleRejectDraft}

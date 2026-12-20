@@ -92,10 +92,10 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
   }
 
   return (
-    <section style={{ padding: '0 0 16px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <section className="hb-root">
       <div>
-        <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Habits for {agentName}</h3>
-        <p className="hb-meta" style={{ marginTop: 4 }}>
+        <h3 className="hb-heading">Habits for {agentName}</h3>
+        <p className="hb-consent ch-consent" style={{ margin: '4px 0 0' }}>
           Teach repeatable workflows by example, dry-run triggers, manage version history, or export SKILL.md.
         </p>
         {!isPreview ? (
@@ -116,28 +116,26 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
               <div key={cand.id} className="hb-drawer" style={{ marginTop: 0 }}>
                 <div className="hb-foot">
                   <div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500 }}>
-                      {cand.name}
-                    </div>
-                    <div className="hb-meta" style={{ marginTop: 2 }}>{cand.description}</div>
+                    <div className="hb-item-title">{cand.name}</div>
+                    <div className="hb-change-note">{cand.description}</div>
                   </div>
                   <div className="hb-toolbar" style={{ marginTop: 0 }}>
                     <button
                       type="button"
-                      className="hb-btn hb-btn--primary"
+                      className="hb-btn hb-btn--dense hb-btn--primary"
                       disabled={busyCandidateId !== null}
                       onClick={() => void handleCandidateDecision(cand, 'approve')}
                     >
-                      {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                      {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
                       <span>Approve</span>
                     </button>
                     <button
                       type="button"
-                      className="hb-btn"
+                      className="hb-btn hb-btn--dense"
                       disabled={busyCandidateId !== null}
                       onClick={() => void handleCandidateDecision(cand, 'reject')}
                     >
-                      <X size={12} />
+                      <X size={13} aria-hidden="true" />
                       <span>Reject</span>
                     </button>
                   </div>
@@ -160,21 +158,19 @@ export default function AgentHabitsTab({ agentId, agentName, isPreview }: AgentR
               <div key={skill.id} className="hb-drawer" style={{ marginTop: 0 }}>
                 <div className="hb-foot">
                   <div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 13, fontWeight: 500 }}>
-                      {skill.name}
-                    </div>
-                    <div className="hb-meta" style={{ marginTop: 2 }}>{skill.description}</div>
+                    <div className="hb-item-title">{skill.name}</div>
+                    <div className="hb-change-note">{skill.description}</div>
                   </div>
                   <button
                     type="button"
-                    className="hb-btn"
+                    className="hb-btn hb-btn--dense"
                     onClick={() => setSelectedId(isOpen ? null : skill.id)}
                   >
                     {isOpen ? 'Close studio' : 'Open studio'}
                   </button>
                 </div>
                 {isOpen ? (
-                  <SkillStudioPanel skill={skill} onChanged={() => void loadSkills()} />
+                  <SkillStudioPanel skill={skill} agentName={agentName} onChanged={() => void loadSkills()} />
                 ) : null}
               </div>
             );

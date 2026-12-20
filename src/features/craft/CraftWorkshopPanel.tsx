@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -134,6 +134,8 @@ export default function CraftWorkshopPanel({
   const [steeringText, setSteeringText] = useState('');
   const [previewArtifact, setPreviewArtifact] = useState<Record<string, string | null>>({});
   const loadSeqRef = useRef(0);
+  const briefVoiceId = useId();
+  const steerVoiceId = useId();
 
   const load = useCallback(async () => {
     if (isPreview) return;
@@ -249,7 +251,7 @@ export default function CraftWorkshopPanel({
       <div className="craft-ws__header">
         <div>
           <h2 className="craft-ws__title">Craft workshop</h2>
-          <p className="craft-ws__sub">
+          <p className="craft-ws__sub ch-consent">
             Bounded multi-day projects carried quietly by {agentName}. Every proposal waits for your approval, honors daily step caps, and routes external writes to your Draft-First outbox.
           </p>
         </div>
@@ -260,7 +262,7 @@ export default function CraftWorkshopPanel({
             onClick={() => setComposerOpen((open) => !open)}
             disabled={isPreview}
           >
-            {composerOpen ? <X size={13} /> : <Plus size={13} />}
+            {composerOpen ? <X size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
             <span>{composerOpen ? 'Close brief' : 'New craft brief'}</span>
           </button>
         </div>
@@ -268,11 +270,17 @@ export default function CraftWorkshopPanel({
 
       {composerOpen ? (
         <form className="craft-ws__plate" onSubmit={handlePropose} aria-label="Propose multi-day craft project">
+          <p id={briefVoiceId} className="craft-ws__voice ch-consent">
+            <span className="craft-ws__voice-self">Private to {agentName}</span>
+            <span className="craft-ws__voice-part">stays in this workshop</span>
+            <span className="craft-ws__voice-part">waits for your approval to begin</span>
+          </p>
           <div className="craft-ws__form-grid">
             <label className="craft-ws__field">
               <span className="craft-ws__label">Title</span>
               <input
                 className="craft-ws__input"
+                aria-describedby={briefVoiceId}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="What should be built, researched, or crafted?"
@@ -298,6 +306,7 @@ export default function CraftWorkshopPanel({
             <span className="craft-ws__label">Brief</span>
             <textarea
               className="craft-ws__textarea"
+              aria-describedby={briefVoiceId}
               value={brief}
               onChange={(e) => setBrief(e.target.value)}
               placeholder={`Describe the scope, references, and deliverable ${agentName} should work toward across days…`}
@@ -346,6 +355,7 @@ export default function CraftWorkshopPanel({
             <span className="craft-ws__label">Milestones (optional, one per line)</span>
             <textarea
               className="craft-ws__textarea"
+              aria-describedby={briefVoiceId}
               style={{ minHeight: 58 }}
               value={milestonesText}
               onChange={(e) => setMilestonesText(e.target.value)}
@@ -353,7 +363,7 @@ export default function CraftWorkshopPanel({
             />
           </label>
 
-          <div className="craft-ws__checks">
+          <div className="craft-ws__checks ch-consent">
             <label className="craft-ws__check">
               <input
                 type="checkbox"
@@ -506,7 +516,7 @@ export default function CraftWorkshopPanel({
                           `"${project.title}" approved for bounded background craft.`,
                         )}
                     >
-                      <Check size={13} />
+                      <Check size={13} aria-hidden="true" />
                       <span>Approve & begin</span>
                     </button>
                   ) : null}
@@ -530,7 +540,7 @@ export default function CraftWorkshopPanel({
                             },
                           )}
                       >
-                        <Sparkles size={13} />
+                        <Sparkles size={13} aria-hidden="true" />
                         <span>{isBusy ? 'Working…' : 'Run step now'}</span>
                       </button>
                       <button
@@ -539,7 +549,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => pauseCraftProject(project.id), 'Project paused.')}
                       >
-                        <Pause size={13} />
+                        <Pause size={13} aria-hidden="true" />
                         <span>Pause</span>
                       </button>
                     </>
@@ -556,7 +566,7 @@ export default function CraftWorkshopPanel({
                           setSteeringText('');
                         }}
                       >
-                        <Send size={13} />
+                        <Send size={13} aria-hidden="true" />
                         <span>Reply &amp; resume</span>
                       </button>
                       <button
@@ -565,7 +575,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => resumeCraftProject(project.id), 'Project resumed.')}
                       >
-                        <Play size={13} />
+                        <Play size={13} aria-hidden="true" />
                         <span>Resume</span>
                       </button>
                     </>
@@ -583,7 +593,7 @@ export default function CraftWorkshopPanel({
                           project.status === 'budget_paused' ? 'Resumed with +6 steps.' : 'Project resumed.',
                         )}
                     >
-                      <Play size={13} />
+                      <Play size={13} aria-hidden="true" />
                       <span>{project.status === 'budget_paused' ? 'Add 6 steps & resume' : 'Resume'}</span>
                     </button>
                   ) : null}
@@ -604,7 +614,7 @@ export default function CraftWorkshopPanel({
                             setSteeringText('');
                           }}
                         >
-                          <Send size={13} />
+                          <Send size={13} aria-hidden="true" />
                           <span>Steer</span>
                         </button>
                       ) : null}
@@ -614,7 +624,7 @@ export default function CraftWorkshopPanel({
                         disabled={isBusy || isPreview}
                         onClick={() => void runAction(project.id, () => cancelCraftProject(project.id), 'Project cancelled.')}
                       >
-                        <X size={13} />
+                        <X size={13} aria-hidden="true" />
                         <span>Cancel</span>
                       </button>
                     </>
@@ -622,28 +632,36 @@ export default function CraftWorkshopPanel({
                 </div>
 
                 {steeringId === project.id ? (
-                  <div className="craft-ws__steer-box">
-                    <input
-                      className="craft-ws__input"
-                      value={steeringText}
-                      onChange={(e) => setSteeringText(e.target.value)}
-                      placeholder="Add direction or answer a question for the next step…"
-                      aria-label="Steering note"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && steeringText.trim()) {
-                          e.preventDefault();
-                          void handleSteerSubmit(project.id);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="craft-ws__btn craft-ws__btn--primary"
-                      disabled={isBusy || !steeringText.trim()}
-                      onClick={() => void handleSteerSubmit(project.id)}
-                    >
-                      Save note
-                    </button>
+                  <div className="craft-ws__steer-wrap">
+                    <p id={steerVoiceId} className="craft-ws__voice ch-consent">
+                      <span className="craft-ws__voice-self">Private to {agentName}</span>
+                      <span className="craft-ws__voice-part">stays in this workshop</span>
+                      <span className="craft-ws__voice-part">applied on the next working step</span>
+                    </p>
+                    <div className="craft-ws__steer-box">
+                      <input
+                        className="craft-ws__input"
+                        aria-describedby={steerVoiceId}
+                        value={steeringText}
+                        onChange={(e) => setSteeringText(e.target.value)}
+                        placeholder="Add direction or answer a question for the next step…"
+                        aria-label="Steering note"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && steeringText.trim()) {
+                            e.preventDefault();
+                            void handleSteerSubmit(project.id);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="craft-ws__btn craft-ws__btn--primary"
+                        disabled={isBusy || !steeringText.trim()}
+                        onClick={() => void handleSteerSubmit(project.id)}
+                      >
+                        Save note
+                      </button>
+                    </div>
                   </div>
                 ) : null}
 
@@ -663,7 +681,7 @@ export default function CraftWorkshopPanel({
                               [project.id]: prev[project.id] === art.id ? null : art.id,
                             }))}
                         >
-                          <FileText size={12} />
+                          <FileText size={12} aria-hidden="true" />
                           <span>{art.title || 'Artifact'}</span>
                           <span className="craft-ws__log-meta">{art.kind} · v{art.version}</span>
                         </button>
@@ -694,12 +712,12 @@ export default function CraftWorkshopPanel({
                   <div>
                     <button
                       type="button"
-                      className="craft-ws__btn"
+                      className="craft-ws__btn craft-ws__btn--dense"
                       aria-expanded={logsExpanded}
                       onClick={() =>
                         setOpenLogs((prev) => ({ ...prev, [project.id]: !prev[project.id] }))}
                     >
-                      {logsExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      {logsExpanded ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
                       <span>Step log ({logs.length})</span>
                     </button>
                     {logsExpanded ? (

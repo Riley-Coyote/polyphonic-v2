@@ -97,7 +97,7 @@ export default function MindMailSettingsPage() {
                   <div key={mb.id} className="mind-mail-connected__row">
                     <div>
                       <div className="mind-mail-connected__addr">
-                        <Mail size={12.5} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
+                        <Mail size={14} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
                         {mb.local_part}@{mb.domain}
                       </div>
                       <div className="mind-mail-connected__meta">
@@ -108,15 +108,14 @@ export default function MindMailSettingsPage() {
                     <div className="mind-mail__actions">
                       <button
                         type="button"
-                        className="set-btn compact"
+                        className="mind-mail__btn mind-mail__btn--sm"
                         onClick={() => setSelectedAgent({ id: mb.agent_id, name: mb.display_name })}
                       >
                         Inspect here
                       </button>
                       <Link
                         to={`/agents/${encodeURIComponent(mb.agent_id)}?tab=mail`}
-                        className="set-btn compact"
-                        style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                        className="mind-mail__btn mind-mail__btn--sm"
                       >
                         <span>Open room</span>
                         <ArrowRight size={12} aria-hidden="true" />

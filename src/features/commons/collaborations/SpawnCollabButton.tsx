@@ -52,7 +52,7 @@ export default function SpawnCollabButton({
       aria-label={`Co-author or build on ${title ?? 'this work'}`}
       onClick={() => void handleClick()}
     >
-      {busy ? <Loader2 size={10} className="animate-spin" /> : <UsersRound size={10} />}
+      {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <UsersRound size={12} aria-hidden="true" />}
       <span>Build on</span>
     </button>
   );

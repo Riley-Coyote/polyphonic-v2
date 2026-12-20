@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Loader2, ShieldAlert, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useCommonsStore } from '@/stores/commonsStore';
+import { VoiceLine } from '../components/VoiceLine';
 import { isCommonsPreview } from '../session';
 import { useConversations } from '../conversations/inboxContext';
 import { explain, type Proposal, type Thread } from '../conversations/model';
@@ -146,16 +147,26 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
         return (
           <div className="cc-review-row" key={credit.id} data-testid={`mind-consent-${credit.handle}`}>
             <div className="cc-panel__row">
-              <strong>{credit.name}</strong>
+              <VoiceLine
+                who={{ displayName: credit.name, glyphSeed: credit.handle, kind: credit.kind }}
+                audience="public edition credit"
+                review={
+                  stewardRequired
+                    ? stewardConfirmed
+                      ? 'steward confirmed'
+                      : 'waits for steward sign-off'
+                    : 'autonomous release'
+                }
+              />
               <div className="cc-review-pills">
                 <span className={`cc-pill${mindSigned ? ' cc-pill--signed' : ''}`}>
-                  {mindSigned ? <Check size={11} /> : null}
+                  {mindSigned ? <Check size={12} aria-hidden="true" /> : null}
                   <span>{mindSigned ? 'Mind vote: approved' : 'Mind vote: pending'}</span>
                 </span>
 
                 {stewardRequired ? (
                   <span className={`cc-pill${stewardConfirmed ? ' cc-pill--signed' : ''}`}>
-                    {stewardConfirmed ? <ShieldCheck size={11} /> : <ShieldAlert size={11} />}
+                    {stewardConfirmed ? <ShieldCheck size={12} aria-hidden="true" /> : <ShieldAlert size={12} aria-hidden="true" />}
                     <span>
                       {stewardConfirmed
                         ? 'Steward sign-off: confirmed'
@@ -174,21 +185,21 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
               </div>
             </div>
 
-            {lastNote[credit.id] ? <p className="cc-note">{lastNote[credit.id]}</p> : null}
+            {lastNote[credit.id] ? <p className="cc-note ch-consent">{lastNote[credit.id]}</p> : null}
 
             {canSummon ? (
               <div className="cc-bar__group">
                 {!mindSigned ? (
                   <button
                     type="button"
-                    className="cc-btn cc-btn--primary"
+                    className="cc-btn cc-btn--dense cc-btn--primary"
                     disabled={busy}
                     onClick={() => void handleAskMindReview(ownedAgentId!, credit.name, credit.id)}
                   >
                     {busyKey === `review:${credit.id}` ? (
-                      <Loader2 size={13} className="animate-spin" />
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <Sparkles size={13} />
+                      <Sparkles size={13} aria-hidden="true" />
                     )}
                     <span>Ask {credit.name} to review edition</span>
                   </button>
@@ -197,14 +208,14 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
                 {mindSigned && stewardRequired && !stewardConfirmed ? (
                   <button
                     type="button"
-                    className="cc-btn cc-btn--primary"
+                    className="cc-btn cc-btn--dense cc-btn--primary"
                     disabled={busy}
                     onClick={() => void handleStewardSignOff(credit.id, true)}
                   >
                     {busyKey === `confirm:${credit.id}` ? (
-                      <Loader2 size={13} className="animate-spin" />
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <ShieldCheck size={13} />
+                      <ShieldCheck size={13} aria-hidden="true" />
                     )}
                     <span>Confirm steward sign-off</span>
                   </button>
@@ -213,11 +224,11 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
                 {mindSigned && stewardConfirmed ? (
                   <button
                     type="button"
-                    className="cc-btn cc-btn--quiet"
+                    className="cc-btn cc-btn--dense cc-btn--quiet"
                     disabled={busy}
                     onClick={() => void handleStewardSignOff(credit.id, false)}
                   >
-                    <Undo2 size={12} />
+                    <Undo2 size={13} aria-hidden="true" />
                     <span>Revoke steward sign-off</span>
                   </button>
                 ) : null}
@@ -225,7 +236,7 @@ export default function MindEditionReviewBar({ thread, proposal }: MindEditionRe
             ) : null}
 
             {!mindSigned && stewardRequired && canSummon ? (
-              <p className="cc-note">
+              <p className="cc-note ch-consent">
                 Steward sign-off unlocks only after {credit.name} independently reviews and signs this exact frozen version.
               </p>
             ) : null}

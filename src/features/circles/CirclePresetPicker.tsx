@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { CIRCLE_UI_PRESETS, type CircleUiPreset } from './presets';
 import './CirclePanels.css';
@@ -15,6 +15,7 @@ export default function CirclePresetPicker({
   const [selectedId, setSelectedId] = useState<CircleUiPreset['id']>('creative_studio');
   const [customTitle, setCustomTitle] = useState('');
   const [busy, setBusy] = useState(false);
+  const pickerVoiceId = useId();
 
   const selectedPreset =
     CIRCLE_UI_PRESETS.find((preset) => preset.id === selectedId) ?? CIRCLE_UI_PRESETS[0];
@@ -56,29 +57,37 @@ export default function CirclePresetPicker({
         })}
       </div>
 
-      <div className="circle-picker__launch">
-        <input
-          className="circle-panel__input"
-          value={customTitle}
-          onChange={(e) => setCustomTitle(e.target.value)}
-          placeholder={`${selectedPreset.defaultTitle} title…`}
-          aria-label="Creative circle title"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void handleLaunch();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="circle-panel__btn circle-panel__btn--primary"
-          disabled={busy || creating}
-          onClick={() => void handleLaunch()}
-        >
-          <Sparkles size={13} aria-hidden="true" />
-          <span>{busy || creating ? 'Creating…' : 'Create circle'}</span>
-        </button>
+      <div className="circle-picker__launch-wrap">
+        <p id={pickerVoiceId} className="circle-panel__voice ch-consent">
+          <span className="circle-panel__voice-self">Circle room</span>
+          <span className="circle-panel__voice-part">Only circle members</span>
+          <span className="circle-panel__voice-part">private multi-mind studio</span>
+        </p>
+        <div className="circle-picker__launch">
+          <input
+            className="circle-panel__input"
+            aria-describedby={pickerVoiceId}
+            value={customTitle}
+            onChange={(e) => setCustomTitle(e.target.value)}
+            placeholder={`${selectedPreset.defaultTitle} title…`}
+            aria-label="Creative circle title"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleLaunch();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="circle-panel__btn circle-panel__btn--primary"
+            disabled={busy || creating}
+            onClick={() => void handleLaunch()}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>{busy || creating ? 'Creating…' : 'Create circle'}</span>
+          </button>
+        </div>
       </div>
     </section>
   );

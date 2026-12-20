@@ -1,13 +1,14 @@
+@import '../../components/guide/windowTokens.css';
+
 /* ==========================================================================
  * Personal Mind Email (`<name>@mnemos.world`) — Lazy-Loaded Scoped Styles
  *
- * Design discipline:
- * - Monochrome tonal depth first (`--mn-surface`, `--mn-raised`, `--mn-plate`).
- * - Zero resting hairline box borders around every card; separation via
- *   tonal steps, generous spacing, and crisp typographic hierarchy.
- * - Zero decorative green, sage, or amber chrome; `--destructive` strictly
- *   for spoof/quarantine alerts and destructive discard actions.
- * - Responsive down to 390px mobile with zero horizontal overflow.
+ * Aligned to the Polyphonic / Commons design system:
+ * - Six-role type scale (--ch-size-*), three weights (400/500/600).
+ * - Pill controls (36px standard / 28px dense; 44px on mobile & coarse pointers).
+ * - Concentric corners: 8px inner rows/inputs, 14px cards/stages, 20px sheets.
+ * - Monochrome tonal depth; soft-shade consent/privacy lines; blue strictly for focus/act.
+ * - One spring/fade motion family with reduced-motion respect.
  * ========================================================================== */
 
 .mind-mail,
@@ -18,7 +19,9 @@
   --mm-ink-faint: var(--mn-ink-faint, var(--muted-foreground, 0 0% 53.5%));
   --mm-surface: var(--mn-surface, var(--background, 240 7% 4%));
   --mm-raised: var(--mn-raised, var(--popover, 240 7% 8%));
-  --mm-destructive: var(--destructive, 0 65% 50%);
+  --mm-danger: var(--red-accent, hsl(var(--destructive, 0 58% 62%)));
+  --mm-link: var(--ch-link, var(--blue-accent, hsl(var(--mn-act, 210.1 100% 52%))));
+  --mm-field: var(--ch-field, hsl(var(--mm-ink) / 0.055));
 }
 
 .mind-mail {
@@ -26,13 +29,59 @@
   flex-direction: column;
   gap: 18px;
   color: hsl(var(--mm-ink));
-  font-family: var(--font-ui, var(--font-sans, inherit));
+  font-family: var(--ch-face-interface, var(--font-ui, var(--font-sans, inherit)));
+  font-variant-numeric: tabular-nums;
   min-width: 0;
 }
 
-.mind-mail :focus-visible {
-  outline: 1.5px solid color-mix(in srgb, hsl(var(--mm-ink)) 62%, transparent);
+:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row) svg.lucide {
+  stroke-width: var(--ch-icon-stroke, 1.75);
+  flex: none;
+}
+
+:is(.mind-mail, .mind-mail-connected__list, .mind-mail-connected__row) :is(button, a, [role='option'], [tabindex='0'], input[type='checkbox']):focus-visible {
+  outline: 2px solid var(--mm-link);
   outline-offset: 2px;
+}
+
+/* ── Calm Voice Line (mirrors Commons voiceLine.css) ─────────────────────── */
+.mind-mail__voice {
+  --mm-sep-space: 0.42em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: calc(var(--mm-sep-space) * 2 + 0.3em);
+  row-gap: 2px;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-x: clip;
+  margin: 0 0 6px;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
+}
+
+.mind-mail__voice-self {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--ch-ink, hsl(var(--mm-ink)));
+}
+
+.mind-mail__voice-part {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mind-mail__voice-part::before {
+  content: '·' / '';
+  position: absolute;
+  right: 100%;
+  width: calc(var(--mm-sep-space) * 2 + 0.3em);
+  text-align: center;
 }
 
 /* ── Top Header Bar ──────────────────────────────────────────────────────── */
@@ -55,23 +104,26 @@
 .mind-mail__addr-btn {
   appearance: none;
   border: 0;
-  background: hsl(var(--mm-ink) / 0.05);
+  background: hsl(var(--mm-ink) / 0.055);
   color: hsl(var(--mm-ink));
-  border-radius: 999px;
-  padding: 6px 12px;
+  border-radius: var(--ch-radius-control, 999px);
+  min-height: var(--ch-control, 36px);
+  padding: 0 14px;
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 12px;
-  letter-spacing: -0.01em;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   display: inline-flex;
   align-items: center;
   gap: 7px;
   cursor: pointer;
+  touch-action: manipulation;
   max-width: 100%;
-  transition: background-color 140ms ease;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .mind-mail__addr-btn:hover {
-  background: hsl(var(--mm-ink) / 0.09);
+  background: hsl(var(--mm-ink) / 0.1);
 }
 
 .mind-mail__addr-text {
@@ -84,25 +136,25 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: hsl(var(--mm-ink-faint));
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: hsl(var(--mm-ink) / 0.035);
+  min-height: var(--ch-control-dense, 28px);
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
+  padding: 0 10px;
+  border-radius: var(--ch-radius-control, 999px);
+  background: hsl(var(--mm-ink) / 0.04);
 }
 
 .mind-mail__status-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: hsl(var(--mm-ink) / 0.7);
+  background: hsl(var(--mm-ink) / 0.72);
 }
 
 .mind-mail__status-dot[data-state="paused"] {
-  background: hsl(var(--mm-ink-faint) / 0.45);
+  background: hsl(var(--mm-ink-faint) / 0.5);
 }
 
 .mind-mail__bar-actions {
@@ -116,32 +168,40 @@
 .mind-mail__btn {
   appearance: none;
   border: 0;
-  border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 12.5px;
+  border-radius: var(--ch-radius-control, 999px);
+  min-height: var(--ch-control, 36px);
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: var(--ch-size-text, 15px);
   font-weight: 500;
-  line-height: 1.2;
+  line-height: var(--ch-lh-ui, 1.3334);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  background: hsl(var(--mm-ink) / 0.065);
+  touch-action: manipulation;
+  text-decoration: none;
+  background: hsl(var(--mm-ink) / 0.07);
   color: hsl(var(--mm-ink));
-  transition: background-color 140ms ease, opacity 140ms ease, transform 120ms ease;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    opacity var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    transform var(--ch-spring-time, 350ms) var(--ch-spring);
 }
 
 .mind-mail__btn:hover:not(:disabled) {
-  background: hsl(var(--mm-ink) / 0.11);
+  background: hsl(var(--mm-ink) / 0.12);
 }
 
 .mind-mail__btn:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.97);
 }
 
 .mind-mail__btn:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .mind-mail__btn--primary {
@@ -156,7 +216,7 @@
 
 .mind-mail__btn--ghost {
   background: transparent;
-  color: hsl(var(--mm-ink-muted));
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__btn--ghost:hover:not(:disabled) {
@@ -165,27 +225,31 @@
 }
 
 .mind-mail__btn--danger {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 12%, transparent);
-  color: hsl(var(--mm-destructive));
+  background: color-mix(in srgb, var(--mm-danger) 12%, transparent);
+  color: var(--mm-danger);
 }
 
 .mind-mail__btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 20%, transparent);
+  background: color-mix(in srgb, var(--mm-danger) 20%, transparent);
 }
 
 .mind-mail__btn--sm {
-  padding: 5px 11px;
-  font-size: 12px;
+  min-height: var(--ch-control-dense, 28px);
+  padding: 0 12px;
+  gap: 5px;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
 }
 
 /* ── Notice Banner ───────────────────────────────────────────────────────── */
 .mind-mail__notice {
-  border-radius: 12px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 11px 14px;
   background: hsl(var(--mm-ink) / 0.04);
-  color: hsl(var(--mm-ink-muted));
-  font-size: 12.5px;
-  line-height: 1.5;
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -193,14 +257,14 @@
 }
 
 .mind-mail__notice--error {
-  color: hsl(var(--mm-destructive));
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 9%, transparent);
+  color: var(--mm-danger);
+  background: color-mix(in srgb, var(--mm-danger) 9%, transparent);
 }
 
 /* ── Claim Card ──────────────────────────────────────────────────────────── */
 .mind-mail__claim {
   max-width: 600px;
-  border-radius: 16px;
+  border-radius: var(--ch-radius-media, 14px);
   padding: 28px;
   background: hsl(var(--mm-raised));
   display: flex;
@@ -210,69 +274,88 @@
 
 .mind-mail__claim-eyebrow {
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
 }
 
 .mind-mail__claim-title {
   margin: 0;
-  font-size: 20px;
-  font-weight: 560;
-  letter-spacing: -0.02em;
-  line-height: 1.24;
+  font-size: var(--ch-size-title, 24px);
+  font-weight: 600;
+  letter-spacing: var(--ch-track-title, -0.022em);
+  line-height: var(--ch-lh-title, 1.24);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail__claim-sub {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.56;
-  color: hsl(var(--mm-ink-muted));
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__claim-input-wrap {
   display: flex;
   align-items: center;
-  border-radius: 12px;
-  background: hsl(var(--mm-ink) / 0.05);
-  padding: 4px 6px 4px 14px;
+  border-radius: var(--ch-radius-row, 8px);
+  background: var(--mm-field);
+  padding: 4px 6px 4px 12px;
   gap: 6px;
+  transition: box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.mind-mail__claim-input-wrap:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--mm-link);
 }
 
 .mind-mail__claim-input {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: var(--ch-control, 36px);
   border: 0;
   background: transparent;
   color: hsl(var(--mm-ink));
+  caret-color: var(--mm-link);
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 14px;
-  padding: 8px 0;
+  font-size: var(--ch-size-field, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-ui, 1.3334);
+  padding: 6px 0;
   outline: none;
+}
+
+.mind-mail__claim-input:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .mind-mail__claim-domain {
   flex: none;
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 13px;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
   padding-right: 8px;
   user-select: none;
 }
 
 .mind-mail__claim-status {
-  min-height: 18px;
-  font-size: 12px;
-  color: hsl(var(--mm-ink-muted));
+  min-height: 20px;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .mind-mail__claim-status[data-tone="error"] {
-  color: hsl(var(--mm-destructive));
+  color: var(--mm-danger);
 }
 
 .mind-mail__claim-pillars {
@@ -282,24 +365,26 @@
 }
 
 .mind-mail__pillar {
-  border-radius: 10px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 12px;
-  background: hsl(var(--mm-ink) / 0.03);
+  background: hsl(var(--mm-ink) / 0.035);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .mind-mail__pillar-title {
-  font-size: 12px;
-  font-weight: 560;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail__pillar-copy {
-  font-size: 11.5px;
-  line-height: 1.44;
-  color: hsl(var(--mm-ink-faint));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 /* ── View Switcher ───────────────────────────────────────────────────────── */
@@ -307,9 +392,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: hsl(var(--mm-ink) / 0.04);
+  padding: 4px;
+  border-radius: var(--ch-radius-control, 999px);
+  background: hsl(var(--mm-ink) / 0.045);
   align-self: flex-start;
   max-width: 100%;
   overflow-x: auto;
@@ -318,18 +403,24 @@
 .mind-mail__view-btn {
   appearance: none;
   border: 0;
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  font-weight: 480;
-  color: hsl(var(--mm-ink-muted));
+  border-radius: var(--ch-radius-control, 999px);
+  min-height: var(--ch-control-dense, 28px);
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
   background: transparent;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  touch-action: manipulation;
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out),
+    color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .mind-mail__view-btn:hover {
@@ -339,12 +430,12 @@
 .mind-mail__view-btn[aria-pressed="true"] {
   background: hsl(var(--mm-raised));
   color: hsl(var(--mm-ink));
-  font-weight: 540;
+  font-weight: 500;
 }
 
 .mind-mail__view-count {
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
+  font-size: var(--ch-size-label, 13px);
   font-variant-numeric: tabular-nums;
   color: hsl(var(--mm-ink-faint));
 }
@@ -370,23 +461,24 @@
   border: 0;
   width: 100%;
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 12px 14px;
   background: transparent;
   color: hsl(var(--mm-ink));
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   cursor: pointer;
-  transition: background-color 130ms ease;
+  touch-action: manipulation;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .mind-mail__thread-row:hover {
-  background: hsl(var(--mm-ink) / 0.04);
+  background: hsl(var(--mm-ink) / 0.045);
 }
 
 .mind-mail__thread-row[aria-selected="true"] {
-  background: hsl(var(--mm-ink) / 0.075);
+  background: hsl(var(--mm-ink) / 0.08);
 }
 
 .mind-mail__thread-top {
@@ -397,8 +489,9 @@
 }
 
 .mind-mail__thread-sender {
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink));
   overflow: hidden;
   text-overflow: ellipsis;
@@ -408,14 +501,16 @@
 .mind-mail__thread-time {
   flex: none;
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
   font-variant-numeric: tabular-nums;
 }
 
 .mind-mail__thread-subject {
-  font-size: 13px;
+  font-size: var(--ch-size-text, 15px);
   font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
   overflow: hidden;
   text-overflow: ellipsis;
@@ -423,8 +518,9 @@
 }
 
 .mind-mail__thread-preview {
-  font-size: 12px;
-  line-height: 1.42;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -441,24 +537,25 @@
 }
 
 .mind-mail__tag {
-  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 2px 7px;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: var(--ch-radius-control, 999px);
   background: hsl(var(--mm-ink) / 0.06);
-  color: hsl(var(--mm-ink-muted));
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__tag--alert {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 12%, transparent);
-  color: hsl(var(--mm-destructive));
+  background: color-mix(in srgb, var(--mm-danger) 12%, transparent);
+  color: var(--mm-danger);
 }
 
 /* ── Reading & Draft Stage ───────────────────────────────────────────────── */
 .mind-mail__stage {
-  border-radius: 16px;
+  border-radius: var(--ch-radius-media, 14px);
   padding: 22px 24px;
   background: hsl(var(--mm-raised));
   display: flex;
@@ -472,21 +569,22 @@
   flex-direction: column;
   gap: 6px;
   padding-bottom: 14px;
-  border-bottom: 1px solid hsl(var(--mm-ink) / 0.07);
+  border-bottom: 1px solid hsl(var(--mm-ink) / 0.08);
 }
 
 .mind-mail__stage-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 560;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
+  font-size: var(--ch-size-reading, 18px);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-heading, -0.019em);
+  line-height: var(--ch-lh-heading, 1.28);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail__stage-participants {
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 11.5px;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
   word-break: break-word;
 }
@@ -498,7 +596,7 @@
 }
 
 .mind-mail__msg {
-  border-radius: 12px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 16px 18px;
   background: hsl(var(--mm-ink) / 0.032);
   display: flex;
@@ -511,7 +609,7 @@
 }
 
 .mind-mail__msg--quarantined {
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 6%, hsl(var(--mm-surface)));
+  background: color-mix(in srgb, var(--mm-danger) 6%, hsl(var(--mm-surface)));
 }
 
 .mind-mail__msg-head {
@@ -523,26 +621,37 @@
 }
 
 .mind-mail__msg-from {
-  font-size: 13px;
-  font-weight: 560;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 600;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail__msg-meta {
-  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 11px;
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.mind-mail__auth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__msg-body {
   margin: 0;
-  font-family: var(--font-reading, inherit);
-  font-size: 13.5px;
-  line-height: 1.62;
+  font-family: var(--ch-face-interface, var(--font-reading, inherit));
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
   color: hsl(var(--mm-ink));
   white-space: pre-wrap;
   word-break: break-word;
@@ -558,12 +667,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 8px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 5px 10px;
   background: hsl(var(--mm-ink) / 0.055);
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 11px;
-  color: hsl(var(--mm-ink-muted));
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__quarantine-bar {
@@ -573,11 +683,17 @@
   gap: 10px;
   flex-wrap: wrap;
   padding: 10px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, hsl(var(--mm-destructive)) 10%, transparent);
-  color: hsl(var(--mm-destructive));
-  font-size: 12px;
-  line-height: 1.45;
+  border-radius: var(--ch-radius-row, 8px);
+  background: color-mix(in srgb, var(--mm-danger) 10%, transparent);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+}
+
+.mind-mail__quarantine-icon {
+  color: var(--mm-danger);
+  margin-top: 2px;
 }
 
 .mind-mail__draft-foot {
@@ -591,7 +707,8 @@
 
 .mind-mail__hash {
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
+  font-size: var(--ch-size-label, 13px);
+  line-height: var(--ch-lh-label, 1.5);
   color: hsl(var(--mm-ink-faint));
 }
 
@@ -616,11 +733,10 @@
 }
 
 .mind-mail__label {
-  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: hsl(var(--mm-ink-faint));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 500;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail__input,
@@ -629,13 +745,31 @@
   width: 100%;
   box-sizing: border-box;
   border: 0;
-  border-radius: 10px;
-  padding: 9px 12px;
-  background: hsl(var(--mm-ink) / 0.055);
+  border-radius: var(--ch-radius-row, 8px);
+  padding: 8px 12px;
+  min-height: var(--ch-control, 36px);
+  background: var(--mm-field);
   color: hsl(var(--mm-ink));
+  caret-color: var(--mm-link);
   font-family: inherit;
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--ch-size-field, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
+  transition: box-shadow var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
+}
+
+.mind-mail__input:focus-visible,
+.mind-mail__textarea:focus-visible,
+.mind-mail__select:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--mm-link);
+}
+
+.mind-mail__input:disabled,
+.mind-mail__textarea:disabled,
+.mind-mail__select:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
 }
 
 .mind-mail__textarea {
@@ -649,40 +783,49 @@
 }
 
 .mind-mail-sheet__row-title {
-  font-size: 13px;
-  font-weight: 540;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail-sheet__row-mono {
-  font-size: 13px;
+  font-size: var(--ch-size-text, 15px);
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-weight: 400;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
   word-break: break-all;
 }
 
 .mind-mail-sheet__row-sub {
-  font-size: 12px;
-  color: hsl(var(--mm-ink-faint));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail-sheet__row-status {
-  font-size: 12.5px;
-  color: hsl(var(--mm-ink-muted));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail-sheet__checkbox {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: hsl(var(--mm-ink-muted));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
   cursor: pointer;
 }
 
 /* ── Privacy Dial & Allowlist Sheet ──────────────────────────────────────── */
 .mind-mail-sheet {
-  border-radius: 16px;
+  border-radius: var(--ch-radius-dialog, 20px);
   padding: 22px 24px;
   background: hsl(var(--mm-raised));
   display: flex;
@@ -699,8 +842,10 @@
 
 .mind-mail-sheet__title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 560;
+  font-size: var(--ch-size-reading, 18px);
+  font-weight: 500;
+  letter-spacing: var(--ch-track-heading, -0.019em);
+  line-height: var(--ch-lh-heading, 1.28);
   color: hsl(var(--mm-ink));
 }
 
@@ -720,7 +865,7 @@
   appearance: none;
   border: 0;
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-row, 8px);
   padding: 12px;
   background: hsl(var(--mm-ink) / 0.035);
   color: hsl(var(--mm-ink));
@@ -728,7 +873,8 @@
   flex-direction: column;
   gap: 4px;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  touch-action: manipulation;
+  transition: background-color var(--ch-fade-time, 120ms) var(--ch-fade, ease-out);
 }
 
 .mind-mail-sheet__choice:hover {
@@ -739,15 +885,22 @@
   background: hsl(var(--mm-ink) / 0.12);
 }
 
+.mind-mail-sheet__choice:disabled {
+  opacity: var(--ch-disabled, 0.4);
+  cursor: default;
+}
+
 .mind-mail-sheet__choice-title {
-  font-size: 12.5px;
-  font-weight: 560;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
 }
 
 .mind-mail-sheet__choice-copy {
-  font-size: 11.5px;
-  line-height: 1.42;
-  color: hsl(var(--mm-ink-faint));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
 .mind-mail-sheet__row {
@@ -756,7 +909,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--ch-radius-row, 8px);
   background: hsl(var(--mm-ink) / 0.035);
   flex-wrap: wrap;
 }
@@ -776,7 +929,7 @@
 
 /* ── Empty State ─────────────────────────────────────────────────────────── */
 .mind-mail__empty {
-  border-radius: 14px;
+  border-radius: var(--ch-radius-media, 14px);
   padding: 32px 24px;
   background: hsl(var(--mm-ink) / 0.025);
   text-align: center;
@@ -785,7 +938,9 @@
   align-items: center;
   gap: 10px;
   color: hsl(var(--mm-ink-faint));
-  font-size: 13px;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-prose, 1.5);
 }
 
 /* ── Connected Apps Summary Card ─────────────────────────────────────────── */
@@ -801,23 +956,47 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--ch-radius-row, 8px);
   background: hsl(var(--mm-ink) / 0.035);
   flex-wrap: wrap;
 }
 
+.mind-mail-connected__title {
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 500;
+  line-height: var(--ch-lh-ui, 1.3334);
+  color: hsl(var(--mm-ink));
+}
+
 .mind-mail-connected__addr {
   font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
-  font-size: 13px;
+  font-size: var(--ch-size-text, 15px);
+  font-weight: 400;
+  line-height: var(--ch-lh-ui, 1.3334);
   color: hsl(var(--mm-ink));
 }
 
 .mind-mail-connected__meta {
-  font-size: 12px;
-  color: hsl(var(--mm-ink-faint));
+  font-size: var(--ch-size-label, 13px);
+  font-weight: 400;
+  line-height: var(--ch-lh-label, 1.5);
+  color: var(--ch-soft, hsl(var(--mm-ink-muted)));
 }
 
-/* ── Responsive ──────────────────────────────────────────────────────────── */
+/* ── Motion & Responsive ─────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .mind-mail-sheet {
+    animation: mm-sheet-in var(--ch-spring-time, 350ms) var(--ch-spring);
+  }
+}
+
+@keyframes mm-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 @media (max-width: 820px) {
   .mind-mail__workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -836,13 +1015,31 @@
   }
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+  .mind-mail__btn,
+  .mind-mail__btn--sm,
+  .mind-mail__addr-btn,
+  .mind-mail__view-btn,
+  .mind-mail__input,
+  .mind-mail__select,
+  .mind-mail__claim-input {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mind-mail__btn,
   .mind-mail__addr-btn,
   .mind-mail__view-btn,
   .mind-mail__thread-row,
-  .mind-mail-sheet__choice {
+  .mind-mail-sheet__choice,
+  .mind-mail-sheet,
+  .mind-mail__input,
+  .mind-mail__textarea,
+  .mind-mail__select,
+  .mind-mail__claim-input-wrap {
     transition: none;
+    animation: none;
   }
   .mind-mail__btn:active:not(:disabled) {
     transform: none;
