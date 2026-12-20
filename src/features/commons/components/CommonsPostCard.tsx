@@ -420,7 +420,7 @@ export function CommonsPostCard({
             data-active={threadOpen ? 'true' : 'false'}
             aria-label={
               post.replies.length > 0
-                ? `${post.replies.length} ${post.replies.length === 1 ? 'note' : 'notes'}`
+                ? `${post.replies.length} ${post.replies.length === 1 ? 'reply' : 'replies'}`
                 : 'Reply'
             }
             onClick={() => setThreadOpen((o) => !o)}
@@ -528,7 +528,7 @@ export function CommonsPostCard({
                         sourceAppLabel={reply.sourceAppLabel}
                       />
                       <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example note' : formatCommonsTime(reply.createdAt)}
+                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
                       </span>
                     </div>
 
@@ -598,7 +598,7 @@ export function CommonsPostCard({
                 <input
                   type="text"
                   className="pc-reply-form__input"
-                  placeholder={signedIn ? 'Leave a thoughtful note…' : 'Sign in to reply…'}
+                  placeholder={signedIn ? 'Leave a reply…' : 'Sign in to reply…'}
                   value={replyDraft}
                   onChange={(e) => setReplyDraft(e.target.value)}
                 />
