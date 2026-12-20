@@ -12,8 +12,8 @@
  */
 
 import { base64UrlEncode } from "../external-vault/cipher.ts";
-import { isSafePublicUrl } from "../direct-url-read.ts";
-import { markdownToSemanticHtml } from "./substack.ts";
+import { markdownToSemanticHtml, sanitizeFallbackHtml } from "./substack.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export interface GhostDraftInput {
   title: string;
@@ -60,10 +60,10 @@ export function validateGhostSiteUrl(
   if (parsed.username || parsed.password) {
     return { ok: false, error: "Ghost site URL must not include credentials" };
   }
-  if (!isSafePublicUrl(parsed.toString())) {
+  if (!isStrictPublicHttpUrl(parsed.toString())) {
     return {
       ok: false,
-      error: "Ghost site URL must be a public http(s) address (private, loopback, and metadata addresses are blocked)",
+      error: "Ghost site URL must be a public http(s) address (private, loopback, single-label, and metadata addresses are blocked)",
     };
   }
 
@@ -130,9 +130,13 @@ export function buildGhostDraftPayload(input: GhostDraftInput): GhostDraftApiPay
     throw new Error("Ghost draft title is required.");
   }
 
-  const html = input.html?.trim()
-    ? input.html.trim()
-    : markdownToSemanticHtml(input.markdown ?? "");
+  // Prefer compiling fresh XSS-safe HTML from `markdown` whenever present so
+  // user edits to `markdown` in ExternalDraftCard always take effect.
+  const html = input.markdown?.trim()
+    ? markdownToSemanticHtml(input.markdown)
+    : input.html?.trim()
+      ? sanitizeFallbackHtml(input.html.trim())
+      : "";
 
   const post: GhostDraftApiPayload["posts"][number] = {
     title,
@@ -154,9 +158,18 @@ export function buildGhostDraftPayload(input: GhostDraftInput): GhostDraftApiPay
     }
   }
   if (input.slug && input.slug.trim()) {
-    post.slug = input.slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "").slice(0, 120);
+    const cleanSlug = input.slug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 120);
+    if (cleanSlug) {
+      post.slug = cleanSlug;
+    }
   }
-  if (input.featureImage && isSafePublicUrl(input.featureImage)) {
+  if (input.featureImage && isStrictPublicHttpUrl(input.featureImage)) {
     post.feature_image = input.featureImage;
   }
 

@@ -96,22 +96,33 @@ async function upsertNormalizedTasteItems(
   },
 ): Promise<number> {
   if (opts.items.length === 0) return 0;
-  const rows = opts.items.slice(0, 250).map((item) => ({
-    user_id: opts.userId,
-    agent_id: opts.agentId,
-    source_id: opts.sourceId,
-    provider: item.provider,
-    external_id: item.external_id.slice(0, 512),
-    media_type: item.media_type,
-    title: item.title.slice(0, 500),
-    creator: item.creator ? item.creator.slice(0, 240) : null,
-    url: item.url,
-    artwork_url: item.artwork_url,
-    duration_seconds: item.duration_seconds,
-    consumed_at: item.consumed_at,
-    taste_tags: item.taste_tags,
-    metadata: item.metadata,
-  }));
+
+  // Deduplicate by `(source_id, external_id)` inside the batch so Postgres
+  // `ON CONFLICT DO UPDATE` never throws ERROR 21000 on duplicate feed GUIDs.
+  const dedup = new Map<string, Record<string, unknown>>();
+  for (const item of opts.items.slice(0, 250)) {
+    const extId = item.external_id.slice(0, 512);
+    if (!extId || dedup.has(extId)) continue;
+    dedup.set(extId, {
+      user_id: opts.userId,
+      agent_id: opts.agentId,
+      source_id: opts.sourceId,
+      provider: item.provider,
+      external_id: extId,
+      media_type: item.media_type,
+      title: item.title.slice(0, 500),
+      creator: item.creator ? item.creator.slice(0, 240) : null,
+      url: item.url,
+      artwork_url: item.artwork_url,
+      duration_seconds: item.duration_seconds,
+      consumed_at: item.consumed_at,
+      taste_tags: item.taste_tags,
+      metadata: item.metadata,
+    });
+  }
+
+  const rows = [...dedup.values()];
+  if (rows.length === 0) return 0;
 
   const { error } = await admin
     .from("taste_items")
@@ -184,9 +195,16 @@ async function syncSingleSource(
     items,
   });
 
+  const nextConfig = { ...(source.config ?? {}) };
+  delete nextConfig._claim_until;
+
   await admin
     .from("taste_sources")
-    .update({ last_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .update({
+      config: nextConfig,
+      last_synced_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", source.id)
     .eq("user_id", source.user_id);
 
@@ -222,6 +240,22 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+
+    // Reject anonymous sessions on user-mode calls so guests cannot trigger outbound fetches.
+    if (auth.mode === "user" && auth.userId) {
+      const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+      const authHeader = req.headers.get("Authorization") ?? "";
+      if (anonKey && authHeader) {
+        const userClient = createClient(supabaseUrl, anonKey, {
+          global: { headers: { Authorization: authHeader } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data: userData } = await userClient.auth.getUser();
+        if (!userData?.user || userData.user.is_anonymous === true) {
+          return json(req, { error: "Sign in required" }, 401);
+        }
+      }
+    }
 
     // Cron batch mode (service role)
     if (auth.mode === "service" && (action === "cron_sync" || !action)) {
@@ -311,8 +345,21 @@ Deno.serve(async (req) => {
           );
         }
 
+        const { data: existingRss } = await admin
+          .from("taste_sources")
+          .select("config")
+          .eq("user_id", userId)
+          .eq("provider", "podcast_rss");
+        const existingFeedUrls = new Set(
+          (Array.isArray(existingRss) ? existingRss : [])
+            .map((r) => (r as { config?: Record<string, unknown> })?.config?.feed_url)
+            .filter((u): u is string => typeof u === "string"),
+        );
+
         const createdSources: TasteSourceRow[] = [];
         for (const outline of parsedOpml.feeds) {
+          if (existingFeedUrls.has(outline.feedUrl)) continue;
+          existingFeedUrls.add(outline.feedUrl);
           const { data: src } = await admin
             .from("taste_sources")
             .insert({
@@ -409,19 +456,45 @@ Deno.serve(async (req) => {
           existing?.version ?? 0,
         );
 
-        const { data: sourceRow } = await admin
+        const { data: existingMusicKit } = await admin
           .from("taste_sources")
-          .insert({
-            user_id: userId,
-            agent_id: agentId,
-            connection_id: savedConn.connection.id,
-            provider: "apple_music",
-            label: safeLabel(body?.label, "Apple Music (MusicKit)"),
-            config: { mode: "musickit" },
-            sync_enabled: true,
-          })
           .select("*")
-          .single();
+          .eq("user_id", userId)
+          .eq("provider", "apple_music")
+          .eq("connection_id", savedConn.connection.id)
+          .limit(1)
+          .maybeSingle();
+
+        let sourceRow: unknown = existingMusicKit ?? null;
+        if (existingMusicKit) {
+          const { data: updatedSource } = await admin
+            .from("taste_sources")
+            .update({
+              label: safeLabel(body?.label, "Apple Music (MusicKit)"),
+              sync_enabled: true,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", (existingMusicKit as TasteSourceRow).id)
+            .eq("user_id", userId)
+            .select("*")
+            .maybeSingle();
+          sourceRow = updatedSource ?? existingMusicKit;
+        } else {
+          const { data: insertedSource } = await admin
+            .from("taste_sources")
+            .insert({
+              user_id: userId,
+              agent_id: agentId,
+              connection_id: savedConn.connection.id,
+              provider: "apple_music",
+              label: safeLabel(body?.label, "Apple Music (MusicKit)"),
+              config: { mode: "musickit" },
+              sync_enabled: true,
+            })
+            .select("*")
+            .single();
+          sourceRow = insertedSource ?? null;
+        }
 
         return json(req, {
           ok: true,
@@ -503,7 +576,7 @@ Deno.serve(async (req) => {
 
       let source = existingSource as TasteSourceRow | null;
       if (!source) {
-        const { data: created } = await admin
+        const { data: created, error: createErr } = await admin
           .from("taste_sources")
           .insert({
             user_id: userId,
@@ -515,6 +588,9 @@ Deno.serve(async (req) => {
           })
           .select("*")
           .single();
+        if (createErr || !created) {
+          return json(req, { error: "Could not initialize YouTube taste source" }, 503);
+        }
         source = created as TasteSourceRow;
       }
 
@@ -547,17 +623,17 @@ Deno.serve(async (req) => {
         if (!["spotify", "youtube", "apple_music"].includes(provider)) {
           return json(req, { error: "Unsupported provider for sync" }, 400);
         }
-        const { data: existing } = await admin
+        const { data: existingList } = await admin
           .from("taste_sources")
           .select("*")
           .eq("user_id", userId)
           .eq("provider", provider)
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+          .order("created_at", { ascending: true });
+        const sourcesForProvider = Array.isArray(existingList) ? (existingList as TasteSourceRow[]) : [];
+        const connectedSource = sourcesForProvider.find((s) => Boolean(s.connection_id));
 
-        if (existing) {
-          source = existing as TasteSourceRow;
+        if (connectedSource) {
+          source = connectedSource;
         } else {
           const { data: conn } = await admin
             .from("external_connections")
@@ -570,20 +646,37 @@ Deno.serve(async (req) => {
           if (!conn) {
             return json(req, { error: `Connect ${provider} in Connected apps first.` }, 400);
           }
-          const { data: created } = await admin
-            .from("taste_sources")
-            .insert({
-              user_id: userId,
-              agent_id: agentId,
-              connection_id: (conn as { id: string }).id,
-              provider,
-              label: safeLabel((conn as { label?: string }).label, provider),
-              config: {},
-              sync_enabled: true,
-            })
-            .select("*")
-            .single();
-          source = (created as TasteSourceRow | null) ?? null;
+          const connId = (conn as { id: string }).id;
+          const fallbackSource = sourcesForProvider[0];
+          if (fallbackSource && fallbackSource.config?.mode !== "xml_import" && fallbackSource.config?.mode !== "csv_import") {
+            const { data: linked } = await admin
+              .from("taste_sources")
+              .update({
+                connection_id: connId,
+                sync_enabled: true,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", fallbackSource.id)
+              .eq("user_id", userId)
+              .select("*")
+              .maybeSingle();
+            source = (linked as TasteSourceRow | null) ?? { ...fallbackSource, connection_id: connId };
+          } else {
+            const { data: created } = await admin
+              .from("taste_sources")
+              .insert({
+                user_id: userId,
+                agent_id: agentId,
+                connection_id: connId,
+                provider,
+                label: safeLabel((conn as { label?: string }).label, provider),
+                config: {},
+                sync_enabled: true,
+              })
+              .select("*")
+              .single();
+            source = (created as TasteSourceRow | null) ?? null;
+          }
         }
       }
 

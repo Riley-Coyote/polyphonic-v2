@@ -9,7 +9,11 @@ import type {
   PublishingProvider,
 } from './types';
 
-async function invokeFn<T>(fnName: string, body: Record<string, unknown>): Promise<T> {
+async function invokeFn<T>(
+  fnName: string,
+  body: Record<string, unknown>,
+  opts?: { allowFalseOk?: boolean },
+): Promise<T> {
   const { data, error } = await supabase.functions.invoke(fnName, { body });
   if (error) {
     let message = error.message;
@@ -23,7 +27,7 @@ async function invokeFn<T>(fnName: string, body: Record<string, unknown>): Promi
   }
   const resp = data as (T & { ok?: boolean; error?: string }) | null;
   if (!resp) throw new Error(`Empty response from ${fnName}`);
-  if (resp.ok === false && typeof resp.error === 'string') {
+  if (!opts?.allowFalseOk && resp.ok === false && typeof resp.error === 'string') {
     throw new Error(resp.error);
   }
   return resp;
@@ -71,11 +75,15 @@ export const publishingApi = {
     }),
 
   resumeFailedThread: (draftId: string, versionHash: string) =>
-    invokeFn<{ ok: boolean; draft: PublishingDraftData; error?: string }>('publish-dispatch', {
-      action: 'resume_failed_thread',
-      draft_id: draftId,
-      version_hash: versionHash,
-    }),
+    invokeFn<{ ok: boolean; draft: PublishingDraftData; error?: string }>(
+      'publish-dispatch',
+      {
+        action: 'resume_failed_thread',
+        draft_id: draftId,
+        version_hash: versionHash,
+      },
+      { allowFalseOk: true },
+    ),
 
   syncSubstackRss: (publicationUrl: string) =>
     invokeFn<{

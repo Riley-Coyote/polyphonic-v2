@@ -8,7 +8,7 @@
  * read-sync of your published Substack archive via `rss.ts`.
  */
 
-import { isSafePublicUrl } from "../direct-url-read.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 import { fetchAndParseFeed, validateSafeFeedUrl, type ParsedFeed } from "./rss.ts";
 
 export interface SubstackDraftKitInput {
@@ -48,7 +48,28 @@ function sanitizeSafeLinkHref(rawHref: string): string | null {
   const trimmed = rawHref.trim();
   if (!trimmed) return null;
   if (/^mailto:[^\s<>"]+$/i.test(trimmed)) return trimmed;
-  return isSafePublicUrl(trimmed) ? trimmed : null;
+  return isStrictPublicHttpUrl(trimmed) ? trimmed : null;
+}
+
+/**
+ * Strips executable markup (`<script>`, `<iframe>`, `<object>`, `<embed>`,
+ * inline `on*=` event handlers, and `javascript:`/`vbscript:`/`data:` URLs)
+ * when callers supply raw HTML fallback instead of Markdown.
+ */
+export function sanitizeFallbackHtml(rawHtml: string): string {
+  return rawHtml
+    .replace(/<(script|style|iframe|object|embed|form|meta|base)\b[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style|iframe|object|embed|form|meta|base)\b[^>]*\/?>/gi, "")
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/\b(href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, '$1="#"');
+}
+
+function formatBasicEmphasis(escapedText: string): string {
+  return escapedText
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/__([^_\n]+)__/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/(^|[^_])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
 }
 
 function formatInlineMarkdown(raw: string): string {
@@ -72,20 +93,19 @@ function formatInlineMarkdown(raw: string): string {
   text = text.replace(
     /\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)/g,
     (_, label, rawHref) => {
-      const unescapedHref = String(rawHref).replace(/&amp;/g, "&");
+      const unescapedHref = String(rawHref)
+        .replace(/&amp;/g, "&")
+        .replace(/&#39;/g, "'")
+        .replace(/&quot;/g, '"');
       const safeHref = sanitizeSafeLinkHref(unescapedHref);
-      if (!safeHref) return label;
-      return stash(`<a href="${escapeHtml(safeHref)}" rel="noopener noreferrer">${label}</a>`);
+      const formattedLabel = formatBasicEmphasis(String(label));
+      if (!safeHref) return formattedLabel;
+      return stash(`<a href="${escapeHtml(safeHref)}" rel="noopener noreferrer">${formattedLabel}</a>`);
     },
   );
 
-  // Bold (**text** or __text__)
-  text = text.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-  text = text.replace(/__([^_\n]+)__/g, "<strong>$1</strong>");
-
-  // Italic (*text* or _text_)
-  text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
-  text = text.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
+  // Bold & Italic outside protected spans
+  text = formatBasicEmphasis(text);
 
   // Restore protected inline code spans and links
   const restoreRe = new RegExp(`@@POLYTOK${nonce}I(\\d+)@@`, "g");
@@ -111,8 +131,8 @@ export function markdownToSemanticHtml(markdown: string): string {
       continue;
     }
 
-    // Fenced code blocks
-    const fenceMatch = trimmed.match(/^```([a-zA-Z0-9_-]*)$/);
+    // Fenced code blocks (supports info strings like ```c++ or ```ts title="x")
+    const fenceMatch = trimmed.match(/^```([^\n]*)$/);
     if (fenceMatch) {
       const codeLines: string[] = [];
       i += 1;
@@ -207,7 +227,7 @@ export function normalizeSubstackPublicationUrl(rawUrl: string | null | undefine
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  if (!isSafePublicUrl(withScheme)) return null;
+  if (!isStrictPublicHttpUrl(withScheme)) return null;
   try {
     const parsed = new URL(withScheme);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;

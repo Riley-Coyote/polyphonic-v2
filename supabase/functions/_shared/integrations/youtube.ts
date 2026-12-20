@@ -6,7 +6,7 @@
  * plus a zero-OAuth SSRF-safe YouTube URL metadata lookup via YouTube oEmbed.
  */
 
-import { isSafePublicUrl } from "../direct-url-read.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 import {
   cleanText,
   normalizeIsoTimestamp,
@@ -37,7 +37,7 @@ export interface ParsedYouTubeUrl {
 export function parseYouTubeUrl(rawUrl: unknown): ParsedYouTubeUrl | null {
   if (typeof rawUrl !== "string") return null;
   const trimmed = rawUrl.trim();
-  if (!trimmed || !isSafePublicUrl(trimmed)) return null;
+  if (!trimmed || !isStrictPublicHttpUrl(trimmed)) return null;
 
   let parsed: URL;
   try {
@@ -100,7 +100,7 @@ function pickThumbnail(thumbnails: unknown): string | null {
   const map = thumbnails as Record<string, { url?: string } | undefined>;
   for (const key of ["high", "medium", "standard", "default"]) {
     const u = map[key]?.url;
-    if (typeof u === "string" && isSafePublicUrl(u)) return u;
+    if (typeof u === "string" && isStrictPublicHttpUrl(u)) return u;
   }
   return null;
 }
@@ -302,7 +302,7 @@ export async function lookupYouTubeUrlMetadata(
   if (!title) {
     return { ok: false, error: "YouTube metadata response did not include a title." };
   }
-  const thumb = typeof data?.thumbnail_url === "string" && isSafePublicUrl(data.thumbnail_url)
+  const thumb = typeof data?.thumbnail_url === "string" && isStrictPublicHttpUrl(data.thumbnail_url)
     ? data.thumbnail_url
     : null;
 
@@ -320,7 +320,7 @@ export async function lookupYouTubeUrlMetadata(
       consumed_at: new Date().toISOString(),
       taste_tags: normalizeTagList(["youtube", parsed.kind], 6),
       metadata: {
-        author_url: typeof data?.author_url === "string" && isSafePublicUrl(data.author_url)
+        author_url: typeof data?.author_url === "string" && isStrictPublicHttpUrl(data.author_url)
           ? data.author_url
           : null,
         source_bucket: "url_lookup",

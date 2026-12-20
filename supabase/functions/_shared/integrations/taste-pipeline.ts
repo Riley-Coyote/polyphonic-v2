@@ -272,9 +272,18 @@ export async function synthesizeTasteDigest(
       row.source_context?.period_key === periodKey,
   );
 
-  // Store ONLY high-level calm synthesis + steward's own notes (no raw untrusted injection strings).
+  // Persist ONLY structural counts, sanitized short slug tags, and steward-authored notes
+  // in `public.engrams` — NEVER interpolate raw external creator names or media titles
+  // directly into memory engrams where they could enter system prompts unwrapped.
+  const providerSummary = Object.entries(computed.providers)
+    .map(([p, c]) => `${c} ${p.replace("_", " ")}`)
+    .join(", ");
+  const safeTagLine = computed.top_tags.length > 0
+    ? `Themes: ${computed.top_tags.slice(0, 6).map((t) => t.tag).join(", ")}.`
+    : "";
   const engramContent = [
-    `Cultural atmosphere (${periodKey}): ${computed.summary_text}`,
+    `Cultural atmosphere (${periodKey}): ${opts.items.length} synced items (${providerSummary}).`,
+    safeTagLine,
     computed.personal_notes.length > 0
       ? `Steward notes: ${computed.personal_notes.slice(0, 3).map((n) => `"${n.note}"`).join(" · ")}`
       : "",

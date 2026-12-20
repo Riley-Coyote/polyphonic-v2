@@ -76,9 +76,14 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const reqSeqRef = useRef(0);
 
   const loadData = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    const reqId = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -89,12 +94,16 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
           limit: 40,
         }),
       ]);
+      if (reqId !== reqSeqRef.current) return;
       setSources(srcRes.sources);
       setItems(itemsRes.items);
     } catch (err) {
+      if (reqId !== reqSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Could not load taste timeline.');
     } finally {
-      setLoading(false);
+      if (reqId === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [user, filter]);
 
@@ -210,7 +219,7 @@ export default function TastePanel({ agentId }: ProfileViewSlotProps) {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".xml,.csv,text/xml,text/csv,application/xml"
+            accept=".xml,.csv,.tsv,.txt,text/xml,text/csv,text/tab-separated-values,application/xml"
             style={{ display: 'none' }}
             onChange={(e) => void handleAppleImportFile(e)}
           />

@@ -56,6 +56,15 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
     // Merge post 1 with post 2 -> back to 1 post
     fireEvent.click(screen.getByLabelText('Merge post 1 with next'));
     expect(screen.queryByLabelText('Tweet 2 text')).toBeNull();
+
+    // Splitting a spaceless emoji string MUST NOT corrupt UTF-16 surrogate pairs
+    const emojiText = '🌊'.repeat(141);
+    fireEvent.change(screen.getByLabelText('Tweet 1 text'), { target: { value: emojiText } });
+    fireEvent.click(screen.getByLabelText('Split post 1'));
+    const leftVal = (screen.getByLabelText('Tweet 1 text') as HTMLTextAreaElement).value;
+    const rightVal = (screen.getByLabelText('Tweet 2 text') as HTMLTextAreaElement).value;
+    expect(leftVal + rightVal).toBe(emojiText);
+    expect(/[\uD800-\uDFFF]/.test(leftVal.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ''))).toBe(false);
   });
 
   it('renders Ghost/WordPress/GitHub Blog studio with strict draft-only indicator and preview', () => {
@@ -74,6 +83,7 @@ describe('Team G frontend lazy slot registration and publishing studios', () => 
     expect(screen.getByRole('button', { name: /copy formatted rich text/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /\.html/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /\.md/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/mind mail handoff email/i)).toBeInTheDocument();
     const openLink = screen.getByRole('link', { name: /open substack new draft/i });
     expect(openLink).toHaveAttribute('href', 'https://substack.com/publish/post?type=newsletter');
   });

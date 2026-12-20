@@ -67,7 +67,11 @@ import {
 } from "../_shared/integrations/x-threads.ts";
 import { getRegisteredDraftExecutor } from "../_shared/tools/registry.ts";
 import { executeXThreadDraft } from "../_shared/tools/slots/teamG.ts";
-import { wrapUntrustedExternal, type TaintDbClient } from "../_shared/untrusted-input.ts";
+import {
+  recordUntrustedTaint,
+  wrapUntrustedExternal,
+  type TaintDbClient,
+} from "../_shared/untrusted-input.ts";
 
 const VALID_DEST_PROVIDERS = new Set([
   "x_threads",
@@ -197,9 +201,39 @@ Deno.serve(async (req) => {
         siteUrl = norm;
       }
 
+      const destId = typeof body?.destination_id === "string" && body.destination_id.trim()
+        ? assertUuid(body.destination_id)
+        : null;
+
+      let existingDest: {
+        id: string;
+        provider: string;
+        connection_id: string | null;
+        config: Record<string, unknown> | null;
+      } | null = null;
+      if (destId) {
+        const { data: foundDest, error: findErr } = await admin
+          .from("publishing_destinations")
+          .select("id, provider, connection_id, config")
+          .eq("id", destId)
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (findErr) return json(req, { error: "Could not load destination" }, 503);
+        if (!foundDest) return json(req, { error: "Destination not found" }, 404);
+        existingDest = foundDest as {
+          id: string;
+          provider: string;
+          connection_id: string | null;
+          config: Record<string, unknown> | null;
+        };
+        if (existingDest.provider !== provider) {
+          return json(req, { error: "Cannot change provider of an existing destination" }, 409);
+        }
+      }
+
       let connectionId: string | null = typeof body?.connection_id === "string" && body.connection_id.trim()
         ? assertUuid(body.connection_id)
-        : null;
+        : (existingDest?.connection_id ?? null);
 
       // Store credentials strictly inside Wave 0 private.external_credentials
       if (provider === "ghost" && typeof body?.ghost_admin_key === "string" && body.ghost_admin_key.trim()) {
@@ -255,7 +289,7 @@ Deno.serve(async (req) => {
         connectionId = saved.connection.id;
       }
 
-      const safeConfig: Record<string, unknown> = {};
+      const safeConfig: Record<string, unknown> = existingDest?.config ? { ...existingDest.config } : {};
       if (provider === "github_blog") {
         if (typeof body?.repo_owner === "string") safeConfig.repo_owner = body.repo_owner.trim().slice(0, 100);
         if (typeof body?.repo_name === "string") safeConfig.repo_name = body.repo_name.trim().slice(0, 100);
@@ -264,9 +298,6 @@ Deno.serve(async (req) => {
       }
 
       const label = safeLabel(body?.label, (siteUrl ?? provider).slice(0, 120));
-      const destId = typeof body?.destination_id === "string" && body.destination_id.trim()
-        ? assertUuid(body.destination_id)
-        : null;
 
       if (destId) {
         const { data: updated, error: upErr } = await admin
@@ -607,11 +638,19 @@ Deno.serve(async (req) => {
         return json(req, { error: "Thread resume already in progress or draft changed" }, 409);
       }
 
-      const outcome = await executeXThreadDraft({
-        db: admin as unknown as DraftDbClient,
-        userId,
-        draft: claimed as ExternalDraftRecord,
-      });
+      let outcome: { ok: true; result: Record<string, unknown> } | { ok: false; error: string };
+      try {
+        outcome = await executeXThreadDraft({
+          db: admin as unknown as DraftDbClient,
+          userId,
+          draft: claimed as ExternalDraftRecord,
+        });
+      } catch (execErr) {
+        outcome = {
+          ok: false,
+          error: execErr instanceof Error ? execErr.message : "Unexpected error resuming X thread",
+        };
+      }
       const nowIso = new Date().toISOString();
 
       if (!outcome.ok) {
@@ -626,7 +665,9 @@ Deno.serve(async (req) => {
           .eq("user_id", userId)
           .select("*")
           .maybeSingle();
-        return json(req, { ok: false, error: outcome.error, draft: failedRow ?? draft }, 502);
+        // Return HTTP 200 with `{ ok: false, error, draft }` (mirroring `ext-draft-action`)
+        // so the UI receives the updated `draft.execution_result` with any newly posted IDs.
+        return json(req, { ok: false, error: outcome.error, draft: failedRow ?? draft }, 200);
       }
 
       const { data: doneRow } = await admin
@@ -653,6 +694,18 @@ Deno.serve(async (req) => {
       if (!synced.ok) {
         return json(req, { error: synced.error }, synced.status);
       }
+      const agentId = typeof body?.agent_id === "string" && body.agent_id.trim()
+        ? body.agent_id.trim().slice(0, 120)
+        : "luca";
+      const taint = await recordUntrustedTaint(admin as unknown as TaintDbClient, {
+        userId,
+        agentId,
+        sessionKey: typeof body?.thread_id === "string" && body.thread_id.trim()
+          ? `thread:${body.thread_id.trim()}`
+          : "global",
+        sourceKind: "rss",
+        sourceRef: synced.feed.finalUrl,
+      });
       const wrappedItems = synced.feed.items.map((item) => ({
         guid: item.guid,
         title: item.title,
@@ -667,6 +720,7 @@ Deno.serve(async (req) => {
         ok: true,
         feed_title: synced.feed.title,
         feed_url: synced.feed.finalUrl,
+        taint_recorded: taint.ok,
         items: wrappedItems,
       });
     }

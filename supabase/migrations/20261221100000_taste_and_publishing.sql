@@ -227,7 +227,7 @@ CREATE TRIGGER publishing_destinations_guard_connection_owner
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_teamg_connection_owner();
 
--- 5. Service-role-only cron batch claimer for periodic taste sync
+-- 5. Service-role-only cron batch claimer for periodic taste sync (with 10-minute lease)
 CREATE OR REPLACE FUNCTION public.claim_due_taste_sources(
   p_limit integer DEFAULT 20,
   p_min_interval_minutes integer DEFAULT 360
@@ -240,6 +240,7 @@ AS $$
 DECLARE
   v_limit integer := greatest(1, least(coalesce(p_limit, 20), 100));
   v_interval integer := greatest(15, least(coalesce(p_min_interval_minutes, 360), 10080));
+  v_lease_until timestamptz := now() + interval '10 minutes';
 BEGIN
   IF auth.role() IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'Not authorized';
@@ -254,12 +255,17 @@ BEGIN
         ts.last_synced_at IS NULL
         OR ts.last_synced_at <= now() - make_interval(mins => v_interval)
       )
+      AND (
+        NOT (coalesce(ts.config, '{}'::jsonb) ? '_claim_until')
+        OR (ts.config->>'_claim_until')::timestamptz <= now()
+      )
     ORDER BY ts.last_synced_at NULLS FIRST, ts.created_at ASC
     LIMIT v_limit
     FOR UPDATE SKIP LOCKED
   )
   UPDATE public.taste_sources ts
-  SET updated_at = now()
+  SET config = jsonb_set(coalesce(ts.config, '{}'::jsonb), '{_claim_until}', to_jsonb(v_lease_until::text), true),
+      updated_at = now()
   FROM due
   WHERE ts.id = due.id
   RETURNING ts.*;

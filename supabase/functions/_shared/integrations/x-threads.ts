@@ -367,7 +367,20 @@ export async function publishXThreadSequential(opts: {
     postedIds.push(tweetId);
     newlyPostedCount += 1;
     if (opts.onTweetPosted) {
-      await opts.onTweetPosted(i, tweetId, [...postedIds]);
+      try {
+        await opts.onTweetPosted(i, tweetId, [...postedIds]);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to persist posted tweet progress";
+        return {
+          ok: false,
+          postedTweetIds: postedIds,
+          newlyPostedCount,
+          resumedFromIndex,
+          failedAtIndex: i + 1 < validation.tweets.length ? i + 1 : null,
+          error: `Tweet ${i + 1} posted (${tweetId}), but progress checkpoint failed: ${msg}`,
+          partial: true,
+        };
+      }
     }
   }
 

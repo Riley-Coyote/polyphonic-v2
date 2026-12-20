@@ -28,6 +28,7 @@ import {
   type ExternalVaultDatabase,
 } from "../_shared/external-vault/store.ts";
 import {
+  detectFigmaAuthMode,
   exportFigmaNodePngs,
   FIGMA_SCOPES,
   inspectFigmaFileContext,
@@ -129,7 +130,7 @@ Deno.serve(async (req) => {
     }
 
     const secret = await store.credential<{ access_token?: string; token?: string; token_type?: string }>(conn);
-    const authMode: "oauth" | "pat" = secret.token_type === "pat" ? "pat" : "oauth";
+    const authMode = detectFigmaAuthMode(secret);
     const accessToken = authMode === "pat"
       ? (secret.token || secret.access_token || "").trim()
       : (await resolveFreshVaultAccessToken({ store, record: conn })).accessToken;
@@ -187,12 +188,16 @@ Deno.serve(async (req) => {
         scale: typeof body?.scale === "number" ? body.scale : 2,
       });
 
+      const sessionKey = typeof body?.thread_id === "string" && body.thread_id.trim()
+        ? `thread:${body.thread_id.trim()}`
+        : "global";
       const results = [];
       for (const png of pngs) {
         const stored = await storeFigmaPngAndRemember({
           admin: admin as unknown as FigmaStorageAdmin,
           userId,
           agentId,
+          sessionKey,
           fileKey,
           fileName,
           canonicalUrl: parsedUrl?.canonicalUrl ?? null,
@@ -209,6 +214,7 @@ Deno.serve(async (req) => {
           storage_bucket: stored.storageBucket,
           storage_path: stored.storagePath,
           signed_url: stored.signedUrl,
+          taint_recorded: stored.taintRecorded,
           sensory_ingest: stored.sensoryIngest,
         });
       }

@@ -270,7 +270,7 @@
 }
 
 .pub-connected__card {
-  background: var(--bg-elevated, hsl(var(--ps-raised)));
+  background: hsl(var(--ps-raised));
   border-radius: 12px;
   padding: 16px;
   display: flex;

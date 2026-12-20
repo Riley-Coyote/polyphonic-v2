@@ -49,9 +49,13 @@ export default function TasteConnectedSection() {
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [appleToken, setAppleToken] = useState('');
   const appleFileRef = useRef<HTMLInputElement | null>(null);
+  const opmlFileRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await tasteApi.listSources();
@@ -186,6 +190,44 @@ export default function TasteConnectedSection() {
     }
   };
 
+  const handleDisconnectConnection = async (connectionId: string, label: string) => {
+    setBusyKey(`disc:${connectionId}`);
+    setError(null);
+    try {
+      await tasteApi.disconnectVaultConnection(connectionId);
+      toast({
+        title: `${label} disconnected`,
+        description: 'OAuth credentials removed from your private vault.',
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not disconnect ${label}.`);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleOpmlFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusyKey('opml-file');
+    setError(null);
+    try {
+      const opmlXml = await file.text();
+      const res = await tasteApi.addPodcastRss({ opmlXml });
+      toast({
+        title: 'OPML feeds imported',
+        description: `Added ${res.imported_count ?? 0} podcast ${(res.imported_count ?? 0) === 1 ? 'feed' : 'feeds'}${res.skipped_unsafe ? ` (${res.skipped_unsafe} unsafe skipped)` : ''}.`,
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import OPML file.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleDeleteSource = async (sourceId: string) => {
     setBusyKey(`del:${sourceId}`);
     setError(null);
@@ -230,15 +272,25 @@ export default function TasteConnectedSection() {
             </div>
             <div className="taste-panel__actions">
               {spotifyConn ? (
-                <button
-                  type="button"
-                  className="taste-btn taste-btn--subtle"
-                  onClick={() => void handleSync({ provider: 'spotify' })}
-                  disabled={busyKey !== null}
-                >
-                  {busyKey === 'sync:spotify' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
-                  <span>Sync now</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="taste-btn taste-btn--subtle"
+                    onClick={() => void handleSync({ provider: 'spotify' })}
+                    disabled={busyKey !== null}
+                  >
+                    {busyKey === 'sync:spotify' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
+                    <span>Sync now</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="taste-btn taste-btn--ghost"
+                    onClick={() => void handleDisconnectConnection(spotifyConn.id, 'Spotify')}
+                    disabled={busyKey !== null}
+                  >
+                    Disconnect
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -266,15 +318,25 @@ export default function TasteConnectedSection() {
             </div>
             <div className="taste-panel__actions">
               {youtubeConn ? (
-                <button
-                  type="button"
-                  className="taste-btn taste-btn--subtle"
-                  onClick={() => void handleSync({ provider: 'youtube' })}
-                  disabled={busyKey !== null}
-                >
-                  {busyKey === 'sync:youtube' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
-                  <span>Sync now</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="taste-btn taste-btn--subtle"
+                    onClick={() => void handleSync({ provider: 'youtube' })}
+                    disabled={busyKey !== null}
+                  >
+                    {busyKey === 'sync:youtube' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}
+                    <span>Sync now</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="taste-btn taste-btn--ghost"
+                    onClick={() => void handleDisconnectConnection(youtubeConn.id, 'YouTube')}
+                    disabled={busyKey !== null}
+                  >
+                    Disconnect
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -313,7 +375,7 @@ export default function TasteConnectedSection() {
               <input
                 ref={appleFileRef}
                 type="file"
-                accept=".xml,.csv,text/xml,text/csv,application/xml"
+                accept=".xml,.csv,.tsv,.txt,text/xml,text/csv,text/tab-separated-values,application/xml"
                 style={{ display: 'none' }}
                 onChange={(e) => void handleAppleFile(e)}
               />
@@ -340,6 +402,22 @@ export default function TasteConnectedSection() {
               {busyKey === 'rss' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Podcast size={12} aria-hidden="true" />}
               <span>Add Podcast RSS</span>
             </button>
+            <button
+              type="button"
+              className="taste-btn taste-btn--ghost"
+              onClick={() => opmlFileRef.current?.click()}
+              disabled={busyKey !== null}
+            >
+              {busyKey === 'opml-file' ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Upload size={12} aria-hidden="true" />}
+              <span>Import OPML</span>
+            </button>
+            <input
+              ref={opmlFileRef}
+              type="file"
+              accept=".opml,.xml,text/xml,application/xml"
+              style={{ display: 'none' }}
+              onChange={(e) => void handleOpmlFile(e)}
+            />
           </form>
 
           <form className="taste-inline-form" onSubmit={(e) => void handleSaveYouTubeUrl(e)}>
@@ -399,7 +477,10 @@ export default function TasteConnectedSection() {
                   </div>
                 </div>
                 <div className="taste-panel__actions">
-                  {src.provider !== 'apple_music' || src.connection_id ? (
+                  {(src.provider === 'podcast_rss' ||
+                    (src.provider === 'spotify' && Boolean(src.connection_id || spotifyConn)) ||
+                    (src.provider === 'youtube' && Boolean(src.connection_id || youtubeConn)) ||
+                    (src.provider === 'apple_music' && Boolean(src.connection_id))) ? (
                     <button
                       type="button"
                       className="taste-btn taste-btn--subtle"

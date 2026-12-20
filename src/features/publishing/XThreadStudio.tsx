@@ -91,8 +91,11 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
           left = trimmed.slice(0, splitPos).trim();
           right = trimmed.slice(splitPos + 1).trim();
         } else {
-          left = trimmed.slice(0, mid);
-          right = trimmed.slice(mid);
+          // Slice by Unicode code points so emoji surrogate pairs are never corrupted.
+          const chars = Array.from(trimmed);
+          const cpMid = Math.floor(chars.length / 2);
+          left = chars.slice(0, cpMid).join('');
+          right = chars.slice(cpMid).join('');
         }
       }
       if (!right) return prev;

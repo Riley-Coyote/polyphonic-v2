@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Loader2, Mail } from 'lucide-react';
 import ExternalDraftCard from '@/components/drafts/ExternalDraftCard';
 import type { PublishDestinationProps } from '@/features/registry/types';
@@ -27,11 +27,29 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
   const [title, setTitle] = useState(artifact.title?.trim() || 'Untitled Newsletter');
   const [subtitle, setSubtitle] = useState('');
   const [publicationUrl, setPublicationUrl] = useState('');
+  const [handoffEmail, setHandoffEmail] = useState('');
   const [previewMode, setPreviewMode] = useState<'html' | 'markdown'>('markdown');
   const [copied, setCopied] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PublishingDraftData | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void publishingApi
+      .listDestinations()
+      .then((res) => {
+        if (!active) return;
+        const saved = res.destinations.find((d) => d.provider === 'substack_kit' && d.site_url);
+        if (saved?.site_url) {
+          setPublicationUrl((prev) => prev || saved.site_url || '');
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const kit = useMemo(
     () =>
@@ -84,6 +102,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
         subtitle: kit.subtitle,
         markdown: artifact.content,
         publication_url: kit.publicationUrl,
+        ...(handoffEmail.trim() ? { handoff_email: handoffEmail.trim() } : {}),
       });
       setDraft(res.draft);
     } catch (err) {
@@ -137,17 +156,30 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
             </label>
           </div>
 
-          <label className="pub-studio__field">
-            <span className="pub-studio__label">Subtitle</span>
-            <input
-              type="text"
-              maxLength={300}
-              className="pub-studio__input"
-              value={subtitle}
-              onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="Optional subtitle line shown below the headline"
-            />
-          </label>
+          <div className="pub-studio__grid-2">
+            <label className="pub-studio__field">
+              <span className="pub-studio__label">Subtitle</span>
+              <input
+                type="text"
+                maxLength={300}
+                className="pub-studio__input"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="Optional subtitle line shown below the headline"
+              />
+            </label>
+            <label className="pub-studio__field">
+              <span className="pub-studio__label">Mind Mail handoff email (optional)</span>
+              <input
+                type="email"
+                maxLength={200}
+                className="pub-studio__input"
+                value={handoffEmail}
+                onChange={(e) => setHandoffEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </label>
+          </div>
 
           <div className="pub-studio__bar">
             <span className="pub-studio__meta">

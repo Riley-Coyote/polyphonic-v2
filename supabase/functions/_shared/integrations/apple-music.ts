@@ -7,7 +7,7 @@
  */
 
 import { base64UrlEncode } from "../external-vault/cipher.ts";
-import { isSafePublicUrl } from "../direct-url-read.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 import {
   cleanText,
   normalizeIsoTimestamp,
@@ -33,6 +33,7 @@ export function isAppleMusicServerConfigured(): boolean {
 
 function pemToPkcs8Bytes(pem: string): Uint8Array<ArrayBuffer> {
   const body = pem
+    .replace(/\\n/g, "\n")
     .replace(/-----BEGIN [A-Z0-9 ]+-----/g, "")
     .replace(/-----END [A-Z0-9 ]+-----/g, "")
     .replace(/\s+/g, "");
@@ -100,7 +101,7 @@ function resolveAppleArtwork(artwork: unknown): string | null {
   const rawUrl = (artwork as { url?: unknown }).url;
   if (typeof rawUrl !== "string") return null;
   const filled = rawUrl.replace("{w}", "300").replace("{h}", "300");
-  return isSafePublicUrl(filled) ? filled : null;
+  return isStrictPublicHttpUrl(filled) ? filled : null;
 }
 
 export async function fetchAppleMusicRecent(
@@ -145,7 +146,7 @@ export async function fetchAppleMusicRecent(
         media_type: "track",
         title,
         creator: cleanText(attrs?.artistName, 240) || null,
-        url: typeof attrs?.url === "string" && isSafePublicUrl(attrs.url) ? attrs.url : null,
+        url: typeof attrs?.url === "string" && isStrictPublicHttpUrl(attrs.url) ? attrs.url : null,
         artwork_url: resolveAppleArtwork(attrs?.artwork),
         duration_seconds: durationMs !== null && durationMs >= 0 ? Math.round(durationMs / 1000) : null,
         consumed_at: null,
@@ -169,14 +170,35 @@ export async function fetchAppleMusicRecent(
 /* ──────────────── Zero-Key Apple Music XML & CSV Import Parsers ──────────────── */
 
 function decodeXmlBasic(text: string): string {
-  return text
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number.parseInt(n, 10)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(Number.parseInt(h, 16)));
+  return text.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (match, body) => {
+    const lower = String(body).toLowerCase();
+    if (lower.startsWith("#x")) {
+      const code = Number.parseInt(lower.slice(2), 16);
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : match;
+    }
+    if (lower.startsWith("#")) {
+      const code = Number.parseInt(lower.slice(1), 10);
+      return Number.isInteger(code) && code >= 0 && code <= 0x10ffff
+        ? String.fromCodePoint(code)
+        : match;
+    }
+    switch (lower) {
+      case "amp":
+        return "&";
+      case "lt":
+        return "<";
+      case "gt":
+        return ">";
+      case "quot":
+        return '"';
+      case "apos":
+        return "'";
+      default:
+        return match;
+    }
+  });
 }
 
 function stableTrackHash(seed: string): string {
@@ -198,7 +220,11 @@ export function parseAppleMusicLibraryXml(
 ): NormalizedTasteItem[] {
   const safeMax = Math.max(1, Math.min(500, Math.round(maxItems)));
   const tracksAnchor = xml.indexOf("<key>Tracks</key>");
-  const searchRegion = tracksAnchor >= 0 ? xml.slice(tracksAnchor) : xml;
+  let searchRegion = tracksAnchor >= 0 ? xml.slice(tracksAnchor) : xml;
+  const playlistsAnchor = searchRegion.indexOf("<key>Playlists</key>");
+  if (playlistsAnchor > 0) {
+    searchRegion = searchRegion.slice(0, playlistsAnchor);
+  }
 
   // Match flat track <dict> blocks (contain <key>Name</key> and no nested <dict>).
   const dictRe = /<dict>((?:(?!<dict>)[\s\S])*?)<\/dict>/gi;
@@ -216,6 +242,7 @@ export function parseAppleMusicLibraryXml(
     for (const pair of body.matchAll(pairRe)) {
       fields[decodeXmlBasic(pair[1]).trim()] = decodeXmlBasic(pair[3]).trim();
     }
+    if (fields["Playlist ID"] || fields["Playlist Persistent ID"]) continue;
 
     const title = cleanText(fields.Name, 500);
     if (!title) continue;
@@ -262,16 +289,21 @@ export function parseAppleMusicLibraryXml(
   return out;
 }
 
-function parseCsvRows(csv: string): string[][] {
+function parseDelimitedRows(raw: string): string[][] {
+  const input = raw.replace(/^\uFEFF/, "");
+  const firstLineEnd = input.search(/\r?\n/);
+  const firstLine = firstLineEnd >= 0 ? input.slice(0, firstLineEnd) : input;
+  const delimiter = firstLine.includes("\t") && !firstLine.includes(",") ? "\t" : ",";
+
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
 
-  for (let i = 0; i < csv.length; i += 1) {
-    const ch = csv[i];
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
     if (inQuotes) {
-      if (ch === '"' && csv[i + 1] === '"') {
+      if (ch === '"' && input[i + 1] === '"') {
         field += '"';
         i += 1;
       } else if (ch === '"') {
@@ -284,10 +316,10 @@ function parseCsvRows(csv: string): string[][] {
 
     if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ",") {
+    } else if (ch === delimiter) {
       row.push(field);
       field = "";
-    } else if (ch === "\r" && csv[i + 1] === "\n") {
+    } else if (ch === "\r" && input[i + 1] === "\n") {
       row.push(field);
       rows.push(row);
       row = [];
@@ -310,17 +342,19 @@ function parseCsvRows(csv: string): string[][] {
 }
 
 /**
- * Parses CSV playlist exports (Apple Music CSV / Soundiiz / SongShift / Music app TSV/CSV).
+ * Parses CSV or tab-delimited TSV playlist exports (Apple Music / Music.app / Soundiiz / SongShift).
  */
 export function parseAppleMusicCsv(
   csv: string,
   maxItems = 250,
 ): NormalizedTasteItem[] {
   const safeMax = Math.max(1, Math.min(500, Math.round(maxItems)));
-  const rows = parseCsvRows(csv);
+  const rows = parseDelimitedRows(csv);
   if (rows.length < 2) return [];
 
-  const header = rows[0].map((h) => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_"));
+  const header = rows[0].map((h) =>
+    h.replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
+  );
   const findCol = (...candidates: string[]): number =>
     header.findIndex((h) => candidates.includes(h));
 
@@ -363,7 +397,7 @@ export function parseAppleMusicCsv(
     }
 
     const rawUrl = urlIdx >= 0 ? (r[urlIdx] ?? "").trim() : "";
-    const safeUrl = rawUrl && isSafePublicUrl(rawUrl) ? rawUrl : null;
+    const safeUrl = rawUrl && isStrictPublicHttpUrl(rawUrl) ? rawUrl : null;
 
     out.push({
       provider: "apple_music",

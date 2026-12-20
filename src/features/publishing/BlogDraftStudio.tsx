@@ -37,6 +37,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
   const [siteUrl, setSiteUrl] = useState('');
   const [repoOwner, setRepoOwner] = useState('');
   const [repoName, setRepoName] = useState('');
+  const [baseBranch, setBaseBranch] = useState('main');
   const [contentDir, setContentDir] = useState('content/posts');
 
   const [title, setTitle] = useState(artifact.title?.trim() || 'Untitled Draft');
@@ -83,6 +84,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
       if (next === 'github_blog') {
         setRepoOwner(typeof match.config?.repo_owner === 'string' ? match.config.repo_owner : '');
         setRepoName(typeof match.config?.repo_name === 'string' ? match.config.repo_name : '');
+        setBaseBranch(typeof match.config?.base_branch === 'string' && match.config.base_branch.trim() ? match.config.base_branch : 'main');
         setContentDir(typeof match.config?.content_dir === 'string' ? match.config.content_dir : 'content/posts');
       }
     } else {
@@ -98,6 +100,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
     if (dest.provider === 'github_blog') {
       setRepoOwner(typeof dest.config?.repo_owner === 'string' ? dest.config.repo_owner : '');
       setRepoName(typeof dest.config?.repo_name === 'string' ? dest.config.repo_name : '');
+      setBaseBranch(typeof dest.config?.base_branch === 'string' && dest.config.base_branch.trim() ? dest.config.base_branch : 'main');
       setContentDir(typeof dest.config?.content_dir === 'string' ? dest.config.content_dir : 'content/posts');
     }
   };
@@ -159,12 +162,19 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
     }
 
     const chosenDest = destinations.find((d) => d.id === selectedDestId);
+    // Only bind a saved destination's connection_id if the target site URL still matches
+    // that saved destination (prevent sending site A's credentials to an edited site B URL).
+    const sameSite =
+      target === 'github_blog' ||
+      !chosenDest?.site_url ||
+      chosenDest.site_url.replace(/\/+$/, '') === siteUrl.trim().replace(/\/+$/, '');
+    const boundConnectionId = sameSite ? (chosenDest?.connection_id ?? undefined) : undefined;
     setSubmitting(true);
     setError(null);
     try {
       const res = await publishingApi.createDraft({
         provider: target,
-        connection_id: chosenDest?.connection_id ?? undefined,
+        connection_id: boundConnectionId,
         site_url: target === 'github_blog' ? undefined : siteUrl.trim(),
         title: cleanTitle,
         slug: slug.trim() || undefined,
@@ -175,6 +185,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
           ? {
               repo_owner: repoOwner.trim() || undefined,
               repo_name: repoName.trim() || undefined,
+              base_branch: baseBranch.trim() || 'main',
               content_dir: contentDir.trim() || 'content/posts',
             }
           : {}),
@@ -260,7 +271,16 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 required
                 className="pub-studio__input"
                 value={siteUrl}
-                onChange={(e) => setSiteUrl(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSiteUrl(val);
+                  if (selectedDestId) {
+                    const sel = destinations.find((d) => d.id === selectedDestId);
+                    if (sel?.site_url && sel.site_url.replace(/\/+$/, '') !== val.trim().replace(/\/+$/, '')) {
+                      setSelectedDestId('');
+                    }
+                  }
+                }}
                 placeholder={target === 'ghost' ? 'https://journal.example.com' : 'https://blog.example.com'}
               />
             </label>

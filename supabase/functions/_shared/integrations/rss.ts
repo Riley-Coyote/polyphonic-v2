@@ -9,7 +9,7 @@
  * - Pure deterministic XML/OPML extraction — zero external entity expansion (XXE-immune).
  */
 
-import { isSafePublicUrl } from "../direct-url-read.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 import {
   cleanText,
   normalizeIsoTimestamp,
@@ -78,10 +78,10 @@ export function validateSafeFeedUrl(
     return { ok: false, error: "Feed URL must not contain embedded credentials" };
   }
 
-  if (!isSafePublicUrl(parsed.toString())) {
+  if (!isStrictPublicHttpUrl(parsed.toString())) {
     return {
       ok: false,
-      error: "Feed URL must be a public http(s) address (private, loopback, and metadata addresses are blocked)",
+      error: "Feed URL must be a public http(s) address (private, loopback, single-label, and metadata addresses are blocked)",
     };
   }
 
@@ -542,24 +542,30 @@ export async function fetchAndParseFeed(
 export function normalizeFeedItemsToTasteItems(
   feed: ParsedFeed,
 ): NormalizedTasteItem[] {
-  return feed.items.map((item) => ({
-    provider: "podcast_rss",
-    external_id: `rss:${item.guid}`.slice(0, 512),
-    media_type: "podcast_episode",
-    title: item.title,
-    creator: item.creator || feed.title,
-    url: item.link || item.enclosureUrl || feed.siteUrl,
-    artwork_url: item.artworkUrl || feed.artworkUrl,
-    duration_seconds: item.durationSeconds,
-    consumed_at: item.publishedAt,
-    taste_tags: normalizeTagList([...item.categories, feed.kind === "podcast" ? "podcast" : feed.kind], 8),
-    metadata: {
-      feed_title: feed.title,
-      feed_url: feed.feedUrl,
-      enclosure_url: item.enclosureUrl,
-      enclosure_type: item.enclosureType,
-      description: item.description.slice(0, 600),
-      feed_kind: feed.kind,
-    },
-  }));
+  const dedup = new Map<string, NormalizedTasteItem>();
+  for (const item of feed.items) {
+    const externalId = `rss:${item.guid}`.slice(0, 512);
+    if (dedup.has(externalId)) continue;
+    dedup.set(externalId, {
+      provider: "podcast_rss",
+      external_id: externalId,
+      media_type: "podcast_episode",
+      title: item.title,
+      creator: item.creator || feed.title,
+      url: item.link || item.enclosureUrl || feed.siteUrl,
+      artwork_url: item.artworkUrl || feed.artworkUrl,
+      duration_seconds: item.durationSeconds,
+      consumed_at: item.publishedAt,
+      taste_tags: normalizeTagList([...item.categories, feed.kind === "podcast" ? "podcast" : feed.kind], 8),
+      metadata: {
+        feed_title: feed.title,
+        feed_url: feed.feedUrl,
+        enclosure_url: item.enclosureUrl,
+        enclosure_type: item.enclosureType,
+        description: item.description.slice(0, 600),
+        feed_kind: feed.kind,
+      },
+    });
+  }
+  return [...dedup.values()];
 }

@@ -52,6 +52,11 @@ export default function FigmaAndPublishingConnectedSection() {
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [substackSyncSummary, setSubstackSyncSummary] = useState<{
+    feedTitle: string;
+    count: number;
+    titles: string[];
+  } | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -78,7 +83,45 @@ export default function FigmaAndPublishingConnectedSection() {
     void load();
   }, [load]);
 
-  const xConnected = connections.some((c) => c.provider === 'x_publishing' && c.status === 'connected');
+  const xConn = connections.find((c) => c.provider === 'x_publishing' && c.status === 'connected') ?? null;
+  const xConnected = Boolean(xConn);
+
+  const handleDisconnectConnection = async (connectionId: string, label: string) => {
+    setBusyKey(`disc:${connectionId}`);
+    setError(null);
+    try {
+      await publishingApi.disconnectConnection(connectionId);
+      if (label === 'Figma') setInspection(null);
+      toast({ title: `${label} disconnected`, description: 'Encrypted credentials removed from your vault.' });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Could not disconnect ${label}.`);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleSyncSubstackRss = async (dest: PublishingDestination) => {
+    if (!dest.site_url) return;
+    setBusyKey(`rss:${dest.id}`);
+    setError(null);
+    try {
+      const res = await publishingApi.syncSubstackRss(dest.site_url);
+      setSubstackSyncSummary({
+        feedTitle: res.feed_title,
+        count: res.items.length,
+        titles: res.items.slice(0, 3).map((item) => item.title),
+      });
+      toast({
+        title: 'Substack archive synced',
+        description: `Read ${res.items.length} published ${res.items.length === 1 ? 'post' : 'posts'} from ${res.feed_title}.`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sync Substack RSS feed.');
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const handleStartOAuth = async (provider: 'figma' | 'x_publishing') => {
     setBusyKey(`oauth:${provider}`);
@@ -266,10 +309,11 @@ export default function FigmaAndPublishingConnectedSection() {
                   <button
                     type="button"
                     className="pub-btn pub-btn--ghost"
-                    onClick={() => void publishingApi.disconnectConnection(figmaConn.id).then(() => load())}
+                    onClick={() => void handleDisconnectConnection(figmaConn.id, 'Figma')}
                     disabled={busyKey !== null}
                   >
-                    Disconnect
+                    {busyKey === `disc:${figmaConn.id}` ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}
+                    <span>Disconnect</span>
                   </button>
                 ) : (
                   <button
@@ -375,15 +419,28 @@ export default function FigmaAndPublishingConnectedSection() {
                   Sequential reply-chained threads with 280-char validation and partial-failure recovery.
                 </div>
               </div>
-              <button
-                type="button"
-                className="pub-btn pub-btn--primary"
-                onClick={() => void handleStartOAuth('x_publishing')}
-                disabled={busyKey !== null || !xOAuthReady}
-                title={!xOAuthReady ? 'Configure EXT_OAUTH_X_CLIENT_ID to enable X OAuth' : undefined}
-              >
-                {xConnected ? 'Reconnect X' : xOAuthReady ? 'Connect X' : 'Ready (X OAuth key needed)'}
-              </button>
+              <div className="pub-tweet-card__tools">
+                {xConn ? (
+                  <button
+                    type="button"
+                    className="pub-btn pub-btn--ghost"
+                    onClick={() => void handleDisconnectConnection(xConn.id, 'X')}
+                    disabled={busyKey !== null}
+                  >
+                    {busyKey === `disc:${xConn.id}` ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : null}
+                    <span>Disconnect</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="pub-btn pub-btn--primary"
+                  onClick={() => void handleStartOAuth('x_publishing')}
+                  disabled={busyKey !== null || !xOAuthReady}
+                  title={!xOAuthReady ? 'Configure EXT_OAUTH_X_CLIENT_ID to enable X OAuth' : undefined}
+                >
+                  {xConnected ? 'Reconnect X' : xOAuthReady ? 'Connect X' : 'Ready (X OAuth key needed)'}
+                </button>
+              </div>
             </div>
 
             {/* Ghost Draft Destination */}
@@ -498,17 +555,44 @@ export default function FigmaAndPublishingConnectedSection() {
                         {dest.site_url ? ` · ${dest.site_url}` : ''}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      className="pub-btn pub-btn--ghost pub-btn--icon"
-                      onClick={() => void handleDeleteDestination(dest.id)}
-                      disabled={busyKey !== null}
-                      aria-label={`Remove ${dest.label}`}
-                    >
-                      <Trash2 size={12} aria-hidden="true" />
-                    </button>
+                    <div className="pub-tweet-card__tools">
+                      {dest.provider === 'substack_kit' && dest.site_url ? (
+                        <button
+                          type="button"
+                          className="pub-btn pub-btn--subtle"
+                          onClick={() => void handleSyncSubstackRss(dest)}
+                          disabled={busyKey !== null}
+                        >
+                          {busyKey === `rss:${dest.id}` ? (
+                            <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Rss size={11} aria-hidden="true" />
+                          )}
+                          <span>Sync RSS</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="pub-btn pub-btn--ghost pub-btn--icon"
+                        onClick={() => void handleDeleteDestination(dest.id)}
+                        disabled={busyKey !== null}
+                        aria-label={`Remove ${dest.label}`}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 ))}
+              </div>
+            ) : null}
+
+            {substackSyncSummary ? (
+              <div className="pub-notice" role="status">
+                <strong>{substackSyncSummary.feedTitle}</strong> · {substackSyncSummary.count} published{' '}
+                {substackSyncSummary.count === 1 ? 'post' : 'posts'} read via RSS
+                {substackSyncSummary.titles.length > 0
+                  ? `: ${substackSyncSummary.titles.join(' · ')}`
+                  : '.'}
               </div>
             ) : null}
           </div>

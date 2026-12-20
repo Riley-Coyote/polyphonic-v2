@@ -23,6 +23,7 @@ import {
   type StoredExternalConnection,
 } from "../../external-vault/store.ts";
 import {
+  detectFigmaAuthMode,
   exportFigmaNodePngs,
   inspectFigmaFileContext,
   parseFigmaUrl,
@@ -61,6 +62,11 @@ import {
   xThreadTweetLength,
 } from "../../integrations/x-threads.ts";
 import {
+  createMindMailDraft,
+  type MindMailboxRow,
+  type MindMailDbClient,
+} from "../../mind-mail/pipeline.ts";
+import {
   recordUntrustedTaint,
   shouldDowngradeAutonomousAction,
   type TaintDbClient,
@@ -87,11 +93,11 @@ async function resolveConnectionForProviders(
 ): Promise<StoredExternalConnection | null> {
   if (connectionId && UUID_RE.test(connectionId)) {
     const direct = await store.read(userId, connectionId).catch(() => null);
-    if (direct && direct.connection.status !== "disabled") return direct;
+    if (direct && direct.connection.status === "connected") return direct;
   }
   for (const provider of providers) {
     const found = await store.findActiveByProvider(userId, provider).catch(() => null);
-    if (found && found.connection.status !== "disabled") return found;
+    if (found && found.connection.status === "connected") return found;
   }
   return null;
 }
@@ -250,7 +256,9 @@ export async function executeGhostDraft(
     ? payload.title.trim()
     : ctx.draft.title;
   const markdown = typeof payload.markdown === "string" ? payload.markdown : "";
-  const html = typeof payload.html === "string" ? payload.html : undefined;
+  // Always compile fresh XSS-safe HTML from `markdown` when present so user edits
+  // via ExternalDraftCard never get shadowed by stale pre-rendered `payload.html`.
+  const html = !markdown.trim() && typeof payload.html === "string" ? payload.html : undefined;
   const excerpt = typeof payload.excerpt === "string" ? payload.excerpt : null;
   const slug = typeof payload.slug === "string" ? payload.slug : null;
   const tags = asStringArray(payload.tags, 12);
@@ -318,7 +326,9 @@ export async function executeWordPressDraft(
     ? payload.title.trim()
     : ctx.draft.title;
   const markdown = typeof payload.markdown === "string" ? payload.markdown : "";
-  const html = typeof payload.html === "string" ? payload.html : undefined;
+  // Always compile fresh XSS-safe HTML from `markdown` when present so user edits
+  // via ExternalDraftCard never get shadowed by stale pre-rendered `payload.html`.
+  const html = !markdown.trim() && typeof payload.html === "string" ? payload.html : undefined;
   const excerpt = typeof payload.excerpt === "string" ? payload.excerpt : null;
   const slug = typeof payload.slug === "string" ? payload.slug : null;
 
@@ -470,13 +480,48 @@ export async function executeSubstackKitDraft(
     ? buildSubstackHandoffEmail(kit, payload.handoff_email.trim())
     : null;
 
+  let mindMailDraftId: string | null = null;
+  let mindMailThreadId: string | null = null;
+  if (handoffEmail && handoffEmail.to.length > 0 && typeof ctx.db?.from === "function") {
+    try {
+      const mailboxRes = await ctx.db
+        .from("mind_mailboxes")
+        .select("*")
+        .eq("user_id", ctx.userId)
+        .eq("status", "active")
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      const mailbox = mailboxRes?.data as MindMailboxRow | null;
+      if (mailbox && mailbox.id) {
+        const createdMail = await createMindMailDraft(ctx.db as unknown as MindMailDbClient, {
+          userId: ctx.userId,
+          mailbox,
+          to: handoffEmail.to,
+          subject: handoffEmail.subject,
+          textBody: handoffEmail.text_body,
+          htmlBody: handoffEmail.html_body,
+          untrustedOrigin: ctx.draft.untrusted_origin,
+        });
+        mindMailDraftId = createdMail.draft.id;
+        mindMailThreadId = createdMail.thread.id;
+      }
+    } catch (mailErr) {
+      console.warn("[teamG] optional Mind Mail handoff draft skipped:", mailErr);
+    }
+  }
+
   return {
     ok: true,
     result: {
       provider: "substack_kit",
       kit,
       handoff_email: handoffEmail,
-      note: "Substack-Ready Draft Kit compiled. Copy rich text or download HTML/Markdown, then open Substack New Draft.",
+      mind_mail_draft_id: mindMailDraftId,
+      mind_mail_thread_id: mindMailThreadId,
+      note: mindMailDraftId
+        ? "Substack-Ready Draft Kit compiled and staged as a Mind Mail handoff draft for approval."
+        : "Substack-Ready Draft Kit compiled. Copy rich text or download HTML/Markdown, then open Substack New Draft.",
     },
   };
 }
@@ -577,14 +622,16 @@ export const teamGSlot: ToolPluginSlot = {
         }
 
         const summary = buildDeterministicTasteSummary(items);
+        // Keep ALL untrusted external titles, creators, and feed descriptions strictly
+        // inside `untrusted_items_block` (`<untrusted_external>`) so `stripUntrustedBlocksForPlanner()`
+        // can cleanly redact them and external metadata never leaks unwrapped into planner prompts.
         return {
           ok: true,
           count: items.length,
-          atmosphere: summary.summary_text,
           providers: summary.providers,
-          recurring_creators: summary.recurring_creators,
+          media_types: summary.media_types,
           top_tags: summary.top_tags,
-          steward_notes: summary.personal_notes,
+          steward_notes: summary.personal_notes.map((n) => n.note),
           untrusted_items_block: formatTasteItemsForUntrustedContext(items),
         };
       },
@@ -665,16 +712,17 @@ export const teamGSlot: ToolPluginSlot = {
         }
 
         const secret = await store.credential<{ access_token?: string; token?: string; token_type?: string }>(conn);
-        const authMode: "oauth" | "pat" = secret.token_type === "pat" ? "pat" : "oauth";
+        const authMode = detectFigmaAuthMode(secret);
         const accessToken = authMode === "pat"
           ? (secret.token || secret.access_token || "").trim()
           : (await resolveFreshVaultAccessToken({ store, record: conn })).accessToken;
 
+        const sessionKey = ctx.threadId ? `thread:${ctx.threadId}` : "global";
         const inspection = await inspectFigmaFileContext({
           db: ctx.supabase as unknown as TaintDbClient,
           userId: ctx.userId,
           agentId: ctx.agentId || "luca",
-          sessionKey: ctx.threadId ? `thread:${ctx.threadId}` : "global",
+          sessionKey,
           accessToken,
           authMode,
           fileKey,
@@ -695,6 +743,7 @@ export const teamGSlot: ToolPluginSlot = {
               admin: ctx.supabase as unknown as FigmaStorageAdmin,
               userId: ctx.userId,
               agentId: ctx.agentId || "luca",
+              sessionKey,
               fileKey: inspection.fileKey,
               fileName: inspection.fileName,
               canonicalUrl: parsed?.canonicalUrl,
@@ -707,6 +756,7 @@ export const teamGSlot: ToolPluginSlot = {
               node_id: pngs[0].nodeId,
               attachment_id: stored.attachmentId,
               storage_path: stored.storagePath,
+              taint_recorded: stored.taintRecorded,
               sensory_ingest: stored.sensoryIngest,
             };
           }
@@ -878,7 +928,54 @@ export const teamGSlot: ToolPluginSlot = {
         const tags = asStringArray(args.tags, 12);
         const excerpt = typeof args.excerpt === "string" ? args.excerpt.trim().slice(0, 400) : null;
         const slug = typeof args.slug === "string" ? args.slug.trim().slice(0, 120) : null;
-        const siteUrl = typeof args.site_url === "string" ? args.site_url.trim() : "";
+        let siteUrl = typeof args.site_url === "string" ? args.site_url.trim() : "";
+        let resolvedConnectionId: string | null = null;
+        let savedDestConfig: Record<string, unknown> = {};
+
+        // Auto-resolve user's saved `publishing_destinations` row for this provider when
+        // site_url / GitHub repo fields aren't explicitly passed in tool args.
+        if (["ghost", "wordpress", "github_blog", "substack_kit"].includes(destination)) {
+          try {
+            const destQuery = ctx.supabase.from("publishing_destinations") as {
+              select: (c: string) => {
+                eq: (k: string, v: unknown) => {
+                  eq: (k: string, v: unknown) => {
+                    eq: (k: string, v: unknown) => {
+                      limit: (n: number) => PromiseLike<{ data: unknown; error: unknown }>;
+                    };
+                  };
+                };
+              };
+            };
+            const { data: destRows } = await destQuery
+              .select("id, site_url, connection_id, config")
+              .eq("user_id", ctx.userId)
+              .eq("provider", destination)
+              .eq("status", "connected")
+              .limit(5);
+            const list = Array.isArray(destRows)
+              ? (destRows as Array<{
+                  site_url?: string | null;
+                  connection_id?: string | null;
+                  config?: Record<string, unknown> | null;
+                }>)
+              : [];
+            const matched = siteUrl
+              ? list.find((d) => d.site_url && d.site_url.replace(/\/+$/, "") === siteUrl.replace(/\/+$/, ""))
+              : list[0];
+            if (matched) {
+              if (!siteUrl && typeof matched.site_url === "string") siteUrl = matched.site_url;
+              if (typeof matched.connection_id === "string" && UUID_RE.test(matched.connection_id)) {
+                resolvedConnectionId = matched.connection_id;
+              }
+              if (matched.config && typeof matched.config === "object") {
+                savedDestConfig = matched.config;
+              }
+            }
+          } catch {
+            // Best-effort lookup; proceed with explicit arguments.
+          }
+        }
 
         let actionKind = "create_draft";
         let payload: Record<string, unknown> = {};
@@ -892,7 +989,6 @@ export const teamGSlot: ToolPluginSlot = {
             site_url: siteCheck.siteUrl,
             title,
             markdown,
-            html: built.posts[0].html,
             excerpt,
             slug: built.posts[0].slug ?? null,
             tags,
@@ -907,7 +1003,6 @@ export const teamGSlot: ToolPluginSlot = {
             site_url: siteCheck.siteUrl,
             title,
             markdown,
-            html: built.content,
             excerpt,
             slug: built.slug ?? null,
             tags,
@@ -915,13 +1010,31 @@ export const teamGSlot: ToolPluginSlot = {
           };
           summary = `WordPress draft post for ${siteCheck.siteUrl} (status: draft).`;
         } else if (destination === "github_blog") {
+          const contentDir = typeof args.content_dir === "string" && args.content_dir.trim()
+            ? args.content_dir.trim()
+            : typeof savedDestConfig.content_dir === "string"
+              ? savedDestConfig.content_dir
+              : "content/posts";
+          const repoOwner = typeof args.repo_owner === "string" && args.repo_owner.trim()
+            ? args.repo_owner.trim()
+            : typeof savedDestConfig.repo_owner === "string"
+              ? savedDestConfig.repo_owner
+              : null;
+          const repoName = typeof args.repo_name === "string" && args.repo_name.trim()
+            ? args.repo_name.trim()
+            : typeof savedDestConfig.repo_name === "string"
+              ? savedDestConfig.repo_name
+              : null;
+          const baseBranch = typeof savedDestConfig.base_branch === "string" && savedDestConfig.base_branch.trim()
+            ? savedDestConfig.base_branch.trim()
+            : "main";
           const bundle = buildGithubBlogMarkdown({
             title,
             bodyMarkdown: markdown,
             excerpt,
             slug,
             tags,
-            contentDir: typeof args.content_dir === "string" ? args.content_dir : null,
+            contentDir,
           });
           payload = {
             title,
@@ -930,9 +1043,10 @@ export const teamGSlot: ToolPluginSlot = {
             slug: bundle.slug,
             tags,
             file_path: bundle.filePath,
-            repo_owner: typeof args.repo_owner === "string" ? args.repo_owner.trim() : null,
-            repo_name: typeof args.repo_name === "string" ? args.repo_name.trim() : null,
-            content_dir: typeof args.content_dir === "string" ? args.content_dir.trim() : "content/posts",
+            repo_owner: repoOwner,
+            repo_name: repoName,
+            base_branch: baseBranch,
+            content_dir: contentDir,
             draft: true,
           };
           summary = `GitHub Markdown blog draft (${bundle.filePath}, draft: true).`;
@@ -976,6 +1090,7 @@ export const teamGSlot: ToolPluginSlot = {
           {
             userId: ctx.userId,
             agentId: ctx.agentId || "luca",
+            connectionId: resolvedConnectionId,
             threadId: ctx.threadId,
             sourceMessageId: ctx.sourceMessageId,
             provider: destination,

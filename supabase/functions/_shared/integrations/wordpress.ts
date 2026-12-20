@@ -9,8 +9,8 @@
  *   with `draft: true`, clean filename/slug, and optional Draft PR creation.
  */
 
-import { isSafePublicUrl } from "../direct-url-read.ts";
-import { markdownToSemanticHtml, slugifyFilename } from "./substack.ts";
+import { markdownToSemanticHtml, sanitizeFallbackHtml, slugifyFilename } from "./substack.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export interface WordPressDraftInput {
   title: string;
@@ -51,10 +51,10 @@ export function validateWordPressSiteUrl(
   if (parsed.username || parsed.password) {
     return { ok: false, error: "WordPress site URL must not include credentials" };
   }
-  if (!isSafePublicUrl(parsed.toString())) {
+  if (!isStrictPublicHttpUrl(parsed.toString())) {
     return {
       ok: false,
-      error: "WordPress site URL must be a public http(s) address (private, loopback, and metadata addresses are blocked)",
+      error: "WordPress site URL must be a public http(s) address (private, loopback, single-label, and metadata addresses are blocked)",
     };
   }
 
@@ -68,9 +68,13 @@ export function buildWordPressDraftPayload(input: WordPressDraftInput): WordPres
     throw new Error("WordPress draft title is required.");
   }
 
-  const content = input.html?.trim()
-    ? input.html.trim()
-    : markdownToSemanticHtml(input.markdown ?? "");
+  // Prefer compiling fresh XSS-safe HTML from `markdown` whenever present so
+  // user edits to `markdown` in ExternalDraftCard always take effect.
+  const content = input.markdown?.trim()
+    ? markdownToSemanticHtml(input.markdown)
+    : input.html?.trim()
+      ? sanitizeFallbackHtml(input.html.trim())
+      : "";
 
   const payload: WordPressDraftApiPayload = {
     title,
@@ -128,7 +132,7 @@ export async function createWordPressDraft(opts: {
       method: "POST",
       redirect: "manual",
       headers: {
-        Authorization: `Basic ${btoa(`${username}:${appPassword}`)}`,
+        Authorization: `Basic ${utf8ToBase64(`${username}:${appPassword}`)}`,
         "Content-Type": "application/json",
         Accept: "application/json",
       },
@@ -164,7 +168,7 @@ export async function createWordPressDraft(opts: {
   return {
     ok: true,
     postId,
-    link: typeof data?.link === "string" && isSafePublicUrl(data.link) ? data.link : null,
+    link: typeof data?.link === "string" && isStrictPublicHttpUrl(data.link) ? data.link : null,
     editorUrl,
     status: "draft",
   };
@@ -306,73 +310,80 @@ export async function createGithubBlogDraftPr(opts: {
     "User-Agent": "Polyphonic-Publishing/1.0",
   };
 
-  // 1. Resolve base branch HEAD SHA
-  const refRes = await fetchFn(`${apiBase}/git/ref/heads/${encodeURIComponent(baseBranch)}`, {
-    method: "GET",
-    headers,
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!refRes.ok) {
-    return { ok: false, error: `Could not read base branch '${baseBranch}' (HTTP ${refRes.status}).` };
-  }
-  const refJson = (await refRes.json().catch(() => null)) as { object?: { sha?: string } } | null;
-  const baseSha = refJson?.object?.sha;
-  if (!baseSha) {
-    return { ok: false, error: "Could not determine base commit SHA." };
-  }
+  try {
+    // 1. Resolve base branch HEAD SHA
+    const refRes = await fetchFn(`${apiBase}/git/ref/heads/${encodeURIComponent(baseBranch)}`, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!refRes.ok) {
+      return { ok: false, error: `Could not read base branch '${baseBranch}' (HTTP ${refRes.status}).` };
+    }
+    const refJson = (await refRes.json().catch(() => null)) as { object?: { sha?: string } } | null;
+    const baseSha = refJson?.object?.sha;
+    if (!baseSha) {
+      return { ok: false, error: "Could not determine base commit SHA." };
+    }
 
-  // 2. Create draft branch
-  const uniqueBranch = `${opts.bundle.branchName}-${Date.now().toString(36).slice(-4)}`;
-  const createRefRes = await fetchFn(`${apiBase}/git/refs`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ ref: `refs/heads/${uniqueBranch}`, sha: baseSha }),
-    signal: AbortSignal.timeout(12_000),
-  });
-  if (!createRefRes.ok) {
-    return { ok: false, error: `Could not create draft branch (HTTP ${createRefRes.status}).` };
-  }
+    // 2. Create draft branch
+    const uniqueBranch = `${opts.bundle.branchName}-${Date.now().toString(36).slice(-4)}`;
+    const createRefRes = await fetchFn(`${apiBase}/git/refs`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ref: `refs/heads/${uniqueBranch}`, sha: baseSha }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!createRefRes.ok) {
+      return { ok: false, error: `Could not create draft branch (HTTP ${createRefRes.status}).` };
+    }
 
-  // 3. Commit Markdown file onto the draft branch
-  const encodedPath = opts.bundle.filePath.split("/").map(encodeURIComponent).join("/");
-  const putRes = await fetchFn(`${apiBase}/contents/${encodedPath}`, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify({
-      message: opts.bundle.prTitle,
-      content: utf8ToBase64(opts.bundle.markdown),
+    // 3. Commit Markdown file onto the draft branch
+    const encodedPath = opts.bundle.filePath.split("/").map(encodeURIComponent).join("/");
+    const putRes = await fetchFn(`${apiBase}/contents/${encodedPath}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        message: opts.bundle.prTitle,
+        content: utf8ToBase64(opts.bundle.markdown),
+        branch: uniqueBranch,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!putRes.ok) {
+      return { ok: false, error: `Could not commit markdown file (HTTP ${putRes.status}).` };
+    }
+
+    // 4. Open Draft Pull Request (`draft: true` always enforced)
+    const prRes = await fetchFn(`${apiBase}/pulls`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        title: opts.bundle.prTitle,
+        head: uniqueBranch,
+        base: baseBranch,
+        body: opts.bundle.prBody,
+        draft: true,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!prRes.ok) {
+      return { ok: false, error: `Branch committed, but Draft PR creation failed (HTTP ${prRes.status}).` };
+    }
+    const prJson = (await prRes.json().catch(() => null)) as { number?: number; html_url?: string } | null;
+
+    return {
+      ok: true,
+      prNumber: typeof prJson?.number === "number" ? prJson.number : null,
+      prUrl: typeof prJson?.html_url === "string" ? prJson.html_url : null,
       branch: uniqueBranch,
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!putRes.ok) {
-    return { ok: false, error: `Could not commit markdown file (HTTP ${putRes.status}).` };
-  }
-
-  // 4. Open Draft Pull Request (`draft: true` always enforced)
-  const prRes = await fetchFn(`${apiBase}/pulls`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      title: opts.bundle.prTitle,
-      head: uniqueBranch,
-      base: baseBranch,
-      body: opts.bundle.prBody,
+      filePath: opts.bundle.filePath,
       draft: true,
-    }),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!prRes.ok) {
-    return { ok: false, error: `Branch committed, but Draft PR creation failed (HTTP ${prRes.status}).` };
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Could not reach GitHub API",
+    };
   }
-  const prJson = (await prRes.json().catch(() => null)) as { number?: number; html_url?: string } | null;
-
-  return {
-    ok: true,
-    prNumber: typeof prJson?.number === "number" ? prJson.number : null,
-    prUrl: typeof prJson?.html_url === "string" ? prJson.html_url : null,
-    branch: uniqueBranch,
-    filePath: opts.bundle.filePath,
-    draft: true,
-  };
 }

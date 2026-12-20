@@ -77,7 +77,7 @@
 
 /* ── Atmosphere Summary Card ── */
 .taste-digest {
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: hsl(var(--tp-raised));
   border-radius: 14px;
   padding: 18px 20px;
   display: flex;
@@ -173,7 +173,7 @@
   border-radius: 10px;
   padding: 9px 12px;
   font-size: 13px;
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: var(--input-bg, hsl(var(--tp-raised)));
   color: var(--text-primary, hsl(var(--tp-ink)));
 }
 
@@ -247,7 +247,7 @@
 }
 
 .taste-item {
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: hsl(var(--tp-raised));
   border-radius: 12px;
   padding: 14px 16px;
   display: flex;
@@ -362,7 +362,7 @@
 }
 
 .taste-connected__card {
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: hsl(var(--tp-raised));
   border-radius: 12px;
   padding: 15px 16px;
   display: flex;
@@ -396,7 +396,7 @@
 }
 
 .taste-connected__source-row {
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: hsl(var(--tp-raised));
   border-radius: 10px;
   padding: 11px 14px;
   display: flex;
@@ -415,7 +415,7 @@
 }
 
 .taste-empty {
-  background: var(--bg-elevated, hsl(var(--tp-raised)));
+  background: hsl(var(--tp-raised));
   border-radius: 12px;
   padding: 20px;
   font-size: 13px;

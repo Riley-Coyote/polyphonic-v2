@@ -16,7 +16,6 @@
  */
 
 import { ATTACHMENT_BUCKET, capabilitiesFor } from "../attachments.ts";
-import { isSafePublicUrl } from "../direct-url-read.ts";
 import { isMacMemoryMode, type MemoryLocationClient } from "../memory-location.ts";
 import {
   invokeSensoryIngest,
@@ -28,6 +27,7 @@ import {
   type TaintDbClient,
 } from "../untrusted-input.ts";
 import { cleanText } from "./taste-types.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 
 export const FIGMA_SCOPES = [
   "file_content:read",
@@ -87,9 +87,31 @@ export interface ExportedFigmaPng {
 
 export function normalizeFigmaNodeId(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const decoded = decodeURIComponent(raw.trim()).replace(/-/g, ":");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw.trim()).replace(/-/g, ":");
+  } catch {
+    return null;
+  }
   if (!/^[0-9]{1,12}:[0-9]{1,12}$/.test(decoded)) return null;
   return decoded;
+}
+
+/**
+ * Classifies a stored Figma vault credential as Personal Access Token (`X-Figma-Token`)
+ * vs OAuth Bearer (`Authorization: Bearer`), handling both explicit `token_type: "pat"`
+ * and plain `{ token }` saves via `ext-connections-manage`.
+ */
+export function detectFigmaAuthMode(secret: {
+  access_token?: string | null;
+  token?: string | null;
+  token_type?: string | null;
+}): "oauth" | "pat" {
+  if (secret.token_type === "pat") return "pat";
+  if (!secret.access_token && typeof secret.token === "string" && secret.token.trim().length > 0) {
+    return "pat";
+  }
+  return "oauth";
 }
 
 /**
@@ -373,6 +395,46 @@ async function computeBytesSha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function readResponseBytesLimited(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const declaredLen = response.headers.get("content-length");
+  if (declaredLen && /^\d+$/.test(declaredLen) && Number.parseInt(declaredLen, 10) > maxBytes) {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const buf = new Uint8Array(await response.arrayBuffer());
+    return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
+  }
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  if (total === 0) return null;
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export async function exportFigmaNodePngs(opts: {
   accessToken: string;
   authMode?: "oauth" | "pat";
@@ -418,7 +480,7 @@ export async function exportFigmaNodePngs(opts: {
   const out: ExportedFigmaPng[] = [];
   for (const nodeId of cleanIds) {
     const imgUrl = data?.images?.[nodeId];
-    if (!imgUrl || !isSafePublicUrl(imgUrl) || !imgUrl.startsWith("https://")) {
+    if (!imgUrl || !isStrictPublicHttpUrl(imgUrl) || !imgUrl.startsWith("https://")) {
       continue;
     }
 
@@ -429,15 +491,8 @@ export async function exportFigmaNodePngs(opts: {
     });
     if (!dlRes.ok) continue;
 
-    const declaredLen = dlRes.headers.get("content-length");
-    if (declaredLen && Number.parseInt(declaredLen, 10) > MAX_EXPORT_PNG_BYTES) {
-      await dlRes.body?.cancel().catch(() => {});
-      continue;
-    }
-
-    const buf = new Uint8Array(await dlRes.arrayBuffer());
-    if (buf.byteLength === 0 || buf.byteLength > MAX_EXPORT_PNG_BYTES) continue;
-    if (!isPngSignature(buf)) continue;
+    const buf = await readResponseBytesLimited(dlRes, MAX_EXPORT_PNG_BYTES);
+    if (!buf || !isPngSignature(buf)) continue;
 
     out.push({
       nodeId,
@@ -485,6 +540,7 @@ export async function storeFigmaPngAndRemember(opts: {
   admin: FigmaStorageAdmin;
   userId: string;
   agentId?: string;
+  sessionKey?: string;
   fileKey: string;
   fileName: string;
   canonicalUrl?: string | null;
@@ -498,6 +554,7 @@ export async function storeFigmaPngAndRemember(opts: {
   storageBucket: string;
   storagePath: string;
   signedUrl: string | null;
+  taintRecorded: boolean;
   sensoryIngest: SensoryIngestResult | null;
 }> {
   const safeNode = opts.exported.nodeId.replace(/[^0-9A-Za-z_-]+/g, "-");
@@ -514,7 +571,7 @@ export async function storeFigmaPngAndRemember(opts: {
   }
 
   const nowIso = new Date().toISOString();
-  const { data: attRow } = await opts.admin
+  const { data: attRow, error: attErr } = await opts.admin
     .from("chat_attachments")
     .insert({
       user_id: opts.userId,
@@ -534,10 +591,23 @@ export async function storeFigmaPngAndRemember(opts: {
     .select("id")
     .maybeSingle();
 
+  if (attErr) {
+    throw new Error("Could not record Figma frame attachment metadata.");
+  }
+
   const attachmentId =
     attRow && typeof attRow === "object" && typeof (attRow as { id?: unknown }).id === "string"
       ? (attRow as { id: string }).id
       : null;
+
+  // Record 24-hour rolling taint whenever external Figma visual content is exported/ingested.
+  const taint = await recordUntrustedTaint(opts.admin as unknown as TaintDbClient, {
+    userId: opts.userId,
+    agentId: opts.agentId ?? "luca",
+    sessionKey: opts.sessionKey ?? "global",
+    sourceKind: "figma",
+    sourceRef: `${opts.fileKey}:${opts.exported.nodeId}`,
+  });
 
   const signed = await opts.admin.storage.from(ATTACHMENT_BUCKET).createSignedUrl(storagePath, 900);
   const signedUrl = signed.data?.signedUrl ?? null;
@@ -580,6 +650,7 @@ export async function storeFigmaPngAndRemember(opts: {
     storageBucket: ATTACHMENT_BUCKET,
     storagePath,
     signedUrl,
+    taintRecorded: taint.ok,
     sensoryIngest,
   };
 }

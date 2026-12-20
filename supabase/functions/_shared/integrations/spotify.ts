@@ -6,7 +6,7 @@
  * into `public.taste_items`.
  */
 
-import { isSafePublicUrl } from "../direct-url-read.ts";
+import { isStrictPublicHttpUrl } from "./url-safety.ts";
 import {
   cleanText,
   normalizeIsoTimestamp,
@@ -27,7 +27,7 @@ function safeImageUrl(images: unknown): string | null {
   for (const img of images) {
     if (img && typeof img === "object" && typeof (img as { url?: unknown }).url === "string") {
       const url = (img as { url: string }).url.trim();
-      if (isSafePublicUrl(url)) return url;
+      if (isStrictPublicHttpUrl(url)) return url;
     }
   }
   return null;
@@ -36,7 +36,7 @@ function safeImageUrl(images: unknown): string | null {
 function safeExternalUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
-  return isSafePublicUrl(trimmed) ? trimmed : null;
+  return isStrictPublicHttpUrl(trimmed) ? trimmed : null;
 }
 
 function joinArtists(artists: unknown): string | null {
