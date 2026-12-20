@@ -193,7 +193,7 @@
 .pc-films-topbar .ch-frame-switch {
   --ch-ink: #fff;
   --ch-hover: #242424;
-  --ch-faint: #b8b8bc;
+  --ch-faint: var(--ch-soft);
   min-height: 34px;
   padding-inline: 8px;
 }

@@ -4224,11 +4224,7 @@ html.dark .pc-policy-menu {
   flex-direction: column;
   background: var(--ch-bg);
   color: var(--ch-ink);
-  /* Lock cinema tokens so Paper light mode never washes out the screening room */
-  --mn-ink: 0 0% 96%;
-  --mn-ink-muted: 0 0% 74%;
-  --mn-ink-faint: 0 0% 54%;
-  --mn-ink-ghost: 0 0% 36%;
+  /* The screening room's greys are the always-dark palette's (windowTokens.css), in either theme. */
   --mn-surface: 0 0% 0%;
   --pc-rule: var(--ch-line, rgb(255 255 255 / 0.09));
   --pc-rule-subtle: var(--ch-line, rgb(255 255 255 / 0.06));

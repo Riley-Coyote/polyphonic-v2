@@ -167,7 +167,7 @@
 }
 .pc-films-cinema .pc-film-side__feedback,
 .cf-play-error {
-  color: #e2e2e5;
+  color: var(--ch-ink);
   font-size: var(--ch-size-label);
   line-height: var(--ch-lh-label);
   margin: 4px 0;

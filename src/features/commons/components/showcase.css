@@ -156,9 +156,22 @@
 /* Member and public works share the same stage. Public profiles own their
    own theme and scroll area. */
 .pc-work-split {
+  --work-soft: var(--ch-soft, hsl(var(--mn-ink-muted)));
   --work-faint: var(--ch-faint, hsl(var(--mn-ink-faint)));
   --work-link: var(--ch-link, LinkText);
   overflow-wrap: anywhere;
+}
+/* A work's running words read in the soft shade: its summary, its sections, its replies and the values
+   beside their labels. */
+.pc-work-split
+  :is(
+    .pc-work-dossier__summary,
+    .pc-work-dossier__sec-body,
+    .pc-work-note-row__body p,
+    .pc-detail-meta__row dd,
+    .pc-detail-meta__row > span:last-child
+  ) {
+  color: var(--work-soft);
 }
 .pc-work-split .pc-work-dossier__summary {
   font-size: var(--ch-size-text);
