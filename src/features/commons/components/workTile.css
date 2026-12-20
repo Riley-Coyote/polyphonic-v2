@@ -1,0 +1,144 @@
+/* One tile for a piece of work, on profiles and on the Works page. Every tile in a row has one
+   shape; the title and caption sit outside, below, and each tile shares its row's three tracks
+   (frame, title, caption), so captions in a row stand on one line however the titles wrap. */
+.ch-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  row-gap: 0;
+  padding-top: 20px;
+}
+.ch-tile {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-content: start;
+  justify-items: stretch;
+  min-width: 0;
+  margin-bottom: 34px;
+  text-align: left;
+  color: var(--ch-ink);
+  overflow-wrap: anywhere;
+  border-radius: var(--ch-radius-media);
+}
+.ch-tile:focus-visible {
+  outline: 2px solid var(--ch-link);
+  outline-offset: 4px;
+}
+.ch-tile-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--ch-radius-media);
+  /* Every piece sits inside a hairline. */
+  border: 1px solid var(--ch-line);
+  color: var(--ch-faint);
+  transition: border-color var(--ch-fade-time) var(--ch-fade);
+}
+/* A tile never crops the work: the picture stands whole on a mat, like a print on a wall. A picture
+   near the frame's own shape fills it. */
+.ch-tile-frame[data-picture] {
+  background: var(--ch-panel);
+}
+.ch-tile-frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+/* Its own first lines, set small in the face it was published in: a miniature of the page, one
+   quiet grey, fading out over the lower third. The title beneath is what you read. */
+.ch-tile-frame[data-words] {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 20px 20px 0;
+}
+.ch-tile-words {
+  overflow: hidden;
+  font-family: var(--ch-face-edition);
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-soft);
+  text-wrap: pretty;
+  -webkit-mask-image: linear-gradient(to bottom, #000 66%, transparent);
+  mask-image: linear-gradient(to bottom, #000 66%, transparent);
+}
+.ch-tile-words > span {
+  display: block;
+}
+.ch-tile-words > span + span {
+  margin-top: 0.5em;
+}
+.ch-tile-title {
+  margin-top: 12px;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
+  line-height: var(--ch-lh-heading);
+  letter-spacing: var(--ch-track-heading);
+  color: var(--ch-ink);
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--ch-fade-time) var(--ch-fade);
+}
+.ch-tile-caption {
+  margin-top: 3px;
+  font-size: var(--ch-size-label);
+  line-height: var(--ch-lh-label);
+  font-weight: 400;
+  color: var(--ch-faint);
+}
+/* A title is a link's text: it takes the prose underline. Nothing dims. */
+.ch-tile:active .ch-tile-title {
+  text-decoration-color: currentColor;
+}
+.ch-tile:active .ch-tile-frame:not([data-picture]) {
+  border-color: color-mix(in srgb, var(--ch-ink) 24%, var(--ch-bg));
+}
+@media (hover: hover) {
+  .ch-tile:hover .ch-tile-title {
+    text-decoration-color: currentColor;
+  }
+  .ch-tile:hover .ch-tile-frame:not([data-picture]) {
+    border-color: color-mix(in srgb, var(--ch-ink) 24%, var(--ch-bg));
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ch-tile-frame img {
+    transition: transform var(--ch-spring-time) var(--ch-spring);
+  }
+  .ch-tile:hover .ch-tile-frame img {
+    transform: scale(1.023);
+  }
+}
+/* A single piece takes the row: the frame on the left, its label beside it. */
+@media (min-width: 820px) {
+  .ch-tile:only-child {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 36px;
+  }
+  .ch-tile:only-child .ch-tile-frame {
+    grid-row: 1 / 4;
+  }
+  .ch-tile:only-child .ch-tile-title {
+    margin-top: 0;
+  }
+}
+@media (max-width: 680px) {
+  .ch-tiles {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 16px;
+  }
+  .ch-tile {
+    margin-bottom: 28px;
+  }
+}

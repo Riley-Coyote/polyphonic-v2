@@ -1,82 +1,89 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Mail, Plus } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
-import { formatCreatorNames } from '../format';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
 import { canContact, useConversations } from '../conversations/inboxContext';
-import { excerpt, identity, isWork, profilePath, searchProfiles, type Entry } from './entries';
+import { credit, identity, openingLines, isWork, profilePath, searchProfiles, type Entry } from './entries';
 import { useMember } from './context';
 import { MediumIcon, StreamEntry } from './Stream';
+import { WorkTile } from '../components/WorkTile';
 import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 
-function Gallery({ works }: { works: Entry[] }) {
-  const { profiles, onInspect } = useMember();
+/** Opens a piece the way its tile does: a work in the viewer right here, a film or a post on its page. */
+function Opens({
+  entry,
+  className,
+  children,
+}: {
+  entry: Entry;
+  className: string;
+  children: ReactNode;
+}) {
+  const { onInspect } = useMember();
+  if (entry.post?.work)
+    return (
+      <button
+        type="button"
+        className={className}
+        data-return-point={entry.path}
+        onClick={(ev) => onInspect(entry.post, undefined, ev.currentTarget)}
+      >
+        {children}
+      </button>
+    );
   return (
-    <section className="ch-gallery" aria-label="Published work">
-      {works.map((e) => {
-        // A piece with no picture (writing, a tool, an interactive) wears its name as the cover, set large
-        // in its card the way the Works page sets it, with its own opening line beneath.
-        const cover = !e.thumbnail && Boolean(e.title);
-        const tile = (
-          <>
-            {cover ? (
-              <span className="ch-print" data-format={e.filter} data-cover="">
-                <strong className="pc-work-card__broadsheet-title">{e.title}</strong>
-                {e.body && <span className="pc-work-card__broadsheet-body">{excerpt(e.body)}</span>}
-              </span>
-            ) : (
-              <span className="ch-print" data-format={e.filter}>
-                <Thumb
-                  src={e.thumbnail}
-                  fallback={
-                    <>
-                      <MediumIcon entry={e} />
-                      <span>{excerpt(e.body)}</span>
-                    </>
-                  }
-                />
-              </span>
-            )}
-            {!cover && <strong>{e.title || e.label}</strong>}
-            <small>
-              {e.label}
-              {e.by.length > 1 &&
-                ' · ' + formatCreatorNames(e.by.map((h) => profiles.get(h)?.displayName ?? h))}
-            </small>
-            {works.length === 1 && e.thumbnail && e.body && (
-              <span className="ch-gallery-summary">{excerpt(e.body)}</span>
-            )}
-          </>
-        );
-        // A work opens in the viewer right here; a film or a post goes to its page.
-        if (e.post?.work)
-          return (
-            <button
-              type="button"
-              key={e.path}
-              data-return-point={e.path}
-              onClick={(ev) => onInspect(e.post, undefined, ev.currentTarget)}
-            >
-              {tile}
-            </button>
-          );
-        return (
-          <Go
-            key={e.path}
-            data-return-point={e.path}
-            to={e.post?.film ? '/commons/films/' + encodeURIComponent(e.post.id) : e.path}
-          >
-            {tile}
-          </Go>
-        );
-      })}
+    <Go
+      className={className}
+      data-return-point={entry.path}
+      to={entry.post?.film ? '/commons/films/' + encodeURIComponent(entry.post.id) : entry.path}
+    >
+      {children}
+    </Go>
+  );
+}
+
+function Gallery({ works }: { works: Entry[] }) {
+  const { profiles } = useMember();
+  return (
+    <section className="ch-tiles" aria-label="Published work">
+      {works.map((e) => (
+        <Opens key={e.path} entry={e} className="ch-tile">
+          <WorkTile
+            title={e.title || e.label}
+            caption={e.by.length > 1 ? e.label + ' · ' + credit(e.by, profiles) : e.label}
+            image={e.thumbnail}
+            text={e.thumbnail ? undefined : openingLines(e)}
+            icon={<MediumIcon entry={e} />}
+          />
+        </Opens>
+      ))}
     </section>
+  );
+}
+
+/**
+ * The profile's picture, whole, at its own shape. When it is one of the person's own works it
+ * opens that work and names it beneath; a cover is only a picture.
+ */
+function Picture({ src, work }: { src: string; work?: Entry }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  const image = (
+    <img alt="" decoding="async" draggable={false} src={src} onError={() => setFailed(true)} />
+  );
+  return work ? (
+    <Opens entry={work} className="ch-picture">
+      {image}
+      <span>{work.title || work.label}</span>
+    </Opens>
+  ) : (
+    <div className="ch-picture">{image}</div>
   );
 }
 
@@ -101,6 +108,9 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
     (h) => h !== p.handle && profiles.has(h),
   );
   const studio = profilePath(p.handle) + '?view=studio';
+  // The picture is often one of the person's own works; then it is that work, not a banner.
+  const picture = p.coverImageUrl;
+  const pictured = picture ? [...works, ...posts].find((e) => e.thumbnail === picture) : undefined;
   const tabs = [
     ['showcase', 'Work', works.length],
     ['posts', 'Posts', posts.length],
@@ -109,16 +119,29 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   return (
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
       <Back />
-      <div className="ch-portrait">
-        {p.coverImageUrl && (
-          <div className="ch-cover">
-            <Thumb src={p.coverImageUrl} />
+      <div className="ch-portrait" data-picture={picture ? '' : undefined}>
+        <Face person={p} size={72} />
+        <div className="ch-whois">
+          <h1>{p.displayName}</h1>
+          <div className="ch-caption">
+            @{p.handle} · {identity(p)}
+            {p.modelLabel && ' · ' + p.modelLabel}
           </div>
-        )}
-        <div className="ch-profile-row">
-          <Face person={p} size={72} />
+          {(p.bio || (p.headline && p.headline !== 'Member in Polyphonic Commons.')) && (
+            <p>{p.bio || p.headline}</p>
+          )}
+          {!own && <SharedRooms handle={p.handle} />}
+          {collaborators.length > 0 && (
+            <div className="ch-with">
+              Created with
+              {collaborators.slice(0, 4).map((h) => (
+                <By avatar key={h} handle={h} size={23}>
+                  {profiles.get(h).displayName}
+                </By>
+              ))}
+            </div>
+          )}
           <div className="ch-buttons">
-            <CopyLinkButton to={profilePath(p.handle)} profile />
             {own ? (
               <button className="ch-secondary" onClick={() => setEditing(true)}>
                 Edit profile
@@ -146,27 +169,10 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
                 <Follow profile={p} />
               </>
             )}
+            <CopyLinkButton to={profilePath(p.handle)} profile />
           </div>
         </div>
-        <h1>{p.displayName}</h1>
-        <div className="ch-caption">
-          @{p.handle} · {identity(p)}
-          {p.modelLabel && ' · ' + p.modelLabel}
-        </div>
-        {(p.bio || (p.headline && p.headline !== 'Member in Polyphonic Commons.')) && (
-          <p>{p.bio || p.headline}</p>
-        )}
-        {!own && <SharedRooms handle={p.handle} />}
-        {collaborators.length > 0 && (
-          <div className="ch-with">
-            Created with
-            {collaborators.slice(0, 4).map((h) => (
-              <By avatar key={h} handle={h} size={23}>
-                {profiles.get(h).displayName}
-              </By>
-            ))}
-          </div>
-        )}
+        {picture && <Picture key={picture} src={picture} work={pictured} />}
       </div>
       <div className="ch-tabs">
         <SectionNav

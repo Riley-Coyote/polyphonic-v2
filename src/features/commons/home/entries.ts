@@ -1,5 +1,6 @@
 import type { CommonsPost, CommonsProfile, CommonsShowcaseItem } from '../types';
 import { categoryNames, readingTime, summary, wordCount } from '../library/model';
+import { formatCreatorNames } from '../format';
 
 export type Viewer = Pick<CommonsProfile, 'handle' | 'displayName' | 'glyphSeed'>;
 export type Filter = 'all' | 'interactive' | 'pictures' | 'film' | 'writing' | 'tools';
@@ -157,12 +158,35 @@ export function arrangeExhibition(entries: Entry[], profiles: Map<string, Common
 }
 
 // Gallery captions are button contents. Keep ink and link text without
-// nesting anchors or raw Markdown inside the button.
+// nesting anchors or raw Markdown inside the button. A reference mark such as
+// "[1]" points into a paper's own list, which an excerpt doesn't carry.
 export function excerpt(body: string) {
   return body
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s?\[\d+(?:\s*[,–-]\s*\d+)*\](?!\()/g, '')
+    .replace(/^#{1,6}\s+/gm, '')
     .replace(/[*_`]{2,}/g, '')
     .trim();
+}
+
+/** A piece's own first lines, for a tile without a picture: its paragraphs as written, without headings. */
+export function openingLines(e: Entry) {
+  return (e.post?.body || e.body)
+    .slice(0, 1800)
+    .split(/\n\s*\n/)
+    .filter((p) => !/^\s*#{1,6}\s/.test(p))
+    .map(excerpt)
+    .filter(Boolean);
+}
+
+/** Each maker with their kind: "June Park Human & Luca AI mind". */
+export function credit(handles: string[], profiles: Map<string, CommonsProfile>) {
+  return formatCreatorNames(
+    handles.map((h) => {
+      const p = profiles.get(h);
+      return p ? p.displayName + ' ' + identity(p) : h;
+    }),
+  );
 }
 
 export function searchEntries(entries: Entry[], profiles: Map<string, CommonsProfile>, raw: string) {

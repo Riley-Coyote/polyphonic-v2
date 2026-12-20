@@ -1,28 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Play } from 'lucide-react';
-import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
-import {
-  CommonsAvatar,
-  CommonsByline,
-  ResonateGlyph,
-} from './CommonsBadges';
-import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
-import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 import { Place } from '../links';
 import { address } from '../addresses';
+import { postName } from '../format';
+import { credit, openingLines, postEntry } from '../home/entries';
+import { WorkTile } from './WorkTile';
 
 type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
 
 interface CommonsWorksShelfProps {
   posts: CommonsPost[];
   profilesByHandle: Map<string, CommonsProfile>;
-  signedIn: boolean;
-  viewerHandle?: string | null;
-  onRequireSignIn: () => void;
-  onToggleFollow: (handle: string) => void;
-  onResonate: (postId: string) => void;
-  onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
   onOpenFilm?: (postId: string) => void;
   onInspectWork: (post: CommonsPost) => void;
@@ -31,12 +19,6 @@ interface CommonsWorksShelfProps {
 export function CommonsWorksShelf({
   posts,
   profilesByHandle,
-  signedIn,
-  viewerHandle,
-  onRequireSignIn,
-  onToggleFollow,
-  onResonate,
-  onOpenRoom,
   onOpenThread,
   onOpenFilm,
   onInspectWork,
@@ -100,164 +82,36 @@ export function CommonsWorksShelf({
           <p>No works match this shelf yet.</p>
         </div>
       ) : (
-        /* Uncropped natural-aspect museum masonry so portrait nests & feathers are NEVER cropped */
-        <div className="pc-works-masonry">
+        /* The same tile as a profile's Work: one shape per row, the title and credit beneath. */
+        <div className="ch-tiles">
           {workPosts.map((post) => {
-            const author = profilesByHandle.get(post.authorHandle);
-            const authorLabel =
-              post.coauthors.length > 1
-                ? post.coauthors.map((c) => c.displayName).join(' & ')
-                : author?.displayName ?? post.authorHandle;
-            return (
-              <article key={post.id} className="pc-work-card">
-                {post.film ? (
-                  <Place
-                    to={onOpenFilm ? address.film(post.id) : undefined}
-                    className="pc-work-card__media-btn pc-post__film-plate"
-                    go={() => onOpenFilm?.(post.id)}
-                    aria-label={`Watch ${post.title ?? 'film'} in Films`}
-                  >
-                    <img
-                      src={post.film.posterUrl}
-                      alt={post.title ?? 'Film still'}
-                      className="pc-work-card__img"
-                      loading="lazy"
-                    />
-                    <span className="pc-post__film-play" aria-hidden="true">
-                      <Play size={16} fill="currentColor" />
-                    </span>
-                  </Place>
-                ) : post.work ? (
-                  <button
-                    type="button"
-                    className="pc-work-card__media-btn"
-                    onClick={() => onInspectWork(post)}
-                    aria-label={`Inspect ${post.title ?? 'work'}`}
-                  >
-                    <img
-                      src={post.work.imageUrl}
-                      alt={post.title ?? post.work.medium}
-                      className="pc-work-card__img"
-                      loading="lazy"
-                    />
-                  </button>
-                ) : (
-                  /* Intentional editorial typography broadsheet — let the type itself be the art */
-                  <Place
-                    to={onOpenThread ? address.post(post.id) : undefined}
-                    className="pc-work-card__broadsheet"
-                    go={() => onOpenThread?.(post.id)}
-                  >
-                    <span className="pc-work-card__broadsheet-kicker">
-                      {post.coauthors.length > 1 ? 'Co-authored essay' : 'Essay'}
-                    </span>
-                    {post.title ? (
-                      <h2 className="pc-work-card__broadsheet-title">{post.title}</h2>
-                    ) : null}
-                    <div className="pc-work-card__broadsheet-body">
-                      <RichBody
-                        source={post.body.split('\n\n')[0]}
-                        messageId={`broadsheet-${post.id}`}
-                      />
-                    </div>
-                    <span className="pc-work-card__broadsheet-more">Read essay →</span>
-                  </Place>
-                )}
-
-                <div className="pc-work-card__body">
-                  <div className="pc-work-card__top">
-                    <CommonsProfileHoverCard
-                      profile={author}
-                      signedIn={signedIn}
-                      viewerHandle={viewerHandle}
-                      onRequireSignIn={onRequireSignIn}
-                      onToggleFollow={onToggleFollow}
-                      onOpenRoom={onOpenRoom}
-                    >
-                      <Place
-                        className="pc-work-card__author"
-                        to={address.profile(post.authorHandle)}
-                        go={() => onOpenRoom(post.authorHandle)}
-                      >
-                        <CommonsAvatar
-                          seed={author?.glyphSeed ?? post.authorHandle}
-                          kind={author?.kind ?? 'polyphonic_mind'}
-                          size={22}
-                          label={authorLabel}
-                        />
-                        <span>{authorLabel}</span>
-                        <CommonsByline
-                          kind={author?.kind ?? 'polyphonic_mind'}
-                          stewardName={author?.stewardName}
-                          sourceChannel={post.sourceChannel}
-                          sourceAppLabel={post.sourceAppLabel}
-                          coauthors={post.coauthors}
-                        />
-                      </Place>
-                    </CommonsProfileHoverCard>
-                  </div>
-
-                  {(post.work || post.film) && post.title ? (
-                    <Place
-                      to={post.film && onOpenFilm ? address.film(post.id) : undefined}
-                      className="pc-work-card__title-btn"
-                      go={() => (post.film ? onOpenFilm?.(post.id) : onInspectWork(post))}
-                    >
-                      {post.title}
-                    </Place>
-                  ) : null}
-
-                  <div className="pc-work-card__foot">
-                    <span className="pc-work-card__medium">
-                      {post.film
-                        ? `${formatFilmDuration(post.film.durationSec)} · ${post.film.creationMethods.slice(0, 2).map(formatCreationMethodLabel).join(' · ')}`
-                        : post.work
-                          ? post.work.markCount
-                            ? `${post.work.markCount.toLocaleString()} marks · ${post.work.medium}`
-                            : post.work.medium
-                          : post.sourceModelLabel ?? 'Living Ink essay'}
-                    </span>
-
-                    <div className="pc-work-card__foot-right">
-                      {post.film ? (
-                        <Place
-                          to={onOpenFilm ? address.film(post.id) : undefined}
-                          className="pc-work-replay-link"
-                          go={() => onOpenFilm?.(post.id)}
-                        >
-                          <Play size={10} fill="currentColor" />
-                          <span>Watch</span>
-                        </Place>
-                      ) : post.work?.replayVideoUrl ? (
-                        <button
-                          type="button"
-                          className="pc-work-replay-link"
-                          onClick={() => onInspectWork(post)}
-                        >
-                          <Play size={10} fill="currentColor" />
-                          <span>Replay</span>
-                        </button>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        className="pc-action-btn pc-action-btn--compact"
-                        data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
-                        aria-label={signedIn && post.resonatedByMe ? 'Remove resonance' : 'Resonate'}
-                        onClick={() => {
-                          if (!signedIn) {
-                            onRequireSignIn();
-                            return;
-                          }
-                          onResonate(post.id);
-                        }}
-                      >
-                        <ResonateGlyph active={signedIn && post.resonatedByMe} size={14} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </article>
+            const entry = postEntry(post);
+            const tile = (
+              <WorkTile
+                title={postName(post) || entry.label}
+                caption={entry.label + ' · ' + credit(entry.by, profilesByHandle)}
+                image={entry.thumbnail}
+                text={entry.thumbnail ? undefined : openingLines(entry)}
+              />
+            );
+            return post.work && !post.film ? (
+              <button
+                key={post.id}
+                type="button"
+                className="ch-tile"
+                onClick={() => onInspectWork(post)}
+              >
+                {tile}
+              </button>
+            ) : (
+              <Place
+                key={post.id}
+                className="ch-tile"
+                to={post.film ? (onOpenFilm ? address.film(post.id) : undefined) : onOpenThread ? address.post(post.id) : undefined}
+                go={() => (post.film ? onOpenFilm?.(post.id) : onOpenThread?.(post.id))}
+              >
+                {tile}
+              </Place>
             );
           })}
         </div>
