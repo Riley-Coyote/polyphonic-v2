@@ -474,6 +474,8 @@ label.ce-name:has(input),
   align-items: center;
   gap: 4px;
   min-height: 26px;
+  /* Read paper ↘ acts on its own: blue. */
+  color: var(--ch-link);
 }
 @media (pointer: coarse), (max-width: 680px) {
   .ch-lineage.ce-lineage {

@@ -963,11 +963,11 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   min-height: var(--ch-control);
   justify-content: center;
   font-size: var(--ch-size-label);
-  color: var(--ch-faint);
+  /* A control in a row of actions is never blue: soft at rest, ink on hover. */
+  color: var(--ch-soft);
   gap: 6px;
 }
 .ch-acts .ch-build {
-  color: var(--ch-soft);
   white-space: nowrap;
 }
 .ch-acts :is(button, a):first-child {
@@ -1346,7 +1346,8 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-inbox h2 :is(button, a) {
   font-weight: 400;
   font-size: var(--ch-size-label);
-  color: var(--ch-faint);
+  /* A word that acts on its own is blue. */
+  color: var(--ch-link);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1787,7 +1788,7 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--ch-faint);
+  color: var(--ch-link);
   font-size: var(--ch-size-label);
 }
 .ch-profile > .ch-post {
@@ -2774,6 +2775,9 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   }
   .ch-new.ch-primary span {
     display: inline;
+  }
+  .ch-new.ch-primary .ch-join-name {
+    display: none;
   }
   /* The pill stays the bar's height; a finger still finds 44px through an invisible area. */
   .ch-new.ch-primary {

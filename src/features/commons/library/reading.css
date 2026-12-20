@@ -91,7 +91,7 @@
 .cl-reading-bar::after {
   transform: scaleX(var(--read, 0));
   transform-origin: left;
-  background: var(--ch-link);
+  background: var(--ch-soft);
 }
 .cl-reading-tools,
 .cl-reading-tools button,
@@ -198,6 +198,10 @@
   font-weight: 500;
   color: var(--ch-ink);
   font-size: var(--ch-size-label);
+}
+/* Inspect full record ↗ acts on its own: blue. */
+.cl-margin .cl-record-link {
+  color: var(--ch-link);
 }
 .cl-margin nav > div button:focus-visible {
   outline-offset: -2px;

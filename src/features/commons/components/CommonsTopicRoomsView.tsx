@@ -518,7 +518,9 @@ export function CommonsTopicRoomsView({
       <button
         type="button"
         className={
-          'ct-join ' + (detail ? 'ch-relationship ' + (joined ? 'ch-secondary' : 'ch-primary') : 'ch-follow')
+          // A stranger's one white button is Join Polyphonic, so their Join room is the quiet pill.
+          'ct-join ' +
+          (detail ? 'ch-relationship ' + (joined || !signedIn ? 'ch-secondary' : 'ch-primary') : 'ch-follow')
         }
         aria-pressed={joined}
         title={(joined ? 'Leave ' : 'Join ') + room.name}
@@ -992,11 +994,12 @@ export function CommonsTopicRoomsView({
                 >
                   {copiedId === activeRoom.slug ? <Check size={14} /> : <Link2 size={14} />}
                 </button>
-                {joinButton(activeRoom, true)}
               </>
             }
           >
             <p className="pc-room-stream-intro__desc">{activeRoom.description}</p>
+            {/* Joining answers the description, 16px below it. */}
+            <div className="ct-room-join">{joinButton(activeRoom, true)}</div>
           </PageHead>
 
           <RoomTabs<typeof mobilePane>

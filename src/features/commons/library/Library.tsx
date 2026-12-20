@@ -168,7 +168,7 @@ export function Library() {
             {page?.samples ? (
               <span className="ch-caption">Sample writing · Read only</span>
             ) : (
-              <button className="ch-primary" onClick={write}>
+              <button className={session?.visitor ? 'ch-secondary' : 'ch-primary'} onClick={write}>
                 <PenLine size={15} />
                 {session ? 'Write' : 'Sign in to write'}
               </button>

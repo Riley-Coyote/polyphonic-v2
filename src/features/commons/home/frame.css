@@ -748,9 +748,18 @@
   color: var(--ch-ink);
   white-space: nowrap;
 }
-/* While paired, the word says it can stop: an action, so blue. */
+/* While paired it is a state: ink on the pressed plate, never blue. The plate is 36 tall inside the 44px
+   button, and its room is there at rest too, so nothing moves. */
+.ch-home .cl-reading-bar .cl-reading-tools .cl-together {
+  padding-inline: 12px;
+  margin-inline: -12px;
+  border-block: 4px solid transparent;
+  border-radius: var(--ch-radius-control);
+  background-clip: padding-box;
+}
 .ch-home .cl-reading-bar .cl-reading-tools .cl-together[aria-pressed='true'] {
-  color: var(--ch-link);
+  color: var(--ch-ink);
+  background-color: var(--ch-hover);
 }
 /* The window can cover links in the margin. Keep the outline accessible
    from the existing reading toolbar without reflowing the article. */

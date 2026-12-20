@@ -425,9 +425,6 @@ a.ci-writer:hover {
 .ci-mail-foot {
   padding: 8px 0 0;
 }
-.ci-mail-foot .ci-text {
-  color: var(--ch-faint);
-}
 .ci-placeholder,
 .ci-offline {
   padding: 16px 0;

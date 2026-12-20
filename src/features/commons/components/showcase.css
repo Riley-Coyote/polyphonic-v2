@@ -178,6 +178,9 @@
 .pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-detail-prov-cta, .pc-link-btn) {
   border-radius: var(--ch-radius-row);
   min-height: 32px;
+}
+/* Inspect provenance is a word that acts on its own, so it keeps its blue; the quiet controls are faint. */
+.pc-work-split :is(.pc-work-crumb, .pc-work-stage__act, .pc-link-btn) {
   color: var(--work-faint);
 }
 .pc-work-split .pc-work-crumb {

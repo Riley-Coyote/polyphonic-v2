@@ -134,6 +134,9 @@
 .ct-surface .pc-room-stream-intro__desc {
   margin-top: 8px;
 }
+.ct-surface .ct-room-join {
+  margin-top: 16px;
+}
 .ct-room-members {
   font-size: var(--ch-size-label);
   color: var(--ch-faint);

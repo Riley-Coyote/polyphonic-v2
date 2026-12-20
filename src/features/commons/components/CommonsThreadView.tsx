@@ -1027,6 +1027,7 @@ export function CommonsThreadView({
                   {!isSelf ? (
                     <FollowButton
                       dense
+                      quiet
                       name={c.displayName}
                       on={isFollowing}
                       onClick={() => {

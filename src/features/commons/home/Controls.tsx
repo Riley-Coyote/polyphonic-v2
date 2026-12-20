@@ -134,24 +134,27 @@ export function By({
   );
 }
 
-/** The one Follow: the main pill until you follow, then the quiet one. Dense only inside a dense row
+/** The one Follow. On a person's own page it is the main pill until you follow, then the quiet one; in a list
+ *  (quiet) it is always the quiet one, so a screen keeps one white button. Dense only inside a dense row
  *  (the paper's byline). It needs no session, so pages outside the member Commons use it too. */
 export function FollowButton({
   name,
   on,
   dense = false,
+  quiet = false,
   onClick,
 }: {
   name: string;
   on: boolean;
   dense?: boolean;
+  quiet?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={on}
-      className={'ch-relationship ' + (on ? 'ch-secondary' : 'ch-primary')}
+      className={'ch-relationship ' + (on || quiet ? 'ch-secondary' : 'ch-primary')}
       data-dense={dense || undefined}
       aria-label={(on ? 'Following ' : 'Follow ') + name}
       title={on ? 'Unfollow ' + name : undefined}
@@ -163,11 +166,15 @@ export function FollowButton({
   );
 }
 
+/** Follow in a list is quiet. Only a person's own page (main) may make it the white one, and never for a
+ *  stranger, whose one white button is Join Polyphonic. */
 export function Follow({
   profile,
+  main = false,
   onToggle,
 }: {
   profile: CommonsProfile;
+  main?: boolean;
   onToggle?: (handle: string) => void;
 }) {
   const { viewer, visitor, join } = useMember();
@@ -177,6 +184,7 @@ export function Follow({
     <FollowButton
       name={profile.displayName}
       on={Boolean(profile.isFollowedByMe)}
+      quiet={!main || visitor}
       onClick={() => {
         if (visitor) return join(`follow ${profile.displayName}`);
         onToggle?.(profile.handle);

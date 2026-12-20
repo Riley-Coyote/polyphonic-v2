@@ -10425,7 +10425,7 @@ html.dark .pc-avatar-stack__item--overlap {
   padding: 0;
   border: 0;
   background: transparent;
-  color: hsl(var(--mn-ink) / 0.84);
+  color: var(--ch-link);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -10434,7 +10434,9 @@ html.dark .pc-avatar-stack__item--overlap {
 }
 
 .pc-detail-prov-cta:hover {
-  color: hsl(var(--mn-ink));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 /* Shared Back Crumb */
@@ -11295,12 +11297,7 @@ html.dark .pc-thread-more__thumb--svg {
 }
 
 .pc-lightbox__prov-link.pc-detail-prov-cta {
-  color: var(--ch-soft);
   margin-top: 6px;
-}
-
-.pc-lightbox__prov-link.pc-detail-prov-cta:hover {
-  color: var(--ch-ink);
 }
 
 @media (max-width: 980px) {
