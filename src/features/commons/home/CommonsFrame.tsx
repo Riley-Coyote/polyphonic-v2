@@ -48,6 +48,7 @@ import { CommonsProgress } from '../components/CommonsProgress';
 import { useConversations } from '../conversations/inboxContext';
 import { AccountSwitch } from '../conversations/People';
 import { isCommonsPreview } from '../session';
+import { Go } from '../links';
 import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
@@ -198,35 +199,30 @@ function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
 }
 
 function StandaloneNav({ search, toggle }: NavProps) {
-  const { open, compose, viewer } = useMember();
+  const { compose, viewer } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
   const { primary } = usePlaces();
   return (
     <header className="ch-nav">
-      <button
-        className="ch-brand"
-        type="button"
-        aria-label="Polyphonic home"
-        onClick={() => open('/commons')}
-      >
+      <Go className="ch-brand" aria-label="Polyphonic home" to="/commons">
         <PolyphonicMark size={27} />
         <span>Polyphonic</span>
-      </button>
+      </Go>
       <nav aria-label="Main">
         {primary.map(({ title, icon: Icon, url, active, unread }) => (
-          <button
+          <Go
             key={title}
-            type="button"
+            to={url}
+            go={url === '/chat' ? () => visit(url) : undefined}
             title={title}
             aria-current={active ? 'page' : undefined}
             aria-label={title}
             aria-description={unread ? 'New activity' : undefined}
-            onClick={() => (url === '/chat' ? visit(url) : open(url))}
           >
             <Icon />
             <span>{title}</span>
             {unread && <i className="ci-indicator" aria-hidden="true" />}
-          </button>
+          </Go>
         ))}
       </nav>
       <button
@@ -256,7 +252,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
 }
 
 function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean }) {
-  const { open, compose } = useMember();
+  const { compose } = useMember();
   const { pathname } = useLocation();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
@@ -277,14 +273,13 @@ function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean })
         )}
       </div>
       {links.map(({ title, icon: Icon, url, active, unread }) => (
-        <button
+        <Go
           key={url}
-          type="button"
+          to={url}
           className="luca-rail-row"
           data-active={active || undefined}
           aria-current={active ? 'page' : undefined}
           aria-description={unread ? 'New activity' : undefined}
-          onClick={() => open(url)}
         >
           <span className="luca-rail-face" data-face="icon">
             <Icon size={16} strokeWidth={1.7} />
@@ -294,7 +289,7 @@ function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean })
             <span className="luca-rail-pill-count">{pending}</span>
           )}
           {unread && <i className="ci-indicator" aria-hidden="true" />}
-        </button>
+        </Go>
       ))}
     </div>
   );

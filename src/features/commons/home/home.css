@@ -151,7 +151,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   outline-offset: -2px;
 }
 .ch-tabs nav button:focus-visible,
-.ch-gallery button:focus-visible,
+.ch-gallery :is(button, a):focus-visible,
 .ch-directory-link:focus-visible {
   outline-offset: 2px;
   border-radius: 5px;
@@ -321,7 +321,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 100%;
   margin-bottom: 21px;
 }
-.ch-nav nav button {
+.ch-nav nav :is(button, a) {
   align-items: center;
   display: flex;
   gap: 13px;
@@ -346,14 +346,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   stroke-width: 2;
   fill: color-mix(in srgb, var(--ch-ink) 12%, transparent);
 }
-.ch-nav nav button:active,
+.ch-nav nav :is(button, a):active,
 .ch-account:active,
 .ch-account[data-state='open'] {
   color: var(--ch-ink);
   background: var(--ch-hover);
 }
 @media (hover: hover) {
-  .ch-nav nav button:hover,
+  .ch-nav nav :is(button, a):hover,
   .ch-account:hover {
     color: var(--ch-ink);
     background: var(--ch-hover);
@@ -904,7 +904,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-post footer :is(button, a):last-child {
     margin-left: calc(-1 * var(--action-gap));
   }
-  .ch-nav nav button,
+  .ch-nav nav :is(button, a),
   .ch-nav .ch-new.ch-primary,
   .ch-discover :is(.ch-follow, .ch-person .ch-by, .ch-room-link) {
     min-height: 44px;
@@ -1180,7 +1180,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .ch-item:hover .ch-thumb img,
-  .ch-gallery button:hover img,
+  .ch-gallery :is(button, a):hover img,
   .ch-directory-link:hover .ch-cover img {
     transform: scale(1.023);
   }
@@ -1188,7 +1188,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
-  .ch-gallery button:hover strong,
+  .ch-gallery :is(button, a):hover strong,
   .ch-studio-link:hover,
   .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
@@ -1441,14 +1441,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 26px 20px;
   padding-top: 18px;
 }
-.ch-gallery button {
+.ch-gallery :is(button, a) {
   display: flex;
   flex-direction: column;
   text-align: left;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ch-gallery button:only-child {
+.ch-gallery :is(button, a):only-child {
   grid-column: 1/-1;
 }
 .ch-gallery-summary {
@@ -1459,26 +1459,26 @@ button:is(.ch-primary, .ch-secondary):disabled {
   max-width: 46ch;
 }
 @media (min-width: 820px) {
-  .ch-gallery button:only-child {
+  .ch-gallery :is(button, a):only-child {
     display: grid;
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     column-gap: 36px;
     grid-template-rows: auto auto 1fr;
   }
-  .ch-gallery button:only-child .ch-print {
+  .ch-gallery :is(button, a):only-child .ch-print {
     grid-row: 1/4;
     aspect-ratio: 1.2;
   }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] {
+  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] {
     aspect-ratio: 1;
     background: none;
   }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] img {
+  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] img {
     object-fit: contain;
     object-position: left top;
     border-radius: 8px;
   }
-  .ch-gallery button:only-child strong {
+  .ch-gallery :is(button, a):only-child strong {
     font-size: var(--ch-size-title);
     letter-spacing: -0.02em;
     line-height: 1.28;
@@ -2394,7 +2394,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-nav {
     align-items: center;
   }
-  .ch-nav nav button {
+  .ch-nav nav :is(button, a) {
     justify-content: center;
     padding: 0;
   }
@@ -2456,7 +2456,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     background: var(--ch-bg);
     border-top: 1px solid var(--ch-line);
   }
-  .ch-nav nav button {
+  .ch-nav nav :is(button, a) {
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -2606,7 +2606,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     gap: 21px 12px;
     padding-top: 15px;
   }
-  .ch-gallery button:first-child {
+  .ch-gallery :is(button, a):first-child {
     grid-column: 1/-1;
   }
   .ch-gallery strong {
@@ -2616,14 +2616,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-print {
     aspect-ratio: 1.38;
   }
-  .ch-gallery button:first-child .ch-print {
+  .ch-gallery :is(button, a):first-child .ch-print {
     aspect-ratio: 1.8;
   }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] {
+  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] {
     aspect-ratio: auto;
     background: none;
   }
-  .ch-gallery button:only-child .ch-print[data-format='pictures'] img {
+  .ch-gallery :is(button, a):only-child .ch-print[data-format='pictures'] img {
     position: relative;
     object-fit: contain;
     height: auto;

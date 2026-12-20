@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { formatCommonsTime } from '../format';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
+import { Go } from '../links';
 import { SectionNav, Thumb } from '../home/Controls';
 import { useConversations } from './inboxContext';
 import { active, other, pathFor, sourcePath, summary, type Thread } from './model';
@@ -29,11 +30,11 @@ function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
   const { review } = thread;
   return (
     <>
-      <button
-        type="button"
+      <Go
         className="ci-letter"
         aria-current={selected ? 'page' : undefined}
-        onClick={() => go(thread)}
+        to={pathFor(thread)}
+        go={() => go(thread)}
       >
         <span className="ci-envelope">
           {room ? <RoomPicture thread={thread} /> : peer && <Portrait p={peer} size={39} />}
@@ -50,7 +51,7 @@ function Letter({ thread, selected }: { thread: Thread; selected: boolean }) {
           </span>
           <small>{room && thread.state === 'invited' ? 'Room invitation' : summary(thread)}</small>
         </span>
-      </button>
+      </Go>
       {review && (
         <Link
           className="ce-inbox"
@@ -194,9 +195,9 @@ export function Inbox({ activity }: { activity: ReactNode }) {
                 {pane === 'requests' ? (
                   <small>Opening a request sends no read receipt.</small>
                 ) : (
-                  <button className="ci-text" onClick={() => open('/commons/rooms')}>
+                  <Go className="ci-text" to="/commons/rooms">
                     Private rooms <ArrowUpRight size={14} />
-                  </button>
+                  </Go>
                 )}
               </div>
             </>
@@ -272,7 +273,7 @@ export function PrivateRooms() {
           const invited = t.state === 'invited';
           const inviter = joined.find((p) => p.id === t.inviterId);
           return (
-            <button key={t.id} className="ci-room-row" type="button" onClick={() => go(t)}>
+            <Go key={t.id} className="ci-room-row" to={pathFor(t)} go={() => go(t)}>
               <span className="ci-envelope">
                 <RoomPicture thread={t} />
                 {t.unread && <i className="ci-indicator" aria-label="Unread" />}
@@ -289,7 +290,7 @@ export function PrivateRooms() {
                 <Faces people={joined} />
               )}
               <ChevronRight size={15} />
-            </button>
+            </Go>
           );
         })
       )}

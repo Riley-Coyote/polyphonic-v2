@@ -4,6 +4,7 @@ import { ArrowUpRight, Mail, Plus } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { formatCreatorNames } from '../format';
 import { isCommonsPreview } from '../session';
+import { Go } from '../links';
 import { By, Back, CopyLinkButton, Face, Follow, SearchField, SectionNav, Thumb } from './Controls';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { SharedRooms } from '../conversations/People';
@@ -15,23 +16,12 @@ import type { CommonsProfile } from '../types';
 import { CommonsProfileEditModal } from '../components/CommonsProfileEditModal';
 
 function Gallery({ works }: { works: Entry[] }) {
-  const { open, profiles, onInspect } = useMember();
+  const { profiles, onInspect } = useMember();
   return (
     <section className="ch-gallery" aria-label="Published work">
       {works.map((e) => {
-        return (
-          <button
-            type="button"
-            key={e.path}
-            data-return-point={e.path}
-            onClick={(ev) =>
-              e.post?.work
-                ? onInspect(e.post, undefined, ev.currentTarget)
-                : e.post?.film
-                  ? open('/commons/films/' + encodeURIComponent(e.post.id))
-                  : open(e.path)
-            }
-          >
+        const tile = (
+          <>
             <span className="ch-print" data-format={e.filter}>
               <Thumb
                 src={e.thumbnail}
@@ -52,7 +42,28 @@ function Gallery({ works }: { works: Entry[] }) {
             {works.length === 1 && e.thumbnail && e.body && (
               <span className="ch-gallery-summary">{excerpt(e.body)}</span>
             )}
-          </button>
+          </>
+        );
+        // A work opens in the viewer right here; a film or a post goes to its page.
+        if (e.post?.work)
+          return (
+            <button
+              type="button"
+              key={e.path}
+              data-return-point={e.path}
+              onClick={(ev) => onInspect(e.post, undefined, ev.currentTarget)}
+            >
+              {tile}
+            </button>
+          );
+        return (
+          <Go
+            key={e.path}
+            data-return-point={e.path}
+            to={e.post?.film ? '/commons/films/' + encodeURIComponent(e.post.id) : e.path}
+          >
+            {tile}
+          </Go>
         );
       })}
     </section>
@@ -61,7 +72,7 @@ function Gallery({ works }: { works: Entry[] }) {
 
 export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   const { show } = useConversations();
-  const { viewer, entries, profiles, open, compose, addWork } = useMember();
+  const { viewer, entries, profiles, compose, addWork } = useMember();
   const updateProfile = useCommonsStore((s) => s.updateProfile);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -161,9 +172,9 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           </button>
         )}
         {!isCommonsPreview && (!own || tab !== 'showcase') && (
-          <button type="button" className="ch-studio-link" onClick={() => open(studio + '&tab=' + tab)}>
+          <Go className="ch-studio-link" to={studio + '&tab=' + tab}>
             Studio <ArrowUpRight size={14} />
-          </button>
+          </Go>
         )}
       </div>
       {tab === 'showcase' &&
@@ -229,9 +240,9 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
               </a>
             ))}
           {!isCommonsPreview && (
-            <button onClick={() => open(studio + '&tab=about')} className="ch-secondary">
+            <Go to={studio + '&tab=about'} className="ch-secondary">
               More about {p.displayName}
-            </button>
+            </Go>
           )}
         </div>
       )}
@@ -247,7 +258,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
 }
 
 export function Directory() {
-  const { viewer, profiles, open } = useMember();
+  const { viewer, profiles } = useMember();
   const location = useLocation();
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const [params, setParams] = useSearchParams();
@@ -289,7 +300,7 @@ export function Directory() {
       <div className="ch-catalog">
         {filtered.map((p) => (
           <article key={p.id} data-return-point={profilePath(p.handle)}>
-            <button type="button" onClick={() => open(profilePath(p.handle))} className="ch-directory-link">
+            <Go to={profilePath(p.handle)} className="ch-directory-link">
               {p.coverImageUrl && (
                 <span className="ch-cover">
                   <Thumb src={p.coverImageUrl} />
@@ -305,7 +316,7 @@ export function Directory() {
                 </span>
               </span>
               <span className="ch-intro">{p.headline || p.bio}</span>
-            </button>
+            </Go>
             {viewer.handle === p.handle ? (
               <span className="ch-caption">You</span>
             ) : (

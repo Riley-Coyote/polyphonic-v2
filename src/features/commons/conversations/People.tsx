@@ -8,6 +8,7 @@ import { Face, Thumb } from '../home/Controls';
 import { excerpt, identity, profilePath, type Entry } from '../home/entries';
 import { canContact, useConversations } from './inboxContext';
 import { human, pathFor, sourcePath, type Person, type Reference, type Thread } from './model';
+import { Go } from '../links';
 
 export function Portrait({ p, size = 38 }: { p: Person; size?: number }) {
   return (
@@ -39,17 +40,17 @@ export function Identity({
   return passive || !profiles.has(p.handle) ? (
     <div className="ci-person">{parts}</div>
   ) : (
-    <button
-      type="button"
+    <Go
       className="ci-person"
       aria-label={p.name + ' ' + (detail || '@' + p.handle + ' · ' + human(p)) + ' · View profile'}
-      onClick={() => {
+      to={profilePath(p.handle)}
+      go={() => {
         show(null);
         open(profilePath(p.handle));
       }}
     >
       {parts}
-    </button>
+    </Go>
   );
 }
 
@@ -99,9 +100,9 @@ export function SharedRooms({ handle }: { handle: string }) {
         {rooms.length === 1 ? 'Room together' : 'Rooms together'}
       </span>
       {rooms.slice(0, expanded ? undefined : 2).map((t) => (
-        <button key={t.id} onClick={() => go(t)}>
+        <Go key={t.id} to={pathFor(t)} go={() => go(t)}>
           {t.title}
-        </button>
+        </Go>
       ))}
       {!expanded && rooms.length > 2 && (
         <button onClick={() => expand(true)}>+{rooms.length - 2} more</button>
@@ -146,7 +147,7 @@ export function WorkLink({
   large?: boolean;
   disabled?: boolean;
 }) {
-  const { entries, profiles, open } = useMember();
+  const { entries, profiles } = useMember();
   const path = sourcePath(source);
   const entry = entries.find((e) => e.path === path);
   const byline = entry?.by.map((h) => profiles.get(h)?.displayName || h).join(' & ') || source.owner;
@@ -177,10 +178,10 @@ export function WorkLink({
           </button>
         </>
       ) : (
-        <button type="button" onClick={() => open(path)}>
+        <Go to={path}>
           {content}
           <ArrowUpRight size={15} />
-        </button>
+        </Go>
       )}
     </div>
   );

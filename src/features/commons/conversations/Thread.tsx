@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 import { CommonsProgress } from '../components/CommonsProgress';
 import { useMember } from '../home/context';
+import { Go } from '../links';
 import { SectionNav } from '../home/Controls';
 import { profilePath } from '../home/entries';
 import { sendOnEnter, useAction, useConversations, useHistory } from './inboxContext';
@@ -53,23 +54,31 @@ function useReturnPath(room: boolean, requested = false) {
   return requested ? '/commons/inbox?tab=requests' : '/commons/inbox';
 }
 
+/** A writer's name leads to their profile when they have one here. */
+function Writer({ known, handle, children }: { known: boolean; handle: string; children: ReactNode }) {
+  if (!known) return <span className="ci-writer">{children}</span>;
+  return (
+    <Go className="ci-writer" to={profilePath(handle)}>
+      {children}
+    </Go>
+  );
+}
+
 function Back({ room, requested = false }: { room: boolean; requested?: boolean }) {
-  const { open } = useMember();
   const destination = useReturnPath(room, requested);
   return (
-    <button
+    <Go
       className="ch-icon ci-back"
       aria-label={destination === '/commons/rooms' ? 'Back to rooms' : 'Back to inbox'}
-      onClick={() => open(destination)}
+      to={destination}
     >
       <ArrowLeft />
-    </button>
+    </Go>
   );
 }
 
 function Unavailable({ room, issue, gone = false }: { room: boolean; issue?: string; gone?: boolean }) {
   const { refresh } = useConversations();
-  const { open } = useMember();
   return (
     <section className="ci-quiet" role={issue ? 'alert' : undefined}>
       {issue ? (
@@ -80,9 +89,9 @@ function Unavailable({ room, issue, gone = false }: { room: boolean; issue?: str
               Try again
             </button>
           )}
-          <button className="ch-secondary" onClick={() => open(room ? '/commons/rooms' : '/commons/inbox')}>
+          <Go className="ch-secondary" to={room ? '/commons/rooms' : '/commons/inbox'}>
             {room ? 'Back to rooms' : 'Back to inbox'}
-          </button>
+          </Go>
         </>
       ) : (
         <small>
@@ -333,7 +342,7 @@ function Line({
   append: (text: string) => void;
   read: () => void;
 }) {
-  const { profiles, open } = useMember();
+  const { profiles } = useMember();
   const author = event.by?.name || 'Former member';
   const name = own ? 'You' : author;
   const at = (
@@ -364,15 +373,10 @@ function Line({
   return (
     <div className="ci-line" data-own={own} data-group={grouped}>
       {showName && event.by && (
-        <button
-          type="button"
-          className="ci-writer"
-          disabled={!profiles.has(event.by.handle)}
-          onClick={() => open(profilePath(event.by.handle))}
-        >
+        <Writer known={profiles.has(event.by.handle)} handle={event.by.handle}>
           <Portrait p={event.by} size={26} />
           {author}
-        </button>
+        </Writer>
       )}
       {event.source && <WorkLink source={event.source} large={!room} />}
       {event.body && <p>{event.body}</p>}

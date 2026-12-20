@@ -85,7 +85,7 @@
   font-weight: 400;
 }
 @media (hover: hover) {
-  .ci-text:enabled:hover,
+  .ci-text:is(:enabled, [href]):hover,
   .ci-preview:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -162,8 +162,8 @@
   color: var(--ch-faint);
   line-height: 1.42;
 }
-button.ci-person:hover strong,
-.ci-writer:hover {
+:is(button, a).ci-person:hover strong,
+a.ci-writer:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -197,25 +197,25 @@ button.ci-person:hover strong,
   padding: 9px 12px;
   gap: 11px;
 }
-.ci-link > button:first-child:hover {
+.ci-link > :is(button, a):first-child:hover {
   background: color-mix(in srgb, var(--ch-ink) 6%, transparent);
 }
 .ci-revision:hover {
   background: color-mix(in srgb, var(--ch-ink) 11%, var(--ch-bg));
 }
-.ci-link button:first-child:focus-visible {
+.ci-link :is(button, a):first-child:focus-visible {
   border-radius: inherit;
   outline-offset: -2px;
 }
-.ci-link > button.ch-icon {
+.ci-link > :is(button, a).ch-icon {
   margin-right: 6px;
 }
-.ci-link > button svg,
+.ci-link > :is(button, a) svg,
 .ci-revision > svg,
 .ci-sheet .ci-work-pick > svg {
   color: var(--ch-faint);
 }
-.ci-link > button:is(:hover, :focus-visible) > svg,
+.ci-link > :is(button, a):is(:hover, :focus-visible) > svg,
 .ci-revision:is(:hover, :focus-visible) > svg:last-child,
 .ci-sheet .ci-work-pick:is(:hover, :focus-visible) > svg,
 .ci-room-row:is(:hover, :focus-visible) > svg {
@@ -237,7 +237,7 @@ button.ci-person:hover strong,
   object-fit: cover;
   border-radius: 6px;
 }
-.ci-link[data-large='true']:has(img) > button {
+.ci-link[data-large='true']:has(img) > :is(button, a) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   padding: 0 0 12px;
@@ -1152,7 +1152,7 @@ button.ci-person:hover strong,
   padding: 9px;
   border-radius: 9px;
 }
-.ci-list button:enabled:hover,
+.ci-list :is(button:enabled, a[href]):hover,
 .ci-sheet .ci-option:enabled:hover {
   background: color-mix(in srgb, var(--ch-ink) 5%, transparent);
 }
@@ -1631,13 +1631,13 @@ button.ci-person:hover strong,
   align-items: center;
   gap: 5px;
 }
-.ci-in-common button {
+.ci-in-common :is(button, a) {
   font-weight: 500;
   color: var(--ch-soft);
   overflow-wrap: anywhere;
   text-align: left;
 }
-.ci-in-common button:hover {
+.ci-in-common :is(button, a):hover {
   color: var(--ch-link);
   text-decoration: underline;
 }
@@ -1814,7 +1814,7 @@ button.ci-person:hover strong,
       color var(--ch-fast);
   }
   .ci-revision > svg:last-child,
-  .ci-link > button > svg:last-child,
+  .ci-link > :is(button, a) > svg:last-child,
   .ci-room-row > svg {
     transition:
       transform var(--ch-enter) var(--ch-ease),
@@ -1822,7 +1822,7 @@ button.ci-person:hover strong,
   }
   @media (hover: hover) {
     .ci-revision:hover > svg:last-child,
-    .ci-link > button:first-child:hover > svg:last-child {
+    .ci-link > :is(button, a):first-child:hover > svg:last-child {
       transform: translate(1px, -1px);
     }
     .ci-room-row:hover > svg {

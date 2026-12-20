@@ -178,7 +178,7 @@
   .ch-home .ch-nav nav {
     gap: 0;
   }
-  .ch-home .ch-nav :is(nav button, .ch-nav-search, .ch-frame-switch) {
+  .ch-home .ch-nav :is(nav :is(button, a), .ch-nav-search, .ch-frame-switch) {
     min-height: clamp(36px, 8.2dvh, 44px);
   }
   .ch-home .ch-nav .ch-frame-switch {

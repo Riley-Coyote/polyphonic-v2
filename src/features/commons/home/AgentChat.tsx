@@ -48,6 +48,7 @@ import {
   type WindowControls,
 } from '@/components/guide/GuideWindow';
 import { guidePath, routeInfo } from '@/lib/lucaGuide';
+import { Go } from '../links';
 
 interface WindowProps extends WindowControls {
   guide: boolean;
@@ -304,7 +305,6 @@ function Turn({
   shared?: SharedReading;
   minimize: () => void;
 }) {
-  const { open } = useMember();
   const own = message.role === 'user';
   const reading = own && splitReading(message.content || '');
   const { text, source } = splitCitation(reading ? reading.text : message.content || '', root);
@@ -331,10 +331,10 @@ function Turn({
       )}
       {reading && <ReadingTurn shared={reading} minimize={minimize} />}
       {source && (
-        <button type="button" className="ch-chat-link" onClick={() => open(source.path)}>
+        <Go className="ch-chat-link" to={source.path}>
           <FileText />
           {source.label}
-        </button>
+        </Go>
       )}
       {text &&
         (own ? (
