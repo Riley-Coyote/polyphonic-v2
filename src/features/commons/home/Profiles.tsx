@@ -108,7 +108,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
   ] as const;
   return (
     <section className="ch-profile" data-arriving={navigationType === 'PUSH'}>
-      <Back title="Profile" />
+      <Back />
       <div className="ch-portrait">
         {p.coverImageUrl && (
           <div className="ch-cover">
@@ -148,7 +148,7 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
             )}
           </div>
         </div>
-        <h2>{p.displayName}</h2>
+        <h1>{p.displayName}</h1>
         <div className="ch-caption">
           @{p.handle} · {identity(p)}
           {p.modelLabel && ' · ' + p.modelLabel}

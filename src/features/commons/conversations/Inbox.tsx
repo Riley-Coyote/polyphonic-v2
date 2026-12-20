@@ -138,6 +138,8 @@ export function Inbox({ activity }: { activity: ReactNode }) {
       ref={mailbox}
       data-single={small || undefined}
     >
+      {/* The page is the Inbox. Its one h1 stays when a phone shows only the open conversation. */}
+      {small && id && <h1 className="sr-only">Inbox</h1>}
       {(!small || !id) && (
         <section className="ci-mailbox" aria-label="Inbox folders">
           <header>
