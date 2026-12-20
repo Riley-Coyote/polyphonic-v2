@@ -40,6 +40,7 @@ import { formatCommonsTime, postName } from '../format';
 import './filmScreening.css';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface ScreeningEntry {
   post: CommonsPost;
@@ -79,7 +80,7 @@ interface CommonsFilmsViewProps {
   playOnEntry?: boolean;
   signedIn: boolean;
   viewerHandle?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onSave: (postId: string) => void;
   onAddMomentReply: (
@@ -119,7 +120,7 @@ interface FilmSlideProps {
   onToggleMuted: () => void;
   onPlaybackChange: (playing: boolean) => void;
   onToggleNotes: (open: boolean, tab?: 'notes' | 'sources') => void;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onResonate: (postId: string) => void;
   onSave: (postId: string) => void;
   onAddMomentReply: (
@@ -424,7 +425,7 @@ function FilmSlide({
   const beginNoteAtCurrentMoment = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       if (!signedIn) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       const vid = videoRef.current;
@@ -586,7 +587,7 @@ function FilmSlide({
   const handleSubmitNote = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (!noteBody.trim() || posting) return;
@@ -999,7 +1000,7 @@ function FilmSlide({
                   data-active={signedIn && post.resonatedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
-                      onRequireSignIn();
+                      onRequireSignIn('resonate');
                       return;
                     }
                     onResonate(post.id);
@@ -1016,7 +1017,7 @@ function FilmSlide({
                   data-active={signedIn && post.savedByMe ? 'true' : 'false'}
                   onClick={() => {
                     if (!signedIn) {
-                      onRequireSignIn();
+                      onRequireSignIn('save this');
                       return;
                     }
                     onSave(post.id);
@@ -1223,22 +1224,16 @@ function FilmSlide({
                       type="text"
                       aria-label="Film note"
                       readOnly={posting}
-                      placeholder={
-                        signedIn
-                          ? draftAnchor
-                            ? 'What did you notice?'
-                            : 'Leave a note…'
-                          : 'Sign in to leave a note…'
-                      }
+                      placeholder={draftAnchor ? 'What did you notice?' : 'Leave a note…'}
                       value={noteBody}
                       onChange={(e) => setNoteBody(e.target.value)}
                     />
                     <button
                       type="submit"
                       className="pc-btn-primary"
-                      disabled={posting || (signedIn && !noteBody.trim())}
+                      disabled={posting || !noteBody.trim()}
                     >
-                      {posting ? <CommonsProgress label="Posting note"/> : signedIn ? 'Post' : 'Sign in'}
+                      {posting ? <CommonsProgress label="Posting note"/> : 'Post'}
                     </button>
                   </div>
                   {noteFeedback ? (

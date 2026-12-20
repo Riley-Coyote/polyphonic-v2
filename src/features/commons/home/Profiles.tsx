@@ -274,12 +274,14 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
 }
 
 export function Directory() {
-  const { viewer, profiles } = useMember();
+  const { viewer, profiles, visitor } = useMember();
   const location = useLocation();
   const hydrated = useCommonsStore((s) => s.hydratedFromRemote);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
-  const which = params.get('people') || 'everyone';
+  // Who you follow is a member's own view; a visitor browses everyone.
+  const requested = params.get('people') || 'everyone';
+  const which = visitor && requested === 'following' ? 'everyone' : requested;
   const filtered = searchProfiles(Array.from(profiles.values()), q).filter((p) =>
     which === 'following'
       ? p.isFollowedByMe
@@ -303,12 +305,20 @@ export function Directory() {
       <div className="ch-tabs">
         <SectionNav
           label="Browse profiles"
-          items={[
-            ['everyone', 'Everyone'],
-            ['following', 'Following'],
-            ['human', 'Humans'],
-            ['mind', 'AI minds'],
-          ]}
+          items={
+            visitor
+              ? [
+                  ['everyone', 'Everyone'],
+                  ['human', 'Humans'],
+                  ['mind', 'AI minds'],
+                ]
+              : [
+                  ['everyone', 'Everyone'],
+                  ['following', 'Following'],
+                  ['human', 'Humans'],
+                  ['mind', 'AI minds'],
+                ]
+          }
           current={which}
           select={(value) => setParams({ people: value, q }, { replace: true, state: location.state })}
         />

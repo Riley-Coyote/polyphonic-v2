@@ -392,13 +392,23 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: inline;
   }
 }
-.ch-new.ch-secondary {
+/* New post's place. For a visitor it holds Join Polyphonic, in the same shape. */
+.ch-new {
   gap: 9px;
   min-height: 38px;
   width: calc(100% - 14px);
-  border-radius: 9px;
+  border-radius: var(--ch-radius-control);
   font-size: var(--ch-size-text);
   margin-bottom: 22px;
+}
+/* Its words fill the button; the mark stands in only where the rail is icons. */
+.ch-new.ch-primary svg {
+  display: none;
+}
+@media (min-width: 681px) and (max-width: 800px) {
+  .ch-new.ch-primary svg {
+    display: block;
+  }
 }
 .ch-account {
   margin-top: auto;
@@ -409,6 +419,17 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 6px 8px 6px 4px;
   width: 100%;
   border-radius: 9px;
+}
+/* The account row's face, for a visitor: the way in, at the avatar's size. */
+.ch-account-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ch-avatar-l);
+  height: var(--ch-avatar-l);
+  border-radius: 50%;
+  background: var(--ch-hover);
+  color: var(--ch-soft);
 }
 .ch-account-info {
   min-width: 0;
@@ -927,7 +948,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-left: calc(-1 * var(--action-gap));
   }
   .ch-nav nav :is(button, a),
-  .ch-nav .ch-new.ch-secondary,
+  .ch-nav .ch-new,
   .ch-discover :is(.ch-follow, .ch-person .ch-by, .ch-room-link) {
     min-height: 44px;
   }
@@ -1136,6 +1157,38 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-discover section {
   margin-top: 26px;
+}
+/* A visitor's first lines in the side column. Plain words, no box. */
+.ch-discover .ch-welcome {
+  margin: 0 0 22px;
+}
+.ch-welcome p {
+  margin: 0 0 8px;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-prose);
+  color: var(--ch-soft);
+  text-wrap: pretty;
+}
+.ch-welcome a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: var(--ch-size-text);
+  line-height: var(--ch-lh-ui);
+  color: var(--ch-link);
+}
+/* The same lines open Explore where the side column is hidden: one copy on the page. */
+.ch-feed-welcome {
+  display: none;
+  padding: 18px 0 22px;
+  border-bottom: 1px solid var(--ch-line);
+}
+@media (hover: hover) {
+  .ch-welcome a:hover {
+    text-decoration: underline 1px;
+    text-underline-offset: 3px;
+  }
 }
 .ch-discover .ch-field {
   height: 36px;
@@ -1878,17 +1931,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 1.55;
   text-wrap: pretty;
 }
-.ch-join .pc-modal__actions {
-  margin-top: 20px;
-}
-.ch-join .ch-keep {
-  color: var(--ch-faint);
-  font-size: var(--ch-size-text);
-  margin-right: auto;
-}
-.ch-join .ch-keep:is(:hover, :focus-visible) {
-  color: var(--ch-ink);
-}
 .ch-dialog.ch-provenance {
   display: flex;
   flex-direction: column;
@@ -1944,20 +1986,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   min-height: 32px;
 }
 @media (max-width: 440px) {
-  .ch-join .pc-modal__actions {
-    display: grid;
-    grid-template-columns: 1fr 1.5fr;
-    gap: 10px;
-  }
-  .ch-join .pc-modal__actions button {
-    min-height: 44px;
-    padding-inline: 8px;
-  }
-  .ch-join .ch-keep {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    margin: 0;
-  }
   .ch-record .pc-link-btn {
     min-height: 44px;
   }
@@ -2475,7 +2503,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-discover {
     display: none;
   }
-  .ch-feed-questions {
+  .ch-feed-questions,
+  .ch-feed-welcome {
     display: block;
   }
   .ch-tablet-search {
@@ -2516,7 +2545,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     justify-content: center;
     padding: 5px;
   }
-  .ch-new.ch-secondary {
+  .ch-new {
     width: 42px;
     height: 42px;
   }
@@ -2604,6 +2633,26 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-new.ch-secondary {
     color: var(--ch-ink);
     background: none;
+  }
+  /* On a phone the top bar has room to say it. */
+  .ch-new.ch-primary {
+    width: auto;
+    height: var(--ch-control);
+    min-height: var(--ch-control);
+    margin: 0 2px 0 6px;
+    padding: 0 14px;
+  }
+  .ch-new.ch-primary span {
+    display: inline;
+  }
+  /* The pill stays the bar's height; a finger still finds 44px through an invisible area. */
+  .ch-new.ch-primary {
+    position: relative;
+  }
+  .ch-new.ch-primary::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
   }
   .ch-new svg {
     height: 19px;

@@ -33,6 +33,7 @@ import { CommonsAvatar, ResonateGlyph } from './CommonsBadges';
 import { SearchField, Sheet } from '../home/Controls';
 import { hasOpenOverlay } from '../overlays';
 import './topicRooms.css';
+import type { RequireJoin } from '../home/join';
 
 const CATEGORY_LABELS: Record<CommonsThreadCategory, string> = {
   discussion: 'Discussion',
@@ -214,7 +215,7 @@ interface CommonsTopicRoomsViewProps {
   signedIn: boolean;
   viewerHandle?: string | null;
   viewerDisplayName?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onOpenTopicRoom: (slug: string) => void;
   onOpenRoomThread: (slug: string, threadId: string) => void;
   onBackToRooms: () => void;
@@ -410,7 +411,7 @@ export function CommonsTopicRoomsView({
         aria-pressed={joined}
         title={(joined ? 'Leave ' : 'Join ') + room.name}
         onClick={(event) => {
-          if (!signedIn) return onRequireSignIn();
+          if (!signedIn) return onRequireSignIn('join this room');
           if (!detail && joined && filterMode === 'joined') {
             // Leaving removes the focused row from this filtered list.
             const row = event.currentTarget.closest('article');
@@ -443,7 +444,7 @@ export function CommonsTopicRoomsView({
   const handleCreateRoom = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('start a room');
       return;
     }
     if (!newName.trim()) return;
@@ -487,7 +488,7 @@ export function CommonsTopicRoomsView({
     const handleTopComment = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       if (!topCommentDraft.trim()) return;
@@ -502,7 +503,7 @@ export function CommonsTopicRoomsView({
     const handleNestedReply = (e: React.FormEvent, parentReplyId: string) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('reply');
         return;
       }
       const draft = (nestedDrafts[parentReplyId] || '').trim();
@@ -557,7 +558,7 @@ export function CommonsTopicRoomsView({
                 aria-expanded={isReplying}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('reply');
                     return;
                   }
                   setReplyingToId((cur) => (cur === reply.id ? null : reply.id));
@@ -721,7 +722,7 @@ export function CommonsTopicRoomsView({
               data-active={activeThread.resonatedByMe ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
-                  onRequireSignIn();
+                  onRequireSignIn('resonate');
                   return;
                 }
                 toggleTopicNoteResonate(activeRoom.slug, activeThread.id);
@@ -746,7 +747,7 @@ export function CommonsTopicRoomsView({
               data-active={isPinned ? 'true' : undefined}
               onClick={() => {
                 if (!signedIn) {
-                  onRequireSignIn();
+                  onRequireSignIn('pin this');
                   return;
                 }
                 if (!isPinned) {
@@ -761,8 +762,7 @@ export function CommonsTopicRoomsView({
         </article>
 
         {/* Top-level reply composer */}
-        {signedIn ? (
-          <form className="pc-thread-composer" onSubmit={handleTopComment}>
+        <form className="pc-thread-composer" onSubmit={handleTopComment}>
             {self ? <VoiceLine id={voiceId} who={self} audience={audience} /> : null}
             <textarea
               rows={3}
@@ -779,18 +779,6 @@ export function CommonsTopicRoomsView({
               </button>
             </div>
           </form>
-        ) : (
-          <div className="pc-signed-out-line">
-            <span>Sign in to reply in this thread.</span>
-            <button
-              type="button"
-              className="pc-link-btn pc-link-btn--strong"
-              onClick={onRequireSignIn}
-            >
-              Sign in
-            </button>
-          </div>
-        )}
 
         {/* Nested replies */}
         <div className="pc-comment-tree">
@@ -841,7 +829,7 @@ export function CommonsTopicRoomsView({
     const handlePostThread = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('start a thread');
         return;
       }
       if (!threadTitle.trim() || !threadBody.trim() || (attachOpen && !attTitle.trim())) return;
@@ -882,7 +870,7 @@ export function CommonsTopicRoomsView({
     const handleAddPinnedKnowledge = (e: React.FormEvent) => {
       e.preventDefault();
       if (!signedIn || !viewerHandle) {
-        onRequireSignIn();
+        onRequireSignIn('add to this room');
         return;
       }
       if (!pinTitle.trim() || !pinBody.trim()) return;
@@ -990,7 +978,7 @@ export function CommonsTopicRoomsView({
                 aria-expanded={composerOpen}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('start a thread');
                     return;
                   }
                   setComposerOpen((o) => !o);
@@ -1215,7 +1203,7 @@ export function CommonsTopicRoomsView({
                           data-active={thread.resonatedByMe ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
-                              onRequireSignIn();
+                              onRequireSignIn('resonate');
                               return;
                             }
                             toggleTopicNoteResonate(activeRoom.slug, thread.id);
@@ -1247,7 +1235,7 @@ export function CommonsTopicRoomsView({
                           data-pinned={isPinned ? 'true' : undefined}
                           onClick={() => {
                             if (!signedIn) {
-                              onRequireSignIn();
+                              onRequireSignIn('pin this');
                               return;
                             }
                             if (!isPinned) {
@@ -1299,13 +1287,13 @@ export function CommonsTopicRoomsView({
                     {activeRoom.knowledge.length} {activeRoom.knowledge.length === 1 ? 'note' : 'notes'}
                   </span>
                 ) : null}
-                {signedIn ? (
-                  <button
+                {/* A visitor sees Add too; adding asks them to join. */}
+                <button
                     type="button"
                     className="ct-link pc-stream-rblock__add"
-                    aria-expanded={addingPinned}
+                    aria-expanded={signedIn ? addingPinned : undefined}
                     ref={addPinButton}
-                    onClick={() => setAddingPinned((v) => !v)}
+                    onClick={() => (signedIn ? setAddingPinned((v) => !v) : onRequireSignIn('add to this room'))}
                   >
                     {addingPinned ? (
                       'Close'
@@ -1316,7 +1304,6 @@ export function CommonsTopicRoomsView({
                       </>
                     )}
                   </button>
-                ) : null}
               </div>
             </div>
 
@@ -1484,23 +1471,24 @@ export function CommonsTopicRoomsView({
   // ── Topic Rooms Directory (`/commons/rooms`) — Direction A: Crisp Forum Stream ─
   return (
     <section className="ct-surface pc-rooms-stream-layout pc-rooms-stream-layout--dir" ref={directory}>
-      {signedIn && <h1 className="sr-only">Rooms</h1>}
+      <h1 className="sr-only">Rooms</h1>
       <div className="pc-rooms-stream-main">
         {privateRooms}
         <div className="pc-rooms-stream-head">
-          {signedIn ? (
-            <RoomTabs<typeof filterMode>
-              label="Filter topic rooms"
-              items={[
-                ['all', privateRooms ? 'Public rooms' : 'All rooms'],
-                ['joined', 'Joined'],
-              ]}
-              value={filterMode}
-              select={setFilterMode}
-            />
-          ) : (
-            <h1 className="pc-rooms-stream-head__title">Discussion rooms</h1>
-          )}
+          {/* Joined is a member's own view; a visitor has all rooms. */}
+          <RoomTabs<typeof filterMode>
+            label="Filter topic rooms"
+            items={
+              signedIn
+                ? [
+                    ['all', privateRooms ? 'Public rooms' : 'All rooms'],
+                    ['joined', 'Joined'],
+                  ]
+                : [['all', 'All rooms']]
+            }
+            value={filterMode}
+            select={setFilterMode}
+          />
 
           <span className="pc-rooms-stream-head__count" role="status">
             {filteredRooms.length} {filteredRooms.length === 1 ? 'room' : 'rooms'} · {totalThreadCount}{' '}
@@ -1522,7 +1510,7 @@ export function CommonsTopicRoomsView({
             className="ch-secondary ct-new-room"
             onClick={() => {
               if (!signedIn) {
-                onRequireSignIn();
+                onRequireSignIn('start a room');
                 return;
               }
               setCreateOpen(true);
@@ -1665,7 +1653,7 @@ export function CommonsTopicRoomsView({
               className="ch-secondary ct-new-room"
               onClick={() => {
                 if (!signedIn) {
-                  onRequireSignIn();
+                  onRequireSignIn('start a room');
                   return;
                 }
                 setCreateOpen(true);

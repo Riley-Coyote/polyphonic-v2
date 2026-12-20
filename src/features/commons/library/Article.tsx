@@ -16,6 +16,7 @@ import { Figure } from './Figure';
 import { jump, scrollView } from './useReadingPosition';
 import './reading.css';
 import './print.css';
+import type { RequireJoin } from '../home/join';
 
 // A literary introduction or a proposed claim belongs to the title block.
 // Research papers keep their abstract as a navigable part of the text.
@@ -274,7 +275,7 @@ export function ReadingFooter({
 }: {
   post: CommonsPost;
   member: boolean;
-  login: (next?: string) => void;
+  login: RequireJoin;
 }) {
   const article = post.edition.article;
   const navigate = useNavigate();
@@ -299,7 +300,7 @@ export function ReadingFooter({
               ? navigate(destination, {
                   state: { fromCommons: true },
                 })
-              : login(destination)
+              : login('respond in writing', destination)
           }
         >
           <PenLine size={15} />

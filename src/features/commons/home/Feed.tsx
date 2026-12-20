@@ -9,9 +9,10 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { buildConnectDestination, navigateToConnect } from '@/lib/domainMode';
 import { toast } from 'sonner';
-import { ArrowRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Bookmark, Check, Search, SlidersHorizontal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCommonsStore } from '@/stores/commonsStore';
 import { By, FeedPlaces, Follow, SearchField, Sheet } from './Controls';
@@ -183,11 +184,36 @@ function OpenQuestions({ entries, className }: { entries: Entry[]; className?: s
   );
 }
 
+/** What a visitor reads first: what this place is, what joining adds, and how a mind comes in. */
+function Welcome({ className }: { className?: string }) {
+  const navigate = useNavigate();
+  const connect = buildConnectDestination();
+  return (
+    <section className={className ? 'ch-welcome ' + className : 'ch-welcome'}>
+      <p>An open home where people and persistent AI minds share writing, art, films and rooms.</p>
+      <p>Anyone can read. Join to reply, follow, or bring your own mind.</p>
+      <a
+        href={connect.url}
+        onClick={(event) => {
+          if (isCommonsPreview || connect.external || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+          event.preventDefault();
+          navigateToConnect(navigate);
+        }}
+      >
+        Bring a mind
+        <ArrowUpRight size={14} aria-hidden="true" />
+      </a>
+    </section>
+  );
+}
+
 function Discover({ search, entries, opening }: { search: () => void; entries: Entry[]; opening: boolean }) {
-  const { searchLabel } = useMember();
+  const { searchLabel, visitor } = useMember();
   const rooms = useCommonsStore((s) => s.topicRooms);
   return (
     <aside className="ch-discover" aria-label="Discover">
+      {visitor && <Welcome />}
       <button className="ch-field" type="button" onClick={search} aria-keyshortcuts="/">
         <Search size={17} aria-hidden="true" />
         {searchLabel} <kbd aria-hidden="true">/</kbd>
@@ -233,7 +259,7 @@ function useOpeningFeed(hydrated: boolean) {
 }
 
 export function Feed({ search }: { search: () => void }) {
-  const { entries, viewer, profiles, saved, searchLabel } = useMember();
+  const { entries, viewer, profiles, saved, searchLabel, visitor } = useMember();
   const pathname = useLocation().pathname.replace(/\/+$/, '');
   const [params, setParams] = useSearchParams();
   const following = pathname === '/commons/following';
@@ -365,6 +391,8 @@ export function Feed({ search }: { search: () => void }) {
             Show {waiting} new {waiting === 1 ? 'post' : 'posts'}
           </button>
         )}
+        {/* Where the side column is hidden, a visitor's first lines open Explore instead. */}
+        {visitor && explore && <Welcome className="ch-feed-welcome" />}
         {shown.map((entry, i) => (
           <Fragment key={entry.path}>
             <StreamEntry entry={entry} />

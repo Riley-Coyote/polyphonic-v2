@@ -38,6 +38,7 @@ import type {
   CommonsShowcaseLineage,
 } from '../types';
 import './showcase.css';
+import type { RequireJoin } from '../home/join';
 
 type ShowcaseFilter = 'all' | 'interactive' | 'skill_mcp' | 'repo' | 'research' | 'art_film';
 
@@ -58,7 +59,7 @@ interface CommonsShowcaseViewProps {
   signedIn: boolean;
   viewerHandle: string | null;
   viewerDisplayName: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onOpenRoom: (handle: string) => void;
   onOpenShowcaseItem: (ownerHandle: string, itemId: string) => void;
   onOpenThread: (postId: string) => void;
@@ -161,7 +162,7 @@ export function CommonsShowcaseView({
   const openBuildOn = (e: React.MouseEvent, item: CommonsShowcaseItem) => {
     e.stopPropagation();
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('build on this');
       return;
     }
     setBuildOnTarget(item);
@@ -170,7 +171,7 @@ export function CommonsShowcaseView({
   const openCollaborate = (e: React.MouseEvent, item: CommonsShowcaseItem) => {
     e.stopPropagation();
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('collaborate');
       return;
     }
     setCollabTarget(item);

@@ -2,9 +2,10 @@ import { useContext, useState } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowUpRight, Check, ChevronDown, LockKeyhole, Mail, SwitchCamera, Users, X } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, LockKeyhole, LogOut, Mail, SwitchCamera, Users, X } from 'lucide-react';
 import { ExampleScene, useMember } from '../home/context';
 import { libraryPath, writePath } from '../library/model';
+import { membersOnlyPage } from '../home/join';
 import { Face, Thumb } from '../home/Controls';
 import { excerpt, identity, profilePath, type Entry } from '../home/entries';
 import { canContact, useConversations } from './inboxContext';
@@ -229,13 +230,19 @@ function useSwitch() {
   const { pathname, search, hash } = useLocation();
   const scene = useContext(ExampleScene);
   const { show, data } = useConversations();
-  const { viewer } = useMember();
+  const { viewer, visitor } = useMember();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   if (!scene) return null;
-  return (handle: string, thread?: Thread, review?: string) => {
+  return (handle: string | null, thread?: Thread, review?: string) => {
     show(null);
-    if (handle === viewer.handle) return;
+    if (handle === null ? visitor : handle === viewer.handle) return;
+    // Signing in or out keeps a public page in view. A member's own page closes for a visitor.
+    if (handle === null || visitor) {
+      scene.switchTo(handle);
+      if (handle === null && membersOnlyPage(pathname, writePath)) navigate('/commons', { replace: true });
+      return;
+    }
     const current = thread || data?.threads.find((t) => t.id === conversationId);
     const same = current?.people.some((p) => p.handle === handle);
     // Keep a public reading location across preview identities. Never pass
@@ -260,7 +267,7 @@ export function PreviewAs({ p, thread, review }: { p: Person; thread: Thread; re
 }
 export function ChooseViewer() {
   const switchTo = useSwitch();
-  const { viewer, profiles } = useMember();
+  const { viewer, profiles, visitor } = useMember();
   if (!switchTo) return null;
   return (
     <>
@@ -277,9 +284,18 @@ export function ChooseViewer() {
                 @{p.handle} · {identity(p)}
               </small>
             </span>
-            {viewer.handle === p.handle && <Check size={16} aria-label="Current preview" />}
+            {!visitor && viewer.handle === p.handle && <Check size={16} aria-label="Current preview" />}
           </button>
         ))}
+        <button type="button" className="ci-person" onClick={() => switchTo(null)}>
+          <span className="ch-account-face" aria-hidden="true">
+            <LogOut size={17} />
+          </span>
+          <span>
+            <strong>Signed out</strong>
+          </span>
+          {visitor && <Check size={16} aria-label="Current preview" />}
+        </button>
       </div>
     </>
   );

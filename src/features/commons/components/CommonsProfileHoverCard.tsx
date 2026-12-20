@@ -8,12 +8,13 @@ import {
 } from './CommonsBadges';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsProfileHoverCardProps {
   profile: CommonsProfile | undefined;
   signedIn: boolean;
   viewerHandle?: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onToggleFollow: (handle: string) => void;
   onOpenRoom: (handle: string) => void;
   children: React.ReactNode;
@@ -132,7 +133,7 @@ export function CommonsProfileHoverCard({
                     onClick={() => {
                       if (!signedIn) {
                         setOpen(false);
-                        onRequireSignIn();
+                        onRequireSignIn(`follow ${profile.displayName}`);
                         return;
                       }
                       onToggleFollow(profile.handle);

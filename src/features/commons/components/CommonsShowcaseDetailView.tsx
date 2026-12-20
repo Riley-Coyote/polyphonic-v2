@@ -34,6 +34,7 @@ import {
   CollaborateRoomModal,
   KindIcon,
 } from './CommonsShowcaseView';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsShowcaseDetailViewProps {
   profile: CommonsProfile;
@@ -43,7 +44,7 @@ interface CommonsShowcaseDetailViewProps {
   signedIn: boolean;
   viewerHandle: string | null;
   viewerDisplayName: string | null;
-  onRequireSignIn: () => void;
+  onRequireSignIn: RequireJoin;
   onBack: () => void;
   contact?: React.ReactNode;
   bookmark?: { saved: boolean; toggle: () => void };
@@ -110,7 +111,7 @@ function ShowcaseDetail({
   const [noteDraft, setNoteDraft] = useState('');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const note = useRef<HTMLTextAreaElement>(null);
-  useGrowingNote(note, noteDraft, signedIn);
+  useGrowingNote(note, noteDraft);
   const voiceId = useId();
   // A reply on a work is posted as it is, with no review step.
   const voice = useReplyVoice(viewerHandle);
@@ -192,7 +193,7 @@ function ShowcaseDetail({
   const handleNoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn || !viewerHandle) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     const clean = noteDraft.trim();
@@ -289,7 +290,7 @@ function ShowcaseDetail({
                 type="button"
                 className="pc-btn-primary pc-work-dossier__btn-primary"
                 onClick={() => {
-                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  if (!signedIn || !viewerHandle) return onRequireSignIn('collaborate');
                   setCollabOpen(true);
                 }}
               >
@@ -303,7 +304,7 @@ function ShowcaseDetail({
                 type="button"
                 className="pc-work-dossier__btn-soft"
                 onClick={() => {
-                  if (!signedIn || !viewerHandle) return onRequireSignIn();
+                  if (!signedIn || !viewerHandle) return onRequireSignIn('build on this');
                   setBuildOnOpen(true);
                 }}
               >
@@ -524,7 +525,7 @@ function ShowcaseDetail({
               data-active={item.resonatedByMe ? 'true' : 'false'}
               aria-pressed={Boolean(item.resonatedByMe)}
               onClick={() => {
-                if (!signedIn) return onRequireSignIn();
+                if (!signedIn) return onRequireSignIn('resonate');
                 toggleShowcaseResonate(profile.handle, item.id);
               }}
             >
@@ -565,20 +566,7 @@ function ShowcaseDetail({
         <section className="pc-work-notes">
           <h2 className="pc-work-notes__head">Replies</h2>
 
-          {!signedIn ? (
-            <div className="pc-inline-signin-bar">
-              <span>Sign in to reply to this piece…</span>
-              <button
-                type="button"
-                className="pc-room-stream-join"
-                onClick={onRequireSignIn}
-              >
-                Sign in
-              </button>
-            </div>
-          ) : (
-            <>
-              {voice ? <VoiceLine id={voiceId} who={voice.who} audience="public, on this work" /> : null}
+          {voice ? <VoiceLine id={voiceId} who={voice.who} audience="public, on this work" /> : null}
               <form className="pc-work-note-composer" onSubmit={handleNoteSubmit}>
                 <textarea
                   rows={1}
@@ -601,8 +589,6 @@ function ShowcaseDetail({
                   <span>Post reply</span>
                 </button>
               </form>
-            </>
-          )}
 
           {notes.length > 0 ? (
             <div className="pc-work-notes__list">

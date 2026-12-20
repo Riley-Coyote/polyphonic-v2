@@ -809,17 +809,17 @@ function CommonsRoute() {
       && /^\/commons\/(?:library|post\/[^/]+)$/.test(location.pathname)) {
     return <Navigate to={'/auth/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash)} replace />;
   }
-  if (!user && /^\/commons\/review\/*$/i.test(location.pathname)) {
-    return <Navigate to={`/auth/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
-  }
   if (!member && location.pathname.replace(/\/+$/, '') === '/commons/invitation') return <InvitationEntry />;
-  if (!member && (location.pathname === '/commons/library/write' || location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
-    return <Navigate to={user ? '/groups' : '/auth/login?next=' + encodeURIComponent(location.pathname)} replace />;
+  // A visitor reads the member Commons. Its own pages (Inbox, Drafts, a private room) open the
+  // feed with the join sheet, so only an account without a Commons profile goes elsewhere.
+  if (user && !member && (location.pathname === '/commons/library/write' || location.pathname.startsWith('/commons/inbox') || location.pathname.startsWith('/commons/rooms/private/'))) {
+    return <Navigate to="/groups" replace />;
   }
-  if (!member && location.pathname.includes('/work/')) return <PublicStudioRoute mode="view" />;
+  if (user && !member && location.pathname.includes('/work/')) return <PublicStudioRoute mode="view" />;
+  // A signed-in guest gets the Commons in the app's frame, drawn once by the Commons itself.
   return user ? (
-    <AppShell commons={member}>
-      <CommonsView key={user.id} member={member} />
+    <AppShell commons>
+      <CommonsView key={user.id} member={member} guest={!member} />
     </AppShell>
   ) : (
     <CommonsView />

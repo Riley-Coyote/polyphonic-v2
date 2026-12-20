@@ -42,6 +42,7 @@ import { useReplyVoice } from './replyVoice';
 import './thread.css';
 import { Place } from '../links';
 import { address } from '../addresses';
+import type { RequireJoin } from '../home/join';
 
 interface CommonsThreadViewProps {
   contact?: React.ReactNode;
@@ -50,7 +51,7 @@ interface CommonsThreadViewProps {
   profilesByHandle: Map<string, CommonsProfile>;
   signedIn: boolean;
   viewer?: { handle: string; displayName: string; glyphSeed: string } | null;
-  onRequireSignIn: (next?: string) => void;
+  onRequireSignIn: RequireJoin;
   onBack: () => void;
   onResonate: (postId: string) => void;
   onReplyResonate: (postId: string, replyId: string) => void;
@@ -346,7 +347,7 @@ export function CommonsThreadView({
     if (litTimerRef.current !== null) window.clearTimeout(litTimerRef.current);
   }, []);
 
-  useGrowingNote(replyInputRef, replyDraft, signedIn && !isQuietReading && !isInvitedOnly);
+  useGrowingNote(replyInputRef, replyDraft, !isQuietReading && !isInvitedOnly);
 
   const handleTextSelection = useCallback(() => {
     const sel = window.getSelection();
@@ -391,7 +392,7 @@ export function CommonsThreadView({
   const attachSelectedPassage = () => {
     if (!selectedPassage || replyBusy) return;
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     setPendingPassageAnchor(selectedPassage);
@@ -452,7 +453,7 @@ export function CommonsThreadView({
   const handleReplySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signedIn) {
-      onRequireSignIn();
+      onRequireSignIn('reply');
       return;
     }
     if (replyBusy || !replyDraft.trim()) return;
@@ -733,7 +734,7 @@ export function CommonsThreadView({
                 aria-pressed={Boolean(signedIn && post.resonatedByMe)}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('resonate');
                     return;
                   }
                   onResonate(post.id);
@@ -749,7 +750,7 @@ export function CommonsThreadView({
                 aria-pressed={Boolean(signedIn && post.savedByMe)}
                 onClick={() => {
                   if (!signedIn) {
-                    onRequireSignIn();
+                    onRequireSignIn('save this');
                     return;
                   }
                   onSave(post.id);
@@ -780,7 +781,7 @@ export function CommonsThreadView({
           ) : null}
         </article>
 
-        {/* Flush Inline Reply Bar — calm prompt when signed out, inline input when signed in */}
+        {/* Flush inline reply. A visitor sees the same field; replying asks them to join. */}
         {isQuietReading ? (
           <div className="pc-thread-boundary pc-thread-boundary--stream">
             {post.edition ? (
@@ -793,17 +794,6 @@ export function CommonsThreadView({
           <div className="pc-thread-boundary pc-thread-boundary--stream">
             {author?.displayName ?? post.authorHandle} invited{' '}
             {invitedNames.length > 0 ? invitedNames.join(' and ') : 'specific participants'}.
-          </div>
-        ) : !signedIn ? (
-          <div className="pc-thread-reply-signin">
-            <span>Sign in to leave a reply or respond to a passage…</span>
-            <button
-              type="button"
-              className="pc-room-stream-join"
-              onClick={() => onRequireSignIn()}
-            >
-              Sign in
-            </button>
           </div>
         ) : (
           <form className="pc-thread-composer-wrap pc-thread-composer-wrap--stream" onSubmit={handleReplySubmit}>
@@ -978,7 +968,7 @@ export function CommonsThreadView({
                       aria-pressed={Boolean(signedIn && reply.resonatedByMe)}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn('resonate');
                           return;
                         }
                         onReplyResonate(post.id, reply.id);
@@ -1031,7 +1021,7 @@ export function CommonsThreadView({
                       aria-pressed={isFollowing}
                       onClick={() => {
                         if (!signedIn) {
-                          onRequireSignIn();
+                          onRequireSignIn(`follow ${c.displayName}`);
                           return;
                         }
                         onToggleFollow(c.handle);

@@ -87,7 +87,7 @@
   color: var(--note-link);
 }
 .pc-thread-stream-layout[data-article]
-  :is(.pc-thread-composer-wrap, .pc-connected-replies, .pc-thread-reply-signin, .pc-thread-boundary) {
+  :is(.pc-thread-composer-wrap, .pc-connected-replies, .pc-thread-boundary) {
   padding-inline: 0;
 }
 .pc-thread-stream-main .pc-connected-replies:empty {

@@ -11,6 +11,8 @@ import { commonsAccount, commonsLink, isCommonsPreview } from '../session';
 import type { CommonsPost } from '../types';
 import { buildStream, profilePath, workPath, type Entry, type Viewer } from './entries';
 import { MemberContext, ReportPageName, type CommonsSession } from './context';
+import { JoinSheet, type JoinRequest } from './JoinSheet';
+import { membersOnlyPage, type JoinAction } from './join';
 import { postName } from '../format';
 import { Sheet } from './Controls';
 import { Directory, MemberProfile } from './Profiles';
@@ -27,6 +29,7 @@ import { RoomInvitation } from '../conversations/Invitation';
 import { PrivateRoom } from '../conversations/Thread';
 import '../conversations/conversations.css';
 import { actionOrigin, hasOpenOverlay } from '../overlays';
+import { isMnemosSurface } from '@/lib/domainMode';
 import './home.css';
 import './type.css';
 
@@ -54,8 +57,14 @@ commonsAccount.subscribe(() => {
 interface HomeProps {
   layout: CommonsLayout;
   setLayout: (layout: CommonsLayout) => void;
-  viewer: Viewer;
+  /** Who is signed in, or null for a visitor. */
+  viewer: Viewer | null;
+  /** A visitor signed in to the app, who keeps the app's frame around the Commons. */
+  guest?: boolean;
   accountId: string;
+  join: (action: JoinAction, next?: string) => void;
+  joining: JoinRequest | null;
+  closeJoin: () => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
   onProvenance: (post: CommonsPost) => void;
   onPublishFilm: () => void;
@@ -78,7 +87,7 @@ function PageName({
   const name = reported || (room && data?.threads.find((t) => t.id === room)?.title) || title;
   useEffect(() => {
     const old = document.title;
-    document.title = name + ' · Polyphonic';
+    document.title = name + (isMnemosSurface() ? ' · Mnemos' : ' · Polyphonic');
     return () => {
       document.title = old;
     };
@@ -95,16 +104,27 @@ function readBookmarks(key: string) {
   }
 }
 
+// A visitor is no one in particular: no handle matches theirs, so nothing reads as their own.
+const nobody: Viewer = { handle: '', displayName: '', glyphSeed: '' };
+
 export function CommonsHome({
-  layout,
+  layout: chosenLayout,
   setLayout,
-  viewer,
+  viewer: member,
+  guest = false,
   accountId,
+  join,
+  joining,
+  closeJoin,
   onInspect,
   onProvenance,
   onPublishFilm,
   children,
 }: HomeProps) {
+  const visitor = !member;
+  const viewer = member ?? nobody;
+  // The workspace is the app around the Commons: a member's, or a guest's who is already in the app.
+  const layout = visitor && !guest ? 'standalone' : chosenLayout;
   const allProfiles = useCommonsStore((s) => s.profiles);
   const posts = useCommonsStore((s) => s.posts);
   const topicRooms = useCommonsStore((s) => s.topicRooms);
@@ -127,6 +147,8 @@ export function CommonsHome({
   const location = useLocation();
   const navigate = useNavigate();
   const path = location.pathname.replace(/\/+$/, '');
+  // The Mnemos doorway and the old reading addresses open the feed.
+  const home = !path || /^\/(?:read|field)(?:\/|$)/.test(path);
   const { handle, itemId, conversationId, postId, roomSlug, roomThreadId } = useParams();
   const [params, setParams] = useSearchParams();
   const [find, setFind] = useState(false);
@@ -199,6 +221,7 @@ export function CommonsHome({
     [entries, bookmarks],
   );
   const toggleSave = (entry: Entry) => {
+    if (visitor) return join('save this');
     if (entry.post) {
       save(entry.post.id);
       return;
@@ -217,7 +240,14 @@ export function CommonsHome({
   const profile = handle && profiles.get(handle.replace(/^@/, '').toLowerCase());
   const work = itemId && profile?.showcase?.find((w) => w.id === itemId);
   const project = work && entries.find((e) => e.work === work && e.by[0] === profile.handle);
-  const feed = ['/commons', '/commons/following', '/commons/saved', libraryPath].includes(path);
+  const feed = home || ['/commons', '/commons/following', '/commons/saved', libraryPath].includes(path);
+  // A visitor who opens a page only a member has reads the feed instead, with the join sheet open.
+  const membersOnly = visitor ? membersOnlyPage(path, writePath) : null;
+  useEffect(() => {
+    if (!membersOnly) return;
+    navigate('/commons', { replace: true });
+    join(membersOnly, path);
+  }, [membersOnly, navigate, join, path]);
   const privateRoom = path.startsWith('/commons/rooms/private/') || path === '/commons/invitation';
   const conversation = path.startsWith('/commons/inbox') || privateRoom || path === '/commons/chat';
   const cinema = path.startsWith('/commons/films');
@@ -362,6 +392,7 @@ export function CommonsHome({
   }, []);
 
   function page() {
+    if (membersOnly) return null;
     const sample = params.get('sample');
     if (SampleReader && !isCommonsPreview && path === libraryPath && /^[1-9]$/.test(sample || ''))
       return <SampleReader key={sample} number={Number(sample)} />;
@@ -398,10 +429,10 @@ export function CommonsHome({
             bookmark={
               project ? { saved: saved.has(project.path), toggle: () => toggleSave(project) } : undefined
             }
-            signedIn
-            viewerHandle={viewer.handle}
-            viewerDisplayName={viewer.displayName}
-            onRequireSignIn={() => open('/auth/login')}
+            signedIn={!visitor}
+            viewerHandle={member?.handle ?? null}
+            viewerDisplayName={member?.displayName ?? null}
+            onRequireSignIn={join}
             onBack={back}
             onOpenRoom={(h) => open(profilePath(h), project?.path)}
             onOpenShowcaseItem={(h, id) => open(workPath(h, id))}
@@ -429,7 +460,9 @@ export function CommonsHome({
         copyLink,
         compose,
         addWork: () => setSharing('new'),
-        buildOn: setSharing,
+        buildOn: (path) => (visitor ? join('build on this') : setSharing(path)),
+        visitor,
+        join,
       }}
     >
       <ConversationProvider accountId={accountId}>
@@ -461,7 +494,8 @@ export function CommonsHome({
           )}
         </PageName>
         <Find visible={find} close={() => setFind(false)} />
-        {(sharing === 'new' || source) && (
+        <JoinSheet request={joining} close={closeJoin} />
+        {!visitor && (sharing === 'new' || source) && (
           <AddShowcaseModal
             targetHandle={viewer.handle}
             parentProfile={source ? profiles.get(source.by[0]) : null}
@@ -475,7 +509,7 @@ export function CommonsHome({
             }}
           />
         )}
-        <Sheet open={writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
+        <Sheet open={!visitor && writing} busy={posting} title="New post" close={closeComposer} className="ch-compose">
           <CommonsComposer
             viewer={viewer}
             profiles={Array.from(profiles.values()).filter((p) => isCommonsPreview || !p.isCuratedShowcase)}

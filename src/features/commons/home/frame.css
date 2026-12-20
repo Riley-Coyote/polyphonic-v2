@@ -236,7 +236,7 @@
   display: grid;
   gap: 16px;
 }
-.ch-sidebar-tools .ch-secondary {
+.ch-sidebar-tools :is(.ch-secondary, .ch-primary) {
   font-size: var(--ch-size-label);
   min-height: 38px;
   margin-inline: 6px;
@@ -257,7 +257,7 @@
 }
 @media (pointer: coarse) {
   :root[data-luca-shell] .ch-sidebar .luca-rail-row,
-  .ch-sidebar-tools .ch-secondary {
+  .ch-sidebar-tools :is(.ch-secondary, .ch-primary) {
     min-height: 44px;
   }
 }

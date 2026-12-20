@@ -30,6 +30,7 @@ import {
   Settings2,
   SquarePen,
   Sun,
+  UserPlus,
   UsersRound,
 } from 'lucide-react';
 import PolyphonicMark from '@/components/PolyphonicMark';
@@ -50,6 +51,9 @@ import { AccountSwitch } from '../conversations/People';
 import { isCommonsPreview } from '../session';
 import { Go } from '../links';
 import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
+import { useAuthDoor, usePreviewSignIn } from './JoinSheet';
+import { buildAuthDestination, isMnemosSurface, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
+import { MnemosColonyMark } from '../components/ColonyGlyph';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
 import { signInToRead, type CommonsLayout } from './layout';
@@ -73,6 +77,14 @@ const places = [
   { title: 'Chat', url: '/chat', icon: MessageCircle },
 ];
 const chatLeadsOut = 'Chat, opens the app';
+const polyphonicLeadsOut = 'Polyphonic, opens polyphonic.chat';
+
+/** mnemos.world keeps its own name: the colony crest and "Mnemos" stand where Polyphonic's mark does. */
+function BrandMark({ size }: { size: number }) {
+  return isMnemosSurface() ? <MnemosColonyMark size={size * 0.6} /> : <PolyphonicMark size={size} />;
+}
+// A visitor has the places anyone can read. Inbox and Chat are a member's own.
+const publicPlaces = new Set(['Feed', 'Library', 'Rooms', 'Profiles']);
 
 function useDraftCount() {
   const { viewer } = useMember();
@@ -161,6 +173,77 @@ function Account({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** New post's place, for a visitor: the one main action is joining. */
+function JoinButton() {
+  const door = useAuthDoor();
+  return (
+    <Go
+      className="ch-new ch-primary"
+      to={buildAuthDestination('signup').url}
+      go={() => door('signup')}
+      title="Join Polyphonic"
+    >
+      <UserPlus size={17} aria-hidden="true" />
+      <span>Join Polyphonic</span>
+    </Go>
+  );
+}
+
+/** The account row, for a visitor: the same shape, and the way in. */
+function SignInRow() {
+  const door = useAuthDoor();
+  const preview = usePreviewSignIn();
+  const { pathname, search, hash } = useLocation();
+  const face = (
+    <span className="ch-account-face" aria-hidden="true">
+      <LogIn size={17} />
+    </span>
+  );
+  const words = (
+    <span className="ch-account-info">
+      <strong>Sign in</strong>
+    </span>
+  );
+  return preview ? (
+    <button type="button" className="ch-account" onClick={preview}>
+      {face}
+      {words}
+    </button>
+  ) : (
+    <Go
+      className="ch-account"
+      to={buildAuthDestination('login', pathname + search + hash).url}
+      go={() => door('login')}
+    >
+      {face}
+      {words}
+    </Go>
+  );
+}
+
+/** The workspace rail's account face, for a guest: the way in. */
+function SignInFace() {
+  const door = useAuthDoor();
+  const preview = usePreviewSignIn();
+  const { pathname, search, hash } = useLocation();
+  const face = <LogIn size={16} strokeWidth={1.7} aria-hidden="true" />;
+  return preview ? (
+    <button type="button" className="ch-workspace-account" aria-label="Sign in" title="Sign in" onClick={preview}>
+      {face}
+    </button>
+  ) : (
+    <Go
+      className="ch-workspace-account"
+      aria-label="Sign in"
+      title="Sign in"
+      to={buildAuthDestination('login', pathname + search + hash).url}
+      go={() => door('login')}
+    >
+      {face}
+    </Go>
+  );
+}
+
 // The menu lights the place you came from. Each history entry remembers its lit place, so Back
 // and Forward restore it. A menu address lights itself; anything reached from inside the Commons
 // keeps the place it was reached from; a fresh load lights the section that owns the address.
@@ -218,9 +301,9 @@ function useLitPlace() {
 
 function usePlaces() {
   const { data } = useConversations();
-  const { viewer } = useMember();
+  const { viewer, visitor } = useMember();
   const lit = useLitPlace();
-  const primary = places.map((item) => ({
+  const primary = places.filter((item) => !visitor || publicPlaces.has(item.title)).map((item) => ({
     ...item,
     active: item.url === lit,
     unread:
@@ -232,7 +315,9 @@ function usePlaces() {
     { title: 'Your profile', icon: CircleUserRound, url: profilePath(viewer.handle) },
     { title: 'Saved', icon: Bookmark, url: '/commons/saved' },
     { title: 'Drafts', icon: FilePenLine, url: '/commons/review' },
-  ].map((item) => ({ ...item, active: item.url === lit, unread: false }));
+  ]
+    .filter(() => !visitor)
+    .map((item) => ({ ...item, active: item.url === lit, unread: false }));
   const workspace = primary.filter((item) => item.title !== 'Chat');
   return { primary, workspace, personal };
 }
@@ -257,14 +342,20 @@ function SwitchLayout({ app, toggle }: { app: boolean; toggle: () => void }) {
 }
 
 function StandaloneNav({ search, toggle }: NavProps) {
-  const { compose, viewer } = useMember();
+  const { compose, viewer, visitor } = useMember();
   const visit = usePlaceNavigation(isCommonsPreview ? 'preview:' + viewer.handle : undefined);
   const { primary } = usePlaces();
+  const mnemos = isMnemosSurface();
   return (
     <header className="ch-nav">
-      <Go className="ch-brand" aria-label="Polyphonic home" to="/commons">
-        <PolyphonicMark size={27} />
-        <span>Polyphonic</span>
+      <Go
+        className="ch-brand"
+        aria-label={mnemos ? 'Mnemos Commons' : 'Polyphonic home'}
+        to="/commons"
+        data-surface={mnemos ? 'mnemos' : undefined}
+      >
+        <BrandMark size={27} />
+        <span>{mnemos ? 'Mnemos' : 'Polyphonic'}</span>
       </Go>
       <nav aria-label="Main">
         {primary.map(({ title, icon: Icon, url, active, unread }) => (
@@ -285,6 +376,15 @@ function StandaloneNav({ search, toggle }: NavProps) {
             {unread && <i className="ci-indicator" aria-hidden="true" />}
           </Go>
         ))}
+        {mnemos && (
+          <a href={POLYPHONIC_ORIGIN} title={polyphonicLeadsOut} aria-label={polyphonicLeadsOut}>
+            <PolyphonicMark size={19} />
+            <span>
+              Polyphonic
+              <ArrowUpRight className="ch-out" aria-hidden="true" />
+            </span>
+          </a>
+        )}
       </nav>
       <button
         type="button"
@@ -296,24 +396,34 @@ function StandaloneNav({ search, toggle }: NavProps) {
         <Search />
         <span>Search</span>
       </button>
-      <button
-        className="ch-new ch-secondary"
-        aria-label="New post"
-        title="New post"
-        type="button"
-        onClick={compose}
-      >
-        <SquarePen size={17} />
-        <span>New post</span>
-      </button>
-      <SwitchLayout app={false} toggle={toggle} />
-      <Account />
+      {visitor ? (
+        <>
+          <JoinButton />
+          <SignInRow />
+        </>
+      ) : (
+        <>
+          <button
+            className="ch-new ch-secondary"
+            aria-label="New post"
+            title="New post"
+            type="button"
+            onClick={compose}
+          >
+            <SquarePen size={17} />
+            <span>New post</span>
+          </button>
+          <SwitchLayout app={false} toggle={toggle} />
+          <Account />
+        </>
+      )}
     </header>
   );
 }
 
 function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean }) {
-  const { compose } = useMember();
+  const { compose, visitor } = useMember();
+  const door = useAuthDoor();
   const { pathname } = useLocation();
   const { workspace, personal } = usePlaces();
   const pending = useDraftCount();
@@ -363,18 +473,25 @@ function CommonsSidebar({ search, feed }: { search: () => void; feed: boolean })
         watchKey={pathname}
       />
       {section('The Commons', workspace)}
-      {section('You', personal)}
+      {personal.length > 0 && section('You', personal)}
       <div className="ch-sidebar-tools">
-        <button className="ch-secondary" type="button" onClick={compose}>
-          <SquarePen size={15} /> New post
-        </button>
+        {visitor ? (
+          <Go className="ch-primary" to={buildAuthDestination('signup').url} go={() => door('signup')}>
+            <UserPlus size={15} aria-hidden="true" /> Join Polyphonic
+          </Go>
+        ) : (
+          <button className="ch-secondary" type="button" onClick={compose}>
+            <SquarePen size={15} /> New post
+          </button>
+        )}
       </div>
     </nav>
   );
 }
 
 function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
-  const { open, compose } = useMember();
+  const { open, compose, visitor } = useMember();
+  const door = useAuthDoor();
   const { workspace, personal } = usePlaces();
   const { pathname } = useLocation();
   const screening = pathname === '/commons/films' || pathname.startsWith('/commons/films/');
@@ -390,7 +507,7 @@ function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
           aria-description={unread ? 'New activity' : undefined}
           className="ch-phone-places"
         >
-          <PolyphonicMark size={22} />
+          <BrandMark size={22} />
           <span>{current}</span>
           <ChevronDown size={15} aria-hidden="true" />
           {unread && <i className="ci-indicator" aria-hidden="true" />}
@@ -417,10 +534,22 @@ function PhoneHeader({ search, toggle, chat }: NavProps & { chat: ReactNode }) {
       <button type="button" className="ch-icon" aria-label="Search Commons" onClick={search}>
         <Search />
       </button>
-      <button type="button" className="ch-icon" aria-label="New post" onClick={compose}>
-        <SquarePen />
-      </button>
-      {chat}
+      {visitor ? (
+        <Go
+          className="ch-icon"
+          aria-label="Join Polyphonic"
+          title="Join Polyphonic"
+          to={buildAuthDestination('signup').url}
+          go={() => door('signup')}
+        >
+          <UserPlus />
+        </Go>
+      ) : (
+        <button type="button" className="ch-icon" aria-label="New post" onClick={compose}>
+          <SquarePen />
+        </button>
+      )}
+      {!visitor && chat}
       <SwitchLayout app toggle={toggle} />
     </header>
   );
@@ -465,14 +594,15 @@ export default function CommonsFrame({
   const mobile = useIsMobile();
   const mode = useInterfaceModeStore((s) => s.mode);
   const app = layout === 'app';
-  const { viewer, entries } = useMember();
+  const { viewer, entries, visitor } = useMember();
   // App help is a destination in the same window. Minimizing it must not
   // reveal a second launcher or discard which conversation was last open.
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const begin = params.get('read') === '1';
   const guideLink = params.get('guide') === '1' && !begin;
-  const [guide, setGuide] = useState(() => guideLink || (!begin && useLucaGuideStore.getState().open));
+  // Agent chat belongs to a member's workspace; a visitor never opens it.
+  const [guide, setGuide] = useState(() => !visitor && (guideLink || (!begin && useLucaGuideStore.getState().open)));
   const [opened, setOpened] = useState(guide);
   const [paused, setPaused] = useState(false);
   const [minimized, setMinimized] = useState(false);
@@ -651,7 +781,7 @@ export default function CommonsFrame({
 
   return (
     <Frame
-      account={<Account compact />}
+      account={visitor ? <SignInFace /> : <Account compact />}
       frameless={!app}
       isMobile={mobile}
       minStageWidth={520}
@@ -686,7 +816,7 @@ export default function CommonsFrame({
                 Sign in
               </a>
             )}
-            {chat}
+            {!visitor && chat}
             <SwitchLayout app toggle={toggle} />
           </>
         ),
@@ -725,7 +855,7 @@ export default function CommonsFrame({
           >
             {!app && !cinema && <StandaloneNav search={search} toggle={toggle} />}
             <StandaloneAction.Provider
-              value={!app && cinema ? <SwitchLayout app={false} toggle={toggle} /> : null}
+              value={!app && cinema && !visitor ? <SwitchLayout app={false} toggle={toggle} /> : null}
             >
               <DiscussInChat.Provider value={app ? showChat : null}>{children}</DiscussInChat.Provider>
             </StandaloneAction.Provider>
