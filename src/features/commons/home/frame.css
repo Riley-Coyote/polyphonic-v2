@@ -374,7 +374,6 @@
 }
 .ch-home[data-layout='app'] .ch-discover {
   max-height: calc(100dvh - var(--luca-frame-lip) - var(--luca-frame-edge));
-  padding-top: 10px;
 }
 @container commons-stage (max-width: 852px) {
   .ch-home[data-layout='app'] .ch-feed {

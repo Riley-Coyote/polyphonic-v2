@@ -359,8 +359,10 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
 .ch-home .pc-avatar img {
   display: block;
 }
+/* The brand's words sit on the page's head line (pageHead.css), and the menu comes down with them:
+   24.5px is where the brand's baseline falls in its 36px line. */
 .ch-nav {
-  padding: 20px 0;
+  padding: calc(var(--page-band-baseline, 60px) - 24.5px) 0 20px;
   height: 100%;
   min-height: 0;
   display: flex;

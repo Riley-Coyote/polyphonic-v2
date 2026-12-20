@@ -496,6 +496,12 @@ a.ci-writer:hover {
   gap: 10px;
   min-height: 84px;
 }
+/* Beside the mailbox, the conversation's head is a right column: the name sits on the page's head
+   line (60), the bar coming down 22.5px from where its centred row put it. */
+.ci-inbox:not([data-single]) .ci-direct-bar {
+  padding-top: calc(13px + 22.5px);
+  min-height: calc(84px + 22.5px);
+}
 .ci-direct-bar > .ci-person {
   flex: 1;
   margin-right: auto;

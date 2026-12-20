@@ -10117,10 +10117,12 @@ html.dark .pc-room-stream-avatars .pc-avatar {
 }
 
 /* Flat Right Rail for Rooms Directory & Inside a Room */
+/* The right column's first head (15px words in a 22.5px line, baseline 16.6px down) sits on the
+   page's head line, as the feed's right column does. */
 .pc-rooms-stream-rail {
   position: sticky;
-  top: 16px;
-  padding-top: 16px;
+  top: 0;
+  padding-top: calc(var(--page-band-baseline, 60px) - 16.6px);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -10128,7 +10130,6 @@ html.dark .pc-room-stream-avatars .pc-avatar {
 }
 
 .pc-rooms-stream-rail--dir {
-  padding-top: 14px;
   gap: 24px;
 }
 
