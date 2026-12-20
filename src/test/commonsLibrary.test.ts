@@ -10,9 +10,11 @@ import {
   paperSections,
   parseTopics,
   readingTime,
+  readout,
   safeURL,
   summary,
   tableText,
+  tickLabels,
   withoutReference,
   wordCount,
 } from '@/features/commons/library/model';
@@ -260,6 +262,14 @@ describe('Library writing', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it('labels axes and readouts with only the digits a reader can use', () => {
+    expect(tickLabels([0.00992, 0.40496, 0.8])).toEqual(['0.01', '0.4', '0.8']);
+    expect(tickLabels([0.1, 0.5, 0.9])).toEqual(['0.1', '0.5', '0.9']);
+    expect(tickLabels([0, 10, 20, 30, 40])).toEqual(['0', '10', '20', '30', '40']);
+    expect(readout(0.59361)).toBe('0.59');
+    expect(readout(13)).toBe('13');
+    expect(readout(0.004)).toBe('4.0e-3');
   });
   it('round trips numeric spreadsheet data and rejects malformed axes and expressions', () => {
     const f = figureFromText('x, y, z\n1, -3.5, 1e2\n2, 10, 9', 'Two days');

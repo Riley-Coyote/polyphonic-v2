@@ -137,6 +137,15 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
       }
     }
     function layout() {
+      // A docked window belongs to the page's own layout: no corner, no size of its own.
+      if (panel.dataset.docked) {
+        if (panel.hasAttribute('data-placed') || panel.hasAttribute('data-sized')) {
+          delete panel.dataset.placed;
+          delete panel.dataset.sized;
+          for (const property of ['margin', 'width', 'height']) panel.style.removeProperty(property);
+        }
+        return;
+      }
       const saved = placement.current;
       panel.dataset.corner = saved?.corner ?? 'se';
       ({ area, origin } = bounds(panel, host, card));
@@ -204,7 +213,7 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
       'pointerdown',
       (event) => {
         const handle = handleFor(event.target);
-        if (!handle || gesture || event.button !== 0 || !event.isPrimary) return;
+        if (!handle || gesture || event.button !== 0 || !event.isPrimary || panel.dataset.docked) return;
         // Leave a highlighted passage and the composer's focus intact.
         event.preventDefault();
         event.stopPropagation();
@@ -267,7 +276,7 @@ export function useFloatingWindow({ visible, exiting, finishExit }: WindowContro
     panel.addEventListener(
       'dblclick',
       (event) => {
-        if (handleFor(event.target)?.matches('.ch-chat-head')) commit();
+        if (!panel.dataset.docked && handleFor(event.target)?.matches('.ch-chat-head')) commit();
       },
       options,
     );

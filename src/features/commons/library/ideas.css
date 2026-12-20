@@ -510,6 +510,20 @@
   padding: 18px 26px 21px;
   overflow-wrap: anywhere;
 }
+/* Placed beside its paragraph (Passages.tsx): in the margin, or along the bottom with the paragraph above. */
+.cl-respond.ch-dialog[data-place] {
+  left: var(--cl-panel-left);
+  top: var(--cl-panel-top);
+  width: var(--cl-panel-width);
+  max-height: var(--cl-panel-height);
+  transform: none;
+}
+.cl-respond.ch-dialog[data-place='sheet'] {
+  top: auto;
+  bottom: 0;
+  border-radius: 16px 16px 0 0;
+  border-bottom-width: 0;
+}
 .cl-respond.ch-dialog > header {
   margin-bottom: 20px;
 }
