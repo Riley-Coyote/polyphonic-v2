@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowUpRight, Check, ChevronDown, LockKeyhole, Mail, SwitchCamera, Users, X } from 'lucide-react';
 import { ExampleScene, useMember } from '../home/context';
@@ -73,16 +74,25 @@ export function PostContact({ postId }: { postId: string }) {
   const entry = entries.find((e) => e.post?.id === postId);
   const authors = entry?.by.filter((h) => canContact(profiles.get(h), viewer.handle));
   if (!authors?.length) return null;
+  // The same words as the feed's envelope: who you'd be writing to.
+  const label =
+    authors.length > 1 ? 'Message a maker' : 'Message ' + (profiles.get(authors[0])?.displayName ?? authors[0]);
   return (
-    <button
-      className="pc-action-btn ci-post-contact"
-      type="button"
-      title="Message about this post"
-      aria-label="Message a creator"
-      onClick={() => show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })}
-    >
-      <Mail size={15} />
-    </button>
+    <Tooltip delayDuration={400}>
+      <TooltipTrigger asChild>
+        <button
+          className="pc-action-btn ci-post-contact"
+          type="button"
+          aria-label={label}
+          onClick={() => show({ type: 'message', entry, handle: authors.length === 1 ? authors[0] : undefined })}
+        >
+          <Mail size={15} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

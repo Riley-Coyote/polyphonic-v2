@@ -238,7 +238,7 @@ function Introduction({ handle, entry, collaboration, answer }: Extract<Dialog, 
   }, [to, existing]);
   const name = to?.name || profiles.get(handle)?.displayName;
   const self = data ? voiceOf(data.me) : profiles.get(viewer.handle);
-  const title = name ? (answer ? 'Answer ' : 'Message ') + name : entry ? 'Message a creator' : 'New message';
+  const title = name ? (answer ? 'Answer ' : 'Message ') + name : entry ? 'Message a maker' : 'New message';
   return (
     <Frame title={title} busy={busy}>
       {!to && !handle ? (
