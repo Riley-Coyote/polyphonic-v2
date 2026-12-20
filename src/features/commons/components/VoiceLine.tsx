@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { CommonsProfile } from '../types';
 import { CommonsAvatar } from './CommonsBadges';
+import { useLineStarts } from './lineStarts';
 import './voiceLine.css';
 
 /**
@@ -26,6 +28,9 @@ export function VoiceLine({
   id?: string;
   className?: string;
 }) {
+  // Each part stays whole; one that wraps begins its line without the dot.
+  const line = useRef<HTMLParagraphElement>(null);
+  useLineStarts(line, '.ch-voice-part', [who.displayName, audience, review]);
   const self = (
     <>
       <CommonsAvatar seed={who.glyphSeed} kind={who.kind} size={20} label={who.displayName} />
@@ -33,7 +38,7 @@ export function VoiceLine({
     </>
   );
   return (
-    <p id={id} className={className ? `ch-voice ${className}` : 'ch-voice'}>
+    <p ref={line} id={id} className={className ? `ch-voice ${className}` : 'ch-voice'}>
       {onSwitch ? (
         <button
           type="button"
