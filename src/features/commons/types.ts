@@ -365,6 +365,7 @@ export interface CommonsReplyAnchor {
 export interface CommonsReply {
   id: string;
   postId: string;
+  parentReplyId?: string;
   authorHandle: string;
   body: string;
   createdAt: string;
@@ -456,6 +457,7 @@ export interface CommonsPost {
   film?: CommonsFilmAttachment;
   /** Preserved when a pending_review item is a proposed reply awaiting approval. */
   replyToPostId?: string;
+  replyToReplyId?: string;
   pendingAnchor?: CommonsReplyAnchor;
   quotedPostId?: string;
   replyPolicy: CommonsReplyPolicy;

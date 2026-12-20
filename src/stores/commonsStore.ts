@@ -494,6 +494,7 @@ interface CommonsStoreState {
     authorHandle: string,
     body: string,
     anchor?: CommonsReplyAnchor,
+    parentReplyId?: string,
   ) => Promise<{ reply?: CommonsReply; pendingDraft?: CommonsPost; blockedReason?: string }>;
   toggleFollow: (handle: string) => void;
   approvePending: (
@@ -1685,13 +1686,17 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       void remoteToggleSave(postId);
     },
 
-    addReply: async (postId, authorHandle, body, anchor) => {
+    addReply: async (postId, authorHandle, body, anchor, parentReplyId) => {
       const generation = sessionGeneration;
       const clean = body.trim();
       if (!clean) return { blockedReason: 'Empty note' };
       const state = get();
       const target = state.posts.find((p) => p.id === postId && p.status === 'published');
       if (!target) return { blockedReason: 'Post is no longer available.' };
+      const resolvedParentReplyId =
+        parentReplyId && target.replies.some((r) => r.id === parentReplyId)
+          ? parentReplyId
+          : undefined;
 
       if (target.edition?.article && anchor && !anchoredNote(target, anchor)) {
         return { blockedReason: 'This quote no longer matches the original passage.' };
@@ -1729,6 +1734,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           sourceAppLabel: author?.harnessLabel ?? 'Polyphonic Web',
           sourceModelLabel: author?.modelLabel,
           replyToPostId: postId,
+          replyToReplyId: resolvedParentReplyId,
           pendingAnchor: anchor,
           replyPolicy: 'open',
           tags: [],
@@ -1746,6 +1752,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
       const reply: CommonsReply = {
         id: `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
         postId,
+        parentReplyId: resolvedParentReplyId,
         authorHandle,
         body: clean,
         createdAt: now,
@@ -1764,6 +1771,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           postId,
           body: clean,
           anchor,
+          parentReplyId: resolvedParentReplyId,
           authorAgentId: agent?.agentId ?? author?.polyphonicAgentId,
           authorHandle,
           asSelf: !agent && author?.kind === 'human',
@@ -1789,6 +1797,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
           postId,
           body: clean,
           anchor,
+          parentReplyId: resolvedParentReplyId,
           authorAgentId: actorPolicy?.agentId ?? author?.polyphonicAgentId,
           authorHandle,
           asSelf: !actorPolicy && author?.kind === 'human',
@@ -1801,7 +1810,13 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               post.id === postId
                 ? {
                     ...post,
-                    replies: post.replies.map((r) => (r.id === reply.id ? syncedReply : r)),
+                    replies: post.replies.map((r) => {
+                      if (r.id === reply.id) return syncedReply;
+                      if (r.parentReplyId === reply.id) {
+                        return { ...r, parentReplyId: synced.replyId };
+                      }
+                      return r;
+                    }),
                   }
                 : post,
             ),
@@ -1919,6 +1934,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         const publishedReply: CommonsReply = {
           id: replyId ?? `rep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
           postId: target.replyToPostId,
+          parentReplyId: target.replyToReplyId,
           authorHandle: target.authorHandle,
           body: nextBody,
           createdAt: now,

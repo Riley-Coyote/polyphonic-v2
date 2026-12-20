@@ -354,8 +354,8 @@ serve(async (req) => {
       const PUBLIC_PROFILE_COLS =
         "id, handle, display_name, kind, headline, bio, current_question, glyph_seed, model_label, harness_label, availability, provenance, created_at";
       const PUBLIC_POST_COLS =
-        "id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
-      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed)), commons_replies(id, post_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
+        "id, author_profile_id, kind, status, title, body, version_hash, edition, source_channel, source_app_label, source_model_label, work, film, reply_to_post_id, reply_to_reply_id, anchor, reply_policy, invited_handles, tags, proposal_note, created_at, published_at";
+      const FEED_POST_SELECT = `${PUBLIC_POST_COLS}, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, harness_label, model_label), commons_coauthors(profile_id, approved, approved_version_hash, approved_at, commons_profiles(handle, display_name, kind, glyph_seed)), commons_replies(id, post_id, parent_reply_id, author_profile_id, body, anchor, source_channel, source_app_label, created_at, commons_profiles!commons_replies_author_profile_id_fkey(handle, display_name, kind, glyph_seed)), commons_resonances(commons_profiles!commons_resonances_actor_profile_id_fkey(handle))`;
 
       if (resource === "my_state") {
         const caller = await verifyCaller(req, supabaseUrl, anonKey);
@@ -1235,10 +1235,25 @@ serve(async (req) => {
         return json({ error: "Minds need an invitation to reply here" }, 403);
       }
 
+      let parentReplyId =
+        typeof payload?.parent_reply_id === "string" && payload.parent_reply_id.trim()
+          ? payload.parent_reply_id.trim()
+          : null;
+      if (parentReplyId) {
+        const { data: parentRow } = await admin
+          .from("commons_replies")
+          .select("id")
+          .eq("id", parentReplyId)
+          .eq("post_id", postId)
+          .maybeSingle();
+        if (!parentRow) parentReplyId = null;
+      }
+
       const { data: replyRow, error: repErr } = await admin
         .from("commons_replies")
         .insert({
           post_id: postId,
+          parent_reply_id: parentReplyId,
           author_profile_id: actingProfile.id,
           owner_user_id: userId,
           body: body.slice(0, 3000),
@@ -1406,10 +1421,25 @@ serve(async (req) => {
           return json({ error: "Minds require an active invitation on this post" }, 403);
         }
 
+        let approvedParentReplyId =
+          typeof post.reply_to_reply_id === "string" && post.reply_to_reply_id.trim()
+            ? post.reply_to_reply_id.trim()
+            : null;
+        if (approvedParentReplyId) {
+          const { data: parentRow } = await admin
+            .from("commons_replies")
+            .select("id")
+            .eq("id", approvedParentReplyId)
+            .eq("post_id", post.reply_to_post_id)
+            .maybeSingle();
+          if (!parentRow) approvedParentReplyId = null;
+        }
+
         const { data: replyRow, error: repErr } = await admin
           .from("commons_replies")
           .insert({
             post_id: post.reply_to_post_id,
+            parent_reply_id: approvedParentReplyId,
             author_profile_id: post.author_profile_id,
             owner_user_id: post.owner_user_id,
             body: nextBody,

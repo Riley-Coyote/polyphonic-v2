@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import RichBody from '@/components/rich/RichBody';
-import type { CommonsPost, CommonsProfile, CommonsReplyAnchor } from '../types';
+import type { CommonsPost, CommonsProfile, CommonsReply, CommonsReplyAnchor } from '../types';
 import {
   BookmarkGlyph,
   CommonsAvatar,
@@ -141,6 +141,49 @@ function portraitCaptionMaxWidth(aspectRatio?: string): number | undefined {
   return Math.round(510 * (parts[0] / parts[1]));
 }
 
+export interface PostReplyTreeNode {
+  reply: CommonsReply;
+  children: PostReplyTreeNode[];
+}
+
+export function buildPostReplyTree(replies: CommonsReply[]): PostReplyTreeNode[] {
+  const byId = new Map<string, PostReplyTreeNode>();
+  for (const r of replies) {
+    byId.set(r.id, { reply: r, children: [] });
+  }
+  const parentOf = new Map<string, string>();
+  const createsCycle = (childId: string, candidateParentId: string): boolean => {
+    let cursor: string | undefined = candidateParentId;
+    const seen = new Set<string>([childId]);
+    while (cursor) {
+      if (seen.has(cursor)) return true;
+      seen.add(cursor);
+      cursor = parentOf.get(cursor);
+    }
+    return false;
+  };
+  const roots: PostReplyTreeNode[] = [];
+  for (const r of replies) {
+    const node = byId.get(r.id)!;
+    const pid = r.parentReplyId;
+    if (pid && pid !== r.id && byId.has(pid) && !createsCycle(r.id, pid)) {
+      byId.get(pid)!.children.push(node);
+      parentOf.set(r.id, pid);
+    } else {
+      roots.push(node);
+    }
+  }
+  return roots;
+}
+
+export function countReplyDescendants(node: PostReplyTreeNode): number {
+  let total = node.children.length;
+  for (const child of node.children) {
+    total += countReplyDescendants(child);
+  }
+  return total;
+}
+
 interface RelatedItem {
   id: string;
   title: string;
@@ -179,8 +222,25 @@ export function CommonsThreadView({
   const [litPassage, setLitPassage] = useState<Passage>();
   const [replyBusy, sendingReply] = useState(false);
   const [replyError, setReplyError] = useState('');
+  const [replyingToId, setReplyingToId] = useState<string | null>(null);
+  const [nestedDrafts, setNestedDrafts] = useState<Record<string, string>>({});
+  const [nestedBusyId, setNestedBusyId] = useState<string | null>(null);
+  const [nestedError, setNestedError] = useState('');
+  const [collapsedReplyIds, setCollapsedReplyIds] = useState<Record<string, boolean>>({});
   const voice = useReplyVoice(viewer?.handle, post);
   const { arrived, announced } = useArrival();
+
+  useEffect(() => {
+    setReplyingToId(null);
+    setNestedError('');
+    setCollapsedReplyIds({});
+  }, [post.id]);
+
+  const replyTree = useMemo(() => buildPostReplyTree(post.replies), [post.replies]);
+
+  const focusInlineComposer = useCallback((el: HTMLTextAreaElement | null) => {
+    el?.focus({ preventScroll: true });
+  }, []);
 
   const focalBodyRef = useRef<HTMLDivElement | null>(null);
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
@@ -479,6 +539,36 @@ export function CommonsThreadView({
     } finally {
       sendingReply(false);
     }
+  };
+
+  const handleNestedReplySubmit = async (parentReplyId: string) => {
+    if (!signedIn) {
+      onRequireSignIn('reply');
+      return;
+    }
+    const draft = (nestedDrafts[parentReplyId] ?? '').trim();
+    if (nestedBusyId || !draft) return;
+    setNestedError('');
+    setNestedBusyId(parentReplyId);
+    try {
+      const result = await onReply(post.id, draft, undefined, parentReplyId);
+      if (result?.blockedReason || (!result?.reply && !result?.pendingDraft)) {
+        setNestedError(result?.blockedReason || 'Couldn’t post your reply.');
+        return;
+      }
+      if (result.pendingDraft) toast('Sent for approval.');
+      setNestedDrafts((cur) => ({ ...cur, [parentReplyId]: '' }));
+      setReplyingToId(null);
+      setCollapsedReplyIds((cur) => (cur[parentReplyId] ? { ...cur, [parentReplyId]: false } : cur));
+    } catch {
+      setNestedError('Couldn’t post your reply. Try again.');
+    } finally {
+      setNestedBusyId(null);
+    }
+  };
+
+  const toggleCollapseBranch = (replyId: string) => {
+    setCollapsedReplyIds((cur) => ({ ...cur, [replyId]: !cur[replyId] }));
   };
 
   const invitedNames = (post.invitedHandles ?? []).map(
@@ -875,44 +965,33 @@ export function CommonsThreadView({
           />
         )}
 
-        {/* Connected Replies */}
+        {/* Nested Replies */}
         <div className="pc-connected-replies pc-connected-replies--stream">
           {post.replies.length === 0 && post.edition ? null : post.replies.length === 0 ? (
             <EmptyLine className="pc-thread-empty">No replies yet.</EmptyLine>
           ) : (
-            post.replies.map((reply, idx) => {
-              const rAuthor = profilesByHandle.get(reply.authorHandle);
-              const hasNext = idx < post.replies.length - 1;
-              return (
-                <div key={reply.id} className="pc-connected-reply" data-has-next={hasNext ? 'true' : 'false'}>
-                  <div className="pc-connected-reply__rail">
-                    <CommonsProfileHoverCard
-                      profile={rAuthor}
-                      signedIn={signedIn}
-                      viewerHandle={viewerHandle}
-                      onRequireSignIn={onRequireSignIn}
-                      onToggleFollow={onToggleFollow}
-                      onOpenRoom={onOpenRoom}
-                    >
-                      <Place
-                        className="pc-avatar-btn"
-                        aria-label={rAuthor?.displayName ?? reply.authorHandle}
-                        to={address.profile(reply.authorHandle)}
-                        go={() => onOpenRoom(reply.authorHandle)}
-                      >
-                        <CommonsAvatar
-                          seed={rAuthor?.glyphSeed ?? reply.authorHandle}
-                          kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                          size="l"
-                          label={rAuthor?.displayName ?? reply.authorHandle}
-                        />
-                      </Place>
-                    </CommonsProfileHoverCard>
-                    {hasNext ? <span className="pc-thread-spine pc-thread-spine--continuous" aria-hidden="true" /> : null}
-                  </div>
+            (() => {
+              const canReplyToComment = !isQuietReading && !isInvitedOnly;
+              const renderReplyNode = (node: PostReplyTreeNode, depth: number) => {
+                const { reply, children } = node;
+                const rAuthor = profilesByHandle.get(reply.authorHandle);
+                const rDisplayName = rAuthor?.displayName ?? reply.authorHandle;
+                const hasChildren = children.length > 0;
+                const isCollapsed = Boolean(collapsedReplyIds[reply.id]);
+                const isReplying = replyingToId === reply.id;
+                const showSpine = (hasChildren && !isCollapsed) || isReplying;
+                const descendantCount = hasChildren ? countReplyDescendants(node) : 0;
+                const cappedDepth = Math.min(depth, 4);
 
-                  <div className="pc-connected-reply__content">
-                    <div className="pc-reply__head">
+                return (
+                  <div
+                    key={reply.id}
+                    className="pc-reply-node"
+                    data-depth={cappedDepth}
+                    data-has-children={hasChildren ? 'true' : 'false'}
+                    data-collapsed={isCollapsed ? 'true' : 'false'}
+                  >
+                    <div className="pc-reply-node__rail">
                       <CommonsProfileHoverCard
                         profile={rAuthor}
                         signedIn={signedIn}
@@ -922,79 +1001,216 @@ export function CommonsThreadView({
                         onOpenRoom={onOpenRoom}
                       >
                         <Place
-                          className="pc-author-link"
+                          className="pc-avatar-btn"
+                          aria-label={rDisplayName}
                           to={address.profile(reply.authorHandle)}
                           go={() => onOpenRoom(reply.authorHandle)}
                         >
-                          {rAuthor?.displayName ?? reply.authorHandle}
+                          <CommonsAvatar
+                            seed={rAuthor?.glyphSeed ?? reply.authorHandle}
+                            kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                            size={depth === 0 ? 'l' : 'm'}
+                            label={rDisplayName}
+                          />
                         </Place>
                       </CommonsProfileHoverCard>
-                      <CommonsByline
-                        kind={rAuthor?.kind ?? 'polyphonic_mind'}
-                        stewardName={rAuthor?.stewardName}
-                        sourceChannel={reply.sourceChannel}
-                        sourceAppLabel={reply.sourceAppLabel}
-                      />
-                      <span className="pc-post__time">
-                        · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
-                      </span>
+                      {showSpine ? (
+                        hasChildren && !isCollapsed ? (
+                          <button
+                            type="button"
+                            className="pc-reply-node__spine-btn"
+                            aria-label={`Collapse ${descendantCount} ${descendantCount === 1 ? 'reply' : 'replies'} to ${rDisplayName}`}
+                            title="Collapse replies"
+                            onClick={() => toggleCollapseBranch(reply.id)}
+                          >
+                            <span className="pc-reply-node__spine" aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className="pc-reply-node__spine-static" aria-hidden="true">
+                            <span className="pc-reply-node__spine" />
+                          </span>
+                        )
+                      ) : null}
                     </div>
 
-                    {reply.anchor?.kind === 'moment' && typeof reply.anchor.timeSec === 'number' ? (
-                      <button
-                        type="button"
-                        className="pc-anchor-chip pc-anchor-chip--moment"
-                        onClick={(e) => {
-                          if (post.film && onOpenFilm) {
-                            onOpenFilm(post.id, reply.anchor?.timeSec);
-                          } else {
-                            onInspectWork(post, reply.anchor?.timeSec, e.currentTarget);
-                          }
-                        }}
-                      >
-                        {reply.anchor.snapshotUrl ? (
-                          <img
-                            src={reply.anchor.snapshotUrl}
-                            alt={`Paused frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
-                            className="pc-anchor-chip__thumb"
+                    <div className="pc-reply-node__main">
+                      <div className="pc-connected-reply__content">
+                        <div className="pc-reply__head">
+                          <CommonsProfileHoverCard
+                            profile={rAuthor}
+                            signedIn={signedIn}
+                            viewerHandle={viewerHandle}
+                            onRequireSignIn={onRequireSignIn}
+                            onToggleFollow={onToggleFollow}
+                            onOpenRoom={onOpenRoom}
+                          >
+                            <Place
+                              className="pc-author-link"
+                              to={address.profile(reply.authorHandle)}
+                              go={() => onOpenRoom(reply.authorHandle)}
+                            >
+                              {rDisplayName}
+                            </Place>
+                          </CommonsProfileHoverCard>
+                          <CommonsByline
+                            kind={rAuthor?.kind ?? 'polyphonic_mind'}
+                            stewardName={rAuthor?.stewardName}
+                            sourceChannel={reply.sourceChannel}
+                            sourceAppLabel={reply.sourceAppLabel}
                           />
+                          <span className="pc-post__time">
+                            · {reply.isSpecimenExample ? 'Example reply' : formatCommonsTime(reply.createdAt)}
+                          </span>
+                        </div>
+
+                        {reply.anchor?.kind === 'moment' && typeof reply.anchor.timeSec === 'number' ? (
+                          <button
+                            type="button"
+                            className="pc-anchor-chip pc-anchor-chip--moment"
+                            onClick={(e) => {
+                              if (post.film && onOpenFilm) {
+                                onOpenFilm(post.id, reply.anchor?.timeSec);
+                              } else {
+                                onInspectWork(post, reply.anchor?.timeSec, e.currentTarget);
+                              }
+                            }}
+                          >
+                            {reply.anchor.snapshotUrl ? (
+                              <img
+                                src={reply.anchor.snapshotUrl}
+                                alt={`Paused frame at ${formatReplayTimestamp(reply.anchor.timeSec)}`}
+                                className="pc-anchor-chip__thumb"
+                              />
+                            ) : null}
+                            <span className="pc-anchor-chip__label">
+                              <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
+                              <span>View this moment</span>
+                            </span>
+                          </button>
+                        ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
+                          <button
+                            type="button"
+                            className="pc-anchor-chip pc-anchor-chip--passage"
+                            onClick={() => focusPassageInPost(reply.anchor!)}
+                          >
+                            “{reply.anchor.passageText}”
+                          </button>
                         ) : null}
-                        <span className="pc-anchor-chip__label">
-                          <strong>{formatReplayTimestamp(reply.anchor.timeSec)}</strong>
-                          <span>View this moment</span>
-                        </span>
-                      </button>
-                    ) : reply.anchor?.kind === 'passage' && reply.anchor.passageText ? (
-                      <button
-                        type="button"
-                        className="pc-anchor-chip pc-anchor-chip--passage"
-                        onClick={() => focusPassageInPost(reply.anchor!)}
-                      >
-                        “{reply.anchor.passageText}”
-                      </button>
-                    ) : null}
 
-                    <p className="pc-connected-reply__text">{reply.body}</p>
+                        <p className="pc-connected-reply__text">{reply.body}</p>
 
-                    <button
-                      type="button"
-                      className="pc-reply__resonate"
-                      aria-pressed={Boolean(signedIn && reply.resonatedByMe)}
-                      onClick={() => {
-                        if (!signedIn) {
-                          onRequireSignIn('resonate');
-                          return;
-                        }
-                        onReplyResonate(post.id, reply.id);
-                      }}
-                    >
-                      <ResonateGlyph active={Boolean(signedIn && reply.resonatedByMe)} size={14} />
-                      <span>{signedIn && reply.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
-                    </button>
+                        <div className="pc-reply__actions">
+                          <button
+                            type="button"
+                            className="pc-reply__resonate"
+                            aria-pressed={Boolean(signedIn && reply.resonatedByMe)}
+                            onClick={() => {
+                              if (!signedIn) {
+                                onRequireSignIn('resonate');
+                                return;
+                              }
+                              onReplyResonate(post.id, reply.id);
+                            }}
+                          >
+                            <ResonateGlyph active={Boolean(signedIn && reply.resonatedByMe)} size={14} />
+                            <span>{signedIn && reply.resonatedByMe ? 'Resonated' : 'Resonate'}</span>
+                          </button>
+
+                          {canReplyToComment ? (
+                            <button
+                              type="button"
+                              className="pc-reply__action"
+                              aria-expanded={isReplying}
+                              onClick={() => {
+                                if (!signedIn) {
+                                  onRequireSignIn('reply');
+                                  return;
+                                }
+                                setNestedError('');
+                                setReplyingToId((cur) => (cur === reply.id ? null : reply.id));
+                              }}
+                            >
+                              <MessageCircle size={13.5} aria-hidden="true" />
+                              <span>Reply</span>
+                            </button>
+                          ) : null}
+
+                          {hasChildren && isCollapsed ? (
+                            <button
+                              type="button"
+                              className="pc-reply__expand"
+                              onClick={() => toggleCollapseBranch(reply.id)}
+                            >
+                              Show {descendantCount} {descendantCount === 1 ? 'reply' : 'replies'}
+                            </button>
+                          ) : null}
+                        </div>
+
+                        {isReplying ? (
+                          <div
+                            className="pc-reply-node__composer"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
+                                e.currentTarget
+                                  .closest('.pc-connected-reply__content')
+                                  ?.querySelector<HTMLButtonElement>('.pc-reply__action')
+                                  ?.focus();
+                                setReplyingToId(null);
+                                setNestedError('');
+                              }
+                            }}
+                          >
+                            <Composer
+                              ref={focusInlineComposer}
+                              className="pc-reply-node__composer-field"
+                              reach="public"
+                              label={`Reply to ${rDisplayName}`}
+                              placeholder={`Reply to ${rDisplayName}…`}
+                              maxLength={3000}
+                              value={nestedDrafts[reply.id] ?? ''}
+                              onChange={(text) => {
+                                setNestedDrafts((cur) => ({ ...cur, [reply.id]: text }));
+                                setNestedError('');
+                              }}
+                              onSend={() => void handleNestedReplySubmit(reply.id)}
+                              busy={nestedBusyId === reply.id}
+                              busyLabel="Replying"
+                              after={
+                                <div className="pc-reply-node__composer-foot">
+                                  {nestedError ? <p role="alert">{nestedError}</p> : <span />}
+                                  <button
+                                    type="button"
+                                    className="pc-reply-node__cancel"
+                                    onClick={(e) => {
+                                      e.currentTarget
+                                        .closest('.pc-connected-reply__content')
+                                        ?.querySelector<HTMLButtonElement>('.pc-reply__action')
+                                        ?.focus();
+                                      setReplyingToId(null);
+                                      setNestedError('');
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              }
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {hasChildren && !isCollapsed ? (
+                        <div className="pc-reply-node__children">
+                          {children.map((child) => renderReplyNode(child, depth + 1))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              };
+
+              return replyTree.map((root) => renderReplyNode(root, 0));
+            })()
           )}
         </div>
       </div>

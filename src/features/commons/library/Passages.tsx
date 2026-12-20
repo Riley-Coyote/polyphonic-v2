@@ -49,6 +49,7 @@ export type SubmitNote = (
   postId: string,
   body: string,
   anchor?: CommonsReplyAnchor,
+  parentReplyId?: string,
 ) => Promise<{ reply?: CommonsReply; pendingDraft?: CommonsPost; blockedReason?: string }>;
 
 function groupByPassage(post: CommonsPost, later: TrailWork[] = [], linked?: QuotedPassage) {

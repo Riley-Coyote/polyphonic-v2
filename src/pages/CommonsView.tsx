@@ -265,9 +265,14 @@ export default function CommonsView({
     toggleReplyResonate(postId, replyId, viewerHandle);
   };
 
-  const handleReply = (postId: string, body: string, anchor?: CommonsReplyAnchor) => {
+  const handleReply = (
+    postId: string,
+    body: string,
+    anchor?: CommonsReplyAnchor,
+    parentReplyId?: string,
+  ) => {
     if (!viewerHandle) return Promise.resolve({ blockedReason: 'Sign in to reply.' });
-    return addReply(postId, viewerHandle, body, anchor);
+    return addReply(postId, viewerHandle, body, anchor, parentReplyId);
   };
 
   const handleMomentReply = async (

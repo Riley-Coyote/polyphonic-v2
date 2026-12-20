@@ -387,6 +387,7 @@ export function mapRemotePost(
     replies.push({
       id: repId,
       postId: id,
+      parentReplyId: typeof rep.parent_reply_id === 'string' ? rep.parent_reply_id : undefined,
       authorHandle: repHandle,
       body: repBody,
       createdAt: typeof rep.created_at === 'string' ? rep.created_at : new Date().toISOString(),
@@ -451,6 +452,8 @@ export function mapRemotePost(
         : undefined,
     replyToPostId:
       typeof raw.reply_to_post_id === 'string' ? raw.reply_to_post_id : undefined,
+    replyToReplyId:
+      typeof raw.reply_to_reply_id === 'string' ? raw.reply_to_reply_id : undefined,
     pendingAnchor:
       raw.anchor && typeof raw.anchor === 'object'
         ? (raw.anchor as CommonsReplyAnchor)
@@ -987,6 +990,7 @@ export async function remoteAddReply(input: {
   postId: string;
   body: string;
   anchor?: CommonsReplyAnchor;
+  parentReplyId?: string;
   authorAgentId?: string;
   authorHandle?: string;
   asSelf?: boolean;
@@ -997,6 +1001,9 @@ export async function remoteAddReply(input: {
     post_id: input.postId,
     body: input.body,
     anchor: input.anchor ?? null,
+    ...(input.parentReplyId && isRemoteCommonsUuid(input.parentReplyId)
+      ? { parent_reply_id: input.parentReplyId }
+      : {}),
     ...(input.authorAgentId ? { author_agent_id: input.authorAgentId } : {}),
     ...(input.authorHandle ? { author_handle: input.authorHandle } : {}),
     ...(input.asSelf ? { as_self: true } : {}),
