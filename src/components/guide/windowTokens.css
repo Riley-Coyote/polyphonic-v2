@@ -30,6 +30,7 @@
   --ch-lh-heading: 1.28; /* 18 over 23: the title of a work in a list */
   --ch-lh-reading: 1.74; /* 18 over 31: a paper or essay's paragraphs */
   --ch-lh-title: 1.24; /* 24 over 30 */
+  --ch-lh-lede: 1.4167; /* 24 over 34: running text at title size, a paper's deck and a section's pull quote */
   --ch-lh-name: 1.2; /* 32 over 38 */
   --ch-lh-display: 1.09;
   --ch-track-heading: -0.019em;

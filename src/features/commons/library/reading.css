@@ -358,7 +358,7 @@
   font-size: var(--ch-size-title);
   font-weight: 380;
   letter-spacing: var(--ch-track-title);
-  line-height: 1.46;
+  line-height: var(--ch-lh-lede);
   color: var(--ch-soft);
   white-space: pre-wrap;
   text-wrap: pretty;
@@ -503,7 +503,7 @@
   padding: 0.38em 1.15em;
   font-size: var(--ch-size-title);
   font-weight: 380;
-  line-height: 1.55;
+  line-height: var(--ch-lh-lede);
   letter-spacing: var(--ch-track-title);
 }
 
