@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Edit3, LockKeyhole } from 'lucide-react';
 import { Sheet } from '../home/Controls';
 import { useMember } from '../home/context';
@@ -10,6 +10,8 @@ import { PublicationAction } from '../editions/PublicationAction';
 import type { Publication, RoomEvent, Thread } from './model';
 import type { Page } from './usePage';
 import { WorkLink } from './People';
+
+const RoomMindControls = lazy(() => import('../collaborations/RoomMindControls'));
 
 function Version({ item }: { item: RoomEvent }) {
   const [reading, read] = useState(false);
@@ -291,6 +293,11 @@ export function SharedDraft({
             Only room members can read and edit this draft.
           </p>
         )}
+      {!edit && !revision && thread.state === 'active' && (
+        <Suspense fallback={null}>
+          <RoomMindControls thread={thread} surface="draft" latestDraft={latest} />
+        </Suspense>
+      )}
       {thread.source && (
         <div className="ci-origin">
           <h3>Started from</h3>

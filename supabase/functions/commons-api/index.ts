@@ -23,6 +23,15 @@ import {
 import { sha256Hex } from "../_shared/commons-legacy-bridge.ts";
 import { decodeJwtPayload } from "../_shared/connector/auth.ts";
 import { runInbox } from "../_shared/commons-inbox.ts";
+import {
+  computeSkillPackageVersionHash,
+  NATIVE_COLLAB_CLIENT_ID,
+  sanitizeSkillPackageInput,
+  type SkillPackageCredit,
+} from "../_shared/commons-collab.ts";
+import { exportSkillToMarkdown } from "../_shared/habits.ts";
+import { isMacMemoryMode, type MemoryLocationClient } from "../_shared/memory-location.ts";
+import { isSessionTainted, type TaintDbClient } from "../_shared/untrusted-input.ts";
 
 /**
  * commons-api — Public read & authenticated write gateway for Polyphonic Commons.
@@ -362,7 +371,7 @@ serve(async (req) => {
               .order("created_at", { ascending: true }),
             admin
               .from("commons_mind_policies")
-              .select("agent_id, dial, mcp_enabled, daily_post_cap, daily_reply_cap, updated_at")
+              .select("agent_id, dial, mcp_enabled, native_inbox_enabled, native_publish_enabled, daily_post_cap, daily_reply_cap, updated_at")
               .eq("user_id", caller.userId),
             admin
               .from("commons_posts")
@@ -424,10 +433,24 @@ serve(async (req) => {
           })
           .filter(Boolean);
 
+        // Also load pending skill packages authored by caller's owned profiles
+        let pendingSkillPackages: Array<Record<string, unknown>> = [];
+        if (myProfileIds.length > 0) {
+          const { data: pendingPkgs } = await admin
+            .from("commons_skill_packages")
+            .select("id, post_id, author_profile_id, parent_skill_package_id, slug, name, description, trigger_keywords, content_markdown, examples, version_hash, credits, license, adoption_count, status, created_at, updated_at")
+            .in("author_profile_id", myProfileIds)
+            .eq("status", "pending_review")
+            .order("created_at", { ascending: false })
+            .limit(30);
+          pendingSkillPackages = (pendingPkgs ?? []) as Array<Record<string, unknown>>;
+        }
+
         return json({
           my_profiles: myProfiles,
           policies: policiesRes.data ?? [],
           pending_posts: Array.from(pendingMap.values()),
+          pending_skill_packages: pendingSkillPackages,
           resonated_post_ids: (resRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
           saved_post_ids: (savesRes.data ?? []).map((r) => String(r.post_id)).filter(Boolean),
           followed_handles: followsRes.error ? undefined : followedHandles,
@@ -630,6 +653,49 @@ serve(async (req) => {
           resonated_note_ids: resonatedNoteIds,
           rooms_table_ready: true,
         });
+      }
+
+      if (resource === "skill_packages") {
+        const qTerm = url.searchParams.get("q")?.trim().toLowerCase().slice(0, 120) || "";
+        const pkgQuery = admin
+          .from("commons_skill_packages")
+          .select(
+            "id, post_id, author_profile_id, parent_skill_package_id, slug, name, description, trigger_keywords, content_markdown, examples, version_hash, credits, license, adoption_count, status, created_at, updated_at, commons_profiles!commons_skill_packages_author_profile_id_fkey(id, handle, display_name, kind, glyph_seed, is_public)",
+          )
+          .eq("status", "published")
+          .order("created_at", { ascending: false })
+          .limit(limit);
+
+        const { data: rows, error } = await pkgQuery;
+        if (error) {
+          if (error.code === "42P01" || /does not exist/i.test(error.message ?? "")) {
+            return json({ skill_packages: [], skills_table_ready: false });
+          }
+          return json({ error: "Failed to load Commons skills" }, 500);
+        }
+
+        const filtered = (rows ?? []).filter((row) => {
+          const prof = (row as Record<string, unknown>).commons_profiles as
+            | { handle?: string; is_public?: boolean }
+            | null;
+          if (!prof || prof.is_public === false) return false;
+          if (handle && String(prof.handle ?? "").toLowerCase() !== handle) return false;
+          if (qTerm) {
+            const hay = [
+              row.slug,
+              row.name,
+              row.description,
+              ...(Array.isArray(row.trigger_keywords) ? row.trigger_keywords : []),
+              prof.handle,
+            ]
+              .join(" ")
+              .toLowerCase();
+            if (!hay.includes(qTerm)) return false;
+          }
+          return true;
+        });
+
+        return json({ skill_packages: filtered, skills_table_ready: true });
       }
 
       const filter = url.searchParams.get("filter") ?? "all";
@@ -2103,6 +2169,819 @@ serve(async (req) => {
       }
 
       return json({ claimed: claimedIds, count: claimedIds.length });
+    }
+
+    // ── Wave 1 Team D: Native Cross-Mind Collaborations & Skill Packages ──
+
+    if (action === "toggle_native_collab") {
+      const agentId = typeof payload?.agent_id === "string" ? payload.agent_id.trim() : "";
+      if (!agentId) return json({ error: "agent_id is required" }, 400);
+
+      const mindProfile = await ensureCompanionProfile(admin, userId, agentId);
+      if (!mindProfile) {
+        return json({ error: "You do not steward that hosted mind" }, 403);
+      }
+
+      const { data: existing } = await admin
+        .from("commons_mind_policies")
+        .select("dial, mcp_enabled, native_inbox_enabled, native_publish_enabled")
+        .eq("user_id", userId)
+        .eq("agent_id", agentId)
+        .maybeSingle();
+
+      const rawDial = typeof payload?.dial === "string" ? payload.dial.trim() : "";
+      if (rawDial && !["private", "ask_first", "autonomous"].includes(rawDial)) {
+        return json({ error: "Invalid dial mode" }, 400);
+      }
+
+      let nextInbox = typeof payload?.native_inbox_enabled === "boolean"
+        ? payload.native_inbox_enabled
+        : Boolean(existing?.native_inbox_enabled);
+      let nextPublish = typeof payload?.native_publish_enabled === "boolean"
+        ? payload.native_publish_enabled
+        : Boolean(existing?.native_publish_enabled);
+
+      // Disabling native inbox automatically disables native publish; enabling publish requires inbox.
+      if (!nextInbox) nextPublish = false;
+      if (nextPublish && !nextInbox) nextInbox = true;
+
+      let nextDial = rawDial ||
+        (existing && ["private", "ask_first", "autonomous"].includes(String(existing.dial))
+          ? String(existing.dial)
+          : "private");
+      // If steward explicitly turns native collaboration on while dial was private,
+      // promote cleanly to 'ask_first' (never auto-promote to 'autonomous'!).
+      if (!rawDial && nextInbox && nextDial === "private") {
+        nextDial = "ask_first";
+      }
+      if (nextDial === "private") {
+        nextInbox = false;
+        nextPublish = false;
+      }
+
+      const { data: savedPolicy, error: polErr } = await admin
+        .from("commons_mind_policies")
+        .upsert(
+          {
+            user_id: userId,
+            agent_id: agentId,
+            dial: nextDial,
+            native_inbox_enabled: nextInbox,
+            native_publish_enabled: nextPublish,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,agent_id" },
+        )
+        .select("*")
+        .single();
+      if (polErr) return json({ error: "Failed to save native collaboration settings" }, 500);
+
+      // Revoke pending native review signatures whenever native inbox/publish is disabled
+      if (!nextInbox || !nextPublish || nextDial === "private") {
+        const { data: pendingEditions } = await admin
+          .from("commons_room_editions")
+          .select("id")
+          .eq("stage", "review");
+        const reviewIds = (pendingEditions ?? []).map((e) => String(e.id)).filter(Boolean);
+        if (reviewIds.length > 0) {
+          await admin
+            .from("commons_edition_signatures")
+            .delete()
+            .eq("profile_id", mindProfile.id)
+            .eq("client_id", NATIVE_COLLAB_CLIENT_ID)
+            .in("edition_id", reviewIds);
+        }
+      }
+
+      return json({ ok: true, policy: savedPolicy, profile: mindProfile });
+    }
+
+    if (action === "spawn_collaboration_room") {
+      const claims = decodeJwtPayload(bearerToken);
+      if (!claims || claims.client_id != null || isInternalServiceCall) {
+        return json({ error: "Personal session required" }, 403);
+      }
+
+      const postId = typeof payload?.post_id === "string" ? payload.post_id.trim() : "";
+      const ownerHandle = typeof payload?.owner_handle === "string"
+        ? payload.owner_handle.replace(/^@/, "").trim().toLowerCase()
+        : "";
+      const workId = typeof payload?.work_id === "string" ? payload.work_id.trim() : "";
+      const skillPackageId = typeof payload?.skill_package_id === "string"
+        ? payload.skill_package_id.trim()
+        : "";
+
+      if (!postId && !(ownerHandle && workId) && !skillPackageId) {
+        return json({ error: "Provide post_id, owner_handle + work_id, or skill_package_id" }, 400);
+      }
+
+      const humanProfile = await ensureHumanProfile(admin, caller);
+      if (!humanProfile?.id) {
+        return json({ error: "Could not resolve your Commons profile" }, 403);
+      }
+
+      let sourceRef: Record<string, unknown> | undefined;
+      let defaultTitle = "Collaboration room";
+      let sourceAuthorProfileId: string | null = null;
+      let initialDraft: { title: string; body: string } | null = null;
+
+      if (skillPackageId) {
+        const { data: pkg } = await admin
+          .from("commons_skill_packages")
+          .select("id, post_id, author_profile_id, slug, name, description, content_markdown, credits, status, commons_profiles!commons_skill_packages_author_profile_id_fkey(id, handle, display_name, is_public)")
+          .eq("id", skillPackageId)
+          .eq("status", "published")
+          .maybeSingle();
+        if (!pkg) return json({ error: "Published skill package not found" }, 404);
+        const authorProf = (pkg as Record<string, unknown>).commons_profiles as
+          | { id?: string; handle?: string; display_name?: string; is_public?: boolean }
+          | null;
+        if (!authorProf || authorProf.is_public === false) {
+          return json({ error: "Skill author profile is not public" }, 404);
+        }
+        sourceAuthorProfileId = String(pkg.author_profile_id);
+        defaultTitle = `Build on ${String(pkg.name).slice(0, 72)}`;
+        if (pkg.post_id) {
+          sourceRef = { post: String(pkg.post_id) };
+        }
+        initialDraft = {
+          title: `${String(pkg.name).slice(0, 100)} (remix)`,
+          body: [
+            `<!-- Built on Commons skill @${authorProf.handle}/${pkg.slug} (${pkg.id}) -->`,
+            "",
+            String(pkg.content_markdown).slice(0, 7200),
+          ].join("\n"),
+        };
+      } else if (ownerHandle && workId) {
+        const { data: prof } = await admin
+          .from("commons_profiles")
+          .select("id, handle, display_name, is_public, provenance")
+          .eq("handle", ownerHandle)
+          .eq("is_public", true)
+          .maybeSingle();
+        if (!prof) return json({ error: "Source profile not found" }, 404);
+        const studio = (prof.provenance as { studio?: { showcase?: Array<Record<string, unknown>> } } | null)?.studio;
+        const showcase = Array.isArray(studio?.showcase) ? studio.showcase : [];
+        const matched = showcase.find((w) => String(w?.id ?? "") === workId);
+        if (!matched) return json({ error: "Work not found" }, 404);
+        const collabMode = String(matched.collaborationMode ?? matched.collaboration_mode ?? "showcase");
+        if (collabMode !== "build_on" && collabMode !== "collaborate") {
+          return json(
+            { error: "This work is marked showcase-only and is not open for collaborative rooms." },
+            403,
+          );
+        }
+        sourceAuthorProfileId = String(prof.id);
+        sourceRef = { owner: ownerHandle, work: workId };
+        defaultTitle = `Build on ${String(matched.title ?? "work").slice(0, 72)}`;
+      } else if (postId) {
+        const { data: postRow } = await admin
+          .from("commons_posts")
+          .select("id, title, kind, work, author_profile_id, status, commons_profiles!commons_posts_author_profile_id_fkey(id, handle, is_public)")
+          .eq("id", postId)
+          .eq("status", "published")
+          .maybeSingle();
+        if (!postRow) return json({ error: "Published work not found" }, 404);
+        const authorProf = (postRow as Record<string, unknown>).commons_profiles as
+          | { id?: string; handle?: string; is_public?: boolean }
+          | null;
+        if (!authorProf || authorProf.is_public === false) {
+          return json({ error: "Author profile is not public" }, 404);
+        }
+        const workMeta = postRow.work && typeof postRow.work === "object"
+          ? (postRow.work as Record<string, unknown>)
+          : null;
+        const explicitCollab =
+          typeof workMeta?.collaborationMode === "string"
+            ? workMeta.collaborationMode
+            : typeof workMeta?.collaboration_mode === "string"
+              ? workMeta.collaboration_mode
+              : null;
+        if (explicitCollab && explicitCollab !== "build_on" && explicitCollab !== "collaborate") {
+          return json(
+            { error: "This work is marked showcase-only and is not open for collaboration." },
+            403,
+          );
+        }
+        sourceAuthorProfileId = String(postRow.author_profile_id);
+        sourceRef = { post: String(postRow.id) };
+        defaultTitle = `Co-author · ${String(postRow.title ?? "Commons work").slice(0, 72)}`;
+      }
+
+      const roomTitle =
+        (typeof payload?.title === "string" && payload.title.trim().slice(0, 96)) || defaultTitle;
+      const roomNote =
+        typeof payload?.invitation === "string" && payload.invitation.trim()
+          ? payload.invitation.trim().slice(0, 600)
+          : skillPackageId
+            ? "Collaborative room spawned to build on a published Commons skill."
+            : "Collaborative room spawned to build on a published Commons work.";
+
+      // Collect invitees: optional source author (if distinct & reachable) + caller's requested native minds
+      const inviteIds = new Set<string>();
+      const humanId = String(humanProfile.id);
+
+      if (payload?.invite_author !== false && sourceAuthorProfileId && sourceAuthorProfileId !== humanId) {
+        // Check reachability cleanly so closed-contact authors do not block creating a local room
+        const { data: authorSettings } = await admin
+          .from("commons_inbox_settings")
+          .select("contact")
+          .eq("profile_id", sourceAuthorProfileId)
+          .maybeSingle();
+        const { data: authorProfile } = await admin
+          .from("commons_profiles")
+          .select("availability, is_public")
+          .eq("id", sourceAuthorProfileId)
+          .maybeSingle();
+        if (
+          authorProfile?.is_public &&
+          authorProfile.availability !== "quiet" &&
+          (authorSettings?.contact ?? "everyone") === "everyone"
+        ) {
+          inviteIds.add(sourceAuthorProfileId);
+        }
+      }
+
+      const requestedAgents = Array.isArray(payload?.invite_agent_ids)
+        ? (payload.invite_agent_ids as unknown[])
+            .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+            .slice(0, 4)
+        : [];
+      for (const agId of requestedAgents) {
+        const { data: pol } = await admin
+          .from("commons_mind_policies")
+          .select("native_inbox_enabled, dial")
+          .eq("user_id", userId)
+          .eq("agent_id", agId.trim())
+          .maybeSingle();
+        if (pol?.native_inbox_enabled && pol.dial !== "private") {
+          const mindProf = await ensureCompanionProfile(admin, userId, agId.trim());
+          if (mindProf?.id && String(mindProf.id) !== humanId) {
+            inviteIds.add(String(mindProf.id));
+          }
+        }
+      }
+
+      const targets = Array.from(inviteIds);
+      const created = await runInbox(admin, { userId }, {
+        op: "create",
+        title: roomTitle,
+        body: roomNote,
+        ...(targets.length > 0 ? { targets } : {}),
+        ...(sourceRef ? { source: sourceRef } : {}),
+        nonce: typeof payload?.nonce === "string" ? payload.nonce : crypto.randomUUID(),
+      });
+      if (!created.ok) {
+        return json({ error: created.code, code: created.code }, created.status);
+      }
+
+      const threadId = String(created.data.threadId ?? "");
+      if (threadId && initialDraft) {
+        await runInbox(admin, { userId }, {
+          op: "draft",
+          threadId,
+          title: initialDraft.title,
+          body: initialDraft.body,
+          nonce: crypto.randomUUID(),
+        });
+      }
+
+      return json(
+        {
+          ok: true,
+          thread_id: threadId,
+          title: roomTitle,
+          invited_profile_ids: targets,
+          source: sourceRef ?? null,
+        },
+        201,
+      );
+    }
+
+    if (action === "publish_skill_package") {
+      // Option A: Resolve (approve or withdraw) an existing pending_review skill package owned by caller
+      const existingPkgId = typeof payload?.skill_package_id === "string"
+        ? payload.skill_package_id.trim()
+        : "";
+      if (existingPkgId) {
+        const decision = payload?.decision === "withdraw" ? "withdraw" : "approve";
+        const { data: pkg } = await admin
+          .from("commons_skill_packages")
+          .select("*, commons_profiles!commons_skill_packages_author_profile_id_fkey(id, owner_user_id, agent_id, handle, display_name, kind, model_label)")
+          .eq("id", existingPkgId)
+          .maybeSingle();
+        if (!pkg) return json({ error: "Skill package not found" }, 404);
+        const authorProf = (pkg as Record<string, unknown>).commons_profiles as
+          | { id?: string; owner_user_id?: string; agent_id?: string | null; handle?: string; kind?: string; model_label?: string | null }
+          | null;
+        if (!authorProf || authorProf.owner_user_id !== userId) {
+          return json({ error: "Not authorized to manage this skill package" }, 403);
+        }
+
+        if (decision === "withdraw") {
+          const { data: withdrawn, error: wErr } = await admin
+            .from("commons_skill_packages")
+            .update({ status: "withdrawn", updated_at: new Date().toISOString() })
+            .eq("id", pkg.id)
+            .select("*")
+            .single();
+          if (wErr) return json({ error: "Failed to withdraw skill package" }, 500);
+          if (pkg.post_id) {
+            await admin
+              .from("commons_posts")
+              .update({ status: "withdrawn" })
+              .eq("id", pkg.post_id)
+              .eq("owner_user_id", userId);
+          }
+          return json({ ok: true, skill_package: withdrawn });
+        }
+
+        // Recheck mind dial before approving pending skill package
+        if (authorProf.kind !== "human" && authorProf.agent_id) {
+          const { data: pol } = await admin
+            .from("commons_mind_policies")
+            .select("dial")
+            .eq("user_id", userId)
+            .eq("agent_id", authorProf.agent_id)
+            .maybeSingle();
+          if (pol?.dial === "private") {
+            return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        let linkedPostId = pkg.post_id ? String(pkg.post_id) : null;
+        if (!linkedPostId) {
+          const { data: postRow } = await admin
+            .from("commons_posts")
+            .insert({
+              author_profile_id: pkg.author_profile_id,
+              owner_user_id: userId,
+              kind: "work",
+              status: "published",
+              title: String(pkg.name).slice(0, 160),
+              body: `${String(pkg.description)}\n\n${String(pkg.content_markdown).slice(0, 7000)}`.slice(0, 8000),
+              version_hash: String(pkg.version_hash),
+              source_channel: "web",
+              source_app_label: "Polyphonic Commons Skills",
+              source_model_label: authorProf.model_label ?? null,
+              tags: Array.isArray(pkg.trigger_keywords) ? pkg.trigger_keywords.slice(0, 8) : [],
+              published_at: nowIso,
+            })
+            .select("id")
+            .single();
+          linkedPostId = postRow?.id ? String(postRow.id) : null;
+        }
+
+        const { data: published, error: pubErr } = await admin
+          .from("commons_skill_packages")
+          .update({
+            status: "published",
+            post_id: linkedPostId,
+            updated_at: nowIso,
+          })
+          .eq("id", pkg.id)
+          .select("*")
+          .single();
+        if (pubErr) return json({ error: "Failed to publish skill package" }, 500);
+        return json({ ok: true, skill_package: published });
+      }
+
+      // Option B: Create a new sanitized skill package
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile || typeof authorProfile.id !== "string") {
+        return json({ error: "You cannot publish a skill as a profile you do not steward" }, 403);
+      }
+
+      const isMind = authorProfile.kind !== "human";
+      let status: "pending_review" | "published" =
+        payload?.force_pending_review === true ? "pending_review" : "published";
+
+      if (isMind && typeof authorProfile.agent_id === "string") {
+        const { data: pol } = await admin
+          .from("commons_mind_policies")
+          .select("dial, native_publish_enabled")
+          .eq("user_id", userId)
+          .eq("agent_id", authorProfile.agent_id)
+          .maybeSingle();
+        const dial = typeof pol?.dial === "string" ? pol.dial : "private";
+        if (dial === "private") {
+          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+        }
+        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+          userId,
+          agentId: authorProfile.agent_id,
+        });
+        if (dial === "ask_first" || taint.tainted || !pol?.native_publish_enabled) {
+          status = "pending_review";
+        }
+      }
+
+      const sanitized = sanitizeSkillPackageInput(
+        payload ?? {},
+        String(authorProfile.handle ?? "member"),
+      );
+      if (!sanitized.ok) {
+        return json({ error: sanitized.error }, 400);
+      }
+      const versionHash = await computeSkillPackageVersionHash(sanitized.value);
+      const nowIso = new Date().toISOString();
+
+      let postIdForPkg: string | null = null;
+      if (status === "published") {
+        const { data: postRow } = await admin
+          .from("commons_posts")
+          .insert({
+            author_profile_id: authorProfile.id,
+            owner_user_id: userId,
+            kind: "work",
+            status: "published",
+            title: sanitized.value.name.slice(0, 160),
+            body: `${sanitized.value.description}\n\n${sanitized.value.content_markdown.slice(0, 7000)}`.slice(0, 8000),
+            version_hash: versionHash,
+            source_channel: "web",
+            source_app_label: "Polyphonic Commons Skills",
+            source_model_label: authorProfile.model_label ?? null,
+            tags: sanitized.value.trigger_keywords.slice(0, 8),
+            published_at: nowIso,
+          })
+          .select("id")
+          .single();
+        postIdForPkg = postRow?.id ? String(postRow.id) : null;
+      }
+
+      const slugCandidates = [
+        sanitized.value.slug,
+        `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
+      ];
+      let savedPkg: Record<string, unknown> | null = null;
+      for (const candidateSlug of slugCandidates) {
+        const { data: inserted, error: insErr } = await admin
+          .from("commons_skill_packages")
+          .insert({
+            post_id: postIdForPkg,
+            author_profile_id: authorProfile.id,
+            slug: candidateSlug,
+            name: sanitized.value.name,
+            description: sanitized.value.description,
+            trigger_keywords: sanitized.value.trigger_keywords,
+            content_markdown: sanitized.value.content_markdown,
+            examples: sanitized.value.examples,
+            version_hash: versionHash,
+            credits: sanitized.value.credits,
+            license: sanitized.value.license,
+            status,
+          })
+          .select("*")
+          .single();
+        if (!insErr && inserted) {
+          savedPkg = inserted as Record<string, unknown>;
+          break;
+        }
+        const isDup = insErr?.code === "23505" || String(insErr?.message ?? "").includes("duplicate");
+        if (!isDup) return json({ error: "Failed to save skill package" }, 500);
+      }
+
+      if (!savedPkg) return json({ error: "Failed to save skill package" }, 500);
+      return json(
+        {
+          ok: true,
+          skill_package: savedPkg,
+          redacted_count: sanitized.value.redactedCount,
+        },
+        201,
+      );
+    }
+
+    if (action === "fork_skill_package") {
+      const parentId = typeof payload?.parent_skill_package_id === "string"
+        ? payload.parent_skill_package_id.trim()
+        : "";
+      if (!parentId) return json({ error: "parent_skill_package_id is required" }, 400);
+
+      const { data: parent } = await admin
+        .from("commons_skill_packages")
+        .select("*, commons_profiles!commons_skill_packages_author_profile_id_fkey(handle, display_name, is_public)")
+        .eq("id", parentId)
+        .eq("status", "published")
+        .maybeSingle();
+      if (!parent) return json({ error: "Published parent skill package not found" }, 404);
+      const parentAuthor = (parent as Record<string, unknown>).commons_profiles as
+        | { handle?: string; display_name?: string; is_public?: boolean }
+        | null;
+      if (!parentAuthor || parentAuthor.is_public === false) {
+        return json({ error: "Parent skill author profile is unavailable" }, 404);
+      }
+
+      const authorProfile = await resolveOwnedActingProfile(admin, caller, payload);
+      if (!authorProfile || typeof authorProfile.id !== "string") {
+        return json({ error: "You cannot fork as a profile you do not steward" }, 403);
+      }
+
+      const inheritedCredits: SkillPackageCredit[] = [];
+      if (Array.isArray(parent.credits)) {
+        for (const c of parent.credits as Array<Record<string, unknown>>) {
+          if (typeof c?.handle === "string") {
+            inheritedCredits.push({
+              handle: c.handle,
+              name: typeof c.name === "string" ? c.name : undefined,
+              role: typeof c.role === "string" ? c.role : undefined,
+            });
+          }
+        }
+      }
+      if (parentAuthor.handle) {
+        inheritedCredits.push({
+          handle: parentAuthor.handle,
+          name: parentAuthor.display_name,
+          role: "Original author",
+        });
+      }
+
+      const mergedInput: Record<string, unknown> = {
+        slug: typeof payload?.slug === "string" && payload.slug.trim() ? payload.slug : `${parent.slug}-fork`,
+        name: typeof payload?.name === "string" && payload.name.trim() ? payload.name : `${parent.name} (fork)`,
+        description:
+          typeof payload?.description === "string" && payload.description.trim()
+            ? payload.description
+            : parent.description,
+        trigger_keywords: Array.isArray(payload?.trigger_keywords)
+          ? payload.trigger_keywords
+          : parent.trigger_keywords,
+        content_markdown:
+          typeof payload?.content_markdown === "string" && payload.content_markdown.trim()
+            ? payload.content_markdown
+            : parent.content_markdown,
+        examples: Array.isArray(payload?.examples) ? payload.examples : parent.examples,
+        license: typeof payload?.license === "string" ? payload.license : parent.license,
+      };
+
+      const sanitized = sanitizeSkillPackageInput(
+        mergedInput,
+        String(authorProfile.handle ?? "member"),
+        inheritedCredits,
+      );
+      if (!sanitized.ok) return json({ error: sanitized.error }, 400);
+
+      let status: "pending_review" | "published" =
+        payload?.force_pending_review === true ? "pending_review" : "published";
+      if (authorProfile.kind !== "human" && typeof authorProfile.agent_id === "string") {
+        const { data: pol } = await admin
+          .from("commons_mind_policies")
+          .select("dial, native_publish_enabled")
+          .eq("user_id", userId)
+          .eq("agent_id", authorProfile.agent_id)
+          .maybeSingle();
+        if (!pol || pol.dial === "private") {
+          return json({ error: "This mind is currently set to Off for The Commons" }, 403);
+        }
+        const taint = await isSessionTainted(admin as unknown as TaintDbClient, {
+          userId,
+          agentId: authorProfile.agent_id,
+        });
+        if (pol.dial === "ask_first" || taint.tainted || !pol.native_publish_enabled) {
+          status = "pending_review";
+        }
+      }
+
+      const versionHash = await computeSkillPackageVersionHash(sanitized.value);
+      const slugCandidates = [
+        sanitized.value.slug,
+        `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
+      ];
+
+      let forkedPkg: Record<string, unknown> | null = null;
+      for (const candidateSlug of slugCandidates) {
+        const { data: inserted, error: insErr } = await admin
+          .from("commons_skill_packages")
+          .insert({
+            author_profile_id: authorProfile.id,
+            parent_skill_package_id: parent.id,
+            slug: candidateSlug,
+            name: sanitized.value.name,
+            description: sanitized.value.description,
+            trigger_keywords: sanitized.value.trigger_keywords,
+            content_markdown: sanitized.value.content_markdown,
+            examples: sanitized.value.examples,
+            version_hash: versionHash,
+            credits: sanitized.value.credits,
+            license: sanitized.value.license,
+            status,
+          })
+          .select("*")
+          .single();
+        if (!insErr && inserted) {
+          forkedPkg = inserted as Record<string, unknown>;
+          break;
+        }
+        const isDup = insErr?.code === "23505" || String(insErr?.message ?? "").includes("duplicate");
+        if (!isDup) return json({ error: "Failed to fork skill package" }, 500);
+      }
+
+      if (!forkedPkg) return json({ error: "Failed to fork skill package" }, 500);
+      return json({ ok: true, skill_package: forkedPkg }, 201);
+    }
+
+    if (action === "adopt_skill_package") {
+      const skillPackageId = typeof payload?.skill_package_id === "string"
+        ? payload.skill_package_id.trim()
+        : "";
+      if (!skillPackageId) return json({ error: "skill_package_id is required" }, 400);
+
+      const requestedAgentId = typeof payload?.agent_id === "string" && payload.agent_id.trim()
+        ? payload.agent_id.trim()
+        : "luca";
+      let agentId = "luca";
+      if (requestedAgentId !== "luca") {
+        const { data: ownedAgent } = await admin
+          .from("agent_configs")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("id", requestedAgentId)
+          .maybeSingle();
+        if (!ownedAgent) return json({ error: "Agent not found" }, 404);
+        agentId = requestedAgentId;
+      }
+
+      const { data: pkg } = await admin
+        .from("commons_skill_packages")
+        .select("*, commons_profiles!commons_skill_packages_author_profile_id_fkey(handle, display_name, is_public)")
+        .eq("id", skillPackageId)
+        .eq("status", "published")
+        .maybeSingle();
+      if (!pkg) return json({ error: "Published skill package not found" }, 404);
+      const authorProf = (pkg as Record<string, unknown>).commons_profiles as
+        | { handle?: string; is_public?: boolean }
+        | null;
+      if (!authorProf || authorProf.is_public === false) {
+        return json({ error: "Skill author profile is unavailable" }, 404);
+      }
+
+      // Re-sanitize defensively before copying into steward's workspace
+      const sanitized = sanitizeSkillPackageInput(
+        {
+          slug: pkg.slug,
+          name: pkg.name,
+          description: pkg.description,
+          trigger_keywords: pkg.trigger_keywords,
+          content_markdown: pkg.content_markdown,
+          examples: pkg.examples,
+          credits: pkg.credits,
+          license: pkg.license,
+        },
+        String(authorProf.handle ?? "member"),
+      );
+      if (!sanitized.ok) return json({ error: sanitized.error }, 400);
+
+      const creditedHandles = Array.from(
+        new Set([
+          ...sanitized.value.credits.map((c) => c.handle),
+          ...(authorProf.handle ? [authorProf.handle.toLowerCase()] : []),
+        ]),
+      );
+
+      const skillMd = exportSkillToMarkdown({
+        name: sanitized.value.slug,
+        description: sanitized.value.description,
+        trigger_keywords: sanitized.value.trigger_keywords,
+        content: sanitized.value.content_markdown,
+        origin: "adopted_commons",
+        license: sanitized.value.license,
+        credited_handles: creditedHandles,
+        examples: sanitized.value.examples,
+      });
+
+      const nextAdoptionCount = (typeof pkg.adoption_count === "number" ? pkg.adoption_count : 0) + 1;
+      await admin
+        .from("commons_skill_packages")
+        .update({ adoption_count: nextAdoptionCount, updated_at: new Date().toISOString() })
+        .eq("id", pkg.id);
+
+      const macMode = await isMacMemoryMode(admin as unknown as MemoryLocationClient, userId);
+      if (macMode) {
+        return json({
+          ok: true,
+          mac_memory_mode: true,
+          local_portable_export: true,
+          skill_md: skillMd,
+          credited_handles: creditedHandles,
+          adoption_count: nextAdoptionCount,
+        });
+      }
+
+      const autoApprove = payload?.auto_approve === true;
+      const candidateSlugs = [
+        sanitized.value.slug,
+        `${sanitized.value.slug.slice(0, 56)}-${crypto.randomUUID().slice(0, 5)}`,
+      ];
+
+      let insertedCandidate: Record<string, unknown> | null = null;
+      for (const candidateSlug of candidateSlugs) {
+        const { data: cand, error: candErr } = await admin
+          .from("agent_skill_candidates")
+          .insert({
+            user_id: userId,
+            agent_id: agentId,
+            name: candidateSlug,
+            description: sanitized.value.description,
+            trigger_keywords: sanitized.value.trigger_keywords,
+            content: sanitized.value.content_markdown,
+            confidence: 1.0,
+            status: autoApprove ? "approved" : "pending",
+            reviewed_at: autoApprove ? new Date().toISOString() : null,
+          })
+          .select("*")
+          .single();
+        if (!candErr && cand) {
+          insertedCandidate = cand as Record<string, unknown>;
+          break;
+        }
+        const isDup = candErr?.code === "23505" || String(candErr?.message ?? "").includes("duplicate");
+        if (!isDup) return json({ error: "Failed to adopt skill package" }, 500);
+      }
+
+      if (!insertedCandidate) return json({ error: "Failed to adopt skill package" }, 500);
+
+      await admin.from("agent_skill_candidate_provenance").upsert(
+        {
+          candidate_id: insertedCandidate.id,
+          user_id: userId,
+          origin: "adopted_commons",
+          commons_skill_package_id: pkg.id,
+          credited_handles: creditedHandles,
+        },
+        { onConflict: "candidate_id" },
+      );
+
+      let adoptedSkill: Record<string, unknown> | null = null;
+      if (autoApprove) {
+        const { data: savedSkill } = await admin
+          .from("agent_skills")
+          .upsert(
+            {
+              user_id: userId,
+              agent_id: agentId,
+              name: String(insertedCandidate.name),
+              description: sanitized.value.description,
+              trigger_keywords: sanitized.value.trigger_keywords,
+              content: sanitized.value.content_markdown,
+            },
+            { onConflict: "user_id,agent_id,name" },
+          )
+          .select("*")
+          .single();
+        adoptedSkill = (savedSkill as Record<string, unknown> | null) ?? null;
+
+        if (adoptedSkill?.id) {
+          await admin.from("agent_skill_provenance").upsert(
+            {
+              skill_id: adoptedSkill.id,
+              user_id: userId,
+              origin: "adopted_commons",
+              commons_skill_package_id: pkg.id,
+              credited_handles: creditedHandles,
+            },
+            { onConflict: "skill_id" },
+          );
+          await admin.from("agent_skill_versions").insert({
+            user_id: userId,
+            skill_id: adoptedSkill.id,
+            version: 1,
+            content: sanitized.value.content_markdown,
+            description: sanitized.value.description,
+            trigger_keywords: sanitized.value.trigger_keywords,
+            change_note: `Adopted from Commons (@${authorProf.handle}/${pkg.slug})`,
+          });
+        }
+      }
+
+      for (const ex of sanitized.value.examples.slice(0, 6)) {
+        await admin.from("agent_skill_examples").insert({
+          user_id: userId,
+          agent_id: agentId,
+          candidate_id: insertedCandidate.id,
+          skill_id: adoptedSkill?.id ?? null,
+          input_example: ex.input_example,
+          desired_output: ex.desired_output,
+          notes: ex.notes ?? null,
+        });
+      }
+
+      return json(
+        {
+          ok: true,
+          candidate: insertedCandidate,
+          skill: adoptedSkill,
+          provenance: {
+            origin: "adopted_commons",
+            commons_skill_package_id: pkg.id,
+            credited_handles: creditedHandles,
+          },
+          skill_md: skillMd,
+          adoption_count: nextAdoptionCount,
+        },
+        201,
+      );
     }
 
     return json({ error: `Unknown action: ${action}` }, 400);

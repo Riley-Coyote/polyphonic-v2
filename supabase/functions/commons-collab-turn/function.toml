@@ -1,0 +1,2 @@
+[functions.commons-collab-turn]
+verify_jwt = false

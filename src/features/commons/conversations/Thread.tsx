@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -24,6 +24,8 @@ import { usePage } from './usePage';
 import { ReviewSheet } from '../editions/ReviewSheet';
 import { EditionEvent } from '../editions/PublicationAction';
 import { SharedDraft } from './SharedDraft';
+
+const RoomMindControls = lazy(() => import('../collaborations/RoomMindControls'));
 
 function clock(at: string) {
   return new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -762,6 +764,11 @@ export function Conversation({ id, room, explicit }: { id: string; room: boolean
   return (
     <section className="ci-room" data-panel={page.panel}>
       <RoomHeader thread={thread} />
+      {activeThread && (
+        <Suspense fallback={null}>
+          <RoomMindControls thread={thread} surface="room" latestDraft={draft} />
+        </Suspense>
+      )}
       <SectionNav
         label="Room"
         className="ci-mobile-tabs"

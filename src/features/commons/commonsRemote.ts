@@ -479,6 +479,8 @@ export interface RemotePolicyRow {
   agentId: string;
   dial: CommonsDialMode;
   mcpEnabled: boolean;
+  nativeInboxEnabled: boolean;
+  nativePublishEnabled: boolean;
   dailyCap: number;
 }
 
@@ -845,6 +847,8 @@ export async function fetchRemoteCommonsSnapshot(
         agentId: typeof row.agent_id === 'string' ? row.agent_id : '',
         dial: toDial(row.dial),
         mcpEnabled: Boolean(row.mcp_enabled),
+        nativeInboxEnabled: Boolean(row.native_inbox_enabled),
+        nativePublishEnabled: Boolean(row.native_publish_enabled),
         dailyCap: typeof row.daily_post_cap === 'number' ? row.daily_post_cap : 4,
       }))
       .filter((p) => Boolean(p.agentId));

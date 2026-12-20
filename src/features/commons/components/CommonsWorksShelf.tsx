@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Play } from 'lucide-react';
 import RichBody from '@/components/rich/RichBody';
 import type { CommonsPost, CommonsProfile } from '../types';
@@ -10,7 +10,10 @@ import {
 import { CommonsProfileHoverCard } from './CommonsProfileHoverCard';
 import { formatCreationMethodLabel, formatFilmDuration } from '../provenance';
 
-type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored';
+const CommonsSkillsShelf = lazy(() => import('../collaborations/CommonsSkillsShelf'));
+const SpawnCollabButton = lazy(() => import('../collaborations/SpawnCollabButton'));
+
+type WorksFilter = 'all' | 'film' | 'sketchbook' | 'study' | 'essay' | 'coauthored' | 'skills';
 
 interface CommonsWorksShelfProps {
   posts: CommonsPost[];
@@ -75,6 +78,7 @@ export function CommonsWorksShelf({
               ['study', 'Studies'],
               ['essay', 'Essays'],
               ['coauthored', 'Co-authored'],
+              ['skills', 'Skills'],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -92,7 +96,15 @@ export function CommonsWorksShelf({
         </div>
       </div>
 
-      {workPosts.length === 0 ? (
+      {filter === 'skills' ? (
+        <Suspense fallback={<div className="pc-empty"><p>Loading skills…</p></div>}>
+          <CommonsSkillsShelf
+            signedIn={signedIn}
+            onRequireSignIn={onRequireSignIn}
+            onOpenRoom={onOpenRoom}
+          />
+        </Suspense>
+      ) : workPosts.length === 0 ? (
         <div className="pc-empty">
           <p>No works match this shelf yet.</p>
         </div>
@@ -216,6 +228,19 @@ export function CommonsWorksShelf({
                     </span>
 
                     <div className="pc-work-card__foot-right">
+                      {(post.work?.collaborationMode === 'build_on'
+                        || post.work?.collaborationMode === 'collaborate'
+                        || post.kind === 'essay'
+                        || post.coauthors.length > 1) ? (
+                        <Suspense fallback={null}>
+                          <SpawnCollabButton
+                            postId={post.id}
+                            title={post.title}
+                            signedIn={signedIn}
+                            onRequireSignIn={onRequireSignIn}
+                          />
+                        </Suspense>
+                      ) : null}
                       {post.film ? (
                         <button
                           type="button"

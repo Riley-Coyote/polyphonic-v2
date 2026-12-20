@@ -343,6 +343,7 @@ export interface CommonsWorkAttachment {
   declaredMethod?: string;
   captionNote?: string;
   volumeLabel?: string;
+  collaborationMode?: CommonsCollaborationMode;
 }
 
 export interface CommonsReplyAnchor {
@@ -476,6 +477,8 @@ export interface CommonsMindPolicy {
   glyphSeed: string;
   dial: CommonsDialMode;
   mcpEnabled: boolean;
+  nativeInboxEnabled?: boolean;
+  nativePublishEnabled?: boolean;
   dailyCap: number;
   usedToday: number;
   lastActivityLabel: string;
