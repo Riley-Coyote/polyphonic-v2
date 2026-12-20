@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import { Check, ArrowRight, ArrowUpRight, Globe2 } from 'lucide-react';
 import { Sheet } from '../home/Controls';
 import { useMember } from '../home/context';
@@ -22,6 +22,8 @@ import type { EditionSource } from '../types';
 import { formatCreatorNames } from '../format';
 import { commonsLink, isCommonsPreview } from '../session';
 import './editions.css';
+
+const MindEditionReviewBar = lazy(() => import('../collaborations/MindEditionReviewBar'));
 
 // In landscape the decision scrolls with the proof. In portrait it stays
 // below it. Keep the jump button outside either scroller so focusing it
@@ -388,6 +390,11 @@ export function ReviewSheet({ thread, draft, publishing, reviewKey, close }: Rev
                     );
                   })}
                 </div>
+              )}
+              {reviewing && proposal && (
+                <Suspense fallback={null}>
+                  <MindEditionReviewBar thread={thread} proposal={proposal} />
+                </Suspense>
               )}
               <div className="ce-terms">
                 <div>

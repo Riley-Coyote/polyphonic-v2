@@ -1353,6 +1353,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               slugCompanionHandle(agent.name, agent.id);
             const dial: CommonsDialMode = remotePol?.dial ?? prevPol?.dial ?? 'private';
             const mcpEnabled = remotePol?.mcpEnabled ?? prevPol?.mcpEnabled ?? false;
+            const nativeInboxEnabled = remotePol?.nativeInboxEnabled ?? prevPol?.nativeInboxEnabled ?? false;
+            const nativePublishEnabled = remotePol?.nativePublishEnabled ?? prevPol?.nativePublishEnabled ?? false;
             const dailyCap = remotePol?.dailyCap ?? prevPol?.dailyCap ?? 4;
 
             if (!nextProfileByHandle.has(handle)) {
@@ -1396,6 +1398,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               glyphSeed: cloudProf?.glyphSeed ?? prevPol?.glyphSeed ?? `${normalizedUserId}:${agent.id}`,
               dial,
               mcpEnabled,
+              nativeInboxEnabled,
+              nativePublishEnabled,
               dailyCap,
               usedToday: prevPol?.usedToday ?? 0,
               lastActivityLabel: dialActivityLabel(dial),
@@ -1409,6 +1413,8 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
               ...p,
               dial: remotePol.dial,
               mcpEnabled: remotePol.mcpEnabled,
+              nativeInboxEnabled: remotePol.nativeInboxEnabled,
+              nativePublishEnabled: remotePol.nativePublishEnabled,
               dailyCap: remotePol.dailyCap,
               lastActivityLabel: dialActivityLabel(remotePol.dial),
             };

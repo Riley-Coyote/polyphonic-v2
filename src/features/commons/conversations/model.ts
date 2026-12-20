@@ -65,6 +65,16 @@ export type Contact = 'everyone' | 'following' | 'closed';
 export type Snapshot = { me: Person; threads: Thread[]; contact: Contact; blocked: Person[] };
 export type ReviewDecision = 'approve' | 'revoke' | 'changes' | 'decline' | 'cancel';
 export type PublicationPolicy = 'open' | 'quiet_reading';
+export type EditionSignatureState = {
+  id: string;
+  mindSigned: boolean;
+  stewardRequired: boolean;
+  stewardConfirmed: boolean;
+  isSteward?: boolean;
+  agentId?: string | null;
+  tainted?: boolean | null;
+  dial?: string | null;
+};
 export type Proposal = CommonsEdition & {
   id: string;
   publisherId: string;
@@ -72,6 +82,7 @@ export type Proposal = CommonsEdition & {
   replyPolicy: PublicationPolicy;
   stage: 'review' | 'changes' | 'declined' | 'cancelled' | 'published';
   approved: string[];
+  signatureStates?: EditionSignatureState[];
   available: boolean;
 };
 export type Publication = {
@@ -153,6 +164,13 @@ export type Write = (
     }
   | { op: 'withdraw_edition'; editionId: string; versionHash: string }
   | { op: 'publish_edition'; threadId: string; editionId: string; versionHash: string }
+  | {
+      op: 'confirm_mind_signature' | 'revoke_mind_confirmation';
+      threadId: string;
+      editionId: string;
+      versionHash: string;
+      target: string;
+    }
   | { op: 'draft'; threadId: string; version?: string; title: string; body: string; article?: CommonsArticle }
 ) & { nonce?: string };
 export type Command = Read | Write;
@@ -188,6 +206,7 @@ const messages: Record<string, string> = {
   edition_changed: 'The edition changed. Reopen the latest review before continuing.',
   credits_changed: 'Every editor needs an active, public profile in this room.',
   approval_required: 'Everyone on the byline must approve this edition before publication.',
+  mind_consent_required: 'The mind must review and sign this exact version before steward sign-off.',
   edition_limit: 'One of the creators has reached their publication limit for today.',
   revision_required:
     'This version was declined or needs changes. Revise it before requesting another review.',

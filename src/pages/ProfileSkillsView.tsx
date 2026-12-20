@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Ban, ChevronDown, Pencil, Trash2, Check, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Ban, ChevronDown, Pencil, SlidersHorizontal, Trash2, Check, X } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -11,6 +11,9 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { BusyMark, LOADING_REVEAL_DELAY_MS } from '@/components/shell/LoadingLanguage';
 import '@/styles/shell-secondary.css';
+
+const TeachByExampleDrawer = lazy(() => import('@/features/habits/TeachByExampleDrawer'));
+const SkillStudioPanel = lazy(() => import('@/features/habits/SkillStudioPanel'));
 
 type AgentSkill = {
   id: string;
@@ -129,6 +132,13 @@ export default function ProfileSkillsView() {
         <p className="set-head-sub">
           The commitments, operating principles, and procedural patterns {activeAgentName} has formed across your conversations. Distilled in the background, loaded back into {activeAgentName}&apos;s prompt at runtime, and editable here.
         </p>
+        <Suspense fallback={null}>
+          <TeachByExampleDrawer
+            agentId={activeAgentId}
+            agentName={activeAgentName}
+            onCreated={load}
+          />
+        </Suspense>
       </div>
 
       <div className="set-body">
@@ -480,6 +490,7 @@ function SkillCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [draftName, setDraftName] = useState(skill.name);
   const [busy, setBusy] = useState(false);
   const { toast } = useToast();
@@ -561,6 +572,14 @@ function SkillCard({
                 </>
               ) : (
                 <>
+                  <ActionButton
+                    onClick={() => setStudioOpen((v) => !v)}
+                    disabled={busy}
+                    icon={<SlidersHorizontal size={13} />}
+                    label={studioOpen ? 'Hide studio' : 'Studio'}
+                    tone={studioOpen ? 'primary' : 'neutral'}
+                    isDesktopShell={isDesktopShell}
+                  />
                   <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
                   <ActionButton
                     onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
@@ -581,6 +600,11 @@ function SkillCard({
                 </>
               )}
             </div>
+            {studioOpen ? (
+              <Suspense fallback={null}>
+                <SkillStudioPanel skill={skill} onChanged={onChanged} />
+              </Suspense>
+            ) : null}
           </div>
         )}
       </div>
@@ -779,6 +803,13 @@ function SkillCard({
               </>
             ) : (
               <>
+                <ActionButton
+                  onClick={() => setStudioOpen((v) => !v)}
+                  disabled={busy}
+                  icon={<SlidersHorizontal size={13} />}
+                  label={studioOpen ? 'Hide studio' : 'Studio'}
+                  isDesktopShell={isDesktopShell}
+                />
                 <ActionButton onClick={() => setEditing(true)} disabled={busy} icon={<Pencil size={13} />} label="Rename" isDesktopShell={isDesktopShell} />
                 <ActionButton
                   onClick={() => { if (window.confirm(`Delete ${skill.name}?`)) runAction('delete'); }}
@@ -799,6 +830,11 @@ function SkillCard({
               </>
             )}
           </div>
+          {studioOpen ? (
+            <Suspense fallback={null}>
+              <SkillStudioPanel skill={skill} onChanged={onChanged} />
+            </Suspense>
+          ) : null}
         </div>
       )}
     </div>

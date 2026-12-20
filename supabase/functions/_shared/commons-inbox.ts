@@ -15,6 +15,7 @@ const failures: Record<string, number> = {
   edition_changed: 409,
   credits_changed: 409,
   approval_required: 409,
+  mind_consent_required: 409,
   article_required: 409,
   article_invalid: 400,
   response_closed: 403,
@@ -93,7 +94,13 @@ export async function runInbox(
   const allowed: readonly string[] = [
     ...INBOX_READ,
     ...INBOX_WRITE,
-    ...(mind ? [] : ["apps", "connect", "allow_publication"]),
+    ...(mind ? [] : [
+      "apps",
+      "connect",
+      "allow_publication",
+      "confirm_mind_signature",
+      "revoke_mind_confirmation",
+    ]),
   ];
   if (
     typeof op !== "string" || !allowed.includes(op) ||
