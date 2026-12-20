@@ -1234,7 +1234,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 @media (hover: hover) {
   .ch-item:hover strong,
   .ch-directory-link:hover strong,
-  .ch-gallery :is(button, a):hover strong,
+  .ch-gallery :is(button, a):hover > strong,
   .ch-studio-link:hover,
   .ch-open-work:hover,
   .ch-portrait .ch-with .ch-by:hover,
@@ -1440,7 +1440,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 :is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)) strong {
   transition: color var(--ch-fast) ease-out;
 }
-:is(.ch-item, .ch-directory-link, .ch-gallery :is(button, a)):active strong,
+:is(.ch-item, .ch-directory-link):active strong,
+.ch-gallery :is(button, a):active > strong,
 .ch-home .ch-by:active,
 .ch-studio-link:active {
   color: var(--ch-link);
@@ -1627,6 +1628,16 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-print[data-cover] {
   justify-content: flex-start;
   gap: 10px;
+  transition: background-color var(--ch-fast) ease-out;
+}
+/* A cover's title stays in ink: the whole card is the link, so the card answers a pointer. */
+.ch-gallery :is(button, a):active .ch-print[data-cover] {
+  background: var(--pc-fill-soft);
+}
+@media (hover: hover) {
+  .ch-gallery :is(button, a):hover .ch-print[data-cover] {
+    background: var(--pc-fill-soft);
+  }
 }
 .ch-print[data-cover] > strong {
   -webkit-line-clamp: 3;

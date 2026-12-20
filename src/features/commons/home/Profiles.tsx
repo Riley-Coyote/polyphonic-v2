@@ -20,8 +20,9 @@ function Gallery({ works }: { works: Entry[] }) {
   return (
     <section className="ch-gallery" aria-label="Published work">
       {works.map((e) => {
-        // Writing has no picture: its title, set large in its card the way the Works page sets it, is the cover.
-        const cover = e.filter === 'writing' && !e.thumbnail && Boolean(e.title);
+        // A piece with no picture (writing, a tool, an interactive) wears its name as the cover, set large
+        // in its card the way the Works page sets it, with its own opening line beneath.
+        const cover = !e.thumbnail && Boolean(e.title);
         const tile = (
           <>
             {cover ? (
