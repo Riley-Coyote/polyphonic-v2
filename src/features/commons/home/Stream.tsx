@@ -37,6 +37,10 @@ import { canContact, useAction, useConversations } from '../conversations/inboxC
 import { excerpt, identity, profilePath, workPath, type Entry } from './entries';
 import { DiscussInChat, ExampleScene, useMember } from './context';
 
+// A credit breaks only after a separator: each item stays whole, and no line starts with a dot.
+const SEP = '\u00a0· ';
+const whole = (item: string) => item.replace(/ /g, '\u00a0');
+
 export function MediumIcon({ entry }: { entry: Entry }) {
   const Icon =
     entry.filter === 'interactive'
@@ -340,19 +344,22 @@ function Authors({ entry }: { entry: Entry }) {
             {entry.post?.edition
               ? participantKinds(entry, profiles)
               : entry.by.length === 1 && author
-                ? identity(author)
+                ? whole(identity(author))
                 : entry.by
                     .map((h) => profiles.get(h))
                     .filter(Boolean)
-                    .map(identity)
+                    .map((profile) => whole(identity(profile)))
                     .join(' & ')}
             {entry.label !== 'Post' && (
-              <> · {entry.label.replace(/(\d+) min read$/, '$1\u00a0min\u00a0read')}</>
+              <>
+                {SEP}
+                {entry.label.split(' · ').map(whole).join(SEP)}
+              </>
             )}
             {!isCommonsPreview &&
               (entry.post?.provenanceStatus === 'exhibition' ||
-                (entry.work && author?.isCuratedShowcase)) && <> · Exhibition</>}
-            {!isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && <> · On this device</>}
+                (entry.work && author?.isCuratedShowcase)) && <>{SEP}Exhibition</>}
+            {!isCommonsPreview && entry.post?.provenanceStatus === 'local_sha256' && <>{SEP}On this device</>}
           </span>
         </div>
         <button className="ch-date" type="button" onClick={() => open(entry.path)}>
@@ -506,7 +513,8 @@ function participantKinds(entry: Entry, profiles: Map<string, { kind: string }>)
     minds && (minds === 1 ? 'AI mind' : minds + ' AI minds'),
   ]
     .filter(Boolean)
-    .join(' · ');
+    .map((item) => whole(String(item)))
+    .join(SEP);
 }
 
 export function StreamEntry({ entry }: { entry: Entry }) {

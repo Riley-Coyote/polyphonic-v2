@@ -9,7 +9,7 @@ body:has(.ch-home) [data-sonner-toaster] [data-sonner-toast] {
   border: 1px solid var(--ch-line);
   border-radius: 12px;
   box-shadow: var(--ch-shadow);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.4;
 }
 /* Keep transient actions out of the companion's composer. Pin to the
@@ -69,10 +69,6 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   --aside: 264px;
   --gap: clamp(36px, 4.3vw, 68px);
   --ch-preview-height: clamp(364px, 56svh, 492px);
-  --ch-body: 15px;
-  --ch-label: 14px;
-  --ch-note: 12.5px;
-  --ch-heading: 26px;
   --measure: calc(var(--nav) + var(--gap) * 2 + var(--stream) + var(--aside));
   --edge: max(32px, (100% - var(--measure))/2);
   display: grid;
@@ -81,7 +77,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   gap: var(--gap);
   height: 100%;
   min-height: 0;
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   line-height: 1.5;
 }
 .ch-main.pc-scroll {
@@ -162,12 +158,12 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
 }
 .ch-home :where(strong),
 .ch-dialog :where(strong) {
-  font-weight: 520;
+  font-weight: 500;
 }
 .ch-home :where(small),
 .ch-caption {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.42;
   overflow-wrap: anywhere;
 }
@@ -181,7 +177,7 @@ body:has(.ch-home) [data-sonner-toaster] .ch-unsent [data-button]:is(:hover, :fo
   flex: none;
   gap: 7px;
   line-height: 1.3;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   font-weight: 500;
 }
 .ch-icon {
@@ -244,7 +240,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   scale: 0.55;
 }
 .ch-follow {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   height: 34px;
   gap: 3px;
@@ -272,7 +268,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 10px;
   text-align: left;
   color: var(--ch-ink);
-  font-weight: 510;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 @media (hover: hover) {
@@ -309,9 +305,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   scrollbar-width: none;
 }
 .ch-brand {
-  font-size: 19px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.03em;
-  font-weight: 540;
+  font-weight: 500;
   gap: 10px;
   display: flex;
   align-items: center;
@@ -334,7 +330,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   border-radius: 8px;
   text-align: left;
   padding: 0 9px;
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .ch-nav nav svg {
@@ -344,7 +340,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-nav nav [aria-current] {
   color: var(--ch-ink);
-  font-weight: 550;
+  font-weight: 500;
 }
 .ch-nav nav [aria-current] svg {
   stroke-width: 2;
@@ -379,7 +375,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     padding: 0 9px;
     border-radius: 8px;
     width: 100%;
-    font-size: 15px;
+    font-size: var(--ch-size-text);
     font-weight: 400;
   }
   .ch-account {
@@ -396,7 +392,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   min-height: 38px;
   width: calc(100% - 14px);
   border-radius: 9px;
-  font-size: var(--ch-label);
+  font-size: var(--ch-size-text);
   margin-bottom: 22px;
 }
 .ch-account {
@@ -412,7 +408,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-account-info {
   min-width: 0;
   line-height: 1.42;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-account-info > * {
   display: block;
@@ -437,7 +433,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: grid;
   justify-items: center;
   padding-block: clamp(64px, 19dvh, 180px);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .ch-feed-loading .ch-progress {
@@ -464,8 +460,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-tabs nav button {
   position: relative;
-  font-size: var(--ch-label);
-  font-weight: 480;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -494,7 +490,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   background: var(--ch-ink);
 }
 .ch-tabs nav small {
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
 }
 .ch-feed-head {
@@ -516,7 +512,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-filter {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   gap: 6px;
   display: flex;
   align-items: center;
@@ -530,7 +526,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: space-between;
   gap: 8px;
   padding-block: 4px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
   border-bottom: 1px solid var(--ch-line);
 }
@@ -612,7 +608,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: space-between;
   gap: 6px;
   line-height: 20px;
-  font-size: var(--ch-label);
+  font-size: var(--ch-size-text);
   min-width: 0;
   color: var(--ch-faint);
   overflow-wrap: anywhere;
@@ -642,11 +638,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-right: 0.26em;
 }
 .ch-credit .ch-by {
-  font-weight: 550;
+  font-weight: 500;
   text-wrap: balance;
 }
 .ch-credit .ch-caption {
-  font-size: var(--ch-note);
+  font-size: var(--ch-size-label);
   text-wrap: pretty;
 }
 .ch-date {
@@ -655,7 +651,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   line-height: 20px;
   padding: 4px 2px;
   margin-block: -4px;
-  font-size: var(--ch-note);
+  font-size: var(--ch-size-label);
   font-weight: 400;
   color: var(--ch-faint);
   white-space: nowrap;
@@ -672,8 +668,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-top: 4px;
 }
 .ch-story h2 {
-  font-size: 18px;
-  font-weight: 510;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
   letter-spacing: -0.019em;
   line-height: 1.28;
   margin: 0 0 4px;
@@ -692,15 +688,15 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-home .ch-prose .rich-body :is(h1, h2, h3, h4) {
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   line-height: 1.4;
-  font-weight: 570;
+  font-weight: 600;
   letter-spacing: -0.01em;
   margin: 8px 0 3px;
 }
 .ch-prose,
 .ch-prose p {
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   line-height: 1.4;
   text-wrap: pretty;
   letter-spacing: normal;
@@ -750,7 +746,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 6px;
   padding: 6px 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-media .ch-expand {
   bottom: 10px;
@@ -815,7 +811,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 8px;
   color: var(--ch-faint);
   margin: 9px 0 1px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -824,14 +820,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-lineage button {
   color: var(--ch-soft);
-  font-weight: 480;
+  font-weight: 500;
   text-align: left;
 }
 .ch-open-work {
   background: var(--ch-hover);
   padding: 9px 12px;
   color: var(--ch-ink);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   border-radius: 8px;
 }
 .ch-post footer {
@@ -843,7 +839,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   min-width: 36px;
   min-height: 34px;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   gap: 6px;
 }
@@ -1023,7 +1019,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 0 13px;
   background: var(--ch-hover);
   border-radius: 9px;
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   color: var(--ch-faint);
   position: relative;
 }
@@ -1077,13 +1073,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-discover .ch-field {
   height: 36px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-discover :is(.ch-person, .ch-item, .ch-room-link) {
   padding-block: 7px;
 }
 .ch-discover :is(.ch-person, .ch-item) small {
-  font-size: var(--ch-note);
+  font-size: var(--ch-size-label);
 }
 .ch-discover h2,
 .ch-inbox h2,
@@ -1093,14 +1089,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   justify-content: space-between;
   align-items: center;
   margin: 0 0 7px;
-  font-size: var(--ch-label, 14px);
-  font-weight: 560;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 .ch-discover h2 button,
 .ch-inbox h2 button {
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   display: flex;
   align-items: center;
@@ -1141,7 +1137,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person :is(strong, small),
 .ch-item :is(strong, small),
 .ch-incoming :is(strong, small) {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   display: block;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -1150,7 +1146,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-person small,
 .ch-item small,
 .ch-incoming small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 400;
 }
 .ch-item {
@@ -1207,13 +1203,13 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
 }
 .ch-room-link {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-soft);
   padding: 8px 0;
 }
 .ch-room-link > span {
   color: var(--ch-faint);
-  font-size: 16px;
+  font-size: var(--ch-size-text);
 }
 .ch-text-row {
   justify-content: space-between;
@@ -1223,7 +1219,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding: 52px 0 84px;
   text-align: center;
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-empty {
   display: grid;
@@ -1268,8 +1264,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-directory h1,
 .ch-inbox h1,
 .ch-chat-intro h2 {
-  font-size: var(--ch-heading);
-  font-weight: 420;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   letter-spacing: -0.03em;
   line-height: 1.2;
 }
@@ -1324,7 +1320,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   display: block;
 }
 .ch-person-title strong {
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
 }
 :is(.ch-item, .ch-directory-link, .ch-gallery button) strong {
   transition: color var(--ch-fast) ease-out;
@@ -1339,7 +1335,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-soft);
 }
 .ch-subhead {
@@ -1352,9 +1348,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-ink);
 }
 .ch-subhead h1 {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.018em;
-  font-weight: 515;
+  font-weight: 500;
 }
 .ch-portrait {
   padding-bottom: 16px;
@@ -1400,18 +1396,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-top: 24px;
 }
 .ch-portrait h2 {
-  font-size: var(--ch-heading);
-  font-weight: 430;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   line-height: 1.16;
   letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 .ch-portrait .ch-caption {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   margin-top: 4px;
 }
 .ch-portrait p {
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   line-height: 1.48;
   text-wrap: pretty;
   color: var(--ch-soft);
@@ -1424,12 +1420,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-top: 12px;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-portrait .ch-with .ch-by {
   gap: 6px;
-  font-weight: 450;
+  font-weight: 500;
   color: var(--ch-soft);
 }
 .ch-studio-link {
@@ -1437,7 +1433,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-items: center;
   gap: 4px;
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .ch-gallery {
   display: grid;
@@ -1459,7 +1455,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin-top: 11px;
   line-height: 1.48;
   color: var(--ch-soft);
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   max-width: 46ch;
 }
 @media (min-width: 820px) {
@@ -1483,7 +1479,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     border-radius: 8px;
   }
   .ch-gallery button:only-child strong {
-    font-size: 21px;
+    font-size: var(--ch-size-title);
     letter-spacing: -0.02em;
     line-height: 1.28;
     margin: 5px 0;
@@ -1509,7 +1505,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   overflow: hidden;
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
-  font-size: clamp(14px, 1.2vw, 17px);
+  font-size: var(--ch-size-reading);
   line-height: 1.4;
   letter-spacing: -0.016em;
 }
@@ -1519,9 +1515,9 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-gallery strong {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   margin-top: 10px;
-  font-weight: 490;
+  font-weight: 500;
   letter-spacing: -0.015em;
 }
 .ch-gallery small {
@@ -1533,7 +1529,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-about {
   max-width: 65ch;
-  font-size: var(--ch-body);
+  font-size: var(--ch-size-text);
   overflow-wrap: anywhere;
   padding: 24px 0;
 }
@@ -1541,7 +1537,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   margin: 6px 0 30px;
 }
 .ch-about h3 {
-  font-size: 18px;
+  font-size: var(--ch-size-reading);
 }
 .ch-about section div {
   margin-top: 15px;
@@ -1573,19 +1569,19 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-inbox p {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-incoming {
   padding: 18px 0;
   border-top: 1px solid var(--ch-line);
 }
 .ch-incoming :is(strong, small) {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .ch-incoming time {
   margin-left: auto;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ch-conversation {
   height: 100%;
@@ -1616,7 +1612,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   align-self: flex-start;
   width: fit-content;
   max-width: min(85%, 480px);
-  font-size: 16px;
+  font-size: var(--ch-size-text);
   line-height: 1.52;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1650,7 +1646,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   flex: 1;
   min-width: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   resize: none;
   box-shadow: none;
 }
@@ -1763,8 +1759,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 16px;
 }
 .ch-dialog > header h2 {
-  font-size: 18px;
-  font-weight: 510;
+  font-size: var(--ch-size-title);
+  font-weight: 500;
   letter-spacing: -0.02em;
 }
 .ch-dialog > header .ch-icon {
@@ -1780,7 +1776,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-join p {
   color: var(--ch-soft);
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   line-height: 1.55;
   text-wrap: pretty;
 }
@@ -1789,7 +1785,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-join .ch-keep {
   color: var(--ch-faint);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   margin-right: auto;
 }
 .ch-join .ch-keep:is(:hover, :focus-visible) {
@@ -1820,8 +1816,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   padding-top: 0;
 }
 .ch-record :is(.pc-prov-section__eyebrow, .pc-prov-sources__head) {
-  font-size: 14px;
-  font-weight: 550;
+  font-size: var(--ch-size-label);
+  font-weight: 500;
   letter-spacing: -0.012em;
   color: var(--ch-ink);
 }
@@ -1830,18 +1826,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-record :is(dt, dd, .pc-prov-note, .pc-prov-muted, .pc-prov-hash-full, .pc-prov-source-row span) {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 .ch-record .pc-prov-hash-full {
   color: var(--ch-soft);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   user-select: all;
 }
 .ch-record .pc-prov-sheet-list dd {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-ink);
   word-break: normal;
 }
@@ -1872,7 +1868,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: 44px;
 }
 .ch-dialog .ch-field input {
-  font-size: 16px;
+  font-size: var(--ch-size-field);
 }
 .ch-dialog.ch-find {
   display: flex;
@@ -1912,7 +1908,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   font-weight: 500;
 }
 .ch-dialog small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-edit {
@@ -1920,7 +1916,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   gap: 20px;
 }
 .ch-edit label {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-edit :is(input, textarea) {
@@ -1929,7 +1925,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   width: 100%;
   background: var(--ch-hover);
   border-radius: 7px;
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   color: var(--ch-ink);
   margin-top: 6px;
   border: none;
@@ -1971,11 +1967,11 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-ink);
 }
 .ch-compose .pc-composer .pc-composer__title {
-  font-size: 18px;
-  font-weight: 540;
+  font-size: var(--ch-size-reading);
+  font-weight: 500;
 }
 .ch-compose .pc-composer .pc-composer__textarea {
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   line-height: 1.45;
 }
 .ch-compose .pc-composer__title::placeholder {
@@ -2001,7 +1997,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   height: auto;
   min-height: 32px;
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   font-weight: 500;
   text-align: left;
 }
@@ -2014,7 +2010,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-compose .pc-composer .pc-composer__submit {
   border-radius: 10px;
-  font-weight: 540;
+  font-weight: 500;
   background: var(--ch-ink);
   color: var(--ch-bg);
 }
@@ -2043,7 +2039,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-compose .pc-composer__meta-row :is(select, input, button),
 .ch-compose .pc-invite-toggle {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
   min-height: 34px;
   max-width: 100%;
@@ -2092,17 +2088,17 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-link);
 }
 .ch-audience strong {
-  font-weight: 510;
+  font-weight: 500;
 }
 .ch-audience small {
   display: block;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   margin-top: 2px;
 }
 .ch-preparing {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   margin-block: 8px;
 }
@@ -2117,18 +2113,18 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-room-stream-row__latest em {
   color: var(--ch-faint);
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ch-main .pc-review-quote {
   margin: 14px 0 20px;
   color: var(--ch-soft);
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review-quote a,
 .ch-main .pc-review-quote span {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
 }
 .ch-main .pc-review-quote a {
@@ -2151,12 +2147,12 @@ button:is(.ch-primary, .ch-secondary):disabled {
   overflow-wrap: anywhere;
 }
 .ch-main .pc-review .pc-page-title {
-  font-size: clamp(24px, 2vw, var(--ch-heading));
-  font-weight: 410;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   letter-spacing: -0.035em;
 }
 .ch-main .pc-review .pc-page-sub {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
   line-height: 1.5;
 }
@@ -2178,7 +2174,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-main .pc-review-card__banner {
   background: transparent;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   gap: 6px;
   padding: 0;
 }
@@ -2187,8 +2183,8 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-main .pc-review-card__who strong {
-  font-size: 15px;
-  font-weight: 520;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ch-main .pc-review-card :is(.pc-inline-form, .pc-review-card__actions) {
   padding: 0;
@@ -2198,10 +2194,10 @@ button:is(.ch-primary, .ch-secondary):disabled {
 .ch-main .pc-review-card .pc-post__body {
   color: var(--ch-soft);
   line-height: 1.6;
-  font-size: 16px;
+  font-size: var(--ch-size-text);
 }
 .ch-main .pc-review-card .pc-inline-form :is(input, textarea) {
-  font-size: 16px;
+  font-size: var(--ch-size-field);
   line-height: 1.55;
   border-radius: 10px;
   background: var(--ch-hover);
@@ -2223,14 +2219,14 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-faint);
 }
 .ch-main .pc-review-card .pc-inline-form p {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ch-main .pc-review-card .pc-approval-chip {
   height: auto;
   min-height: 30px;
   padding: 5px 10px;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ch-main .pc-review-card .pc-approval-chip svg {
@@ -2238,7 +2234,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
 }
 .ch-main .pc-review-card__actions button {
   min-height: 36px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ch-main .pc-review-card__actions .pc-btn-ghost {
   color: var(--ch-soft);
@@ -2296,7 +2292,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   color: var(--ch-soft);
   text-align: left;
   min-height: 42px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.4;
   padding-block: 7px;
   border-radius: 7px;
@@ -2358,7 +2354,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-discover .ch-field {
     padding: 0 9px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ch-brand {
     margin-left: 0;
@@ -2464,7 +2460,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     display: flex;
     flex-direction: column;
     gap: 3px;
-    font-size: 12px;
+    font-size: var(--ch-size-label);
     justify-content: center;
     min-height: 54px;
   }
@@ -2477,7 +2473,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
   .ch-brand {
     margin: 0 auto 0 0;
     gap: 8px;
-    font-size: 17px;
   }
   .ch-brand img {
     width: 23px;
@@ -2578,12 +2573,6 @@ button:is(.ch-primary, .ch-secondary):disabled {
     min-height: 50px;
     padding: 0;
   }
-  .ch-subhead h1 {
-    font-size: 16px;
-  }
-  .ch-portrait h2 {
-    font-size: 24px;
-  }
   .ch-cover {
     height: 116px;
   }
@@ -2600,7 +2589,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     padding-top: 36px;
   }
   .ch-profile-row .ch-buttons :is(.ch-primary, .ch-secondary) {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
     padding-inline: 12px;
   }
   .ch-relationship {
@@ -2621,7 +2610,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     grid-column: 1/-1;
   }
   .ch-gallery strong {
-    font-size: 15px;
+    font-size: var(--ch-size-text);
     line-height: 1.35;
   }
   .ch-print {
@@ -2641,25 +2630,20 @@ button:is(.ch-primary, .ch-secondary):disabled {
   }
   .ch-print > span {
     -webkit-line-clamp: 3;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ch-gallery small {
-    font-size: 12px;
+    font-size: var(--ch-size-label);
     line-height: 1.4;
   }
   .ch-directory > header {
     padding-top: 8px;
     min-height: auto;
   }
-  .ch-directory h1,
-  .ch-inbox h1 {
-    font-size: 24px;
-    font-weight: 420;
-  }
   .ch-directory > header .ch-field {
     width: 58%;
     height: 44px;
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ch-directory .ch-tabs nav {
     gap: 0;
@@ -2689,7 +2673,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     gap: 6px;
   }
   .ch-compose .pc-composer .pc-composer__submit {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
     min-height: 44px;
     min-width: 68px;
     padding-inline: 12px;
@@ -2699,7 +2683,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     width: 44px;
   }
   .ch-compose .pc-composer .pc-composer__options-panel :is(input, select) {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ch-compose .pc-composer .pc-composer__meta-row {
     display: grid;
@@ -2746,7 +2730,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     margin-left: -52px;
   }
   .ch-compose .pc-composer__toast {
-    font-size: 14px;
+    font-size: var(--ch-size-text);
   }
 }
 @media (max-width: 360px) {
@@ -2781,7 +2765,7 @@ button:is(.ch-primary, .ch-secondary):disabled {
     gap: 15px;
   }
   .ch-tabs nav button {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ch-home {
     --edge: 14px;
