@@ -165,7 +165,6 @@ export function CommonsHome({
   const scroll = useRef<HTMLElement>(null);
   const focusDestination = useRef(false);
   const tabOrigin = useRef<CommonsSession['tabOrigin']['current']>(null);
-  const replayTimes = useRef(new Map<string, number>());
   const bookmarkKey = 'polyphonic:commons:work-bookmarks:' + accountId;
   const [bookmarks, setBookmarks] = useState(() => readBookmarks(bookmarkKey));
   const saved = useMemo(
@@ -394,7 +393,6 @@ export function CommonsHome({
         entries,
         saved,
         tabOrigin,
-        replayTimes: replayTimes.current,
         toggleSave,
         onInspect,
         onProvenance,

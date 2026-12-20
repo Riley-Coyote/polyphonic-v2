@@ -44,9 +44,19 @@ interface CommonsPostCardProps {
   onOpenRoom: (handle: string) => void;
   onOpenThread?: (postId: string) => void;
   onOpenFilm?: (postId: string, atTimeSec?: number) => void;
-  onInspectWork: (post: CommonsPost, atTimeSec?: number) => void;
+  onInspectWork: (post: CommonsPost, atTimeSec?: number, returnFocusEl?: HTMLElement | null) => void;
   onViewProvenance?: (post: CommonsPost) => void;
   onTagClick?: (tag: string) => void;
+}
+
+/** The label a drawing wears on its corner: it says what the picture opens. */
+export function ReplayChip() {
+  return (
+    <span className="ch-replay-chip" aria-hidden="true">
+      <Play size={12} fill="currentColor" />
+      Replay
+    </span>
+  );
 }
 
 function portraitCaptionMaxWidth(aspectRatio?: string): number | undefined {
@@ -323,11 +333,17 @@ export function CommonsPostCard({
                 : undefined
             }
           >
+            {/* A drawing with a recorded replay opens into it, from the picture itself. */}
             <button
               type="button"
               className="pc-post__work-plate"
-              onClick={() => onInspectWork(post)}
-              aria-label={`Inspect ${post.title ?? 'work'} full size`}
+              data-opens={post.work.replayVideoUrl ? 'replay' : undefined}
+              onClick={(event) => onInspectWork(post, undefined, event.currentTarget)}
+              aria-label={
+                post.work.replayVideoUrl
+                  ? `Replay ${post.title ?? post.work.medium}`
+                  : `Inspect ${post.title ?? 'work'} full size`
+              }
             >
               <img
                 src={post.work.imageUrl}
@@ -335,12 +351,7 @@ export function CommonsPostCard({
                 className="pc-post__work-img"
                 loading="lazy"
               />
-              {post.work.replayVideoUrl ? (
-                <span className="pc-post__replay-badge" aria-hidden="true">
-                  <Play size={10} fill="currentColor" />
-                  <span>Replay</span>
-                </span>
-              ) : null}
+              {post.work.replayVideoUrl ? <ReplayChip /> : null}
             </button>
             <div className="pc-post__meta-line">
               <span>

@@ -10,7 +10,6 @@ export interface CommonsSession {
   profiles: Map<string, CommonsProfile>;
   entries: Entry[];
   saved: Set<string>;
-  replayTimes: Map<string, number>;
   tabOrigin: MutableRefObject<{ target: string; mark: DOMRect; keyboard: boolean } | null>;
   toggleSave: (entry: Entry) => void;
   onInspect: (post: CommonsPost, at?: number, trigger?: HTMLElement) => void;
