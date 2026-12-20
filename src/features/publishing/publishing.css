@@ -1,0 +1,312 @@
+/* ==========================================================================
+ * Multi-Destination Publishing Studio & Figma Context — Scoped Lazy Styles
+ *
+ * Design discipline (RULES.md):
+ * - Monochrome flat tonal surfaces with Classic-shell CSS fallbacks.
+ * - Zero resting hairline borders on cards; clean typographic hierarchy.
+ * - Semantic `--destructive` strictly for >280 character overflow and errors.
+ * - Compact modal layout that fits cleanly inside PublishArtifactToWorksModal.
+ * ========================================================================== */
+
+.pub-studio,
+.pub-connected {
+  --ps-ink: var(--mn-ink, var(--foreground, 0 0% 93.5%));
+  --ps-ink-muted: var(--mn-ink-muted, var(--secondary-foreground, 0 0% 71%));
+  --ps-ink-faint: var(--mn-ink-faint, var(--muted-foreground, 0 0% 53.5%));
+  --ps-surface: var(--mn-surface, var(--background, 0 0% 0%));
+  --ps-raised: var(--mn-raised, var(--card, 0 0% 8%));
+  --ps-destructive: var(--destructive, 0 65% 50%);
+  color: var(--text-primary, hsl(var(--ps-ink)));
+  font-family: var(--font-ui, var(--font-sans, inherit));
+  min-width: 0;
+}
+
+.pub-studio :focus-visible,
+.pub-connected :focus-visible {
+  outline: 1.5px solid var(--text-secondary, hsl(var(--ps-ink) / 0.65));
+  outline-offset: 2px;
+}
+
+.pub-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 68vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.pub-studio__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pub-studio__meta {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  color: var(--text-faint, hsl(var(--ps-ink-faint)));
+  letter-spacing: 0.03em;
+}
+
+.pub-studio__badge {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--mn-plate, hsl(var(--ps-ink) / 0.06));
+  color: var(--text-secondary, hsl(var(--ps-ink-muted)));
+}
+
+.pub-studio__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pub-studio__label {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint, hsl(var(--ps-ink-faint)));
+}
+
+.pub-studio__input,
+.pub-studio__textarea,
+.pub-studio__select {
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 13px;
+  line-height: 1.48;
+  background: var(--surface-2, var(--mn-plate, hsl(var(--ps-ink) / 0.05)));
+  color: var(--text-primary, hsl(var(--ps-ink)));
+  font-family: inherit;
+}
+
+.pub-studio__textarea {
+  resize: vertical;
+}
+
+.pub-studio__grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+/* ── X Thread Tweet Cards ── */
+.pub-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pub-tweet-card {
+  background: var(--surface-2, var(--mn-plate, hsl(var(--ps-ink) / 0.045)));
+  border-radius: 11px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pub-tweet-card[data-over="true"] {
+  background: hsl(var(--ps-destructive) / 0.08);
+}
+
+.pub-tweet-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pub-tweet-card__index {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  color: var(--text-faint, hsl(var(--ps-ink-faint)));
+}
+
+.pub-tweet-card__count {
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11px;
+  color: var(--text-secondary, hsl(var(--ps-ink-muted)));
+}
+
+.pub-tweet-card__count[data-over="true"] {
+  color: hsl(var(--ps-destructive));
+  font-weight: 600;
+}
+
+.pub-tweet-card__tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pub-tweet-card__textarea {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--canvas, hsl(var(--ps-surface)));
+  color: var(--text-primary, hsl(var(--ps-ink)));
+  resize: vertical;
+  font-family: inherit;
+}
+
+/* ── Preview Blocks ── */
+.pub-preview {
+  background: var(--surface-2, var(--mn-plate, hsl(var(--ps-ink) / 0.045)));
+  border-radius: 10px;
+  padding: 12px;
+  margin: 0;
+  font-family: var(--font-mono-shell, var(--font-mono, ui-monospace, monospace));
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary, hsl(var(--ps-ink-muted)));
+  max-height: 190px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pub-notice {
+  background: var(--surface-2, var(--mn-plate, hsl(var(--ps-ink) / 0.045)));
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary, hsl(var(--ps-ink-muted)));
+}
+
+.pub-error {
+  background: hsl(var(--ps-destructive) / 0.1);
+  color: hsl(var(--ps-destructive));
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 12.5px;
+}
+
+/* ── Buttons ── */
+.pub-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 520;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.pub-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pub-btn--primary {
+  background: var(--text-primary, hsl(var(--ps-ink)));
+  color: var(--canvas, hsl(var(--ps-surface)));
+}
+
+.pub-btn--primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.pub-btn--subtle {
+  background: var(--mn-plate-strong, hsl(var(--ps-ink) / 0.075));
+  color: var(--text-primary, hsl(var(--ps-ink)));
+}
+
+.pub-btn--subtle:hover:not(:disabled) {
+  background: var(--mn-plate-strong-hover, hsl(var(--ps-ink) / 0.12));
+}
+
+.pub-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary, hsl(var(--ps-ink-muted)));
+}
+
+.pub-btn--ghost:hover:not(:disabled) {
+  background: var(--mn-plate, hsl(var(--ps-ink) / 0.06));
+  color: var(--text-primary, hsl(var(--ps-ink)));
+}
+
+.pub-btn--icon {
+  padding: 4px 7px;
+  border-radius: 7px;
+}
+
+.pub-studio__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+/* ── Connected Apps: Figma & Publishing Section ── */
+.pub-connected__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pub-connected__card {
+  background: var(--bg-elevated, hsl(var(--ps-raised)));
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pub-connected__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pub-connected__frames {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.pub-connected__frame-item {
+  background: var(--mn-plate, hsl(var(--ps-ink) / 0.04));
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub-btn {
+    transition: none;
+  }
+}
