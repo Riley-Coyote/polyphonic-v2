@@ -113,7 +113,7 @@
   .cl-imprint strong {
     font-size: 13pt;
     letter-spacing: -0.025em;
-    font-weight: 550;
+    font-weight: 500;
   }
   .cl-publication-meta {
     font-size: 9.5pt;
@@ -128,7 +128,7 @@
   }
   .ce-heading.cl-heading .ce-title {
     font-size: 30pt;
-    font-weight: 430;
+    font-weight: 400;
     line-height: 1.08;
     letter-spacing: -0.032em;
     margin: 4mm 0;
@@ -150,7 +150,7 @@
   .cl-byline > * {
     display: block;
     min-height: 0;
-    font-weight: 530;
+    font-weight: 500;
     break-inside: avoid;
   }
   .cl-byline .cl-role {

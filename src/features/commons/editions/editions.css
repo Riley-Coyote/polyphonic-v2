@@ -13,7 +13,7 @@
   gap: 7px;
   align-items: baseline;
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.5;
 }
 .ce-release p svg {
@@ -22,10 +22,10 @@
   margin-top: 2px;
 }
 .ce-release button {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
 }
 .ce-release .ce-previous {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   align-items: center;
 }
@@ -61,7 +61,7 @@
   flex: none;
 }
 .ch-dialog.ce-dialog > header h2 {
-  font-size: 16px;
+  font-size: var(--ch-size-title);
   letter-spacing: -0.02em;
 }
 .ce-proof-page:focus-visible,
@@ -107,20 +107,20 @@
   padding-inline: clamp(24px, 2.4vw, 32px);
 }
 .ce-title {
-  font-size: clamp(29px, 3.2vw, 38px);
-  font-weight: 420;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.038em;
   text-wrap: balance;
 }
 .ce-by {
   margin-top: 13px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
   line-height: 1.6;
 }
 .ce-writing {
-  font-size: 17px;
+  font-size: var(--ch-size-reading);
   line-height: 1.7;
   letter-spacing: -0.01em;
   white-space: pre-wrap;
@@ -162,7 +162,7 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.4;
 }
 .ce-section {
@@ -173,8 +173,8 @@
   min-height: 27px;
 }
 .ce-section h3 {
-  font-size: 15px;
-  font-weight: 530;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   letter-spacing: -0.016em;
 }
 .ce-section button {
@@ -203,14 +203,14 @@ label.ce-name:has(input),
 .ce-name > span:nth-child(2) {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .ce-name strong,
 .ce-name small {
   display: block;
 }
 .ce-person .ce-name small {
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
 }
 .ce-required {
   color: var(--ch-faint);
@@ -224,7 +224,7 @@ label.ce-name:has(input),
   cursor: pointer;
 }
 .ce-dialog .ce-role {
-  font-size: 14px;
+  font-size: var(--ch-size-field);
   width: calc(100% - 41px);
   display: block;
   min-height: 33px;
@@ -266,7 +266,7 @@ label.ce-name:has(input),
   display: grid;
   gap: 12px;
   border-top: 1px solid var(--ch-line);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-soft);
 }
 .ce-terms > div,
@@ -320,7 +320,7 @@ label.ce-name:has(input),
 .ce-notice p,
 .ce-decision [role='alert'],
 .ce-ended {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 1.5;
   color: var(--ch-soft);
 }
@@ -330,7 +330,7 @@ label.ce-name:has(input),
 .ce-response small {
   display: block;
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ce-actions {
   display: flex;
@@ -345,7 +345,7 @@ label.ce-name:has(input),
 }
 .ce-actions .ch-primary,
 .ce-actions .ch-secondary {
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   min-height: 38px;
 }
 .ce-notice,
@@ -359,7 +359,7 @@ label.ce-name:has(input),
   border-radius: 8px;
   margin: 12px 0 0;
   resize: vertical;
-  font-size: 15px;
+  font-size: var(--ch-size-field);
   caret-color: var(--ch-link);
 }
 .ce-notice .ce-actions {
@@ -397,7 +397,6 @@ label.ce-name:has(input),
   }
   .ce-proof-page .ce-writing {
     margin-top: 23px;
-    font-size: 16px;
   }
   .ce-citations {
     margin-top: 23px;
@@ -418,11 +417,11 @@ label.ce-name:has(input),
   }
   .ce-response p,
   .ce-notice p {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ce-role,
   .ce-notice textarea {
-    font-size: 16px !important;
+    font-size: var(--ch-size-field) !important;
   }
   .ce-name:has(input),
   .ce-terms label,
@@ -517,12 +516,12 @@ label.ce-name:has(input),
   }
 }
 .ce-public-thumbnail strong {
-  font-size: 19px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.025em;
   font-weight: 500;
 }
 .ce-public-thumbnail small {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: hsl(var(--mn-ink-muted));
 }
 .ce-public-thumbnail small:first-child {
@@ -546,7 +545,7 @@ label.ce-name:has(input),
 .ce-trail small,
 .ce-record small,
 .ce-record p {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   color: var(--ch-faint, hsl(var(--mn-ink-muted)));
 }
@@ -555,7 +554,7 @@ label.ce-name:has(input),
   line-height: 1.14;
 }
 .ce-heading .ce-by {
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   margin-top: 10px;
   color: var(--ch-soft, hsl(var(--mn-ink)));
 }
@@ -586,7 +585,7 @@ label.ce-name:has(input),
 .pc-thread-stream-layout[data-edition] .pc-thread-creator-row__text span {
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .pc-thread-stream-layout[data-edition] .pc-thread-stream-rail {
   padding-top: 30px;
@@ -641,8 +640,8 @@ label.ce-name:has(input),
   border-radius: 7px;
 }
 .ce-trail strong {
-  font-size: 15px;
-  font-weight: 510;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
 }
 .ce-trail svg {
   color: var(--ch-faint, hsl(var(--mn-ink-muted)));
@@ -654,7 +653,7 @@ label.ce-name:has(input),
 }
 .ce-record details {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
 }
 .ce-record summary {
   cursor: pointer;
@@ -670,7 +669,7 @@ label.ce-name:has(input),
 }
 .ce-record .pc-mono {
   display: block;
-  font-size: 12px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -696,14 +695,13 @@ label.ce-name:has(input),
     gap: 8px;
   }
   .pc-thread-stream-layout[data-edition] .pc-thread-composer__input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .pc-thread-stream-layout[data-edition] .pc-thread-composer__submit,
   .ce-by button {
     min-height: 44px;
   }
   .ce-writing {
-    font-size: 16px;
     line-height: 1.65;
   }
   .ce-heading {
@@ -731,7 +729,7 @@ label.ce-name:has(input),
   margin: 0;
 }
 .ch-dialog.ce-record > header h2 {
-  font-size: 16px;
+  font-size: var(--ch-size-title);
 }
 .ce-record-body {
   padding: 24px 25px 26px;
@@ -740,8 +738,8 @@ label.ce-name:has(input),
   margin-bottom: 20px;
 }
 .ce-work-title h3 {
-  font-size: 26px;
-  font-weight: 440;
+  font-size: var(--ch-size-title);
+  font-weight: 400;
   letter-spacing: -0.035em;
   line-height: 1.16;
   margin-top: 6px;
@@ -753,8 +751,8 @@ label.ce-name:has(input),
   overflow-wrap: anywhere;
 }
 .ce-record-body .ce-name span:nth-child(2) > button {
-  font-size: 15px;
-  font-weight: 510;
+  font-size: var(--ch-size-text);
+  font-weight: 500;
   min-height: 24px;
 }
 .ce-record-body .ce-name small {
@@ -779,7 +777,7 @@ label.ce-name:has(input),
 .ce-origins > button span {
   display: grid;
   gap: 3px;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
 }
 .ce-record-body p {
   border-top: 1px solid var(--ch-line);
@@ -795,7 +793,7 @@ label.ce-name:has(input),
 }
 .ce-record-body summary {
   color: var(--ch-soft);
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   line-height: 32px;
 }
 .ce-record-body details small {
@@ -803,13 +801,13 @@ label.ce-name:has(input),
 }
 .ce-record-body dt {
   color: var(--ch-faint);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   margin: 16px 0 4px;
 }
 .ce-record-body dd {
   font-family: ui-monospace, monospace;
   user-select: all;
-  font-size: 12.5px;
+  font-size: var(--ch-size-label);
   overflow-wrap: anywhere;
 }
 .ce-record-body .ci-text {
@@ -848,7 +846,7 @@ label.ce-name:has(input),
   width: fit-content;
   max-width: calc(100% - 71px);
   color: var(--ch-link);
-  font-size: 13px;
+  font-size: var(--ch-size-label);
 }
 .ce-inbox span {
   overflow: hidden;
@@ -876,7 +874,7 @@ label.ce-name:has(input),
     gap: 6px;
   }
   .ce-dialog .ce-actions button {
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
   .ce-actions .ch-primary,
   .ce-actions .ch-secondary {
@@ -899,7 +897,7 @@ label.ce-name:has(input),
 @media (pointer: coarse) {
   .ce-dialog .ce-role,
   .ce-notice textarea {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .ce-dialog .ce-role,
   .ce-terms > label,
@@ -972,6 +970,6 @@ label.ce-name:has(input),
     min-width: 62px;
     margin-left: auto;
     padding-inline: 6px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
 }

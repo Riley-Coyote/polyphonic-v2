@@ -10,10 +10,6 @@
   margin: 0 auto;
   padding-bottom: 80px;
   container-type: inline-size;
-  font-family:
-    'Inter',
-    -apple-system,
-    sans-serif;
   font-variant-numeric: normal;
 }
 /* Hold each action at the width of its resting label throughout a send. */
@@ -67,10 +63,10 @@
   padding: 30px 0 18px;
 }
 .cl-mast h1 {
-  font-size: 32px;
+  font-size: var(--ch-size-name);
   line-height: 1.15;
   letter-spacing: -0.035em;
-  font-weight: 465;
+  font-weight: 400;
   color: var(--ch-ink);
 }
 .cl-mast button {
@@ -83,9 +79,9 @@
 }
 .cl-kinds {
   gap: 25px;
-  font-size: 14px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-kinds button {
   min-height: 34px;
@@ -98,11 +94,11 @@
 /* Reserve the selected weight, keeping other filters still on narrow screens. */
 .cl-kinds button > [aria-hidden] {
   visibility: hidden;
-  font-weight: 580;
+  font-weight: 500;
 }
 .cl-kinds button[aria-pressed='true'] {
   color: var(--ch-ink);
-  font-weight: 580;
+  font-weight: 500;
 }
 .cl-tools .cl-find {
   width: 234px;
@@ -118,7 +114,7 @@
   color: var(--ch-link);
   background: var(--ch-hover);
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .cl-record {
   display: grid;
@@ -134,7 +130,7 @@
 .cl-meta {
   gap: 0;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   line-height: 1.5;
 }
@@ -144,13 +140,13 @@
 }
 .cl-meta > :first-child {
   color: var(--ch-soft);
-  font-weight: 510;
+  font-weight: 500;
 }
 .cl-record h2 {
-  font-size: 23px;
+  font-size: var(--ch-size-title);
   letter-spacing: -0.028em;
   line-height: 1.22;
-  font-weight: 475;
+  font-weight: 500;
   margin: 9px 0 8px;
   text-wrap: balance;
   color: var(--ch-ink);
@@ -171,7 +167,7 @@
 }
 .cl-record-copy > p {
   color: var(--ch-soft);
-  font-size: var(--ch-body, 15px);
+  font-size: var(--ch-size-text);
   line-height: 1.5;
   text-wrap: pretty;
   display: -webkit-box;
@@ -182,11 +178,11 @@
 .cl-credits {
   margin-top: 14px;
   gap: 5px;
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   line-height: 1.4;
   flex-wrap: wrap;
   color: var(--ch-ink);
-  font-weight: 480;
+  font-weight: 500;
 }
 .cl-credits :is(span:not(.pc-avatar), a) {
   gap: 7px;
@@ -196,7 +192,7 @@
   padding-inline-start: 9px;
   min-height: 32px;
   margin-block: -4px;
-  font-weight: 450;
+  font-weight: 400;
 }
 .cl-credits em {
   font-style: normal;
@@ -204,7 +200,7 @@
   font-weight: 400;
 }
 .cl-subjects {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-faint);
   flex-direction: column;
   gap: 5px;
@@ -233,15 +229,15 @@
   opacity: 0.84;
 }
 .cl-record[data-lead='true'] h2 {
-  font-size: clamp(29px, 3.8cqi, 36px);
-  font-weight: 410;
+  font-size: var(--ch-size-name);
+  font-weight: 400;
   line-height: 1.12;
   letter-spacing: -0.034em;
   margin: 12px 0 13px;
   max-width: 790px;
 }
 .cl-record[data-lead='true'] .cl-record-copy > p {
-  font-size: 16px;
+  font-size: var(--ch-size-reading);
   letter-spacing: -0.01em;
   line-height: 1.58;
   -webkit-line-clamp: 5;
@@ -260,7 +256,7 @@
 .cl-end {
   margin: 22px auto;
   text-align: center;
-  font-size: 15px;
+  font-size: var(--ch-size-text);
   color: var(--ch-faint);
 }
 .cl-end button {
@@ -325,14 +321,14 @@
   user-select: none;
 }
 .cl-plot text {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   letter-spacing: normal;
   font-variant-numeric: tabular-nums;
   fill: currentColor;
 }
 .cl-chart[data-compact='true'] text,
 .cl-library .cl-plot text {
-  font-size: 14px;
+  font-size: var(--ch-size-label);
 }
 .cl-plot polyline {
   stroke: var(--ch-soft);
@@ -389,13 +385,13 @@
 }
 .cl-figure figcaption {
   margin: 20px 0 4px;
-  font-size: 14px;
+  font-size: var(--ch-size-label);
   letter-spacing: -0.004em;
   line-height: 1.58;
   color: var(--ch-soft);
 }
 .cl-figure b {
-  font-weight: 550;
+  font-weight: 500;
   color: var(--ch-ink);
 }
 .cl-trace,
@@ -411,7 +407,7 @@
   justify-content: space-between;
   min-height: 40px;
   color: var(--ch-faint);
-  font-size: 13.5px;
+  font-size: var(--ch-size-label);
   line-height: 1.45;
   letter-spacing: 0;
 }
@@ -487,7 +483,7 @@
   gap: 21px;
 }
 .cl-data-tools button {
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   color: var(--ch-link);
   gap: 6px;
   min-height: 32px;
@@ -513,7 +509,7 @@
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--ch-size-label);
   white-space: nowrap;
   text-align: right;
 }
@@ -551,7 +547,7 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  font-weight: 550;
+  font-weight: 500;
   background: var(--ch-bg);
 }
 .cl-table thead th {
@@ -590,7 +586,7 @@
     margin-inline: -12px;
   }
   .cl-find input {
-    font-size: 16px;
+    font-size: var(--ch-size-field);
   }
   .cl-record .cl-subjects {
     row-gap: 0;
@@ -599,9 +595,6 @@
 @container (max-width:680px) {
   .cl-mast {
     padding: 20px 0 14px;
-  }
-  .cl-mast h1 {
-    font-size: 28px;
   }
   .cl-tools {
     flex-direction: column-reverse;
@@ -613,7 +606,7 @@
     gap: 0;
     justify-content: space-between;
     max-width: 380px;
-    font-size: 13.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-tools .cl-find {
     width: 100%;
@@ -625,16 +618,12 @@
     display: flex;
     flex-direction: column;
   }
-  .cl-record h2 {
-    font-size: 21px;
-  }
   .cl-record[data-lead='true'] h2 {
-    font-size: 28px;
     margin: 12px 0;
   }
   .cl-record .cl-record-copy > p,
   .cl-record[data-lead='true'] .cl-record-copy > p {
-    font-size: 15px;
+    font-size: var(--ch-size-text);
   }
   .cl-record .cl-subjects {
     flex-direction: row;
@@ -649,12 +638,12 @@
   }
   .cl-record .cl-credits {
     margin-top: 14px;
-    font-size: 13px;
+    font-size: var(--ch-size-label);
   }
 }
 @media (max-width: 480px) {
   .cl-trace {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
     gap: 6px;
   }
   .cl-trace > div {
@@ -668,7 +657,7 @@
     padding: 6px 0 8px;
   }
   .cl-figure figcaption {
-    font-size: 13.5px;
+    font-size: var(--ch-size-label);
     margin-top: 13px;
   }
   .cl-data-tools button,
@@ -684,9 +673,9 @@
     gap: 2px;
   }
   .ch-feed-head nav button {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
   .cl-kinds {
-    font-size: 12.5px;
+    font-size: var(--ch-size-label);
   }
 }
