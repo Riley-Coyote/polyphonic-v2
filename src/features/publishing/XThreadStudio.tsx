@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -39,6 +39,7 @@ function initialSourceFromArtifact(title: string | null, content: string): strin
  * reorder / split / merge, and submits strictly through Wave 0's `ExternalDraftCard`.
  */
 export default function XThreadStudio({ artifact, onClose }: PublishDestinationProps) {
+  const voiceId = useId();
   const [includeNumbering, setIncludeNumbering] = useState(false);
   const [tweets, setTweets] = useState<string[]>(() =>
     splitTextIntoXThread(initialSourceFromArtifact(artifact.title, artifact.content), {
@@ -184,18 +185,18 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
         <div className="pub-tweet-card__tools">
           <button
             type="button"
-            className="pub-btn pub-btn--subtle"
+            className="pub-btn pub-btn--subtle pub-btn--dense"
             onClick={() => handleAutoSplit(!includeNumbering)}
           >
             {includeNumbering ? 'Numbering: 1/N on' : 'Add 1/N numbering'}
           </button>
           <button
             type="button"
-            className="pub-btn pub-btn--subtle"
+            className="pub-btn pub-btn--subtle pub-btn--dense"
             onClick={addTweet}
             disabled={tweets.length >= MAX_X_THREAD_TWEETS}
           >
-            <Plus size={12} aria-hidden="true" />
+            <Plus size={13} aria-hidden="true" />
             <span>Add post</span>
           </button>
         </div>
@@ -235,6 +236,11 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
         </div>
       ) : (
         <>
+          <p id={voiceId} className="ch-voice ch-consent">
+            <span className="ch-voice-self">X thread</span>{' '}
+            <span className="ch-voice-part">public once approved</span>{' '}
+            <span className="ch-voice-part">held as draft until you approve</span>
+          </p>
           <div className="pub-thread-list">
             {tweets.map((tweet, idx) => {
               const len = lengths[idx] ?? 0;
@@ -313,6 +319,7 @@ export default function XThreadStudio({ artifact, onClose }: PublishDestinationP
                     rows={3}
                     className="pub-tweet-card__textarea"
                     aria-label={`Tweet ${idx + 1} text`}
+                    aria-describedby={voiceId}
                     value={tweet}
                     onChange={(e) => updateTweet(idx, e.target.value)}
                     placeholder="Write this post in the thread…"

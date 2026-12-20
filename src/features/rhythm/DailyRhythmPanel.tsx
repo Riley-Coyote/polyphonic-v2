@@ -331,9 +331,9 @@ export default function DailyRhythmPanel({
   };
 
   const renderIcon = (kind: OAuthCardMeta['icon']) => {
-    if (kind === 'calendar') return <Calendar size={14} strokeWidth={1.6} aria-hidden="true" />;
-    if (kind === 'mail') return <Mail size={14} strokeWidth={1.6} aria-hidden="true" />;
-    return <CheckSquare size={14} strokeWidth={1.6} aria-hidden="true" />;
+    if (kind === 'calendar') return <Calendar size={15} aria-hidden="true" />;
+    if (kind === 'mail') return <Mail size={15} aria-hidden="true" />;
+    return <CheckSquare size={15} aria-hidden="true" />;
   };
 
   const pendingCount = drafts.filter((d) => d.status === 'pending').length;
@@ -343,7 +343,7 @@ export default function DailyRhythmPanel({
       <header className="rhythm-panel__head">
         <div>
           <h2 className="rhythm-panel__title">Daily Rhythm &amp; Follow-Through</h2>
-          <p className="rhythm-panel__sub">
+          <p className="rhythm-panel__sub ch-consent">
             Connect calendars, inboxes, and task lists for {agentName}. External content is always
             isolated as untrusted data, and every external action stays draft-first until you approve it.
           </p>
@@ -389,7 +389,7 @@ export default function DailyRhythmPanel({
                     {conn ? conn.status : configured ? 'Ready' : 'Keys pending'}
                   </span>
                 </div>
-                <p className="rhythm-panel__card-desc">
+                <p className="rhythm-panel__card-desc ch-consent">
                   {conn?.account_handle ? `Connected as ${conn.account_handle}. ` : ''}
                   {meta.desc}
                 </p>
@@ -425,7 +425,7 @@ export default function DailyRhythmPanel({
           <article className="rhythm-panel__card">
             <div className="rhythm-panel__card-top">
               <span className="rhythm-panel__card-name">
-                <Calendar size={14} strokeWidth={1.6} aria-hidden="true" />
+                <Calendar size={15} aria-hidden="true" />
                 <span>Apple Calendar</span>
               </span>
               <span className="rhythm-panel__chip">
@@ -436,7 +436,7 @@ export default function DailyRhythmPanel({
                     : '.ics + Mac'}
               </span>
             </div>
-            <p className="rhythm-panel__card-desc">
+            <p className="rhythm-panel__card-desc ch-consent">
               Add read-only public .ics calendar URLs below, or sync &amp; stage EventKit events via your paired Mac bridge.
             </p>
             <div className="rhythm-panel__card-actions">
@@ -456,14 +456,14 @@ export default function DailyRhythmPanel({
           <article className="rhythm-panel__card">
             <div className="rhythm-panel__card-top">
               <span className="rhythm-panel__card-name">
-                <ListTodo size={14} strokeWidth={1.6} aria-hidden="true" />
+                <ListTodo size={15} aria-hidden="true" />
                 <span>Apple Reminders</span>
               </span>
               <span className="rhythm-panel__chip">
                 {devices.length > 0 ? 'Mac ready' : 'Mac bridge'}
               </span>
             </div>
-            <p className="rhythm-panel__card-desc">
+            <p className="rhythm-panel__card-desc ch-consent">
               Sync reminder lists and dispatch approved reminder drafts directly to macOS EventKit.
             </p>
             <div className="rhythm-panel__card-actions">
@@ -607,11 +607,11 @@ export default function DailyRhythmPanel({
                     <span>{url}</span>
                     <button
                       type="button"
-                      className="rhythm-panel__btn"
+                      className="rhythm-panel__btn rhythm-panel__btn--dense rhythm-panel__btn--icon"
                       aria-label={`Remove ${url}`}
                       onClick={() => handleRemoveIcs(url)}
                     >
-                      <X size={12} aria-hidden="true" />
+                      <X size={13} aria-hidden="true" />
                     </button>
                   </div>
                 ))}

@@ -405,7 +405,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
       <header className="kv-panel__head">
         <div>
           <h2 className="kv-panel__title">Knowledge Vaults</h2>
-          <p className="kv-panel__sub">
+          <p className="kv-panel__sub ch-consent">
             Calm, SHA-256 deduplicated sync from Notion, Obsidian, and Apple Notes (up to 25 changed notes per cycle).
             Disconnect anytime with clean forget-on-disconnect memory removal.
           </p>
@@ -435,14 +435,14 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         <article className="kv-panel__card">
           <div className="kv-panel__card-top">
             <span className="kv-panel__card-name">
-              <BookOpen size={14} strokeWidth={1.6} aria-hidden="true" />
+              <BookOpen size={15} aria-hidden="true" />
               Notion
             </span>
             <span className="kv-panel__chip">
               {notionConnected ? 'Connected' : notionOAuthConfigured ? 'OAuth' : 'Keys pending'}
             </span>
           </div>
-          <p className="kv-panel__card-desc">
+          <p className="kv-panel__card-desc ch-consent">
             Read-only incremental sync by last edited time. Shared pages are automatically marked untrusted.
           </p>
           <div className="kv-panel__actions">
@@ -475,7 +475,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         <article className="kv-panel__card">
           <div className="kv-panel__card-top">
             <span className="kv-panel__card-name">
-              <FolderUp size={14} strokeWidth={1.6} aria-hidden="true" />
+              <FolderUp size={15} aria-hidden="true" />
               Obsidian
             </span>
             <span className="kv-panel__chip">Markdown · [[links]]</span>
@@ -504,7 +504,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
               void extractDroppedEntries(e.dataTransfer).then((entries) => uploadObsidianEntries(entries));
             }}
           >
-            <FolderUp size={16} strokeWidth={1.5} aria-hidden="true" />
+            <FolderUp size={16} aria-hidden="true" />
             <span>
               {busyKey === 'obsidian-upload'
                 ? 'Syncing Markdown files…'
@@ -561,12 +561,12 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
         <article className="kv-panel__card">
           <div className="kv-panel__card-top">
             <span className="kv-panel__card-name">
-              <StickyNote size={14} strokeWidth={1.6} aria-hidden="true" />
+              <StickyNote size={15} aria-hidden="true" />
               Apple Notes
             </span>
             <span className="kv-panel__chip">Locked notes skipped</span>
           </div>
-          <p className="kv-panel__card-desc">
+          <p className="kv-panel__card-desc ch-consent">
             Sync via your paired Mac bridge or forward individual notes from iOS &amp; macOS using Apple Shortcuts.
             Password-protected notes are always skipped.
           </p>
@@ -624,7 +624,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
                   <div className="kv-panel__actions" style={{ marginTop: 0 }}>
                     <button
                       type="button"
-                      className="kv-panel__btn"
+                      className="kv-panel__btn kv-panel__btn--dense"
                       onClick={() => void handleToggleDocs(vault.id)}
                       aria-expanded={expanded}
                     >
@@ -634,7 +634,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
                     {vault.provider === 'notion' ? (
                       <button
                         type="button"
-                        className="kv-panel__btn"
+                        className="kv-panel__btn kv-panel__btn--dense"
                         disabled={busyKey !== null}
                         onClick={() => void handleSyncNotion(vault.id)}
                       >
@@ -643,28 +643,28 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
                     ) : null}
                     <button
                       type="button"
-                      className="kv-panel__btn"
+                      className="kv-panel__btn kv-panel__btn--dense"
                       disabled={busyKey !== null}
                       onClick={() => void handleDisconnect(vault.id, false)}
                       title="Disconnect vault while keeping previously learned memories"
                     >
-                      <Unlink size={12} aria-hidden="true" />
+                      <Unlink size={13} aria-hidden="true" />
                       <span>Disconnect</span>
                     </button>
                     <button
                       type="button"
-                      className="kv-panel__btn kv-panel__btn--danger"
+                      className="kv-panel__btn kv-panel__btn--dense kv-panel__btn--danger"
                       disabled={busyKey !== null}
                       onClick={() => setConfirmForgetId(confirmingForget ? null : vault.id)}
                     >
-                      <Trash2 size={12} aria-hidden="true" />
+                      <Trash2 size={13} aria-hidden="true" />
                       <span>Disconnect &amp; forget memories</span>
                     </button>
                   </div>
                 </div>
 
                 {confirmingForget ? (
-                  <div className="kv-panel__confirm" role="region" aria-label="Confirm forget vault memories">
+                  <div className="kv-panel__confirm ch-consent" role="region" aria-label="Confirm forget vault memories">
                     <span>
                       Disconnect <strong>{vault.label}</strong> and permanently remove only the Mnemos memories
                       created from this vault? Other memories remain untouched.
@@ -672,7 +672,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
                     <div className="kv-panel__actions" style={{ marginTop: 0 }}>
                       <button
                         type="button"
-                        className="kv-panel__btn"
+                        className="kv-panel__btn kv-panel__btn--dense"
                         onClick={() => setConfirmForgetId(null)}
                         disabled={busyKey !== null}
                       >
@@ -680,7 +680,7 @@ export default function KnowledgeVaultsPanel({ agentId: propAgentId }: Knowledge
                       </button>
                       <button
                         type="button"
-                        className="kv-panel__btn kv-panel__btn--danger"
+                        className="kv-panel__btn kv-panel__btn--dense kv-panel__btn--danger"
                         onClick={() => void handleDisconnect(vault.id, true)}
                         disabled={busyKey !== null}
                       >

@@ -162,6 +162,11 @@ describe('Team H UI components (ConnectPage, GitHub Builder, Capture Keys, Repo 
       expect(screen.getByRole('button', { name: 'Connect GitHub Builder' })).toBeTruthy();
     });
     expect(screen.getByText('10')).toBeTruthy();
+    // Helper prose renders scope names inside <code> pills with zero literal backticks
+    expect(document.body.textContent ?? '').not.toContain('`');
+    expect(screen.getByText('public_repo').tagName).toBe('CODE');
+    expect(screen.getByText('repo').tagName).toBe('CODE');
+    expect(screen.getByText('github_builder').tagName).toBe('CODE');
 
     // Open PAT form and connect
     fireEvent.click(screen.getByRole('button', { name: 'Use personal access token' }));

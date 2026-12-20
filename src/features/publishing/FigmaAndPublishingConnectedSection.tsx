@@ -292,14 +292,14 @@ export default function FigmaAndPublishingConnectedSection() {
           <div className="pub-connected__card">
             <div className="pub-connected__row">
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 560 }}>
-                  <Figma size={14} strokeWidth={1.6} aria-hidden="true" />
+                <div className="pub-connected__card-title">
+                  <Figma size={15} aria-hidden="true" />
                   <span>Figma Visual Context</span>
                   <span className="pub-studio__badge">
                     {figmaConn ? 'Connected' : 'Read-only'}
                   </span>
                 </div>
-                <div className="pub-studio__meta" style={{ marginTop: 4 }}>
+                <div className="pub-connected__desc ch-consent">
                   Reads frame hierarchy &amp; comments inside untrusted boundaries and exports node PNGs to Visual Memory.
                 </div>
               </div>
@@ -388,14 +388,14 @@ export default function FigmaAndPublishingConnectedSection() {
                       </span>
                       <button
                         type="button"
-                        className="pub-btn pub-btn--subtle"
+                        className="pub-btn pub-btn--subtle pub-btn--dense"
                         onClick={() => void handleExportFrame(frame.id)}
                         disabled={busyKey !== null}
                       >
                         {busyKey === `export:${frame.id}` ? (
-                          <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                          <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <ImageIcon size={11} aria-hidden="true" />
+                          <ImageIcon size={12} aria-hidden="true" />
                         )}
                         <span>Remember PNG</span>
                       </button>
@@ -410,12 +410,12 @@ export default function FigmaAndPublishingConnectedSection() {
           <div className="pub-connected__card">
             <div className="pub-connected__row">
               <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13.5, fontWeight: 560 }}>
-                  <MessageSquare size={14} strokeWidth={1.6} aria-hidden="true" />
+                <div className="pub-connected__card-title">
+                  <MessageSquare size={15} aria-hidden="true" />
                   <span>X (Threads)</span>
                   <span className="pub-studio__badge">{xConnected ? 'Connected' : 'Draft-first'}</span>
                 </div>
-                <div className="pub-studio__meta" style={{ marginTop: 4 }}>
+                <div className="pub-connected__desc ch-consent">
                   Sequential reply-chained threads with 280-char validation and partial-failure recovery.
                 </div>
               </div>
@@ -445,8 +445,8 @@ export default function FigmaAndPublishingConnectedSection() {
 
             {/* Ghost Draft Destination */}
             <form onSubmit={(e) => void handleAddGhost(e)} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 540 }}>
-                <Globe size={13} aria-hidden="true" />
+              <div className="pub-connected__subhead">
+                <Globe size={14} aria-hidden="true" />
                 <span>Ghost (Draft-Only Admin API)</span>
               </div>
               <div className="pub-studio__grid-2">
@@ -481,8 +481,8 @@ export default function FigmaAndPublishingConnectedSection() {
 
             {/* WordPress Draft Destination */}
             <form onSubmit={(e) => void handleAddWordPress(e)} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 540 }}>
-                <FileCode2 size={13} aria-hidden="true" />
+              <div className="pub-connected__subhead">
+                <FileCode2 size={14} aria-hidden="true" />
                 <span>WordPress (Draft-Only Application Password)</span>
               </div>
               <div className="pub-studio__grid-2">
@@ -559,14 +559,14 @@ export default function FigmaAndPublishingConnectedSection() {
                       {dest.provider === 'substack_kit' && dest.site_url ? (
                         <button
                           type="button"
-                          className="pub-btn pub-btn--subtle"
+                          className="pub-btn pub-btn--subtle pub-btn--dense"
                           onClick={() => void handleSyncSubstackRss(dest)}
                           disabled={busyKey !== null}
                         >
                           {busyKey === `rss:${dest.id}` ? (
-                            <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+                            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
                           ) : (
-                            <Rss size={11} aria-hidden="true" />
+                            <Rss size={12} aria-hidden="true" />
                           )}
                           <span>Sync RSS</span>
                         </button>

@@ -131,7 +131,7 @@ export default function ConnectPage() {
     <main className="poly-connect-page connect-page">
       {isDesktopShell && <AlpinePaintingCanvas state="auth" intensity="subtle" />}
       <div className="connect-inner">
-        <Link to={user ? '/chat' : '/'} className="poly-connect-back connected-link" style={{ fontSize: 12.5 }}>
+        <Link to={user ? '/chat' : '/'} className="poly-connect-back connected-link">
           {isDesktopShell && <PolyphonicMark size={14} strokeWidth={5.5} />}
           <span>{user ? 'Back to Polyphonic' : 'Polyphonic'}</span>
         </Link>
@@ -192,7 +192,7 @@ export default function ConnectPage() {
                 <code>@mnemos.world</code> Mind Mail.
               </li>
             </ol>
-            <p className="connect-note">
+            <p className="connect-note ch-consent">
               Only Cursor’s verified MCP callback URI is permitted; arbitrary custom schemes remain blocked.
             </p>
           </section>
@@ -336,7 +336,7 @@ export default function ConnectPage() {
               {signedIn ? (
                 <>
                   <div className="cap-toggle-row">
-                    <label className="cap-checkbox-label">
+                    <label className="cap-checkbox-label ch-consent">
                       <input
                         type="checkbox"
                         checked={mintAllowAsk}
@@ -391,7 +391,7 @@ export default function ConnectPage() {
                 </div>
               )}
             </div>
-            <p className="connect-note">
+            <p className="connect-note ch-consent">
               Respects Mac Memory Mode automatically: when memory lives on your Mac, captures queue as{' '}
               <code>pending_mac</code> instead of writing cloud engrams.
             </p>
@@ -446,7 +446,7 @@ export default function ConnectPage() {
               they decide what it means.
             </li>
           </ol>
-          <p className="connect-note">
+          <p className="connect-note ch-consent">
             You can disconnect an app or revoke a capture key anytime{' '}
             {user ? (
               <>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Loader2, Mail } from 'lucide-react';
 import ExternalDraftCard from '@/components/drafts/ExternalDraftCard';
 import type { PublishDestinationProps } from '@/features/registry/types';
@@ -24,6 +24,7 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
  * downloads, direct Open Substack New Draft link, and optional version-locked draft save.
  */
 export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDestinationProps) {
+  const voiceId = useId();
   const [title, setTitle] = useState(artifact.title?.trim() || 'Untitled Newsletter');
   const [subtitle, setSubtitle] = useState('');
   const [publicationUrl, setPublicationUrl] = useState('');
@@ -114,7 +115,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
 
   return (
     <div className="pub-studio" data-testid="substack-kit-studio">
-      <div className="pub-notice">
+      <div className="pub-notice ch-consent">
         Substack does not offer an official write OAuth API. Polyphonic compiles a clean, zero-cookie{' '}
         <strong>Substack-Ready Draft Kit</strong> you can paste directly into Substack’s editor with formatting intact.
       </div>
@@ -133,6 +134,10 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
         </div>
       ) : (
         <>
+          <p id={voiceId} className="ch-voice ch-consent">
+            <span className="ch-voice-self">Substack draft kit</span>{' '}
+            <span className="ch-voice-part">stays private until you paste or send</span>
+          </p>
           <div className="pub-studio__grid-2">
             <label className="pub-studio__field">
               <span className="pub-studio__label">Newsletter title</span>
@@ -140,6 +145,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
                 type="text"
                 maxLength={240}
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -149,6 +155,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
               <input
                 type="url"
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={publicationUrl}
                 onChange={(e) => setPublicationUrl(e.target.value)}
                 placeholder="https://yourpub.substack.com"
@@ -163,6 +170,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
                 type="text"
                 maxLength={300}
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
                 placeholder="Optional subtitle line shown below the headline"
@@ -174,6 +182,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
                 type="email"
                 maxLength={200}
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={handoffEmail}
                 onChange={(e) => setHandoffEmail(e.target.value)}
                 placeholder="you@example.com"
@@ -188,14 +197,14 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
             <div className="pub-tweet-card__tools">
               <button
                 type="button"
-                className={`pub-btn ${previewMode === 'markdown' ? 'pub-btn--subtle' : 'pub-btn--ghost'}`}
+                className={`pub-btn pub-btn--dense ${previewMode === 'markdown' ? 'pub-btn--subtle' : 'pub-btn--ghost'}`}
                 onClick={() => setPreviewMode('markdown')}
               >
                 Markdown
               </button>
               <button
                 type="button"
-                className={`pub-btn ${previewMode === 'html' ? 'pub-btn--subtle' : 'pub-btn--ghost'}`}
+                className={`pub-btn pub-btn--dense ${previewMode === 'html' ? 'pub-btn--subtle' : 'pub-btn--ghost'}`}
                 onClick={() => setPreviewMode('html')}
               >
                 Semantic HTML
@@ -225,7 +234,7 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
               </button>
               <button
                 type="button"
-                className="pub-btn pub-btn--subtle"
+                className="pub-btn pub-btn--subtle pub-btn--dense"
                 onClick={() =>
                   triggerDownload(
                     kit.filenameHtml,
@@ -234,17 +243,17 @@ export default function SubstackDraftKitStudio({ artifact, onClose }: PublishDes
                   )
                 }
               >
-                <Download size={12} aria-hidden="true" />
+                <Download size={13} aria-hidden="true" />
                 <span>.html</span>
               </button>
               <button
                 type="button"
-                className="pub-btn pub-btn--subtle"
+                className="pub-btn pub-btn--subtle pub-btn--dense"
                 onClick={() =>
                   triggerDownload(kit.filenameMd, kit.markdown, 'text/markdown;charset=utf-8')
                 }
               >
-                <Download size={12} aria-hidden="true" />
+                <Download size={13} aria-hidden="true" />
                 <span>.md</span>
               </button>
             </div>

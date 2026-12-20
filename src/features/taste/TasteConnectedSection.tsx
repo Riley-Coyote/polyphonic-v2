@@ -263,10 +263,10 @@ export default function TasteConnectedSection() {
           <div className="taste-connected__card">
             <div>
               <div className="taste-connected__card-title">
-                <Disc3 size={14} strokeWidth={1.6} aria-hidden="true" />
+                <Disc3 size={15} aria-hidden="true" />
                 <span>Spotify</span>
               </div>
-              <p className="taste-connected__card-desc">
+              <p className="taste-connected__card-desc ch-consent">
                 Read-only PKCE sync for recently played tracks, top listens, and playlists.
               </p>
             </div>
@@ -309,10 +309,10 @@ export default function TasteConnectedSection() {
           <div className="taste-connected__card">
             <div>
               <div className="taste-connected__card-title">
-                <Youtube size={14} strokeWidth={1.6} aria-hidden="true" />
+                <Youtube size={15} aria-hidden="true" />
                 <span>YouTube</span>
               </div>
-              <p className="taste-connected__card-desc">
+              <p className="taste-connected__card-desc ch-consent">
                 Read-only liked videos, playlists, and subscriptions — or save individual YouTube links below.
               </p>
             </div>
@@ -355,10 +355,10 @@ export default function TasteConnectedSection() {
           <div className="taste-connected__card">
             <div>
               <div className="taste-connected__card-title">
-                <Music size={14} strokeWidth={1.6} aria-hidden="true" />
+                <Music size={15} aria-hidden="true" />
                 <span>Apple Music</span>
               </div>
-              <p className="taste-connected__card-desc">
+              <p className="taste-connected__card-desc ch-consent">
                 Import a Library XML or CSV playlist immediately with zero keys, or attach a MusicKit token.
               </p>
             </div>
@@ -465,7 +465,7 @@ export default function TasteConnectedSection() {
             {sources.map((src) => (
               <div key={src.id} className="taste-connected__source-row">
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 540 }}>{src.label}</div>
+                  <div className="taste-connected__source-name">{src.label}</div>
                   <div className="taste-item__meta">
                     <span>{src.provider.replace('_', ' ')}</span>
                     {src.last_synced_at ? (
@@ -483,22 +483,22 @@ export default function TasteConnectedSection() {
                     (src.provider === 'apple_music' && Boolean(src.connection_id))) ? (
                     <button
                       type="button"
-                      className="taste-btn taste-btn--subtle"
+                      className="taste-btn taste-btn--subtle taste-btn--dense"
                       onClick={() => void handleSync({ sourceId: src.id })}
                       disabled={busyKey !== null}
                     >
-                      <RefreshCw size={12} className={busyKey === src.id ? 'animate-spin' : undefined} aria-hidden="true" />
+                      <RefreshCw size={13} className={busyKey === src.id ? 'animate-spin' : undefined} aria-hidden="true" />
                       <span>Sync</span>
                     </button>
                   ) : null}
                   <button
                     type="button"
-                    className="taste-btn taste-btn--danger"
+                    className="taste-btn taste-btn--danger taste-btn--dense taste-btn--icon"
                     onClick={() => void handleDeleteSource(src.id)}
                     disabled={busyKey !== null}
                     aria-label={`Remove ${src.label}`}
                   >
-                    <Trash2 size={12} aria-hidden="true" />
+                    <Trash2 size={13} aria-hidden="true" />
                   </button>
                 </div>
               </div>

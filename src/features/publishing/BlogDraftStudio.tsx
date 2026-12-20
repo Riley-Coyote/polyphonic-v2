@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Download, Eye, FileText, Loader2, Send } from 'lucide-react';
 import ExternalDraftCard from '@/components/drafts/ExternalDraftCard';
 import type { PublishDestinationProps } from '@/features/registry/types';
@@ -31,6 +31,7 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
  * `PublishArtifactToWorksModal`. Strictly draft-only (`status: 'draft'` / `draft: true`).
  */
 export default function BlogDraftStudio({ artifact, onClose }: PublishDestinationProps) {
+  const voiceId = useId();
   const [target, setTarget] = useState<BlogTarget>('ghost');
   const [destinations, setDestinations] = useState<PublishingDestination[]>([]);
   const [selectedDestId, setSelectedDestId] = useState<string>('');
@@ -202,10 +203,13 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
     }
   };
 
+  const destinationName =
+    target === 'ghost' ? 'Ghost' : target === 'wordpress' ? 'WordPress' : 'GitHub Blog';
+
   return (
     <div className="pub-studio" data-testid="blog-draft-studio">
       <div className="pub-studio__bar">
-        <div className="cc-publish-pills" role="tablist" aria-label="Blog destination">
+        <div className="pub-studio__tabs" role="tablist" aria-label="Blog destination">
           {(
             [
               { id: 'ghost', label: 'Ghost Draft' },
@@ -218,7 +222,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
               type="button"
               role="tab"
               aria-selected={target === opt.id}
-              className="cc-publish-pill"
+              className="pub-studio__tab"
               data-active={target === opt.id ? 'true' : 'false'}
               onClick={() => handleSelectTarget(opt.id)}
             >
@@ -243,6 +247,11 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
         </div>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <p id={voiceId} className="ch-voice ch-consent">
+            <span className="ch-voice-self">{destinationName}</span>{' '}
+            <span className="ch-voice-part">saved as draft only</span>{' '}
+            <span className="ch-voice-part">never auto-published</span>
+          </p>
           {targetDestinations.length > 0 ? (
             <label className="pub-studio__field">
               <span className="pub-studio__label">Saved destination</span>
@@ -270,6 +279,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 type="url"
                 required
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={siteUrl}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -291,6 +301,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 <input
                   type="text"
                   className="pub-studio__input"
+                  aria-describedby={voiceId}
                   value={repoOwner}
                   onChange={(e) => setRepoOwner(e.target.value)}
                   placeholder="username"
@@ -301,6 +312,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 <input
                   type="text"
                   className="pub-studio__input"
+                  aria-describedby={voiceId}
                   value={repoName}
                   onChange={(e) => setRepoName(e.target.value)}
                   placeholder="my-blog"
@@ -317,6 +329,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 required
                 maxLength={240}
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -327,6 +340,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
                 type="text"
                 maxLength={120}
                 className="pub-studio__input"
+                aria-describedby={voiceId}
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
               />
@@ -339,6 +353,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
               rows={2}
               maxLength={320}
               className="pub-studio__textarea"
+              aria-describedby={voiceId}
               value={excerpt}
               onChange={(e) => setExcerpt(e.target.value)}
               placeholder="Short summary for RSS / social cards"
@@ -350,6 +365,7 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
             <input
               type="text"
               className="pub-studio__input"
+              aria-describedby={voiceId}
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="essays, design, notes"
@@ -359,18 +375,18 @@ export default function BlogDraftStudio({ artifact, onClose }: PublishDestinatio
           <div className="pub-studio__bar">
             <button
               type="button"
-              className="pub-btn pub-btn--ghost"
+              className="pub-btn pub-btn--ghost pub-btn--dense"
               onClick={() => setShowPreview((v) => !v)}
             >
-              <Eye size={12} aria-hidden="true" />
+              <Eye size={13} aria-hidden="true" />
               <span>{showPreview ? 'Hide formatted preview' : 'Preview output'}</span>
             </button>
             <button
               type="button"
-              className="pub-btn pub-btn--subtle"
+              className="pub-btn pub-btn--subtle pub-btn--dense"
               onClick={() => triggerDownload(githubBundle.filename, githubBundle.markdown, 'text/markdown;charset=utf-8')}
             >
-              <Download size={12} aria-hidden="true" />
+              <Download size={13} aria-hidden="true" />
               <span>Download .md</span>
             </button>
           </div>

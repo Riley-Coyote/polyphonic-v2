@@ -67,13 +67,9 @@ export default function MessagingChannelsConnectedSection() {
                 Open Messaging channels to pair a bridge or manage quiet hours and companion routing.
               </div>
             </div>
-            <Link
-              to="/channels"
-              className="set-btn compact"
-              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            >
+            <Link to="/channels" className="poly-ch__btn poly-ch__btn--dense">
               <span>Manage channels</span>
-              <ArrowRight size={12} aria-hidden="true" />
+              <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
         ) : links.length === 0 ? (
@@ -91,13 +87,9 @@ export default function MessagingChannelsConnectedSection() {
                 Pair Telegram, Discord, Slack, or WhatsApp with a single-use code.
               </div>
             </div>
-            <Link
-              to="/channels"
-              className="set-btn compact"
-              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            >
+            <Link to="/channels" className="poly-ch__btn poly-ch__btn--dense">
               <span>Open Messaging channels</span>
-              <ArrowRight size={12} aria-hidden="true" />
+              <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
         ) : (
@@ -108,18 +100,14 @@ export default function MessagingChannelsConnectedSection() {
                   <div className="poly-ch-connected__name">
                     {PLATFORM_LABELS[link.platform]} · {link.external_username || link.external_account_id}
                   </div>
-                  <div className="poly-ch-connected__meta">
+                  <div className="poly-ch-connected__meta ch-consent">
                     {link.status} · {link.dm_only ? 'DM only' : 'DM + mentions'} ·{' '}
                     {link.quiet_hours_respected ? 'quiet hours on' : 'quiet hours off'}
                   </div>
                 </div>
-                <Link
-                  to="/channels"
-                  className="set-btn compact"
-                  style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                >
+                <Link to="/channels" className="poly-ch__btn poly-ch__btn--dense">
                   <span>Configure</span>
-                  <ArrowRight size={12} aria-hidden="true" />
+                  <ArrowRight size={13} aria-hidden="true" />
                 </Link>
               </div>
             ))}
