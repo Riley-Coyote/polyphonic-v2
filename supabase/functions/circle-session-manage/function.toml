@@ -1,0 +1,2 @@
+[functions.circle-session-manage]
+verify_jwt = false

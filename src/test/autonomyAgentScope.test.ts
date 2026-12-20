@@ -70,12 +70,12 @@ describe('agent-scoped autonomy runtime', () => {
     expect(heartbeat).toContain('allowsProactiveAutonomy');
     expect(heartbeat).toContain('if (canProactivelyReachOut)');
     expect(heartbeat).toContain('agent_id: agentId');
+    expect(heartbeat).not.toContain('.from("entity_task_queue")');
 
     expect(pulse).toContain('allowsProactiveAutonomy');
     expect(pulse).toContain('agent_id: agentId');
-    expect(pulse).toContain('const agentId = normalizeAgentId(metadata.agent_id)');
-    expect(pulse).toContain('agentId,');
-    expect(pulse).toContain('payload = { url: urlMatch[0], user_id: userId, agent_id: agentId }');
+    expect(pulse).toContain('const agentId = normalizeAgentId(init.agent_id)');
+    expect(pulse).not.toContain('.from("entity_task_queue")');
 
     expect(journalCron).toContain('allowsInnerLifeAutonomy');
     expect(journalCron).toContain('allowsProactiveAutonomy');

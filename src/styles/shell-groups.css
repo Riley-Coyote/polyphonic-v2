@@ -1151,16 +1151,17 @@
   min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
   padding: 8px 10px;
   border-bottom: 0.5px solid hsl(var(--mn-ink) / 0.08);
 }
 
 :root[data-luca-shell] .poly-shell .groups-side__tabs button[role="tab"] {
-  flex: 1 1 0%;
+  flex: 0 1 auto;
   min-width: 0;
-  height: 30px;
-  padding: 0 6px;
+  height: 28px;
+  padding: 0 9px;
   border: none !important;
   border-radius: var(--r-chip);
   background: transparent;
