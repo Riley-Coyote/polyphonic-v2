@@ -29,7 +29,6 @@ export function MnemosIdCardModal({
   const [copiedKey, setCopiedKey] = useState(false);
 
   // Optional iMessage card drop & verification state
-  const [phoneInput, setPhoneInput] = useState('');
   const [sendingText, setSendingText] = useState(false);
   const [sendResult, setSendResult] = useState<{
     delivered: boolean;
@@ -113,7 +112,6 @@ export function MnemosIdCardModal({
       const res = await sendIdentityCardToIMessage({
         profileId: liveCard?.profile_id || profile.id,
         handle: profile.handle,
-        phoneNumber: phoneInput.trim() || undefined,
       });
       if (!res) {
         setSendError('Sign in to send your Mnemos ID Card to iMessage.');
@@ -307,27 +305,21 @@ export function MnemosIdCardModal({
                   <span className="ch-id-panel__badge">Optional</span>
                 </div>
                 <p className="ch-id-panel__copy">
-                  Have this Mnemos ID Card and Apple Wallet pass texted straight to your iPhone. Reply{' '}
+                  Have this Mnemos ID Card and Apple Wallet pass texted straight to your linked iPhone. Reply{' '}
                   <strong>YES</strong> to stamp a Verified Steward seal on it — completely optional.
                 </p>
                 <div className="ch-id-imessage-form">
-                  <input
-                    type="tel"
-                    className="ch-id-input"
-                    aria-label="Mobile number for iMessage"
-                    value={phoneInput}
-                    onChange={(ev) => setPhoneInput(ev.target.value)}
-                    placeholder="Mobile number (optional if linked)"
-                    disabled={sendingText}
-                  />
                   <button
                     type="button"
                     className="ch-id-primary-btn"
                     onClick={() => void handleSendToIMessage()}
                     disabled={sendingText}
                   >
-                    {sendingText ? 'Sending…' : 'Text ID card'}
+                    {sendingText ? 'Sending…' : 'Text ID card to my iPhone'}
                   </button>
+                  <a href="/settings/imessage" className="ch-id-wallet-link">
+                    Link iPhone in Settings
+                  </a>
                 </div>
 
                 {sendResult && (

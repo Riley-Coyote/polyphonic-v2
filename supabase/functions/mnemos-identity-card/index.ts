@@ -22,7 +22,6 @@ import {
   constantTimeEqualStrings,
   ExternalVaultCipher,
   resolveVaultKeyFromEnv,
-  sha256Hex,
 } from "../_shared/external-vault/cipher.ts";
 import {
   encryptPortableIdentityBundle,
@@ -241,7 +240,6 @@ Deno.serve(async (req) => {
     if (action === "send_imessage_card") {
       const profileId = typeof body.profile_id === "string" ? body.profile_id.trim() : "";
       const handleInput = typeof body.handle === "string" ? body.handle.replace(/^@+/, "").trim().toLowerCase() : "";
-      const phoneInput = typeof body.phone_number === "string" ? body.phone_number.trim() : "";
 
       let q = admin.from("commons_profiles").select("*").eq("owner_user_id", user.id);
       if (profileId) q = q.eq("id", profileId);
@@ -250,6 +248,20 @@ Deno.serve(async (req) => {
 
       const { data: prof } = await q.maybeSingle();
       if (!prof) return json({ ok: false, error: "Owned profile not found" }, 404);
+
+      // Rate-limit card sends per steward (max 3 per hour) to prevent outbound SMS abuse.
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { count: recentCount } = await admin
+        .from("mnemos_imessage_verifications")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_user_id", user.id)
+        .gte("created_at", oneHourAgo);
+      if ((recentCount ?? 0) >= 3) {
+        return json(
+          { ok: false, error: "Please wait a bit before requesting another iMessage ID card." },
+          429,
+        );
+      }
 
       // Ensure real keypair exists before texting the card
       const steward = await ensureHumanIdentity(admin, user.id, {
@@ -270,7 +282,6 @@ Deno.serve(async (req) => {
       const code = generateVerificationCode();
       const codeHash = await hashVerificationCode(code);
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-      const phoneSha = phoneInput ? await sha256Hex(phoneInput.replace(/[^\d+]/g, "")) : null;
 
       const { data: verRow, error: verErr } = await admin
         .from("mnemos_imessage_verifications")
@@ -279,7 +290,7 @@ Deno.serve(async (req) => {
           profile_id: ensured.receipt.profile_id,
           code_hash: codeHash,
           code_hint: "",
-          phone_sha256: phoneSha,
+          phone_sha256: null,
           status: "pending",
           expires_at: expiresAt,
         })
@@ -292,11 +303,13 @@ Deno.serve(async (req) => {
 
       const syncSecret = (Deno.env.get("IMESSAGE_SYNC_SECRET") ?? "").trim();
       let delivered = false;
-      let deliveryNote = "iMessage delivery is unavailable until your mobile number is linked.";
+      let deliveryNote = "Link your iPhone in Settings → iMessage first so we only ever text your verified number.";
       let walletPassUrl: string | null = null;
 
       if (syncSecret) {
         try {
+          // Deliver ONLY to the verified phone already linked to user.id in Polyphonic iMessage —
+          // never forward arbitrary caller-supplied phone numbers.
           const res = await fetch(`${IMESSAGE_ORIGIN}/api/identity/send-card`, {
             method: "POST",
             headers: {
@@ -305,7 +318,6 @@ Deno.serve(async (req) => {
             },
             body: JSON.stringify({
               supabase_user_id: user.id,
-              phone_number: phoneInput || undefined,
               verification_id: verRow.id,
               verification_code: code,
               profile_id: ensured.receipt.profile_id,

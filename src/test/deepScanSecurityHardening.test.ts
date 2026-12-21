@@ -214,4 +214,20 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
     const modelBackend = readRepo('supabase/functions/_shared/model-backend.ts');
     expect(modelBackend).toContain('pickAllowedModelOverride(data.voice_model)');
   });
+
+  it('Round 2 Criticals & SMS Abuse Guard: rejects anonymous guests in luca-app-guide/profile-chat and locks send_imessage_card to verified linked phones with rate limit', () => {
+    const guideFn = readRepo('supabase/functions/luca-app-guide/index.ts');
+    expect(guideFn).toContain('if (user.is_anonymous)');
+    expect(guideFn).toContain('ForbiddenError(');
+
+    const profileChatFn = readRepo('supabase/functions/profile-chat/index.ts');
+    expect(profileChatFn).toContain('if (user.is_anonymous)');
+    expect(profileChatFn).toContain('ForbiddenError(');
+
+    const idCardFn = readRepo('supabase/functions/mnemos-identity-card/index.ts');
+    expect(idCardFn).not.toContain('phone_number: phoneInput');
+    expect(idCardFn).not.toContain('body.phone_number');
+    expect(idCardFn).toContain('recentCount ?? 0) >= 3');
+    expect(idCardFn).toContain('429');
+  });
 });

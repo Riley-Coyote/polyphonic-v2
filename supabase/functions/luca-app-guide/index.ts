@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflightIfNeeded } from "../_shared/cors.ts";
 import { checkAndIncrement } from "../_shared/dailyQuota.ts";
-import { AuthError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
+import { AuthError, ForbiddenError, ValidationError, errorResponse, newRequestId } from "../_shared/errors.ts";
 import { FREE_LUCA_MODEL, resolveChatBackend } from "../_shared/model-backend.ts";
 
 type GuideActionType = "navigate" | "highlight" | "scroll_to" | "open_drawer" | "set_interface_mode";
@@ -242,6 +242,9 @@ serve(async (req) => {
     const { data: { user }, error: authError } = await supabaseAuth.auth.getUser();
     if (authError || !user) {
       return fail(new AuthError());
+    }
+    if (user.is_anonymous) {
+      return fail(new ForbiddenError("Sign in with an account to use Polyphonic Guide."));
     }
 
     const body = await req.json();
