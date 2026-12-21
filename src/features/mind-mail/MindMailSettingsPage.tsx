@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Mail } from 'lucide-react';
 import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
-import { Section } from '@/components/settings/Section';
 import { useClock } from '@/components/settings/useClock';
 import { useAuthStore } from '@/stores/authStore';
 import { mindMailApi } from './api';
@@ -69,71 +68,55 @@ export default function MindMailSettingsPage() {
         right: <span>{time}</span>,
       }}
     >
-      <div className="poly-sec">
-        <div className="set-head">
-          <div className="set-head-eye">
-            <span className="num">§ Mail</span>
-            <span>·</span>
-            <span className="v">@{MIND_MAIL_DOMAIN}</span>
+      <div className="poly-sec poly-sec--wide">
+        <div className="set-head mind-mail-settings__head">
+          <div>
+            <div className="set-head-eye">
+              <span className="num">§ Mail</span>
+              <span>·</span>
+              <span className="v">@{MIND_MAIL_DOMAIN}</span>
+            </div>
+            <h1 className="set-head-title">Personal Mind Email</h1>
+            <p className="set-head-sub">
+              Each companion can hold a private @{MIND_MAIL_DOMAIN} address. Unlisted or unverified
+              senders are quarantined automatically, forwarded notes enter memory calmly, and every
+              reply stays a version-locked draft until you approve it.
+            </p>
           </div>
-          <h1 className="set-head-title">Personal Mind Email</h1>
-          <p className="set-head-sub">
-            Each companion can hold a private @{MIND_MAIL_DOMAIN} address. Unlisted or unverified
-            senders are quarantined automatically, forwarded notes enter memory calmly, and every
-            reply stays a version-locked draft until you approve it.
-          </p>
+          {mailboxes && mailboxes.length > 0 ? (
+            <Link
+              to={`/agents/${encodeURIComponent(selectedAgent.id)}?tab=mail`}
+              className="mind-mail__btn mind-mail__btn--sm"
+            >
+              <span>Open {selectedAgent.name}’s room</span>
+              <ArrowRight size={12} aria-hidden="true" />
+            </Link>
+          ) : null}
         </div>
 
         <div className="set-body">
-          {mailboxes && mailboxes.length > 0 ? (
-            <Section
-              number="01"
-              name="Addresses"
-              title="Claimed companion mailboxes"
-              desc="Select a mailbox below or jump straight into that companion’s room."
-            >
-              <div className="mind-mail-connected__list">
-                {mailboxes.map((mb) => (
-                  <div key={mb.id} className="mind-mail-connected__row">
-                    <div>
-                      <div className="mind-mail-connected__addr">
-                        <Mail size={14} style={{ display: 'inline', marginRight: 7, verticalAlign: '-2px' }} aria-hidden="true" />
-                        {mb.local_part}@{mb.domain}
-                      </div>
-                      <div className="mind-mail-connected__meta">
-                        {mb.display_name} · {mb.inbound_policy.replace(/_/g, ' ')} ·{' '}
-                        {mb.outbound_policy.replace(/_/g, ' ')}
-                      </div>
-                    </div>
-                    <div className="mind-mail__actions">
-                      <button
-                        type="button"
-                        className="mind-mail__btn mind-mail__btn--sm"
-                        onClick={() => setSelectedAgent({ id: mb.agent_id, name: mb.display_name })}
-                      >
-                        Inspect here
-                      </button>
-                      <Link
-                        to={`/agents/${encodeURIComponent(mb.agent_id)}?tab=mail`}
-                        className="mind-mail__btn mind-mail__btn--sm"
-                      >
-                        <span>Open room</span>
-                        <ArrowRight size={12} aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Section>
+          {mailboxes && mailboxes.length > 1 ? (
+            <div className="mind-mail-settings__switcher" role="group" aria-label="Companion mailboxes">
+              {mailboxes.map((mb) => {
+                const active = mb.agent_id === selectedAgent.id;
+                return (
+                  <button
+                    key={mb.id}
+                    type="button"
+                    aria-pressed={active}
+                    className="mind-mail__view-btn mind-mail-settings__pill"
+                    onClick={() => setSelectedAgent({ id: mb.agent_id, name: mb.display_name })}
+                  >
+                    <Mail size={13} aria-hidden="true" />
+                    <span>{mb.display_name}</span>
+                    <span className="mind-mail__view-count">{mb.local_part}@{mb.domain}</span>
+                  </button>
+                );
+              })}
+            </div>
           ) : null}
 
-          <Section
-            number={mailboxes && mailboxes.length > 0 ? '02' : '01'}
-            name="Studio"
-            title={`${selectedAgent.name}’s mailbox`}
-          >
-            <MindMailTab agentId={selectedAgent.id} agentName={selectedAgent.name} />
-          </Section>
+          <MindMailTab agentId={selectedAgent.id} agentName={selectedAgent.name} />
         </div>
       </div>
     </SettingsPage>

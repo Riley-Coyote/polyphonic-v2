@@ -9684,6 +9684,10 @@ html.dark .pc-plate__broadsheet {
   gap: var(--gap, 62px);
   align-items: start;
 }
+.ch-home[data-layout='app'] .pc-rooms-stream-layout {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 27%, 340px);
+  gap: clamp(32px, 4%, 56px);
+}
 
 .pc-rooms-stream-main {
   min-width: 0;

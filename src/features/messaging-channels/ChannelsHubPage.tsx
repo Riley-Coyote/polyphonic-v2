@@ -281,7 +281,7 @@ export default function ChannelsHubPage() {
         right: <span>{time}</span>,
       }}
     >
-      <div className="poly-sec poly-ch">
+      <div className="poly-sec poly-sec--wide poly-ch">
         <div className="set-head">
           <div className="set-head-eye">
             <span className="num">§ Channels</span>

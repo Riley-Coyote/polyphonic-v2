@@ -26,9 +26,9 @@ export const teamESlot: FeatureSlotBundle = {
       id: 'channels',
       label: 'Messaging channels',
       path: '/channels',
-      group: 'Application',
+      group: 'Agent system',
       icon: MessagesSquare,
-      order: 20,
+      order: 26,
     },
   ],
   connectedAppsSections: [

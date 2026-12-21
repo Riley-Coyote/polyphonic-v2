@@ -526,6 +526,10 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   gap: var(--gap);
   align-items: start;
 }
+.ch-home[data-layout='app'] .ch-feed {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 27%, 340px);
+  gap: clamp(32px, 4%, 56px);
+}
 .ch-stream {
   min-width: 0;
 }
@@ -1594,6 +1598,10 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px 20px;
   padding-top: 20px;
+}
+.ch-home[data-layout='app'] .ch-catalog {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 24px 22px;
 }
 .ch-catalog article {
   min-width: 0;

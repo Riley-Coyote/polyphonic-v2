@@ -182,6 +182,7 @@
   cursor: pointer;
   touch-action: manipulation;
   text-decoration: none;
+  white-space: nowrap;
   background: hsl(var(--mm-ink) / 0.07);
   color: hsl(var(--mm-ink));
   transition:
@@ -443,10 +444,30 @@
 /* ── Split Workspace ─────────────────────────────────────────────────────── */
 .mind-mail__workspace {
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(290px, 350px) minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
   min-width: 0;
+}
+
+.mind-mail-settings__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.mind-mail-settings__switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.mind-mail-settings__pill {
+  background: hsl(var(--mm-ink) / 0.045);
 }
 
 .mind-mail__rail {

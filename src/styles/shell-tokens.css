@@ -65,8 +65,8 @@
   --radius: 0.625rem;
   --mn-reading-measure: 37rem;
   --mn-timeline-measure: 48rem;
-  --mn-place-measure: 40rem;
-  --mn-mnemos-measure: 65rem;
+  --mn-place-measure: 54rem;
+  --mn-mnemos-measure: 76rem;
 
   /* Native Apple SF Pro typography stack with self-hosted Inter fallback off-Apple */
   --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
@@ -400,8 +400,8 @@
   --mn-card-edge: 0 0 0 1px rgba(255, 255, 255, 0.06);
   --mn-reading-measure: 36rem;
   --mn-timeline-measure: 48rem;
-  --mn-place-measure: 40rem;
-  --mn-mnemos-measure: 65rem;
+  --mn-place-measure: 54rem;
+  --mn-mnemos-measure: 76rem;
 }
 
 /* Native segmented control styling inside Classic Settings › Appearance

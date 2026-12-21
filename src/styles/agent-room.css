@@ -33,14 +33,14 @@
 }
 
 [data-luca-shell] .poly-agent-room__inner {
-  max-width: 1096px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 20px 36px 84px;
   box-sizing: border-box;
 }
 
 [data-luca-shell] .poly-agents-roster__inner {
-  max-width: 1020px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 36px 36px 88px;
   box-sizing: border-box;

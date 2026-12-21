@@ -349,6 +349,11 @@
 }
 
 .ch-home[data-layout='app'] {
+  --stream: 720px;
+  --aside: 300px;
+  --gap: clamp(32px, 3.6cqi, 56px);
+  --reading: 760px;
+  --wide: 1260px;
   container: commons-stage / inline-size;
   display: flex;
   min-width: 0;
@@ -359,18 +364,22 @@
 }
 .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll {
   min-height: 0;
-  padding-inline: max(clamp(20px, 3vw, 48px), (100% - 980px) / 2);
+  padding-inline: max(clamp(24px, 3vw, 44px), (100% - 1260px) / 2);
   margin: 0;
 }
-/* In the app the wide page is centred between the Commons menu and the window's edge, both margins
-   equal, and every page starts where it does: a reading page ends sooner, so opening a thread never
-   moves its title. The stage stops one frame edge short of the window, so the left padding is that
-   much more. */
+/* In the app, wide desktop pages fill the stage cleanly up to 1260px with balanced breathing room;
+   reading pages keep the same crisp left start so opening a thread never jumps horizontally. */
 @media (min-width: 768px) {
   .ch-home[data-layout='app']:not([data-cinema='true']) .ch-main.pc-scroll[data-width] {
-    --inset: max(clamp(20px, 3vw, 48px), (100% - var(--wide) - var(--luca-frame-edge, 0px)) / 2);
+    --inset: max(clamp(24px, 3vw, 44px), (100% - var(--wide) - var(--luca-frame-edge, 0px)) / 2);
     padding-inline: calc(var(--inset) + var(--luca-frame-edge, 0px))
       max(var(--inset), 100% - var(--inset) - var(--luca-frame-edge, 0px) - var(--page));
+  }
+  /* Full-bleed split-pane messaging (Inbox & Private Rooms) fills the stage edge-to-edge so the
+     mailbox list anchors right beside the sidebar with zero empty void on either side. */
+  .ch-home[data-layout='app'][data-conversation='true'] .ch-main.pc-scroll,
+  .ch-home[data-layout='app'][data-conversation='true'] .ch-main.pc-scroll[data-width] {
+    padding-inline: 0;
   }
 }
 .ch-home[data-layout='app'] .ch-discover {

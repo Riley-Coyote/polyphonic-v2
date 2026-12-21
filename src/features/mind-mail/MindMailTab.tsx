@@ -86,9 +86,9 @@ export default function MindMailTab({
   const threadsSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
 
-  const loadLiveMailbox = useCallback(async () => {
+  const loadLiveMailbox = useCallback(async (opts?: { silent?: boolean }) => {
     const seq = ++mailboxSeqRef.current;
-    setLoading(true);
+    if (!opts?.silent) setLoading(true);
     setLoadError(null);
     try {
       const res = await mindMailApi.getMailbox(agentId, agentName);
@@ -101,34 +101,41 @@ export default function MindMailTab({
       if (res.suggested_local_part) setSuggestedLocal(res.suggested_local_part);
     } catch (err) {
       if (seq !== mailboxSeqRef.current) return;
-      setLoadError(err instanceof Error ? err.message : 'Could not load Mind Mail right now.');
+      if (!opts?.silent) {
+        setLoadError(err instanceof Error ? err.message : 'Could not load Mind Mail right now.');
+      }
     } finally {
-      if (seq === mailboxSeqRef.current) setLoading(false);
+      if (seq === mailboxSeqRef.current && !opts?.silent) setLoading(false);
     }
   }, [agentId, agentName]);
 
-  const loadLiveThreads = useCallback(async (mailboxId: string, activeView: MindMailView) => {
-    const seq = ++threadsSeqRef.current;
-    setThreadsLoading(true);
-    try {
-      const res = await mindMailApi.listThreads(mailboxId, activeView);
-      if (seq !== threadsSeqRef.current) return;
-      setThreads(res.threads);
-      setSelectedThreadId((prev) => {
-        if (prev && res.threads.some((t) => t.id === prev)) return prev;
-        return res.threads[0]?.id ?? null;
-      });
-    } catch (err) {
-      if (seq !== threadsSeqRef.current) return;
-      setLoadError(err instanceof Error ? err.message : 'Could not load mail threads.');
-    } finally {
-      if (seq === threadsSeqRef.current) setThreadsLoading(false);
-    }
-  }, []);
+  const loadLiveThreads = useCallback(
+    async (mailboxId: string, activeView: MindMailView, opts?: { silent?: boolean }) => {
+      const seq = ++threadsSeqRef.current;
+      if (!opts?.silent) setThreadsLoading(true);
+      try {
+        const res = await mindMailApi.listThreads(mailboxId, activeView);
+        if (seq !== threadsSeqRef.current) return;
+        setThreads(res.threads);
+        setSelectedThreadId((prev) => {
+          if (prev && res.threads.some((t) => t.id === prev)) return prev;
+          return res.threads[0]?.id ?? null;
+        });
+      } catch (err) {
+        if (seq !== threadsSeqRef.current) return;
+        if (!opts?.silent) {
+          setLoadError(err instanceof Error ? err.message : 'Could not load mail threads.');
+        }
+      } finally {
+        if (seq === threadsSeqRef.current && !opts?.silent) setThreadsLoading(false);
+      }
+    },
+    [],
+  );
 
-  const loadLiveThreadDetail = useCallback(async (threadId: string) => {
+  const loadLiveThreadDetail = useCallback(async (threadId: string, opts?: { silent?: boolean }) => {
     const seq = ++detailSeqRef.current;
-    setThreadLoading(true);
+    if (!opts?.silent) setThreadLoading(true);
     try {
       const res = await mindMailApi.getThread(threadId);
       if (seq !== detailSeqRef.current) return;
@@ -136,9 +143,11 @@ export default function MindMailTab({
       setMessages(res.messages);
     } catch (err) {
       if (seq !== detailSeqRef.current) return;
-      setLoadError(err instanceof Error ? err.message : 'Could not open thread.');
+      if (!opts?.silent) {
+        setLoadError(err instanceof Error ? err.message : 'Could not open thread.');
+      }
     } finally {
-      if (seq === detailSeqRef.current) setThreadLoading(false);
+      if (seq === detailSeqRef.current && !opts?.silent) setThreadLoading(false);
     }
   }, []);
 
@@ -210,6 +219,30 @@ export default function MindMailTab({
 
     void loadLiveThreadDetail(selectedThreadId);
   }, [selectedThreadId, isPreview, previewThreadsAll, previewMessagesMap, loadLiveThreadDetail]);
+
+  // Quietly refresh live mail when the tab regains focus or every 20s while visible
+  useEffect(() => {
+    if (isPreview || !mailboxId) return;
+    const refreshQuietly = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void loadLiveMailbox({ silent: true });
+      void loadLiveThreads(mailboxId, view, { silent: true });
+      if (selectedThreadId) {
+        void loadLiveThreadDetail(selectedThreadId, { silent: true });
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshQuietly();
+    };
+    const interval = window.setInterval(refreshQuietly, 20_000);
+    window.addEventListener('focus', refreshQuietly);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshQuietly);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [isPreview, mailboxId, view, selectedThreadId, loadLiveMailbox, loadLiveThreads, loadLiveThreadDetail]);
 
   const mailboxEmail = useMemo(
     () => (mailbox ? `${mailbox.local_part}@${mailbox.domain}` : ''),

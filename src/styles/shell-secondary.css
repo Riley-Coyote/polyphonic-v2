@@ -41,13 +41,13 @@
 :root[data-luca-shell] .poly-sec-inner {
   width: 100%;
   max-width: var(--mn-place-measure);
-  margin: 0 auto;
-  padding: 28px 28px 64px;
+  margin: 0;
+  padding: 28px clamp(24px, 3.6vw, 48px) 64px;
   min-width: 0;
 }
 
 :root[data-luca-shell] .poly-sec-inner--projects {
-  max-width: 44rem;
+  max-width: 54rem;
 }
 
 /* ── Shared SettingsPage header & body measure ─────────────────────────── */
@@ -55,8 +55,8 @@
 :root[data-luca-shell] .poly-sec-head {
   width: 100%;
   max-width: var(--mn-place-measure);
-  margin: 0 auto;
-  padding: 28px 28px 24px;
+  margin: 0;
+  padding: 28px clamp(24px, 3.6vw, 48px) 22px;
   min-width: 0;
 }
 
@@ -96,9 +96,15 @@
 :root[data-luca-shell] .poly-sec .set-body {
   width: 100%;
   max-width: var(--mn-place-measure);
-  margin: 0 auto;
-  padding: 0 28px 64px;
+  margin: 0;
+  padding: 0 clamp(24px, 3.6vw, 48px) 64px;
   min-width: 0;
+}
+
+/* Wide workspace settings views (Mind Mail, Messaging channels) span the full desktop stage */
+:root[data-luca-shell] .poly-sec--wide .set-head,
+:root[data-luca-shell] .poly-sec--wide .set-body {
+  max-width: 1280px;
 }
 
 /* ── Section hierarchy (calm 11px sentence-case labels) ────────────────── */

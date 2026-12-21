@@ -465,14 +465,19 @@
 :root[data-luca-shell] .poly-shell .set-head,
 :root[data-luca-shell] .poly-shell .set-body {
   max-width: var(--mn-place-measure) !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   width: 100%;
+}
+
+:root[data-luca-shell] .poly-shell .poly-sec--wide .set-head,
+:root[data-luca-shell] .poly-shell .poly-sec--wide .set-body {
+  max-width: 1280px !important;
 }
 
 :root[data-luca-shell] .poly-shell .set-page-inner,
 :root[data-luca-shell] .poly-shell .settings-scroll-inner {
-  padding: 28px 28px 64px !important;
+  padding: 28px clamp(24px, 3.6vw, 48px) 64px !important;
 }
 
 :root[data-luca-shell] .poly-shell .set-section,
