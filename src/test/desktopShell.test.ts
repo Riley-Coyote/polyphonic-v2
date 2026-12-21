@@ -304,7 +304,9 @@ describe('Desktop L-frame shell navigation & theme store', () => {
     });
 
     expect(host.querySelector('canvas.poly-horizon-canvas')).not.toBeNull();
-    expect(host.querySelectorAll('.poly-eyes-drop').length).toBe(2);
+    // Luca keeps the interactive eyes; every other mind's hero is their living ink orb.
+    expect(host.querySelectorAll('.poly-eyes-drop').length).toBe(1);
+    expect(host.querySelector('.poly-agent-orb[data-agent-orb="anima"]')).not.toBeNull();
 
     act(() => {
       root.unmount();

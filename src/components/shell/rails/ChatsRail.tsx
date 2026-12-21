@@ -47,7 +47,7 @@ import { formatShortcut, useShellStore } from '@/stores/shellStore';
 import { formatRelativeCompact } from '@/lib/formatTime';
 import { plainExpressionTail, plainExpressionText } from '@/lib/ink';
 import { buildMindBranches, resolveThreadMindId } from '@/lib/railMindGrouping';
-import { AgentDendrite } from '../AgentDendrite';
+import { AgentOrb } from '../AgentOrb';
 import { ShellMarksLayer } from '../ShellMarks';
 import { RailFold } from '@/components/shell/rails/RailFold';
 
@@ -781,12 +781,7 @@ export function ChatsRail() {
               className="luca-rail-face"
               data-face={branch.isModelMind ? 'model' : 'agent'}
             >
-              <AgentDendrite
-                residentKey={branch.id}
-                size={18}
-                group="rail"
-                working={isWorking}
-              />
+              <AgentOrb residentKey={branch.id} size={18} working={isWorking} />
             </span>
             <span className="luca-rail-label">{branch.name}</span>
           </button>
@@ -1012,7 +1007,7 @@ export function ChatsRail() {
                   onClick={() => handleStartDraft({ agentId: mind.id })}
                 >
                   <span className="luca-rail-face" data-face="agent">
-                    <AgentDendrite residentKey={mind.id} size={18} group="rail" />
+                    <AgentOrb residentKey={mind.id} size={18} />
                   </span>
                   <span className="luca-rail-label">{mind.name}</span>
                 </button>

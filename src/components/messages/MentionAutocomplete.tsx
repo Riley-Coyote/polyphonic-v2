@@ -1,5 +1,5 @@
 import React from 'react';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 
 interface Option {
@@ -43,7 +43,7 @@ export default function MentionAutocomplete({ options, highlighted, onSelect, on
                 }}
               >
                 <span className="poly-cmp-palette__icon" aria-hidden="true">
-                  <AgentDendrite residentKey={opt.agent} size={18} group="mention" working={opt.working} />
+                  <AgentOrb residentKey={opt.agent} size={18} working={opt.working} />
                 </span>
                 <span className="poly-cmp-palette__body">
                   <span className="poly-cmp-palette__title">

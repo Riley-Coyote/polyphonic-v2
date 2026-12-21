@@ -23,6 +23,8 @@ import { SettingsPage, AgentDot } from '@/components/settings/SettingsPage';
 import { useClock } from '@/components/settings/useClock';
 import type { InterfaceMode } from '@/lib/interfaceMode';
 import { SegTrack } from '@/components/ui/luca/SegTrack';
+import { useOrbToneStore, type OrbTone } from '@/stores/orbToneStore';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 
 const DENSITY_OPTIONS = [
   {
@@ -147,6 +149,49 @@ export function MiniCardPreview({
           <div style={{ width: '48%', height: 3, borderRadius: 2, background: muted, opacity: 0.55 }} />
           <div style={{ width: '42%', height: 8, borderRadius: 4, background: `${ink}14`, marginLeft: 'auto', marginTop: 'auto' }} />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function OrbToneRow() {
+  const tone = useOrbToneStore((s) => s.tone);
+  const setTone = useOrbToneStore((s) => s.setTone);
+  return (
+    <div className="set-row">
+      <div className="set-row-copy">
+        <div className="set-row-label">Agent orbs</div>
+        <div className="set-row-desc">
+          How every mind's ink orb reads in the rail, feeds and inbox. The open conversation's orb stays white.
+        </div>
+      </div>
+      <div className="set-row-control" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ display: 'inline-flex', gap: 6 }} aria-hidden="true">
+          <AgentOrb residentKey="luca" size={20} />
+          <AgentOrb residentKey="opus" size={20} />
+        </span>
+        <SegTrack aria-label="Agent orb tone">
+          {([
+            { id: 'white', label: 'White' },
+            { id: 'dark', label: 'Dark' },
+          ] as Array<{ id: OrbTone; label: string }>).map((opt) => {
+            const active = tone === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                tabIndex={active ? 0 : -1}
+                className="poly-seg-btn"
+                data-testid={`appearance-orb-tone-${opt.id}`}
+                onClick={() => setTone(opt.id)}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </SegTrack>
       </div>
     </div>
   );
@@ -564,6 +609,7 @@ export default function AppearanceSettings() {
               </SegTrack>
             </div>
           </div>
+          <OrbToneRow />
           <div className="set-row">
             <div className="set-row-copy">
               <div className="set-row-label">Show timestamps</div>

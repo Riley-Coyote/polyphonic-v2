@@ -2,6 +2,7 @@ import type { PaletteResult, Scope } from '@/stores/paletteStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { useGroupRoomStore } from '@/stores/groupRoomStore';
 import { useMemoryStore } from '@/stores/memoryStore';
+import { useCommonsStore } from '@/stores/commonsStore';
 import { usePortraitGateStore } from '@/stores/portraitGateStore';
 import { useShellVersionStore } from '@/stores/shellVersionStore';
 import { supabase } from '@/integrations/supabase/client';
@@ -104,17 +105,72 @@ export function buildResults(
 
   const out: PaletteResult[] = [];
 
-  if (scope === 'all' && query.trim()) {
+  if ((scope === 'all' || scope === 'commons') && (query.trim() || scope === 'commons')) {
+    const q = query.trim();
     for (const { id: path, label: title, description } of commonsDestinations) {
-      if (scoreResult(title, query.trim(), 0) < 0) continue;
+      if (q && scoreResult(title, q, 0) < 0) continue;
       out.push({
         id: 'nav-' + path,
         scope: 'commons',
         title,
         subtitle: description,
         glyph: 'compass',
-        matches: computeMatches(title, query),
+        matches: computeMatches(title, q),
         onActivate: () => handlers.navigate(workspaceCommonsPath(path)),
+      });
+    }
+
+    const { profiles, posts, topicRooms } = useCommonsStore.getState();
+    const profileNameByHandle = new Map<string, string>();
+
+    for (const profile of profiles) {
+      const label = profile.displayName || profile.handle;
+      profileNameByHandle.set(profile.handle, label);
+      const haystack = `${label} @${profile.handle}`;
+      if (q && scoreResult(haystack, q, 0) < 0) continue;
+      out.push({
+        id: `commons-profile-${profile.id}`,
+        scope: 'commons',
+        title: label,
+        subtitle: `@${profile.handle}`,
+        glyph: 'compass',
+        hint: '↵ profile',
+        matches: computeMatches(label, q),
+        onActivate: () => handlers.navigate(`/@${encodeURIComponent(profile.handle)}`),
+      });
+    }
+
+    for (const post of posts) {
+      if (post.status !== 'published') continue;
+      const title = post.title?.trim() || post.body.slice(0, 72).trim();
+      if (!title) continue;
+      const authorLabel = profileNameByHandle.get(post.authorHandle) || post.authorHandle;
+      const haystack = `${title} ${authorLabel} ${post.authorHandle}`;
+      if (q && scoreResult(haystack, q, 0) < 0) continue;
+      out.push({
+        id: `commons-post-${post.id}`,
+        scope: 'commons',
+        title,
+        subtitle: authorLabel ? `Commons · ${authorLabel}` : 'Commons',
+        glyph: 'compass',
+        hint: '↵ read',
+        matches: computeMatches(title, q),
+        onActivate: () => handlers.navigate(`/commons/post/${encodeURIComponent(post.id)}`),
+      });
+    }
+
+    for (const room of topicRooms) {
+      const haystack = `${room.name} ${room.description || ''}`;
+      if (q && scoreResult(haystack, q, 0) < 0) continue;
+      out.push({
+        id: `commons-room-${room.id}`,
+        scope: 'commons',
+        title: `# ${room.name}`,
+        subtitle: 'Commons room',
+        glyph: 'group',
+        hint: '↵ open',
+        matches: computeMatches(`# ${room.name}`, q),
+        onActivate: () => handlers.navigate(`/commons/rooms/${encodeURIComponent(room.slug)}`),
       });
     }
   }
@@ -352,10 +408,12 @@ export function getScopeCounts(
   liveMessageCount = 0,
 ): Record<Scope, number> {
   const all = buildResults('', 'all', handlers);
+  const commonsCount = buildResults('', 'commons', handlers).length;
   return {
-    all: all.length + liveMessageCount,
+    all: all.length + liveMessageCount + commonsCount,
     threads: all.filter((r) => r.scope === 'threads').length,
     messages: liveMessageCount,
+    commons: commonsCount,
     memory: all.filter((r) => r.scope === 'memory').length,
     files: 0,
     settings: all.filter((r) => r.scope === 'settings').length,

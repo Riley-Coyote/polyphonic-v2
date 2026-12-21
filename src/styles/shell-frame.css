@@ -109,12 +109,13 @@
   color: var(--luca-frame-ink);
 }
 
-/* Top-left keystone brand mark: solo 20px orb with equal 12px top/left/right corner cushion */
+/* Top-left keystone brand mark: solo 20px ring centered horizontally in the 44px places rail
+   and vertically in the 36px top lip so it shares y = 18px with toggle, history, and title */
 :root[data-luca-shell] .luca-lip-brand {
   appearance: none;
   position: absolute;
   left: calc((var(--luca-frame-places, 44px) - 28px) / 2);
-  top: calc((var(--luca-frame-places, 44px) - 28px) / 2);
+  top: calc((var(--luca-frame-lip, 36px) - 28px) / 2);
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -371,7 +372,11 @@
   box-shadow: none;
 }
 
-/* ── Far-Left Places Column (44px) ───────────────────────────────────── */
+/* ── Far-Left Places Column (44px) ─────────────────────────────────────
+ * Aligned to the exact vertical rhythm of the context rail:
+ *   - Search sits at y = 45..73px (center 59px), level with rail section headers
+ *   - 1px hairline at y = 73..74px aligns with the header/row seam
+ *   - Primary places step on a 30px stride (28px button + 2px gap), level with 30px rail rows */
 :root[data-luca-shell] .luca-places {
   position: relative;
   display: flex;
@@ -379,8 +384,8 @@
   flex-direction: column;
   align-items: center;
   width: var(--luca-frame-places);
-  padding: 7px 0 12px;
-  gap: 14px;
+  padding: 9px 0 12px;
+  gap: 0;
   z-index: 3;
   isolation: isolate;
   user-select: none;
@@ -391,7 +396,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+}
+
+:root[data-luca-shell] .luca-places-sep {
+  width: 14px;
+  height: 1px;
+  flex: none;
+  margin: 0;
+  background: hsl(var(--mn-ink) / 0.1);
 }
 
 :root[data-luca-shell] .luca-places-end {
@@ -399,7 +412,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 :root[data-luca-shell] .luca-place {
@@ -648,7 +661,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 6px 20px;
+  padding: 8px 6px 20px;
   isolation: isolate;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
@@ -659,7 +672,8 @@
   margin-top: 14px;
 }
 
-:root[data-luca-shell] .luca-rail-section:first-child {
+:root[data-luca-shell] .luca-rail-section:first-child,
+:root[data-luca-shell] .luca-marks + .luca-rail-section {
   margin-top: 0;
 }
 

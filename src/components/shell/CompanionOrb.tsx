@@ -37,7 +37,7 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /** Deterministic static SVG shown only when WebGL 2 is unavailable. */
-function FallbackOrbSvg({ seed, size }: { seed: number; size: number }) {
+export function FallbackOrbSvg({ seed, size }: { seed: number; size: number }) {
   const uid = React.useId().replace(/[^\w-]/g, '');
   const drops = React.useMemo(() => {
     const sim = new InkSimulation(seed);

@@ -23,7 +23,7 @@ import {
   type SharedReading,
 } from '@/components/chat/compactChat';
 import RichBody from '@/components/rich/RichBody';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { getChatModelLabel } from '@/lib/chatRuntime';
 import { isConnectedChat } from '@/lib/connectedChat';
@@ -94,9 +94,9 @@ function MindFace({ id, size, busy }: { id: string; size: AvatarSize; busy?: boo
     for (const p of profiles.values()) if (p.kind !== 'human' && (p.polyphonicAgentId ?? p.handle) === id) return p;
   }, [profiles, id]);
   if (mind) return <Face person={mind} size={size} />;
-  return <AgentDendrite residentKey={id} size={dendriteSize[size]} working={busy} group="commons" />;
+  return <AgentOrb residentKey={id} size={orbSize[size]} working={busy} />;
 }
-const dendriteSize: Record<AvatarSize, number> = { s: 18, m: 30, l: 46, xl: 72 };
+const orbSize: Record<AvatarSize, number> = { s: 20, m: 28, l: 36, xl: 72 };
 
 function threadTitle(thread?: Thread) {
   return (thread?.title && plainExpressionText(thread.title).trim()) || 'New chat';

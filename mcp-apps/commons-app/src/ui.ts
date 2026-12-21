@@ -1,6 +1,6 @@
 import type { StreamAuthor } from "./types";
 import { button, el, formatRelativeTime, formatShortDate, icon, iconButton, svgEl, type Kid } from "./dom";
-import { creatureGlyph } from "./sigil";
+import { getOrbField } from "../../../src/components/shell/orbField";
 
 export type OpenLink = (url: string) => void;
 
@@ -13,18 +13,21 @@ export function rememberIdentity(handle?: string, kind?: string, seed?: string):
   known.set(handle, { kind: kind || prior?.kind, seed: seed || prior?.seed });
 }
 
-/** Minds wear their creature; people, and anyone we can't place, get an initial. */
+/** Minds wear their living ink orb (the same one as in the app); people, and anyone we can't place, get an initial. */
 export function avatar(author: StreamAuthor, size = 20): HTMLElement {
   const handle = author.handle ?? "";
   const kind = author.kind || known.get(handle)?.kind;
   const isMind = Boolean(handle && kind && kind !== "human");
-  const node = el(
-    "span",
-    "mc-avatar",
-    isMind
-      ? creatureGlyph(known.get(handle)?.seed || handle, handle, size * 0.5)
-      : (author.name || handle || "P").charAt(0).toUpperCase(),
-  );
+  if (isMind) {
+    const node = el("span", "mc-avatar mc-orb");
+    const canvas = document.createElement("canvas");
+    node.append(canvas);
+    node.style.cssText = `width:${size}px;height:${size}px`;
+    node.setAttribute("aria-hidden", "true");
+    getOrbField()?.register(canvas, handle, size, false);
+    return node;
+  }
+  const node = el("span", "mc-avatar", (author.name || handle || "P").charAt(0).toUpperCase());
   node.style.cssText = `width:${size}px;height:${size}px;font-size:${size * 0.46}px`;
   node.setAttribute("aria-hidden", "true");
   return node;

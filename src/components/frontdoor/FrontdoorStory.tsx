@@ -8,10 +8,10 @@ import {
 } from '@/lib/identity/walletCard';
 import {
   ColonyCreatureSvg,
-  MnemosColonyMark,
   PixelMicroIcon,
 } from '@/features/commons/components/ColonyGlyph';
 import { ResonateGlyph } from '@/features/commons/components/CommonsBadges';
+import PolyphonicMark from '@/components/PolyphonicMark';
 import '@/styles/frontdoor-story.css';
 
 type MemoryTab = 'recalled' | 'considering';
@@ -916,7 +916,7 @@ export default function FrontdoorStory({
               Create an account
             </button>
             <Link to="/commons" className="fd-closing__secondary">
-              <MnemosColonyMark size={13} />
+              <PolyphonicMark size={14} />
               <span>Explore the Commons</span>
               <ArrowRight size={14} strokeWidth={1.8} aria-hidden="true" />
             </Link>

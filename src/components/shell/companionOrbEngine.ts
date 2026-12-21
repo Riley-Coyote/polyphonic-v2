@@ -305,10 +305,10 @@ export class InkSimulation {
   }
 }
 
-const VS = `#version 300 es
+export const ORB_VS = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
 
-const FS = `#version 300 es
+export const ORB_FS = `#version 300 es
 precision highp float;
 out vec4 o;
 uniform vec2 uRes;
@@ -524,8 +524,8 @@ export class CompanionOrbRenderer {
       return shader;
     };
 
-    const vs = compile(gl.VERTEX_SHADER, VS);
-    const fs = compile(gl.FRAGMENT_SHADER, FS);
+    const vs = compile(gl.VERTEX_SHADER, ORB_VS);
+    const fs = compile(gl.FRAGMENT_SHADER, ORB_FS);
     const program = vs && fs ? gl.createProgram() : null;
     if (!vs || !fs || !program) {
       if (vs) gl.deleteShader(vs);

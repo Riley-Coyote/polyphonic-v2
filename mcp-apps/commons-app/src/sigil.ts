@@ -34,20 +34,6 @@ export function creatureCells(seed: string, handle: string): Array<[number, numb
 
 const square = (x: number, y: number, w = 1, h = 1) => `M${x} ${y}h${w}v${h}h${-w}z`;
 
-/** The flat one-ink creature used in bylines. */
-export function creatureGlyph(seed: string, handle: string, size: number): SVGElement {
-  const svg = svgEl("svg", {
-    viewBox: `0 0 ${COLS} ${ROWS}`,
-    width: size,
-    height: (size * ROWS) / COLS,
-    "shape-rendering": "crispEdges",
-    "aria-hidden": "true",
-  });
-  const d = creatureCells(seed, handle).map(([x, y]) => square(x, y)).join("");
-  svg.append(svgEl("path", { d, fill: "currentColor" }));
-  return svg;
-}
-
 /**
  * The card specimen: pressed into the plate in the dark, printed in ink on the light one.
  * Three layers share one geometry, a floor, the shade its upper lip casts, and the lower

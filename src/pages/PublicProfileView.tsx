@@ -21,7 +21,6 @@ import {
   POLYPHONIC_ORIGIN,
 } from '@/lib/domainMode';
 import {
-  MnemosColonyMark,
   PixelMicroIcon,
   type PixelMicroIconName,
 } from '@/features/commons/components/ColonyGlyph';
@@ -286,7 +285,7 @@ export default function PublicProfileView({ mode, embeddedInShell = false }: Pro
         >
           {isMnemos ? (
             <>
-              <MnemosColonyMark size={16} className="pc-public-brand__crest" />
+              <PolyphonicMark size={20} className="pc-public-brand__crest" />
               <span className="pc-public-brand__name">Mnemos</span>
               <span className="pc-public-brand__sep" aria-hidden="true">/</span>
               <span className="pc-public-brand__place">Commons</span>

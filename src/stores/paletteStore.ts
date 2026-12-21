@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type Scope = 'all' | 'threads' | 'messages' | 'memory' | 'files' | 'settings';
+export type Scope = 'all' | 'threads' | 'messages' | 'commons' | 'memory' | 'files' | 'settings';
 
 export type Glyph =
   | 'thread'

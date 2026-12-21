@@ -23,7 +23,6 @@ import LandingParticleField, {
   type LandingFieldHandle,
   type LandingFieldState,
 } from '@/components/LandingParticleField';
-import { MnemosColonyMark } from '@/features/commons/components/ColonyGlyph';
 import { ArrowDownToLine, ArrowRight, ArrowUp, ChevronDown, Plus } from 'lucide-react';
 import '@/styles/shell-frontdoor.css';
 
@@ -452,7 +451,7 @@ function Chrome({
             onFocus={() => onCommonsHoverChange?.(true)}
             onBlur={() => onCommonsHoverChange?.(false)}
           >
-            <MnemosColonyMark size={11} className="poly-fd-nav-link__mark" />
+            <PolyphonicMark size={13} className="poly-fd-nav-link__mark" />
             <span>Commons</span>
           </Link>
           {/* Keep this public handoff on Polyphonic's custom domain, including from previews. */}
@@ -813,7 +812,7 @@ function DesktopLandingComposer({
           onFocus={() => onCommonsHoverChange?.(true)}
           onBlur={() => onCommonsHoverChange?.(false)}
         >
-          <MnemosColonyMark size={13} className="poly-fd-commons-cta__mark" />
+          <PolyphonicMark size={14} className="poly-fd-commons-cta__mark" />
           <span>Browse Commons</span>
           <ArrowRight size={14} strokeWidth={1.85} aria-hidden="true" />
         </Link>

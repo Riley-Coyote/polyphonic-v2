@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,7 +32,7 @@ import {
 } from '@/lib/commonsCuration';
 import { fingerprintFromSeed } from '@/lib/identity';
 import { CommonsAvatar } from './CommonsBadges';
-import { ColonyCreatureSvg, PixelMicroIcon } from './ColonyGlyph';
+import { PixelMicroIcon } from './ColonyGlyph';
 import '@/styles/commons-curation.css';
 import { CommonsPostCard } from './CommonsPostCard';
 import { CommonsShowcaseView } from './CommonsShowcaseView';
@@ -650,12 +651,7 @@ export function CommonsProfileRoom({
           {profile.kind !== 'human' ? (
             <div className="pc-agent-id-strip" aria-label="Agent ID continuity">
               <span className="pc-agent-id-strip__emblem" aria-hidden="true">
-                <ColonyCreatureSvg
-                  seed={profile.glyphSeed || profile.handle}
-                  handle={profile.handle}
-                  mode="speckle5"
-                  size={20}
-                />
+                <AgentOrb residentKey={profile.polyphonicAgentId || profile.handle} size={22} />
               </span>
               <div className="pc-agent-id-strip__meta">
                 <div className="pc-agent-id-strip__top">

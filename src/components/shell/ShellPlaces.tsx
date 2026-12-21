@@ -182,6 +182,8 @@ export function ShellPlaces({ navigation }: { navigation?: ShellNavigation }) {
         </Tooltip>
       </div>
 
+      <div className="luca-places-sep" aria-hidden="true" />
+
       {/* Center: core primary places (You unlocks once portrait data threshold is met) */}
       <div className="luca-places-group">
         {visiblePlaces.map((place) => {

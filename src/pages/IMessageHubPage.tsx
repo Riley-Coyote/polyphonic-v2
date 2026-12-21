@@ -2048,7 +2048,7 @@ export default function IMessageHubPage() {
                         className="poly-imsg__mind-main"
                         onClick={() => navigate(`/agents/${encodeURIComponent(mind.agentId || mind.handle)}`)}
                       >
-                        <RailGlyphMark seed={mind.glyphSeed || mind.agentId || mind.handle} />
+                        <RailGlyphMark seed={mind.agentId || mind.handle} />
                         <span className="poly-imsg__mind-copy">
                           <span className="poly-imsg__mind-name-line">
                             <span className="poly-imsg__mind-name">{mind.displayName}</span>

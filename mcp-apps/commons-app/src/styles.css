@@ -422,3 +422,5 @@ header.mc-reading { padding-bottom: 20px; }
   .id-card-3d, .id-back { transform: none; }
   .id-card-3d:not(.is-flipped) .id-back, .is-flipped .id-front { display: none; }
 }
+.mc-orb { overflow: hidden; background: #e7e9ed; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 2px 6px -3px rgb(0 0 0 / 0.6); }
+.mc-orb > canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }

@@ -1,14 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useShellVersionStore } from '@/stores/shellVersionStore';
-
-function hashSeed(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+import { useEffect, useRef, useState } from 'react';
+import { AgentOrb } from './AgentOrb';
 
 /** Canonical desktop `ghostEyes.ts` eye proportions (`radius / 15`) & cool optical eye ink. */
 export const GHOST_EYE = {
@@ -348,40 +339,16 @@ function HeroEyesDrop({ size }: { size: number }) {
   );
 }
 
-/** Static SVG path matching `ghostEyes.ts` resting 1/3 curved upper-lid silhouette at small scale. */
-function StaticLiddedEyesSvg({
-  size,
-  eyeColor,
-}: {
-  size: number;
-  eyeColor: string;
-}) {
-  return (
-    <svg viewBox="0 0 30 30" width={size} height={size} fill="none">
-      {/* Left lidded eye (center x=8.25, y=15, restingLid=0.33 curved upper lid) */}
-      <path
-        d="M5.65 13.45 Q8.25 14.35 10.85 13.45 A2.6 4.15 0 1 1 5.65 13.45 Z"
-        fill={eyeColor}
-      />
-      {/* Right lidded eye (center x=21.75, y=15, restingLid=0.33 curved upper lid) */}
-      <path
-        d="M19.15 13.45 Q21.75 14.35 24.35 13.45 A2.6 4.15 0 1 1 19.15 13.45 Z"
-        fill={eyeColor}
-      />
-    </svg>
-  );
-}
-
 interface AgentFaceProps {
   id: string;
   name?: string;
   size?: number;
   /**
    * Visual role:
-   * - `rail`: 18px circular disc in sidebar rails (solid obsidian ink drop for Luca)
-   * - `tile`: soft squircle header tile
-   * - `hero`: desktop FirstMessageView interactive 72px obsidian ink drop / agent medallion
-   * - `inline`: weightless bare glyph with zero circle border beside message author names
+   * - `rail`: the mind's ink orb in sidebar rails, drawers and lists
+   * - `tile`: the mind's ink orb in header tiles
+   * - `hero`: desktop FirstMessageView interactive obsidian ink drop / agent medallion
+   * - `inline`: the mind's ink orb beside message author names
    */
   variant?: 'rail' | 'tile' | 'hero' | 'inline';
   /** Accent tint key from agent_configs.avatar_color (used very subtly). */
@@ -389,150 +356,13 @@ interface AgentFaceProps {
 }
 
 /**
- * Quiet, deterministic monochrome-first agent identity mark matching Polyphonic
- * Desktop's 18px rail dendrite discs and Luca's interactive `FirstMessageEyes` drop.
+ * Agent identity mark. Every small placement is the mind's own ink orb (AgentOrb);
+ * the hero keeps Luca's interactive eyes and the medallion for other minds.
  */
 export function AgentFace({ id, name, size = 18, variant = 'rail' }: AgentFaceProps) {
-  const isDesktopShell = useShellVersionStore((s) => s.version) === 'desktop';
   const isLuca = id.toLowerCase() === 'luca';
-  const branches = useMemo(() => {
-    const seed = hashSeed(id || name || 'mind');
-    const count = 6 + (seed % 3);
-    const items: Array<{ x2: number; y2: number; mx: number; my: number; r: number }> = [];
-    for (let i = 0; i < count; i += 1) {
-      const s = hashSeed(`${id}:${i}`);
-      const angle = (i / count) * Math.PI * 2 + ((s % 100) / 100 - 0.5) * 0.42;
-      const len = 4.6 + (((s >> 8) % 100) / 100) * 2.8;
-      const x2 = 12 + Math.cos(angle) * len;
-      const y2 = 12 + Math.sin(angle) * len;
-      const midAngle = angle + ((s >> 16) % 2 === 0 ? 1 : -1) * 0.25;
-      const mx = 12 + Math.cos(midAngle) * (len * 0.52);
-      const my = 12 + Math.sin(midAngle) * (len * 0.52);
-      items.push({ x2, y2, mx, my, r: 0.75 + ((s >> 20) % 10) * 0.06 });
-    }
-    return items;
-  }, [id, name]);
-
   if (variant === 'hero') {
-    if (isLuca) {
-      return <HeroEyesDrop size={size} />;
-    }
-    return (
-      <div
-        className="poly-eyes-drop"
-        style={{ width: size, height: size, paddingTop: 0, color: GHOST_EYE_INK }}
-        aria-hidden="true"
-      >
-        <svg viewBox="0 0 24 24" width={size * 0.6} height={size * 0.6} fill="none">
-          <circle cx="12" cy="12" r="1.5" fill="currentColor" opacity="0.94" />
-          {branches.map((b, idx) => (
-            <g key={idx}>
-              <path
-                d={`M12 12 Q${b.mx.toFixed(1)} ${b.my.toFixed(1)} ${b.x2.toFixed(1)} ${b.y2.toFixed(1)}`}
-                stroke="currentColor"
-                strokeWidth="1.15"
-                strokeLinecap="round"
-                opacity="0.8"
-              />
-              <circle cx={b.x2} cy={b.y2} r={b.r} fill="currentColor" opacity="0.92" />
-            </g>
-          ))}
-        </svg>
-      </div>
-    );
+    return isLuca ? <HeroEyesDrop size={size} /> : <AgentOrb residentKey={id || name || 'mind'} size={size} />;
   }
-
-  if (variant === 'inline') {
-    return (
-      <span
-        aria-hidden="true"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: size,
-          height: size,
-          flex: 'none',
-          color: 'hsl(var(--mn-ink))',
-          opacity: isLuca ? 0.86 : 0.58,
-        }}
-      >
-        {isLuca ? (
-          <svg viewBox="0 0 30 30" width={size} height={size} fill="none">
-            <circle cx="15" cy="15" r="12.5" fill="hsl(var(--mn-ink))" opacity="0.88" />
-            <path
-              d="M8.4 13.7 Q10.6 14.45 12.8 13.7 A2.2 3.55 0 1 1 8.4 13.7 Z"
-              fill="hsl(var(--mn-surface))"
-            />
-            <path
-              d="M17.2 13.7 Q19.4 14.45 21.6 13.7 A2.2 3.55 0 1 1 17.2 13.7 Z"
-              fill="hsl(var(--mn-surface))"
-            />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" width={size} height={size} fill="none">
-            <circle cx="12" cy="12" r="1.5" fill="currentColor" opacity="0.92" />
-            {branches.map((b, idx) => (
-              <g key={idx}>
-                <path
-                  d={`M12 12 Q${b.mx.toFixed(1)} ${b.my.toFixed(1)} ${b.x2.toFixed(1)} ${b.y2.toFixed(1)}`}
-                  stroke="currentColor"
-                  strokeWidth="1.25"
-                  strokeLinecap="round"
-                  opacity="0.78"
-                />
-                <circle cx={b.x2} cy={b.y2} r={b.r + 0.1} fill="currentColor" opacity="0.92" />
-              </g>
-            ))}
-          </svg>
-        )}
-      </span>
-    );
-  }
-
-  const radius = variant === 'tile' ? Math.round(size * 0.28) : 999;
-
-  return (
-    <span
-      aria-hidden="true"
-      className={isLuca ? 'poly-agent-face--luca' : undefined}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: size,
-        height: size,
-        borderRadius: radius,
-        flex: 'none',
-        background: isLuca
-          ? (isDesktopShell ? '#050505' : '#050608')
-          : 'hsl(var(--mn-ink) / 0.06)',
-        border: isDesktopShell || isLuca ? 'none' : '0.5px solid hsl(var(--mn-ink) / 0.14)',
-        boxShadow: !isDesktopShell && isLuca
-          ? 'inset 0 0.5px 0 rgb(255 255 255 / 0.12), 0 0 0 0.5px hsl(var(--mn-ink) / 0.14)'
-          : undefined,
-        color: isLuca ? GHOST_EYE_INK : 'hsl(var(--mn-ink))',
-      }}
-    >
-      {isLuca ? (
-        <StaticLiddedEyesSvg size={Math.round(size * 0.86)} eyeColor={GHOST_EYE_INK} />
-      ) : (
-        <svg viewBox="0 0 24 24" width={size * 0.84} height={size * 0.84} fill="none">
-          <circle cx="12" cy="12" r="1.45" fill="currentColor" opacity="0.92" />
-          {branches.map((b, idx) => (
-            <g key={idx}>
-              <path
-                d={`M12 12 Q${b.mx.toFixed(1)} ${b.my.toFixed(1)} ${b.x2.toFixed(1)} ${b.y2.toFixed(1)}`}
-                stroke="currentColor"
-                strokeWidth="1.05"
-                strokeLinecap="round"
-                opacity="0.72"
-              />
-              <circle cx={b.x2} cy={b.y2} r={b.r} fill="currentColor" opacity="0.88" />
-            </g>
-          ))}
-        </svg>
-      )}
-    </span>
-  );
+  return <AgentOrb residentKey={id || name || 'mind'} size={size} />;
 }

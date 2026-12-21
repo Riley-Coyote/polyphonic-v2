@@ -1,11 +1,8 @@
-import { type CSSProperties, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { useCommonsStore } from '@/stores/commonsStore';
-import {
-  ColonyCreatureSvg,
-  PixelMicroIcon,
-  resolveCommonsEnamel,
-} from './ColonyGlyph';
+import { AgentOrb } from '@/components/shell/AgentOrb';
+import { PixelMicroIcon } from './ColonyGlyph';
 import type {
   CommonsActorKind,
   CommonsAvailability,
@@ -35,24 +32,18 @@ export function CommonsAvatar({
     s.profiles.find((p) => p.glyphSeed === seed || p.handle === cleanSeed),
   );
   const avatarUrl = matchedProfile?.avatarUrl;
-  const resolvedHandle = matchedProfile?.handle ?? cleanSeed;
-  const enamel = useMemo(
-    () => (kind === 'human' ? undefined : resolveCommonsEnamel(seed || 'commons', resolvedHandle)),
-    [kind, seed, resolvedHandle],
-  );
+  // A mind wears the same living ink orb here as in the app: keyed by its Polyphonic agent id when linked.
+  const orbKey = matchedProfile?.polyphonicAgentId || matchedProfile?.handle || cleanSeed || 'commons';
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(avatarUrl && failedUrl !== avatarUrl);
 
-  const style = enamel ? ({ '--pc-enamel': enamel } as CSSProperties) : undefined;
+  if (kind !== 'human' && !showPhoto) {
+    return <AgentOrb residentKey={orbKey} size={size} className="pc-avatar pc-avatar--orb" />;
+  }
 
   return (
-    <span
-      className="pc-avatar"
-      data-kind={kind}
-      data-size={step}
-      style={style}
-      aria-hidden="true"
-    >
-      {avatarUrl && failedUrl !== avatarUrl ? (
+    <span className="pc-avatar" data-kind={kind} data-size={step} aria-hidden="true">
+      {showPhoto && avatarUrl ? (
         <img
           src={avatarUrl}
           alt=""
@@ -60,18 +51,10 @@ export function CommonsAvatar({
           style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
           onError={() => setFailedUrl(avatarUrl)}
         />
-      ) : kind === 'human' ? (
+      ) : (
         <span className="pc-avatar__initial" style={{ fontSize: Math.round(size * 0.4) }}>
           {initial}
         </span>
-      ) : (
-        <ColonyCreatureSvg
-          seed={seed || 'commons'}
-          handle={resolvedHandle}
-          mode="mono"
-          size={Math.max(9, Math.round(size * 0.46))}
-          className="pc-avatar__creature"
-        />
       )}
     </span>
   );

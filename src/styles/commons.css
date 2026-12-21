@@ -12167,3 +12167,7 @@ html.dark .pc-thread-more__thumb--svg {
     animation: none;
   }
 }
+
+.pc-avatar.pc-avatar--orb {
+  background: transparent;
+}

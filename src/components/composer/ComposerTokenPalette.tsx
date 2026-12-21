@@ -16,7 +16,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import {
   BUILT_IN_SLASH_COMMANDS,
   filterContextItems,
@@ -300,12 +300,7 @@ export function ComposerTokenPalette({
                     ) : entry.agent.kind === 'model' ? (
                       <Cpu size={14} strokeWidth={1.65} aria-hidden="true" />
                     ) : (
-                      <AgentDendrite
-                        residentKey={entry.agent.id}
-                        size={20}
-                        group="palette"
-                        working={entry.agent.working}
-                      />
+                      <AgentOrb residentKey={entry.agent.id} size={20} working={entry.agent.working} />
                     );
                   title = highlightMatch(entry.agent.name, query);
                   desc = entry.agent.role || entry.agent.model || '';
@@ -381,7 +376,7 @@ export function ComposerTokenTray({ tokens, onRemove }: ComposerTokenTrayProps) 
         } else if (token.kind === 'agent' && token.targetKind === 'model') {
           icon = <Cpu size={12} strokeWidth={1.7} aria-hidden="true" />;
         } else if (token.kind === 'agent' && token.agentId) {
-          icon = <AgentDendrite residentKey={token.agentId} size={14} group="token" />;
+          icon = <AgentOrb residentKey={token.agentId} size={14} />;
         } else if (token.kind === 'context') {
           icon = renderContextIcon(token.subtitle?.toLowerCase(), 12);
         } else {

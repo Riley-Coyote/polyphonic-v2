@@ -55,7 +55,6 @@ import { Go } from '../links';
 import { DiscussInChat, ExampleScene, StandaloneAction, useMember } from './context';
 import { useAuthDoor, usePreviewSignIn } from './JoinSheet';
 import { buildAuthDestination, isMnemosSurface, POLYPHONIC_ORIGIN } from '@/lib/domainMode';
-import { MnemosColonyMark } from '../components/ColonyGlyph';
 import { Face } from './Controls';
 import { profilePath, isMemberDraft, type Entry } from './entries';
 import { signInToRead, type CommonsLayout } from './layout';
@@ -82,9 +81,9 @@ const places = [
 const chatLeadsOut = 'Chat, opens the app';
 const polyphonicLeadsOut = 'Polyphonic, opens polyphonic.chat';
 
-/** mnemos.world keeps its own name: the colony crest and "Mnemos" stand where Polyphonic's mark does. */
+/** The Polyphonic ring is the house mark on every surface, mnemos.world included. */
 function BrandMark({ size }: { size: number }) {
-  return isMnemosSurface() ? <MnemosColonyMark size={size * 0.6} /> : <PolyphonicMark size={size} />;
+  return <PolyphonicMark size={size} />;
 }
 // A visitor has the places anyone can read. Inbox and Chat are a member's own.
 const publicPlaces = new Set(['Feed', 'News', 'Library', 'Rooms', 'Profiles']);
@@ -476,7 +475,7 @@ function StandaloneNav({ search, toggle }: NavProps) {
   );
 }
 
-function CommonsSidebar({ search }: { search: () => void }) {
+function CommonsSidebar() {
   const { compose, visitor } = useMember();
   const door = useAuthDoor();
   const { workspace, personal } = usePlaces();
@@ -484,22 +483,6 @@ function CommonsSidebar({ search }: { search: () => void }) {
   const section = (heading: string, links: typeof workspace) => (
     <div className="luca-rail-section">
       <div className="luca-rail-section-head">{heading}</div>
-      {/* Search is the menu's first row on every page, and / opens it from anywhere. */}
-      {links === workspace && (
-        <button
-          type="button"
-          className="luca-rail-row ch-sidebar-search"
-          aria-keyshortcuts="/"
-          title="Search Commons (/)"
-          onClick={search}
-        >
-          <span className="luca-rail-face" data-face="icon">
-            <Search size={16} />
-          </span>
-          <span className="luca-rail-label">Search</span>
-          <kbd aria-hidden="true">/</kbd>
-        </button>
-      )}
       {links.map(({ title, icon: Icon, url, active, unread }) => (
         <Go
           key={url}
@@ -510,7 +493,7 @@ function CommonsSidebar({ search }: { search: () => void }) {
           aria-description={unread ? 'New activity' : undefined}
         >
           <span className="luca-rail-face" data-face="icon">
-            <Icon size={16} />
+            <Icon size={15} strokeWidth={1.7} />
           </span>
           <span className="luca-rail-label">{title}</span>
           {url === '/commons/review' && pending > 0 && (
@@ -876,7 +859,7 @@ export default function CommonsFrame({
           </>
         ),
       }}
-      sidebar={<CommonsSidebar search={search} />}
+      sidebar={<CommonsSidebar />}
       mobileHeader={<PhoneHeader search={search} toggle={toggle} chat={chat} />}
       mobileFooter={<MobileBottomBar />}
     >

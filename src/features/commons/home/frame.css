@@ -213,19 +213,17 @@
   --mn-ink-muted: var(--mn-ink-faint);
 }
 :root[data-luca-shell] .ch-sidebar {
-  padding: 14px 10px 26px;
+  padding: 8px 6px 24px;
   scrollbar-width: none;
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-row {
-  height: 37px;
-  font-size: var(--ch-size-label);
-  gap: 2px;
-  border-radius: var(--ch-radius-row);
+  height: 30px;
+  gap: 0;
+  border-radius: var(--r-control);
 }
 :root[data-luca-shell] .ch-sidebar .luca-rail-section-head {
-  font-size: var(--ch-size-label);
-  color: var(--ch-faint);
-  margin-bottom: 4px;
+  color: hsl(var(--mn-ink-faint));
+  margin-bottom: 0;
 }
 .ch-sidebar-search kbd {
   margin: 0 6px 0 auto;
@@ -915,9 +913,9 @@
     content: '';
     position: absolute;
     left: 0;
-    top: calc(50% - 8px);
+    top: calc(50% - 7px);
     width: 2px;
-    height: 16px;
+    height: 14px;
     border-radius: 1px;
     background: var(--ch-ink);
   }

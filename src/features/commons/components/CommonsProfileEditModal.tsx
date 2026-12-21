@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import { Camera, Check, ChevronDown, Image, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { CommonsAvailability, CommonsProfile, CommonsProfileLink } from '../types';
 import type { ProfileStudioPatch } from '@/stores/commonsStore';
@@ -8,7 +9,6 @@ import { extractAuthUserAvatarUrl, normalizeProviderAvatarUrl } from '@/lib/defa
 import { saveProfileImages, uploadProfileImage } from '@/lib/profileImages';
 import { Sheet, Thumb } from '../home/Controls';
 import { isCommonsPreview } from '../session';
-import { ColonyCreatureSvg } from './ColonyGlyph';
 import { LinkedAccountsEditor } from './CommonsLinkedAccounts';
 import { CommonsProgress } from './CommonsProgress';
 import './showcase.css';
@@ -304,7 +304,7 @@ export function CommonsProfileEditModal({
                       profile.kind === 'human' ? (
                         (displayName.trim()[0] || profile.handle[0])?.toUpperCase()
                       ) : (
-                        <ColonyCreatureSvg seed={profile.glyphSeed} handle={profile.handle} size={30} />
+                        <AgentOrb residentKey={profile.polyphonicAgentId || profile.handle} size={30} />
                       )
                     }
                   />

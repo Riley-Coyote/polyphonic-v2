@@ -18,7 +18,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { AgentDendrite } from '@/components/shell/AgentDendrite';
+import { AgentOrb } from '@/components/shell/AgentOrb';
 import { SkeletonBar, SkeletonReveal } from '@/components/shell/LoadingLanguage';
 import { AgentIdentityCard } from '@/components/agents/AgentIdentityCard';
 import {
@@ -1344,11 +1344,7 @@ export const AgentRoomView: React.FC<AgentRoomViewProps> = ({
         <header className="poly-agent-room__masthead">
           <div className="poly-agent-room__head-left">
             <span className="poly-agent-room__avatar">
-              <AgentDendrite
-                residentKey={data.id}
-                size={46}
-                working={isWorking}
-              />
+              <AgentOrb residentKey={data.id} size={46} working={isWorking} />
             </span>
             <div className="poly-agent-room__head-meta">
               <h1 className="poly-agent-room__name t-own">{data.name}</h1>

@@ -16,34 +16,12 @@ import { useAgentScopeStore } from '@/stores/agentScopeStore';
 import { useThreadStore } from '@/stores/threadStore';
 import { loadAgentsRoster, type AgentsRosterItem } from '@/lib/agentRoomData';
 import { isModelMindConfig, isModelMindId } from '@/lib/modelMinds';
-import { glyphToSvgPath, identityGlyph } from '@/lib/identity';
-import { AgentDendrite } from '../AgentDendrite';
+import { AgentOrb } from '../AgentOrb';
 import { ShellMarksLayer } from '../ShellMarks';
 
-export function RailGlyphMark({ seed }: { seed: string }) {
-  const path = useMemo(() => glyphToSvgPath(identityGlyph(seed || 'mind'), 0.28), [seed]);
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: 18,
-        height: 18,
-        borderRadius: '999px',
-        background: 'hsl(var(--mn-ink) / 0.08)',
-        color: 'hsl(var(--mn-ink))',
-        border: 'none',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 4,
-        boxSizing: 'border-box',
-        flexShrink: 0,
-      }}
-    >
-      <svg viewBox="0 0 7 7" fill="currentColor" style={{ width: '100%', height: '100%', display: 'block' }}>
-        <path d={path} />
-      </svg>
-    </span>
-  );
+/** A mind's living ink orb at rail size. `seed` is the mind's stable key (agent id or handle). */
+export function RailGlyphMark({ seed, working = false }: { seed: string; working?: boolean }) {
+  return <AgentOrb residentKey={seed || 'mind'} size={18} working={working} />;
 }
 
 interface RailAgentEntry {
@@ -174,16 +152,7 @@ export function AgentsRail() {
           className="luca-rail-face"
           data-face={entry.isModelMind ? 'model' : 'agent'}
         >
-          {entry.hasWebConfig ? (
-            <AgentDendrite
-              residentKey={entry.id}
-              size={18}
-              group="rail"
-              working={working}
-            />
-          ) : (
-            <RailGlyphMark seed={entry.glyphSeed || entry.id} />
-          )}
+          <AgentOrb residentKey={entry.id} size={18} working={working} />
         </span>
         <span className="luca-rail-label">{entry.name}</span>
         {signalLabel ? (

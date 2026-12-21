@@ -182,7 +182,7 @@ export function CommonsRail() {
                     className="pc-rail__dial-who"
                     onClick={() => navigate(`/@${encodeURIComponent(pol.handle)}`)}
                   >
-                    <RailGlyphMark seed={pol.glyphSeed} />
+                    <RailGlyphMark seed={pol.agentId || pol.handle} />
                     <span>{pol.name}</span>
                   </button>
 

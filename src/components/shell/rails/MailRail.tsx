@@ -20,8 +20,7 @@ import { loadAgentsRoster, type AgentsRosterItem } from '@/lib/agentRoomData';
 import { isModelMindConfig, isModelMindId } from '@/lib/modelMinds';
 import { mindMailApi } from '@/features/mind-mail/api';
 import { MIND_MAIL_DOMAIN, type MindMailbox, type MindMailView } from '@/features/mind-mail/types';
-import { AgentDendrite } from '../AgentDendrite';
-import { RailGlyphMark } from './AgentsRail';
+import { AgentOrb } from '../AgentOrb';
 import { ShellMarksLayer } from '../ShellMarks';
 import '@/features/mind-mail/mail-client.css';
 
@@ -254,7 +253,7 @@ export default function MailRail() {
           watchKey={watchKey}
         />
 
-        <div style={{ padding: '4px 6px 10px' }}>
+        <div style={{ padding: '0 6px 10px' }}>
           <button
             type="button"
             className="mail-rail__compose"
@@ -321,11 +320,7 @@ export default function MailRail() {
               >
                 <span className="mail-rail__mind-head-left">
                   <span className="mail-rail__mind-avatar">
-                    {entry.hasWebConfig ? (
-                      <AgentDendrite residentKey={entry.id} size={15} />
-                    ) : (
-                      <RailGlyphMark seed={entry.glyphSeed} />
-                    )}
+                    <AgentOrb residentKey={entry.id} size={16} />
                   </span>
                   <span className="mail-rail__mind-name">{entry.name}</span>
                 </span>

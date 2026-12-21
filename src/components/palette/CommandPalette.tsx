@@ -13,8 +13,8 @@ const SCOPE_TABS: { value: Scope; label: string; kbd: string }[] = [
   { value: 'all', label: 'All', kbd: '⌘1' },
   { value: 'threads', label: 'Chats', kbd: '⌘2' },
   { value: 'messages', label: 'Messages', kbd: '⌘3' },
-  { value: 'memory', label: 'Memory', kbd: '⌘4' },
-  { value: 'files', label: 'Files', kbd: '⌘5' },
+  { value: 'commons', label: 'Commons', kbd: '⌘4' },
+  { value: 'memory', label: 'Memory', kbd: '⌘5' },
   { value: 'settings', label: 'Settings', kbd: '⌘6' },
 ];
 
@@ -153,7 +153,7 @@ export default function CommandPaletteV2() {
   const groups = useMemo(() => {
     const labelFor = (key: string) =>
       SCOPE_TABS.find((t) => t.value === key)?.label ?? (key.charAt(0).toUpperCase() + key.slice(1));
-    if (emptyQuery) {
+    if (emptyQuery && scope === 'all') {
       return [{ label: 'Quick actions', items: quickActions }];
     }
     if (scope !== 'all') {
@@ -215,7 +215,7 @@ export default function CommandPaletteV2() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search chats, messages, rooms, memory…"
+            placeholder="Search chats, Commons, messages, memory…"
             aria-label="Search"
           />
           <span className="palette-esc-chip">Esc</span>
