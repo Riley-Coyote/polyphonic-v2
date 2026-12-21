@@ -828,7 +828,6 @@ button:is(.ch-primary, .ch-secondary, .ch-icon):disabled,
   margin: 0;
 }
 .ch-prose {
-  max-height: 8lh;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 8;

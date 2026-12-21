@@ -438,10 +438,9 @@ export function MindMailThreadView({
               {isDraft && !isEditing ? (
                 <footer className="mind-mail__draft-foot">
                   <span className="mind-mail__hash" title={msg.approved_version_hash ?? undefined}>
-                    {msg.approved_version_hash
-                      ? `hash · ${msg.approved_version_hash.slice(0, 10)}`
-                      : 'unhashed draft'}
-                    {msg.untrusted_origin ? ' · review required' : ''}
+                    {msg.untrusted_origin
+                      ? 'Review required before sending'
+                      : 'Ready for your approval'}
                   </span>
                   <div className="mind-mail__actions">
                     <button

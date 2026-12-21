@@ -430,6 +430,11 @@
   color: var(--ch-ink);
 }
 
+.poly-connect-page.connect-page .connect-inner,
+:root[data-luca-shell] .poly-connect-page.connect-page .connect-inner {
+  max-width: 46.5rem;
+}
+
 .poly-connect-page.connect-page .poly-connect-back,
 :root[data-luca-shell] .poly-connect-page.connect-page .poly-connect-back {
   display: inline-flex;
@@ -679,27 +684,21 @@
   color: var(--ch-faint);
 }
 
-/* ── Single-Row Desktop Tab Bar (8 tabs) & One-Click Action Bar ────────── */
+/* ── Desktop Tab Bar (9 tabs, fits single row and wraps cleanly) ───────── */
 .port-tabs {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px 2px;
   padding: 4px;
   margin: -4px -4px 14px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.port-tabs::-webkit-scrollbar {
-  display: none;
 }
 
 .port-tab {
   appearance: none;
   flex: 0 0 auto;
   min-height: var(--ch-control, 36px);
-  padding: 0 10px;
+  padding: 0 9px;
   border: none;
   border-radius: var(--ch-radius-control, 999px);
   background: transparent;
@@ -960,6 +959,49 @@
   .port-tab {
     padding: 0 14px;
   }
+}
+
+.port-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+@media (max-width: 767px) {
+  .port-ways {
+    grid-template-columns: 1fr;
+  }
+}
+
+.port-way {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 15px;
+  border-radius: var(--ch-radius-media, 14px);
+  background: var(--ch-panel);
+  color: var(--ch-ink);
+}
+
+.port-way__kicker {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ch-faint);
+}
+
+.port-way__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ch-ink);
+}
+
+.port-way__desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--ch-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {
