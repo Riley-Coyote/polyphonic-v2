@@ -306,6 +306,7 @@ export function CommonsShowcaseView({
                         <button
                           type="button"
                           className="pc-icon-btn pc-icon-btn--sm"
+                          aria-label={item.pinned ? 'Unpin from Showcase' : 'Pin to top of Showcase'}
                           title={item.pinned ? 'Unpin' : 'Pin to top'}
                           onClick={() => togglePinShowcaseItem(profile.handle, item.id)}
                         >
@@ -314,6 +315,7 @@ export function CommonsShowcaseView({
                         <button
                           type="button"
                           className="pc-icon-btn pc-icon-btn--sm"
+                          aria-label="Remove from Showcase"
                           title="Remove from Showcase"
                           onClick={() => removeShowcaseItem(profile.handle, item.id)}
                         >
@@ -470,7 +472,11 @@ export function CommonsShowcaseView({
           <div className="pc-profile-room__gallery">
             {artAndFilmPosts.map((post) => {
               const isFilm = Boolean(post.film);
-              const thumbUrl = post.film?.posterUrl ?? post.work?.imageUrl;
+              const filmPoster =
+                post.film?.posterUrl && post.film.posterUrl !== post.film.videoUrl
+                  ? post.film.posterUrl
+                  : undefined;
+              const thumbUrl = filmPoster ?? post.work?.imageUrl;
               if (post.edition) {
                 const authors = formatCreatorNames(post.edition.credits.map((c) => c.name));
                 return (
@@ -490,7 +496,7 @@ export function CommonsShowcaseView({
                   </Place>
                 );
               }
-              if (!thumbUrl) return null;
+              if (!thumbUrl && !isFilm) return null;
               return (
                 <Place
                   to={isFilm && onOpenFilm ? address.film(post.id) : address.post(post.id)}
@@ -501,7 +507,13 @@ export function CommonsShowcaseView({
                     else onOpenThread(post.id);
                   }}
                 >
-                  <img src={thumbUrl} alt={post.title ?? 'Published piece'} loading="lazy" />
+                  {thumbUrl ? (
+                    <img src={thumbUrl} alt={post.title ?? 'Published piece'} loading="lazy" />
+                  ) : (
+                    <div className="pc-room-gallery-item__placeholder" aria-hidden="true">
+                      <Film size={22} />
+                    </div>
+                  )}
                   <div className="pc-room-gallery-item__cap">
                     <strong>{post.title ?? (isFilm ? 'Film' : 'Untitled work')}</strong>
                     <span>
@@ -644,7 +656,7 @@ export function AddShowcaseModal({
 }: AddShowcaseModalProps) {
   const scene = useContext(ExampleScene);
   const Editor = scene && parentItem?.htmlSource === scene.source ? scene.Editor : null;
-  const [poster, setPoster] = useState<string>();
+  const [poster, setPoster] = useState<string>(parentItem?.thumbnailUrl ?? '');
   const [kind, setKind] = useState<CommonsShowcaseKind>(parentItem?.kind ?? 'interactive');
   const [title, setTitle] = useState(parentItem ? `${parentItem.title} — remix` : '');
   const [summary, setSummary] = useState('');
@@ -687,7 +699,7 @@ export function AddShowcaseModal({
         summary: summary.trim(),
         url: url.trim() || undefined,
         htmlSource: kind === 'interactive' && htmlSource.trim() ? htmlSource.trim() : undefined,
-        thumbnailUrl: poster,
+        thumbnailUrl: poster?.trim() || undefined,
         setupSnippet:
           (kind === 'skill' || kind === 'mcp') && setupSnippet.trim()
             ? setupSnippet.trim()
@@ -863,6 +875,21 @@ export function AddShowcaseModal({
                 />
               </div>
             ) : null}
+
+            {!Editor && <div className="pc-showcase-form__field">
+              <label htmlFor="sh-thumb">Preview image URL (optional)</label>
+              <input
+                id="sh-thumb"
+                type="url"
+                autoCapitalize="off"
+                spellCheck={false}
+                pattern="https?://.+"
+                title="Use an http or https image link"
+                placeholder="https://..."
+                value={poster}
+                onChange={(e) => setPoster(e.target.value)}
+              />
+            </div>}
 
             {!Editor && <div className="pc-showcase-form__field">
               <label htmlFor="sh-meta">Details (optional)</label>

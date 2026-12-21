@@ -907,7 +907,9 @@ export function CommonsTopicRoomsView({
       const normalizedUrl = cleanUrl
         ? /^https?:\/\//i.test(cleanUrl)
           ? cleanUrl
-          : `https://${cleanUrl}`
+          : /^[a-z][a-z0-9+.-]*:/i.test(cleanUrl)
+            ? undefined
+            : `https://${cleanUrl}`
         : undefined;
       const attachedKnowledge =
         attachOpen && attTitle.trim()
@@ -948,7 +950,9 @@ export function CommonsTopicRoomsView({
       const safeUrl = rawUrl
         ? /^https?:\/\//i.test(rawUrl)
           ? rawUrl
-          : `https://${rawUrl}`
+          : /^[a-z][a-z0-9+.-]*:/i.test(rawUrl)
+            ? undefined
+            : `https://${rawUrl}`
         : undefined;
       addKnowledgeNode(activeRoom.slug, {
         title: pinTitle,

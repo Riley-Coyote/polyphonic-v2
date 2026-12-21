@@ -222,7 +222,7 @@ export const LidCardSheet: React.FC<{
             />
           ))}
 
-          <path d={geometry.floorPath} fill="#040404" />
+          <path d={geometry.floorPath} fill="#040406" />
           <path d={geometry.floorPath} fill={`url(#${uid}-tint)`} />
           <path d={geometry.shadowPath} fill="#000000" fillOpacity="0.62" />
 
@@ -268,7 +268,7 @@ export const LidCardSheet: React.FC<{
             const Y = pad + ey * cell;
             return (
               <g key={`e-${ex}-${ey}`}>
-                <rect x={X} y={Y} width={cell} height={cell} fill="#070707" />
+                <rect x={X} y={Y} width={cell} height={cell} fill="#090A0C" />
                 <rect x={X} y={Y} width={cell} height="2" fill="#ffffff" fillOpacity="0.065" />
                 <rect x={X} y={Y} width="2" height={cell} fill="#ffffff" fillOpacity="0.04" />
                 <rect x={X} y={Y + cell - 2} width={cell} height="2" fill="#000000" fillOpacity="0.82" />
@@ -505,7 +505,7 @@ export const WalletPassBackFace: React.FC<{
           <span className="poly-wcard__back-sig">
             <ContourSignatureSvg
               seed={spec.glyphSeed}
-              ink="#f2f3f5"
+              ink="currentColor"
               displaySize={40}
               latticeAlpha={0.16}
             />

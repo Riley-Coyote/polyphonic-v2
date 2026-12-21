@@ -157,7 +157,12 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   }
 
   return (
-    <form className={className ? `ch-composer ${className}` : 'ch-composer'} onSubmit={submit} data-reach={reach}>
+    <form
+      className={className ? `ch-composer ${className}` : 'ch-composer'}
+      onSubmit={submit}
+      data-reach={reach}
+      data-busy={busy ? 'true' : undefined}
+    >
       {lead}
       {voice && <VoiceLine id={voiceId} who={voice.who} audience={voice.audience} review={voice.review} />}
       <div

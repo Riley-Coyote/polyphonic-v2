@@ -87,7 +87,7 @@ export interface AgentIdentityCardProps {
   className?: string;
 }
 
-const MAX_TILT_DEG = 5;
+const MAX_TILT_DEG = 4.5;
 
 function slugifyFilePart(raw: string, fallback: string): string {
   const cleaned = String(raw || '')
@@ -103,7 +103,7 @@ function resolveActiveEdition(edition: 'auto' | WalletCardEdition): WalletCardEd
   if (edition === 'lid' || edition === 'tag') return edition;
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
-    if (root.hasAttribute('data-luca-shell') && !root.classList.contains('dark')) {
+    if (!root.classList.contains('dark')) {
       return 'tag';
     }
   }

@@ -179,7 +179,9 @@ function ShowcaseDetail({
 
   const notes = item.notes ?? [];
   const setupText = item.setupSnippet;
-  const hasPrimaryStage = Boolean(item.htmlSource || item.setupSnippet || item.notesMarkdown);
+  const hasPrimaryStage = Boolean(
+    item.htmlSource || item.thumbnailUrl || item.setupSnippet || item.notesMarkdown,
+  );
   const displayTags = (item.tags ?? []).slice(0, 3);
 
   const shareUrl = commonsLink(
@@ -454,6 +456,12 @@ function ShowcaseDetail({
             standalone={isCommonsPreview || Boolean(onAdded)}
           />
         )}
+
+        {!artifact && item.thumbnailUrl ? (
+          <div className="pc-work-stage__poster">
+            <img src={item.thumbnailUrl} alt={item.title} loading="lazy" />
+          </div>
+        ) : null}
 
         {setupText ? (
           <div className="pc-work-stage__snippet">

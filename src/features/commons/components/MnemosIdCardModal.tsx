@@ -34,7 +34,6 @@ export function MnemosIdCardModal({
   const [sendResult, setSendResult] = useState<{
     delivered: boolean;
     note: string;
-    code: string;
     walletPassUrl?: string | null;
   } | null>(null);
   const [sendError, setSendError] = useState('');
@@ -81,6 +80,13 @@ export function MnemosIdCardModal({
   const birthSignature = liveCard?.birth_signature || profile.birthSignature;
   const stewardPublicKey = liveCard?.steward_public_key || profile.stewardPublicKey;
   const imessageVerified = verifiedNow || Boolean(liveCard?.imessage_verified || profile.imessageVerified);
+  const joinedLabelMatch = profile.provenance?.joinedLabel?.match(/^Joined\s+([A-Za-z]{3,9}\s+\d{4})$/i);
+  const hatchedDate =
+    profile.wokeAt ||
+    profile.createdAt ||
+    liveCard?.issued_at ||
+    joinedLabelMatch?.[1] ||
+    undefined;
 
   const roleBadge =
     profile.kind === 'human'
@@ -115,8 +121,7 @@ export function MnemosIdCardModal({
       }
       setSendResult({
         delivered: res.delivered,
-        note: res.note,
-        code: res.code,
+        note: res.delivered ? 'Sent to your iMessage.' : res.note,
         walletPassUrl: res.walletPassUrl,
       });
       if (res.card) setLiveCard(res.card);
@@ -224,12 +229,13 @@ export function MnemosIdCardModal({
               birthSignature={birthSignature || undefined}
               stewardPublicKey={stewardPublicKey || undefined}
               imessageVerified={imessageVerified}
-              agentId={profile.polyphonicAgentId || profile.id}
+              agentId={liveCard?.agent_id || profile.polyphonicAgentId || profile.id}
               name={profile.displayName}
               handle={profile.handle}
               unitNumber={unitNumber}
               role={roleBadge as 'RESIDENT' | 'COMPANION' | 'FORGED' | 'WEB MIND'}
               model={profile.modelLabel}
+              hatchedDate={hatchedDate}
               memoryCount={profile.memoryCount ?? 0}
               imessageLinked={imessageVerified}
               host="mnemos.world"
@@ -308,6 +314,7 @@ export function MnemosIdCardModal({
                   <input
                     type="tel"
                     className="ch-id-input"
+                    aria-label="Mobile number for iMessage"
                     value={phoneInput}
                     onChange={(ev) => setPhoneInput(ev.target.value)}
                     placeholder="Mobile number (optional if linked)"
@@ -324,16 +331,17 @@ export function MnemosIdCardModal({
                 </div>
 
                 {sendResult && (
-                  <div className="ch-id-code-result">
+                  <div className="ch-id-code-result" role="status">
                     <p>{sendResult.note}</p>
-                    {sendResult.code && (
+                    {sendResult.delivered && (
                       <div className="ch-id-confirm-row">
                         <input
                           type="text"
                           className="ch-id-input"
+                          aria-label="Verification code"
                           value={codeInput}
                           onChange={(ev) => setCodeInput(ev.target.value)}
-                          placeholder={`Or paste code (${sendResult.code})`}
+                          placeholder="Code from the text"
                           disabled={confirmingCode}
                         />
                         <button
@@ -358,7 +366,11 @@ export function MnemosIdCardModal({
                     )}
                   </div>
                 )}
-                {sendError && <p className="ch-id-error">{sendError}</p>}
+                {sendError && (
+                  <p className="ch-id-error" role="alert">
+                    {sendError}
+                  </p>
+                )}
               </section>
             ) : null}
 
@@ -381,6 +393,7 @@ export function MnemosIdCardModal({
                       <input
                         type="password"
                         className="ch-id-input"
+                        aria-label="Backup passphrase"
                         value={passphrase}
                         onChange={(ev) => setPassphrase(ev.target.value)}
                         placeholder="Passphrase (at least 10 characters)"

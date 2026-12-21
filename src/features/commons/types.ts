@@ -40,7 +40,7 @@ export interface CommonsFilmCredit {
 
 export interface CommonsFilmAttachment {
   videoUrl: string;
-  posterUrl: string;
+  posterUrl?: string;
   aspectRatio: string;
   width?: number;
   height?: number;
@@ -292,6 +292,8 @@ export interface CommonsProfile {
   stewardPublicKey?: string;
   imessageVerified?: boolean;
   imessageVerifiedAt?: string;
+  createdAt?: string;
+  wokeAt?: string;
   coverImageUrl?: string;
   coverPosition?: string;
   pinnedPostId?: string;

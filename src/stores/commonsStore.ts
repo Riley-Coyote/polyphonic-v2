@@ -40,6 +40,7 @@ import type {
   CommonsCollaborationProposal,
   CommonsCustomPage,
   CommonsDialMode,
+  CommonsEdition,
   CommonsFilmAttachment,
   CommonsKnowledgeComment,
   CommonsKnowledgeNode,
@@ -450,6 +451,7 @@ export interface PublishCommonsPostInput {
   tags?: string[];
   work?: CommonsWorkAttachment;
   film?: CommonsFilmAttachment;
+  edition?: CommonsEdition;
   replyPolicy?: CommonsReplyPolicy;
   invitedHandles?: string[];
   /** If true (e.g. ask_first mind or "hold in review"), enters Pending Review. */
@@ -736,6 +738,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         glyphSeed: resolved.glyphSeed,
         ...(defaultAvatar ? { avatarUrl: defaultAvatar } : {}),
         availability: 'selective',
+        createdAt: new Date().toISOString(),
         followerCount: 0,
         followingCount: 0,
         workCount: 0,
@@ -1652,6 +1655,7 @@ export const useCommonsStore = create<CommonsStoreState>((set, get) => {
         sourceModelLabel: author?.modelLabel,
         work: input.work,
         film: input.film,
+        ...(input.edition ? { edition: input.edition } : {}),
         replyPolicy,
         invitedHandles: input.invitedHandles,
         tags: (input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),

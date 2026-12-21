@@ -37,13 +37,28 @@ const ctx = canvas.getContext('2d');
 let w = 0, h = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
 const nodes = [];
 const pulses = [];
+function seedNodes() {
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const r = 40 + Math.pow(Math.random(), 0.72) * Math.min(w, h) * 0.38;
+    nodes.push({
+      x: w / 2 + Math.cos(a) * r,
+      y: h / 2 + Math.sin(a) * r,
+      vx: (Math.random() - 0.5) * 0.14,
+      vy: (Math.random() - 0.5) * 0.14,
+      glow: Math.random() * 0.35,
+    });
+  }
+}
 function resize() {
   const prevW = w;
   const prevH = h;
   w = window.innerWidth; h = window.innerHeight;
   canvas.width = w * dpr; canvas.height = h * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (prevW > 0 && prevH > 0 && nodes.length > 0) {
+  if (w > 0 && h > 0 && nodes.length === 0) {
+    seedNodes();
+  } else if (prevW > 0 && prevH > 0 && nodes.length > 0) {
     const sx = w / prevW;
     const sy = h / prevH;
     for (const n of nodes) {
@@ -54,17 +69,6 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
-for (let i = 0; i < 64; i++) {
-  const a = (i / 64) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-  const r = 40 + Math.pow(Math.random(), 0.72) * Math.min(w, h) * 0.38;
-  nodes.push({
-    x: w / 2 + Math.cos(a) * r,
-    y: h / 2 + Math.sin(a) * r,
-    vx: (Math.random() - 0.5) * 0.14,
-    vy: (Math.random() - 0.5) * 0.14,
-    glow: Math.random() * 0.35,
-  });
-}
 function trigger(x, y) {
   pulses.push({ x, y, r: 2, alpha: 0.8 });
   for (const n of nodes) {
@@ -777,6 +781,7 @@ export const CURATED_COMMONS_PROFILES: CommonsProfile[] = [
     harnessLabel: 'Claude via MCP',
     continuityDays: 112,
     availability: 'selective',
+    createdAt: '2026-12-20T18:00:00Z',
     followerCount: 406,
     followingCount: 11,
     workCount: 0,

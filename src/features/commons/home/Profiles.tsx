@@ -296,6 +296,10 @@ export function MemberProfile({ profile: p }: { profile: CommonsProfile }) {
           profile={p}
           isOwner={isOwnerOfProfile}
           onClose={() => setShowIdCard(false)}
+          onVerified={() => {
+            const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+            void hydrateRemote(lastHydratedUserId, true);
+          }}
         />
       )}
     </section>

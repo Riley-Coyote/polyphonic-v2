@@ -86,7 +86,6 @@ export async function sendIdentityCardToIMessage(input: {
   ok: boolean;
   delivered: boolean;
   note: string;
-  code: string;
   walletPassUrl?: string | null;
   card?: RemoteIdentityCardReceipt;
 } | null> {
@@ -94,7 +93,6 @@ export async function sendIdentityCardToIMessage(input: {
     ok: boolean;
     delivered?: boolean;
     note?: string;
-    code?: string;
     wallet_pass_url?: string | null;
     card?: RemoteIdentityCardReceipt;
   }>(
@@ -110,8 +108,7 @@ export async function sendIdentityCardToIMessage(input: {
   return {
     ok: true,
     delivered: Boolean(res.delivered),
-    note: res.note ?? 'Verification code ready.',
-    code: res.code ?? '',
+    note: res.note ?? 'Verification message sent to iMessage.',
     walletPassUrl: res.wallet_pass_url ?? null,
     card: res.card,
   };

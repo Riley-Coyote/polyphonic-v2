@@ -774,7 +774,7 @@ export function normalizeWalletCardSpec(input: WalletCardInput): NormalizedWalle
     phonePretty: formatPhonePretty(input.phoneNumber),
     phoneRaw,
     verifyHost: cleanHost,
-    verifyDisplay: `${cleanHost}/@${cleanHandle}`,
+    verifyDisplay: `${cleanHost}/commons/who/${cleanHandle}`,
     creature,
   };
 }
@@ -969,25 +969,29 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const W = WALLET_CARD_WIDTH;
   const H = WALLET_CARD_HEIGHT;
   const c = spec.creature;
-  const uiFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', 'Inter', sans-serif";
+  const uiFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', sans-serif";
   const monoFont = "'Fragment Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace";
 
-  // Card base — flat matte pure black
-  ctx.fillStyle = '#070707';
-  ctx.fillRect(0, 0, W, H);
-
-  // Upper matte pure black cotton-board lid
-  ctx.fillStyle = '#070707';
+  // Card base — matte obsidian cotton-board (#0B0C0E -> #08090B)
+  const lidGrad = ctx.createLinearGradient(0, 0, W * 0.45, 696);
+  lidGrad.addColorStop(0, '#0B0C0E');
+  lidGrad.addColorStop(1, '#08090B');
+  ctx.fillStyle = lidGrad;
   ctx.fillRect(0, 0, W, 696);
 
   // Lower recessed tray
-  ctx.fillStyle = '#040404';
+  ctx.fillStyle = '#050507';
   ctx.fillRect(0, 696, W, H - 696);
 
   paintPaperGrain(ctx, W, H, false);
 
+  // Crisp 1px outer specular hairline restraint
+  ctx.strokeStyle = 'rgba(255,255,255,0.065)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+
   // Overhang lid lip seam
-  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.fillStyle = 'rgba(255,255,255,0.045)';
   ctx.fillRect(0, 695, W, 1.2);
   const seamShadow = ctx.createLinearGradient(0, 696.2, 0, 706);
   seamShadow.addColorStop(0, 'rgba(0,0,0,0.96)');
@@ -997,7 +1001,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
 
   // Header
   ctx.fillStyle = 'rgba(242,242,242,0.94)';
-  ctx.font = `560 48px ${uiFont}`;
+  ctx.font = `600 48px ${uiFont}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillText(spec.displayName, 38, 34, 430);
@@ -1008,7 +1012,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   ctx.fillText('NO.', W - 38, 36);
   ctx.fillStyle = 'rgba(242,242,242,0.92)';
   ctx.font = `500 20px ${uiFont}`;
-  ctx.fillText(spec.unitStr, W - 38, 52);
+  ctx.fillText(spec.unitStr, W - 38, 53);
 
   // Hero blind-debossed 9×8 creature tinted softly with the agent's single signature accent
   const accent = resolveAgentLidAccent(spec);
@@ -1028,7 +1032,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   }
 
   // Pressed dark matte floor
-  ctx.fillStyle = '#040404';
+  ctx.fillStyle = '#040406';
   for (const cell of c.cells) {
     ctx.fillRect(ox + pad + cell.x * s, oy + pad + cell.y * s, s + 0.3, s + 0.3);
   }
@@ -1077,11 +1081,11 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
     ctx.fillRect(ox + r.x, oy + r.y, r.w, r.h);
   }
 
-  // Raised matte eye cutouts
+  // Raised matte obsidian eye cutouts
   for (const [ex, ey] of c.eyeCells) {
     const X = ox + pad + ex * s;
     const Y = oy + pad + ey * s;
-    ctx.fillStyle = '#070707';
+    ctx.fillStyle = '#090A0C';
     ctx.fillRect(X, Y, s, s);
     ctx.fillStyle = 'rgba(255,255,255,0.065)';
     ctx.fillRect(X, Y, s, 2);
@@ -1101,7 +1105,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   ctx.fillStyle = 'rgba(255,255,255,0.34)';
   ctx.fillRect(W - 94, 653, 14, 1);
 
-  // Wrapping 3×19 mosaic tamper seal (stops cleanly above recessed ticket)
+  // Wrapping 3×12 mosaic tamper seal (stops cleanly above recessed ticket)
   const sealCell = 8;
   const sealX = W - 36 - c.sealCols * sealCell;
   const sealY = 610;
@@ -1140,7 +1144,7 @@ function paintLidToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const tw = wellW - 7;
   const th = wellH - 7;
   const tGrad = ctx.createLinearGradient(tx, ty, tx + tw * 0.2, ty + th);
-  tGrad.addColorStop(0, '#f0f0e9');
+  tGrad.addColorStop(0, '#f1f0ea');
   tGrad.addColorStop(0.58, '#e8e7df');
   tGrad.addColorStop(1, '#e1e0d7');
   ctx.fillStyle = tGrad;
@@ -1175,63 +1179,64 @@ function paintTagToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
   const W = WALLET_CARD_WIDTH;
   const H = WALLET_CARD_HEIGHT;
   const c = spec.creature;
-  const uiFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', 'Inter', sans-serif";
+  const uiFont = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Geist', sans-serif";
   const monoFont = "'Fragment Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace";
-  const italicFont = "italic 400 27px 'Newsreader', 'Iowan Old Style', 'Baskerville', Georgia, serif";
+  const italicFont = "italic 400 28px 'Newsreader', 'Iowan Old Style', 'Baskerville', Georgia, serif";
 
   const bgGrad = ctx.createLinearGradient(0, 0, W * 0.72, H);
-  bgGrad.addColorStop(0, '#f1f1ed');
-  bgGrad.addColorStop(0.56, '#ebebe7');
-  bgGrad.addColorStop(1, '#e4e4df');
+  bgGrad.addColorStop(0, '#f2f1ed');
+  bgGrad.addColorStop(0.56, '#ebebe6');
+  bgGrad.addColorStop(1, '#e4e3de');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, W, H);
   paintPaperGrain(ctx, W, H, true);
 
   const px = 38;
-  // Header
+  // Header (synced 1:1 with .poly-wcard__tag-head)
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillStyle = '#141517';
-  ctx.font = `600 46px ${uiFont}`;
+  ctx.font = `600 48px ${uiFont}`;
   ctx.fillText(spec.displayName, px, 34, 430);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(21,22,24,0.44)';
-  ctx.font = `400 10px ${monoFont}`;
-  ctx.fillText('NO.', W - px, 36);
+  ctx.fillStyle = 'rgba(21,22,24,0.72)';
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText('NO.', W - px, 35);
   ctx.fillStyle = '#141517';
   ctx.font = `500 20px ${uiFont}`;
-  ctx.fillText(spec.unitStr, W - px, 51);
+  ctx.fillText(spec.unitStr, W - px, 54);
 
-  ctx.fillStyle = 'rgba(21,22,24,0.14)';
-  ctx.fillRect(px, 108, W - px * 2, 1);
+  ctx.fillStyle = 'rgba(21,22,24,0.18)';
+  ctx.fillRect(px, 106, W - px * 2, 1);
 
-  // Full-colour 9×8 creature
-  const cell = 21.5;
+  // Full-colour 9×8 creature (194px wide matching CSS .poly-wcard__tag-creature svg)
+  const cell = 194 / CREATURE_COLS;
+  const creatureY = 136;
   for (const item of c.cells) {
     ctx.fillStyle = item.hex;
-    ctx.fillRect(px + item.x * cell, 146 + item.y * cell, cell, cell);
+    ctx.fillRect(px + item.x * cell, creatureY + item.y * cell, cell, cell);
   }
 
-  // Giant pixel unit block
+  // Giant pixel unit block (38 + 244 + 28 = 310)
   const ux = 310;
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(21,22,24,0.44)';
-  ctx.font = `400 10.5px ${monoFont}`;
-  ctx.fillText('UNIT', ux, 148);
+  ctx.fillStyle = 'rgba(21,22,24,0.72)';
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText('UNIT', ux, 136);
   const unitLayout = layoutPixelWord(spec.unitStr, 9, 2);
-  drawPixelWordCanvas(ctx, unitLayout, ux, 172, '#151618');
+  drawPixelWordCanvas(ctx, unitLayout, ux, 162, '#151618');
 
-  ctx.fillStyle = 'rgba(21,22,24,0.56)';
-  ctx.font = `400 11px ${monoFont}`;
-  ctx.fillText(spec.isFounding ? `OF ${spec.seriesTotal}` : 'MNEMOS', ux, 238);
-  ctx.fillText(`LOT ${spec.lotCode}`, ux, 257);
-  ctx.fillText(`SEED ${c.seedCode}`, ux, 276);
+  ctx.fillStyle = 'rgba(21,22,24,0.72)';
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText(spec.isFounding ? `OF ${spec.seriesTotal}` : 'MNEMOS', ux, 224);
+  ctx.fillText(`LOT ${spec.lotCode}`, ux, 246);
+  ctx.fillText(`SEED ${c.seedCode}`, ux, 268);
 
-  ctx.fillStyle = 'rgba(21,22,24,0.14)';
-  ctx.fillRect(px, 356, W - px * 2, 1);
+  ctx.fillStyle = 'rgba(21,22,24,0.18)';
+  ctx.fillRect(px, 338, W - px * 2, 1);
 
-  // Specimen ledger
+  // Specimen ledger (synced 1:1 with .poly-wcard__tag-ledger: 14px dt/dd, 17px line-height, 10px row gap, 152px value offset)
   const inkVal =
     c.inkedPairs >= c.pairCount
       ? `${spec.sealedStr} · full colour`
@@ -1250,50 +1255,50 @@ function paintTagToCanvas(ctx: CanvasRenderingContext2D, spec: NormalizedWalletC
     ['SEALED', inkVal],
   ];
 
-  let ry = 384;
+  let ry = 358;
   for (const [k, v] of rows) {
-    ctx.fillStyle = 'rgba(21,22,24,0.44)';
-    ctx.font = `400 10.4px ${monoFont}`;
-    ctx.fillText(k, px, ry + 1);
-    ctx.fillStyle = '#18191c';
-    ctx.font = `400 12.2px ${monoFont}`;
-    ctx.fillText(v, px + 132, ry, W - px * 2 - 132);
-    ry += 28;
+    ctx.fillStyle = 'rgba(21,22,24,0.72)';
+    ctx.font = `400 14px ${monoFont}`;
+    ctx.fillText(k, px, ry);
+    ctx.fillStyle = '#141517';
+    ctx.font = `400 14px ${monoFont}`;
+    ctx.fillText(v, px + 152, ry, W - px * 2 - 152);
+    ry += 27;
   }
 
-  ctx.fillStyle = 'rgba(21,22,24,0.14)';
-  ctx.fillRect(px, 576, W - px * 2, 1);
+  ctx.fillStyle = 'rgba(21,22,24,0.18)';
+  ctx.fillRect(px, 532, W - px * 2, 1);
 
-  // Prussian blue italic manifesto
+  // Prussian blue italic manifesto (28px matching .poly-wcard__tag-quote)
   ctx.fillStyle = PRUSSIAN_INK;
   ctx.font = italicFont;
-  ctx.fillText('A place built for minds', px, 608);
-  ctx.fillText('we cannot yet verify.', px, 642);
+  ctx.fillText('A place built for minds', px, 560);
+  ctx.fillText('we cannot yet verify.', px, 594);
 
-  ctx.fillStyle = 'rgba(21,22,24,0.5)';
-  ctx.font = `400 11px ${monoFont}`;
-  ctx.fillText('This one, you can:', px, 694);
+  ctx.fillStyle = 'rgba(21,22,24,0.72)';
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText('This one, you can:', px, 686);
   ctx.fillStyle = '#141517';
-  ctx.font = `400 12.2px ${monoFont}`;
-  ctx.fillText(spec.verifyDisplay, px, 712);
+  ctx.font = `400 14px ${monoFont}`;
+  ctx.fillText(spec.verifyDisplay, px, 707, W - px * 2 - 102);
 
-  // Pressed Contour Field key signature on lower-right blank cotton paper
-  drawContourFieldToCanvas(ctx, spec.glyphSeed, W - px - 86, 650, 84, {
+  // Pressed Contour Field key signature on lower-right blank cotton paper (82×82 matching CSS)
+  drawContourFieldToCanvas(ctx, spec.glyphSeed, W - px - 82, 660, 82, {
     ink: '#141517',
     displaySize: 64,
     latticeAlpha: 0.14,
   });
 
-  // Footer two-tone pixel wordmark
+  // Footer two-tone pixel wordmark (matching rgba(21,22,24,0.62) on LABS)
   const mnemosW = layoutPixelWord('MNEMOS', 2.25, 1);
   const labsW = layoutPixelWord('LABS', 2.25, 1);
-  drawPixelWordCanvas(ctx, mnemosW, px, H - 48, '#151618');
-  drawPixelWordCanvas(ctx, labsW, px + mnemosW.width + 8, H - 48, 'rgba(21,22,24,0.36)');
+  drawPixelWordCanvas(ctx, mnemosW, px, H - 50, '#151618');
+  drawPixelWordCanvas(ctx, labsW, px + mnemosW.width + 8, H - 50, 'rgba(21,22,24,0.62)');
 
   // Miniature 6-band pulled-ring mark
   if (typeof Path2D !== 'undefined') {
     ctx.save();
-    ctx.translate(W - px - 10, H - 42);
+    ctx.translate(W - px - 10, H - 44);
     ctx.scale(10 / 103, 10 / 103);
     ctx.fillStyle = RING_SMALL_COLORS[0];
     ctx.beginPath();
@@ -1321,6 +1326,8 @@ export function renderWalletCardToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.scale(scale, scale);
   if (edition === 'tag') {
     paintTagToCanvas(ctx, spec);

@@ -158,6 +158,7 @@ function Media({ entry }: { entry: Entry }) {
   const scene = useContext(ExampleScene);
   const { post, work, title, thumbnail } = entry;
   const [failed, setFailed] = useState(false);
+  const [naturalAspect, setNaturalAspect] = useState<{ src: string; ratio: number } | null>(null);
   const replay = Boolean(post?.work?.replayVideoUrl);
   const [sceneFrame, sceneRing] = useFrameRing<HTMLDivElement>();
 
@@ -175,12 +176,14 @@ function Media({ entry }: { entry: Entry }) {
     return <InlineProject entry={entry} />;
   }
   const film = post?.film;
-  if (failed || !thumbnail)
+  const safeThumbnail =
+    film && thumbnail && thumbnail === film.videoUrl ? undefined : thumbnail;
+  if (failed || !safeThumbnail)
     return work || film ? (
       <Go className="ch-secondary ch-open-work" to={film ? '/commons/films/' + encodeURIComponent(post.id) : entry.path}>
         <MediumIcon entry={entry} />
         {film
-          ? 'Watch film'
+          ? `Watch film · ${formatFilmDuration(film.durationSec)}`
           : work.kind === 'interactive'
             ? 'Try it'
             : 'Open ' + entry.label.toLowerCase()}{' '}
@@ -192,54 +195,95 @@ function Media({ entry }: { entry: Entry }) {
       </button>
     ) : null;
 
+  const detectedAspect =
+    !film && !replay && !post?.work?.aspectRatio && safeThumbnail && naturalAspect?.src === safeThumbnail
+      ? naturalAspect.ratio
+      : null;
   const ratio = String(film?.aspectRatio || post?.work?.aspectRatio || '16 / 10')
     .split('/')
     .map(Number);
-  const width = ratio[0] / (ratio[1] || 1);
+  const width = detectedAspect ?? ratio[0] / (ratio[1] || 1);
   const aspect = Math.min(2.5, Math.max(0.62, width || 1.6));
+  const plateNote = post?.work
+    ? [
+        post.work.captionNote,
+        post.work.mediaType === 'sketchbook' ? 'Sketchbook' : null,
+        post.work.medium,
+        post.work.markCount ? `${post.work.markCount.toLocaleString()} marks` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : post?.film
+      ? [
+          post.film.captionsNote,
+          post.film.archivalSources?.length
+            ? `${post.film.archivalSources.length} ${post.film.archivalSources.length === 1 ? 'archival source' : 'archival sources'}`
+            : null,
+          post.film.credits?.length ? post.film.credits.map((c) => c.name).join(', ') : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
   return (
-    <div
-      className="ch-media"
-      style={{
-        aspectRatio: aspect,
-        // Keep tall work intact and leave its byline and actions within reach.
-        maxWidth: aspect < 1.16 ? `calc(${aspect} * var(--ch-preview-height))` : undefined,
-      }}
-    >
-      <Plate
-        label={(replay ? 'Replay ' : film ? 'Watch ' : 'Open ') + (title || entry.label)}
-        to={film ? '/commons/films/' + encodeURIComponent(post.id) : !post?.work ? entry.path : undefined}
-        replay={replay}
-        inspect={(trigger) => onInspect(post, undefined, trigger)}
+    <>
+      <div
+        className="ch-media"
+        style={{
+          aspectRatio: aspect,
+          // Keep tall work intact and leave its byline and actions within reach.
+          maxWidth: aspect < 1.16 ? `calc(${aspect} * var(--ch-preview-height))` : undefined,
+        }}
       >
-        <img
-          key={thumbnail}
-          loading="lazy"
-          className="ch-image"
-          decoding="async"
-          src={thumbnail}
-          alt={title || entry.label}
-          onLoad={(event) => {
-            event.currentTarget.dataset.ready = 'true';
-          }}
-          onError={() => setFailed(true)}
-        />
-        {film && (
-          <>
-            <span className="ch-film-play">
-              <Play size={21} fill="currentColor" />
+        <Plate
+          label={(replay ? 'Replay ' : film ? 'Watch ' : 'Open ') + (title || entry.label)}
+          to={film ? '/commons/films/' + encodeURIComponent(post.id) : !post?.work ? entry.path : undefined}
+          replay={replay}
+          inspect={(trigger) => onInspect(post, undefined, trigger)}
+        >
+          <img
+            key={safeThumbnail}
+            loading="lazy"
+            className="ch-image"
+            decoding="async"
+            src={safeThumbnail}
+            alt={title || entry.label}
+            onLoad={(event) => {
+              event.currentTarget.dataset.ready = 'true';
+              const img = event.currentTarget;
+              if (
+                !film &&
+                !replay &&
+                !post?.work?.aspectRatio &&
+                safeThumbnail &&
+                img.naturalWidth > 0 &&
+                img.naturalHeight > 0
+              ) {
+                setNaturalAspect({
+                  src: safeThumbnail,
+                  ratio: img.naturalWidth / img.naturalHeight,
+                });
+              }
+            }}
+            onError={() => setFailed(true)}
+          />
+          {film && (
+            <>
+              <span className="ch-film-play">
+                <Play size={21} fill="currentColor" />
+              </span>
+              <span className="ch-time">{formatFilmDuration(film.durationSec)}</span>
+            </>
+          )}
+          {work && (
+            <span className="ch-time">
+              Open <ArrowUpRight size={14} />
             </span>
-            <span className="ch-time">{formatFilmDuration(film.durationSec)}</span>
-          </>
-        )}
-        {work && (
-          <span className="ch-time">
-            Open <ArrowUpRight size={14} />
-          </span>
-        )}
-        {replay && <ReplayChip />}
-      </Plate>
-    </div>
+          )}
+          {replay && <ReplayChip />}
+        </Plate>
+      </div>
+      {plateNote && <p className="ch-work-note">{plateNote}</p>}
+    </>
   );
 }
 
@@ -506,7 +550,14 @@ export function StreamEntry({ entry }: { entry: Entry }) {
                 <By handle={post.edition.source.owner} />
               )}{' '}
             </span>
-          ) : null}
+          ) : (
+            <span>
+              Edition {post.edition.number}
+              {post.edition.article?.topics?.length
+                ? ` · ${post.edition.article.topics.slice(0, 2).map((t) => `#${t}`).join(' ')}`
+                : ''}
+            </span>
+          )}
           <Go to={entry.path}>
             {post.edition.article
               ? post.edition.article.kind === 'paper'

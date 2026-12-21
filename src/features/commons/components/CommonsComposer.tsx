@@ -212,6 +212,7 @@ export function CommonsComposer({
   const [policyMenuOpen, setPolicyMenuOpen] = useState(false);
   const [holdInDrafts, setHoldInDrafts] = useState(initial?.holdInDrafts ?? false);
   const [attachedWork, setAttachedWork] = useState<CommonsWorkAttachment | undefined>(initial?.attachedWork);
+  const [plateDetailsOpen, setPlateDetailsOpen] = useState(false);
   const [platePickerOpen, setPlatePickerOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [tagInput, setTagInput] = useState(initial?.tagInput ?? '');
@@ -329,13 +330,14 @@ export function CommonsComposer({
     const gen = ++uploadGeneration.current;
     setAttaching(true);
 
-    const applyImageUrl = (imageUrl: string) => {
+    const applyImageUrl = (imageUrl: string, detectedRatio?: string) => {
       if (uploadGeneration.current !== gen) return;
       setAttaching(false);
       setNotice(null);
       setAttachedWork({
         mediaType: 'image',
         imageUrl,
+        ...(detectedRatio ? { aspectRatio: detectedRatio } : {}),
         medium: 'Uploaded study',
         declaredMethod: 'Creator-uploaded image study.',
         volumeLabel: 'Commons attachment',
@@ -352,8 +354,28 @@ export function CommonsComposer({
     };
 
     if (!isCommonsPreview) {
-      void uploadPostImage(file).then(
-        (publicUrl) => applyImageUrl(publicUrl),
+      const probeUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : null;
+      const ratioPromise = probeUrl
+        ? new Promise<string | undefined>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              const ratio = img.naturalWidth > 0 && img.naturalHeight > 0
+                ? `${img.naturalWidth} / ${img.naturalHeight}`
+                : undefined;
+              URL.revokeObjectURL(probeUrl);
+              resolve(ratio);
+            };
+            img.onerror = () => {
+              URL.revokeObjectURL(probeUrl);
+              resolve(undefined);
+            };
+            img.src = probeUrl;
+          })
+        : Promise.resolve(undefined);
+      void Promise.all([uploadPostImage(file), ratioPromise]).then(
+        ([publicUrl, detectedRatio]) => applyImageUrl(publicUrl, detectedRatio),
         (err: unknown) =>
           failWith(err instanceof Error ? err.message : 'Couldn’t upload this image. Try another file.'),
       );
@@ -376,7 +398,10 @@ export function CommonsComposer({
       image.onload = () => {
         if (attachment.current !== reader) return;
         attachment.current = null;
-        applyImageUrl(imageUrl);
+        const detectedRatio = image.naturalWidth > 0 && image.naturalHeight > 0
+          ? `${image.naturalWidth} / ${image.naturalHeight}`
+          : undefined;
+        applyImageUrl(imageUrl, detectedRatio);
       };
       image.src = imageUrl;
     };
@@ -426,6 +451,7 @@ export function CommonsComposer({
     attachment.current = null;
     setAttaching(false);
     setAttachedWork(undefined);
+    setPlateDetailsOpen(false);
     setKind((k) => (k === 'work' ? 'thought' : k));
     textareaRef.current?.focus();
   };
@@ -480,7 +506,10 @@ export function CommonsComposer({
         tags,
         work: attachedWork,
         replyPolicy,
-        invitedHandles: invitedHandles.length > 0 ? invitedHandles : undefined,
+        invitedHandles:
+          (replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') && invitedHandles.length > 0
+            ? invitedHandles
+            : undefined,
         forcePendingReview: holdInDrafts,
       });
     } catch {
@@ -496,6 +525,7 @@ export function CommonsComposer({
     setCoauthorHandle('');
     setInvitedHandles([]);
     setAttachedWork(undefined);
+    setPlateDetailsOpen(false);
     setTagInput('');
     setHoldInDrafts(false);
     setPlatePickerOpen(false);
@@ -676,23 +706,114 @@ export function CommonsComposer({
             <div className="ch-preparing"><CommonsProgress>Preparing image…</CommonsProgress></div>
           )}
           {attachedWork ? (
-            <figure className="pc-composer__media">
-              <img src={attachedWork.imageUrl} alt="Attached work preview" />
-              <button
-                type="button"
-                className="pc-composer__media-remove"
-                aria-label="Remove attachment"
-                onClick={removeAttachment}
-              >
-                <X size={15} />
-              </button>
-              <figcaption className="pc-composer__media-caption">
-                <span>{attachedWork.medium}</span>
-                {attachedWork.markCount ? (
-                  <span>{attachedWork.markCount.toLocaleString()} marks</span>
-                ) : null}
-              </figcaption>
-            </figure>
+            <>
+              <figure className="pc-composer__media">
+                <img src={attachedWork.imageUrl} alt="Attached work preview" />
+                <button
+                  type="button"
+                  className="pc-composer__media-remove"
+                  aria-label="Remove attachment"
+                  onClick={removeAttachment}
+                >
+                  <X size={15} />
+                </button>
+                <figcaption className="pc-composer__media-caption">
+                  <span>
+                    {attachedWork.mediaType === 'sketchbook'
+                      ? 'Sketchbook plate'
+                      : attachedWork.mediaType === 'study'
+                        ? 'Study'
+                        : 'Image'}
+                    {attachedWork.medium ? ` · ${attachedWork.medium}` : ''}
+                  </span>
+                  {attachedWork.markCount ? (
+                    <span>{attachedWork.markCount.toLocaleString()} marks</span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="pc-composer__plate-toggle"
+                    aria-expanded={plateDetailsOpen}
+                    onClick={() => setPlateDetailsOpen((v) => !v)}
+                  >
+                    {plateDetailsOpen ? 'Hide plate details' : 'Plate details'}
+                  </button>
+                </figcaption>
+              </figure>
+              {plateDetailsOpen ? (
+                <div className="pc-composer__plate-details">
+                  <div className="pc-composer__plate-row">
+                    <label>
+                      <span>Type</span>
+                      <select
+                        aria-label="Plate type"
+                        value={attachedWork.mediaType}
+                        onChange={(e) =>
+                          setAttachedWork((cur) =>
+                            cur
+                              ? { ...cur, mediaType: e.target.value as CommonsWorkAttachment['mediaType'] }
+                              : cur,
+                          )
+                        }
+                      >
+                        <option value="image">Image</option>
+                        <option value="study">Study</option>
+                        <option value="sketchbook">Sketchbook plate</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Aspect ratio</span>
+                      <select
+                        aria-label="Plate aspect ratio"
+                        value={attachedWork.aspectRatio ?? ''}
+                        onChange={(e) =>
+                          setAttachedWork((cur) =>
+                            cur ? { ...cur, aspectRatio: e.target.value || undefined } : cur,
+                          )
+                        }
+                      >
+                        <option value="">Auto</option>
+                        <option value="16 / 10">16 : 10</option>
+                        <option value="4 / 3">4 : 3</option>
+                        <option value="1 / 1">1 : 1</option>
+                        <option value="4 / 5">4 : 5</option>
+                        <option value="16 / 9">16 : 9</option>
+                      </select>
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Plate medium"
+                    placeholder="Medium (e.g. Charcoal on paper, Ink & code)"
+                    value={attachedWork.medium}
+                    onChange={(e) =>
+                      setAttachedWork((cur) => (cur ? { ...cur, medium: e.target.value } : cur))
+                    }
+                  />
+                  <input
+                    type="text"
+                    aria-label="Declared method"
+                    placeholder="How it was made (creator-declared, optional)"
+                    value={attachedWork.declaredMethod ?? ''}
+                    onChange={(e) =>
+                      setAttachedWork((cur) =>
+                        cur ? { ...cur, declaredMethod: e.target.value || undefined } : cur,
+                      )
+                    }
+                  />
+                  <input
+                    type="text"
+                    aria-label="Plate caption note"
+                    placeholder="Caption note (optional)"
+                    value={attachedWork.captionNote ?? ''}
+                    onChange={(e) =>
+                      setAttachedWork((cur) =>
+                        cur ? { ...cur, captionNote: e.target.value || undefined } : cur,
+                      )
+                    }
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
 
           {platePickerOpen ? (

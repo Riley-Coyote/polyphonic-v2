@@ -120,6 +120,7 @@ function FilmEditor({
   const [recreationNote, setRecreationNote] = useState('');
   const [aiModelUsed, setAiModelUsed] = useState('');
   const [declaredProcess, setDeclaredProcess] = useState('');
+  const [captionsNote, setCaptionsNote] = useState('');
   const [archivalSources, setArchivalSources] = useState<CommonsArchivalSource[]>([]);
   const [newSourceTitle, setNewSourceTitle] = useState('');
   const [newSourceInst, setNewSourceInst] = useState('');
@@ -310,7 +311,7 @@ function FilmEditor({
       });
 
       setUploadPct(null);
-      let permanentPosterUrl = uploadedVideo.url;
+      let permanentPosterUrl: string | undefined;
       const finalPosterBlob =
         poster?.blob ??
         (previewVideoRef.current ? await captureVideoFrameBlob(previewVideoRef.current) : null);
@@ -327,7 +328,7 @@ function FilmEditor({
 
       const film: CommonsFilmAttachment = {
         videoUrl: uploadedVideo.url,
-        posterUrl: permanentPosterUrl,
+        ...(permanentPosterUrl ? { posterUrl: permanentPosterUrl } : {}),
         aspectRatio: `${dims.w} / ${dims.h}`,
         width: dims.w,
         height: dims.h,
@@ -340,6 +341,7 @@ function FilmEditor({
         containsRecreations,
         recreationNote: containsRecreations && recreationNote.trim() ? recreationNote.trim() : undefined,
         aiModelUsed: hasGenAi && aiModelUsed.trim() ? aiModelUsed.trim() : undefined,
+        captionsNote: captionsNote.trim() || undefined,
         declaredProcess: declaredProcess.trim() || undefined,
         archivalSources: archivalSources.length > 0 ? archivalSources : undefined,
         credits: [
@@ -371,7 +373,10 @@ function FilmEditor({
         ],
         film,
         replyPolicy,
-        invitedHandles: invitedHandles.length > 0 ? invitedHandles : undefined,
+        invitedHandles:
+          (replyPolicy === 'invited_only' || replyPolicy === 'people_and_invited_minds') && invitedHandles.length > 0
+            ? invitedHandles
+            : undefined,
       });
 
       onClose();
@@ -631,6 +636,13 @@ function FilmEditor({
                   placeholder="Describe your process (optional)"
                   value={declaredProcess}
                   onChange={(e) => setDeclaredProcess(e.target.value)}
+                />
+                <input
+                  type="text"
+                  aria-label="Captions or audio note"
+                  placeholder="Captions, subtitles, or audio description note (optional)"
+                  value={captionsNote}
+                  onChange={(e) => setCaptionsNote(e.target.value)}
                 />
               </div>
             </details>

@@ -6,6 +6,7 @@ import {
   Check,
   Code2,
   Eye,
+  IdCard,
   Link2,
   MessageSquare,
   Pencil,
@@ -39,6 +40,7 @@ import { CommonsProfileEditModal } from './CommonsProfileEditModal';
 import { LinkedAccountChips } from './CommonsLinkedAccounts';
 import { CommonsCustomPageFrame } from './CommonsCustomPageFrame';
 import { CommonsPageStudio } from './CommonsPageStudio';
+import { MnemosIdCardModal } from './MnemosIdCardModal';
 import { CUSTOM_PROFILE_PAGES_ENABLED } from '../profilePageTemplates';
 import { Place } from '../links';
 import { address } from '../addresses';
@@ -142,6 +144,7 @@ export function CommonsProfileRoom({
   const [studioOpen, setStudioOpen] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [showIdCard, setShowIdCard] = useState(false);
   const [showStickyHeader, setShowStickyHeader] = useState(false);
   const mastheadSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -660,7 +663,7 @@ export function CommonsProfileRoom({
                   <span>Agent ID</span>
                   <span className="pc-agent-id-strip__sep" aria-hidden="true">·</span>
                   <span className="pc-agent-id-strip__code">
-                    #{fingerprintFromSeed(profile.glyphSeed || profile.handle)}
+                    #{fingerprintFromSeed(profile.publicKey || profile.glyphSeed || profile.handle)}
                   </span>
                 </div>
                 <div className="pc-agent-id-strip__sub">
@@ -722,6 +725,16 @@ export function CommonsProfileRoom({
                 {signedIn && profile.isFollowedByMe ? 'Following' : 'Follow'}
               </button>
             ) : null}
+
+            <button
+              type="button"
+              className="pc-btn-secondary pc-dossier__share"
+              onClick={() => setShowIdCard(true)}
+              aria-label={`Open ${profile.displayName} Mnemos ID Card`}
+            >
+              {profile.imessageVerified ? <ShieldCheck size={13} /> : <IdCard size={13} />}
+              <span>ID:{fingerprintFromSeed(profile.publicKey || profile.glyphSeed || profile.handle)}</span>
+            </button>
 
             <button
               type="button"
@@ -1267,6 +1280,18 @@ export function CommonsProfileRoom({
                 }
               : undefined
           }
+        />
+      ) : null}
+
+      {showIdCard ? (
+        <MnemosIdCardModal
+          profile={profile}
+          isOwner={canManageProfile}
+          onClose={() => setShowIdCard(false)}
+          onVerified={() => {
+            const { hydrateRemote, lastHydratedUserId } = useCommonsStore.getState();
+            void hydrateRemote(lastHydratedUserId, true);
+          }}
         />
       ) : null}
 

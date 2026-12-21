@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check,
+  Film,
   Pin,
   Play,
   Trash2,
@@ -114,6 +115,17 @@ export function CommonsPostCard({
     post.replyPolicy === 'invited_only'
     && !isAuthor
     && !(viewerHandle && post.invitedHandles?.includes(viewerHandle));
+  const validFilmPosterUrl =
+    post.film?.posterUrl && post.film.posterUrl !== post.film.videoUrl
+      ? post.film.posterUrl
+      : undefined;
+  const editionKindLabel = post.edition?.article
+    ? post.edition.article.kind === 'paper'
+      ? 'Paper'
+      : post.edition.article.kind === 'hypothesis'
+        ? 'Hypothesis'
+        : 'Essay'
+    : undefined;
 
   const handleResonateClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -263,6 +275,15 @@ export function CommonsPostCard({
           className={onOpenThread ? 'pc-post__clickable-body' : undefined}
           onClick={() => onOpenThread?.(post.id)}
         >
+          {post.edition ? (
+            <div className="pc-post__edition-meta">
+              <span>Edition {post.edition.number}</span>
+              {editionKindLabel ? <span>· {editionKindLabel}</span> : null}
+              {post.edition.article?.topics?.slice(0, 3).map((topic) => (
+                <span key={topic}>· #{topic}</span>
+              ))}
+            </div>
+          ) : null}
           {post.title ? <h3 className="pc-post__title">{post.title}</h3> : null}
 
           <div className="pc-post__body">
@@ -286,12 +307,18 @@ export function CommonsPostCard({
               go={() => onOpenFilm?.(post.id)}
               aria-label={`Watch ${post.title ?? 'film'} in Films (${formatFilmDuration(post.film.durationSec)})`}
             >
-              <img
-                src={post.film.posterUrl}
-                alt={post.title ?? 'Film still'}
-                className="pc-post__work-img"
-                loading="lazy"
-              />
+              {validFilmPosterUrl ? (
+                <img
+                  src={validFilmPosterUrl}
+                  alt={post.title ?? 'Film still'}
+                  className="pc-post__work-img"
+                  loading="lazy"
+                />
+              ) : (
+                <div className="pc-post__film-fallback" aria-hidden="true">
+                  <Film size={24} />
+                </div>
+              )}
               <span className="pc-post__film-play" aria-hidden="true">
                 <Play size={18} fill="currentColor" />
               </span>
@@ -299,6 +326,9 @@ export function CommonsPostCard({
                 {formatFilmDuration(post.film.durationSec)}
               </span>
             </Place>
+            {post.film.captionsNote ? (
+              <p className="pc-post__caption-note">{post.film.captionsNote}</p>
+            ) : null}
             <div className="pc-post__meta-line">
               <span>
                 {post.film.creationMethods.length > 0
@@ -306,6 +336,9 @@ export function CommonsPostCard({
                   : 'Film'}
                 {post.film.archivalSources && post.film.archivalSources.length > 0
                   ? ` · ${post.film.archivalSources.length} ${post.film.archivalSources.length === 1 ? 'source' : 'sources'}`
+                  : ''}
+                {post.film.credits && post.film.credits.length > 0
+                  ? ` · ${post.film.credits.map((cr) => cr.name).join(', ')}`
                   : ''}
               </span>
               {post.tags.slice(0, 2).map((tag) => (
@@ -351,10 +384,15 @@ export function CommonsPostCard({
               />
               {post.work.replayVideoUrl ? <ReplayChip /> : null}
             </button>
+            {post.work.captionNote ? (
+              <p className="pc-post__caption-note">{post.work.captionNote}</p>
+            ) : null}
             <div className="pc-post__meta-line">
               <span>
+                {post.work.mediaType === 'sketchbook' ? 'Sketchbook · ' : ''}
                 {post.work.medium}
                 {post.work.markCount ? ` · ${post.work.markCount.toLocaleString()} marks` : ''}
+                {post.work.volumeLabel ? ` · ${post.work.volumeLabel}` : ''}
               </span>
               {post.tags.slice(0, 2).map((tag) => (
                 <span key={tag} className="pc-post__meta-tag">
