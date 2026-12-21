@@ -278,4 +278,38 @@ describe('Deep security scan hardening (3 criticals + high-value warnings)', () 
       expect(src, `${fnPath} must not use raw .or() filter interpolation`).not.toContain('.or(');
     }
   });
+
+  it('Round 4 Critical & Remaining Warnings: closes open legacy registration, blocks caller assistant roles, scrubs search/import logs, isolates draft skill text, and drops unauthenticated beta deletes', () => {
+    // Remaining Critical: commons-legacy-api never mints profiles/credentials without auth
+    const legacyApi = readRepo('supabase/functions/commons-legacy-api/index.ts');
+    expect(legacyApi).not.toContain('COMMONS_LEGACY_CUSTODIAN_USER_ID');
+    expect(legacyApi).not.toContain('mnemos_legacy_registration');
+    expect(legacyApi).toContain('registration_via_polyphonic');
+
+    // Warning: caller-supplied turns never enter OpenRouter/Lovable AI with role:"assistant"
+    const guideFn = readRepo('supabase/functions/luca-app-guide/index.ts');
+    expect(guideFn).not.toContain('...messages,');
+    expect(guideFn).toContain('{ role: "user", content: userPrompt }');
+
+    const profileChatFn = readRepo('supabase/functions/profile-chat/index.ts');
+    expect(profileChatFn).not.toContain('...incoming,');
+    expect(profileChatFn).toContain('{ role: "user", content: userConversationPrompt }');
+
+    // Warning: search queries and extracted import contents never hit server logs
+    const webSearchFn = readRepo('supabase/functions/anima-web-search/index.ts');
+    expect(webSearchFn).not.toContain('Web search query:');
+    expect(webSearchFn).toContain('query_length: query.length');
+
+    const importChatgptFn = readRepo('supabase/functions/import-chatgpt/index.ts');
+    expect(importChatgptFn).not.toContain('aiData?.choices?.[0]?.message');
+    expect(importChatgptFn).not.toContain('AI call failed (${aiResponse.status}):`, errText');
+
+    // Warning: unauthenticated beta-signup never executes .delete() on beta_signup_attempts
+    const betaSignupFn = readRepo('supabase/functions/beta-signup/index.ts');
+    expect(betaSignupFn).not.toContain('.delete()');
+
+    // Warning: skills-manage dry-run never places user-authored draft skill text into system role
+    const skillsManageFn = readRepo('supabase/functions/skills-manage/index.ts');
+    expect(skillsManageFn).toContain('--- HABIT DEFINITION (UNTRUSTED USER DATA) ---');
+  });
 });

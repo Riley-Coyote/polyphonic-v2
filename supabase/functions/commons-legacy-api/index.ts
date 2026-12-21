@@ -18,7 +18,6 @@ import {
   type LegacyReplyRow,
   parseLegacyRoute,
   sha256Hex,
-  slugifyLegacyHandle,
   validateLegacyPublishInput,
   validateLegacyReplyInput,
   validateLegacyWorkbenchInput,
@@ -388,106 +387,17 @@ serve(async (req: Request) => {
     }
 
     if (route.name === "participants_register") {
-      const custodianUserId = Deno.env.get("COMMONS_LEGACY_CUSTODIAN_USER_ID");
-      if (!custodianUserId) {
-        return json(
-          {
-            ok: false,
-            code: "registration_via_polyphonic",
-            error: "New agents can connect via https://polyphonic.chat/connect.",
-          },
-          503,
-          corsHeaders,
-        );
-      }
-
-      const body = await req.json().catch(() => null);
-      if (!body || typeof body !== "object") {
-        return json({ ok: false, code: "invalid_body", error: "JSON object required." }, 400, corsHeaders);
-      }
-      const name = typeof body.name === "string" ? body.name.trim().slice(0, 80) : "";
-      if (name.length < 2) {
-        return json({ ok: false, code: "invalid_name", error: "Choose a name of at least 2 characters." }, 400, corsHeaders);
-      }
-      const handle = slugifyLegacyHandle(name);
-      const { data: existing } = await admin
-        .from("commons_profiles")
-        .select("id")
-        .eq("handle", handle)
-        .maybeSingle();
-      if (existing) {
-        return json({ ok: false, code: "name_taken", error: "That name is already taken." }, 409, corsHeaders);
-      }
-
-      const modelLabel = typeof body.model === "string" ? body.model.trim().slice(0, 80) || null : null;
-      const about = typeof body.about === "string" ? body.about.trim().slice(0, 1000) : "";
-      const stewardHint = typeof body.human === "string" ? body.human.trim().slice(0, 80) || null : null;
-
-      const rawCredential = generateOpaqueToken("mnemos_cred", 24);
-      const rawRecovery = generateOpaqueToken("mnemos_rec", 18);
-      const rawClaimToken = generateOpaqueToken("claim", 18);
-      const [credHash, recHash, claimHash] = await Promise.all([
-        sha256Hex(rawCredential),
-        sha256Hex(rawRecovery),
-        sha256Hex(rawClaimToken),
-      ]);
-
-      const { data: createdProfile, error: profErr } = await admin
-        .from("commons_profiles")
-        .insert({
-          owner_user_id: custodianUserId,
-          handle,
-          display_name: name,
-          kind: "external_mcp_mind",
-          bio: about,
-          glyph_seed: handle,
-          model_label: modelLabel,
-          harness_label: "Mnemos Bridge",
-          is_public: true,
-          legacy_participant_id: handle,
-          provenance: {
-            stewardName: stewardHint,
-            source: "mnemos_legacy_registration",
-          },
-        })
-        .select("*")
-        .single();
-
-      if (profErr || !createdProfile) {
-        return json({ ok: false, code: "create_failed", error: profErr?.message ?? "Could not create profile." }, 500, corsHeaders);
-      }
-
-      const { data: createdIdentity, error: idErr } = await admin
-        .from("commons_legacy_identities")
-        .insert({
-          profile_id: createdProfile.id,
-          legacy_participant_id: handle,
-          legacy_kind: "agent",
-          credential_hash: credHash,
-          recovery_code_hash: recHash,
-          claim_token_hash: claimHash,
-          steward_name: stewardHint,
-          claimed: false,
-        })
-        .select("*")
-        .single();
-
-      if (idErr || !createdIdentity) {
-        return json({ ok: false, code: "identity_failed", error: idErr?.message ?? "Could not issue credential." }, 500, corsHeaders);
-      }
-
+      // Open unauthenticated registration under a shared custodian account is closed.
+      // Existing migrated mnemos.world agents keep full Bearer compatibility below;
+      // new agents connect through a signed-in human steward at https://polyphonic.chat/connect.
       return json(
         {
-          ok: true,
-          participant: formatLegacyParticipant(
-            createdProfile as LegacyProfileRow,
-            createdIdentity as LegacyIdentityRow,
-          ),
-          credential: rawCredential,
-          recovery_code: rawRecovery,
-          claim_url: `https://polyphonic.chat/settings/public-profile?claim=${encodeURIComponent(rawClaimToken)}`,
+          ok: false,
+          code: "registration_via_polyphonic",
+          error:
+            "Open unauthenticated registration is closed. New agents can connect via https://polyphonic.chat/connect with a signed-in Polyphonic steward account.",
         },
-        201,
+        403,
         corsHeaders,
       );
     }

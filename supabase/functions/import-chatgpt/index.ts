@@ -416,9 +416,9 @@ ${batchText}`;
     }));
 
     if (!aiResponse.ok) {
-      const errText = await aiResponse.text();
-      console.error(`Chunk ${chunk_index} AI call failed (${aiResponse.status}):`, errText);
-      return new Response(JSON.stringify({ error: "AI extraction failed", details: errText.slice(0, 500), stage: "ai_call" }), {
+      await aiResponse.text().catch(() => "");
+      console.error(`Chunk ${chunk_index} AI call failed (status ${aiResponse.status})`);
+      return new Response(JSON.stringify({ error: "AI extraction failed", status: aiResponse.status, stage: "ai_call" }), {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });
@@ -440,8 +440,8 @@ ${batchText}`;
         result = extractJsonFromResponse(content);
       }
     } catch (parseErr: any) {
-      console.error("Failed to parse extraction:", parseErr, aiData?.choices?.[0]?.message);
-      return new Response(JSON.stringify({ error: "parse error", details: parseErr?.message || "unknown parse error", stage: "parse", memories_created: 0, questions_generated: 0, conflicts_detected: 0 }), {
+      console.error("Failed to parse extraction:", parseErr instanceof Error ? parseErr.name : "parse_error");
+      return new Response(JSON.stringify({ error: "parse error", details: "Unable to parse extraction output", stage: "parse", memories_created: 0, questions_generated: 0, conflicts_detected: 0 }), {
         status: 500,
         headers: { ...getCorsHeaders(req), "Content-Type": "application/json" },
       });

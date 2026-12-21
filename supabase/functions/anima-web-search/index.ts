@@ -38,13 +38,13 @@ serve(async (req) => {
       return jsonResp({ error: "No OpenRouter key configured for this user" }, 400, req);
     }
 
-    console.log("Web search query:", query.slice(0, 100));
+    console.log("Web search dispatched", { query_length: query.length });
 
     let result;
     try {
       result = await perplexitySearch(apiKey, query);
     } catch (err) {
-      console.error("Perplexity search failed:", err);
+      console.error("Perplexity search failed:", err instanceof Error ? err.name : "search_error");
       return jsonResp({ error: "Web search failed" }, 502, req);
     }
 
@@ -62,7 +62,7 @@ serve(async (req) => {
       synthesis: true,
     }, 200, req);
   } catch (e) {
-    console.error("anima-web-search error:", e);
+    console.error("anima-web-search error:", e instanceof Error ? e.name : "unexpected_error");
     return jsonResp({ error: "An unexpected error occurred." }, 500, req);
   }
 });

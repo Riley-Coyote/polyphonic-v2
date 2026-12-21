@@ -65,12 +65,6 @@ Deno.serve(async (req) => {
     await supabase.from('beta_signup_attempts').insert({ ip_hash: ipHash, outcome })
   }
 
-  // Opportunistic pruning keeps the attempts table small without a cron job.
-  await supabase
-    .from('beta_signup_attempts')
-    .delete()
-    .lt('attempted_at', new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString())
-
   const since = (ms: number) => new Date(Date.now() - ms).toISOString()
   const [{ count: hourly }, { count: daily }] = await Promise.all([
     supabase
