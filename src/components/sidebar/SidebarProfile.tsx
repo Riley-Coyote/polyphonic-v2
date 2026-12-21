@@ -40,7 +40,7 @@ export default function SidebarProfile() {
             onClick={() => {
               setProfileTab(t);
               if (path !== '/profile') {
-                startTransition(() => navigate('/profile'));
+                startTransition(() => { void navigate('/profile'); });
               }
             }}
           />

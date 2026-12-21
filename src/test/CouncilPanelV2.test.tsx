@@ -5,7 +5,7 @@ import CouncilPanel, { type CouncilTrace } from '@/components/messages/CouncilPa
 
 // RichBody (used inside the panel) calls useNavigate() — needs a Router.
 const render = (ui: React.ReactNode) => rtlRender(
-  <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+  <MemoryRouter>
     {ui}
   </MemoryRouter>,
 );

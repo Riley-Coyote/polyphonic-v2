@@ -320,7 +320,7 @@ export default function CommonsPreview() {
   }
   return (
     <ExampleScene.Provider value={{ source: flight, Editor: FlightEditor, switchTo, Frame: PreviewFrame, chat: workspace }}>
-      <BrowserRouter basename="/__dev" future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <BrowserRouter basename="/__dev">
         <Routes>
           {[
             '/chat/:threadId?',

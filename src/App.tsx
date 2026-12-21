@@ -870,7 +870,7 @@ const App = () => (
       <Sonner />
       {isCommonsPreview && CommonsPreview ? (
         <Suspense fallback={<RouteFallback />}><CommonsPreview /></Suspense>
-      ) : <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      ) : <BrowserRouter>
         <AuthInit>
           <FirstRunGate>
             <Suspense fallback={<RouteFallback />}>

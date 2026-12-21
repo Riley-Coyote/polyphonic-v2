@@ -15,8 +15,8 @@ export function bridgeSchema(z: any) {
       correction: text.optional(), action_type: z.enum(["update", "forget", "archive"]).default("update") }),
   ]).superRefine((body: Record<string, any>, ctx: { addIssue: (issue: { code: string; message: string }) => void }) => {
     if (body.action !== "correct") return;
-    if (!body.target_id && !body.query && !body.correction) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "correction_target_required" });
-    if (body.action_type === "update" && !body.correction) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "correction_required" });
-    if (body.action_type !== "update" && !body.target_id && !body.query) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "correction_target_required" });
+    if (!body.target_id && !body.query && !body.correction) ctx.addIssue({ code: "custom", message: "correction_target_required" });
+    if (body.action_type === "update" && !body.correction) ctx.addIssue({ code: "custom", message: "correction_required" });
+    if (body.action_type !== "update" && !body.target_id && !body.query) ctx.addIssue({ code: "custom", message: "correction_target_required" });
   });
 }
